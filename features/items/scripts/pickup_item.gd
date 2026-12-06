@@ -1,0 +1,51 @@
+extends Node3D
+
+## World item that a player can pick up when it is visible and within reach.
+signal picked_up(picker: PhysicsBody3D, item_id: StringName, accepted_count: int)
+
+const GROUP := &"parkour_pickups"
+const BLOCKING_MASK := 1 | 4 # World and Climbable
+
+@export var reach: float = 1.2
+@export var item_definition: ItemDefinition
+@export_range(1, 999, 1) var quantity: int = 1
+var _taken := false
+
+var remaining_count: int:
+	get:
+		return quantity
+
+
+func _enter_tree() -> void:
+	add_to_group(GROUP)
+
+
+func is_reachable(picker: PhysicsBody3D, origin: Vector3) -> bool:
+	if _taken or not is_visible_in_tree() or origin.distance_squared_to(global_position) > reach * reach:
+		return false
+	if origin.is_equal_approx(global_position):
+		return true
+	var ray := PhysicsRayQueryParameters3D.create(origin, global_position, BLOCKING_MASK, [picker.get_rid()])
+	ray.hit_from_inside = true
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+func take(picker: PhysicsBody3D, origin: Vector3) -> void:
+	if _taken or item_definition == null or quantity <= 0:
+		return
+	if not picker.has_method("accept_pickup") or not is_reachable(picker, origin):
+		return
+	_taken = true
+	var accepted_count := int(picker.call("accept_pickup", item_definition, quantity))
+	if accepted_count <= 0:
+		_taken = false
+		return
+	accepted_count = mini(accepted_count, quantity)
+	quantity -= accepted_count
+	if quantity <= 0:
+		_taken = true
+		hide()
+		queue_free()
+	else:
+		_taken = false
+	picked_up.emit(picker, item_definition.id, accepted_count)

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ChibiScarfLayout" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://features/runner/gear/chibi_scarf_layout.gd" id="1_layout"]
+
+[resource]
+script = ExtResource("1_layout")
+source_pin_points = PackedVector3Array(0.329657018, 0.744207561, 0.144073874, 0.308652192, 0.70871383, 0.204291403, -0.307218224, 0.70795083, 0.201879188, -0.329934716, 0.744065344, 0.144251376)
+bone_local_offsets = PackedVector3Array(-0.0485000014, 0.0168999992, -0.107000001, 0.0200999994, -0.00329999998, -0.0923999995, -0.0178999994, -0.00540000014, -0.0901999995, 0.0458999984, 0.0225000009, -0.107299998)
+pin_bones = PackedStringArray("hand_l", "hand_l", "hand_r", "hand_r")

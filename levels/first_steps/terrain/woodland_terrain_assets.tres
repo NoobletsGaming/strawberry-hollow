@@ -1,0 +1,95 @@
+[gd_resource type="Terrain3DAssets" format=3 uid="uid://bq6m7bcbl31eg"]
+
+[ext_resource type="Texture2D" uid="uid://7hqdjgaxkg61" path="res://levels/first_steps/terrain/materials/meadow_grass_albedo_height.png" id="1_meadow_albedo"]
+[ext_resource type="Texture2D" uid="uid://dfkfoj652fiaw" path="res://levels/first_steps/terrain/materials/meadow_grass_normal_roughness.png" id="2_meadow_normal"]
+[ext_resource type="Texture2D" uid="uid://b1i508kqp81te" path="res://levels/first_steps/terrain/materials/warm_path_albedo_height.png" id="3_path_albedo"]
+[ext_resource type="Texture2D" uid="uid://kvdkwnxm5601" path="res://levels/first_steps/terrain/materials/warm_path_normal_roughness.png" id="4_path_normal"]
+[ext_resource type="Texture2D" uid="uid://ssjgy7v6kfyt" path="res://levels/first_steps/terrain/materials/creek_earth_albedo_height.png" id="5_creek_albedo"]
+[ext_resource type="Texture2D" uid="uid://b4nevohom2oif" path="res://levels/first_steps/terrain/materials/creek_earth_normal_roughness.png" id="6_creek_normal"]
+[ext_resource type="Texture2D" uid="uid://bxsnkrcptorv4" path="res://levels/first_steps/terrain/materials/mossy_stone_albedo_height.png" id="7_stone_albedo"]
+[ext_resource type="Texture2D" uid="uid://br56w7agp4agm" path="res://levels/first_steps/terrain/materials/mossy_stone_normal_roughness.png" id="8_stone_normal"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3pvdn"]
+transparency = 4
+cull_mode = 2
+vertex_color_use_as_albedo = true
+backlight_enabled = true
+backlight = Color(0.5, 0.5, 0.5, 1)
+distance_fade_mode = 1
+distance_fade_min_distance = 128.0
+distance_fade_max_distance = 96.0
+metadata/terrain3d_generated_material = true
+
+[sub_resource type="Terrain3DMeshAsset" id="Terrain3DMeshAsset_p5b57"]
+generated_type = 1
+height_offset = 0.5
+density = 10.0
+material_override = SubResource("StandardMaterial3D_3pvdn")
+last_lod = 0
+last_shadow_lod = 0
+lod0_range = 128.0
+
+[sub_resource type="Terrain3DTextureAsset" id="MeadowGrassTexture"]
+name = "Meadow Grass"
+albedo_color = Color(0.75, 0.88, 0.8, 1)
+albedo_texture = ExtResource("1_meadow_albedo")
+normal_texture = ExtResource("2_meadow_normal")
+normal_depth = 0.45
+roughness = 0.12
+displacement_scale = 2.0
+displacement_offset = -0.004519
+uv_scale = 0.5145
+detiling_rotation = 0.1
+detiling_shift = 0.1
+
+[sub_resource type="Terrain3DTextureAsset" id="WarmPathTexture"]
+name = "Warm Path"
+id = 1
+albedo_color = Color(0.78, 0.72, 0.86, 1)
+albedo_texture = ExtResource("3_path_albedo")
+normal_texture = ExtResource("4_path_normal")
+normal_depth = 0.3
+roughness = 0.2
+displacement_scale = 0.7
+displacement_offset = 0.113274
+uv_scale = 0.819
+
+[sub_resource type="Terrain3DTextureAsset" id="CreekEarthTexture"]
+name = "Creek Earth"
+id = 2
+albedo_color = Color(0.9, 0.86, 0.82, 1)
+albedo_texture = ExtResource("5_creek_albedo")
+normal_texture = ExtResource("6_creek_normal")
+normal_depth = 0.55
+roughness = 0.1
+uv_scale = 0.5
+detiling_rotation = 0.16
+detiling_shift = 0.12
+
+[sub_resource type="Terrain3DTextureAsset" id="MossyStoneTexture"]
+name = "Mossy Stone"
+id = 3
+albedo_color = Color(0.86, 0.92, 0.74, 1)
+albedo_texture = ExtResource("7_stone_albedo")
+normal_texture = ExtResource("8_stone_normal")
+normal_depth = 0.45
+roughness = 0.05
+uv_scale = 0.5
+
+[sub_resource type="Terrain3DTextureAsset" id="InteractiveMeadowTexture"]
+name = "Interactive Meadow"
+id = 4
+albedo_color = Color(0.75, 0.88, 0.8, 1)
+albedo_texture = ExtResource("1_meadow_albedo")
+normal_texture = ExtResource("2_meadow_normal")
+normal_depth = 0.45
+roughness = 0.12
+displacement_scale = 2.0
+displacement_offset = -0.004519
+uv_scale = 0.5145
+detiling_rotation = 0.1
+detiling_shift = 0.1
+
+[resource]
+mesh_list = Array[Terrain3DMeshAsset]([SubResource("Terrain3DMeshAsset_p5b57")])
+texture_list = Array[Terrain3DTextureAsset]([SubResource("MeadowGrassTexture"), SubResource("WarmPathTexture"), SubResource("CreekEarthTexture"), SubResource("MossyStoneTexture"), SubResource("InteractiveMeadowTexture")])

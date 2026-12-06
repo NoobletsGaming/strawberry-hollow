@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Theme" path="res://ui/menu/berry_journal_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://tools/ui_gallery/ui_gallery.gd" id="2_gallery"]
+
+[node name="UIGallery" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 22
+script = ExtResource("2_gallery")

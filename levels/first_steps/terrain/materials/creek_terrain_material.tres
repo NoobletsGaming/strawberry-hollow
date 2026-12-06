@@ -1,0 +1,27 @@
+[gd_resource type="Terrain3DMaterial" format=3 uid="uid://cq4usjo47kv10"]
+
+[ext_resource type="Shader" uid="uid://cgg61fsdlfvee" path="res://levels/first_steps/terrain/materials/shaders/creek_displacement_buffer.gdshader" id="1_relief_buffer"]
+
+[resource]
+_shader_parameters = {
+&"bias_distance": null,
+&"blend_sharpness": null,
+&"depth_blur": null,
+&"displacement": null,
+&"distant_normal_scale": null,
+&"flat_terrain_normals": null,
+&"general_uniforms": null,
+&"mipmap_bias": null,
+&"mipmaps": null,
+&"moss_lift_meters": null,
+&"private": null,
+"relief_inner_radius": 3.0,
+"relief_outer_radius": 6.0
+}
+world_background = 0
+projection_enabled = true
+max_regions = 64
+displacement_scale = 0.42
+displacement_sharpness = 0.25
+buffer_shader_override_enabled = true
+buffer_shader_override = ExtResource("1_relief_buffer")

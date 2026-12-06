@@ -1,0 +1,46 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://ui/menu/scripts/main_menu.gd" id="1"]
+[ext_resource type="PackedScene" path="res://ui/menu/title/title_art.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://ui/menu/title/title_controls.tscn" id="3"]
+[ext_resource type="Texture2D" path="res://ui/menu/art/title/title_background.png" id="4"]
+[ext_resource type="Shader" path="res://ui/menu/title/title_backdrop.gdshader" id="5"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterialBackdrop"]
+shader = ExtResource("5")
+
+[node name="MainMenu" type="ColorRect"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.115, 0.063, 0.102, 1)
+script = ExtResource("1")
+
+[node name="Backdrop" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture_filter = 2
+expand_mode = 1
+texture = ExtResource("4")
+stretch_mode = 0
+material = SubResource("ShaderMaterialBackdrop")
+
+[node name="ArtworkCanvas" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TitleArt" parent="ArtworkCanvas" instance=ExtResource("2")]
+
+[node name="TitleControls" parent="ArtworkCanvas" instance=ExtResource("3")]

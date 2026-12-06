@@ -1,0 +1,8 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+/builds/
+/addons/terrain_3d/bin/~*.dll*
+
+# macOS Finder metadata
+.DS_Store

@@ -1,0 +1,53 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://features/scenery/woodland_waymark/woodland_waymark.gd" id="1_waymark"]
+[ext_resource type="Font" path="res://ui/menu/berry_journal_font.tres" id="2_font"]
+
+[sub_resource type="StandardMaterial3D" id="Wood"]
+albedo_color = Color(0.24, 0.14, 0.075, 1)
+roughness = 0.92
+
+[sub_resource type="StandardMaterial3D" id="Inset"]
+albedo_color = Color(0.53, 0.32, 0.155, 1)
+roughness = 0.93
+
+[sub_resource type="CylinderMesh" id="Post"]
+material = SubResource("Wood")
+top_radius = 0.065
+bottom_radius = 0.095
+height = 1.73
+radial_segments = 8
+
+[sub_resource type="BoxMesh" id="Frame"]
+material = SubResource("Wood")
+size = Vector3(2.03, 0.70, 0.145)
+
+[sub_resource type="BoxMesh" id="Face"]
+material = SubResource("Inset")
+size = Vector3(1.92, 0.60, 0.043)
+
+[node name="WoodlandWaymark" type="Node3D"]
+script = ExtResource("1_waymark")
+
+[node name="Post" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.80, 0)
+mesh = SubResource("Post")
+
+[node name="Board" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.48, 0)
+mesh = SubResource("Frame")
+
+[node name="BoardFace" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.48, 0.075)
+mesh = SubResource("Face")
+
+[node name="Legend" type="Label3D" parent="."]
+position = Vector3(0, 1.48, 0.099)
+double_sided = false
+font = ExtResource("2_font")
+font_size = 42
+pixel_size = 0.0056
+outline_size = 3
+line_spacing = -3.0
+modulate = Color(1, 0.88, 0.57, 1)
+outline_modulate = Color(0.15, 0.08, 0.035, 1)

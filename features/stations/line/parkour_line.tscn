@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/stations/line/scripts/parkour_line.gd" id="1"]
+
+[node name="ParkourLine" type="Node3D"]
+script = ExtResource("1")

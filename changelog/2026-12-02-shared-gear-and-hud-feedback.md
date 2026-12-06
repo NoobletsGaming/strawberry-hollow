@@ -1,0 +1,31 @@
+# Shared Gear and HUD feedback · 2026-12-02
+
+**Owner** Codex · **Checkpoint** 3 of 3 · **Status** Player-approved and verified on Windows. Physical Android check open.
+
+Checkpoint 2 was committed as `2fafd04f0592c3683b7db75dc1288e7b3f30b46b`, pushed, and verified on `origin/main`. [Published checkpoint](https://github.com/countnoobula/chibis-playground/commit/2fafd04f0592c3683b7db75dc1288e7b3f30b46b)
+
+## Player experience
+
+The same shortcut is recognizable in Gear and the live hotbar. Keyboard, controller, and touch show the relevant action hint. A transient XP award and the persistent Retry action are both readable when they appear together.
+
+## Work and acceptance
+
+- [x] Compare Gear and live hotbar before the change. Capture the baseline Retry and XP placement. [Earlier HUD review](https://github.com/countnoobula/chibis-playground/blob/584f281451ffe3c970cb56ead4f2e3baf0cb3d79/changelog/2026-12-02-tired-traveller-02-illustrated-journal.md) · [Baseline Retry and XP capture](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/baseline/gather-xp.png)
+- [x] Share icon, amount, number, empty slot, and selected marker presentation through the existing inventory and hotbar. Preserve Gear assignment and gameplay activation. [Slot component](../ui/hud/inventory_slot_button.gd)
+- [x] Add input hints, a progress meter and paper status with optional actions. Apply shared presentation to Expressions, Skills and XP, Retry, First Steps prompts, startup, and applicable Atlas and connection feedback. [Input hints](../ui/hud/hud_input_hint.gd) · [Progress](../ui/hud/paper_progress.gd) · [Status card](../ui/hud/paper_status_card.gd) · [Safe area](../ui/layout/safe_area.gd)
+- [x] Add interactive gallery examples for slot states, long text, simultaneous Retry and XP, progress and failure. Provide compact and keyboard, controller, and touch examples. [Gallery scene](../tools/ui_gallery/ui_gallery.tscn)
+- [x] Run menu, Retry, startup, and First Steps checks and capture both levels at desktop and simulated landscape sizes. Verify that long checkpoint names grow and shrink the card while XP maintains its spacing.
+- [ ] Check the signed APK on physical Android when hardware is connected.
+- [x] Review and close the checkpoint with an approved scoped commit and push to `origin/main`.
+
+**Player-visible check.** Slot cues match between Gear and gameplay. The active input hint is accurate and the HUD stays usable while Retry, XP and context prompts are visible.
+
+## 2026-12-02 · Implementation and verification
+
+- Gear and the live hotbar use one slot button. The menu-flow test compares icon, number, quantity and selection after assignment and in-game activation. [Desktop Gear](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/menu-desktop/gear-desktop.png) · [Touch Gear](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/menu-touch/gear-touch.png) · [Live touch hotbar](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/menu-touch/hotbar-touch.png)
+- Expressions, Retry, Fern, Lookout and placement use device-aware hints. Paper status and progress are shared with Colony Craft XP, Skills, startup and Atlas feedback. The XP card uses the current Retry bounds. The existing Lookout test now checks visibility using the Journal entry’s base Control type. [Retry above XP](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/first-steps-touch-1280x720/gather-xp.png) · [Wrapping checkpoint](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/first-steps-touch-1280x720/long-checkpoint-xp.png) · [Skills](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/first-steps-desktop/skills-journal.png) · [Traveller at rest](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/lookout-touch/traveller-at-rest.png)
+- Open the gallery scene in Godot with F6, then choose **Gear and HUD**. The local interactive sample exercises assign, clear, select, progress, device handoff and return focus. **Compact layout** stacks the examples and keeps Back accessible during scrolling. [Desktop gallery](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/hud-gallery.png) · [Compact gallery](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/hud-gallery-compact.png) · [Compact feedback](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/hud-gallery-compact-feedback.png)
+- Godot 4.7.2 passed 401 gameplay checks, the desktop and simulated-touch normal menu flows, startup, Expressions, 10 Retry checks, and 55 simulated-touch Lookout checks. First Steps progression passed 29 desktop and 37 simulated-touch checks per size. Rendered on Windows Vulkan 1.4.357 Forward Mobile with an RTX 4070 Ti SUPER at 1280 × 720, 2316 × 904, 2176 × 1812, and 2960 × 1848. [Rooftop landscape HUD](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/menu-layouts/fold5-cover-hud.png) · [Valley landscape HUD](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/first-steps-touch-2316x904/gather-xp.png) · [Tablet progression log](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/progression-2960x1848.log)
+- The signed Android arm64 APK verified under v2 and v3. It contains the shared Theme and HUD scripts, and the gallery stays editor-only. SHA-256 `39FDDC1A3A1DE305943BA4B11DACADDC97323E2D9132D0857BAB2D55EDC2A2A2`. No Android device was connected. [Signed APK](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/chibi-checkpoint-3.apk)
+
+**Review decision.** The player approved checkpoint 3 on 2026-12-02 and authorized its commit and push to `origin/main`. All three checkpoints are player-approved. The physical Android visual check remains open.

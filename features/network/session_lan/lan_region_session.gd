@@ -1,0 +1,851 @@
+class_name LanRegionSession
+extends Node
+
+## Binds one playable region to the app-lifetime LAN runtime. The runtime keeps
+## the authenticated session alive while a scene is replaced for a region move.
+
+const PresenceBridge := preload("res://features/network/session_lan/valley_lan_presence.gd")
+const AtlasPreviewScene := preload("res://ui/menu/atlas/atlas_preview.tscn")
+const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
+const AvatarScript := preload("res://features/network/session_lan/lan_avatar.gd")
+const TransferOverlayScript := preload("res://features/network/session_lan/lan_region_transfer_overlay.gd")
+const MAIN_MENU_SCRIPT_PATH := "res://ui/menu/scripts/main_menu.gd"
+const MAIN_MENU_SCENE_PATH := "res://ui/menu/main_menu.tscn"
+const DEFAULT_STATUS_DURATION := 3.0
+const POSE_INTERVAL := 0.05
+
+var _lan: Node
+var _runner: ParkourController
+var _hud: TouchControlsHUD
+var _bridge: RefCounted
+var _region_id: StringName = &""
+var _guest := false
+var _attached := false
+var _transfer_requested := false
+var _transfer_started := false
+var _guest_region_suspended := false
+var _transfer_loading_path := ""
+var _pose_timer := 0.0
+var _avatars: Dictionary[int, LanAvatar] = {}
+var _connected_companion_peers: Dictionary[int, bool] = {}
+var _region_atlas_layer: CanvasLayer
+var _region_atlas: Control
+var _shown_transfer_seconds := 0
+var _status_label: Label
+var _status_time := 0.0
+var _final_guest_exit := false
+var _reconnect_visible := false
+
+
+func _init() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+func configure(runner: ParkourController, region_id: StringName,
+		spawn_transform: Transform3D) -> bool:
+	if runner == null or region_id.is_empty() or not spawn_transform.is_finite():
+		return false
+	_runner = runner
+	_hud = runner.touch_hud
+	_region_id = region_id
+	_lan = get_node_or_null("/root/ColonyLan")
+	if not is_instance_valid(_lan):
+		return false
+	_guest = bool(_lan.call("is_guest"))
+	_place_runner_at_spawn(spawn_transform)
+	if not _guest:
+		_bridge = PresenceBridge.new(spawn_transform)
+	else:
+		_bridge = null
+	_publish_local_profile()
+	_connect_runtime_signals()
+	_connect_hud_signals()
+	var port := int(ProjectSettings.get_setting("chibi/lan/port", 24777))
+	var attach_error := int(_lan.call("attach_region", region_id, _bridge, port))
+	if attach_error != OK and _guest:
+		_show_status("LAN session could not attach to this region.")
+		return false
+	_attached = true
+	if attach_error != OK:
+		_show_status("Solo play · waiting for a local network", 8.0)
+	if is_instance_valid(_hud):
+		_update_lan_pause_mode()
+	_refresh_details()
+	_sync_avatars_from_roster()
+	if _guest:
+		_on_connection_state_changed(
+			StringName(str(_lan.get("connection_state"))),
+			&""
+		)
+	return true
+
+
+func _process(delta: float) -> void:
+	if _transfer_requested and not _guest:
+		_update_transfer_countdown()
+	if _status_time > 0.0:
+		_status_time -= delta
+		if _status_time <= 0.0 and is_instance_valid(_status_label):
+			_sync_status_surface()
+	if _transfer_loading_path.is_empty():
+		if not _transfer_started:
+			_send_presence(delta)
+		return
+	_poll_transfer_load()
+
+
+func _exit_tree() -> void:
+	_disconnect_runtime_signals()
+	_disconnect_hud_signals()
+	_clear_companion_presence()
+	if is_instance_valid(_hud) and _hud.is_inside_tree() \
+			and _hud.has_method("set_level_map_companion_marker_provider"):
+		_hud.call("set_level_map_companion_marker_provider", Callable())
+	if is_instance_valid(_lan) and _attached:
+		_lan.call("detach_region", _region_id)
+	_attached = false
+
+
+func current_region_id() -> StringName:
+	return _region_id
+
+
+## Returns admitted peers with a usable smoothed pose in this loaded region.
+func companion_marker_snapshot() -> Array[Dictionary]:
+	var snapshot: Array[Dictionary] = []
+	if not _attached or _transfer_started or _guest_region_suspended \
+			or not _transfer_loading_path.is_empty():
+		return snapshot
+	if not is_instance_valid(_runner):
+		return snapshot
+	var level_root := _runner.get_parent() as Node3D
+	if level_root == null:
+		return snapshot
+	for peer_id: int in _connected_companion_peers.keys():
+		var avatar := _avatars.get(peer_id) as LanAvatar
+		if not is_instance_valid(avatar) or not avatar.has_current_pose():
+			continue
+		var profile := avatar.map_marker_profile()
+		if profile.is_empty():
+			continue
+		var local_position := level_root.to_local(avatar.global_position)
+		if not local_position.is_finite():
+			continue
+		snapshot.append({
+			"id": StringName("companion_%d" % peer_id),
+			"display_name": str(profile.get("display_name", "Chibi")),
+			"appearance": profile.get("appearance", {}),
+			"position": local_position,
+		})
+	return snapshot
+
+
+func _publish_local_profile() -> void:
+	if not is_instance_valid(_lan) or not is_instance_valid(_runner):
+		return
+	var level_root := _runner.get_parent() as Node3D
+	if level_root == null:
+		return
+	var profile := _runner.get_map_character_marker(level_root)
+	if profile.is_empty():
+		return
+	_lan.call("set_local_profile", {
+		"name": str(profile.get("display_name", "Chibi")),
+		"appearance": profile.get("appearance", {}).duplicate(true),
+	})
+
+
+func _connect_runtime_signals() -> void:
+	for signal_name: StringName in [
+		&"remote_pose", &"remote_peer_left", &"host_availability_changed",
+		&"host_mode_changed", &"connection_state_changed", &"roster_changed",
+		&"region_transfer_offered", &"region_transfer_offer_cancelled", &"region_transfer_started",
+		&"region_transfer_rollback", &"guest_session_ended",
+	]:
+		_connect_signal(_lan, signal_name, Callable(self, "_on_" + String(signal_name)))
+
+
+func _disconnect_runtime_signals() -> void:
+	if not is_instance_valid(_lan):
+		return
+	for signal_name: StringName in [
+		&"remote_pose", &"remote_peer_left", &"host_availability_changed",
+		&"host_mode_changed", &"connection_state_changed", &"roster_changed",
+		&"region_transfer_offered", &"region_transfer_offer_cancelled", &"region_transfer_started",
+		&"region_transfer_rollback", &"guest_session_ended",
+	]:
+		_disconnect_signal(_lan, signal_name, Callable(self, "_on_" + String(signal_name)))
+
+
+func _connect_hud_signals() -> void:
+	if not is_instance_valid(_hud):
+		return
+	_connect_signal(_hud, &"colony_lan_access_mode_requested",
+		Callable(self, "_on_colony_lan_access_mode_requested"))
+	_connect_signal(_hud, &"lan_change_region_requested",
+		Callable(self, "_on_lan_change_region_requested"))
+	_connect_signal(_hud, &"lan_transfer_response_requested",
+		Callable(self, "_on_lan_transfer_response_requested"))
+
+
+func _disconnect_hud_signals() -> void:
+	if not is_instance_valid(_hud):
+		return
+	_disconnect_signal(_hud, &"colony_lan_access_mode_requested",
+		Callable(self, "_on_colony_lan_access_mode_requested"))
+	_disconnect_signal(_hud, &"lan_change_region_requested",
+		Callable(self, "_on_lan_change_region_requested"))
+	_disconnect_signal(_hud, &"lan_transfer_response_requested",
+		Callable(self, "_on_lan_transfer_response_requested"))
+
+
+func _connect_signal(target: Object, signal_name: StringName, callback: Callable) -> void:
+	if is_instance_valid(target) and target.has_signal(signal_name) \
+			and not target.is_connected(signal_name, callback):
+		target.connect(signal_name, callback)
+
+
+func _disconnect_signal(target: Object, signal_name: StringName, callback: Callable) -> void:
+	if is_instance_valid(target) and target.has_signal(signal_name) \
+			and target.is_connected(signal_name, callback):
+		target.disconnect(signal_name, callback)
+
+
+func _on_remote_pose(peer_id: int, pose: Transform3D, item_id: StringName = &"") -> void:
+	if not _connected_companion_peers.has(peer_id) or _transfer_started \
+			or _guest_region_suspended or not _transfer_loading_path.is_empty():
+		return
+	if _guest and (not is_instance_valid(_lan)
+			or StringName(str(_lan.get("connection_state"))) != &"connected"):
+		return
+	var avatar := _avatar_for_peer(peer_id)
+	if avatar != null:
+		avatar.apply_pose(pose, item_id)
+
+
+func _on_remote_peer_left(peer_id: int) -> void:
+	_connected_companion_peers.erase(peer_id)
+	var avatar := _avatars.get(peer_id) as LanAvatar
+	_avatars.erase(peer_id)
+	if is_instance_valid(avatar):
+		avatar.queue_free()
+	_refresh_details()
+
+
+func _on_host_availability_changed(available: bool, _port: int, reason: StringName) -> void:
+	_refresh_details()
+	if not available and reason == &"listener_unavailable":
+		_show_status("Solo play · waiting for a local network", 8.0)
+
+
+func _on_host_mode_changed(_mode: StringName) -> void:
+	_refresh_details()
+
+
+func _on_connection_state_changed(state: StringName, reason: StringName) -> void:
+	_refresh_details()
+	if _guest and state != &"connected":
+		_clear_companion_presence()
+	elif _guest and state == &"connected":
+		_sync_avatars_from_roster()
+	if not _guest or _final_guest_exit:
+		return
+	if is_instance_valid(_lan) and _lan.has_method("is_guest") \
+			and not bool(_lan.call("is_guest")):
+		return
+	if _is_final_session_reason(reason):
+		return
+	if state == &"connected":
+		if is_instance_valid(_hud):
+			_hud.call("hide_colony_reconnect")
+		_reconnect_visible = false
+		_show_status("Connected to the %s host" % _region_name(_region_id))
+		return
+	if state == &"disconnected" and reason == &"stopped":
+		if is_instance_valid(_hud):
+			_hud.call("hide_colony_reconnect")
+		_reconnect_visible = false
+		return
+	if state in [&"reconnecting", &"connecting", &"authenticating", &"synchronizing", &"failed", &"disconnected"]:
+		var message := _guest_connection_message(state, reason)
+		if is_instance_valid(_hud):
+			if _reconnect_visible and _hud.has_method("update_colony_reconnect_status"):
+				_hud.call("update_colony_reconnect_status", message)
+			else:
+				_hud.call("show_colony_reconnect", message)
+				_reconnect_visible = true
+		_show_status(message, 8.0)
+
+
+func _guest_connection_message(state: StringName, reason: StringName) -> String:
+	if reason == &"host_private":
+		return "The host made this region private. Return to the Atlas to leave."
+	if reason == &"valley_full":
+		return "This region already has a guest. Return to the Atlas to try another one."
+	if state == &"reconnecting":
+		return "The region connection was lost. Reconnecting to the host…"
+	if state in [&"connecting", &"authenticating", &"synchronizing"]:
+		return "Syncing %s…" % _region_name(_region_id)
+	return "The host is unavailable. Return to the Atlas to leave."
+
+
+func _is_final_session_reason(reason: StringName) -> bool:
+	return reason in [
+		&"host_exited", &"host_left", &"host_private", &"transfer_declined",
+		&"transfer_timeout", &"region_transfer_declined", &"region_transfer_timeout",
+		&"session_ended", &"session_closed",
+	]
+
+
+func _on_roster_changed(_roster: Array = []) -> void:
+	_update_lan_pause_mode()
+	_refresh_details()
+	_sync_avatars_from_roster()
+
+
+func _on_region_transfer_offered(destination_id: StringName) -> void:
+	if not _guest or not is_instance_valid(_lan):
+		return
+	_transfer_requested = true
+	var tree := get_tree()
+	var overlay: Node
+	if tree != null:
+		overlay = tree.root.get_node_or_null("LanRegionTransferOverlay")
+		if is_instance_valid(overlay) and overlay.has_method("retire_for_new_offer"):
+			overlay.call("retire_for_new_offer")
+		overlay = TransferOverlayScript.new() as Node
+		overlay.name = "LanRegionTransferOverlay"
+		overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+		tree.root.add_child(overlay)
+	if is_instance_valid(overlay) and tree != null and is_instance_valid(tree.current_scene) \
+			and bool(overlay.call("present_offer", _lan, _region_id, destination_id, tree.current_scene)):
+		_guest_region_suspended = true
+		_clear_companion_presence()
+		_set_runner_input_suppressed(true)
+		_update_lan_pause_mode()
+		_refresh_details()
+		return
+	if is_instance_valid(overlay) and overlay.has_method("retire_for_new_offer"):
+		overlay.call("retire_for_new_offer")
+	if is_instance_valid(_hud):
+		_hud.call("show_lan_transfer_offer", _region_name(destination_id))
+	_update_lan_pause_mode()
+	_refresh_details()
+
+
+func _on_region_transfer_offer_cancelled(_destination_id: StringName) -> void:
+	if not _guest:
+		return
+	_transfer_requested = false
+	_transfer_started = false
+	_guest_region_suspended = false
+	if _active_transfer_overlay() == null and is_instance_valid(_lan):
+		_lan.call("attach_region", _region_id, null,
+			int(ProjectSettings.get_setting("chibi/lan/port", 24777)))
+	_clear_companion_presence()
+	_sync_avatars_from_roster()
+	_restore_runner_input_after_failure()
+	_refresh_details()
+
+
+func _on_region_transfer_started(destination_id: StringName) -> void:
+	if not _region_is_playable(destination_id):
+		_fail_region_transfer(&"destination_not_playable")
+		return
+	_transfer_requested = false
+	_transfer_started = true
+	_guest_region_suspended = true
+	_clear_companion_presence()
+	if _guest and _active_transfer_overlay() != null:
+		_set_runner_input_suppressed(true)
+		_refresh_details()
+		return
+	if is_instance_valid(_region_atlas):
+		_region_atlas.call("set_launch_pending", true)
+	_set_runner_input_suppressed(true)
+	_update_lan_pause_mode()
+	_refresh_details()
+	_begin_transfer_load(destination_id)
+
+
+func _on_region_transfer_rollback(fallback_id: StringName) -> void:
+	if fallback_id.is_empty():
+		var safe_destination := _region_id if not _region_id.is_empty() else &"first_steps"
+		_return_to_atlas(safe_destination, "The region could not be opened. Choose another destination from the Atlas.")
+		return
+	if fallback_id != _region_id:
+		_transfer_started = true
+		_begin_transfer_load(fallback_id, true)
+		return
+	_transfer_started = false
+	_transfer_requested = false
+	_guest_region_suspended = false
+	_transfer_loading_path = ""
+	_region_id = fallback_id
+	_clear_companion_presence()
+	_sync_avatars_from_roster()
+	if not _guest and _bridge != null:
+		var port := int(ProjectSettings.get_setting("chibi/lan/port", 24777))
+		var attach_error := int(_lan.call("attach_region", fallback_id, _bridge, port))
+		if attach_error != OK:
+			_show_status("The previous region could not resume LAN play. Return to the Atlas to leave.", 8.0)
+	_refresh_details()
+	_restore_runner_input_after_failure()
+	_show_atlas_transfer_error("The destination could not be opened. Choose another region or press Back.")
+
+
+func _on_guest_session_ended(reason: StringName) -> void:
+	if not _guest or _final_guest_exit:
+		return
+	_final_guest_exit = true
+	_reconnect_visible = false
+	_guest_region_suspended = true
+	_clear_companion_presence()
+	var notice := "Your LAN session ended. Choose a destination from the Atlas."
+	if reason in [&"region_transfer_declined", &"transfer_declined"]:
+		notice = "You left the session. Choose a destination from the Atlas."
+	elif reason in [&"region_transfer_timeout", &"transfer_timeout"]:
+		notice = "The Follow offer expired. Choose a destination from the Atlas."
+	elif reason in [&"host_exited", &"host_closed", &"host_left", &"host_private"]:
+		notice = "Your friend left the session. Choose a destination from the Atlas."
+	if _active_transfer_overlay() != null:
+		return
+	_return_to_atlas(_region_id, notice)
+
+
+func _on_colony_lan_access_mode_requested(mode: StringName) -> void:
+	if not _guest and is_instance_valid(_lan) and bool(_lan.call("set_host_mode", mode)):
+		_refresh_details()
+		_show_status("%s is now %s" % [_region_name(_region_id), String(mode).capitalize()])
+
+
+func _on_lan_change_region_requested() -> void:
+	if not _guest and is_instance_valid(_lan) and bool(_lan.call("is_host")):
+		_open_region_atlas()
+
+
+func _on_lan_transfer_response_requested(follow: bool) -> void:
+	if not _guest or not _transfer_requested or not is_instance_valid(_lan):
+		return
+	_lan.call("respond_to_region_transfer", follow)
+	_update_lan_pause_mode()
+	_refresh_details()
+
+
+func _on_region_atlas_back_requested() -> void:
+	if is_instance_valid(_lan) and bool(_lan.get("region_transfer_pending")):
+		_lan.call("cancel_region_transfer")
+	_transfer_requested = false
+	_update_lan_pause_mode()
+	_close_region_atlas()
+	_refresh_details()
+
+
+func _open_region_atlas() -> void:
+	if is_instance_valid(_region_atlas) or not is_instance_valid(_runner):
+		return
+	_region_atlas_layer = CanvasLayer.new()
+	_region_atlas_layer.name = "LanRegionAtlasLayer"
+	_region_atlas_layer.layer = 100
+	_region_atlas_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var scene_root := get_tree().current_scene
+	if not is_instance_valid(scene_root):
+		return
+	scene_root.add_child(_region_atlas_layer)
+	_region_atlas = AtlasPreviewScene.instantiate() as Control
+	if _region_atlas == null:
+		_region_atlas_layer.queue_free()
+		_region_atlas_layer = null
+		return
+	_region_atlas.name = "LanRegionAtlas"
+	_region_atlas.process_mode = Node.PROCESS_MODE_ALWAYS
+	_region_atlas_layer.add_child(_region_atlas)
+	_connect_signal(_region_atlas, &"back_requested", Callable(self, "_on_region_atlas_back_requested"))
+	_connect_signal(_region_atlas, &"launch_requested", Callable(self, "_on_region_atlas_launch_requested"))
+	_region_atlas.call("set_region_transfer_mode", true)
+	_region_atlas.call("_set_selected_destination", _region_id)
+	_region_atlas.call("fit_to_visible_area")
+	_region_atlas.call("focus_back")
+
+
+func _close_region_atlas() -> void:
+	if is_instance_valid(_region_atlas):
+		_region_atlas.queue_free()
+	_region_atlas = null
+	if is_instance_valid(_region_atlas_layer):
+		_region_atlas_layer.queue_free()
+	_region_atlas_layer = null
+
+
+func _on_region_atlas_launch_requested(scene_path: String) -> void:
+	if _transfer_requested or _transfer_started or not is_instance_valid(_region_atlas) \
+			or not is_instance_valid(_lan):
+		return
+	var destination_id := StringName(str(_region_atlas.get("selected_destination_id")))
+	if not _region_is_playable(destination_id) or _scene_path_for_region(destination_id) != scene_path:
+		_region_atlas.call("show_launch_error", "Choose a playable region to travel to.")
+		return
+	_transfer_requested = true
+	if not bool(_lan.call("request_region_transfer", destination_id)):
+		_transfer_requested = false
+		_region_atlas.call("show_launch_error", "Could not offer this region. Please try again.")
+		return
+	if not _transfer_started and is_instance_valid(_region_atlas):
+		_region_atlas.call("set_interaction_enabled", false)
+		_region_atlas.call("set_launch_pending", true)
+		_shown_transfer_seconds = 0
+		_update_transfer_countdown()
+	_update_lan_pause_mode()
+
+
+func _update_transfer_countdown() -> void:
+	if not is_instance_valid(_region_atlas) or not is_instance_valid(_lan):
+		return
+	var seconds := int(_lan.call("region_transfer_seconds_remaining"))
+	if seconds > 0 and seconds != _shown_transfer_seconds:
+		_shown_transfer_seconds = seconds
+		_region_atlas.call("show_region_transfer_countdown", seconds)
+
+
+func _begin_transfer_load(destination_id: StringName, is_rollback: bool = false) -> void:
+	_set_runner_input_suppressed(true)
+	var scene_path := _scene_path_for_region(destination_id)
+	if scene_path.is_empty():
+		if is_rollback:
+			_return_to_atlas(destination_id, "The previous region could not be reopened. Choose a destination from the Atlas.")
+		else:
+			_fail_region_transfer(&"destination_not_playable")
+		return
+	_transfer_loading_path = scene_path
+	var request_error := ResourceLoader.load_threaded_request(scene_path, "PackedScene", false)
+	if request_error != OK and request_error != ERR_BUSY:
+		_transfer_loading_path = ""
+		if is_rollback:
+			_return_to_atlas(destination_id, "The previous region could not be reopened. Choose a destination from the Atlas.")
+		else:
+			_fail_region_transfer(&"destination_load_failed")
+
+
+func _poll_transfer_load() -> void:
+	var progress: Array = []
+	var status := ResourceLoader.load_threaded_get_status(_transfer_loading_path, progress)
+	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	if status != ResourceLoader.THREAD_LOAD_LOADED:
+		_transfer_loading_path = ""
+		_fail_region_transfer(&"destination_load_failed")
+		return
+	var scene_path := _transfer_loading_path
+	_transfer_loading_path = ""
+	var target_scene := ResourceLoader.load_threaded_get(scene_path) as PackedScene
+	if target_scene == null:
+		_fail_region_transfer(&"destination_load_failed")
+		return
+	if not is_inside_tree():
+		return
+	var scene_tree := get_tree()
+	if scene_tree == null:
+		return
+	var change_error := scene_tree.change_scene_to_packed(target_scene)
+	if change_error != OK:
+		_fail_region_transfer(&"destination_load_failed")
+		return
+
+
+func _fail_region_transfer(reason: StringName) -> void:
+	_transfer_loading_path = ""
+	_transfer_started = false
+	_transfer_requested = false
+	if is_instance_valid(_lan) and _lan.has_method("fail_region_transfer"):
+		var fallback_id := StringName(str(_lan.call("fail_region_transfer", reason)))
+		if not fallback_id.is_empty():
+			_region_id = fallback_id
+			if not _guest and _bridge != null:
+				var port := int(ProjectSettings.get_setting("chibi/lan/port", 24777))
+				var attach_error := int(_lan.call("attach_region", fallback_id, _bridge, port))
+				if attach_error != OK:
+					_show_status("The previous region could not resume LAN play. Return to the Atlas to leave.", 8.0)
+			_refresh_details()
+			_restore_runner_input_after_failure()
+			_show_atlas_transfer_error("The destination could not be opened. Choose another region or press Back.")
+		elif _guest and not _final_guest_exit:
+			_return_to_atlas(_region_id, "The destination could not be opened. Choose another region from the Atlas.")
+			return
+	_restore_runner_input_after_failure()
+	if is_instance_valid(_region_atlas):
+		_region_atlas.call("set_launch_pending", false)
+		_region_atlas.call("set_interaction_enabled", true)
+		_region_atlas.call("show_launch_error", "The destination could not be opened. Choose another region or press Back.")
+	else:
+		_show_status("The destination could not be opened. Return to the Atlas to choose another region.", 8.0)
+
+
+func _show_atlas_transfer_error(message: String) -> void:
+	if is_instance_valid(_region_atlas):
+		_region_atlas.call("set_launch_pending", false)
+		_region_atlas.call("set_interaction_enabled", true)
+		_region_atlas.call("show_launch_error", message)
+	else:
+		_show_status(message, 8.0)
+
+
+func _return_to_atlas(destination_id: StringName, notice: String = "") -> void:
+	if _active_transfer_overlay() != null:
+		return
+	if is_instance_valid(_hud) and _hud.is_inside_tree() and _hud.has_method("return_to_atlas"):
+		_hud.call("return_to_atlas", destination_id, notice)
+		return
+	if not is_inside_tree():
+		return
+	var menu_script := load(MAIN_MENU_SCRIPT_PATH) as Script
+	if menu_script != null:
+		menu_script.call("request_atlas_return", destination_id, notice)
+	var scene_tree := get_tree()
+	if scene_tree != null:
+		scene_tree.change_scene_to_file(MAIN_MENU_SCENE_PATH)
+
+
+func _active_transfer_overlay() -> Node:
+	if not is_inside_tree():
+		return null
+	var tree := get_tree()
+	if tree == null:
+		return null
+	var overlay := tree.root.get_node_or_null("LanRegionTransferOverlay")
+	if is_instance_valid(overlay) and overlay.has_method("is_offer_active") \
+			and bool(overlay.call("is_offer_active")):
+		return overlay
+	return null
+
+
+func _send_presence(delta: float) -> void:
+	if not _attached or not is_instance_valid(_runner) or not is_instance_valid(_lan):
+		return
+	_pose_timer += delta
+	if _pose_timer < POSE_INTERVAL:
+		return
+	_pose_timer = 0.0
+	_lan.call("send_pose", _runner.global_transform, _carried_item())
+
+
+func _carried_item() -> StringName:
+	if not is_instance_valid(_runner) or _runner.hotbar == null or _runner.inventory == null:
+		return &""
+	var item := _runner.hotbar.selected_item_id
+	if item not in [&"strawberry", &"material.river_pebble"]:
+		return &""
+	return item if _runner.inventory.get_quantity(item) > 0 else &""
+
+
+func _refresh_details() -> void:
+	if not is_instance_valid(_lan) or not is_instance_valid(_hud) \
+			or not _hud.has_method("set_colony_lan_details"):
+		return
+	var host := not _guest
+	var players: Array[Dictionary] = []
+	if _lan.has_method("roster_snapshot"):
+		var roster: Variant = _lan.call("roster_snapshot")
+		if roster is Array:
+			for entry: Variant in roster:
+				if entry is Dictionary:
+					players.append(entry.duplicate(true))
+	var port := int(ProjectSettings.get_setting("chibi/lan/port", 24777))
+	var available := bool(_lan.call("is_host")) if host else false
+	var addresses: Array[String] = []
+	if host and _lan.has_method("host_addresses"):
+		var address_result: Variant = _lan.call("host_addresses")
+		if address_result is Array:
+			for address: Variant in address_result:
+				addresses.append(str(address))
+	_hud.call("set_colony_lan_details", {
+		"role": &"host" if host else &"guest",
+		"mode": StringName(str(_lan.get("host_mode"))) if host else &"",
+		"port": port,
+		"available": available,
+		"addresses": addresses,
+		"region_name": _region_name(_region_id),
+		"time_of_day": "Daytime",
+		"players": players,
+		"transfer_pending": bool(_lan.get("region_transfer_pending")),
+		"multiplayer_active": _should_keep_journal_live(),
+	})
+	_update_lan_pause_mode()
+
+
+func _sync_avatars_from_roster() -> void:
+	if not is_instance_valid(_lan) or not _lan.has_method("roster_snapshot"):
+		return
+	var roster: Variant = _lan.call("roster_snapshot")
+	if not roster is Array:
+		return
+	var present: Dictionary[int, bool] = {}
+	for entry: Variant in roster:
+		if not entry is Dictionary or bool(entry.get("local", false)) \
+				or not bool(entry.get("connected", false)):
+			continue
+		var peer_id := int(entry.get("peer_id", 0))
+		if peer_id <= 0:
+			continue
+		present[peer_id] = true
+		var avatar := _avatar_for_peer(peer_id)
+		if avatar != null:
+			avatar.call("set_profile", entry)
+	_connected_companion_peers = present
+	for peer_id: int in _avatars.keys():
+		if present.has(peer_id):
+			continue
+		var avatar := _avatars[peer_id] as LanAvatar
+		_avatars.erase(peer_id)
+		if is_instance_valid(avatar):
+			avatar.queue_free()
+
+
+func _avatar_for_peer(peer_id: int) -> LanAvatar:
+	if peer_id <= 0 or not is_instance_valid(_runner):
+		return null
+	var avatar := _avatars.get(peer_id) as LanAvatar
+	if is_instance_valid(avatar):
+		return avatar
+	avatar = AvatarScript.new() as LanAvatar
+	if avatar == null:
+		return null
+	avatar.name = "LanAvatar%d" % peer_id
+	_runner.get_parent().add_child(avatar)
+	var profile := _profile_for_peer(peer_id)
+	if not avatar.configure(peer_id, profile):
+		avatar.queue_free()
+		return null
+	_avatars[peer_id] = avatar
+	return avatar
+
+
+func _profile_for_peer(peer_id: int) -> Dictionary:
+	if not is_instance_valid(_lan) or not _lan.has_method("roster_snapshot"):
+		return {}
+	var roster: Variant = _lan.call("roster_snapshot")
+	if not roster is Array:
+		return {}
+	for entry: Variant in roster:
+		if entry is Dictionary and int(entry.get("peer_id", 0)) == peer_id:
+			return entry.duplicate(true)
+	return {}
+
+
+func _clear_avatars() -> void:
+	for peer_id: int in _avatars.keys():
+		var avatar := _avatars[peer_id] as LanAvatar
+		if is_instance_valid(avatar):
+			avatar.queue_free()
+	_avatars.clear()
+
+
+func _clear_companion_presence() -> void:
+	_connected_companion_peers.clear()
+	_clear_avatars()
+
+
+func _place_runner_at_spawn(spawn_transform: Transform3D) -> void:
+	if not is_instance_valid(_runner):
+		return
+	_runner.reset_for_respawn(spawn_transform.origin)
+	_runner.global_transform = Transform3D(
+		spawn_transform.basis.orthonormalized(), spawn_transform.origin
+	)
+	_runner.reset_physics_interpolation()
+	if _runner.camera_ctrl != null:
+		var camera_pitch := _runner.camera_ctrl.pitch
+		_runner.camera_ctrl.yaw = spawn_transform.basis.orthonormalized().get_euler().y
+		_runner.camera_ctrl.pitch = camera_pitch
+		_runner.camera_ctrl.reset_after_teleport()
+
+
+func _update_lan_pause_mode() -> void:
+	if not is_inside_tree() or not is_instance_valid(_hud) or not _hud.is_inside_tree() \
+			or not is_instance_valid(_lan):
+		return
+	_hud.call("set_lan_multiplayer_active", _should_keep_journal_live())
+
+
+func _should_keep_journal_live() -> bool:
+	if not is_instance_valid(_lan):
+		return false
+	var active := bool(_lan.get("region_transfer_pending"))
+	if _guest:
+		active = active or StringName(str(_lan.get("connection_state"))) in [
+			&"connected", &"connecting", &"authenticating", &"synchronizing", &"reconnecting",
+		]
+	else:
+		if _lan.has_method("roster_snapshot"):
+			for entry: Dictionary in _lan.call("roster_snapshot"):
+				if not bool(entry.get("local", false)):
+					active = true
+					break
+	return active
+
+
+func _set_runner_input_suppressed(suppressed: bool) -> void:
+	if is_instance_valid(_runner) and _runner.chibi_input != null:
+		_runner.chibi_input.set_gameplay_input_suppressed(suppressed)
+	if is_instance_valid(_hud) and _hud.has_method("set_gameplay_input_suppressed"):
+		_hud.call("set_gameplay_input_suppressed", suppressed)
+
+
+func _restore_runner_input_after_failure() -> void:
+	if is_instance_valid(_hud) and bool(_hud.get("menu_open")):
+		return
+	_set_runner_input_suppressed(false)
+
+
+func _region_is_playable(region_id: StringName) -> bool:
+	return not _scene_path_for_region(region_id).is_empty()
+
+
+func _scene_path_for_region(region_id: StringName) -> String:
+	var catalog := AtlasCatalog.new()
+	catalog.read_catalog()
+	var record: Variant = catalog.destinations.get(region_id)
+	return AtlasCatalog.launch_scene(record) if record is Dictionary else ""
+
+
+func _region_name(region_id: StringName) -> String:
+	var catalog := AtlasCatalog.new()
+	catalog.read_catalog()
+	var record: Variant = catalog.destinations.get(region_id)
+	if record is Dictionary:
+		return str(record.get("title", String(region_id).replace("_", " ").capitalize()))
+	return String(region_id).replace("_", " ").capitalize()
+
+
+func _show_status(message: String, duration: float = DEFAULT_STATUS_DURATION) -> void:
+	if not is_instance_valid(_status_label):
+		var layer := CanvasLayer.new()
+		layer.layer = 110
+		layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(layer)
+		var margin := MarginContainer.new()
+		margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		margin.add_theme_constant_override("margin_top", 14)
+		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(margin)
+		_status_label = Label.new()
+		_status_label.name = "LanRegionStatus"
+		_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_status_label.add_theme_color_override("font_color", Color("fff1d7"))
+		_status_label.add_theme_color_override("font_outline_color", Color("392434"))
+		_status_label.add_theme_constant_override("outline_size", 7)
+		_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		margin.add_child(_status_label)
+	_status_label.text = message
+	_status_label.show()
+	_status_time = duration
+	_sync_status_surface()
+
+
+func _sync_status_surface() -> void:
+	if not is_instance_valid(_status_label):
+		return
+	var open := is_instance_valid(_hud) and bool(_hud.get("menu_open"))
+	var message := _status_label.text if _status_time > 0.0 else ""
+	if is_instance_valid(_hud):
+		_hud.call("set_colony_lan_status", message if open else "")
+	_status_label.visible = not open and not message.is_empty()

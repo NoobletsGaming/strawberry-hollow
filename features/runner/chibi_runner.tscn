@@ -1,0 +1,340 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/runner/movement/parkour_controller.gd" id="1_qwb0e"]
+[ext_resource type="Script" path="res://features/runner/movement/parkour_config.gd" id="2_ca6kr"]
+[ext_resource type="PackedScene" path="res://assets/characters/chibi_runner.glb" id="3_cgoh2"]
+[ext_resource type="Script" path="res://features/runner/vfx/wind_ribbon.gd" id="4_qc7pk"]
+[ext_resource type="Script" path="res://features/runner/movement/chibi_input.gd" id="5_0q7gw"]
+[ext_resource type="Script" path="res://features/runner/animation/chibi_anim_controller.gd" id="6_dpwoc"]
+[ext_resource type="Script" path="res://features/runner/vfx/chibi_juice.gd" id="7_o5y04"]
+[ext_resource type="PackedScene" path="res://features/runner/vfx/dust_puff.tscn" id="8_nijlk"]
+[ext_resource type="PackedScene" path="res://features/runner/vfx/flow_sparkle.tscn" id="9_i1e73"]
+[ext_resource type="PackedScene" path="res://features/runner/vfx/super_bounce_wind.tscn" id="10_pwsls"]
+[ext_resource type="Script" path="res://addons/godot_state_charts/state_chart.gd" id="11_regd2"]
+[ext_resource type="Script" path="res://addons/godot_state_charts/compound_state.gd" id="12_l3h2w"]
+[ext_resource type="Script" path="res://addons/godot_state_charts/atomic_state.gd" id="13_6tvh4"]
+[ext_resource type="Script" path="res://addons/godot_state_charts/transition.gd" id="14_wea2j"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd" id="15_np7kk"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/resources/tween_resource.gd" id="16_1xmqu"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/resources/camera_3d_resource.gd" id="17_7pl87"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera_host/phantom_camera_host.gd" id="18_4c7ah"]
+[ext_resource type="Script" path="res://features/runner/camera/chibi_camera_controller.gd" id="19_ye737"]
+[ext_resource type="Script" path="res://ui/hud/touch_controls.gd" id="20_twxfd"]
+[ext_resource type="Script" path="res://features/runner/animation/chibi_rig_binder.gd" id="21_cdi0p"]
+
+[sub_resource type="Resource" id="Resource_6mvq0"]
+script = ExtResource("2_ca6kr")
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_2kifw"]
+radius = 0.28
+height = 1.2
+
+[sub_resource type="Resource" id="Resource_k4m30"]
+script = ExtResource("16_1xmqu")
+duration = 0.27
+
+[sub_resource type="Resource" id="Resource_pm6aq"]
+script = ExtResource("17_7pl87")
+fov = 59.0
+
+[sub_resource type="Resource" id="Resource_18vr5"]
+script = ExtResource("16_1xmqu")
+duration = 0.32
+
+[node name="ChibiRunner" type="CharacterBody3D" unique_id=1303755234 node_paths=PackedStringArray("state_chart", "chibi_input", "camera_ctrl", "anim_ctrl", "juice", "collision_shape", "visual_pivot", "touch_hud") groups=["player"]]
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("1_qwb0e")
+config = SubResource("Resource_6mvq0")
+state_chart = NodePath("StateChart")
+chibi_input = NodePath("ChibiInput")
+camera_ctrl = NodePath("ChibiCameraController")
+anim_ctrl = NodePath("ChibiAnimController")
+juice = NodePath("ChibiJuice")
+collision_shape = NodePath("CollisionShape3D")
+visual_pivot = NodePath("VisualPivot")
+touch_hud = NodePath("TouchControlsHUD")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=279447287]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+shape = SubResource("CapsuleShape3D_2kifw")
+
+[node name="AnimationTree" type="AnimationTree" parent="." unique_id=489133686]
+process_priority = -20
+
+[node name="VisualPivot" type="Node3D" parent="." unique_id=1558310114]
+
+[node name="ChibiModel" type="Node3D" parent="VisualPivot" unique_id=462754209 instance=ExtResource("3_cgoh2")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="RibbonAnchor" type="Node3D" parent="VisualPivot" unique_id=619467650]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0.12)
+
+[node name="WindRibbon" type="MeshInstance3D" parent="VisualPivot/RibbonAnchor" unique_id=1478906731]
+script = ExtResource("4_qc7pk")
+
+[node name="ChibiInput" type="Node" parent="." unique_id=1523340197]
+script = ExtResource("5_0q7gw")
+
+[node name="ChibiAnimController" type="Node" parent="." unique_id=1382081032]
+script = ExtResource("6_dpwoc")
+
+[node name="SFXPlayer" type="AudioStreamPlayer3D" parent="." unique_id=356979691]
+max_distance = 25.0
+bus = &"SFX"
+
+[node name="VoicePlayer" type="AudioStreamPlayer3D" parent="." unique_id=265962964]
+max_distance = 25.0
+bus = &"Voice"
+
+[node name="ChibiJuice" type="Node" parent="." unique_id=1479990 node_paths=PackedStringArray("visual_pivot", "sfx_player", "voice_player", "wind_ribbon")]
+script = ExtResource("7_o5y04")
+config = SubResource("Resource_6mvq0")
+visual_pivot = NodePath("../VisualPivot")
+sfx_player = NodePath("../SFXPlayer")
+voice_player = NodePath("../VoicePlayer")
+wind_ribbon = NodePath("../VisualPivot/RibbonAnchor/WindRibbon")
+dust_puff_scene = ExtResource("8_nijlk")
+flow_sparkle_scene = ExtResource("9_i1e73")
+super_bounce_wind_scene = ExtResource("10_pwsls")
+
+[node name="StateChart" type="Node" parent="." unique_id=109229824]
+script = ExtResource("11_regd2")
+warn_on_sending_unknown_events = false
+
+[node name="ParkourRoot" type="Node" parent="StateChart" unique_id=962392974]
+script = ExtResource("12_l3h2w")
+initial_state = NodePath("Locomotion")
+
+[node name="Locomotion" type="Node" parent="StateChart/ParkourRoot" unique_id=1497048565]
+script = ExtResource("13_6tvh4")
+
+[node name="SpeedVault" type="Node" parent="StateChart/ParkourRoot" unique_id=981744144]
+script = ExtResource("13_6tvh4")
+
+[node name="WallRun" type="Node" parent="StateChart/ParkourRoot" unique_id=550932789]
+script = ExtResource("13_6tvh4")
+
+[node name="Slide" type="Node" parent="StateChart/ParkourRoot" unique_id=1047287582]
+script = ExtResource("13_6tvh4")
+
+[node name="LandRoll" type="Node" parent="StateChart/ParkourRoot" unique_id=376473630]
+script = ExtResource("13_6tvh4")
+
+[node name="PoolSwim" type="Node" parent="StateChart/ParkourRoot" unique_id=2099883179]
+script = ExtResource("13_6tvh4")
+
+[node name="Ledge" type="Node" parent="StateChart/ParkourRoot" unique_id=552968095]
+script = ExtResource("12_l3h2w")
+initial_state = NodePath("LedgeHang")
+
+[node name="LedgeHang" type="Node" parent="StateChart/ParkourRoot/Ledge" unique_id=1972109853]
+script = ExtResource("13_6tvh4")
+
+[node name="LedgeShimmy" type="Node" parent="StateChart/ParkourRoot/Ledge" unique_id=197663616]
+script = ExtResource("13_6tvh4")
+
+[node name="LedgeCorner" type="Node" parent="StateChart/ParkourRoot/Ledge" unique_id=40580123]
+script = ExtResource("13_6tvh4")
+
+[node name="MantleUp" type="Node" parent="StateChart/ParkourRoot/Ledge" unique_id=156994864]
+script = ExtResource("13_6tvh4")
+
+[node name="Climbing" type="Node" parent="StateChart/ParkourRoot" unique_id=1557473113]
+script = ExtResource("12_l3h2w")
+initial_state = NodePath("ClimbWall")
+
+[node name="ClimbWall" type="Node" parent="StateChart/ParkourRoot/Climbing" unique_id=2049968983]
+script = ExtResource("13_6tvh4")
+
+[node name="Interactive" type="Node" parent="StateChart/ParkourRoot" unique_id=481596435]
+script = ExtResource("12_l3h2w")
+initial_state = NodePath("PolePerch")
+
+[node name="PolePerch" type="Node" parent="StateChart/ParkourRoot/Interactive" unique_id=984964679]
+script = ExtResource("13_6tvh4")
+
+[node name="PoleHop" type="Node" parent="StateChart/ParkourRoot/Interactive" unique_id=1250330161]
+script = ExtResource("13_6tvh4")
+
+[node name="BalanceBeam" type="Node" parent="StateChart/ParkourRoot/Interactive" unique_id=1577956750]
+script = ExtResource("13_6tvh4")
+
+[node name="BalanceRope" type="Node" parent="StateChart/ParkourRoot/Interactive" unique_id=272392433]
+script = ExtResource("13_6tvh4")
+
+[node name="RopeLine" type="Node" parent="StateChart/ParkourRoot/Interactive" unique_id=317675253]
+script = ExtResource("13_6tvh4")
+
+[node name="ZipLine" type="Node" parent="StateChart/ParkourRoot/Interactive" unique_id=1698313473]
+script = ExtResource("13_6tvh4")
+
+[node name="RopeSwing" type="Node" parent="StateChart/ParkourRoot/Interactive" unique_id=125640045]
+script = ExtResource("13_6tvh4")
+
+[node name="To_locomotion" type="Node" parent="StateChart/ParkourRoot" unique_id=1910368202]
+script = ExtResource("14_wea2j")
+to = NodePath("../Locomotion")
+event = &"to_locomotion"
+delay_in_seconds = "0.0"
+
+[node name="To_speed_vault" type="Node" parent="StateChart/ParkourRoot" unique_id=659394895]
+script = ExtResource("14_wea2j")
+to = NodePath("../SpeedVault")
+event = &"to_speed_vault"
+delay_in_seconds = "0.0"
+
+[node name="To_wall_run" type="Node" parent="StateChart/ParkourRoot" unique_id=1762300673]
+script = ExtResource("14_wea2j")
+to = NodePath("../WallRun")
+event = &"to_wall_run"
+delay_in_seconds = "0.0"
+
+[node name="To_slide" type="Node" parent="StateChart/ParkourRoot" unique_id=1476136673]
+script = ExtResource("14_wea2j")
+to = NodePath("../Slide")
+event = &"to_slide"
+delay_in_seconds = "0.0"
+
+[node name="To_land_roll" type="Node" parent="StateChart/ParkourRoot" unique_id=224223669]
+script = ExtResource("14_wea2j")
+to = NodePath("../LandRoll")
+event = &"to_land_roll"
+delay_in_seconds = "0.0"
+
+[node name="To_pool_swim" type="Node" parent="StateChart/ParkourRoot" unique_id=466937506]
+script = ExtResource("14_wea2j")
+to = NodePath("../PoolSwim")
+event = &"to_pool_swim"
+delay_in_seconds = "0.0"
+
+[node name="To_ledge_hang" type="Node" parent="StateChart/ParkourRoot" unique_id=284495090]
+script = ExtResource("14_wea2j")
+to = NodePath("../Ledge/LedgeHang")
+event = &"to_ledge_hang"
+delay_in_seconds = "0.0"
+
+[node name="To_ledge_shimmy" type="Node" parent="StateChart/ParkourRoot" unique_id=1344419834]
+script = ExtResource("14_wea2j")
+to = NodePath("../Ledge/LedgeShimmy")
+event = &"to_ledge_shimmy"
+delay_in_seconds = "0.0"
+
+[node name="To_ledge_corner" type="Node" parent="StateChart/ParkourRoot" unique_id=429407886]
+script = ExtResource("14_wea2j")
+to = NodePath("../Ledge/LedgeCorner")
+event = &"to_ledge_corner"
+delay_in_seconds = "0.0"
+
+[node name="To_mantle_up" type="Node" parent="StateChart/ParkourRoot" unique_id=1743290808]
+script = ExtResource("14_wea2j")
+to = NodePath("../Ledge/MantleUp")
+event = &"to_mantle_up"
+delay_in_seconds = "0.0"
+
+[node name="To_climb_wall" type="Node" parent="StateChart/ParkourRoot" unique_id=1634329124]
+script = ExtResource("14_wea2j")
+to = NodePath("../Climbing/ClimbWall")
+event = &"to_climb_wall"
+delay_in_seconds = "0.0"
+
+[node name="To_pole_perch" type="Node" parent="StateChart/ParkourRoot" unique_id=930441085]
+script = ExtResource("14_wea2j")
+to = NodePath("../Interactive/PolePerch")
+event = &"to_pole_perch"
+delay_in_seconds = "0.0"
+
+[node name="To_pole_hop" type="Node" parent="StateChart/ParkourRoot" unique_id=1815271780]
+script = ExtResource("14_wea2j")
+to = NodePath("../Interactive/PoleHop")
+event = &"to_pole_hop"
+delay_in_seconds = "0.0"
+
+[node name="To_balance_beam" type="Node" parent="StateChart/ParkourRoot" unique_id=1409328166]
+script = ExtResource("14_wea2j")
+to = NodePath("../Interactive/BalanceBeam")
+event = &"to_balance_beam"
+delay_in_seconds = "0.0"
+
+[node name="To_balance_rope" type="Node" parent="StateChart/ParkourRoot" unique_id=71579222]
+script = ExtResource("14_wea2j")
+to = NodePath("../Interactive/BalanceRope")
+event = &"to_balance_rope"
+delay_in_seconds = "0.0"
+
+[node name="To_rope_line" type="Node" parent="StateChart/ParkourRoot" unique_id=553882406]
+script = ExtResource("14_wea2j")
+to = NodePath("../Interactive/RopeLine")
+event = &"to_rope_line"
+delay_in_seconds = "0.0"
+
+[node name="To_zip_line" type="Node" parent="StateChart/ParkourRoot" unique_id=1585656777]
+script = ExtResource("14_wea2j")
+to = NodePath("../Interactive/ZipLine")
+event = &"to_zip_line"
+delay_in_seconds = "0.0"
+
+[node name="To_rope_swing" type="Node" parent="StateChart/ParkourRoot" unique_id=1486921830]
+script = ExtResource("14_wea2j")
+to = NodePath("../Interactive/RopeSwing")
+event = &"to_rope_swing"
+delay_in_seconds = "0.0"
+
+[node name="ParkourPCam" type="Node3D" parent="." unique_id=832425842 node_paths=PackedStringArray("follow_target")]
+script = ExtResource("15_np7kk")
+priority = 10
+follow_mode = 6
+follow_target = NodePath("..")
+tween_on_load = false
+tween_resource = SubResource("Resource_k4m30")
+camera_3d_resource = SubResource("Resource_pm6aq")
+follow_offset = Vector3(0.24, 0.94, 0)
+follow_damping = true
+follow_damping_value = Vector3(0.06, 0.11, 0.06)
+follow_distance = 2.3
+spring_length = 2.3
+margin = 0.18
+align_transform_with_view = Callable()
+align_position_with_view = Callable()
+align_rotation_with_view = Callable()
+
+[node name="ClimbPCam" type="Node3D" parent="." unique_id=1029526736 node_paths=PackedStringArray("follow_target")]
+script = ExtResource("15_np7kk")
+follow_mode = 6
+follow_target = NodePath("..")
+tween_resource = SubResource("Resource_18vr5")
+follow_offset = Vector3(0, 0.85, 0)
+follow_damping = true
+follow_damping_value = Vector3(0.12, 0.12, 0.12)
+follow_distance = 2.85
+spring_length = 2.85
+align_transform_with_view = Callable()
+align_position_with_view = Callable()
+align_rotation_with_view = Callable()
+
+[node name="MainCamera3D" type="Camera3D" parent="." unique_id=1215972529]
+current = true
+fov = 59.0
+
+[node name="PhantomCameraHost" type="Node" parent="MainCamera3D" unique_id=1926506157]
+script = ExtResource("18_4c7ah")
+
+[node name="ChibiCameraController" type="Node" parent="." unique_id=1381139363 node_paths=PackedStringArray("parkour_pcam", "climb_pcam", "active_camera")]
+script = ExtResource("19_ye737")
+config = SubResource("Resource_6mvq0")
+parkour_pcam = NodePath("../ParkourPCam")
+climb_pcam = NodePath("../ClimbPCam")
+active_camera = NodePath("../MainCamera3D")
+
+[node name="TouchControlsHUD" type="CanvasLayer" parent="." unique_id=1315551707 node_paths=PackedStringArray("chibi_input", "state_chart")]
+script = ExtResource("20_twxfd")
+chibi_input = NodePath("../ChibiInput")
+state_chart = NodePath("../StateChart")
+
+[node name="ChibiRigBinder" type="Node" parent="." unique_id=1270633793 node_paths=PackedStringArray("controller", "visual_pivot", "anim_tree", "anim_ctrl", "juice")]
+script = ExtResource("21_cdi0p")
+controller = NodePath("..")
+visual_pivot = NodePath("../VisualPivot")
+anim_tree = NodePath("../AnimationTree")
+anim_ctrl = NodePath("../ChibiAnimController")
+juice = NodePath("../ChibiJuice")

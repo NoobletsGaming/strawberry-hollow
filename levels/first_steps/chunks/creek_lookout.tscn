@@ -1,0 +1,89 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="PackedScene" path="res://features/scenery/woodland_footbridge/woodland_footbridge.tscn" id="1_bridge"]
+[ext_resource type="PackedScene" path="res://features/scenery/woodland_waymark/woodland_waymark.tscn" id="2_waymark"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/mixed_bellflower_cluster.glb" id="5_blooms"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb" id="10_arching"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb" id="11_painted_blooms"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="12_moss_mound"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="6_boulder"]
+[ext_resource type="PackedScene" path="res://features/items/river_pebble/river_pebble_pickup.tscn" id="9_pebbles"]
+
+[node name="CreekLookout" type="Node3D"]
+
+[node name="Footbridge" parent="." instance=ExtResource("1_bridge")]
+position = Vector3(30.5, 5.225, 22)
+rotation = Vector3(0, -0.55165498, 0.0608511)
+span_m = 15.292642
+
+[node name="LookoutRiverPebblePickup" parent="." instance=ExtResource("9_pebbles")]
+position = Vector3(49, 6.05, 43.5)
+quantity = 2
+
+[node name="LowerTrailMarker" parent="." instance=ExtResource("2_waymark")]
+position = Vector3(25, 3.40, 52)
+rotation = Vector3(0, 0.39, 0)
+legend = "Creek Lookout\nTimber bridge"
+
+[node name="BridgeMarker" parent="." instance=ExtResource("2_waymark")]
+position = Vector3(38, 5.92, 30)
+rotation = Vector3(0, -0.48, 0)
+legend = "Creek Lookout\nCross the bridge"
+
+[node name="HighTrailMarker" parent="." instance=ExtResource("2_waymark")]
+position = Vector3(44, 6.58, 30)
+rotation = Vector3(0, -2.05, 0)
+legend = "High Trail\nFollow the ridge"
+
+[node name="ReturnMarker" parent="." instance=ExtResource("2_waymark")]
+position = Vector3(45.45, 6.05, 43)
+rotation = Vector3(0, 2.85, 0)
+legend = "Creek Meadow\nReturn south"
+
+[node name="WestMossStone" parent="." instance=ExtResource("6_boulder")]
+position = Vector3(19.9, 5.27, 10.7)
+rotation = Vector3(0, 0.36, 0)
+scale = Vector3(0.74, 0.74, 0.74)
+
+[node name="EastMossStone" parent="." instance=ExtResource("6_boulder")]
+position = Vector3(41.4, 6.44, 30.7)
+rotation = Vector3(0, -0.6, 0)
+scale = Vector3(0.55, 0.55, 0.55)
+
+[node name="LookoutMeadowFlowers" parent="." instance=ExtResource("10_arching")]
+position = Vector3(21.7, 5.18, 11.5)
+rotation = Vector3(0, 0.6, 0)
+scale = Vector3(1.28, 1.28, 1.28)
+
+[node name="LookoutClover" parent="." instance=ExtResource("5_blooms")]
+position = Vector3(27.8, 5.8, 12.8)
+scale = Vector3(0.92, 0.92, 0.92)
+
+[node name="BridgeLandingFlowers" parent="." instance=ExtResource("10_arching")]
+position = Vector3(36.3, 5.94, 29.1)
+rotation = Vector3(0, -0.7, 0)
+scale = Vector3(1.36, 1.36, 1.36)
+
+[node name="BridgeLandingMossStone" parent="." instance=ExtResource("6_boulder")]
+position = Vector3(39.5, 6.08, 27.4)
+rotation = Vector3(0, 0.3, 0)
+scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="LookoutForegroundFlowers" parent="." instance=ExtResource("10_arching")]
+position = Vector3(18.3, 5.14, 15.3)
+rotation = Vector3(0, -0.5, 0)
+scale = Vector3(1.12, 1.12, 1.12)
+
+[node name="LookoutOuterWestMossMound" parent="." instance=ExtResource("12_moss_mound")]
+position = Vector3(18, 5.26, 9)
+scale = Vector3(0.92, 0.78, 0.92)
+
+[node name="LookoutOuterWestBlooms" parent="." instance=ExtResource("11_painted_blooms")]
+position = Vector3(24, 5.64, 9)
+rotation = Vector3(0, 0.46, 0)
+scale = Vector3(1.1, 1.08, 1.1)
+
+[node name="LookoutOuterWestSmallBlooms" parent="." instance=ExtResource("11_painted_blooms")]
+position = Vector3(26, 5.84, 9)
+rotation = Vector3(0, -0.34, 0)
+scale = Vector3(0.84, 0.86, 0.84)

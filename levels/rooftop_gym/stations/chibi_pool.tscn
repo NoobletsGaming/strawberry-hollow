@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3 uid="uid://f7m3k9w2c5p8d"]
+
+[ext_resource type="Script" path="res://levels/rooftop_gym/stations/chibi_pool.gd" id="1_pool"]
+
+[node name="RooftopPoolFixture" type="Node3D"]
+script = ExtResource("1_pool")
+fit_existing_deck = false

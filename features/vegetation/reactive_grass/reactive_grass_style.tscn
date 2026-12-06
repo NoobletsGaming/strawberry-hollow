@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://addons/simplegrasstextured/grass.gd" id="1_kp1w4"]
+
+[node name="ReactiveGrassStyle" type="MultiMeshInstance3D" unique_id=642177189]
+script = ExtResource("1_kp1w4")
+albedo = Color(0.71, 0.83, 0.53, 1)
+scale_h = 0.48
+scale_w = 0.62
+interactive = false
+interactive_level_y = 0.45

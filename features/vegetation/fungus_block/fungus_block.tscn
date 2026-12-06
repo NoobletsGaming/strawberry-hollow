@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3 uid="uid://cljkbehwnhhhw"]
+
+[ext_resource type="PackedScene" uid="uid://ddq0eawxderfg" path="res://assets/environment/woodland/forest/mushroom_cap_step.glb" id="1_step_visual"]
+[ext_resource type="Shape3D" path="res://features/vegetation/fungus_block/fungus_block_collision.tres" id="2_step_collision"]
+
+[node name="FungusBlock" type="Node3D" groups=["meadow_vegetation_blocker"]]
+
+[node name="StepVisual" parent="." instance=ExtResource("1_step_visual")]
+position = Vector3(0, 0.1884444, 0)
+scale = Vector3(0.8, 0.8, 0.8)
+
+[node name="SolidBody" type="StaticBody3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SolidBody"]
+position = Vector3(0, 0.175647, 0)
+scale = Vector3(0.8, 0.8, 0.8)
+shape = ExtResource("2_step_collision")

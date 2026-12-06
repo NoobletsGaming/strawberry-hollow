@@ -1,0 +1,12 @@
+{
+  "world_id": "first_steps_streaming_fixture",
+  "cell_size_m": 64,
+  "terrain_regions": {
+    "-1,0": "terrain_data/terrain3d-01_00.res",
+    "0,0": "terrain_data/terrain3d_00_00.res"
+  },
+  "gameplay_chunks": {
+    "-1,0": "chunks/chunk_west.tscn",
+    "0,0": "chunks/chunk_east.tscn"
+  }
+}

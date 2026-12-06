@@ -1,0 +1,5 @@
+[gd_scene load_steps=2 format=3 uid="uid://d5r8p2w6k3m9c"]
+
+[ext_resource type="PackedScene" path="res://features/water/water_body_3d.tscn" id="1_water"]
+
+[node name="StillWater" instance=ExtResource("1_water")]

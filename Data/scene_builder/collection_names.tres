@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CollectionNames" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://bbqiktl78acmh" path="res://addons/scene_builder/scene_builder_collections.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+palette_name_1 = "First Steps"
+palette_name_2 = "Water"
+name_01 = "Stones & Moss"
+name_02 = "Flowers"
+name_03 = "Plants & Leaves"
+name_04 = "Strawberries"
+name_05 = "Gameplay"
+p2_name_01 = "Still Water"
+p2_name_02 = "Rooftop Pool"

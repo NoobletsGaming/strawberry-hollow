@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="WaterProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://features/water/scripts/water_profile.gd" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+underwater_color = Color(0.055, 0.405, 0.47, 1)
+visibility_distance = 10.0
+shallow_color = Color(0.48, 0.94, 0.88, 1)
+deep_color = Color(0.035, 0.51, 0.62, 1)
+mid_depth_color = Color(0.19, 0.74, 0.74, 1)
+depth_band_strength = 1.0
+depth_band_near = 0.38
+depth_band_far = 1.15
+foam_color = Color(0.96, 1, 0.93, 1)
+surface_opacity = 0.33
+wave_height = 0.008
+vertex_wave_amplitude = 0.042
+sun_sparkle_strength = 0.72
+refraction_strength = 0.007
+shoreline_width = 0.34
+caustic_color = Color(1, 0.77, 0.39, 1)
+caustic_strength = 0.94
+caustic_fringe_strength = 0.37
+caustic_scale = 1.8
+caustic_speed = 0.22
+caustic_shore_fade = 0.7
+ripple_color = Color(0.78, 1, 0.95, 0.74)
+bubble_color = Color(0.76, 1, 0.99, 0.88)
+bubble_rise_speed = 1.25
+shore_wave_strength = 0.83
+shore_wave_scale = 8.5
+shore_wave_speed = 0.43
+obstacle_foam_strength = 0.86
+foam_detail_strength = 0.90
+obstacle_foam_decay = 1.2

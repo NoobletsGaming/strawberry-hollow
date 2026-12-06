@@ -1,0 +1,145 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://ui/menu/startup/startup_loader.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://dv0lqxralc7m3" path="res://ui/menu/art/startup/first_light_at_the_creek.png" id="2_art"]
+[ext_resource type="Texture2D" uid="uid://do05dpvk5g51k" path="res://ui/menu/art/atlas/loading/fabric_card.png" id="3_fabric"]
+[ext_resource type="Script" path="res://ui/hud/paper_progress.gd" id="4_meter"]
+[ext_resource type="Theme" path="res://ui/menu/berry_journal_theme.tres" id="5_theme"]
+
+[sub_resource type="StyleBoxFlat" id="StartupProgressTrack"]
+bg_color = Color(0.28, 0.14, 0.2, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="StartupProgressFill"]
+bg_color = Color(0.86, 0.27, 0.36, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[node name="StartupLoader" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("5_theme")
+script = ExtResource("1_script")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.075, 0.094, 0.062, 1)
+
+[node name="ArtworkFrame" type="Control" parent="."]
+layout_mode = 1
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+
+[node name="BackgroundImage" type="TextureRect" parent="ArtworkFrame"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture_filter = 2
+accessibility_name = "Strawberry Hollow"
+accessibility_description = "The Strawberry Hollow wordmark over a dawn-lit creek and cottage."
+texture = ExtResource("2_art")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RibbonPanel" type="Control" parent="ArtworkFrame"]
+layout_mode = 1
+mouse_filter = 2
+
+[node name="RibbonArt" type="TextureRect" parent="ArtworkFrame/RibbonPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture_filter = 2
+texture = ExtResource("3_fabric")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RibbonContents" type="MarginContainer" parent="ArtworkFrame/RibbonPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = 14.0
+offset_right = -24.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ContentStack" type="VBoxContainer" parent="ArtworkFrame/RibbonPanel/RibbonContents"]
+layout_mode = 2
+theme_override_constants/separation = 5
+alignment = 1
+mouse_filter = 2
+
+[node name="StatusLabel" type="Label" parent="ArtworkFrame/RibbonPanel/RibbonContents/ContentStack"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.33, 0.1, 0.21, 1)
+theme_override_font_sizes/font_size = 26
+text = "Loading"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+mouse_filter = 2
+accessibility_name = "Loading"
+accessibility_description = "Loading the Strawberry Hollow title screen."
+
+[node name="ProgressBar" type="ProgressBar" parent="ArtworkFrame/RibbonPanel/RibbonContents/ContentStack"]
+custom_minimum_size = Vector2(276, 18)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_styles/background = SubResource("StartupProgressTrack")
+theme_override_styles/fill = SubResource("StartupProgressFill")
+show_percentage = false
+script = ExtResource("4_meter")
+loading_palette = true
+
+[node name="RetryButton" type="TextureButton" parent="ArtworkFrame/RibbonPanel/RibbonContents/ContentStack"]
+custom_minimum_size = Vector2(172, 66)
+layout_mode = 2
+size_flags_horizontal = 4
+focus_mode = 2
+accessibility_name = "Retry"
+accessibility_description = "Retry loading the Strawberry Hollow title screen."
+tooltip_text = "Retry loading the Strawberry Hollow title screen."
+visible = false
+
+[node name="Caption" type="Label" parent="ArtworkFrame/RibbonPanel/RibbonContents/ContentStack/RetryButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.35, 0.11, 0.22, 1)
+theme_override_font_sizes/font_size = 18
+text = "Retry"
+horizontal_alignment = 1
+vertical_alignment = 1
+mouse_filter = 2

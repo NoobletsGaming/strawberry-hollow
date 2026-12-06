@@ -1,0 +1,16 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://tests/fixtures/chunk_streaming/terrain.tscn" id="1_terrain"]
+[ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="2_runner"]
+
+[node name="WorldChunkStreamingFixture" type="Node3D"]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.95, -0.35, 0)
+
+[node name="FixtureTerrain" parent="." instance=ExtResource("1_terrain")]
+
+[node name="ChunkRoot" type="Node3D" parent="."]
+
+[node name="ChibiRunner" parent="." instance=ExtResource("2_runner")]
+position = Vector3(-4, 4.2, 32)

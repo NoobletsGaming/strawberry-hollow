@@ -1,0 +1,260 @@
+extends SceneTree
+
+const VALLEY := "res://levels/first_steps/first_steps_valley.tscn"
+const MEADOW := NodePath("Dressing/Bend/CreekVegetation/InteractiveMeadow")
+const CENTER := Vector3(-21.0, 0.0, -8.0)
+const TRAILHEAD_SEAM := Vector3(0.0, 0.0, 26.0)
+const MEADOW_ID := 4
+const EARTH_ID := 2
+const STONE := preload("res://assets/environment/woodland/boulder_variants/creek_skimmer.glb")
+
+class UndoBridge:
+	extends Node
+	var ui := Node.new()
+	var history := UndoRedo.new()
+
+	func _ready() -> void:
+		add_child(ui)
+
+	func create_undo_action(action_name: String) -> void:
+		history.create_action(action_name)
+
+	func add_undo_method(action: Callable) -> void:
+		history.add_undo_method(action)
+
+	func add_do_method(action: Callable) -> void:
+		history.add_do_method(action)
+
+	func commit_action(execute: bool) -> void:
+		history.commit_action(execute)
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var valley := (load(VALLEY) as PackedScene).instantiate()
+	var terrain := valley.get_node("CreekTerrain") as Terrain3D
+	terrain.free_editor_textures = false
+	root.add_child(valley)
+	current_scene = valley
+	await _preview_frames()
+	var meadow := current_scene.get_node(MEADOW)
+	var point := CENTER
+	point.y = terrain.data.get_height(point)
+	var grass_before: PackedVector3Array = meadow.grass_positions.duplicate()
+	var flowers_before: PackedVector3Array = meadow.flower_positions.duplicate()
+	var before_control: int = terrain.data.get_control(point)
+	var swatch := terrain.assets.get_texture_asset(MEADOW_ID)
+	print("BRUSH setup slots=", terrain.assets.texture_list, " grass=", grass_before.size(), " control=", before_control)
+	if (swatch == null or swatch.name != "Interactive Meadow" or grass_before.is_empty()
+			or flowers_before.is_empty() or terrain.data.get_control_base_id(point) != MEADOW_ID):
+		_fail("The saved paint and swatch did not load.")
+		return
+	var plugin := UndoBridge.new()
+	root.add_child(plugin)
+	var editor := Terrain3DEditor.new()
+	terrain.set_plugin(plugin)
+	terrain.set_editor(editor)
+	editor.set_terrain(terrain)
+	editor.set_tool(Terrain3DEditor.TEXTURE)
+	editor.set_operation(Terrain3DEditor.REPLACE)
+	var image := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	image.fill(Color.WHITE)
+	var texture := ImageTexture.create_from_image(image)
+	_paint(editor, image, texture, point, EARTH_ID)
+	await _preview_frames()
+	var grass_erased: PackedVector3Array = meadow.grass_positions.duplicate()
+	if grass_erased.size() >= grass_before.size() or terrain.data.get_control_base_id(point) != EARTH_ID:
+		_fail("A native Creek Earth stroke did not clear meadow growth.")
+		return
+	_paint(editor, image, texture, point, MEADOW_ID)
+	await _preview_frames()
+	if meadow.grass_positions.size() <= grass_erased.size() or terrain.data.get_control_base_id(point) != MEADOW_ID:
+		_fail("A native Interactive Meadow stroke did not restore growth.")
+		return
+	if not plugin.history.undo():
+		_fail("Undo did not replay the earth stroke.")
+		return
+	await _preview_frames()
+	if meadow.grass_positions != grass_erased or not plugin.history.undo():
+		_fail("Undo did not restore the earth coverage.")
+		return
+	await _preview_frames()
+	if (meadow.grass_positions != grass_before or meadow.flower_positions != flowers_before
+			or terrain.data.get_control(point) != before_control or not plugin.history.redo()):
+		_fail("Undo did not restore the original scatter and control data.")
+		return
+	await _preview_frames()
+	if meadow.grass_positions != grass_erased:
+		_fail("Redo did not restore the cleared area.")
+		return
+	print("BRUSH native_erase=true native_repaint=true undo=true redo=true saved_paint_grass=",
+		grass_before.size(), " erased_grass=", grass_erased.size())
+	if not await _verify_valley_paint(terrain, meadow, editor, plugin, image, texture):
+		return
+	terrain.set_editor(null)
+	terrain.set_plugin(null)
+	editor.set_terrain(null)
+	editor.free()
+	plugin.free()
+	change_scene_to_file(VALLEY)
+	await scene_changed
+	await _preview_frames()
+	meadow = current_scene.get_node(MEADOW)
+	if meadow.grass_positions != grass_before or meadow.flower_positions != flowers_before:
+		_fail("Reopening the saved region did not regenerate its scatter.")
+		return
+	print("REOPEN saved_grass=", meadow.grass_positions.size(),
+		" saved_flowers=", meadow.flower_positions.size(), " identical=true")
+	quit()
+
+
+func _verify_valley_paint(terrain: Terrain3D, meadow: Node, editor: Terrain3DEditor,
+		plugin: UndoBridge, image: Image, texture: Texture2D) -> bool:
+	var point := TRAILHEAD_SEAM
+	point.y = terrain.data.get_height(point)
+	var creek_grass: Array[MultiMeshInstance3D] = meadow.grass_batches_near(CENTER, 5.0)
+	if creek_grass.is_empty():
+		return _fail("The creek meadow was missing before the distant paint stroke.")
+	var creek_mesh := creek_grass[0].multimesh
+	editor.set_operation(Terrain3DEditor.ADD)
+	_paint(editor, image, texture, point, MEADOW_ID, 7.0, 22.0)
+	await _preview_frames()
+	var blended := _trailhead_positions(meadow.grass_positions)
+	var paint: Vector3 = terrain.data.get_texture_id(point)
+	var coverage := (1.0 - paint.z if int(paint.x) == MEADOW_ID else 0.0) + (paint.z if int(paint.y) == MEADOW_ID else 0.0)
+	if blended.is_empty() or coverage <= 0.0 or coverage >= 0.62 or not plugin.history.undo():
+		return _fail("The native overlay brush did not generate tapered grass.")
+	await _preview_frames()
+	editor.set_operation(Terrain3DEditor.REPLACE)
+	_paint(editor, image, texture, point, MEADOW_ID, 7.0)
+	await _preview_frames()
+	var painted := _trailhead_positions(meadow.grass_positions)
+	var flowers := _trailhead_positions(meadow.flower_positions)
+	if painted.size() <= blended.size() or not _spans_seam(painted) or not _spans_seam(flowers):
+		return _fail("The normal brush did not grow both plants across the trailhead region seam.")
+	if creek_grass[0].multimesh != creek_mesh:
+		return _fail("A distant stroke rebuilt the creek grass mesh.")
+	var east_bank := Vector3(22.0, 0.0, -30.0)
+	east_bank.y = terrain.data.get_height(east_bank)
+	_paint(editor, image, texture, east_bank, MEADOW_ID, 4.0)
+	await _preview_frames()
+	if meadow.grass_batches_near(east_bank, 3.0).is_empty() or meadow.flowers_near(east_bank, 3.0).is_empty() \
+			or not plugin.history.undo():
+		return _fail("The brush did not grow grass and flowers in the northeast region.")
+	await _preview_frames()
+	if not meadow.grass_batches_near(east_bank, 3.0).is_empty() or not meadow.flowers_near(east_bank, 3.0).is_empty():
+		return _fail("Undo left plants in the northeast region.")
+	_paint(editor, image, texture, point, EARTH_ID, 7.0)
+	await _preview_frames()
+	if not _trailhead_positions(meadow.grass_positions).is_empty() or not plugin.history.undo():
+		return _fail("The trailhead erase stroke did not clear the meadow.")
+	await _preview_frames()
+	if _trailhead_positions(meadow.grass_positions) != painted or not plugin.history.redo():
+		return _fail("Undo did not restore identical meadow positions at the seam.")
+	await _preview_frames()
+	if not _trailhead_positions(meadow.grass_positions).is_empty() or not plugin.history.undo():
+		return _fail("Redo did not clear the trailhead meadow again.")
+	await _preview_frames()
+	var west := Vector3.ZERO
+	var east := Vector3.ZERO
+	for position in flowers:
+		if position.x < 0.0:
+			west = position
+		else:
+			east = position
+	var stone := STONE.instantiate() as Node3D
+	current_scene.add_child(stone)
+	stone.global_position = west
+	await _preview_frames()
+	if meadow.flower_positions.has(west) or not meadow.flower_positions.has(east):
+		return _fail("A stone did not clear its original footprint at the region seam.")
+	stone.global_position = east
+	await _preview_frames()
+	if not meadow.flower_positions.has(west) or meadow.flower_positions.has(east):
+		return _fail("The stone's old and new footprints did not refresh across the seam.")
+	stone.queue_free()
+	await _preview_frames()
+	if _trailhead_positions(meadow.grass_positions) != painted or _trailhead_positions(meadow.flower_positions) != flowers:
+		return _fail("Removing the stone did not restore the trailhead meadow.")
+	var height_before := point.y
+	terrain.data.set_height(point, height_before + 1.0)
+	terrain.data.update_maps(Terrain3DRegion.TYPE_HEIGHT)
+	await _preview_frames()
+	var sculpted := _trailhead_positions(meadow.grass_positions)
+	if painted.size() != sculpted.size() or painted == sculpted:
+		return _fail("Updating terrain height did not re-root the trailhead meadow.")
+	terrain.data.set_control_hole(point, true)
+	terrain.data.update_maps(Terrain3DRegion.TYPE_CONTROL)
+	await _preview_frames()
+	var with_hole := _trailhead_positions(meadow.grass_positions)
+	if with_hole.size() >= sculpted.size():
+		return _fail("The meadow grew over a terrain hole.")
+	var scratch := "user://meadow-paint-%s" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(scratch)
+	for region: Vector2i in terrain.data.get_region_locations():
+		terrain.data.set_region_modified(region, true)
+		terrain.data.save_region(region, scratch)
+	var copy := (load("res://levels/first_steps/terrain/creek_terrain.tscn") as PackedScene).instantiate() as Terrain3D
+	copy.data_directory = scratch
+	copy.collision_mode = 0
+	var preview := (meadow.get_script() as GDScript).new() as Node3D
+	preview.set("terrain", copy)
+	var fixture := Node3D.new()
+	fixture.add_child(copy)
+	fixture.add_child(preview)
+	root.add_child(fixture)
+	await _preview_frames()
+	var reopened := _trailhead_positions(preview.get("grass_positions"))
+	fixture.queue_free()
+	await process_frame
+	for file in DirAccess.get_files_at(scratch):
+		DirAccess.remove_absolute(scratch.path_join(file))
+	DirAccess.remove_absolute(scratch)
+	if reopened != with_hole:
+		return _fail("The saved trailhead paint did not regenerate after reopening its terrain regions.")
+	print("VALLEY brush_overlay=", blended.size(), " seam_grass=", painted.size(), " seam_flowers=", flowers.size(),
+		" hole_grass=", with_hole.size(), " all_regions=true undo_redo=true stone_move=true height_refresh=true save_reopen=true")
+	return true
+
+
+func _trailhead_positions(positions: PackedVector3Array) -> PackedVector3Array:
+	var local := PackedVector3Array()
+	for position in positions:
+		if absf(position.z - TRAILHEAD_SEAM.z) < 8.0 and absf(position.x) < 8.0:
+			local.append(position)
+	return local
+
+
+func _spans_seam(positions: PackedVector3Array) -> bool:
+	var west := false
+	var east := false
+	var unique := {}
+	for position in positions:
+		west = west or position.x < 0.0
+		east = east or position.x >= 0.0
+		unique[position] = true
+	return west and east and unique.size() == positions.size()
+
+
+func _paint(editor: Terrain3DEditor, image: Image, texture: Texture2D, point: Vector3, id: int,
+		size := 2.2, strength := 100.0) -> void:
+	editor.set_brush_data({"brush": [image, texture], "size": size, "strength": strength,
+		"mouse_pressure": 1.0, "enable_texture": true, "texture_asset_ids": [id], "gamma": 1.0,
+		"enable_angle": false, "enable_scale": false, "auto_regions": false})
+	editor.start_operation(point)
+	editor.operate(point, 0.0)
+	editor.stop_operation()
+
+
+func _preview_frames() -> void:
+	for tick in range(25):
+		await physics_frame
+
+
+func _fail(message: String) -> bool:
+	push_error(message)
+	quit(1)
+	return false

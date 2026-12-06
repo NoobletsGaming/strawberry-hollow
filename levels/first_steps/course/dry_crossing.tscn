@@ -1,0 +1,123 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_root/root_walk_shell.glb" id="1_root_shell"]
+[ext_resource type="PackedScene" path="res://features/stations/balance_beam/parkour_balance_beam.tscn" id="4_balance_beam"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/boulder_variants/creek_skimmer.glb" id="boulder_creek_skimmer"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/boulder_variants/bank_boulder.glb" id="boulder_bank_boulder"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="boulder_olive_cushion"]
+[ext_resource type="ConcavePolygonShape3D" path="res://assets/environment/woodland/boulder_variants/collision/creek_skimmer_collision.tres" id="collision_creek_skimmer"]
+[ext_resource type="ConcavePolygonShape3D" path="res://assets/environment/woodland/boulder_variants/collision/bank_boulder_collision.tres" id="collision_bank_boulder"]
+[ext_resource type="PackedScene" path="res://levels/first_steps/art/balance_log/fallen_birch.glb" id="5_birch_log"]
+[ext_resource type="Script" path="res://levels/first_steps/environment/scripts/root_bark_relief.gd" id="8_vault_bark_relief"]
+[ext_resource type="Texture2D" path="res://levels/first_steps/art/balance_log/birch_scar_height.png" id="9_birch_scar_height"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_vault_root"]
+size = Vector3(0.5, 0.96, 2.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_vault_footing"]
+size = Vector3(2.55, 0.36, 2.0)
+
+[node name="DryCrossing" type="Node3D"]
+
+[node name="SectionStart" type="Marker3D" parent="."]
+position = Vector3(-22.5, 2.55, -16)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="DeveloperStart" type="Marker3D" parent="." groups=["first_steps_developer_starts"]]
+position = Vector3(-22.5, 2.55, -16)
+rotation = Vector3(0, -1.5707963, 0)
+metadata/developer_action = &"debug_zone_1"
+metadata/camera_pitch = -0.56
+
+[node name="VaultRoot" type="StaticBody3D" parent="."]
+position = Vector3(-19.3, 1.5, -16)
+collision_layer = 1
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="VaultRoot"]
+position = Vector3(0, 0.48, 0)
+shape = SubResource("BoxShape3D_vault_root")
+
+[node name="RootWalkShell" parent="VaultRoot" instance=ExtResource("1_root_shell")]
+position = Vector3(0, 0.15, 0)
+rotation = Vector3(0, 1.5707963, 0)
+scale = Vector3(0.2, 0.2, 0.2)
+script = ExtResource("8_vault_bark_relief")
+distance_box = NodePath("../CollisionShape3D")
+
+[node name="VaultFooting" type="StaticBody3D" parent="."]
+position = Vector3(-17.79, 1.55, -16)
+collision_layer = 1
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="VaultFooting"]
+shape = SubResource("BoxShape3D_vault_footing")
+
+[node name="LandingCrown" parent="VaultFooting" instance=ExtResource("boulder_bank_boulder")]
+position = Vector3(-0.13, -0.334, 0)
+scale = Vector3(1.77, 0.78, 1.82)
+
+[node name="LandingSupportWest" parent="VaultFooting" instance=ExtResource("boulder_bank_boulder")]
+position = Vector3(-0.76, -0.84, 0)
+rotation = Vector3(0, 0.9, 0)
+scale = Vector3(0.84, 0.84, 0.9)
+
+[node name="LandingSupportEast" parent="VaultFooting" instance=ExtResource("boulder_olive_cushion")]
+position = Vector3(0.76, -0.84, 0.06)
+rotation = Vector3(0, -0.7, 0)
+scale = Vector3(1.0, 1.15, 1.06)
+
+[node name="BoulderHopA" type="StaticBody3D" parent="." groups=["compressible_moss_boulder"]]
+position = Vector3(-13.65, 0.468, -16)
+collision_layer = 1
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BoulderHopA"]
+position = Vector3(0, 0.0839, 0)
+rotation = Vector3(0, 0.48, 0)
+scale = Vector3(2.9787055, 2.9787055, 2.9787055)
+shape = ExtResource("collision_creek_skimmer")
+
+[node name="Rock" parent="BoulderHopA" instance=ExtResource("boulder_creek_skimmer")]
+position = Vector3(0, 0.0839, 0)
+rotation = Vector3(0, 0.48, 0)
+scale = Vector3(2.9787055, 2.9787055, 2.9787055)
+
+[node name="Landing" type="Marker3D" parent="BoulderHopA"]
+position = Vector3(0, 0.926, 0)
+
+[node name="BoulderHopB" type="StaticBody3D" parent="." groups=["compressible_moss_boulder"]]
+position = Vector3(-9.25, -0.747, -16)
+collision_layer = 1
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BoulderHopB"]
+position = Vector3(0, -0.2409, 0.74)
+rotation = Vector3(0, -0.19, 0)
+scale = Vector3(3.46694, 3.46694, 3.46694)
+shape = ExtResource("collision_bank_boulder")
+
+[node name="Rock" parent="BoulderHopB" instance=ExtResource("boulder_bank_boulder")]
+position = Vector3(0, -0.2409, 0.74)
+rotation = Vector3(0, -0.19, 0)
+scale = Vector3(3.46694, 3.46694, 3.46694)
+
+[node name="Landing" type="Marker3D" parent="BoulderHopB"]
+position = Vector3(0, 1.944, 0)
+[node name="BalanceLog" parent="." instance=ExtResource("4_balance_beam")]
+position = Vector3(0.5, 1.4, -16)
+rotation = Vector3(0, 1.5707963, 0)
+beam_length = 8.0
+beam_radius = 0.14
+show_default_mesh = false
+
+[node name="LogDressing" parent="BalanceLog" instance=ExtResource("5_birch_log")]
+position = Vector3(0, 0, -4)
+rotation = Vector3(1.5707963, 0, 0)
+script = ExtResource("8_vault_bark_relief")
+bark_material_name = &"Birch paper bark"
+scar_height_texture = ExtResource("9_birch_scar_height")
+
+[node name="DryExit" type="Marker3D" parent="."]
+position = Vector3(2, 1.85, -16)
+rotation = Vector3(0, -1.5707963, 0)

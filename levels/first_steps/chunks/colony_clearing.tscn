@@ -1,0 +1,156 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb" id="5_blooms"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_clover.glb" id="6_clover"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb" id="13_arching"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="14_mound"]
+[ext_resource type="PackedScene" path="res://features/items/river_pebble/river_pebble_pickup.tscn" id="7_pebbles"]
+[ext_resource type="PackedScene" path="res://features/scenery/woodland_waymark/woodland_waymark.tscn" id="11_waymark"]
+[ext_resource type="PackedScene" path="res://features/fairies/fairy_visual.tscn" id="12_fairy_visual"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_sign_post"]
+height = 1.8
+radius = 0.12
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_sign_board"]
+size = Vector3(1.65, 0.72, 0.14)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_post"]
+top_radius = 0.09
+bottom_radius = 0.13
+height = 1.85
+radial_segments = 10
+
+[sub_resource type="BoxMesh" id="BoxMesh_board"]
+size = Vector3(1.78, 0.78, 0.16)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sign_wood"]
+albedo_color = Color(0.29, 0.19, 0.11, 1)
+roughness = 0.94
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sign_inlay"]
+albedo_color = Color(0.73, 0.65, 0.43, 1)
+roughness = 0.9
+
+[node name="MeadowClearing" type="Node3D"]
+
+[node name="ApproachStart" type="Marker3D" parent="."]
+position = Vector3(11, 3.12, 24)
+
+[node name="ApproachMid" type="Marker3D" parent="."]
+position = Vector3(20, 3.28, 18)
+
+[node name="ClearingEntry" type="Marker3D" parent="."]
+position = Vector3(26, 3.75, 15)
+
+[node name="Landmark" type="StaticBody3D" parent="."]
+position = Vector3(35.5, 5.02, 13.6)
+rotation = Vector3(0, -1.5707963, 0)
+collision_layer = 1
+collision_mask = 1
+
+[node name="Post" type="MeshInstance3D" parent="Landmark"]
+position = Vector3(0, 0.92, 0)
+mesh = SubResource("CylinderMesh_post")
+surface_material_override/0 = SubResource("StandardMaterial3D_sign_wood")
+
+[node name="PostCollision" type="CollisionShape3D" parent="Landmark"]
+position = Vector3(0, 0.92, 0)
+shape = SubResource("CylinderShape3D_sign_post")
+
+[node name="Board" type="MeshInstance3D" parent="Landmark"]
+position = Vector3(0, 1.53, 0)
+mesh = SubResource("BoxMesh_board")
+surface_material_override/0 = SubResource("StandardMaterial3D_sign_wood")
+
+[node name="BoardCollision" type="CollisionShape3D" parent="Landmark"]
+position = Vector3(0, 1.53, 0)
+shape = SubResource("BoxShape3D_sign_board")
+
+[node name="Inset" type="MeshInstance3D" parent="Landmark/Board"]
+position = Vector3(0, 0, 0.09)
+scale = Vector3(0.92, 0.82, 0.2)
+mesh = SubResource("BoxMesh_board")
+surface_material_override/0 = SubResource("StandardMaterial3D_sign_inlay")
+
+[node name="Title" type="Label3D" parent="Landmark"]
+position = Vector3(0, 1.52, 0.115)
+pixel_size = 0.007
+font_size = 42
+outline_size = 5
+text = "MEADOW\nTRAIL"
+horizontal_alignment = 1
+vertical_alignment = 1
+modulate = Color(0.2, 0.24, 0.17, 1)
+
+[node name="RiverPebblePickup" parent="." instance=ExtResource("7_pebbles")]
+position = Vector3(33, 4.66, 16)
+
+[node name="Understory" type="Node3D" parent="."]
+
+[node name="WestFlowers" parent="Understory" instance=ExtResource("5_blooms")]
+transform = Transform3D(0.72, 0, 0.28, 0, 0.9, 0, -0.28, 0, 0.72, 26.5, 3.58, 11)
+
+[node name="SouthClover" parent="Understory" instance=ExtResource("6_clover")]
+transform = Transform3D(0.8, 0, -0.2, 0, 0.8, 0, 0.2, 0, 0.8, 37, 5.18, 8)
+
+[node name="EastFlowers" parent="Understory" instance=ExtResource("5_blooms")]
+transform = Transform3D(-0.62, 0, 0.38, 0, 0.78, 0, -0.38, 0, -0.62, 43, 6.04, 20)
+
+[node name="LookoutTrailhead" parent="." instance=ExtResource("11_waymark")]
+position = Vector3(24, 3.24, 13.5)
+rotation = Vector3(0, 0.57, 0)
+legend = "Creek Lookout\nFollow the bank"
+
+[node name="Pip" type="Node3D" parent="."]
+position = Vector3(40.2, 6.55, 18.8)
+rotation = Vector3(0, 1.14, 0)
+
+[node name="FairyVisual" parent="Pip" instance=ExtResource("12_fairy_visual")]
+scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="CreeksideFlowers" parent="Understory" instance=ExtResource("5_blooms")]
+transform = Transform3D(0.84, 0, 0.28, 0, 0.72, 0, -0.28, 0, 0.84, 31.5, 4.2, 10.5)
+
+[node name="ClearingClover" parent="Understory" instance=ExtResource("6_clover")]
+transform = Transform3D(0.92, 0, -0.2, 0, 0.9, 0, 0.2, 0, 0.92, 39, 5.5, 18)
+
+[node name="MeadowBellflowersWest" parent="Understory" instance=ExtResource("13_arching")]
+position = Vector3(26, 3.45, 19)
+scale = Vector3(1.32, 1.32, 1.32)
+
+[node name="MeadowBellflowersNorth" parent="Understory" instance=ExtResource("13_arching")]
+position = Vector3(36, 5.04, 22)
+rotation = Vector3(0, 1.1, 0)
+scale = Vector3(1.48, 1.48, 1.48)
+
+[node name="MeadowBellflowersEast" parent="Understory" instance=ExtResource("13_arching")]
+position = Vector3(42, 5.86, 14)
+rotation = Vector3(0, -0.6, 0)
+scale = Vector3(1.34, 1.34, 1.34)
+
+[node name="MeadowMound" parent="Understory" instance=ExtResource("14_mound")]
+position = Vector3(24, 3.5, 15)
+scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="SignClover" parent="Understory" instance=ExtResource("6_clover")]
+position = Vector3(39.5, 5.5, 12)
+scale = Vector3(0.8, 0.8, 0.8)
+
+[node name="ApproachBellflowersNear" parent="Understory" instance=ExtResource("13_arching")]
+position = Vector3(30.5, 4.02, 14)
+rotation = Vector3(0, 0.52, 0)
+scale = Vector3(1.22, 1.28, 1.22)
+
+[node name="ApproachCloverNear" parent="Understory" instance=ExtResource("6_clover")]
+position = Vector3(30.5, 4.0, 14)
+scale = Vector3(0.92, 0.9, 0.92)
+
+[node name="ApproachBellflowersMid" parent="Understory" instance=ExtResource("13_arching")]
+position = Vector3(32.5, 4.51, 20)
+rotation = Vector3(0, -0.48, 0)
+scale = Vector3(1.34, 1.4, 1.34)
+
+[node name="ApproachMossMound" parent="Understory" instance=ExtResource("14_mound")]
+position = Vector3(32.5, 4.45, 20)
+scale = Vector3(0.58, 0.56, 0.58)

@@ -1,0 +1,112 @@
+[gd_scene load_steps=18 format=3 uid="uid://b77l34ssipfku"]
+
+[ext_resource type="Script" path="res://features/vegetation/raised_meadow/raised_meadow.gd" id="1_root_script"]
+[ext_resource type="PackedScene" uid="uid://b3qleuhl6uwqj" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="2_olive_cushion"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/boulder_variants/collision/olive_cushion_collision.tres" id="3_olive_collision"]
+[ext_resource type="PackedScene" uid="uid://w25cs5ytwrv1" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="4_creek_bank_mat"]
+[ext_resource type="PackedScene" path="res://features/vegetation/reactive_grass/reactive_grass_patch.tscn" id="5_grass_patch"]
+[ext_resource type="Script" path="res://features/vegetation/reactive_grass/reactive_grass_interaction.gd" id="6_grass_interaction"]
+[ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_ground/T_ValleyEarth_D.png" id="7_soil_albedo"]
+[ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_ground/T_ValleyEarth_N.png" id="8_soil_normal"]
+[ext_resource type="PackedScene" uid="uid://cljkbehwnhhhw" path="res://features/vegetation/fungus_block/fungus_block.tscn" id="9_fungus_block"]
+[ext_resource type="PackedScene" uid="uid://cvm6b67ehm75d" path="res://assets/environment/woodland/forest/mushroom_step_v2.glb" id="10_mushroom_step"]
+[ext_resource type="PackedScene" uid="uid://sv56xsyrpos" path="res://assets/environment/woodland/valley_flora/valley_bellflowers.glb" id="11_bellflowers"]
+
+[sub_resource type="StandardMaterial3D" id="SoilMaterial"]
+resource_name = "Raised Meadow Soil"
+albedo_texture = ExtResource("7_soil_albedo")
+normal_enabled = true
+normal_scale = 0.28
+normal_texture = ExtResource("8_soil_normal")
+roughness = 0.96
+uv1_scale = Vector3(3, 3, 3)
+
+[sub_resource type="BoxMesh" id="BedVisualMesh"]
+material = SubResource("SoilMaterial")
+size = Vector3(10, 0.65, 7)
+
+[sub_resource type="BoxShape3D" id="BedCollisionShape"]
+size = Vector3(10, 0.65, 7)
+
+[sub_resource type="BoxMesh" id="RampVisualMesh"]
+material = SubResource("SoilMaterial")
+size = Vector3(3.9537, 0.1, 2.4)
+
+[sub_resource type="BoxShape3D" id="RampCollisionShape"]
+size = Vector3(3.9537, 0.1, 2.4)
+
+[sub_resource type="BoxShape3D" id="MossInsetCollisionShape"]
+size = Vector3(1.95, 0.02, 1.75)
+
+[node name="RaisedMeadow" type="Node3D"]
+script = ExtResource("1_root_script")
+
+[node name="SoilBed" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.325, 0)
+mesh = SubResource("BedVisualMesh")
+
+[node name="GroundCollision" type="StaticBody3D" parent="."]
+
+[node name="BodyShape" type="CollisionShape3D" parent="GroundCollision"]
+position = Vector3(0, 0.325, 0)
+shape = SubResource("BedCollisionShape")
+
+[node name="WalkInRamp" type="MeshInstance3D" parent="."]
+position = Vector3(6.9418, 0.2757, 0)
+rotation = Vector3(0, 0, -0.165149)
+mesh = SubResource("RampVisualMesh")
+
+[node name="RampCollision" type="StaticBody3D" parent="."]
+position = Vector3(6.9418, 0.2757, 0)
+rotation = Vector3(0, 0, -0.165149)
+
+[node name="RampShape" type="CollisionShape3D" parent="RampCollision"]
+shape = SubResource("RampCollisionShape")
+
+[node name="MossInsetCollision" type="StaticBody3D" parent="."]
+position = Vector3(-3.8, 0.66, -2.35)
+
+[node name="MossInsetShape" type="CollisionShape3D" parent="MossInsetCollision"]
+shape = SubResource("MossInsetCollisionShape")
+
+[node name="CreekBankMat" parent="." instance=ExtResource("4_creek_bank_mat")]
+position = Vector3(-3.8, 0.67, -2.35)
+scale = Vector3(0.28, 0.03, 0.38)
+
+[node name="MossStoneCollision" type="StaticBody3D" parent="." groups=["meadow_vegetation_blocker", "compressible_moss_boulder"]]
+position = Vector3(-3.8, 0.67, -2.35)
+
+[node name="OliveCushionStone" parent="MossStoneCollision" instance=ExtResource("2_olive_cushion")]
+
+[node name="StoneShape" type="CollisionShape3D" parent="MossStoneCollision"]
+shape = ExtResource("3_olive_collision")
+
+[node name="FungusBlock" parent="." instance=ExtResource("9_fungus_block")]
+position = Vector3(-3.8, 0.65, 2.25)
+
+[node name="SmallMushroomA" type="Node3D" parent="."]
+position = Vector3(-2.7, 0.657, 2.1)
+
+[node name="Model" parent="SmallMushroomA" instance=ExtResource("10_mushroom_step")]
+position = Vector3(0, 0.360786, 0)
+scale = Vector3(0.3, 0.3, 0.3)
+
+[node name="SmallMushroomB" type="Node3D" parent="."]
+position = Vector3(-2.3, 0.657, 1.85)
+
+[node name="Model" parent="SmallMushroomB" instance=ExtResource("10_mushroom_step")]
+position = Vector3(0, 0.25255, 0)
+scale = Vector3(0.21, 0.21, 0.21)
+
+[node name="SmallBellflowers" type="Node3D" parent="."]
+position = Vector3(-2.72, 0.657, 2.92)
+
+[node name="Model" parent="SmallBellflowers" instance=ExtResource("11_bellflowers")]
+scale = Vector3(0.4, 0.4, 0.4)
+
+[node name="GrassPatch" parent="." instance=ExtResource("5_grass_patch")]
+position = Vector3(0.8, 0.657, 0)
+patch_size = Vector2(7.2, 5.2)
+
+[node name="GrassInteraction" type="Node" parent="."]
+script = ExtResource("6_grass_interaction")

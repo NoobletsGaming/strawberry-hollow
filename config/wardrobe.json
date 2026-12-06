@@ -1,0 +1,34 @@
+{
+  "bundles": {
+	"chibi": "res://assets/characters/wardrobe/chibi.glb",
+	"jade": "res://assets/characters/wardrobe/jade.glb",
+	"shaun": "res://assets/characters/wardrobe/shaun.glb"
+  },
+  "presets": {
+	"chibi": {"label": "Chibi", "face": "chibi", "hair": "chibi", "top": "chibi", "bottoms": "chibi", "shoes": "chibi", "eyewear": "chibi", "scarf": "chibi"},
+	"jade": {"label": "Jade", "face": "jade", "hair": "jade", "top": "jade", "bottoms": "jade", "shoes": "jade", "eyewear": "jade", "scarf": "hidden"},
+	"shaun": {"label": "Shaun", "face": "shaun", "hair": "shaun", "top": "shaun", "bottoms": "shaun", "shoes": "shaun", "eyewear": "none", "scarf": "hidden"}
+  },
+  "styles": {
+	"face": ["chibi", "jade", "shaun"],
+	"hair": ["chibi", "jade", "shaun"],
+	"top": ["chibi", "jade", "shaun"],
+	"bottoms": ["chibi", "jade", "shaun"],
+	"shoes": ["chibi", "jade", "shaun"],
+	"eyewear": ["none", "chibi", "jade"],
+	"scarf": ["hidden", "chibi"]
+  },
+  "color_channels": {
+	"skin": ["M_Chibi_Skin", "Soft porcelain"],
+	"eyes": ["M_Chibi_EyeIris", "M_Chibi_EyeIrisLight", "polished brown eyes", "hazel"],
+	"hair": ["@hair"],
+	"top": ["@top"],
+	"top.accent": ["M_Chibi_CreamTrim", "Cotton | folded blue", "Buttons | warm ivory", "lace", "piping", "hook", "toggle"],
+	"bottoms": ["@bottoms"],
+	"bottoms.accent": ["roll", "hem facing"],
+	"shoes": ["@shoes"],
+	"shoes.accent": ["M_Chibi_SoleCoral", "dusty cocoa", "antique gold", "soft umber", "rubber", "foxing", "lace", "stitching", "trim"],
+	"eyewear": ["Rose gold frames", "M_Chibi_CreamTrim", "M_Chibi_ShortsLavender"],
+	"scarf": ["M_Chibi_ScarfPeach"]
+  }
+}

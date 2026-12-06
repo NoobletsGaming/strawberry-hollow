@@ -1,0 +1,235 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://levels/first_steps/course/scripts/root_ledge_climb.gd" id="1_climb"]
+[ext_resource type="PackedScene" path="res://features/stations/pole/parkour_pole.tscn" id="2_pole"]
+[ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_BaseColor.png" id="3_bark_color"]
+[ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_Roughness.png" id="4_bark_roughness"]
+[ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_NormalGL.png" id="5_bark_normal"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_core"]
+size = Vector3(0.56, 3.3, 3.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hold"]
+size = Vector3(0.3, 0.14, 3.22)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_shelf"]
+size = Vector3(5.4, 0.26, 3.8)
+
+[sub_resource type="BoxMesh" id="BoxMesh_core"]
+size = Vector3(0.56, 3.3, 3.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_hold"]
+size = Vector3(0.3, 0.14, 3.22)
+
+[sub_resource type="BoxMesh" id="BoxMesh_moss_cap"]
+size = Vector3(0.26, 0.026, 3.12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_shelf"]
+size = Vector3(5.4, 0.26, 3.8)
+
+[sub_resource type="BoxMesh" id="BoxMesh_shelf_moss"]
+size = Vector3(5.22, 0.035, 3.62)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_root_branch"]
+top_radius = 0.22
+bottom_radius = 0.28
+height = 3.8
+radial_segments = 16
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bark"]
+albedo_texture = ExtResource("3_bark_color")
+roughness_texture = ExtResource("4_bark_roughness")
+normal_enabled = true
+normal_texture = ExtResource("5_bark_normal")
+normal_scale = 0.48
+uv1_triplanar = true
+uv1_scale = Vector3(1.7, 1.7, 1.7)
+roughness = 0.94
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_moss"]
+albedo_color = Color(0.35, 0.49, 0.3, 1)
+roughness = 0.98
+
+[node name="RootLedges" type="Node3D"]
+
+[node name="SectionStart" type="Marker3D" parent="."]
+position = Vector3(0, 2.2, 0)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="DeveloperStart" type="Marker3D" parent="." groups=["first_steps_developer_starts"]]
+position = Vector3(0, 2.2, 0)
+rotation = Vector3(0, -1.5707963, 0)
+metadata/developer_action = &"debug_zone_2"
+metadata/camera_pitch = -0.18
+
+[node name="Pole" parent="." instance=ExtResource("2_pole")]
+position = Vector3(4.3, 2.4, 0)
+pole_height = 0.45
+pole_radius = 0.16
+
+[node name="PolePerchTarget" type="Marker3D" parent="."]
+position = Vector3(4.3, 2.85, 0)
+
+[node name="RootCatch" type="Marker3D" parent="."]
+position = Vector3(5.75, 3.7, 0)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="ClimbableRoot" type="Node3D" parent="."]
+position = Vector3(6.25, 2.55, 0)
+script = ExtResource("1_climb")
+
+[node name="RootCore" type="StaticBody3D" parent="ClimbableRoot" groups=["root_ledge_summit"]]
+position = Vector3(0, 1.65, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ClimbableRoot/RootCore"]
+shape = SubResource("BoxShape3D_core")
+
+[node name="Bark" type="MeshInstance3D" parent="ClimbableRoot/RootCore"]
+mesh = SubResource("BoxMesh_core")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="RootBranchWest" type="MeshInstance3D" parent="ClimbableRoot"]
+position = Vector3(-0.43, 1.78, -1.43)
+rotation = Vector3(-0.33, 0, -0.08)
+mesh = SubResource("CylinderMesh_root_branch")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="RootBranchEast" type="MeshInstance3D" parent="ClimbableRoot"]
+position = Vector3(-0.43, 1.78, 1.43)
+rotation = Vector3(0.33, 0, 0.08)
+mesh = SubResource("CylinderMesh_root_branch")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="RootGrip01" type="StaticBody3D" parent="ClimbableRoot"]
+position = Vector3(-0.35, 0.53, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ClimbableRoot/RootGrip01"]
+shape = SubResource("BoxShape3D_hold")
+
+[node name="Bark" type="MeshInstance3D" parent="ClimbableRoot/RootGrip01"]
+mesh = SubResource("BoxMesh_hold")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="MossCap" type="MeshInstance3D" parent="ClimbableRoot/RootGrip01"]
+position = Vector3(0, 0.083, 0)
+mesh = SubResource("BoxMesh_moss_cap")
+surface_material_override/0 = SubResource("StandardMaterial3D_moss")
+
+[node name="RootGrip02" type="StaticBody3D" parent="ClimbableRoot"]
+position = Vector3(-0.35, 1.08, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ClimbableRoot/RootGrip02"]
+shape = SubResource("BoxShape3D_hold")
+
+[node name="Bark" type="MeshInstance3D" parent="ClimbableRoot/RootGrip02"]
+mesh = SubResource("BoxMesh_hold")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="MossCap" type="MeshInstance3D" parent="ClimbableRoot/RootGrip02"]
+position = Vector3(0, 0.083, 0)
+mesh = SubResource("BoxMesh_moss_cap")
+surface_material_override/0 = SubResource("StandardMaterial3D_moss")
+
+[node name="RootGrip03" type="StaticBody3D" parent="ClimbableRoot"]
+position = Vector3(-0.35, 1.63, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ClimbableRoot/RootGrip03"]
+shape = SubResource("BoxShape3D_hold")
+
+[node name="Bark" type="MeshInstance3D" parent="ClimbableRoot/RootGrip03"]
+mesh = SubResource("BoxMesh_hold")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="MossCap" type="MeshInstance3D" parent="ClimbableRoot/RootGrip03"]
+position = Vector3(0, 0.083, 0)
+mesh = SubResource("BoxMesh_moss_cap")
+surface_material_override/0 = SubResource("StandardMaterial3D_moss")
+
+[node name="RootGrip04" type="StaticBody3D" parent="ClimbableRoot"]
+position = Vector3(-0.35, 2.18, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ClimbableRoot/RootGrip04"]
+shape = SubResource("BoxShape3D_hold")
+
+[node name="Bark" type="MeshInstance3D" parent="ClimbableRoot/RootGrip04"]
+mesh = SubResource("BoxMesh_hold")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="MossCap" type="MeshInstance3D" parent="ClimbableRoot/RootGrip04"]
+position = Vector3(0, 0.083, 0)
+mesh = SubResource("BoxMesh_moss_cap")
+surface_material_override/0 = SubResource("StandardMaterial3D_moss")
+
+[node name="RootGrip05" type="StaticBody3D" parent="ClimbableRoot"]
+position = Vector3(-0.35, 2.73, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ClimbableRoot/RootGrip05"]
+shape = SubResource("BoxShape3D_hold")
+
+[node name="Bark" type="MeshInstance3D" parent="ClimbableRoot/RootGrip05"]
+mesh = SubResource("BoxMesh_hold")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="MossCap" type="MeshInstance3D" parent="ClimbableRoot/RootGrip05"]
+position = Vector3(0, 0.083, 0)
+mesh = SubResource("BoxMesh_moss_cap")
+surface_material_override/0 = SubResource("StandardMaterial3D_moss")
+
+[node name="RootGrip06" type="StaticBody3D" parent="ClimbableRoot"]
+position = Vector3(-0.35, 2.98, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ClimbableRoot/RootGrip06"]
+shape = SubResource("BoxShape3D_hold")
+
+[node name="Bark" type="MeshInstance3D" parent="ClimbableRoot/RootGrip06"]
+mesh = SubResource("BoxMesh_hold")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="MossCap" type="MeshInstance3D" parent="ClimbableRoot/RootGrip06"]
+position = Vector3(0, 0.083, 0)
+mesh = SubResource("BoxMesh_moss_cap")
+surface_material_override/0 = SubResource("StandardMaterial3D_moss")
+
+[node name="MantleShelf" type="StaticBody3D" parent="." groups=["root_ledge_summit"]]
+position = Vector3(8.75, 5.72, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="MantleShelf"]
+shape = SubResource("BoxShape3D_shelf")
+
+[node name="Bark" type="MeshInstance3D" parent="MantleShelf"]
+mesh = SubResource("BoxMesh_shelf")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="MossSurface" type="MeshInstance3D" parent="MantleShelf"]
+position = Vector3(0, 0.145, 0)
+mesh = SubResource("BoxMesh_shelf_moss")
+surface_material_override/0 = SubResource("StandardMaterial3D_moss")
+
+[node name="ShelfRootWest" type="MeshInstance3D" parent="MantleShelf"]
+position = Vector3(-1.9, -0.88, -1.45)
+rotation = Vector3(0.14, 0, 0.08)
+scale = Vector3(1.05, 0.36, 1.05)
+mesh = SubResource("CylinderMesh_root_branch")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="ShelfRootEast" type="MeshInstance3D" parent="MantleShelf"]
+position = Vector3(1.45, -0.88, 1.45)
+rotation = Vector3(-0.14, 0, -0.08)
+scale = Vector3(1.05, 0.36, 1.05)
+mesh = SubResource("CylinderMesh_root_branch")
+surface_material_override/0 = SubResource("StandardMaterial3D_bark")
+
+[node name="ShelfLanding" type="Marker3D" parent="."]
+position = Vector3(9.25, 5.85, 0)
+
+[node name="CanopyGapStart" type="Marker3D" parent="."]
+position = Vector3(10.9, 5.85, 0)
+rotation = Vector3(0, -1.5707963, 0)

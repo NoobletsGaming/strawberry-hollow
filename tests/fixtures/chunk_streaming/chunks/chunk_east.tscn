@@ -1,0 +1,17 @@
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(64, 1, 64)
+
+[node name="EastGameplayChunk" type="Node3D"]
+
+[node name="Floor" type="StaticBody3D" parent="."]
+collision_layer = 2
+position = Vector3(32, 3.5, 32)
+
+[node name="Collision" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("BoxShape3D_floor")
+
+[node name="AuthoredEastSeedling" type="Marker3D" parent="."]
+metadata/object_id = "stable-east-seedling-01"
+metadata/planted_at = 80

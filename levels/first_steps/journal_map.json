@@ -1,0 +1,26 @@
+{
+  "area_name": "First Steps Valley",
+  "chunks_index": "res://config/first_steps_chunks.json",
+  "landmarks": [
+    {
+      "id": "dry_crossing",
+      "label": "Dry Crossing",
+      "kind": "landmark",
+      "path": "DryCrossing/BalanceLog"
+    },
+    {
+      "id": "clearing",
+      "label": "Clearing",
+      "kind": "landmark",
+      "chunk_cell": [0, 0],
+      "path": "Landmark"
+    },
+    {
+      "id": "creek_lookout",
+      "label": "Creek Lookout",
+      "kind": "landmark",
+      "chunk_cell": [0, -1],
+      "path": "WestMossStone"
+    }
+  ]
+}

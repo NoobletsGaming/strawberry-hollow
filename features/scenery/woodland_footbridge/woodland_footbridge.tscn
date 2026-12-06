@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://features/scenery/woodland_footbridge/woodland_footbridge.gd" id="1_script"]
+
+[node name="WoodlandFootbridge" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 1
+script = ExtResource("1_script")
+span_m = 15.3
+width_m = 2.35

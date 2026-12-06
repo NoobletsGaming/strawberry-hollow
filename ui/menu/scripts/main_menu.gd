@@ -1,0 +1,697 @@
+extends Control
+
+const DESIGN_SIZE := Vector2(1280, 720)
+const TRANSITION_DURATION := 0.30
+const ATLAS_PREVIEW_SCENE := preload("res://ui/menu/atlas/atlas_preview.tscn")
+const OPTIONS_SCENE := preload("res://ui/menu/options/options.tscn")
+const OptionsBook := preload("res://ui/menu/options/options.gd")
+const SettingsStore := preload("res://settings/game_settings.gd")
+const CLOUD_TRANSITION_SCRIPT := preload("res://ui/menu/atlas/atlas_cloud_transition.gd")
+const SafeArea := preload("res://ui/layout/safe_area.gd")
+const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
+const RunnerAppearance := preload("res://features/runner/appearance/runner_appearance.gd")
+const MOBILE_CROP_TOP_FRACTION := 0.10
+static var _pending_atlas_return_destination: StringName = &""
+static var _pending_atlas_return_notice := ""
+
+
+class TransitionRevealOwner extends Node:
+	const ROOFTOP_SCENE_PATH := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
+	const ROOFTOP_FIRST_FRAME_TIMEOUT_MSEC := 2500
+	const WARMUP_FRAME_TIMEOUT_MSEC := 1000
+	const WARMUP_FRAME_COUNT := 2
+	const DUST_WARMUP_FRAME_COUNT := 1
+	const SKIP_DUST_WARMUP_SETTING := "chibi/benchmark/skip_rooftop_jump_dust_warmup"
+	const RooftopGymController := preload("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd")
+	const ParkourController := preload("res://features/runner/movement/parkour_controller.gd")
+
+	var transition_layer: CanvasLayer
+	var target_scene_path := ""
+	var _cancelled := false
+	var _rooftop_controller: RooftopGymController
+	var _dust_warmup_effect: Node3D
+	var _dust_warmup_active := false
+	var _eye_warmup_runner: ParkourController
+	var _eye_warmup_token := -1
+	var _drawn_frames := 0
+
+	func begin_after_scene_change(scene_path: String) -> void:
+		target_scene_path = scene_path
+		call_deferred("_reveal_after_first_scene_frame")
+
+	func _reveal_after_first_scene_frame() -> void:
+		var scene_tree := get_tree()
+		if scene_tree == null:
+			_cleanup_dust_warmup()
+			_finish_rooftop_preparation()
+			queue_free()
+			return
+		var rooftop: RooftopGymController
+		if DisplayServer.get_name() == "headless":
+			await scene_tree.process_frame
+		elif _should_bound_rooftop_warmup():
+			RenderingServer.frame_post_draw.connect(_on_frame_drawn)
+			rooftop = await _wait_for_first_rooftop_draw(scene_tree)
+			if rooftop != null:
+				_rooftop_controller = rooftop
+				await _warm_rooftop_jump_dust(scene_tree, rooftop)
+				await _warm_rooftop_eye_fade(scene_tree, rooftop)
+			else:
+				_emit_timing_mark(&"rooftop_covered_first_draw_unavailable")
+			RenderingServer.frame_post_draw.disconnect(_on_frame_drawn)
+		else:
+			await RenderingServer.frame_post_draw
+		# change_scene_to_packed() installs current_scene at the end of its frame.
+		# The deferred reveal can begin before that swap, especially in headless
+		# runs, so bind only after the first process/draw barrier.
+		if not is_instance_valid(_rooftop_controller):
+			_bind_target_rooftop(scene_tree)
+		if is_instance_valid(transition_layer):
+			if target_scene_path == ROOFTOP_SCENE_PATH:
+				_emit_timing_mark(&"rooftop_cloud_reveal_started")
+			await transition_layer.call("reveal")
+			if target_scene_path == ROOFTOP_SCENE_PATH:
+				_emit_timing_mark(&"rooftop_cloud_reveal_finished")
+			_cleanup_dust_warmup()
+			_finish_rooftop_preparation()
+			if is_instance_valid(transition_layer):
+				transition_layer.queue_free()
+		else:
+			_cleanup_dust_warmup()
+			_finish_rooftop_preparation()
+		queue_free()
+
+	func _should_bound_rooftop_warmup() -> bool:
+		return (
+			target_scene_path == ROOFTOP_SCENE_PATH
+			and DisplayServer.get_name() != "headless"
+			and RenderingServer.get_current_rendering_method() == "mobile"
+		)
+
+	func _on_frame_drawn() -> void:
+		_drawn_frames += 1
+
+	func _wait_for_first_rooftop_draw(scene_tree: SceneTree) -> RooftopGymController:
+		var deadline_msec := Time.get_ticks_msec() + ROOFTOP_FIRST_FRAME_TIMEOUT_MSEC
+		while Time.get_ticks_msec() < deadline_msec and not _cancelled:
+			if not _cover_is_available():
+				return null
+			var rooftop := scene_tree.current_scene as RooftopGymController
+			if rooftop != null and rooftop.scene_file_path == ROOFTOP_SCENE_PATH:
+				var baseline_frames := _drawn_frames
+				if await _wait_for_drawn_frames(scene_tree, rooftop, baseline_frames, 1, deadline_msec):
+					return rooftop
+				return null
+			await scene_tree.process_frame
+		return null
+
+	func _can_continue_warmup(scene_tree: SceneTree, rooftop: RooftopGymController) -> bool:
+		return (
+			not _cancelled
+			and is_instance_valid(scene_tree)
+			and is_instance_valid(rooftop)
+			and scene_tree.current_scene == rooftop
+			and rooftop.scene_file_path == ROOFTOP_SCENE_PATH
+			and _cover_is_available()
+		)
+
+	func _cover_is_available() -> bool:
+		return is_instance_valid(transition_layer) and bool(transition_layer.call("is_covered"))
+
+	func _warm_rooftop_jump_dust(scene_tree: SceneTree, rooftop: RooftopGymController) -> void:
+		# Let the first covered draw install the gameplay camera and deferred quality settings.
+		await scene_tree.process_frame
+		if not _can_continue_warmup(scene_tree, rooftop):
+			return
+		if _should_skip_rooftop_dust_warmup():
+			_emit_timing_mark(&"rooftop_jump_dust_warmup_skipped")
+			return
+		if scene_tree.root.get_viewport().get_camera_3d() == null:
+			_emit_timing_mark(&"rooftop_jump_dust_warmup_unavailable")
+			return
+		_emit_timing_mark(&"rooftop_jump_dust_warmup_started")
+		_dust_warmup_effect = rooftop.spawn_cover_jump_dust_warmup()
+		if not is_instance_valid(_dust_warmup_effect):
+			_emit_timing_mark(&"rooftop_jump_dust_warmup_unavailable")
+			return
+		_dust_warmup_active = true
+		var deadline_msec := Time.get_ticks_msec() + WARMUP_FRAME_TIMEOUT_MSEC
+		var baseline_frames := _drawn_frames
+		var drawn := await _wait_for_drawn_frames(
+			scene_tree, rooftop, baseline_frames, DUST_WARMUP_FRAME_COUNT, deadline_msec
+		)
+		if drawn:
+			_emit_timing_mark(&"rooftop_jump_dust_warmup_drawn")
+		elif _can_continue_warmup(scene_tree, rooftop):
+			_emit_timing_mark(&"rooftop_jump_dust_warmup_timeout")
+		else:
+			_emit_timing_mark(&"rooftop_jump_dust_warmup_aborted")
+		_cleanup_dust_warmup()
+
+
+	func _warm_rooftop_eye_fade(scene_tree: SceneTree, rooftop: RooftopGymController) -> void:
+		# The first draw installs the camera and deferred GameSettings scene options.
+		await scene_tree.process_frame
+		if not _can_continue_warmup(scene_tree, rooftop):
+			return
+		if scene_tree.root.get_viewport().get_camera_3d() == null:
+			return
+		var runner := rooftop.get_node_or_null(rooftop.player_path) as ParkourController
+		if runner == null or runner.expression_director == null:
+			return
+		var token := runner.expression_director.begin_giggle_eye_fade_warmup()
+		if token <= 0:
+			return
+		_eye_warmup_runner = runner
+		_eye_warmup_token = token
+		var deadline_msec := Time.get_ticks_msec() + WARMUP_FRAME_TIMEOUT_MSEC
+		var baseline_frames := _drawn_frames
+		await _wait_for_drawn_frames(
+			scene_tree, rooftop, baseline_frames, WARMUP_FRAME_COUNT, deadline_msec
+		)
+		_end_eye_warmup()
+
+	func _wait_for_drawn_frames(
+		scene_tree: SceneTree, rooftop: RooftopGymController, baseline_frames: int, frame_count: int,
+		deadline_msec: int
+	) -> bool:
+		while _drawn_frames - baseline_frames < frame_count:
+			if not _can_continue_warmup(scene_tree, rooftop) or Time.get_ticks_msec() >= deadline_msec:
+				return false
+			# Poll the render signal count so the deadline also runs while the surface is inactive.
+			await scene_tree.process_frame
+		return true
+
+	func _end_eye_warmup() -> void:
+		if _eye_warmup_token <= 0:
+			return
+		if is_instance_valid(_eye_warmup_runner) and _eye_warmup_runner.expression_director != null:
+			_eye_warmup_runner.expression_director.end_giggle_eye_fade_warmup(_eye_warmup_token)
+		_eye_warmup_token = -1
+		_eye_warmup_runner = null
+
+	func _cleanup_dust_warmup() -> void:
+		if is_instance_valid(_dust_warmup_effect):
+			if _dust_warmup_effect is GPUParticles3D:
+				(_dust_warmup_effect as GPUParticles3D).emitting = false
+			_dust_warmup_effect.hide()
+			_dust_warmup_effect.queue_free()
+		_dust_warmup_effect = null
+		if _dust_warmup_active:
+			_emit_timing_mark(&"rooftop_jump_dust_warmup_cleaned")
+			_dust_warmup_active = false
+
+	func _finish_rooftop_preparation() -> void:
+		if not is_instance_valid(_rooftop_controller):
+			_bind_target_rooftop(get_tree())
+		if is_instance_valid(_rooftop_controller):
+			_rooftop_controller.finish_covered_load_preparation()
+		_rooftop_controller = null
+
+	func _bind_target_rooftop(scene_tree: SceneTree) -> void:
+		if target_scene_path != ROOFTOP_SCENE_PATH or not is_instance_valid(scene_tree):
+			return
+		var rooftop := scene_tree.current_scene as RooftopGymController
+		if is_instance_valid(rooftop) and rooftop.scene_file_path == ROOFTOP_SCENE_PATH:
+			_rooftop_controller = rooftop
+
+	func _should_skip_rooftop_dust_warmup() -> bool:
+		return bool(ProjectSettings.get_setting(SKIP_DUST_WARMUP_SETTING, false)) \
+			or OS.get_cmdline_user_args().has("--skip-rooftop-jump-dust-warmup")
+
+	func _emit_timing_mark(event_name: StringName) -> void:
+		if OS.is_debug_build():
+			print("CHIBI_PERF_MARK,%s,%d" % [event_name, Time.get_ticks_usec()])
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_cancelled = true
+
+	func _exit_tree() -> void:
+		if RenderingServer.frame_post_draw.is_connected(_on_frame_drawn):
+			RenderingServer.frame_post_draw.disconnect(_on_frame_drawn)
+		_cleanup_dust_warmup()
+		_finish_rooftop_preparation()
+		_end_eye_warmup()
+
+
+var _pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
+var _atlas_preview: Control
+var _pending_session_notice := ""
+var _transitioning := false
+var _lan_session: Node
+var _lan_connection_state: StringName = &"disconnected"
+var _lan_connection_reason: StringName = &""
+var _join_flow_pending := false
+var _join_attempt_owned := false
+static var _last_join_address := ""
+
+@onready var artwork_canvas: Control = $ArtworkCanvas
+@onready var title_art: Control = $ArtworkCanvas/TitleArt
+@onready var title_controls: Control = $ArtworkCanvas/TitleControls
+@onready var backdrop: TextureRect = $Backdrop
+
+
+func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_bind_lan_session()
+	if OS.get_cmdline_user_args().has("--mobile-menu"):
+		get_window().title = "Strawberry Hollow · Mobile preview"
+	resized.connect(_fit_canvas)
+	get_viewport().size_changed.connect(_fit_canvas)
+	SafeArea.watch(self, _fit_canvas)
+	_fit_canvas()
+	title_controls.connect("play_requested", _open_atlas)
+	title_controls.connect("options_requested", _open_options)
+	var return_destination := _pending_atlas_return_destination
+	_pending_session_notice = _pending_atlas_return_notice
+	_pending_atlas_return_destination = &""
+	_pending_atlas_return_notice = ""
+	if not return_destination.is_empty():
+		_open_atlas(return_destination)
+
+
+static func request_atlas_return(destination_id: StringName, notice: String = "") -> void:
+	_pending_atlas_return_destination = destination_id
+	_pending_atlas_return_notice = notice
+
+
+static func cancel_atlas_return() -> void:
+	_pending_atlas_return_destination = &""
+	_pending_atlas_return_notice = ""
+
+
+## Public access for app-root overlays that survive gameplay scene replacement.
+func get_atlas_preview() -> Control:
+	return _atlas_preview
+
+
+func show_atlas_session_notice(message: String) -> void:
+	var clean_message := message.strip_edges()
+	if clean_message.is_empty():
+		return
+	if is_instance_valid(_atlas_preview) and _atlas_preview.is_inside_tree():
+		_atlas_preview.call("show_session_notice", clean_message)
+	else:
+		_pending_session_notice = clean_message
+
+
+func _fit_canvas() -> void:
+	var bounds := get_viewport().get_visible_rect()
+	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
+		return
+	var mobile_layout := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")
+	title_art.size = DESIGN_SIZE
+	var aspect_ratio := bounds.size.x / bounds.size.y
+	var wide_mobile := mobile_layout and aspect_ratio > DESIGN_SIZE.x / DESIGN_SIZE.y
+	var fit_scale := maxf(bounds.size.x / DESIGN_SIZE.x, bounds.size.y / DESIGN_SIZE.y) if wide_mobile else minf(bounds.size.x / DESIGN_SIZE.x, bounds.size.y / DESIGN_SIZE.y)
+	title_art.scale = Vector2.ONE * fit_scale
+	title_art.position = bounds.get_center() - DESIGN_SIZE * fit_scale * 0.5
+	backdrop.stretch_mode = TextureRect.STRETCH_SCALE
+	if wide_mobile:
+		var vertical_crop := maxf(0.0, DESIGN_SIZE.y * fit_scale - bounds.size.y)
+		title_art.position.y = bounds.position.y - vertical_crop * MOBILE_CROP_TOP_FRACTION
+		backdrop.hide()
+		title_controls.call("set_wide_cover_layout", true)
+		title_controls.call("set_lower_decoration_band", Rect2())
+	else:
+		backdrop.show()
+		title_controls.call("set_wide_cover_layout", false)
+		var frame_rect := Vector4(
+			(title_art.position.x - bounds.position.x) / bounds.size.x,
+			(title_art.position.y - bounds.position.y) / bounds.size.y,
+			DESIGN_SIZE.x * fit_scale / bounds.size.x,
+			DESIGN_SIZE.y * fit_scale / bounds.size.y
+		)
+		var backdrop_material := backdrop.material as ShaderMaterial
+		backdrop_material.set_shader_parameter("fitted_art_rect", frame_rect)
+		backdrop_material.set_shader_parameter("viewport_size", bounds.size)
+		var art_bottom := title_art.position.y + DESIGN_SIZE.y * fit_scale
+		var band_top := clampf(art_bottom, bounds.position.y, bounds.end.y)
+		title_controls.call(
+			"set_lower_decoration_band",
+			Rect2(Vector2(bounds.position.x, band_top), Vector2(bounds.size.x, bounds.end.y - band_top))
+		)
+	title_controls.call("fit_to_visible_area")
+	if is_instance_valid(_atlas_preview):
+		_atlas_preview.call("fit_to_visible_area")
+
+
+func _open_options() -> void:
+	if _transitioning or is_instance_valid(_atlas_preview) or not title_controls.visible:
+		return
+	var options := OPTIONS_SCENE.instantiate() as OptionsBook
+	options.compact = bool(title_controls.get("mobile_layout"))
+	options.settings = get_node("/root/GameSettings") as SettingsStore
+	title_art.hide()
+	title_controls.hide()
+	options.back_requested.connect(_close_options.bind(options))
+	add_child(options)
+
+
+func _close_options(options: Control) -> void:
+	options.hide()
+	options.queue_free()
+	title_art.show()
+	title_controls.show()
+	title_controls.get_node("OptionsButton").grab_focus.call_deferred()
+
+
+func _open_atlas(destination_id: StringName = &"") -> void:
+	if _transitioning or is_instance_valid(_atlas_preview):
+		return
+	_transitioning = true
+	_atlas_preview = ATLAS_PREVIEW_SCENE.instantiate() as Control
+	_atlas_preview.modulate.a = 0.0
+	_atlas_preview.connect("back_requested", _return_to_title)
+	_atlas_preview.connect("launch_requested", _launch_scene)
+	_atlas_preview.connect("join_requested", _on_join_requested)
+	_atlas_preview.connect("join_cancelled", _on_join_cancelled)
+	_atlas_preview.connect("continue_guest_requested", _continue_guest_session)
+	add_child(_atlas_preview)
+	_push_lan_state_to_atlas()
+	if not _pending_session_notice.is_empty():
+		_atlas_preview.call("show_session_notice", _pending_session_notice)
+		_pending_session_notice = ""
+	if not destination_id.is_empty():
+		_atlas_preview.call("_set_selected_destination", destination_id)
+	_atlas_preview.call("set_interaction_enabled", false)
+	_atlas_preview.call("fit_to_visible_area")
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(title_art, "modulate:a", 0.0, TRANSITION_DURATION)
+	tween.tween_property(title_controls, "modulate:a", 0.0, TRANSITION_DURATION)
+	tween.tween_property(_atlas_preview, "modulate:a", 1.0, TRANSITION_DURATION)
+	await tween.finished
+	if not is_instance_valid(_atlas_preview):
+		return
+	title_art.hide()
+	title_controls.hide()
+	title_art.modulate.a = 1.0
+	title_controls.modulate.a = 1.0
+	_atlas_preview.modulate.a = 1.0
+	_transitioning = false
+	_atlas_preview.call("set_interaction_enabled", true)
+	_atlas_preview.call("focus_back")
+
+
+func _return_to_title() -> void:
+	if _transitioning or not is_instance_valid(_atlas_preview):
+		return
+	_transitioning = true
+	_atlas_preview.call("set_interaction_enabled", false)
+	title_art.show()
+	title_controls.show()
+	title_art.modulate.a = 0.0
+	title_controls.modulate.a = 0.0
+	var preview := _atlas_preview
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(title_art, "modulate:a", 1.0, TRANSITION_DURATION)
+	tween.tween_property(title_controls, "modulate:a", 1.0, TRANSITION_DURATION)
+	tween.tween_property(preview, "modulate:a", 0.0, TRANSITION_DURATION)
+	await tween.finished
+	if is_instance_valid(preview):
+		preview.hide()
+		preview.queue_free()
+	_atlas_preview = null
+	_transitioning = false
+	title_controls.get_node("PlayButton").grab_focus.call_deferred()
+
+
+func _bind_lan_session() -> void:
+	_lan_session = get_node_or_null("/root/ColonyLan")
+	if not is_instance_valid(_lan_session):
+		return
+	_connect_lan_signal(&"connection_state_changed", Callable(self, "_on_lan_connection_state_changed"))
+	_connect_lan_signal(&"join_ready", Callable(self, "_on_lan_join_ready"))
+	_lan_connection_state = StringName(_lan_session.get("connection_state"))
+	_lan_connection_reason = &""
+
+
+func _connect_lan_signal(signal_name: StringName, callback: Callable) -> void:
+	if not _lan_session.has_signal(signal_name) or _lan_session.is_connected(signal_name, callback):
+		return
+	_lan_session.connect(signal_name, callback)
+
+
+func _on_lan_connection_state_changed(state: StringName, reason: StringName) -> void:
+	_lan_connection_state = state
+	_lan_connection_reason = reason
+	if state in [&"failed", &"disconnected"]:
+		_join_flow_pending = false
+	_push_lan_state_to_atlas()
+
+
+func _on_lan_join_ready(_actor_id: StringName, initial_packet: Dictionary) -> void:
+	if not _join_flow_pending:
+		return
+	_join_flow_pending = false
+	_join_attempt_owned = false
+	if not is_instance_valid(_atlas_preview):
+		if is_instance_valid(_lan_session):
+			_lan_session.call("stop")
+		return
+	var host_region_id := StringName(str(initial_packet.get(
+		"region_id", _lan_session.get("current_region_id") if is_instance_valid(_lan_session) else &""
+	)))
+	if not _is_launchable_region(host_region_id):
+		if is_instance_valid(_lan_session):
+			_lan_session.call("stop")
+		if is_instance_valid(_atlas_preview):
+			_atlas_preview.call("show_launch_error", "The host region is unavailable in this build.")
+		return
+	_atlas_preview.call("_set_selected_destination", host_region_id)
+	_push_lan_state_to_atlas()
+	_atlas_preview.call("launch_selected_destination")
+
+
+func _on_join_requested(address: String) -> void:
+	if _transitioning or not is_instance_valid(_atlas_preview) \
+			or not _is_launchable_region(StringName(str(_atlas_preview.get("selected_destination_id")))):
+		return
+	if not is_instance_valid(_lan_session):
+		_lan_connection_state = &"failed"
+		_lan_connection_reason = &"host_unavailable"
+		_push_lan_state_to_atlas()
+		return
+	_last_join_address = address.strip_edges()
+	_atlas_preview.call("set_last_join_address", _last_join_address)
+	_lan_session.call("set_local_profile", _selected_local_profile())
+	_join_flow_pending = true
+	_join_attempt_owned = true
+	var result := int(_lan_session.call("join_by_ip", _last_join_address))
+	if result != OK:
+		_join_flow_pending = false
+		_lan_connection_state = &"failed"
+		_lan_connection_reason = &"join_in_progress" if result == ERR_BUSY else &"host_unavailable"
+		_push_lan_state_to_atlas()
+
+
+func _on_join_cancelled() -> void:
+	if not _join_attempt_owned:
+		return
+	_join_flow_pending = false
+	_join_attempt_owned = false
+	if is_instance_valid(_lan_session):
+		_lan_session.call("stop")
+
+
+func _continue_guest_session() -> void:
+	if _lan_connection_state != &"connected" or not _is_guest_session() \
+			or not is_instance_valid(_atlas_preview):
+		return
+	var region_id := StringName(str(_lan_session.get("current_region_id")))
+	if not _is_launchable_region(region_id):
+		_atlas_preview.call("show_launch_error", "The current host region is unavailable in this build.")
+		return
+	_atlas_preview.call("_set_selected_destination", region_id)
+	_atlas_preview.call("launch_selected_destination")
+
+
+func _is_launchable_region(region_id: StringName) -> bool:
+	var catalog := AtlasCatalog.new()
+	catalog.read_catalog()
+	var record: Variant = catalog.destinations.get(region_id)
+	return record is Dictionary and not AtlasCatalog.launch_scene(record).is_empty()
+
+
+func _selected_local_profile() -> Dictionary:
+	var selected := RunnerAppearance.selected_preset()
+	var saved := RunnerAppearance.saved_character(selected)
+	var wardrobe := RunnerAppearance.load_catalog()
+	var presets: Dictionary = wardrobe.get("presets", {})
+	var base := str(saved.get("base", selected if presets.has(selected) else "chibi"))
+	var base_record: Dictionary = presets.get(base, presets.get("chibi", {}))
+	return {
+		"name": str(saved.get("name", base_record.get("label", "Chibi"))),
+		"appearance": {
+			"base": base,
+			"styles": saved.get("styles", {}).duplicate(true),
+			"colors": saved.get("colors", {}).duplicate(true),
+		},
+	}
+
+
+func _is_guest_session() -> bool:
+	return is_instance_valid(_lan_session) and not StringName(_lan_session.get("guest_actor_id")).is_empty()
+
+
+func _push_lan_state_to_atlas() -> void:
+	if not is_instance_valid(_atlas_preview):
+		return
+	_atlas_preview.call(
+		"set_join_connection_state", _lan_connection_state, _lan_connection_reason, _is_guest_session()
+	)
+	_atlas_preview.call("set_last_join_address", _last_join_address)
+
+
+func _launch_scene(scene_path: String) -> void:
+	if _transitioning or not is_instance_valid(_atlas_preview):
+		return
+	var preview := _atlas_preview
+	if scene_path.is_empty():
+		preview.call("show_launch_error", "This destination is not ready to open. Press Retry to try again.")
+		return
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	var restore_focus_path := NodePath()
+	if focus_owner != null and preview.is_ancestor_of(focus_owner):
+		restore_focus_path = preview.get_path_to(focus_owner)
+	_transitioning = true
+	preview.call("set_interaction_enabled", false)
+	preview.call("set_launch_pending", true)
+	var transition_layer := CLOUD_TRANSITION_SCRIPT.new() as CanvasLayer
+	transition_layer.name = "AtlasCloudTransition"
+	transition_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().root.add_child(transition_layer)
+	transition_layer.call("cover", str(preview.call("get_selected_destination_name")))
+	transition_layer.call("set_progress", 0.0)
+	var postcard_tween: Tween = preview.call("slide_postcard_right", TRANSITION_DURATION)
+
+	# First Steps' cold Terrain3D load stalls if the loader recursively spawns subthreads.
+	var request_result := ResourceLoader.load_threaded_request(scene_path, "PackedScene", false)
+	if request_result != OK and request_result != ERR_BUSY:
+		await _restore_atlas_after_launch_failure(
+			preview,
+			restore_focus_path,
+			scene_path,
+			"threaded load request failed: %s" % error_string(request_result),
+			transition_layer
+		)
+		return
+
+	var target_scene: PackedScene
+	while target_scene == null:
+		var load_progress: Array = []
+		var load_status := ResourceLoader.load_threaded_get_status(scene_path, load_progress)
+		if load_status == ResourceLoader.THREAD_LOAD_LOADED:
+			target_scene = ResourceLoader.load_threaded_get(scene_path) as PackedScene
+			if target_scene == null:
+				await _restore_atlas_after_launch_failure(
+					preview,
+					restore_focus_path,
+					scene_path,
+					"loaded resource is not a PackedScene",
+					transition_layer
+				)
+				return
+			transition_layer.call("set_progress", 1.0)
+			break
+		if load_status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await _restore_atlas_after_launch_failure(
+				preview,
+				restore_focus_path,
+				scene_path,
+				"threaded load failed (status %d)" % load_status,
+				transition_layer
+			)
+			return
+		var progress_value := float(load_progress[0]) if not load_progress.is_empty() else 0.0
+		transition_layer.call("set_progress", progress_value)
+		await get_tree().process_frame
+
+	while not bool(transition_layer.call("is_covered")) or not bool(transition_layer.call("is_progress_complete")):
+		await get_tree().process_frame
+	if DisplayServer.get_name() == "headless":
+		await get_tree().process_frame
+	else:
+		await RenderingServer.frame_post_draw
+	if postcard_tween != null and postcard_tween.is_running():
+		await postcard_tween.finished
+	if not is_instance_valid(preview) or not is_instance_valid(transition_layer):
+		return
+	var scene_tree := get_tree()
+	var change_result: Error = scene_tree.change_scene_to_packed(target_scene)
+	if change_result != OK:
+		await _restore_atlas_after_launch_failure(
+			preview,
+			restore_focus_path,
+			scene_path,
+			"scene change failed: %s" % error_string(change_result),
+			transition_layer
+		)
+		return
+	var reveal_owner := TransitionRevealOwner.new()
+	reveal_owner.name = "TransitionRevealOwner"
+	reveal_owner.transition_layer = transition_layer
+	scene_tree.root.add_child(reveal_owner)
+	reveal_owner.begin_after_scene_change(scene_path)
+
+
+func _restore_atlas_after_launch_failure(
+	preview: Control, focus_path: NodePath, scene_path: String, failure_detail: String, transition_layer: CanvasLayer
+) -> void:
+	push_warning("Could not launch atlas destination %s: %s" % [scene_path, failure_detail])
+	if not is_instance_valid(preview):
+		_atlas_preview = null
+		if is_instance_valid(transition_layer):
+			await transition_layer.call("reveal")
+			if is_instance_valid(transition_layer):
+				transition_layer.queue_free()
+		_transitioning = false
+		return
+	preview.call("show_launch_error", "Could not open this level. Press Retry to try again.")
+	var postcard_restore: Tween = preview.call("restore_postcard", TRANSITION_DURATION * 0.75)
+	if is_instance_valid(transition_layer):
+		await transition_layer.call("reveal")
+		if is_instance_valid(transition_layer):
+			transition_layer.queue_free()
+	if postcard_restore != null and postcard_restore.is_running():
+		await postcard_restore.finished
+	if not is_instance_valid(preview):
+		_transitioning = false
+		return
+	preview.call("set_launch_pending", false)
+	preview.call("set_interaction_enabled", true)
+	_transitioning = false
+	var restore_focus := preview.get_node_or_null(focus_path) as Control if not focus_path.is_empty() else null
+	if restore_focus != null and restore_focus.is_visible_in_tree() and restore_focus.focus_mode != Control.FOCUS_NONE:
+		restore_focus.grab_focus.call_deferred()
+	else:
+		preview.call("focus_back")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_pointer.reset(get_viewport())
+		if is_instance_valid(_atlas_preview):
+			_atlas_preview.call("cancel_touch_gesture")
+
+
+func _input(event: InputEvent) -> void:
+	if is_instance_valid(_atlas_preview) and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		if bool(_atlas_preview.call("handle_raw_touch_event", event)):
+			_pointer.reset(get_viewport())
+			get_viewport().set_input_as_handled()
+			return
+	_pointer.forward(get_viewport(), event)
+	if _transitioning or (event.is_echo() and event.is_action(&"ui_accept")):
+		get_viewport().set_input_as_handled()
+		return
+	# Keep the title's confirm/back bindings local. In gameplay B is slide/roll.
+	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_B]:
+		var action := &"ui_accept" if event.button_index == JOY_BUTTON_A else &"ui_cancel"
+		if not event.is_action(action):
+			var menu_event := InputEventAction.new()
+			menu_event.action = action
+			menu_event.pressed = event.pressed
+			get_viewport().set_input_as_handled()
+			get_viewport().push_input(menu_event, true)

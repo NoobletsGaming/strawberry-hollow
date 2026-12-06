@@ -1,0 +1,131 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://ui/menu/atlas/atlas_preview.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://ui/menu/art/atlas/world.png" id="2_world"]
+[ext_resource type="Texture2D" path="res://ui/menu/art/atlas/back.png" id="4_back"]
+[ext_resource type="Texture2D" path="res://ui/menu/art/atlas/hint_static.png" id="5_hint"]
+
+[ext_resource type="Texture2D" path="res://ui/menu/art/atlas/hint_finger.png" id="6_finger"]
+[ext_resource type="Script" path="res://ui/menu/atlas/atlas_hint_finger.gd" id="7_swipe"]
+
+[node name="AtlasPreview" type="Control"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("1_script")
+
+[node name="DesignCanvas" type="Control" parent="."]
+clip_contents = true
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+texture_filter = 2
+
+[node name="Landscape" type="Sprite2D" parent="DesignCanvas"]
+texture = ExtResource("2_world")
+texture_repeat = 3
+scale = Vector2(0.8423913, 0.84210526)
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 0, 2232, 855)
+
+[node name="MapViewport" type="Control" parent="DesignCanvas"]
+clip_contents = true
+offset_right = 950.0
+offset_bottom = 720.0
+mouse_filter = 0
+focus_mode = 2
+
+[node name="WorldMap" type="Control" parent="DesignCanvas/MapViewport"]
+offset_right = 1550.0
+offset_bottom = 720.0
+mouse_filter = 2
+
+[node name="BackButton" type="TextureButton" parent="DesignCanvas"]
+offset_left = 0.0
+offset_top = 10.0
+offset_right = 167.0
+offset_bottom = 82.0
+focus_mode = 2
+mouse_default_cursor_shape = 2
+ignore_texture_size = true
+stretch_mode = 0
+texture_filter = 2
+texture_normal = ExtResource("4_back")
+texture_pressed = ExtResource("4_back")
+texture_hover = ExtResource("4_back")
+texture_disabled = ExtResource("4_back")
+
+[node name="DragHint" type="TextureRect" parent="DesignCanvas"]
+offset_left = 5.0
+offset_top = 643.0
+offset_right = 292.0
+offset_bottom = 705.0
+mouse_filter = 2
+texture_filter = 2
+expand_mode = 1
+texture = ExtResource("5_hint")
+stretch_mode = 0
+
+[node name="Finger" type="TextureRect" parent="DesignCanvas/DragHint"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("6_finger")
+expand_mode = 1
+stretch_mode = 0
+script = ExtResource("7_swipe")
+
+[node name="MapZoomControl" type="Panel" parent="DesignCanvas"]
+offset_right = 48.0
+offset_bottom = 146.0
+mouse_filter = 2
+z_index = 10
+
+[node name="ZoomInLabel" type="Label" parent="DesignCanvas/MapZoomControl"]
+offset_left = 4.0
+offset_top = 2.0
+offset_right = 44.0
+offset_bottom = 20.0
+mouse_filter = 2
+text = "+"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MapZoomSlider" type="VSlider" parent="DesignCanvas/MapZoomControl"]
+offset_top = 20.0
+offset_right = 48.0
+offset_bottom = 102.0
+mouse_default_cursor_shape = 2
+focus_mode = 2
+
+[node name="FocusOutline" type="Panel" parent="DesignCanvas/MapZoomControl/MapZoomSlider"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -3.0
+offset_top = -3.0
+offset_right = 3.0
+offset_bottom = 3.0
+mouse_filter = 2
+
+[node name="ZoomOutLabel" type="Label" parent="DesignCanvas/MapZoomControl"]
+offset_left = 4.0
+offset_top = 100.0
+offset_right = 44.0
+offset_bottom = 118.0
+mouse_filter = 2
+text = "−"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ZoomLabel" type="Label" parent="DesignCanvas/MapZoomControl"]
+offset_top = 120.0
+offset_right = 48.0
+offset_bottom = 140.0
+mouse_filter = 2
+text = "100%"
+horizontal_alignment = 1
+vertical_alignment = 1
