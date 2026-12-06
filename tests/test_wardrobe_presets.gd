@@ -59,7 +59,7 @@ func _check_title_launch() -> void:
 	check(portrait.has_focus(), "Keyboard navigation moves from Play to the portrait")
 	_click(portrait)
 	await process_frame
-	var picker := atlas.get_node_or_null("DesignCanvas/CharacterPicker") as Control
+	var picker := atlas.get_node_or_null("DesignCanvas/WardrobeFlow/CharacterPicker") as Control
 	check(picker != null, "The portrait opens the character picker")
 	if picker == null:
 		return
@@ -81,7 +81,7 @@ func _check_title_launch() -> void:
 	check(not is_instance_valid(picker) and portrait.has_focus(), "Cancel closes the picker and restores portrait focus")
 	_click(portrait)
 	await process_frame
-	picker = atlas.get_node("DesignCanvas/CharacterPicker") as Control
+	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker") as Control
 	jade = picker.call("get_character_select_button", "jade") as Button
 	await _save_atlas_capture("atlas-character-overlay")
 	_click(jade)
@@ -132,10 +132,10 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	var settings := root.get_node("GameSettings")
 	_click(portrait)
 	await process_frame
-	var picker := atlas.get_node("DesignCanvas/CharacterPicker")
+	var picker := atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker")
 	_click(picker.find_child("NewChibi", true, false))
 	await process_frame
-	var editor := atlas.get_node_or_null("DesignCanvas/ChibiEditor")
+	var editor := atlas.get_node_or_null("DesignCanvas/WardrobeFlow/ChibiEditor")
 	check(editor != null, "New Chibi opens the editor from the Atlas")
 	if editor == null:
 		return ""
@@ -241,7 +241,7 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 		and saved.get("colors", {}).get("hair") == custom_tint, "Apply saves and selects an independent customized character")
 	if saved.is_empty():
 		return ""
-	picker = atlas.get_node("DesignCanvas/CharacterPicker")
+	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker")
 	var create_card := picker.find_child("NewChibi", true, false) as Button
 	var rail := picker.find_child("CharacterCards", true, false) as HBoxContainer
 	var scroller := picker.find_child("CharacterCardsScroll", true, false) as ScrollContainer
@@ -264,7 +264,7 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 		check(art.texture is ImageTexture, "The saved card displays the actual customized appearance")
 	_click(edit_crayon)
 	await process_frame
-	editor = atlas.get_node("DesignCanvas/ChibiEditor")
+	editor = atlas.get_node("DesignCanvas/WardrobeFlow/ChibiEditor")
 	name_edit = editor.get_node("Panel/NameEdit") as LineEdit
 	check(name_edit.text == "Juniper", "Editing loads the saved name")
 	name_edit.text = "Discarded"
@@ -277,10 +277,10 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	check(settings.get_custom_chibi(id).get("name") == "Juniper"
 		and settings.get_custom_chibi(id).get("styles", {}).get("hair") == "shaun",
 		"Cancel discards the rename and style reset")
-	picker = atlas.get_node("DesignCanvas/CharacterPicker")
+	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker")
 	_click(picker.get_character_edit_button(id))
 	await process_frame
-	editor = atlas.get_node("DesignCanvas/ChibiEditor")
+	editor = atlas.get_node("DesignCanvas/WardrobeFlow/ChibiEditor")
 	name_edit = editor.get_node("Panel/NameEdit") as LineEdit
 	name_edit.text = "Juniper Grove"
 	name_edit.text_changed.emit(name_edit.text)
@@ -293,14 +293,14 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	check(settings.get_custom_chibis().size() == 2 and Wardrobe.selected_preset() == id
 		and settings.get_custom_chibi(id).get("name") == "Juniper Grove",
 		"Reload restores both characters, the edited name and the selection")
-	picker = atlas.get_node("DesignCanvas/CharacterPicker")
+	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker")
 	picker.focus_character("chibi")
 	await process_frame
 	_click(picker.get_character_select_button("chibi"))
 	await process_frame
 	_click(portrait)
 	await process_frame
-	picker = atlas.get_node("DesignCanvas/CharacterPicker")
+	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker")
 	picker.focus_character(id)
 	await process_frame
 	_click(picker.get_character_select_button(id))
