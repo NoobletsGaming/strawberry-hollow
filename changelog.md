@@ -4,7 +4,7 @@
 
 ### Official Strawberry Hollow repository
 
-- **Owner** Codex · **Checkpoint** 1 of 2 · **Status** Resource cutover verified locally · **Verified checkpoints approved** 0 of 2.
+- **Owner** Codex · **Checkpoint** 2 of 2 · **Status** Official snapshot published, verifying GitHub builds · **Verified checkpoints approved** 1 of 2.
 - [ ] Dependency and export verification, official snapshot, and release workflow. [Plan and verification](changelog/2026-12-06-official-repository.md)
 
 ### Source art organization and repository split

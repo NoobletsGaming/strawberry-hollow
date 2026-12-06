@@ -1,0 +1,161 @@
+name: Build and release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "SemVer version for this build (for example v1.2.3 or v1.2.3-rc.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Verify and build Windows and Android
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.input.outputs.version }}
+      archive: ${{ steps.package.outputs.archive }}
+      apk: ${{ steps.package.outputs.apk }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate target and version
+        id: input
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: ./tools/ci/release.ps1 -Mode ValidateInput
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK components
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android API 36 and build tools 36.0.0
+        shell: pwsh
+        run: |
+          $sdkRoot = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+          if (-not $sdkRoot) { throw 'Android SDK path was not configured.' }
+          $sdkManager = Get-Command sdkmanager.bat -CommandType Application -ErrorAction SilentlyContinue
+          if (-not $sdkManager) { throw 'sdkmanager.bat was not found after setup-android.' }
+          ("y`n" * 80) | & $sdkManager.Source --sdk_root=$sdkRoot --licenses
+          if ($LASTEXITCODE -ne 0) { throw 'Could not accept Android SDK licenses.' }
+          & $sdkManager.Source --sdk_root=$sdkRoot --install "platforms;android-36" "build-tools;36.0.0"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned Android SDK components.' }
+
+      - name: Install pinned Godot 4.7.2 and export templates
+        id: godot
+        shell: pwsh
+        run: ./tools/ci/release.ps1 -Mode InstallGodot
+
+      - name: Install persistent Android debug signing key
+        shell: pwsh
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+          ANDROID_DEBUG_KEYSTORE_USER: ${{ secrets.ANDROID_DEBUG_KEYSTORE_USER }}
+          ANDROID_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEYSTORE_PASSWORD }}
+        run: ./tools/ci/release.ps1 -Mode InstallSigningKey
+
+      - name: Clean import
+        shell: pwsh
+        env:
+          GODOT_PATH: ${{ steps.godot.outputs.godot_path }}
+        run: |
+          if (Test-Path -LiteralPath .godot) {
+            Remove-Item -LiteralPath .godot -Recurse -Force
+          }
+          & $env:GODOT_PATH --headless --editor --path . --import --quit
+          if ($LASTEXITCODE -ne 0) {
+            throw "Godot clean import failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Run gameplay test suite
+        shell: pwsh
+        env:
+          GODOT_PATH: ${{ steps.godot.outputs.godot_path }}
+        run: |
+          & $env:GODOT_PATH --headless --path . --script res://tests/run_tests.gd
+          if ($LASTEXITCODE -ne 0) {
+            throw "Gameplay tests failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Export Windows release with clean build diagnostics
+        shell: pwsh
+        env:
+          GODOT_PATH: ${{ steps.godot.outputs.godot_path }}
+        run: ./tools/build.ps1 -Target Windows -GodotPath $env:GODOT_PATH
+
+      - name: Stamp Android version and export signed debug APK
+        shell: pwsh
+        env:
+          GODOT_PATH: ${{ steps.godot.outputs.godot_path }}
+          RELEASE_VERSION: ${{ steps.input.outputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: ./tools/ci/release.ps1 -Mode BuildAndroid
+
+      - name: Verify exports and package release assets
+        id: package
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.input.outputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          GODOT_PATH: ${{ steps.godot.outputs.godot_path }}
+        run: ./tools/ci/release.ps1 -Mode Package
+
+      - name: Upload verified release package
+        uses: actions/upload-artifact@v4
+        with:
+          name: strawberry-hollow-${{ steps.input.outputs.version }}-run${{ github.run_number }}
+          path: builds/release/*
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  publish:
+    name: Verify and publish GitHub release
+    needs: build
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && github.repository == 'NoobletsGaming/strawberry-hollow' }}
+    runs-on: windows-2025
+    permissions:
+      contents: write
+    steps:
+      - name: Check out release helpers
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download verified build
+        uses: actions/download-artifact@v4
+        with:
+          name: strawberry-hollow-${{ needs.build.outputs.version }}-run${{ github.run_number }}
+          path: release-assets
+
+      - name: Create draft, verify uploaded assets, and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: ./tools/ci/release.ps1 -Mode Publish

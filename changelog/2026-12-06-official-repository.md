@@ -1,6 +1,6 @@
 # Strawberry Hollow source art and official repository
 
-**Owner** Codex · **Status** Cutover verified locally on 2026-12-06
+**Owner** Codex · **Status** Official snapshot published, GitHub build verification in progress on 2026-12-06
 
 Players should reach both levels from a clean game checkout and package with the shipped Godot assets. Artists should be able to regenerate those assets from the separate source-art checkout.
 
@@ -9,7 +9,7 @@ Players should reach both levels from a clean game checkout and package with the
 - [x] Restore the two self-contained moss variant Blender masters with Git LFS to the art checkout. Verified both masters in an independent checkout at the published art revision.
 - [x] Update the game exporters and current authoring references to the sibling checkout's resources directory. Confirm explicit source-root overrides and export representative output from each changed entry point.
 - [x] Remove the tracked top-level source_art tree. Verify a clean game-only import, gameplay suite, Scene Builder collection, desktop and simulated-touch menus, Windows release and signed Android debug package.
-- [ ] Confirm official main contains this verified snapshot. Switch the local checkout to the official remote and verify the pre-existing project.godot edit.
+- [x] Official main was seeded and an independent clone verified the one-commit snapshot at [42cd4ab](https://github.com/NoobletsGaming/strawberry-hollow/commit/42cd4ab5d53b9c4b9a05ecf043a3e2872771fb37).
 
 Keep Git history at the former repository rather than importing it into the new root commit. The tracked game baseline is [c88df46](https://github.com/countnoobula/chibis-playground/tree/c88df468a48514c52b22405002e03b3f4a91a2aa). The original source_art tree is recoverable from that revision. [Prior art cutover](2026-12-05-source-art-repository.md)
 
@@ -28,3 +28,5 @@ The release workflow's acceptance is a completed build-only run with both valida
 - The new dive gear export matched the earlier baseline structure and buffers within 0.000000060 float rounding. The three boulder and three mound GLBs matched the earlier scratch exports byte for byte. Collision generation produced all three fitted static collision resources. Blender 5.3 was used.
 - Woodland matched the baseline across 52 model recipes, GLB layouts and indices, and 57 byte-identical texture maps. Maximum tangent rounding was 0.000100017. Runner with 36 actions and all 16 WAVs, all four scarf outputs, and the three wardrobe presets matched the earlier outputs byte for byte. Pip matched the published asset. The mixed wardrobe proof passed mouth validation and exported 24 animations.
 - The restored self-contained moss masters are recorded in source-art commit [5e6bd4e](https://github.com/NoobletsGaming/source-art/commit/5e6bd4e523bb36f99f899fedf51655607542818d).
+
+The working checkout tracks official main and the former repository is available as legacy. The local project.godot edit survived the switch with the same file hash. The sibling art checkout passed git lfs fsck with all 359 files materialized.

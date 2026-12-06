@@ -12,6 +12,8 @@ Open this checkout in Godot 4.7.2. The checked-in game assets are sufficient to 
 
 To edit or regenerate a model, clone source-art next to this checkout and install its Git LFS files. Game exporters read the companion checkout's resources directory. [Blender-to-Godot handoff](docs/references/blender-to-godot.md) · [Source art](https://github.com/NoobletsGaming/source-art)
 
+For tagged GitHub builds, see [Build and release](docs/references/releasing.md).
+
 This repository starts from a snapshot of the game. Earlier revisions remain in the [legacy repository](https://github.com/countnoobula/chibis-playground/tree/c88df468a48514c52b22405002e03b3f4a91a2aa).
 
 ## Mood
