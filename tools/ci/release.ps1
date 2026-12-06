@@ -365,15 +365,18 @@ switch ($Mode) {
 
         $sdkRoot = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
         if (-not $sdkRoot) { throw 'Android SDK path was not configured by setup-android.' }
-        $buildToolsRoot = Join-Path $sdkRoot 'build-tools'
-        $signer = Get-ChildItem -LiteralPath $buildToolsRoot -Filter 'apksigner.bat' -File -Recurse -ErrorAction SilentlyContinue |
-            Sort-Object FullName -Descending | Select-Object -First 1
-        if (-not $signer) { throw 'Android apksigner was not installed.' }
-        $signatureOutput = @(& $signer.FullName verify --verbose --print-certs $apkSource)
+        $buildTools = Join-Path $sdkRoot 'build-tools/36.0.0'
+        $signer = Join-Path $buildTools 'apksigner.bat'
+        if (-not (Test-Path -LiteralPath $signer -PathType Leaf)) {
+            throw 'Android build tools 36.0.0 apksigner is missing.'
+        }
+        $signatureOutput = @(& $signer verify --print-certs $apkSource)
         if ($LASTEXITCODE -ne 0) { throw 'Android APK signature verification failed.' }
-        $signatureLine = $signatureOutput | Where-Object { $_ -match 'Signer #1 certificate SHA-256 digest:' } | Select-Object -First 1
-        if (-not $signatureLine) { throw 'apksigner did not report the APK certificate fingerprint.' }
-        $apkCertificateHash = ($signatureLine -replace '^.*digest:\s*', '').Replace(':', '').ToLowerInvariant()
+        $fingerprint = [regex]::Match(($signatureOutput -join "`n"), '(?im)^Signer #1 certificate SHA-256 digest:\s*(?<hash>[\da-f:]+)\s*$')
+        if (-not $fingerprint.Success) {
+            throw "apksigner did not report the APK certificate fingerprint: $($signatureOutput -join ' ')"
+        }
+        $apkCertificateHash = $fingerprint.Groups['hash'].Value.Replace(':', '').ToLowerInvariant()
         $expectedCertificateHash = Get-RequiredEnvironment -Name 'GODOT_ANDROID_KEYSTORE_DEBUG_CERT_SHA256'
         if ($apkCertificateHash -cne $expectedCertificateHash) {
             throw 'The Android APK was not signed by the configured persistent CI debug keystore.'
@@ -385,11 +388,15 @@ switch ($Mode) {
             if (-not $apk.GetEntry('AndroidManifest.xml')) { throw 'Android APK does not contain AndroidManifest.xml.' }
         } finally { $apk.Dispose() }
 
-        $aapt = Get-ChildItem -LiteralPath $buildToolsRoot -Filter 'aapt.exe' -File -Recurse -ErrorAction SilentlyContinue |
-            Sort-Object FullName -Descending | Select-Object -First 1
-        if (-not $aapt) { throw 'Android aapt was not installed.' }
-        $apkMetadata = @(& $aapt.FullName dump badging $apkSource)
+        $aapt = Join-Path $buildTools 'aapt2.exe'
+        if (-not (Test-Path -LiteralPath $aapt -PathType Leaf)) {
+            throw 'Android build tools 36.0.0 aapt2 is missing.'
+        }
+        $apkMetadata = @(& $aapt dump badging $apkSource)
         if ($LASTEXITCODE -ne 0) { throw 'Could not read Android APK version metadata.' }
+        if (-not ($apkMetadata -match "^native-code: 'arm64-v8a'$")) {
+            throw 'Android APK does not target the expected arm64-v8a ABI.'
+        }
         $expectedVersionName = "$($version.Substring(1))+build.$runNumber"
         $metadataLine = $apkMetadata | Where-Object { $_ -match "^package: name='com\.strawberryhollow\.chibi'" } | Select-Object -First 1
         $escapedVersionName = [regex]::Escape($expectedVersionName)
