@@ -499,20 +499,21 @@ switch ($Mode) {
             'Verify downloads with SHA256SUMS.'
         ) -join "`n"
         [IO.File]::WriteAllText($notesPath, $notes + "`n", [System.Text.UTF8Encoding]::new($false))
-        $endpoint = "repos/$expectedRepository/releases/tags/$tag"
-        $releaseJsonLines = @(& $gh.Source api $endpoint 2>&1)
+        # gh release view also finds drafts. The REST lookup by tag only finds published releases.
+        $releaseFields = 'tagName,isDraft,isPrerelease,assets'
+        $releaseJsonLines = @(& $gh.Source release view $tag --json $releaseFields 2>&1)
         $releaseExit = $LASTEXITCODE
         $release = $null
         if ($releaseExit -eq 0) {
             $release = ($releaseJsonLines -join "`n") | ConvertFrom-Json
-        } elseif (($releaseJsonLines -join "`n") -notmatch '(?i)(not found|HTTP 404|\b404\b)') {
-            throw "Could not inspect the release tag through GitHub API: $($releaseJsonLines -join ' ')"
+        } elseif (($releaseJsonLines -join "`n").Trim() -cne 'release not found') {
+            throw "Could not inspect the release: $($releaseJsonLines -join ' ')"
         }
 
         $expectedAssets = @($names.archive, $names.apk, 'SHA256SUMS') | Sort-Object
         $remoteFolder = Join-Path (Get-RequiredEnvironment -Name 'RUNNER_TEMP') 'downloaded-release-assets'
-        if ($release -and -not $release.draft) {
-            if ($release.tag_name -cne $tag -or [bool]$release.prerelease -ne $isPrerelease) {
+        if ($release -and -not $release.isDraft) {
+            if ($release.tagName -cne $tag -or [bool]$release.isPrerelease -ne $isPrerelease) {
                 throw 'An already-published release exists for this tag with unexpected release state.'
             }
             $publishedNames = @($release.assets | ForEach-Object { $_.name } | Sort-Object)
@@ -529,12 +530,12 @@ switch ($Mode) {
         }
 
         if ($release) {
-            if ($release.tag_name -cne $tag -or $release.draft -ne $true -or
-                [bool]$release.prerelease -ne $isPrerelease) {
+            if ($release.tagName -cne $tag -or $release.isDraft -ne $true -or
+                [bool]$release.isPrerelease -ne $isPrerelease) {
                 throw 'An existing draft release does not match this tag, commit, or prerelease state.'
             }
             $draftNames = @($release.assets | ForEach-Object { $_.name } | Sort-Object)
-            if (Compare-Object -ReferenceObject $draftNames -DifferenceObject ($expectedAssets | Where-Object { $draftNames -contains $_ })) {
+            if (@($draftNames | Where-Object { $_ -cnotin $expectedAssets }).Count) {
                 throw 'The existing draft release contains unexpected assets; refusing to modify it.'
             }
             Write-Host "Resuming partial draft release $tag."
@@ -549,11 +550,11 @@ switch ($Mode) {
         & $gh.Source release upload $tag $checked.ArchivePath $checked.ApkPath $checked.SumsPath --clobber
         if ($LASTEXITCODE -ne 0) { throw 'Could not upload all verified release assets.' }
 
-        $releaseJsonLines = @(& $gh.Source api $endpoint 2>&1)
+        $releaseJsonLines = @(& $gh.Source release view $tag --json $releaseFields 2>&1)
         if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the uploaded draft release.' }
         $draft = ($releaseJsonLines -join "`n") | ConvertFrom-Json
-        if ($draft.tag_name -cne $tag -or $draft.draft -ne $true -or
-            [bool]$draft.prerelease -ne $isPrerelease) {
+        if ($draft.tagName -cne $tag -or $draft.isDraft -ne $true -or
+            [bool]$draft.isPrerelease -ne $isPrerelease) {
             throw 'The uploaded GitHub release is not the expected draft.'
         }
         $remoteNames = @($draft.assets | ForEach-Object { $_.name } | Sort-Object)
@@ -571,11 +572,11 @@ switch ($Mode) {
         if ($isPrerelease) { $editArgs += @('--prerelease', '--latest=false') } else { $editArgs += '--latest' }
         & $gh.Source @editArgs
         if ($LASTEXITCODE -ne 0) { throw 'Could not publish the verified draft release.' }
-        $publishedJsonLines = @(& $gh.Source api $endpoint 2>&1)
+        $publishedJsonLines = @(& $gh.Source release view $tag --json $releaseFields 2>&1)
         if ($LASTEXITCODE -ne 0) { throw 'Could not verify the published GitHub release.' }
         $published = ($publishedJsonLines -join "`n") | ConvertFrom-Json
-        if ($published.tag_name -cne $tag -or $published.draft -ne $false -or
-            [bool]$published.prerelease -ne $isPrerelease) {
+        if ($published.tagName -cne $tag -or $published.isDraft -ne $false -or
+            [bool]$published.isPrerelease -ne $isPrerelease) {
             throw 'The GitHub release was not published in the expected stable or prerelease state.'
         }
         Write-Host "Published $tag with the verified Windows, Android, and SHA256SUMS assets."
