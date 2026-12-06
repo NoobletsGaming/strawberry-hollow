@@ -1,6 +1,6 @@
 # Tooling cleanup · Checkpoint 2
 
-**Owner** Codex · **Status** Implemented and verified on 2026-12-07 · **Review** User-approved for publication and closeout on 2026-12-07 · **Baseline** Published Checkpoint 1 `ddd94ba`
+**Owner** Codex · **Status** Closed on 2026-12-07 · **Review** User-approved, verified and published · **Baseline** Published Checkpoint 1 `ddd94ba`
 
 ## Intent and starting point
 
@@ -10,7 +10,7 @@ Simplify authoring while keeping the same game models, materials, collision, ani
 - [x] Share common selection, UV projection, descendant traversal, bake setup, and GLB options across the woodland boulder and mound exporters. Preserve per-exporter bake passes, materials, geometry, entry points and arguments.
 - [x] Compare generated GLB structure, meshes, materials, embedded textures, animation and morph data where applicable, and runner WAV hashes. Verify representative imports, wardrobe presets and Scene Builder placements in Godot and confirm shipped assets are clean.
 - [x] Record checks and present the checkpoint for review.
-- [ ] After approval, review the staged diff, commit, and confirm remote publication.
+- [x] After approval, review the staged diff, commit, and confirm remote publication.
 
 ## Implementation and verification on 2026-12-07
 
@@ -24,3 +24,9 @@ Simplify authoring while keeping the same game models, materials, collision, ani
 ## Review on 2026-12-07
 
 The user approved the Blender refactor and requested publication of Checkpoint 2, followed by closing the tooling cleanup in the changelog.
+
+## Publication and closeout
+
+Reviewed the staged diff and confirmed the published Checkpoint 2 commit `6d2e47d9f1fd2004f405460e0744dc5449abfebc` on `origin/main` on 2026-12-07. Both checkpoints are approved and complete.
+
+Moved the tooling cleanup to Completed work. The root index retains 12 entries. The two older index entries remain available in the pre-closeout changelog at `6d2e47d9f1fd2004f405460e0744dc5449abfebc`. [First Steps nature and mechanics](2026-12-05-first-steps-scenic-trees.md) · [Rooftop portrait and book](2026-12-04-player-map-portraits-book.md)

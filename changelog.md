@@ -2,13 +2,6 @@
 
 ## In progress
 
-### Strawberry Hollow tooling cleanup
-
-**Owner** Codex · **Current checkpoint** 2 of 2 · **Status** Approved on 2026-12-07 for commit, push and closeout · **Checkpoints approved after verification** 2 of 2
-
-- [x] Checkpoint 1 · Picnic artwork consolidated and one-off creek tools and benchmark runners retired. Verified, user-approved, and pushed to `origin/main` at `ddd94ba`. [Plan and checks](changelog/2026-12-06-tooling-cleanup-01.md)
-- [ ] Checkpoint 2 · Shared Blender exporter logic. Compared regenerated assets, fitting proofs and animation data, and verified scene placement and wardrobe behavior. [Plan and checks](changelog/2026-12-06-tooling-cleanup-02.md)
-
 ### Other active work
 
 
@@ -16,6 +9,7 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Strawberry Hollow tooling cleanup · 2026-12-07** · Both checkpoints user-approved and published. Consolidated picnic artwork, retired one-off creek and benchmark tools, and shared Blender exporter logic. Verified matched picnic previews, Godot gameplay and menu flows, Blender export comparisons, wardrobe behavior, and Scene Builder placement. [Cleanup and gameplay checks](changelog/2026-12-06-tooling-cleanup-01.md) · [Blender refactor and closeout](changelog/2026-12-06-tooling-cleanup-02.md#publication-and-closeout)
 - **Official Strawberry Hollow repository · 2026-12-06** · User-approved cutover and verified build-only workflow. The game uses the sibling source-art resources and both platforms build from a clean game checkout. [Cutover and build verification](changelog/2026-12-06-official-repository.md) · [Earlier source-art layout](changelog/2026-12-05-source-art-layout.md)
 - **Rounded ledge shimmy · 2026-12-05** · User-approved after playtesting · Chibi follows the Rooftop mushroom cap with shorter reaches, keeps a hand on the outer bevel, and settles into a two-hand hang. Verified in both directions on desktop and simulated landscape touch. [Plan, verification, and approval](changelog/2026-12-05-rounded-ledge-shimmy.md#2026-12-05-playtest-approval-and-publication)
 - **Roaming Atlas zoom · 2026-12-05** · User-approved · A vertical slider sits beside the open postcard, wheel zoom eases around the cursor, and pins and labels keep their size. Verified on desktop and simulated landscape touch. [Plan, verification, and approval](changelog/2026-12-05-roaming-atlas-zoom.md#2026-12-05-publication-approval)
@@ -27,10 +21,10 @@ Add each active target here with its owner, status, and a short description. Che
 - **Shared low-poly journal map · 2026-12-05** · User-approved · Both levels have generated journal maps, with Chibi and landmark pins in First Steps and five Travel destinations on Rooftop Gym. [Plan, verification, and approval](changelog/2026-12-05-shared-journal-map.md#2026-12-05-approval-and-publication)
 - **Rooftop fungus block and small growable response · 2026-12-05** · User-approved · Chibi can climb the Rooftop fungus block while small mushrooms and bellflowers bend in response. [Plan, verification, and approval](changelog/2026-12-05-rooftop-fungus-and-growable-response.md#2026-12-05-implementation-and-verification)
 - **Rooftop Gym reactive grass field · 2026-12-05** · User-approved · A walk-up ramp leads into a Rooftop Gym field of reactive grass, moss, and a solid moss-capped stone. [Plan, verification, and approval](changelog/2026-12-05-rooftop-reactive-grass-field.md#2026-12-05-implementation-and-verification)
-- **First Steps Valley nature and mechanics test level · 2026-12-05** · User-approved · First Steps now has meadow dressing and trail signs while keeping its logs, roots, Pip, and one-friend LAN. [Plan, verification, and approval](changelog/2026-12-05-first-steps-scenic-trees.md#2026-12-05-implementation-and-verification)
-- **Rooftop Gym portrait and book repair · 2026-12-05** · User-approved · The journal map shows Chibi’s customized portrait and name beside separated waypoints, and the shared desktop book has a repaired binding. [Plan, verification, and approval](changelog/2026-12-04-player-map-portraits-book.md)
 
 ## History and retention
+
+Revision `6d2e47d9f1fd2004f405460e0744dc5449abfebc` contains the index before the tooling cleanup closed. The First Steps nature and mechanics and Rooftop portrait and book entries aged out of the 12-entry index. Their dated records remain in the archive. [Tooling cleanup closeout](changelog/2026-12-06-tooling-cleanup-02.md#publication-and-closeout)
 
 Pre-snapshot commits are in the [legacy repository](https://github.com/countnoobula/chibis-playground). In a fresh official clone, fetch the legacy main branch before using the historical git show commands below.
 
