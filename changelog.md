@@ -2,7 +2,7 @@
 
 ## In progress
 
-- **Codebase quality with Desloppify · Owner Codex** · Checkpoint 1 verified and user-approved for publication. Desloppify recorded the Atlas wardrobe finding as fixed. Strict score 78.3/100 against the default target of 85.0. Checkpoints accepted for publication 1 of 1. [Checkpoint 1 plan and evidence](changelog/2026-12-07-desloppify-quality-01.md)
+- **Codebase quality with Desloppify · Owner Codex** · Checkpoint 1 verified, user-approved, and published as `c6ec8a8`. Strict score 78.3/100 against the default target of 85.0. Checkpoints accepted for publication 1 of 1. [Checkpoint 1 publication](changelog/2026-12-07-desloppify-quality-01.md#publication-on-2026-12-07)
 
 ### Other active work
 

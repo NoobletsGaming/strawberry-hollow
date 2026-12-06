@@ -1,6 +1,6 @@
 # Codebase quality with Desloppify · Checkpoint 1
 
-**Owner** Codex · **Status** Verified and approved for publication · **Review** User accepted the checkpoint · **Baseline revision** `3c05a2b`
+**Owner** Codex · **Status** Verified and published · **Review** User accepted the checkpoint · **Baseline revision** `3c05a2b`
 
 ## Intent and starting point
 
@@ -12,7 +12,7 @@ Improve maintainability while preserving how players launch, play, pause, and re
 - [x] Use the dedicated `codex/` branch and delegate implementation to GPT-6 Luna at Max reasoning. Inspect the diff, resolve the verified Atlas wardrobe finding, run `next`, and rescan the project root to compare scores.
 - [x] Run `tests/run_tests.gd` and both wardrobe and normal startup checks with desktop and landscape touch input. Compare the graphical wardrobe checks on the same renderer and resolution.
 - [x] Record the before and after scores, the affected files and tests, and the remaining issues. Present the verified changes for checkpoint review.
-- [ ] After checkpoint approval, review the staged diff, commit, push to the checkpoint branch, and confirm the remote revision.
+- [x] After checkpoint approval, review the staged diff, commit, push to the checkpoint branch, and confirm the remote revision.
 
 ## Acceptance
 
@@ -141,3 +141,7 @@ The 20 subjective scores are listed in the reviewed baseline above. They carried
 ## Checkpoint acceptance on 2026-12-07
 
 The user accepted the verified Atlas wardrobe checkpoint and approved committing and pushing it to `codex/desloppify-code-health`.
+
+## Publication on 2026-12-07
+
+Reviewed the staged diff and confirmed that `refs/heads/codex/desloppify-code-health` on `origin` points to checkpoint commit `c6ec8a89e96be045d8ff2896fe1a0f6f8ce49a57` after the push. Desloppify recorded the commit against the resolved Atlas wardrobe finding. The next queue item is to separate expression mesh construction from the live face controller.
