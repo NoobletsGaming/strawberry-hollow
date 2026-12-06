@@ -8,13 +8,19 @@ the sculpted source, then baked from the original materials into embedded color
 textures. The small shoot meshes retain their authored material colors.
 """
 
-import math
 import argparse
 import sys
 import os
 
 import bpy
 from mathutils import Vector
+
+SCRIPT_DIRECTORY = os.path.dirname(os.path.realpath(__file__))
+if SCRIPT_DIRECTORY not in sys.path:
+    sys.path.insert(0, SCRIPT_DIRECTORY)
+
+sys.dont_write_bytecode = True
+import _moss_export_common as export_common
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -55,26 +61,6 @@ def say(message):
     print("[boulder-export] " + str(message), flush=True)
 
 
-def set_active(obj):
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-
-
-def smart_uv(obj):
-    set_active(obj)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(
-        angle_limit=math.radians(66.0),
-        island_margin=0.02,
-        area_weight=0.0,
-        correct_aspect=True,
-        scale_to_bounds=False,
-    )
-    bpy.ops.object.mode_set(mode="OBJECT")
-
-
 def make_baked_material(name, image, roughness):
     material = bpy.data.materials.new(name)
     material.use_nodes = True
@@ -104,9 +90,9 @@ def bake_surface(source, ratio, baked_material_name, roughness):
     modifier = low.modifiers.new("Godot triangle budget", "DECIMATE")
     modifier.decimate_type = "COLLAPSE"
     modifier.ratio = ratio
-    set_active(low)
+    export_common.set_active(low)
     bpy.ops.object.modifier_apply(modifier=modifier.name)
-    smart_uv(low)
+    export_common.smart_uv(low)
 
     image = bpy.data.images.new(
         baked_material_name + " Color",
@@ -129,15 +115,13 @@ def bake_surface(source, ratio, baked_material_name, roughness):
         image_node.select = True
         target_nodes.active = image_node
 
-    bpy.context.scene.render.bake.use_clear = True
-    bpy.context.scene.render.bake.margin = BAKE_MARGIN
-    bpy.context.scene.render.bake.use_selected_to_active = True
-    bpy.context.scene.render.bake.cage_extrusion = 0.025
-    bpy.context.scene.render.bake.max_ray_distance = 0.04
-    bpy.context.scene.render.bake.use_pass_color = True
-    bpy.context.scene.render.bake.use_pass_direct = False
-    bpy.context.scene.render.bake.use_pass_indirect = False
-    set_active(low)
+    export_common.configure_bake(
+        bpy.context.scene,
+        BAKE_MARGIN,
+        cage_extrusion=0.025,
+        max_ray_distance=0.04,
+    )
+    export_common.set_active(low)
     source.select_set(True)
     bpy.ops.object.bake(type="DIFFUSE")
     image.update()
@@ -159,18 +143,6 @@ def bake_surface(source, ratio, baked_material_name, roughness):
     return final_triangles
 
 
-def descendant_objects(root):
-    result = []
-    for obj in bpy.context.scene.objects:
-        parent = obj.parent
-        while parent is not None:
-            if parent == root:
-                result.append(obj)
-                break
-            parent = parent.parent
-    return result
-
-
 def export_variant(variant):
     root = bpy.data.objects.get(variant["root"])
     if root is None:
@@ -179,7 +151,7 @@ def export_variant(variant):
     root.name = variant["slug"]
 
     # The fine procedural nap is presentation-only and is intentionally omitted.
-    children = descendant_objects(root)
+    children = export_common.descendant_objects(root)
     for obj in list(children):
         if obj.name.startswith("Moss nap"):
             bpy.data.objects.remove(obj, do_unlink=True)
@@ -193,39 +165,19 @@ def export_variant(variant):
     moss_tris = bake_surface(moss, variant["moss_ratio"], variant["slug"] + " Moss", 0.96)
 
     # Convert authored Bezier stems to triangles so they survive glTF export.
-    curves = [obj for obj in descendant_objects(root) if obj.type == "CURVE"]
+    curves = [obj for obj in export_common.descendant_objects(root) if obj.type == "CURVE"]
     for curve in curves:
-        set_active(curve)
+        export_common.set_active(curve)
         bpy.ops.object.convert(target="MESH")
 
-    objects = [root] + descendant_objects(root)
-    for obj in objects:
-        obj.select_set(False)
-    for obj in objects:
-        obj.select_set(True)
-    bpy.context.view_layer.objects.active = root
+    export_common.select_export_hierarchy(root)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     filepath = os.path.join(OUTPUT_DIR, variant["slug"] + ".glb")
-    bpy.ops.export_scene.gltf(
-        filepath=filepath,
-        export_format="GLB",
-        use_selection=True,
-        export_apply=True,
-        export_yup=True,
-        export_cameras=False,
-        export_lights=False,
-        export_animations=False,
-        export_materials="EXPORT",
-        export_image_format="AUTO",
-        export_normals=True,
-        export_texcoords=True,
-        export_vertex_color="NONE",
-        export_tangents=False,
-    )
+    export_common.export_glb(filepath)
 
     total_triangles = 0
-    for obj in descendant_objects(root):
+    for obj in export_common.descendant_objects(root):
         if obj.type == "MESH":
             total_triangles += sum(len(poly.vertices) - 2 for poly in obj.data.polygons)
     say("Wrote {} ({} total triangles; stone {}, moss {})".format(

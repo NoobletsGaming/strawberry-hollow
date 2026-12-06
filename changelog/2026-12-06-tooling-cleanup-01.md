@@ -10,7 +10,7 @@ Keep picnic buttons, both playable levels, and the authoring previews visually i
 - [x] Retire the creek grass bootstrap, meadow paint seeder, bank survey, benchmark wrappers and both standalone benchmark runners. Remove matching Godot UID companions. Search tracked source and documentation for references and benchmark-specific records.
 - [x] Run the meadow paint, shared vegetation, and gameplay suites and verify Title through Atlas, both levels, pause, and resume on desktop and simulated touch in Godot 4.7.2. Use writable scratch user data and capture logs, renderer, resolution, and any findings.
 - [x] Present the verified checkpoint for user review.
-- [ ] After approval, review the staged diff, commit the checkpoint, and confirm publication before advancing.
+- [x] After approval, review the staged diff, commit the checkpoint, and confirm publication before advancing.
 
 ## Verification on 2026-12-06
 
@@ -23,4 +23,4 @@ Keep picnic buttons, both playable levels, and the authoring previews visually i
 
 ## Review on 2026-12-07
 
-The user approved Checkpoint 1 for commit and push and authorized starting Checkpoint 2 after publication. This checkpoint is published from the commit that adds this approval record.
+The user approved Checkpoint 1 for commit and push and authorized starting Checkpoint 2 after publication. Reviewed the staged diff, committed as `ddd94ba3042a3f703830d1c3a1e63702662d9513`, and confirmed that `origin/main` pointed to that revision before starting Checkpoint 2.

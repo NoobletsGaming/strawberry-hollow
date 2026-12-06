@@ -14,6 +14,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+TOOLS_DIR = Path(__file__).resolve().parents[1]
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+sys.dont_write_bytecode = True
+from blender_common import iter_action_fcurves as _iter_action_fcurves
+from blender_common import resolve_source_root as _resolve_source_root
+
 import bpy
 from mathutils import Matrix, Vector
 
@@ -24,12 +31,8 @@ DEFAULT_REVIEW_DIR = Path(os.environ.get("CHIBI_WARDROBE_REVIEW_DIR", Path(tempf
 
 
 def resolve_source_root(path):
-    """Resolve the source-art repository or resources root for wardrobe inputs."""
-    root = Path(path).expanduser().resolve()
-    resources = root / "resources"
-    if (resources / "characters").is_dir():
-        return resources
-    return root
+    """Resolve wardrobe sources while preserving direct resources roots."""
+    return _resolve_source_root(path, "characters")
 
 
 # Repeatable evidence samples used by the fit review renders and Godot harness.
@@ -419,16 +422,6 @@ def _convert_curves_for_gltf(objects):
     for obj in curves:
         if obj.type != 'MESH':
             raise RuntimeError(f"Curve conversion failed for {obj.name}")
-
-
-def _iter_action_fcurves(action):
-    if hasattr(action, "fcurves"):
-        yield from action.fcurves
-        return
-    for layer in getattr(action, "layers", []):
-        for strip in getattr(layer, "strips", []):
-            for bag in getattr(strip, "channelbags", []):
-                yield from bag.fcurves
 
 
 def _apply_game_unit_scale(rig, export_objects, factor=0.01):

@@ -19,6 +19,12 @@ import tempfile
 from array import array
 from pathlib import Path
 
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+sys.dont_write_bytecode = True
+from blender_common import resolve_source_root as _resolve_source_root
+
 import bpy
 from mathutils import Vector
 
@@ -30,12 +36,9 @@ OPENGL_NORMALS = {"T_ValleyFlora_N"}
 
 
 def resolve_source_root(path):
-    """Accept a source-art checkout, its resources directory, or a flat root."""
-    root = Path(path).expanduser().resolve()
-    resources = root / "resources"
-    if (resources / "environment" / "woodland").is_dir():
-        return resources
-    return root
+    """Resolve the woodland source family while preserving flat roots."""
+    return _resolve_source_root(path, "environment/woodland")
+
 
 # Logical export families stay stable while their editable sources live in the
 # family-first source-art tree. Keep Blender masters and FBX inputs together.

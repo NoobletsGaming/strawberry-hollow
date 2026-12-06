@@ -17,6 +17,12 @@ import shutil
 import sys
 from pathlib import Path
 
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+sys.dont_write_bytecode = True
+from blender_common import iter_action_fcurves, resolve_source_root as _resolve_source_root
+
 import bpy
 from mathutils import Euler, Matrix
 
@@ -32,12 +38,8 @@ PARKOUR_SRC = next(
 
 
 def resolve_source_root(path):
-    """Resolve a repository parent to resources while preserving flat roots."""
-    root = Path(path).expanduser().resolve()
-    resources = root / "resources"
-    if (resources / "characters" / "chibi").is_dir():
-        return resources
-    return root
+    """Resolve the Chibi source family while preserving flat roots."""
+    return _resolve_source_root(path, "characters/chibi")
 
 
 def runner_source():
@@ -117,18 +119,6 @@ def get_primary_bag(action):
             for bag in getattr(strip, "channelbags", []):
                 return bag
     return None
-
-
-def iter_action_fcurves(action):
-    if hasattr(action, "fcurves"):
-        for fc in action.fcurves:
-            yield fc
-        return
-    for layer in getattr(action, "layers", []):
-        for strip in getattr(layer, "strips", []):
-            for bag in getattr(strip, "channelbags", []):
-                for fc in bag.fcurves:
-                    yield fc
 
 
 def get_action_frame_range(action):

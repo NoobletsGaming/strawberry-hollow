@@ -9,13 +9,19 @@ triangles, then receives embedded color and tangent-space normal maps baked
 from the dense source surface.
 """
 
-import math
 import argparse
 import sys
 import os
 
 import bpy
 from mathutils import Vector
+
+SCRIPT_DIRECTORY = os.path.dirname(os.path.realpath(__file__))
+if SCRIPT_DIRECTORY not in sys.path:
+    sys.path.insert(0, SCRIPT_DIRECTORY)
+
+sys.dont_write_bytecode = True
+import _moss_export_common as export_common
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -34,26 +40,6 @@ VARIANTS = [
 
 def say(message):
     print("[mound-export] " + str(message), flush=True)
-
-
-def set_active(obj):
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-
-
-def smart_uv(obj):
-    set_active(obj)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(
-        angle_limit=math.radians(66.0),
-        island_margin=0.02,
-        area_weight=0.0,
-        correct_aspect=True,
-        scale_to_bounds=False,
-    )
-    bpy.ops.object.mode_set(mode="OBJECT")
 
 
 def make_baked_material(name, color_image, normal_image):
@@ -120,9 +106,9 @@ def bake_surface(source, baked_material_name):
     modifier = low.modifiers.new("Godot triangle budget", "DECIMATE")
     modifier.decimate_type = "COLLAPSE"
     modifier.ratio = min(1.0, TARGET_TRIANGLES / max(1, original_triangles))
-    set_active(low)
+    export_common.set_active(low)
     bpy.ops.object.modifier_apply(modifier=modifier.name)
-    smart_uv(low)
+    export_common.smart_uv(low)
 
     color_image = new_bake_image(baked_material_name + " Color", "sRGB")
     normal_image = new_bake_image(baked_material_name + " Normal", "Non-Color")
@@ -133,16 +119,14 @@ def bake_surface(source, baked_material_name):
         )
 
     scene = bpy.context.scene
-    scene.render.bake.use_clear = True
-    scene.render.bake.margin = BAKE_MARGIN
-    scene.render.bake.use_selected_to_active = True
-    scene.render.bake.cage_extrusion = 0.08
-    scene.render.bake.max_ray_distance = 0.20
-    scene.render.bake.use_pass_color = True
-    scene.render.bake.use_pass_direct = False
-    scene.render.bake.use_pass_indirect = False
+    export_common.configure_bake(
+        scene,
+        BAKE_MARGIN,
+        cage_extrusion=0.08,
+        max_ray_distance=0.20,
+    )
 
-    set_active(low)
+    export_common.set_active(low)
     source.select_set(True)
     bpy.ops.object.bake(type="DIFFUSE")
     color_image.update()
@@ -159,7 +143,7 @@ def bake_surface(source, baked_material_name):
         material.node_tree.nodes.active = normal_node
 
     scene.render.bake.normal_space = "TANGENT"
-    set_active(low)
+    export_common.set_active(low)
     source.select_set(True)
     bpy.ops.object.bake(type="NORMAL")
     normal_image.update()
@@ -181,18 +165,6 @@ def bake_surface(source, baked_material_name):
     return final_triangles
 
 
-def descendant_objects(root):
-    result = []
-    for obj in bpy.context.scene.objects:
-        parent = obj.parent
-        while parent is not None:
-            if parent == root:
-                result.append(obj)
-                break
-            parent = parent.parent
-    return result
-
-
 def export_variant(variant):
     root = bpy.data.objects.get(variant["root"])
     source = bpy.data.objects.get(variant["mesh"])
@@ -206,35 +178,15 @@ def export_variant(variant):
     say("Baking " + variant["slug"])
     bake_surface(source, variant["slug"] + " Moss")
 
-    objects = [root] + descendant_objects(root)
-    for obj in objects:
-        obj.select_set(False)
-    for obj in objects:
-        obj.select_set(True)
-    bpy.context.view_layer.objects.active = root
+    export_common.select_export_hierarchy(root)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     filepath = os.path.join(OUTPUT_DIR, variant["slug"] + ".glb")
-    bpy.ops.export_scene.gltf(
-        filepath=filepath,
-        export_format="GLB",
-        use_selection=True,
-        export_apply=True,
-        export_yup=True,
-        export_cameras=False,
-        export_lights=False,
-        export_animations=False,
-        export_materials="EXPORT",
-        export_image_format="AUTO",
-        export_normals=True,
-        export_texcoords=True,
-        export_vertex_color="NONE",
-        export_tangents=False,
-    )
+    export_common.export_glb(filepath)
 
     total_triangles = sum(
         sum(len(poly.vertices) - 2 for poly in obj.data.polygons)
-        for obj in descendant_objects(root)
+        for obj in export_common.descendant_objects(root)
         if obj.type == "MESH"
     )
     say("Wrote {} ({} total triangles)".format(filepath, total_triangles))
