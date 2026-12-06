@@ -1,6 +1,6 @@
 # Strawberry Hollow source art and official repository
 
-**Owner** Codex · **Status** Official snapshot published, GitHub build verification in progress on 2026-12-06
+**Owner** Codex · **Status** Completed and verified on official main on 2026-12-06
 
 Players should reach both levels from a clean game checkout and package with the shipped Godot assets. Artists should be able to regenerate those assets from the separate source-art checkout.
 
@@ -15,9 +15,9 @@ Keep Git history at the former repository rather than importing it into the new 
 
 ## Checkpoint 2 · Tag-to-release
 
-- [ ] Install the verified Godot toolchain in CI and run the game checks from a clean checkout of the official repository.
-- [ ] Package a Windows ZIP and a signed Android test APK. Verify the packages and generate SHA-256 checksums.
-- [ ] Validate version tags and upload complete builds through a draft release. Confirm a successful manual build-only run and record its artifact. Keep the first publishing tag for the user.
+- [x] Install the verified Godot toolchain in CI and run the game checks from a clean checkout of the official repository.
+- [x] Package a Windows ZIP and a signed Android test APK. Verify the packages and generate SHA-256 checksums.
+- [x] Validate version tags and upload complete builds through a draft release. Confirm a successful manual build-only run and record its artifact. Keep the first publishing tag for the user.
 
 The release workflow's acceptance is a completed build-only run with both validated downloads and the checksum file. The live publishing path is reserved for a version tag.
 
@@ -30,3 +30,11 @@ The release workflow's acceptance is a completed build-only run with both valida
 - The restored self-contained moss masters are recorded in source-art commit [5e6bd4e](https://github.com/NoobletsGaming/source-art/commit/5e6bd4e523bb36f99f899fedf51655607542818d).
 
 The working checkout tracks official main and the former repository is available as legacy. The local project.godot edit survived the switch with the same file hash. The sibling art checkout passed git lfs fsck with all 359 files materialized.
+
+## Hosted build verification on 2026-12-06
+
+- The approved game snapshot and workflow are on official main. The build-only run on windows-2025 installed the pinned Godot 4.7.2 toolchain, imported the clean checkout and passed all 425 gameplay checks. It exported and smoke-launched the complete Windows x64 ZIP, exported the Android arm64 test APK with the dedicated CI certificate, and uploaded both with SHA256SUMS. The manual run skipped the publish job. [Successful Actions run](https://github.com/NoobletsGaming/strawberry-hollow/actions/runs/47701543591)
+- Downloaded artifact strawberry-hollow-v0.1.0-ci.1-run3. Both SHA-256 hashes matched. Windows build metadata identified the tested revision, the DLL was in the ZIP, and the Android signer fingerprint matched. The APK version was 0.1.0-ci.1+build.3 with version code 3.
+- Earlier hosted attempts identified an obsolete SDK setup dependency and a verifier mismatch. The workflow now uses the runner SDK and explicitly selects the checked Android build tools. A local fixture passed annotated prerelease admission, off-main rejection, fresh draft publication, empty draft recovery, and already-published retry. The draft tests used a mock GitHub CLI. The first public release is reserved for the user's version tag.
+
+Tested game revision: 2b1e21e919522b06714401c422c850460bb683c3.

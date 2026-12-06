@@ -2,26 +2,6 @@
 
 ## In progress
 
-### Official Strawberry Hollow repository
-
-- **Owner** Codex · **Checkpoint** 2 of 2 · **Status** Official snapshot published, verifying GitHub builds · **Verified checkpoints approved** 1 of 2.
-- [ ] Dependency and export verification, official snapshot, and release workflow. [Plan and verification](changelog/2026-12-06-official-repository.md)
-
-### Source art organization and repository split
-
-- **Owner** Codex · **Checkpoint** 2 of 2 · **Status** Source art and browser published, game integration verified and awaiting review · **Verified checkpoints approved** 1 of 2. [Layout and export plan](changelog/2026-12-05-source-art-layout.md) · [Full layout verification](changelog/2026-12-05-source-art-layout.md#remaining-assets-and-full-inventory-on-2026-12-06) · [Repository cutover plan](changelog/2026-12-05-source-art-repository.md)
-- [x] Inventory source files, Blender dependencies, and game export paths.
-- [x] Record the nine Unreal assets to keep, verify their existing Scene Builder entries, and confirm the Woodland scripts belong in the game repo.
-- [x] Complete the approved local folder moves and verify the exporters against the external art tree.
-- [x] Remove the five retired Unreal meshes from the working tree and drop the exporter's legacy mesh inputs. Verify the nine retained catalog items after a clean import.
-- [x] Verify the Woodland changes through both playable levels and a Windows release pack.
-- [x] Record the user's approval to publish the verified Woodland cleanup in a dedicated commit.
-- [x] Rehearse the Clover Bank and Valley Flora moves locally and verify all nine re-exported Scene Builder assets. [Pilot evidence](changelog/2026-12-05-source-art-layout.md#local-folder-pilot-on-2026-12-06)
-- [x] Reorganize the remaining Woodland families in the local copy and verify the layout-driven exports and Scene Builder. [Woodland rehearsal](changelog/2026-12-05-source-art-layout.md#remaining-woodland-reorganization-on-2026-12-06)
-- [x] Reorganize characters, wardrobe, and gear locally and verify the Blender links and export handoff. [Character rehearsal](changelog/2026-12-05-source-art-layout.md#characters-wardrobe-and-gear-on-2026-12-06)
-- [x] Reorganize the remaining props, pickup, audio, concepts, and reviews, then verify every tracked source file. [Full layout verification](changelog/2026-12-05-source-art-layout.md#remaining-assets-and-full-inventory-on-2026-12-06)
-- [ ] Approve the art repository setup, verify both clean checkouts, and review checkpoint 2 before publishing the cutover.
-
 ### Other active work
 
 
@@ -29,6 +9,7 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Official Strawberry Hollow repository · 2026-12-06** · User-approved cutover and verified build-only workflow. The game uses the sibling source-art resources and both platforms build from a clean game checkout. [Cutover and build verification](changelog/2026-12-06-official-repository.md) · [Earlier source-art layout](changelog/2026-12-05-source-art-layout.md)
 - **Rounded ledge shimmy · 2026-12-05** · User-approved after playtesting · Chibi follows the Rooftop mushroom cap with shorter reaches, keeps a hand on the outer bevel, and settles into a two-hand hang. Verified in both directions on desktop and simulated landscape touch. [Plan, verification, and approval](changelog/2026-12-05-rounded-ledge-shimmy.md#2026-12-05-playtest-approval-and-publication)
 - **Roaming Atlas zoom · 2026-12-05** · User-approved · A vertical slider sits beside the open postcard, wheel zoom eases around the cursor, and pins and labels keep their size. Verified on desktop and simulated landscape touch. [Plan, verification, and approval](changelog/2026-12-05-roaming-atlas-zoom.md#2026-12-05-publication-approval)
 - **Live companion markers on both maps · 2026-12-05** · User-approved · A friend's portrait follows their position on either map, clears when they leave, and returns at the destination spawn after following a region transfer. Verified on desktop and simulated landscape touch. [Plan, verification, and approval](changelog/2026-12-04-first-steps-player-map.md)
