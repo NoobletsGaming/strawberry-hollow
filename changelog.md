@@ -2,6 +2,13 @@
 
 ## In progress
 
+### Strawberry Hollow tooling cleanup
+
+**Owner** Codex · **Current checkpoint** 1 of 2 · **Status** Approved on 2026-12-07 for commit and push · **Checkpoints approved after verification** 1 of 2
+
+- [ ] Checkpoint 1 · Picnic artwork consolidated and one-off creek tools and benchmark runners retired. Verified and user-approved for publication. [Plan and checks](changelog/2026-12-06-tooling-cleanup-01.md)
+- [ ] Checkpoint 2 · Share Blender exporter logic and verify that regenerated art, animations, and placements match the baseline. [Plan and checks](changelog/2026-12-06-tooling-cleanup-02.md)
+
 ### Other active work
 
 

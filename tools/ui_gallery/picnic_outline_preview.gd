@@ -121,7 +121,7 @@ func _load_frames() -> bool:
 
 func _load_frame(filename: String) -> Texture2D:
 	var image := Image.new()
-	var path := "res://tools/ui_gallery/picnic_outlines/%s" % filename
+	var path := "res://ui/menu/art/buttons/picnic/%s" % filename
 	var error := image.load(path)
 	if error != OK or image.is_empty():
 		push_error("Could not load picnic preview artwork: %s (error %d)" % [path, error])

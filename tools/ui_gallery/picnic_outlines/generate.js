@@ -355,19 +355,14 @@ function writeIfChanged(output, image) {
   return true;
 }
 
-const outputDirectories = [
-  __dirname,
-  path.resolve(__dirname, "../../../ui/menu/art/buttons/picnic"),
-];
-for (const outputDirectory of outputDirectories) {
-  fs.mkdirSync(outputDirectory, { recursive: true });
-  for (const [state, palette] of Object.entries(STATE_PALETTES)) {
-    for (const size of SIZES) {
-      const name = size.key + "_" + state + ".png";
-      const output = path.join(outputDirectory, name);
-      const changed = writeIfChanged(output, render(size, palette));
-      process.stdout.write(output + "  " + (size.width * SCALE) + "x" + (size.height * SCALE)
-        + (changed ? " written" : " unchanged") + "\n");
-    }
+const outputDirectory = path.resolve(__dirname, "../../../ui/menu/art/buttons/picnic");
+fs.mkdirSync(outputDirectory, { recursive: true });
+for (const [state, palette] of Object.entries(STATE_PALETTES)) {
+  for (const size of SIZES) {
+    const name = size.key + "_" + state + ".png";
+    const output = path.join(outputDirectory, name);
+    const changed = writeIfChanged(output, render(size, palette));
+    process.stdout.write(output + "  " + (size.width * SCALE) + "x" + (size.height * SCALE)
+      + (changed ? " written" : " unchanged") + "\n");
   }
 }
