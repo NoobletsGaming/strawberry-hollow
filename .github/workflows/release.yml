@@ -48,20 +48,26 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android SDK components
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android API 36 and build tools 36.0.0
+      - name: Verify Android API 36 and build tools 36.0.0
         shell: pwsh
         run: |
-          $sdkRoot = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
-          if (-not $sdkRoot) { throw 'Android SDK path was not configured.' }
-          $sdkManager = Get-Command sdkmanager.bat -CommandType Application -ErrorAction SilentlyContinue
-          if (-not $sdkManager) { throw 'sdkmanager.bat was not found after setup-android.' }
-          ("y`n" * 80) | & $sdkManager.Source --sdk_root=$sdkRoot --licenses
-          if ($LASTEXITCODE -ne 0) { throw 'Could not accept Android SDK licenses.' }
-          & $sdkManager.Source --sdk_root=$sdkRoot --install "platforms;android-36" "build-tools;36.0.0"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned Android SDK components.' }
+          $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+          if (-not $sdk -or -not (Test-Path -LiteralPath $sdk -PathType Container)) {
+            throw 'The Windows runner did not provide an Android SDK.'
+          }
+          $packages = @{
+            'platforms;android-36' = 'platforms/android-36/android.jar'
+            'build-tools;36.0.0' = 'build-tools/36.0.0/apksigner.bat'
+          }
+          $missing = @($packages.Keys | Where-Object { -not (Test-Path -LiteralPath (Join-Path $sdk $packages[$_]) -PathType Leaf) })
+          if ($missing.Count) {
+            $sdkManager = Get-ChildItem -LiteralPath (Join-Path $sdk 'cmdline-tools') -Filter 'sdkmanager.bat' -Recurse -File |
+              Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $sdkManager) { throw 'No Android SDK manager was found on the runner.' }
+            & $sdkManager.FullName "--sdk_root=$sdk" --install @missing
+            if ($LASTEXITCODE) { throw 'Could not install the pinned Android SDK packages.' }
+          }
+          Write-Host "Using Android API 36 and build tools 36.0.0 from $sdk."
 
       - name: Install pinned Godot 4.7.2 and export templates
         id: godot
@@ -82,7 +88,7 @@ jobs:
           GODOT_PATH: ${{ steps.godot.outputs.godot_path }}
         run: |
           if (Test-Path -LiteralPath .godot) {
-            Remove-Item -LiteralPath .godot -Recurse -Force
+            throw 'Expected a fresh checkout without a Godot import cache.'
           }
           & $env:GODOT_PATH --headless --editor --path . --import --quit
           if ($LASTEXITCODE -ne 0) {
