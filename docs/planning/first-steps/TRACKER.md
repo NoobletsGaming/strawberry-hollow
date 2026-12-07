@@ -17,15 +17,15 @@ An **implemented** task has landed in the working copy. A **verified** checkpoin
 
 ## Session handoff
 Current owner / date: Antigravity / 2026-12-07
-Active task and state: Checkpoint 4 · Implemented & verified (`6/6` tasks, uncommitted awaiting owner playtest); Checkpoints 1–3 Published (`e21d460`, `2439020`, `3f7f4ce`)
-Last good game SHA / art SHA: strawberry-hollow `first-steps-grove` (`bf686ab` + accepted CP4); source-art `first-steps-grove` (`e61178ba714622142fd5cb29ebf172e29d6fc27a`, PR-ready over `main` `278f571`)
-Working paths and local changes: `source-art/` & `strawberry-hollow/` on `first-steps-grove` with uncommitted CP4 cast/audio/encounter work (except untracked `generated_images/`)
+Active task and state: Checkpoint 4 · Published (`6/6` tasks, `b926618` / `e61178b`); Checkpoints 1–4 Published (`4/6`); Checkpoint 5 queued awaiting owner scope approval
+Last good game SHA / art SHA: strawberry-hollow `first-steps-grove` (`b9266185c18216bda5c7a6242ab6eb0f9dbc8387`); source-art `first-steps-grove` (`e61178ba714622142fd5cb29ebf172e29d6fc27a`, PR-ready over `main` `278f571`)
+Working paths and local changes: clean on `first-steps-grove` across `source-art/` & `strawberry-hollow/` (except untracked `generated_images/`)
 Play/run procedure: Title → Play → Roaming Atlas → First Steps Valley (normal entry), or launch `res://levels/first_steps/grove_neutral_review.tscn` (isolated neutral review)
 Tests and evidence, including platform: macOS Godot 4.7.2.stable & Blender 5.3.0 — `run_tests.gd` 471/471 (`14/14` CP4 checks, `10/10` KB + `10/10` Touch climb), `test_shared_vegetation_response.gd` 645/645 pass, `test_menu_level_flow.gd` desktop & `--mobile-menu` PASS (`near/far 1.90/3.70 m`), `test_world_chunk_streaming.gd` 90/90 pass; Metal 4.0 Forward Mobile Apple M1 1280×720 B=`9.092 ms / p95 10.298 ms / 510 draws`, J/K=`8.486 ms / p95 9.867 ms / 182 draws`; 7 captures in `evidence/cp4/`. `npm` unavailable (`grove_cast.asset.json` validated via Python). Physical Android & Windows unverified.
-Open issue, reproduction, who can unblock: Awaiting owner CP4 playtest. Note: run sequential headless Godot tests against a single `HOME` to avoid shader/resource cache lock contention.
-Next single action: Await owner CP4 playtest observation & acceptance
-Decision needed from owner: Playtest CP4 and give go/adjustments before commit/push
-Approval words, date and publication status: CP1–3 published (`e21d460`, `2439020`, `3f7f4ce`/`329b7a4`); CP4 scope approved (`"Let's begin checkpoint 4"`, 2026-12-07) and awaiting playtest verdict
+Open issue, reproduction, who can unblock: None — CP4 published; awaiting owner approval to begin Checkpoint 5 (note: owner's new art pipeline will upgrade cast meshes later).
+Next single action: Await owner approval for Checkpoint 5 · An invitation
+Decision needed from owner: Confirm go-ahead to begin Checkpoint 5
+Approval words, date and publication status: CP1–4 published (`e21d460`, `2439020`, `3f7f4ce`/`329b7a4`, `b926618`/`e61178b`, 2026-12-07)
 
 ## Discovery coverage
 | ID | Private test | Implemented | Verified / evidence |
