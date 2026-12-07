@@ -1,9 +1,9 @@
 # First Steps Valley replacement · living tracker
-**Implementation owner** Antigravity. **Creative approval / playtests** project owner. **Active** CP2 scope review. **Implementation tasks completed in active checkpoint** 0/6. **Checkpoints explicitly accepted** 1/6. **Last update** 7 December 2026. **Next action** publish CP1 and request CP2 scope approval.
+**Implementation owner** Antigravity. **Creative approval / playtests** project owner. **Active** CP2 scope review. **Implementation tasks completed in active checkpoint** 0/6. **Checkpoints explicitly accepted** 1/6. **Last update** 7 December 2026. **Next action** present spoiler-free CP2 scope and await owner approval.
 
 | Done | Checkpoint / plan and dated verification record | Owner | Current state | Tasks | User acceptance | Published revision(s) |
 |---|---|---|---|---:|---|---|
-| [x] | [1 · Blockout, footing and scale](../../../changelog/2026-12-07-grove-01.md) | Antigravity | Accepted · Publishing | 6/6 | Accepted (2026-12-07) | — |
+| [x] | [1 · Blockout, footing and scale](../../../changelog/2026-12-07-grove-01.md) | Antigravity | Published | 6/6 | Accepted (2026-12-07) | `e21d460` (`source-art` `278f571` unchanged) |
 | [ ] | [2 · Climb and route feel](../../../changelog/2026-12-07-grove-02.md) | Antigravity | Scope review | 0/6 | Pending | — |
 | [ ] | [3 · Art, landscape and sightlines](../../../changelog/2026-12-07-grove-03.md) | Antigravity | Queued | 0/6 | Pending | — |
 | [ ] | [4 · Inhabitants and discoveries](../../../changelog/2026-12-07-grove-04.md) | Antigravity | Queued | 0/6 | Pending | — |
@@ -17,15 +17,15 @@ An **implemented** task has landed in the working copy. A **verified** checkpoin
 
 ## Session handoff
 Current owner / date: Antigravity / 2026-12-07
-Active task and state: Checkpoint 1 · Verified · Awaiting owner review (`6/6` tasks)
-Last good game SHA / art SHA: strawberry-hollow `first-steps-grove` off `main` (`cc9f0ff`, uncommitted CP1 build); source-art `main` (`278f571`, clean)
-Working paths and local changes: `strawberry-hollow/` (`levels/first_steps/`, `config/first_steps_chunks.json`, `tools/generate_grove_terrain_data.gd`, `tools/build_grove_blockout.gd`, `tests/`, `docs/planning/first-steps/`, `changelog/`); `source-art/` clean on `main`
+Active task and state: Checkpoint 2 · Scope review (`0/6` tasks); Checkpoint 1 Published (`e21d460`)
+Last good game SHA / art SHA: strawberry-hollow `first-steps-grove` (`e21d460`); source-art `main` (`278f571`, clean)
+Working paths and local changes: `strawberry-hollow/` clean (except untracked `generated_images/`); `source-art/` clean on `main`
 Play/run procedure: Title → Play → Roaming Atlas → First Steps Valley (normal entry), or launch `res://levels/first_steps/grove_neutral_review.tscn` (neutral review)
 Tests and evidence, including platform: macOS Godot 4.7.2.stable — `run_tests.gd` 438/438 pass, `test_first_steps_grove_blockout.gd` 13/13 pass, `test_menu_level_flow.gd` desktop & `--mobile-menu` PASS, `test_world_chunk_streaming.gd` 90/90 pass; Metal 4.0 Apple M1 1280×720 greybox median 16.68 ms / p95 17.861 ms / 252 draws / 1,145,202 prims; 7 private captures in `evidence/cp1/`. Physical Android & Windows exports unverified in this session.
 Open issue, reproduction, who can unblock: `test_shared_vegetation_response.gd` 263/264 (expects `CreekVegetation`, deferred to CP3 flora placement). Owner playtest needed to unblock CP1 acceptance & commit/push.
-Next single action: Receive owner feedback on CP1, iterate if requested, or commit/push CP1 upon explicit acceptance
-Decision needed from owner: Revise or accept Checkpoint 1
-Approval words, date and publication status: "The flow made sense, it guided me naturally, I then came to the tree and had branching paths. I like it. Keep going" (2026-12-07); publishing CP1
+Next single action: Present spoiler-free CP2 scope and await owner approval
+Decision needed from owner: Approve CP2 scope and confirm `source-art` branch preference
+Approval words, date and publication status: "The flow made sense, it guided me naturally, I then came to the tree and had branching paths. I like it. Keep going" (2026-12-07); CP1 published `e21d460` on `origin/first-steps-grove`
 
 ## Discovery coverage
 | ID | Private test | Implemented | Verified / evidence |
