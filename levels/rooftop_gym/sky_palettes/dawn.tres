@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="RooftopSkyPalette" format=3]
+
+[ext_resource type="Script" path="res://levels/rooftop_gym/scripts/rooftop_sky_palette.gd" id="1_palette"]
+
+[resource]
+script = ExtResource("1_palette")
+label = "Dawn"
+hour = 6.0
+hold_hours = 0.5
+sun_heading = 70.0
+sun_elevation = 6.0
+zenith = Color(0.4902, 0.5255, 0.7412, 1)
+mid = Color(0.7255, 0.6627, 0.8118, 1)
+horizon = Color(0.9490, 0.6824, 0.6078, 1)
+ground_haze = Color(0.7255, 0.6392, 0.7686, 1)
+sun_glow = Color(1.0000, 0.7020, 0.4784, 1)
+horizon_glow = 0.55
+star_visibility = 0.15
+cloud_lit = Color(1.0000, 0.8627, 0.7843, 1)
+cloud_shadow = Color(0.6039, 0.5490, 0.7412, 1)
+cloud_rim = Color(0.9647, 0.6588, 0.5843, 1)
+wisp = Color(1.0000, 0.8157, 0.7529, 1)
+light_color = Color(1.0000, 0.7216, 0.5569, 1)
+light_energy = 0.9
+ambient_color = Color(0.8627, 0.8078, 0.9137, 1)
+ambient_energy = 0.54
+fill_energy = 0.22
+fog_color = Color(0.9098, 0.7255, 0.6784, 1)

@@ -13,6 +13,7 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Rooftop pastel sky and time of day · 2026-12-08** · User-approved · Drifting cumulus and wisps, palette-driven time of day from a `SkyCycle` node, and moon phases that set night brightness. Verified on macOS Metal with the test suite passing. [Plan, verification, and approval](changelog/2026-12-08-rooftop-pastel-sky.md)
 - **Strawberry Hollow tooling cleanup · 2026-12-07** · Both checkpoints user-approved and published. Consolidated picnic artwork, retired one-off creek and benchmark tools, and shared Blender exporter logic. Verified matched picnic previews, Godot gameplay and menu flows, Blender export comparisons, wardrobe behavior, and Scene Builder placement. [Cleanup and gameplay checks](changelog/2026-12-06-tooling-cleanup-01.md) · [Blender refactor and closeout](changelog/2026-12-06-tooling-cleanup-02.md#publication-and-closeout)
 - **Official Strawberry Hollow repository · 2026-12-06** · User-approved cutover and verified build-only workflow. The game uses the sibling source-art resources and both platforms build from a clean game checkout. [Cutover and build verification](changelog/2026-12-06-official-repository.md) · [Earlier source-art layout](changelog/2026-12-05-source-art-layout.md)
 - **Rounded ledge shimmy · 2026-12-05** · User-approved after playtesting · Chibi follows the Rooftop mushroom cap with shorter reaches, keeps a hand on the outer bevel, and settles into a two-hand hang. Verified in both directions on desktop and simulated landscape touch. [Plan, verification, and approval](changelog/2026-12-05-rounded-ledge-shimmy.md#2026-12-05-playtest-approval-and-publication)
@@ -24,9 +25,10 @@ Add each active target here with its owner, status, and a short description. Che
 - **Shared moss and flower response · 2026-12-05** · User-approved in both levels · Moss and flowers sway and bend as Chibi passes, then spring back while moss stays attached to solid surfaces. [Plan, verification, and approval](changelog/2026-12-05-shared-moss-flower-response.md#2026-12-05-approval-for-publication)
 - **Shared low-poly journal map · 2026-12-05** · User-approved · Both levels have generated journal maps, with Chibi and landmark pins in First Steps and five Travel destinations on Rooftop Gym. [Plan, verification, and approval](changelog/2026-12-05-shared-journal-map.md#2026-12-05-approval-and-publication)
 - **Rooftop fungus block and small growable response · 2026-12-05** · User-approved · Chibi can climb the Rooftop fungus block while small mushrooms and bellflowers bend in response. [Plan, verification, and approval](changelog/2026-12-05-rooftop-fungus-and-growable-response.md#2026-12-05-implementation-and-verification)
-- **Rooftop Gym reactive grass field · 2026-12-05** · User-approved · A walk-up ramp leads into a Rooftop Gym field of reactive grass, moss, and a solid moss-capped stone. [Plan, verification, and approval](changelog/2026-12-05-rooftop-reactive-grass-field.md#2026-12-05-implementation-and-verification)
 
 ## History and retention
+
+Revision `285966f` contains the index before the Rooftop sky entry was added. The Rooftop Gym reactive grass field entry aged out of the 12-entry index. [Its record](changelog/2026-12-05-rooftop-reactive-grass-field.md) remains in the archive.
 
 Revision `6d2e47d9f1fd2004f405460e0744dc5449abfebc` contains the index before the tooling cleanup closed. The First Steps nature and mechanics and Rooftop portrait and book entries aged out of the 12-entry index. Their dated records remain in the archive. [Tooling cleanup closeout](changelog/2026-12-06-tooling-cleanup-02.md#publication-and-closeout)
 

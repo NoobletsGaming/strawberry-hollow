@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="RooftopSkyPalette" format=3]
+
+[ext_resource type="Script" path="res://levels/rooftop_gym/scripts/rooftop_sky_palette.gd" id="1_palette"]
+
+[resource]
+script = ExtResource("1_palette")
+label = "Golden hour"
+hour = 17.5
+hold_hours = 1.0
+sun_heading = -55.0
+sun_elevation = 21.0
+zenith = Color(0.4157, 0.6824, 0.7137, 1)
+mid = Color(0.6235, 0.7922, 0.7686, 1)
+horizon = Color(0.9804, 0.7098, 0.5882, 1)
+ground_haze = Color(0.7882, 0.6510, 0.7098, 1)
+sun_glow = Color(1.0000, 0.7608, 0.3608, 1)
+horizon_glow = 0.48
+star_visibility = 0.0
+cloud_lit = Color(1.0000, 0.9333, 0.7216, 1)
+cloud_shadow = Color(0.6392, 0.5412, 0.6902, 1)
+cloud_rim = Color(0.9804, 0.7020, 0.5608, 1)
+wisp = Color(1.0000, 0.8627, 0.7373, 1)
+light_color = Color(1.0000, 0.8745, 0.6980, 1)
+light_energy = 1.12
+ambient_color = Color(0.9137, 0.8667, 0.9490, 1)
+ambient_energy = 0.56
+fill_energy = 0.28
+fog_color = Color(0.9373, 0.7686, 0.6824, 1)

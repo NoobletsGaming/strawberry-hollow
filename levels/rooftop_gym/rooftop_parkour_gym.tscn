@@ -26,17 +26,21 @@
 [ext_resource type="PackedScene" path="res://features/stations/balance_rope/balance_rope_post.tscn" id="14_u4q0r"]
 [ext_resource type="PackedScene" path="res://features/stations/balance_rope/balance_rope.tscn" id="16_c38wg"]
 [ext_resource type="PackedScene" path="res://features/vegetation/raised_meadow/raised_meadow.tscn" id="25_raised_meadow"]
+[ext_resource type="Script" path="res://levels/rooftop_gym/scripts/rooftop_sky_cycle.gd" id="26_sky_cycle"]
+[ext_resource type="Script" path="res://levels/rooftop_gym/scripts/rooftop_sky_palette.gd" id="27_sky_palette"]
+[ext_resource type="Resource" path="res://levels/rooftop_gym/sky_palettes/night.tres" id="28_sky_night"]
+[ext_resource type="Resource" path="res://levels/rooftop_gym/sky_palettes/dawn.tres" id="28_sky_dawn"]
+[ext_resource type="Resource" path="res://levels/rooftop_gym/sky_palettes/day.tres" id="28_sky_day"]
+[ext_resource type="Resource" path="res://levels/rooftop_gym/sky_palettes/afternoon.tres" id="28_sky_afternoon"]
+[ext_resource type="Resource" path="res://levels/rooftop_gym/sky_palettes/golden_hour.tres" id="28_sky_golden_hour"]
+[ext_resource type="Resource" path="res://levels/rooftop_gym/sky_palettes/dusk.tres" id="28_sky_dusk"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_tl3tl"]
 shader = ExtResource("2_6upp3")
-shader_parameter/sun_direction = Vector3(-0.75403345, 0.39073116, -0.52797997)
-shader_parameter/mint_sky = null
-shader_parameter/peach_horizon = null
-shader_parameter/distant_haze = null
 
 [sub_resource type="Sky" id="Sky_8wop8"]
 sky_material = SubResource("ShaderMaterial_tl3tl")
-process_mode = 1
+process_mode = 3
 
 [sub_resource type="Environment" id="Environment_sjab0"]
 background_mode = 2
@@ -1582,6 +1586,13 @@ light_color = Color(0.9490196, 0.9137255, 0.98039216, 1)
 light_energy = 0.28
 light_specular = 0.0
 sky_mode = 1
+
+[node name="SkyCycle" type="Node" parent="." unique_id=1730452911 node_paths=PackedStringArray("world_environment", "sun_light", "fill_light")]
+script = ExtResource("26_sky_cycle")
+world_environment = NodePath("../WorldEnvironment")
+sun_light = NodePath("../SunLight")
+fill_light = NodePath("../SkyFill")
+palettes = Array[ExtResource("27_sky_palette")]([ExtResource("28_sky_night"), ExtResource("28_sky_dawn"), ExtResource("28_sky_day"), ExtResource("28_sky_afternoon"), ExtResource("28_sky_golden_hour"), ExtResource("28_sky_dusk")])
 
 [node name="RooftopDeck" type="Node3D" parent="." unique_id=2034411577]
 

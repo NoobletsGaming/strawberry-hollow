@@ -76,6 +76,9 @@ func _ready() -> void:
 			_footprint_trail.setup(Callable(self, &"_publish_rooftop_footprints"))
 		_player.ground_footstep_planted.connect(_on_ground_footstep_planted)
 		_player.ground_footsteps_reset.connect(_clear_rooftop_footprints)
+		var sky_cycle := get_node_or_null("SkyCycle") as RooftopSkyCycle
+		if sky_cycle != null and _player.camera_ctrl != null:
+			sky_cycle.lighting_changed.connect(_player.camera_ctrl.sync_water_ambient_lighting)
 		if OS.get_cmdline_user_args().has("--debug-menu"):
 			_add_sky_preview()
 
@@ -293,9 +296,12 @@ func _clear_rooftop_footprints() -> void:
 
 
 func _add_sky_preview() -> void:
+	var cycle := get_node_or_null("SkyCycle") as RooftopSkyCycle
+	if cycle == null:
+		return
 	var lighting := preload("res://levels/rooftop_gym/scripts/rooftop_celestial_lighting.gd").new()
 	lighting.name = "CelestialLighting"
-	lighting.setup($WorldEnvironment, $SunLight, $SkyFill, _player.camera_ctrl)
+	lighting.setup(cycle)
 	add_child(lighting)
 	var preview := preload("res://levels/rooftop_gym/scripts/rooftop_sky_preview.gd").new()
 	preview.name = "SkyPreview"
