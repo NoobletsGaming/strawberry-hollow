@@ -19,6 +19,12 @@ const MATERIAL_SPECS := {
 		"normal_scale": 0.72,
 		"albedo_tint": Color(1.0, 1.0, 1.0, 1.0),
 	},
+	"M_LifeOakBarkWorn": {
+		"prefix": "T_LifeOakBarkWorn",
+		"roughness": 0.72,
+		"normal_scale": 0.65,
+		"albedo_tint": Color(1.0, 1.0, 1.0, 1.0),
+	},
 	"M_LifeOakMoss": {
 		"prefix": "T_LifeOakMoss",
 		"roughness": 0.94,

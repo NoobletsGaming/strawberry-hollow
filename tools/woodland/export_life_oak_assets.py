@@ -47,10 +47,14 @@ CANOPY_GROUPS = {
         "SM_LifeOak_CrownLobeEast",
         "SM_LifeOak_CrownLobeNorth",
     ],
-    "low_tassel_limb": ["SM_LifeOak_LowTasselLimb"],
-    "distant_trunk_a": ["SM_LifeOak_DistantTrunkA"],
-    "distant_trunk_b": ["SM_LifeOak_DistantTrunkB"],
-    "distant_trunk_c": ["SM_LifeOak_DistantTrunkC"],
+    "low_tassel_limb": [
+        "SM_LifeOak_LowTasselLimb",
+        "SM_LifeOak_LowTasselTwigA",
+        "SM_LifeOak_LowTasselTwigB",
+    ],
+    "distant_trunk_a": ["SM_LifeOak_DistantTrunkA", "SM_LifeOak_DistantTrunkAFork"],
+    "distant_trunk_b": ["SM_LifeOak_DistantTrunkB", "SM_LifeOak_DistantTrunkBFork"],
+    "distant_trunk_c": ["SM_LifeOak_DistantTrunkC", "SM_LifeOak_DistantTrunkCFork"],
 }
 
 ROOTS_GROUPS = {
@@ -59,8 +63,8 @@ ROOTS_GROUPS = {
         "SM_LifeOak_CrestRootSoffit",
     ],
     "bridge_origin_tail": ["SM_LifeOak_BridgeOriginTail"],
-    "buttress_west": ["SM_LifeOak_ButtressWest"],
-    "buttress_east": ["SM_LifeOak_ButtressEast"],
+    "buttress_west": ["SM_LifeOak_ButtressWest", "SM_LifeOak_ButtressMossWest"],
+    "buttress_east": ["SM_LifeOak_ButtressEast", "SM_LifeOak_ButtressMossEast"],
     "water_root": [
         "SM_LifeOak_WaterRoot",
         "SM_LifeOak_WaterRootVein",
@@ -70,6 +74,8 @@ ROOTS_GROUPS = {
         "SM_LifeOak_ClimbCornerRib",
         "SM_LifeOak_ClimbSummitDeck",
         "SM_LifeOak_ClimbLedgeLips",
+        "SM_LifeOak_ClimbCornerWrap",
+        "SM_LifeOak_ClimbFootWear",
         "SM_LifeOak_ClimbMossFringe",
     ],
     "approach_ramp_f": ["SM_LifeOak_ApproachRampF"],

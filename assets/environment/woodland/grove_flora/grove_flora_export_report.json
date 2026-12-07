@@ -1,0 +1,514 @@
+{
+  "source_dir": "/Users/countnoobula/Code/noobletsgaming/source-art/resources/environment/woodland/grove_flora",
+  "output_dir": "/Users/countnoobula/Code/noobletsgaming/strawberry-hollow/assets/environment/woodland/grove_flora",
+  "glbs": {
+    "leaf_shelter": {
+      "path": "leaf_shelter.glb",
+      "objects": [
+        "SM_PLANT01_ShelterRoofMain",
+        "SM_PLANT01_ShelterRoofDry",
+        "SM_PLANT01_ShelterFlankCurl"
+      ],
+      "materials": [
+        "M_GroveFloraLeaf",
+        "M_GroveFloraLeafDry"
+      ],
+      "triangles": 1284,
+      "bounds_min": [
+        -5.7066,
+        -0.3925,
+        -8.1423
+      ],
+      "bounds_max": [
+        3.2074,
+        5.2221,
+        2.6554
+      ],
+      "dimensions_m": [
+        8.914,
+        5.6146,
+        10.7977
+      ]
+    },
+    "berry_reveal_plant": {
+      "path": "berry_reveal_plant.glb",
+      "objects": [
+        "SM_PLANT02_StemFork",
+        "SM_PLANT02_BerryPedicel",
+        "SM_PLANT02_BerryFruit",
+        "SM_PLANT02_BerryFruit_Calyx",
+        "SM_PLANT02_BlossomPedicel",
+        "SM_PLANT02_BlossomPetals"
+      ],
+      "materials": [
+        "M_GroveFloraBerry",
+        "M_GroveFloraLeaf",
+        "M_GroveFloraPetalWhite"
+      ],
+      "triangles": 453,
+      "bounds_min": [
+        -0.6621,
+        -0.0077,
+        -0.1602
+      ],
+      "bounds_max": [
+        0.8367,
+        2.355,
+        0.5046
+      ],
+      "dimensions_m": [
+        1.4988,
+        2.3627,
+        0.6648
+      ]
+    },
+    "loose_berry": {
+      "path": "loose_berry.glb",
+      "objects": [
+        "SM_PLANT03_LooseBerry",
+        "SM_PLANT03_LooseBerry_Calyx"
+      ],
+      "materials": [
+        "M_GroveFloraBerry",
+        "M_GroveFloraLeaf"
+      ],
+      "triangles": 303,
+      "bounds_min": [
+        -0.1654,
+        0.0233,
+        -0.1383
+      ],
+      "bounds_max": [
+        0.2044,
+        0.3653,
+        0.2633
+      ],
+      "dimensions_m": [
+        0.3698,
+        0.342,
+        0.4016
+      ]
+    },
+    "loose_berry_settled": {
+      "path": "loose_berry_settled.glb",
+      "objects": [
+        "SM_PLANT03_LooseBerrySettled",
+        "SM_PLANT03_LooseBerrySettled_Calyx"
+      ],
+      "materials": [
+        "M_GroveFloraBerry",
+        "M_GroveFloraLeaf"
+      ],
+      "triangles": 303,
+      "bounds_min": [
+        -0.1654,
+        0.0214,
+        -0.1707
+      ],
+      "bounds_max": [
+        0.2044,
+        0.3086,
+        0.3431
+      ],
+      "dimensions_m": [
+        0.3698,
+        0.2872,
+        0.5138
+      ]
+    },
+    "torso_seed": {
+      "path": "torso_seed.glb",
+      "objects": [
+        "SM_PLANT04_TorsoSeedHusk",
+        "SM_PLANT04_TorsoSeedInner"
+      ],
+      "materials": [
+        "M_GroveFloraHusk",
+        "M_GroveFloraHuskInner"
+      ],
+      "triangles": 456,
+      "bounds_min": [
+        -0.23,
+        -0.02,
+        -0.19
+      ],
+      "bounds_max": [
+        0.23,
+        0.54,
+        0.1344
+      ],
+      "dimensions_m": [
+        0.46,
+        0.56,
+        0.3244
+      ]
+    },
+    "tassel_cluster_a": {
+      "path": "tassel_cluster_a.glb",
+      "objects": [
+        "SM_PLANT05_TasselA"
+      ],
+      "materials": [
+        "M_GroveFloraTassel"
+      ],
+      "triangles": 64,
+      "bounds_min": [
+        -0.05,
+        -0.7616,
+        -0.0399
+      ],
+      "bounds_max": [
+        0.078,
+        0.0012,
+        0.0919
+      ],
+      "dimensions_m": [
+        0.128,
+        0.7628,
+        0.1318
+      ]
+    },
+    "tassel_cluster_b": {
+      "path": "tassel_cluster_b.glb",
+      "objects": [
+        "SM_PLANT05_TasselB"
+      ],
+      "materials": [
+        "M_GroveFloraTassel"
+      ],
+      "triangles": 64,
+      "bounds_min": [
+        -0.0989,
+        -0.7629,
+        -0.0338
+      ],
+      "bounds_max": [
+        0.0369,
+        0.0021,
+        0.1058
+      ],
+      "dimensions_m": [
+        0.1358,
+        0.765,
+        0.1396
+      ]
+    },
+    "tassel_brushed": {
+      "path": "tassel_brushed.glb",
+      "objects": [
+        "SM_PLANT05_TasselBrushed"
+      ],
+      "materials": [
+        "M_GroveFloraTassel"
+      ],
+      "triangles": 64,
+      "bounds_min": [
+        -0.0212,
+        -0.7686,
+        -0.0218
+      ],
+      "bounds_max": [
+        0.2489,
+        0.0063,
+        0.1497
+      ],
+      "dimensions_m": [
+        0.2701,
+        0.7749,
+        0.1715
+      ]
+    },
+    "bell_cup_hero": {
+      "path": "bell_cup_hero.glb",
+      "objects": [
+        "SM_PLANT06_BellHero_Stem",
+        "SM_PLANT06_BellHero_Cup"
+      ],
+      "materials": [
+        "M_GroveFloraBellLav",
+        "M_GroveFloraLeaf"
+      ],
+      "triangles": 224,
+      "bounds_min": [
+        -0.0846,
+        -0.0121,
+        -0.0804
+      ],
+      "bounds_max": [
+        1.4872,
+        4.2052,
+        1.2517
+      ],
+      "dimensions_m": [
+        1.5718,
+        4.2173,
+        1.3321
+      ]
+    },
+    "bell_cup_dress_a": {
+      "path": "bell_cup_dress_a.glb",
+      "objects": [
+        "SM_PLANT06_BellDressA_Stem",
+        "SM_PLANT06_BellDressA_Cup"
+      ],
+      "materials": [
+        "M_GroveFloraBellLav",
+        "M_GroveFloraLeaf"
+      ],
+      "triangles": 224,
+      "bounds_min": [
+        -0.0716,
+        -0.0104,
+        -0.0681
+      ],
+      "bounds_max": [
+        1.2392,
+        3.5044,
+        1.0025
+      ],
+      "dimensions_m": [
+        1.3108,
+        3.5148,
+        1.0706
+      ]
+    },
+    "bell_cup_dress_b": {
+      "path": "bell_cup_dress_b.glb",
+      "objects": [
+        "SM_PLANT06_BellDressB_Stem",
+        "SM_PLANT06_BellDressB_Cup"
+      ],
+      "materials": [
+        "M_GroveFloraBellLav",
+        "M_GroveFloraLeaf"
+      ],
+      "triangles": 224,
+      "bounds_min": [
+        -0.0617,
+        -0.009,
+        -0.0586
+      ],
+      "bounds_max": [
+        1.0484,
+        2.9288,
+        0.8818
+      ],
+      "dimensions_m": [
+        1.1101,
+        2.9378,
+        0.9404
+      ]
+    },
+    "fungi_button": {
+      "path": "fungi_button.glb",
+      "objects": [
+        "SM_PLANT09_FungiButton_Stem",
+        "SM_PLANT09_FungiButton_Cap"
+      ],
+      "materials": [
+        "M_GroveFloraFungi",
+        "M_GroveFloraGills"
+      ],
+      "triangles": 284,
+      "bounds_min": [
+        -0.2,
+        0.0,
+        -0.2
+      ],
+      "bounds_max": [
+        0.2,
+        0.4,
+        0.2
+      ],
+      "dimensions_m": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    },
+    "fungi_broad_cap": {
+      "path": "fungi_broad_cap.glb",
+      "objects": [
+        "SM_PLANT09_FungiBroadCap_Stem",
+        "SM_PLANT09_FungiBroadCap_Cap"
+      ],
+      "materials": [
+        "M_GroveFloraFungi",
+        "M_GroveFloraGills"
+      ],
+      "triangles": 284,
+      "bounds_min": [
+        -0.62,
+        0.0,
+        -0.62
+      ],
+      "bounds_max": [
+        0.62,
+        0.62,
+        0.62
+      ],
+      "dimensions_m": [
+        1.24,
+        0.62,
+        1.24
+      ]
+    },
+    "folded_dew_leaf": {
+      "path": "folded_dew_leaf.glb",
+      "objects": [
+        "SM_PLANT10_FoldedDewLeaf",
+        "SM_PLANT10_DewDrop"
+      ],
+      "materials": [
+        "M_GroveFloraDew",
+        "M_GroveFloraLeaf"
+      ],
+      "triangles": 436,
+      "bounds_min": [
+        -0.38,
+        0.0166,
+        -0.0362
+      ],
+      "bounds_max": [
+        0.38,
+        0.4107,
+        1.0526
+      ],
+      "dimensions_m": [
+        0.76,
+        0.3941,
+        1.0888
+      ]
+    },
+    "pocket_birth_bud": {
+      "path": "pocket_birth_bud.glb",
+      "objects": [
+        "SM_PLANT11_BudLobe1",
+        "SM_PLANT11_BudLobe2",
+        "SM_PLANT11_BudLobe3",
+        "SM_PLANT11_BudVelvetCore"
+      ],
+      "materials": [
+        "M_GroveFloraBud",
+        "M_GroveFloraBudInner"
+      ],
+      "triangles": 816,
+      "bounds_min": [
+        -0.5179,
+        0.0,
+        -0.5379
+      ],
+      "bounds_max": [
+        0.5316,
+        1.44,
+        0.5373
+      ],
+      "dimensions_m": [
+        1.0495,
+        1.44,
+        1.0752
+      ]
+    },
+    "canopy_skirt_a": {
+      "path": "canopy_skirt_a.glb",
+      "objects": [
+        "SM_PLANT12_CanopySkirtA"
+      ],
+      "materials": [
+        "M_GroveFloraLeafDry"
+      ],
+      "triangles": 464,
+      "bounds_min": [
+        -0.7397,
+        -0.0182,
+        -0.1085
+      ],
+      "bounds_max": [
+        1.3408,
+        1.7918,
+        2.793
+      ],
+      "dimensions_m": [
+        2.0805,
+        1.81,
+        2.9015
+      ]
+    },
+    "canopy_skirt_b": {
+      "path": "canopy_skirt_b.glb",
+      "objects": [
+        "SM_PLANT12_CanopySkirtB"
+      ],
+      "materials": [
+        "M_GroveFloraLeaf"
+      ],
+      "triangles": 356,
+      "bounds_min": [
+        -1.1889,
+        -0.0189,
+        -0.1164
+      ],
+      "bounds_max": [
+        0.5288,
+        1.4419,
+        2.0069
+      ],
+      "dimensions_m": [
+        1.7177,
+        1.4608,
+        2.1233
+      ]
+    },
+    "boundary_litter": {
+      "path": "boundary_litter.glb",
+      "objects": [
+        "SM_PLANT12_BoundaryLitter"
+      ],
+      "materials": [
+        "M_GroveFloraLeafDry"
+      ],
+      "triangles": 72,
+      "bounds_min": [
+        -0.9304,
+        0.0443,
+        -0.7909
+      ],
+      "bounds_max": [
+        0.8909,
+        0.058,
+        0.8244
+      ],
+      "dimensions_m": [
+        1.8213,
+        0.0137,
+        1.6153
+      ]
+    }
+  },
+  "collisions": {
+    "fungi_broad_cap": {
+      "path": "fungi_broad_cap_collision.tres",
+      "triangles": 52
+    }
+  },
+  "textures": [
+    "T_GroveFloraBerry_BaseColor.png",
+    "T_GroveFloraBerry_NormalGL.png",
+    "T_GroveFloraBerry_Roughness.png",
+    "T_GroveFloraBud_BaseColor.png",
+    "T_GroveFloraBud_NormalGL.png",
+    "T_GroveFloraBud_Roughness.png",
+    "T_GroveFloraFungi_BaseColor.png",
+    "T_GroveFloraFungi_NormalGL.png",
+    "T_GroveFloraFungi_Roughness.png",
+    "T_GroveFloraHusk_BaseColor.png",
+    "T_GroveFloraHusk_NormalGL.png",
+    "T_GroveFloraHusk_Roughness.png",
+    "T_GroveFloraLeafDry_BaseColor.png",
+    "T_GroveFloraLeafDry_NormalGL.png",
+    "T_GroveFloraLeafDry_Roughness.png",
+    "T_GroveFloraLeaf_BaseColor.png",
+    "T_GroveFloraLeaf_NormalGL.png",
+    "T_GroveFloraLeaf_Roughness.png"
+  ]
+}

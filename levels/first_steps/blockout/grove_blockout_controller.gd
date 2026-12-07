@@ -20,6 +20,9 @@ func _apply_presentation() -> void:
 	var gauges := get_node_or_null("ScaleGauges") as Node3D
 	if gauges != null:
 		gauges.visible = not neutral_mode
+	var story_beats := get_node_or_null("StoryBeats") as Node3D
+	if story_beats != null:
+		story_beats.visible = not neutral_mode
 	if not neutral_mode:
 		_override_meshes(self, null)
 		return

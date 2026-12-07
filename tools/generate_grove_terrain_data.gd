@@ -276,6 +276,26 @@ func _paint_grove(data) -> void:
 				data.set_control_blend(pos, _quantize(1.0 - smoothstep(1.3, 4.2, min_path_d)))
 				continue
 
+			# Slot 4 (InteractiveMeadow) focused off-trail lush pockets:
+			# 1) H->I verge near CreekVegetation (12.6, 4.4)
+			# 2) C->D south-east slope meadow (0.5, 29.0)
+			# 3) A->B east verge (-9.0, 44.5)
+			# 4) J west/south lawn skirt (-6.5, -1.5)
+			var meadow_d := minf(
+				minf(xz.distance_to(Vector2(12.6, 4.4)), xz.distance_to(Vector2(0.5, 29.0))),
+				minf(xz.distance_to(Vector2(-9.0, 44.5)), xz.distance_to(Vector2(-6.5, -1.5)))
+			)
+			if meadow_d < 3.4:
+				if meadow_d <= 2.1:
+					data.set_control_base_id(pos, 4)
+					data.set_control_overlay_id(pos, 4)
+					data.set_control_blend(pos, 0.0)
+				else:
+					data.set_control_base_id(pos, 0)
+					data.set_control_overlay_id(pos, 4)
+					data.set_control_blend(pos, _quantize(1.0 - smoothstep(2.1, 3.4, meadow_d)))
+				continue
+
 			# Slot 3 (Mossy Stone) accents around F bowl perimeter, K/L buttress edges, and C crest
 			var stone_d := minf(
 				absf(xz.distance_to(Vector2(-20.0, 16.0)) - 4.0),

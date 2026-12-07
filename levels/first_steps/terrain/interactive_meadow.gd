@@ -38,6 +38,7 @@ class Batch:
 
 @export var terrain: Terrain3D
 @export var authored_clearings: Array[Node3D]
+@export_range(0.1, 4.0, 0.05) var flower_scale: float = 0.42
 
 var grass_positions: PackedVector3Array:
 	get:
@@ -434,10 +435,10 @@ func _refresh_flowers(batch: Batch, positions: PackedVector3Array) -> void:
 		var bloom := FLOWER.instantiate() as Node3D
 		add_child(bloom)
 		bloom.global_position = position
-		bloom.scale = Vector3.ONE * 0.42
+		bloom.scale = Vector3.ONE * flower_scale
 		bloom.rotation.y = fposmod(position.x * 4.0 + position.z * 9.0, TAU)
 		var mesh := _mesh_in(bloom)
-		mesh.extra_cull_margin = maxf(mesh.extra_cull_margin, 0.22)
+		mesh.extra_cull_margin = maxf(mesh.extra_cull_margin, 0.22 * maxf(1.0, flower_scale / 0.42))
 		mesh.visibility_range_end = FLOWER_DRAW_DISTANCE
 		mesh.visibility_range_end_margin = 2.0
 		batch.flowers[position] = mesh

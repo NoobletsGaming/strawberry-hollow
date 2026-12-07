@@ -1,6 +1,6 @@
 {
   "source_dir": "/Users/countnoobula/Code/noobletsgaming/source-art/resources/environment/woodland/life_oak",
-  "output_dir": "/Users/countnoobula/.gemini/antigravity/brain/9268f2ad-3d42-49d2-b409-31b0609c2d37/scratch/life_oak_export",
+  "output_dir": "/Users/countnoobula/Code/noobletsgaming/strawberry-hollow/assets/environment/woodland/life_oak",
   "glbs": {
     "ancient_trunk": {
       "path": "ancient_trunk.glb",
@@ -39,120 +39,125 @@
       "materials": [
         "M_LifeOakCanopy"
       ],
-      "triangles": 960,
+      "triangles": 2880,
       "bounds_min": [
-        -41.4082,
-        43.4101,
-        -27.6347
+        -43.689,
+        43.0654,
+        -26.9648
       ],
       "bounds_max": [
-        32.2906,
-        76.4116,
-        18.1413
+        35.6116,
+        75.6879,
+        17.7523
       ],
       "dimensions_m": [
-        73.6988,
-        33.0015,
-        45.776
+        79.3006,
+        32.6225,
+        44.7171
       ]
     },
     "low_tassel_limb": {
       "path": "low_tassel_limb.glb",
       "objects": [
-        "SM_LifeOak_LowTasselLimb"
+        "SM_LifeOak_LowTasselLimb",
+        "SM_LifeOak_LowTasselTwigA",
+        "SM_LifeOak_LowTasselTwigB"
       ],
       "materials": [
         "M_LifeOakBarkBroad"
       ],
-      "triangles": 160,
+      "triangles": 304,
       "bounds_min": [
         0.4789,
-        9.2704,
+        8.8755,
         1.0437
       ],
       "bounds_max": [
-        14.9398,
+        16.6219,
         16.6687,
         38.8829
       ],
       "dimensions_m": [
-        14.4609,
-        7.3983,
+        16.143,
+        7.7932,
         37.8392
       ]
     },
     "distant_trunk_a": {
       "path": "distant_trunk_a.glb",
       "objects": [
-        "SM_LifeOak_DistantTrunkA"
+        "SM_LifeOak_DistantTrunkA",
+        "SM_LifeOak_DistantTrunkAFork"
       ],
       "materials": [
         "M_LifeOakDistant"
       ],
-      "triangles": 224,
+      "triangles": 296,
       "bounds_min": [
-        -4.8684,
+        -8.0299,
         -0.3339,
         -4.2848
       ],
       "bounds_max": [
         4.8684,
-        36.0568,
-        4.451
+        44.2464,
+        4.4399
       ],
       "dimensions_m": [
-        9.7368,
-        36.3907,
-        8.7358
+        12.8983,
+        44.5803,
+        8.7247
       ]
     },
     "distant_trunk_b": {
       "path": "distant_trunk_b.glb",
       "objects": [
-        "SM_LifeOak_DistantTrunkB"
+        "SM_LifeOak_DistantTrunkB",
+        "SM_LifeOak_DistantTrunkBFork"
       ],
       "materials": [
         "M_LifeOakDistant"
       ],
-      "triangles": 224,
+      "triangles": 296,
       "bounds_min": [
         -4.1683,
         -0.3556,
-        -3.751
+        -3.732
       ],
       "bounds_max": [
-        4.1683,
-        32.0559,
+        6.6667,
+        39.2057,
         3.8034
       ],
       "dimensions_m": [
-        8.3366,
-        32.4115,
-        7.5544
+        10.835,
+        39.5613,
+        7.5354
       ]
     },
     "distant_trunk_c": {
       "path": "distant_trunk_c.glb",
       "objects": [
-        "SM_LifeOak_DistantTrunkC"
+        "SM_LifeOak_DistantTrunkC",
+        "SM_LifeOak_DistantTrunkCFork"
       ],
       "materials": [
         "M_LifeOakDistant"
       ],
-      "triangles": 224,
+      "triangles": 296,
       "bounds_min": [
-        -5.3089,
+        -5.7525,
         -0.67,
         -4.6885
       ],
       "bounds_max": [
         5.3089,
-        22.1077,
+        28.3113,
         4.8542
       ],
       "dimensions_m": [
-        10.6178,
-        22.7777,
+        11.0614,
+        28.9813,
         9.5427
       ]
     },
@@ -169,7 +174,7 @@
       "triangles": 216,
       "bounds_min": [
         -3.7894,
-        1.34,
+        1.3,
         -17.5868
       ],
       "bounds_max": [
@@ -179,7 +184,7 @@
       ],
       "dimensions_m": [
         10.4911,
-        3.66,
+        3.7,
         34.782
       ]
     },
@@ -193,30 +198,32 @@
       ],
       "triangles": 72,
       "bounds_min": [
-        2.8805,
-        1.0448,
-        -32.063
+        2.8804,
+        0.4982,
+        -32.066
       ],
       "bounds_max": [
         6.3424,
-        3.0827,
-        -16.8568
+        3.0824,
+        -16.8423
       ],
       "dimensions_m": [
-        3.4619,
-        2.0379,
-        15.2062
+        3.462,
+        2.5842,
+        15.2237
       ]
     },
     "buttress_west": {
       "path": "buttress_west.glb",
       "objects": [
-        "SM_LifeOak_ButtressWest"
+        "SM_LifeOak_ButtressWest",
+        "SM_LifeOak_ButtressMossWest"
       ],
       "materials": [
-        "M_LifeOakBarkBroad"
+        "M_LifeOakBarkBroad",
+        "M_LifeOakMoss"
       ],
-      "triangles": 84,
+      "triangles": 128,
       "bounds_min": [
         -12.2042,
         1.8541,
@@ -236,12 +243,14 @@
     "buttress_east": {
       "path": "buttress_east.glb",
       "objects": [
-        "SM_LifeOak_ButtressEast"
+        "SM_LifeOak_ButtressEast",
+        "SM_LifeOak_ButtressMossEast"
       ],
       "materials": [
-        "M_LifeOakBarkBroad"
+        "M_LifeOakBarkBroad",
+        "M_LifeOakMoss"
       ],
-      "triangles": 84,
+      "triangles": 128,
       "bounds_min": [
         4.5469,
         1.5555,
@@ -292,27 +301,30 @@
         "SM_LifeOak_ClimbCornerRib",
         "SM_LifeOak_ClimbSummitDeck",
         "SM_LifeOak_ClimbLedgeLips",
+        "SM_LifeOak_ClimbCornerWrap",
+        "SM_LifeOak_ClimbFootWear",
         "SM_LifeOak_ClimbMossFringe"
       ],
       "materials": [
         "M_LifeOakBarkNear",
+        "M_LifeOakBarkWorn",
         "M_LifeOakMoss"
       ],
-      "triangles": 996,
+      "triangles": 1396,
       "bounds_min": [
-        -2.5269,
-        0.0,
+        -2.7003,
+        -0.002,
         -3.22
       ],
       "bounds_max": [
         3.62,
-        3.735,
-        2.451
+        3.8,
+        2.6682
       ],
       "dimensions_m": [
-        6.1469,
-        3.735,
-        5.671
+        6.3203,
+        3.802,
+        5.8882
       ]
     },
     "approach_ramp_f": {
@@ -564,6 +576,9 @@
     "T_LifeOakBarkNear_BaseColor.png",
     "T_LifeOakBarkNear_NormalGL.png",
     "T_LifeOakBarkNear_Roughness.png",
+    "T_LifeOakBarkWorn_BaseColor.png",
+    "T_LifeOakBarkWorn_NormalGL.png",
+    "T_LifeOakBarkWorn_Roughness.png",
     "T_LifeOakCanopy_BaseColor.png",
     "T_LifeOakCanopy_NormalGL.png",
     "T_LifeOakCanopy_Roughness.png",
