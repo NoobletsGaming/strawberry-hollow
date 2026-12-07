@@ -1,6 +1,6 @@
 # Codebase quality with Desloppify · Checkpoint 2
 
-**Owner** Codex · **Status** Verified and approved for publication · **Review** User accepted the checkpoint · **Baseline revision** `b1e75c5`
+**Owner** Codex · **Status** Verified and published · **Review** User accepted the checkpoint · **Baseline revision** `b1e75c5`
 
 ## Player and author intent
 
@@ -15,7 +15,7 @@ Chibi's face should keep the same expressions and blends across the original and
 - [x] Rebake to scratch and compare both presentation layouts, all 8 endpoints, and all 12 directed transitions. Require equal mesh surfaces and blend-shape data, materials, and bundle flags after reload. Record metadata or serialization differences separately. Confirm compatibility with the checked-in resource and preserve it when the generated payload matches.
 - [x] Run `tests/test_manual_expressions.gd`, `tests/test_expression_interruptions.gd`, `tests/test_wardrobe_presets.gd`, and `tests/run_tests.gd`. Use the normal Title → Atlas route to check Rooftop and First Steps with the picker and Auto. Verify timed blends and interruption in the focused suites. Exercise a baked pair and an unbaked pair for the original full-face and modular mouth-only layouts. Record Godot 4.7.2 renderer, driver and resolution for matched rendered checks.
 - [x] Review the diff and verify that the baker creates meshes through the builder without constructing a live face controller. Resolve the finding in Desloppify, run `next` and the root rescan, record comparable scores, and present the verified checkpoint for user review.
-- [ ] After acceptance, commit, push, and confirm the remote revision.
+- [x] After acceptance, commit, push, and confirm the remote revision.
 
 ## Starting evidence on 2026-12-07
 
@@ -65,3 +65,7 @@ An earlier scratch attempt combined the full normal entry route and matched clos
 ## Checkpoint acceptance on 2026-12-07
 
 The user accepted the verified expression baker checkpoint and approved committing and pushing it to `codex/desloppify-code-health`. The user asked to stop this Desloppify work after publishing the checkpoint.
+
+## Publication on 2026-12-07
+
+Confirmed that `refs/heads/codex/desloppify-code-health` on `origin` points to checkpoint commit `f4763f22ebedab2a717c13dea91976c40465aee5` after the push. Desloppify recorded the commit against the fixed expression baker finding. Work ended after publication at the user's request. The recorded strict score is 78.3/100, with 109 review findings remaining.

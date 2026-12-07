@@ -2,7 +2,7 @@
 
 ## In progress
 
-- **Codebase quality with Desloppify · Owner Codex** · Checkpoint 2 verified and user-approved for publication. Strict score 78.3/100 and 109 review findings remain in the queue. Checkpoints accepted for publication 2 of 2. The user requested ending this work after the push. [Checkpoint 2 verification](changelog/2026-12-07-desloppify-quality-02.md#rendered-verification-on-2026-12-07) · [Checkpoint 1 publication](changelog/2026-12-07-desloppify-quality-01.md#publication-on-2026-12-07)
+- **Codebase quality with Desloppify · Owner Codex** · Stopped at the user's request after two verified, approved, and published checkpoints. Checkpoint 2 was published as `f4763f2`. Strict score 78.3/100. The queue retains 109 review findings. [Checkpoint 2 publication](changelog/2026-12-07-desloppify-quality-02.md#publication-on-2026-12-07) · [Checkpoint 1 publication](changelog/2026-12-07-desloppify-quality-01.md#publication-on-2026-12-07)
 
 ### Other active work
 
