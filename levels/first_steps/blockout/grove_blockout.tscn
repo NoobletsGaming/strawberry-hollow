@@ -1,721 +1,429 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://levels/first_steps/blockout/grove_blockout_controller.gd" id="1_nkf5i"]
+[ext_resource type="Script" path="res://levels/first_steps/blockout/grove_blockout_controller.gd" id="1_sqtrh"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/ancient_trunk.glb" id="2_7iv2i"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/ancient_trunk_collision.tres" id="3_qh448"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/crown_lobes.glb" id="4_arj2v"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/low_tassel_limb.glb" id="5_1xbxq"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/crest_and_arch.glb" id="6_gffd6"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/crest_and_arch_collision.tres" id="7_4kbla"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/bridge_origin_tail.glb" id="8_sr0cd"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/shelf_cap_moss_e.glb" id="9_rwhr2"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/buttress_west.glb" id="10_r7dag"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/buttress_west_collision.tres" id="11_k76mn"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/buttress_east.glb" id="12_nmm51"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/buttress_east_collision.tres" id="13_ilt5k"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/water_root.glb" id="14_nhux1"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/water_root_collision.tres" id="15_76g34"]
+[ext_resource type="PackedScene" path="res://levels/first_steps/climb/bark_climb_corner.tscn" id="16_nfjdg"]
+[ext_resource type="Script" path="res://levels/first_steps/climb/bark_climb_corner.gd" id="17_2vvld"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/approach_ramp_f.glb" id="18_erq70"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/approach_ramp_f_collision.tres" id="19_ich13"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/climb_apron.glb" id="20_1ojfu"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/climb_apron_collision.tres" id="21_o3dii"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/return_ridge_g_to_e.glb" id="22_ljegc"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/return_ridge_g_to_e_collision.tres" id="23_n5rpi"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/shelf_cap_moss_g.glb" id="24_cuqpu"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/distant_trunk_a.glb" id="25_py7xl"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/distant_trunk_b.glb" id="26_cjvsl"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/distant_trunk_c.glb" id="27_638ck"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1mmxs"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hbq8t"]
 albedo_color = Color(0.76, 0.16, 0.16, 1)
 roughness = 0.55
 
-[sub_resource type="SphereMesh" id="SphereMesh_dxhcd"]
+[sub_resource type="SphereMesh" id="SphereMesh_auvmy"]
 radius = 0.38
 height = 0.76
 radial_segments = 18
 rings = 10
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_akh64"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_61dqj"]
 albedo_color = Color(0.72, 0.59, 0.36, 1)
 roughness = 0.78
 
-[sub_resource type="SphereMesh" id="SphereMesh_6u1gb"]
+[sub_resource type="SphereMesh" id="SphereMesh_v0lue"]
 radius = 0.24
 height = 0.48
 radial_segments = 18
 rings = 10
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_eiry2"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4yboi"]
 albedo_color = Color(0.28, 0.46, 0.24, 1)
-roughness = 0.82
+roughness = 0.84
 
-[sub_resource type="BoxMesh" id="BoxMesh_vxvyu"]
+[sub_resource type="BoxMesh" id="BoxMesh_w8077"]
 size = Vector3(7.4, 0.35, 9.6)
 
-[sub_resource type="BoxMesh" id="BoxMesh_7l13c"]
-size = Vector3(0.55, 4.4, 7.6)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_0g0tn"]
-size = Vector3(0.55, 4.4, 7.6)
-
-[sub_resource type="BoxMesh" id="BoxMesh_vjjrk"]
-size = Vector3(5.6, 4.8, 0.7)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_n05bv"]
-size = Vector3(5.6, 4.8, 0.7)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ckdkn"]
-albedo_color = Color(0.39, 0.31, 0.24, 1)
-roughness = 0.9
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_gvl8m"]
-top_radius = 14.0
-bottom_radius = 17.5
-height = 56.0
-radial_segments = 24
-
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_qbrba"]
-height = 56.0
-radius = 17.5
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_06way"]
-top_radius = 4.5
-bottom_radius = 10.5
-height = 14.0
-radial_segments = 24
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_vl7uw"]
-top_radius = 4.5
-bottom_radius = 10.5
-height = 14.0
-radial_segments = 24
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_3ei7m"]
-top_radius = 6.0
-bottom_radius = 12.0
-height = 16.0
-radial_segments = 24
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cfxbi"]
-albedo_color = Color(0.24, 0.38, 0.21, 1)
-roughness = 0.9
-
-[sub_resource type="SphereMesh" id="SphereMesh_574d1"]
-radius = 16.0
-height = 32.0
-radial_segments = 18
-rings = 10
-
-[sub_resource type="SphereMesh" id="SphereMesh_rlhgk"]
-radius = 15.0
-height = 30.0
-radial_segments = 18
-rings = 10
-
-[sub_resource type="SphereMesh" id="SphereMesh_2u4n5"]
-radius = 17.0
-height = 34.0
-radial_segments = 18
-rings = 10
-
-[sub_resource type="BoxMesh" id="BoxMesh_2vsgp"]
-size = Vector3(2.4, 2, 38.343945)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fbhj4"]
-albedo_color = Color(0.35, 0.48, 0.26, 1)
-roughness = 0.88
-
-[sub_resource type="BoxMesh" id="BoxMesh_i6dva"]
-size = Vector3(3.6, 0.1925, 5.924262)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_wjc7q"]
-size = Vector3(3.6, 0.1925, 5.924262)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_u5ap1"]
-albedo_color = Color(0.31, 0.25, 0.2, 1)
-roughness = 0.94
-
-[sub_resource type="BoxMesh" id="BoxMesh_sqtrh"]
-size = Vector3(3.168, 0.3575, 5.924262)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_7iv2i"]
-size = Vector3(3.168, 0.3575, 5.924262)
-
-[sub_resource type="BoxMesh" id="BoxMesh_qh448"]
-size = Vector3(3.6, 0.1925, 5.9051776)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_arj2v"]
-size = Vector3(3.6, 0.1925, 5.9051776)
-
-[sub_resource type="BoxMesh" id="BoxMesh_1xbxq"]
-size = Vector3(3.168, 0.3575, 5.9051776)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_gffd6"]
-size = Vector3(3.168, 0.3575, 5.9051776)
-
-[sub_resource type="BoxMesh" id="BoxMesh_4kbla"]
-size = Vector3(3.6, 0.1925, 6.411551)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_sr0cd"]
-size = Vector3(3.6, 0.1925, 6.411551)
-
-[sub_resource type="BoxMesh" id="BoxMesh_rwhr2"]
-size = Vector3(3.168, 0.3575, 6.411551)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_r7dag"]
-size = Vector3(3.168, 0.3575, 6.411551)
-
-[sub_resource type="BoxMesh" id="BoxMesh_k76mn"]
-size = Vector3(3.6, 0.1925, 6.016789)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_nmm51"]
-size = Vector3(3.6, 0.1925, 6.016789)
-
-[sub_resource type="BoxMesh" id="BoxMesh_ilt5k"]
-size = Vector3(3.168, 0.3575, 6.016789)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_nhux1"]
-size = Vector3(3.168, 0.3575, 6.016789)
-
-[sub_resource type="BoxMesh" id="BoxMesh_76g34"]
-size = Vector3(3.6, 0.1925, 6.440886)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_nfjdg"]
-size = Vector3(3.6, 0.1925, 6.440886)
-
-[sub_resource type="BoxMesh" id="BoxMesh_2vvld"]
-size = Vector3(3.168, 0.3575, 6.440886)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_erq70"]
-size = Vector3(3.168, 0.3575, 6.440886)
-
-[sub_resource type="BoxMesh" id="BoxMesh_ich13"]
-size = Vector3(3.6, 0.1925, 6.5975914)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_1ojfu"]
-size = Vector3(3.6, 0.1925, 6.5975914)
-
-[sub_resource type="BoxMesh" id="BoxMesh_o3dii"]
-size = Vector3(3.168, 0.3575, 6.5975914)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_ljegc"]
-size = Vector3(3.168, 0.3575, 6.5975914)
-
-[sub_resource type="BoxMesh" id="BoxMesh_n5rpi"]
-size = Vector3(2.8, 1.2, 15.446027)
-
-[sub_resource type="BoxMesh" id="BoxMesh_cuqpu"]
-size = Vector3(3.4, 3.2, 11.69945)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_py7xl"]
-size = Vector3(3.4, 3.2, 11.69945)
-
-[sub_resource type="BoxMesh" id="BoxMesh_cjvsl"]
-size = Vector3(3.2, 3, 10.767774)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_638ck"]
-size = Vector3(3.2, 3, 10.767774)
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_hbq8t"]
-top_radius = 2.4
-bottom_radius = 2.6
-height = 0.36
-radial_segments = 24
-
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_auvmy"]
-height = 0.36
-radius = 2.6
-
-[sub_resource type="BoxMesh" id="BoxMesh_61dqj"]
-size = Vector3(2.6, 1.4, 17.163387)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_v0lue"]
-size = Vector3(2.6, 1.4, 17.163387)
-
-[sub_resource type="BoxMesh" id="BoxMesh_4yboi"]
-size = Vector3(2, 1, 12.43015)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_w8077"]
-size = Vector3(2, 1, 12.43015)
-
 [sub_resource type="BoxMesh" id="BoxMesh_mk8fg"]
-size = Vector3(5.8, 6.4, 15)
+size = Vector3(0.55, 4.4, 7.6)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_dpm0k"]
-size = Vector3(5.8, 6.4, 15)
+size = Vector3(0.55, 4.4, 7.6)
 
 [sub_resource type="BoxMesh" id="BoxMesh_26k55"]
-size = Vector3(6.8, 0.8, 6.8)
+size = Vector3(5.6, 4.8, 0.7)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_5fetw"]
-size = Vector3(6.8, 0.8, 6.8)
+size = Vector3(5.6, 4.8, 0.7)
 
-[sub_resource type="BoxMesh" id="BoxMesh_por0y"]
-size = Vector3(3.2, 0.21, 7.0537305)
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_por0y"]
+albedo_color = Color(0.35, 0.48, 0.26, 1)
+roughness = 0.9
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_3fbfd"]
-size = Vector3(3.2, 0.21, 7.0537305)
+[sub_resource type="CylinderMesh" id="CylinderMesh_3fbfd"]
+top_radius = 2.3
+bottom_radius = 2.5
+height = 0.18
+radial_segments = 24
 
-[sub_resource type="BoxMesh" id="BoxMesh_ixmuy"]
-size = Vector3(2.816, 0.39, 7.0537305)
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_ixmuy"]
+height = 0.18
+radius = 2.5
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_r6318"]
-size = Vector3(2.816, 0.39, 7.0537305)
+size = Vector3(4.6, 3.6, 4.6)
 
-[sub_resource type="BoxMesh" id="BoxMesh_wsd8o"]
-size = Vector3(3.2, 0.21, 6.99906)
+[sub_resource type="BoxShape3D" id="BoxShape3D_wsd8o"]
+size = Vector3(6, 0.1, 5.6)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_triqu"]
-size = Vector3(3.2, 0.21, 6.99906)
+size = Vector3(1.6, 0.14, 0.14)
 
-[sub_resource type="BoxMesh" id="BoxMesh_f2fie"]
-size = Vector3(2.816, 0.39, 6.99906)
+[sub_resource type="BoxShape3D" id="BoxShape3D_f2fie"]
+size = Vector3(2.4, 0.14, 0.16)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_o6lqw"]
-size = Vector3(2.816, 0.39, 6.99906)
+size = Vector3(1.7, 0.14, 0.16)
 
-[sub_resource type="BoxMesh" id="BoxMesh_6l4t0"]
-size = Vector3(3.2, 0.21, 6.478621)
+[sub_resource type="BoxShape3D" id="BoxShape3D_6l4t0"]
+size = Vector3(0.64, 0.14, 0.16)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ss2s7"]
-size = Vector3(3.2, 0.21, 6.478621)
+size = Vector3(0.82, 0.14, 0.16)
 
-[sub_resource type="BoxMesh" id="BoxMesh_ang7d"]
-size = Vector3(2.816, 0.39, 6.478621)
+[sub_resource type="BoxShape3D" id="BoxShape3D_ang7d"]
+size = Vector3(0.14, 0.14, 1.4)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_eqhxp"]
-size = Vector3(2.816, 0.39, 6.478621)
+size = Vector3(0.16, 0.14, 0.88)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dxusc"]
-albedo_color = Color(0.41, 0.45, 0.42, 1)
-roughness = 0.96
+[sub_resource type="BoxShape3D" id="BoxShape3D_dxusc"]
+size = Vector3(0.16, 0.14, 0.72)
 
-[sub_resource type="CylinderMesh" id="CylinderMesh_ylxra"]
-top_radius = 3.57
-bottom_radius = 4.2
-height = 34.0
-radial_segments = 24
+[sub_resource type="BoxShape3D" id="BoxShape3D_ylxra"]
+size = Vector3(0.16, 0.14, 0.76)
 
-[sub_resource type="CylinderMesh" id="CylinderMesh_cyipb"]
-top_radius = 3.23
-bottom_radius = 3.8
-height = 34.0
-radial_segments = 24
+[sub_resource type="BoxShape3D" id="BoxShape3D_cyipb"]
+size = Vector3(0.16, 0.14, 1.5)
 
-[sub_resource type="CylinderMesh" id="CylinderMesh_ktqev"]
-top_radius = 3.74
-bottom_radius = 4.4
-height = 34.0
-radial_segments = 24
+[node name="GroveBlockout" type="Node3D" unique_id=874704886]
+script = ExtResource("1_sqtrh")
 
-[sub_resource type="CylinderMesh" id="CylinderMesh_4cq8k"]
-top_radius = 3.315
-bottom_radius = 3.9
-height = 34.0
-radial_segments = 24
+[node name="Stations" type="Node3D" parent="." unique_id=1658905493]
 
-[sub_resource type="CylinderMesh" id="CylinderMesh_knpy7"]
-top_radius = 3.825
-bottom_radius = 4.5
-height = 34.0
-radial_segments = 24
-
-[node name="GroveBlockout" type="Node3D" unique_id=2003523297]
-script = ExtResource("1_nkf5i")
-
-[node name="Stations" type="Node3D" parent="." unique_id=90208950]
-
-[node name="Station_A" type="Marker3D" parent="Stations" unique_id=962921198]
+[node name="Station_A" type="Marker3D" parent="Stations" unique_id=2076361914]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 2, 48)
 
-[node name="Station_B" type="Marker3D" parent="Stations" unique_id=1286086256]
+[node name="Station_B" type="Marker3D" parent="Stations" unique_id=1528186951]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 3, 40)
 
-[node name="Station_C" type="Marker3D" parent="Stations" unique_id=1145109173]
+[node name="Station_C" type="Marker3D" parent="Stations" unique_id=1634837375]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 3.5, 30)
 
-[node name="Station_D" type="Marker3D" parent="Stations" unique_id=1299131479]
+[node name="Station_D" type="Marker3D" parent="Stations" unique_id=2073289325]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.8, 24)
 
-[node name="Station_E" type="Marker3D" parent="Stations" unique_id=2139280853]
+[node name="Station_E" type="Marker3D" parent="Stations" unique_id=942026846]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 5, 13)
 
-[node name="Station_F" type="Marker3D" parent="Stations" unique_id=1545408719]
+[node name="Station_F" type="Marker3D" parent="Stations" unique_id=1093714686]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 2, 16)
 
-[node name="Station_G" type="Marker3D" parent="Stations" unique_id=2093369958]
+[node name="Station_G" type="Marker3D" parent="Stations" unique_id=395623783]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23, 8, 1)
 
-[node name="Station_H" type="Marker3D" parent="Stations" unique_id=2103833177]
+[node name="Station_H" type="Marker3D" parent="Stations" unique_id=1112312384]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0.4, 12)
 
-[node name="Station_I" type="Marker3D" parent="Stations" unique_id=259593709]
+[node name="Station_I" type="Marker3D" parent="Stations" unique_id=440876680]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.4, 0)
 
-[node name="Station_J" type="Marker3D" parent="Stations" unique_id=1586763303]
+[node name="Station_J" type="Marker3D" parent="Stations" unique_id=184981472]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -4)
 
-[node name="Station_K" type="Marker3D" parent="Stations" unique_id=1911501346]
+[node name="Station_K" type="Marker3D" parent="Stations" unique_id=943443821]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 3, -12)
 
-[node name="Station_L" type="Marker3D" parent="Stations" unique_id=1887567516]
+[node name="Station_L" type="Marker3D" parent="Stations" unique_id=1157036413]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 3, -17)
 
-[node name="Station_M" type="Marker3D" parent="Stations" unique_id=1669027982]
+[node name="Station_M" type="Marker3D" parent="Stations" unique_id=907171914]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, -37)
 
-[node name="Station_N" type="Marker3D" parent="Stations" unique_id=1890694591]
+[node name="Station_N" type="Marker3D" parent="Stations" unique_id=323573938]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 2.2, -12)
 
-[node name="ScaleGauges" type="Node3D" parent="." unique_id=1344027105]
+[node name="ScaleGauges" type="Node3D" parent="." unique_id=1427033762]
 
-[node name="EyeBerryGauge" type="MeshInstance3D" parent="ScaleGauges" unique_id=157584446]
+[node name="EyeBerryGauge" type="MeshInstance3D" parent="ScaleGauges" unique_id=706566885]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.4, 3.85, 39.8)
-material_override = SubResource("StandardMaterial3D_1mmxs")
-mesh = SubResource("SphereMesh_dxhcd")
+material_override = SubResource("StandardMaterial3D_hbq8t")
+mesh = SubResource("SphereMesh_auvmy")
 
-[node name="TorsoSeedGauge" type="MeshInstance3D" parent="ScaleGauges" unique_id=116940299]
+[node name="TorsoSeedGauge" type="MeshInstance3D" parent="ScaleGauges" unique_id=899098943]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.2, 3.74, 30.8)
-material_override = SubResource("StandardMaterial3D_akh64")
-mesh = SubResource("SphereMesh_6u1gb")
+material_override = SubResource("StandardMaterial3D_61dqj")
+mesh = SubResource("SphereMesh_v0lue")
 
-[node name="LeafShelterProxy" type="Node3D" parent="." unique_id=309301651]
+[node name="LeafShelterProxy" type="Node3D" parent="." unique_id=812638285]
 
-[node name="LeafCanopyRoof" type="MeshInstance3D" parent="LeafShelterProxy" unique_id=1876054079]
+[node name="LeafCanopyRoof" type="MeshInstance3D" parent="LeafShelterProxy" unique_id=1422879650]
 transform = Transform3D(0.94820845, -0.050799765, -0.3135605, 0.079659104, 0.9936137, 0.07991469, 0.30749834, -0.10075373, 0.94619954, -13.8, 6.8, 44.5)
-material_override = SubResource("StandardMaterial3D_eiry2")
-mesh = SubResource("BoxMesh_vxvyu")
+material_override = SubResource("StandardMaterial3D_4yboi")
+mesh = SubResource("BoxMesh_w8077")
 
-[node name="LeafCurtainBack" type="MeshInstance3D" parent="LeafShelterProxy" unique_id=1583732608]
+[node name="LeafCurtainBack" type="MeshInstance3D" parent="LeafShelterProxy" unique_id=1856650096]
 transform = Transform3D(0.8080256, -0.09743118, 0.58103514, 0.119712204, 0.99280864, 0, -0.57685673, 0.069556996, 0.8138785, -19.8, 4.2, 51.2)
-material_override = SubResource("StandardMaterial3D_eiry2")
-mesh = SubResource("BoxMesh_7l13c")
-
-[node name="Col" type="StaticBody3D" parent="LeafShelterProxy/LeafCurtainBack" unique_id=1824120345]
-
-[node name="Shape" type="CollisionShape3D" parent="LeafShelterProxy/LeafCurtainBack/Col" unique_id=2080636103]
-shape = SubResource("BoxShape3D_0g0tn")
-
-[node name="LeafCurlFlank" type="MeshInstance3D" parent="LeafShelterProxy" unique_id=1268262185]
-transform = Transform3D(0.96638995, -0.01541558, -0.25661793, 0, 0.99820054, -0.059964005, 0.25708055, 0.05794861, 0.964651, -14.9, 4.2, 42.6)
-material_override = SubResource("StandardMaterial3D_eiry2")
-mesh = SubResource("BoxMesh_vjjrk")
-
-[node name="Col" type="StaticBody3D" parent="LeafShelterProxy/LeafCurlFlank" unique_id=901765783]
-
-[node name="Shape" type="CollisionShape3D" parent="LeafShelterProxy/LeafCurlFlank/Col" unique_id=1982263368]
-shape = SubResource("BoxShape3D_n05bv")
-
-[node name="OldOakProxy" type="Node3D" parent="." unique_id=785399226]
-
-[node name="TrunkBarrel" type="MeshInstance3D" parent="OldOakProxy" unique_id=1151110290]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 29.5, -37)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("CylinderMesh_gvl8m")
-
-[node name="Col" type="StaticBody3D" parent="OldOakProxy/TrunkBarrel" unique_id=67031157]
-
-[node name="Shape" type="CollisionShape3D" parent="OldOakProxy/TrunkBarrel/Col" unique_id=1519640493]
-shape = SubResource("CylinderShape3D_qbrba")
-
-[node name="ButtressFlareWest" type="MeshInstance3D" parent="OldOakProxy" unique_id=681804869]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.5, 7.5, -32.5)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("CylinderMesh_06way")
-
-[node name="ButtressFlareEast" type="MeshInstance3D" parent="OldOakProxy" unique_id=1289893314]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 7.5, -32)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("CylinderMesh_vl7uw")
-
-[node name="ButtressFlareNorth" type="MeshInstance3D" parent="OldOakProxy" unique_id=1966022267]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 8.5, -48)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("CylinderMesh_3ei7m")
-
-[node name="CrownLobeWest" type="MeshInstance3D" parent="OldOakProxy" unique_id=1374902206]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 53.5, -33)
-material_override = SubResource("StandardMaterial3D_cfxbi")
-mesh = SubResource("SphereMesh_574d1")
-
-[node name="CrownLobeEast" type="MeshInstance3D" parent="OldOakProxy" unique_id=1733496369]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 51.5, -35)
-material_override = SubResource("StandardMaterial3D_cfxbi")
-mesh = SubResource("SphereMesh_rlhgk")
-
-[node name="CrownLobeNorth" type="MeshInstance3D" parent="OldOakProxy" unique_id=1973757287]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 60.5, -47)
-material_override = SubResource("StandardMaterial3D_cfxbi")
-mesh = SubResource("SphereMesh_2u4n5")
-
-[node name="LowTasselLimb" type="MeshInstance3D" parent="OldOakProxy" unique_id=944480599]
-transform = Transform3D(-0.94323534, 0.045455944, -0.3289998, 0, 0.99058986, 0.1368639, 0.33212513, 0.12909487, -0.9343594, 10.25, 12.4, -16.25)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("BoxMesh_2vsgp")
-
-[node name="WalkRootBridge" type="Node3D" parent="." unique_id=1469517199]
-
-[node name="CrestDeck_Seg0" type="MeshInstance3D" parent="WalkRootBridge" unique_id=868279655]
-transform = Transform3D(0.9941022, -0.013229423, -0.10763755, 0, 0.9925314, -0.121989205, 0.1084475, 0.12126973, 0.98667765, -6.7, 3.7437499, 27.25)
-material_override = SubResource("StandardMaterial3D_fbhj4")
-mesh = SubResource("BoxMesh_i6dva")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Seg0" unique_id=464986078]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Seg0/Col" unique_id=1500299710]
-shape = SubResource("BoxShape3D_wjc7q")
-
-[node name="CrestDeck_Soffit0" type="MeshInstance3D" parent="WalkRootBridge" unique_id=362115029]
-transform = Transform3D(0.9941022, -0.013229423, -0.10763755, 0, 0.9925314, -0.121989205, 0.1084475, 0.12126973, 0.98667765, -6.7, 3.4687498, 27.25)
-material_override = SubResource("StandardMaterial3D_u5ap1")
-mesh = SubResource("BoxMesh_sqtrh")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Soffit0" unique_id=1161583592]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Soffit0/Col" unique_id=774097560]
-shape = SubResource("BoxShape3D_7iv2i")
-
-[node name="CrestDeck_Seg1" type="MeshInstance3D" parent="WalkRootBridge" unique_id=666989488]
-transform = Transform3D(0.9941022, -0.009760938, -0.108007334, 0, 0.9959413, -0.09000611, 0.10844749, 0.08947528, 0.99006736, -6.1000004, 4.33375, 21.75)
-material_override = SubResource("StandardMaterial3D_fbhj4")
-mesh = SubResource("BoxMesh_qh448")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Seg1" unique_id=617925491]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Seg1/Col" unique_id=1378806102]
-shape = SubResource("BoxShape3D_arj2v")
-
-[node name="CrestDeck_Soffit1" type="MeshInstance3D" parent="WalkRootBridge" unique_id=857893843]
-transform = Transform3D(0.9941022, -0.009760938, -0.108007334, 0, 0.9959413, -0.09000611, 0.10844749, 0.08947528, 0.99006736, -6.1000004, 4.0587497, 21.75)
-material_override = SubResource("StandardMaterial3D_u5ap1")
-mesh = SubResource("BoxMesh_1xbxq")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Soffit1" unique_id=584412441]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Soffit1/Col" unique_id=968993358]
-shape = SubResource("BoxShape3D_gffd6")
-
-[node name="CrestDeck_Seg2" type="MeshInstance3D" parent="WalkRootBridge" unique_id=1422182520]
-transform = Transform3D(0.9912279, -0.006977162, -0.13197945, 0, 0.99860555, -0.052791804, 0.13216375, 0.052328706, 0.9898457, -5.4, 4.74375, 16)
-material_override = SubResource("StandardMaterial3D_fbhj4")
-mesh = SubResource("BoxMesh_4kbla")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Seg2" unique_id=204570693]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Seg2/Col" unique_id=876362392]
-shape = SubResource("BoxShape3D_sr0cd")
-
-[node name="CrestDeck_Soffit2" type="MeshInstance3D" parent="WalkRootBridge" unique_id=141667047]
-transform = Transform3D(0.9912279, -0.006977162, -0.13197945, 0, 0.99860555, -0.052791804, 0.13216375, 0.052328706, 0.9898457, -5.4, 4.46875, 16)
-material_override = SubResource("StandardMaterial3D_u5ap1")
-mesh = SubResource("BoxMesh_rwhr2")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Soffit2" unique_id=144336172]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Soffit2/Col" unique_id=434722001]
-shape = SubResource("BoxShape3D_r7dag")
-
-[node name="CrestDeck_Seg3" type="MeshInstance3D" parent="WalkRootBridge" unique_id=493084244]
-transform = Transform3D(0.9770158, 0.024450993, -0.21176013, 0, 0.9933998, 0.114703424, 0.21316709, -0.11206705, 0.9705673, -4.4, 4.57875, 10.25)
-material_override = SubResource("StandardMaterial3D_fbhj4")
-mesh = SubResource("BoxMesh_k76mn")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Seg3" unique_id=835210549]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Seg3/Col" unique_id=374864547]
-shape = SubResource("BoxShape3D_nmm51")
-
-[node name="CrestDeck_Soffit3" type="MeshInstance3D" parent="WalkRootBridge" unique_id=715045347]
-transform = Transform3D(0.9770158, 0.024450993, -0.21176013, 0, 0.9933998, 0.114703424, 0.21316709, -0.11206705, 0.9705673, -4.4, 4.30375, 10.25)
-material_override = SubResource("StandardMaterial3D_u5ap1")
-mesh = SubResource("BoxMesh_ilt5k")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Soffit3" unique_id=919978525]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Soffit3/Col" unique_id=791400825]
-shape = SubResource("BoxShape3D_nhux1")
-
-[node name="CrestDeck_Seg4" type="MeshInstance3D" parent="WalkRootBridge" unique_id=2007687745]
-transform = Transform3D(0.9535827, 0.0578444, -0.2955235, 0, 0.98137736, 0.19209024, 0.30113137, -0.18317394, 0.9358244, -2.9, 3.6687498, 4.65)
-material_override = SubResource("StandardMaterial3D_fbhj4")
-mesh = SubResource("BoxMesh_76g34")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Seg4" unique_id=1481118490]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Seg4/Col" unique_id=936580613]
-shape = SubResource("BoxShape3D_nfjdg")
-
-[node name="CrestDeck_Soffit4" type="MeshInstance3D" parent="WalkRootBridge" unique_id=1176278585]
-transform = Transform3D(0.9535827, 0.05784439, -0.2955235, 0, 0.98137736, 0.19209021, 0.30113137, -0.18317391, 0.9358244, -2.9, 3.39375, 4.65)
-material_override = SubResource("StandardMaterial3D_u5ap1")
-mesh = SubResource("BoxMesh_2vvld")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Soffit4" unique_id=955917876]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Soffit4/Col" unique_id=632315687]
-shape = SubResource("BoxShape3D_erq70")
-
-[node name="CrestDeck_Seg5" type="MeshInstance3D" parent="WalkRootBridge" unique_id=1770546214]
-transform = Transform3D(0.945373, 0.061570775, -0.32012334, 0, 0.9820016, 0.1888728, 0.32599068, -0.17855525, 0.9283578, -1, 2.49375, -1.1)
-material_override = SubResource("StandardMaterial3D_fbhj4")
-mesh = SubResource("BoxMesh_ich13")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Seg5" unique_id=849217321]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Seg5/Col" unique_id=198406624]
-shape = SubResource("BoxShape3D_1ojfu")
-
-[node name="CrestDeck_Soffit5" type="MeshInstance3D" parent="WalkRootBridge" unique_id=2145551520]
-transform = Transform3D(0.945373, 0.06157078, -0.32012334, 0, 0.9820016, 0.18887281, 0.32599068, -0.17855527, 0.9283578, -1, 2.21875, -1.1)
-material_override = SubResource("StandardMaterial3D_u5ap1")
-mesh = SubResource("BoxMesh_o3dii")
-
-[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestDeck_Soffit5" unique_id=1866829018]
-
-[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestDeck_Soffit5/Col" unique_id=299066815]
-shape = SubResource("BoxShape3D_ljegc")
-
-[node name="BridgeOriginTail" type="MeshInstance3D" parent="WalkRootBridge" unique_id=855566152]
-transform = Transform3D(0.9950372, 0.0052731074, 0.0993639, 0, 0.9985948, -0.052994076, -0.09950372, 0.052731078, 0.993639, -0.75, 1.8000001, -11.5)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("BoxMesh_n5rpi")
-
-[node name="ShelteringButtress" type="Node3D" parent="." unique_id=890929065]
-
-[node name="ButtressArmWest" type="MeshInstance3D" parent="ShelteringButtress" unique_id=175627726]
-transform = Transform3D(0.93448776, -0.050186794, -0.35244, 0, 0.99001306, -0.140976, 0.35599533, 0.13174035, 0.92515504, -8.5, 2.7999997, -18.25)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("BoxMesh_cuqpu")
-
-[node name="Col" type="StaticBody3D" parent="ShelteringButtress/ButtressArmWest" unique_id=1756220618]
-
-[node name="Shape" type="CollisionShape3D" parent="ShelteringButtress/ButtressArmWest/Col" unique_id=1819307210]
-shape = SubResource("BoxShape3D_py7xl")
-
-[node name="ButtressArmEast" type="MeshInstance3D" parent="ShelteringButtress" unique_id=763012225]
-transform = Transform3D(0.9745552, -0.03872861, -0.22077656, 0, 0.9849602, -0.17278165, 0.22414769, 0.16838525, 0.95989805, 7.35, 2.6, -19.5)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("BoxMesh_cjvsl")
-
-[node name="Col" type="StaticBody3D" parent="ShelteringButtress/ButtressArmEast" unique_id=1119613420]
-
-[node name="Shape" type="CollisionShape3D" parent="ShelteringButtress/ButtressArmEast/Col" unique_id=1721120990]
-shape = SubResource("BoxShape3D_638ck")
-
-[node name="MossSeatPadK" type="MeshInstance3D" parent="ShelteringButtress" unique_id=1673091274]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 2.82, -12)
-material_override = SubResource("StandardMaterial3D_fbhj4")
-mesh = SubResource("CylinderMesh_hbq8t")
-
-[node name="Col" type="StaticBody3D" parent="ShelteringButtress/MossSeatPadK" unique_id=1629423098]
-
-[node name="Shape" type="CollisionShape3D" parent="ShelteringButtress/MossSeatPadK/Col" unique_id=392834522]
-shape = SubResource("CylinderShape3D_auvmy")
-
-[node name="WaterRootProxy" type="Node3D" parent="." unique_id=363358482]
-
-[node name="WaterRootUpper" type="MeshInstance3D" parent="WaterRootProxy" unique_id=1053411086]
-transform = Transform3D(-0.95448, 0.023062428, -0.2973821, 0, 0.9970065, 0.077319354, 0.298275, 0.073799774, -0.95162266, 15, 2.05, -14)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("BoxMesh_61dqj")
-
-[node name="Col" type="StaticBody3D" parent="WaterRootProxy/WaterRootUpper" unique_id=2041132601]
-
-[node name="Shape" type="CollisionShape3D" parent="WaterRootProxy/WaterRootUpper/Col" unique_id=1173871320]
-shape = SubResource("BoxShape3D_v0lue")
-
-[node name="WaterRootLower" type="MeshInstance3D" parent="WaterRootProxy" unique_id=539538023]
-transform = Transform3D(-0.99830294, -0.005784803, 0.05794637, 0, 0.99505395, 0.09933653, -0.0582344, 0.09916795, -0.9933652, 17.15, 1, 0)
-material_override = SubResource("StandardMaterial3D_u5ap1")
-mesh = SubResource("BoxMesh_4yboi")
-
-[node name="Col" type="StaticBody3D" parent="WaterRootProxy/WaterRootLower" unique_id=63683572]
-
-[node name="Shape" type="CollisionShape3D" parent="WaterRootProxy/WaterRootLower/Col" unique_id=1443741077]
-shape = SubResource("BoxShape3D_w8077")
-
-[node name="WestClimbSpur" type="Node3D" parent="." unique_id=1060272426]
-
-[node name="ClimbCliffMass" type="MeshInstance3D" parent="WestClimbSpur" unique_id=1682074693]
-transform = Transform3D(0.9838437, 0, -0.17902958, 0, 1, 0, 0.17902958, 0, 0.9838437, -25.2, 4.9, 7.5)
-material_override = SubResource("StandardMaterial3D_u5ap1")
+material_override = SubResource("StandardMaterial3D_4yboi")
 mesh = SubResource("BoxMesh_mk8fg")
 
-[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ClimbCliffMass" unique_id=812679555]
+[node name="Col" type="StaticBody3D" parent="LeafShelterProxy/LeafCurtainBack" unique_id=1332317222]
 
-[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ClimbCliffMass/Col" unique_id=833917426]
+[node name="Shape" type="CollisionShape3D" parent="LeafShelterProxy/LeafCurtainBack/Col" unique_id=1840763911]
 shape = SubResource("BoxShape3D_dpm0k")
 
-[node name="BalconyPadG" type="MeshInstance3D" parent="WestClimbSpur" unique_id=1846777019]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23, 7.6, 1)
-material_override = SubResource("StandardMaterial3D_fbhj4")
+[node name="LeafCurlFlank" type="MeshInstance3D" parent="LeafShelterProxy" unique_id=1241658664]
+transform = Transform3D(0.96638995, -0.01541558, -0.25661793, 0, 0.99820054, -0.059964005, 0.25708055, 0.05794861, 0.964651, -14.9, 4.2, 42.6)
+material_override = SubResource("StandardMaterial3D_4yboi")
 mesh = SubResource("BoxMesh_26k55")
 
-[node name="Col" type="StaticBody3D" parent="WestClimbSpur/BalconyPadG" unique_id=1840060968]
+[node name="Col" type="StaticBody3D" parent="LeafShelterProxy/LeafCurlFlank" unique_id=1134830523]
 
-[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/BalconyPadG/Col" unique_id=801766525]
+[node name="Shape" type="CollisionShape3D" parent="LeafShelterProxy/LeafCurlFlank/Col" unique_id=374479344]
 shape = SubResource("BoxShape3D_5fetw")
 
-[node name="ReturnRidgeGtoE_Seg0" type="MeshInstance3D" parent="WestClimbSpur" unique_id=1732916855]
-transform = Transform3D(-0.55817676, 0.1237702, -0.8204387, 0, 0.9888115, 0.14917067, 0.8297221, 0.0832636, -0.5519316, -18.25, 7.395, 4.15)
-material_override = SubResource("StandardMaterial3D_fbhj4")
-mesh = SubResource("BoxMesh_por0y")
+[node name="OldOak" type="Node3D" parent="." unique_id=1663696696]
 
-[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ReturnRidgeGtoE_Seg0" unique_id=2061565200]
+[node name="AncientTrunk" type="Node3D" parent="OldOak" unique_id=586808479]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, -37)
 
-[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ReturnRidgeGtoE_Seg0/Col" unique_id=176779752]
-shape = SubResource("BoxShape3D_3fbfd")
+[node name="Visual" type="Node3D" parent="OldOak/AncientTrunk" unique_id=920639682 instance=ExtResource("2_7iv2i")]
 
-[node name="ReturnRidgeGtoE_Soffit0" type="MeshInstance3D" parent="WestClimbSpur" unique_id=747117476]
-transform = Transform3D(-0.55817676, 0.1237702, -0.8204387, 0, 0.9888115, 0.14917067, 0.8297221, 0.0832636, -0.5519316, -18.25, 7.095, 4.15)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("BoxMesh_ixmuy")
+[node name="Col" type="StaticBody3D" parent="OldOak/AncientTrunk" unique_id=1719134602]
 
-[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ReturnRidgeGtoE_Soffit0" unique_id=1515497544]
+[node name="Shape" type="CollisionShape3D" parent="OldOak/AncientTrunk/Col" unique_id=672296861]
+shape = ExtResource("3_qh448")
 
-[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ReturnRidgeGtoE_Soffit0/Col" unique_id=1445095969]
+[node name="CrownLobes" type="Node3D" parent="OldOak" unique_id=1842883762]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, -37)
+
+[node name="Visual" type="Node3D" parent="OldOak/CrownLobes" unique_id=2086016489 instance=ExtResource("4_arj2v")]
+
+[node name="LowTasselLimb" type="Node3D" parent="OldOak" unique_id=798710724]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, -37)
+
+[node name="Visual" type="Node3D" parent="OldOak/LowTasselLimb" unique_id=123759546 instance=ExtResource("5_1xbxq")]
+
+[node name="WalkRootBridge" type="Node3D" parent="." unique_id=1650245610]
+
+[node name="CrestAndArch" type="Node3D" parent="WalkRootBridge" unique_id=1339962262]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 13)
+
+[node name="Visual" type="Node3D" parent="WalkRootBridge/CrestAndArch" unique_id=1845902429 instance=ExtResource("6_gffd6")]
+
+[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestAndArch" unique_id=1207175469]
+
+[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestAndArch/Col" unique_id=1080267297]
+shape = ExtResource("7_4kbla")
+
+[node name="BridgeOriginTail" type="Node3D" parent="WalkRootBridge" unique_id=1829243848]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 13)
+
+[node name="Visual" type="Node3D" parent="WalkRootBridge/BridgeOriginTail" unique_id=1672612798 instance=ExtResource("8_sr0cd")]
+
+[node name="ShelfCapMossE" type="Node3D" parent="WalkRootBridge" unique_id=1857117107]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 5, 13)
+
+[node name="Visual" type="Node3D" parent="WalkRootBridge/ShelfCapMossE" unique_id=796393063 instance=ExtResource("9_rwhr2")]
+
+[node name="ShelteringButtress" type="Node3D" parent="." unique_id=2059067262]
+
+[node name="ButtressWest" type="Node3D" parent="ShelteringButtress" unique_id=1506303677]
+
+[node name="Visual" type="Node3D" parent="ShelteringButtress/ButtressWest" unique_id=737599914 instance=ExtResource("10_r7dag")]
+
+[node name="Col" type="StaticBody3D" parent="ShelteringButtress/ButtressWest" unique_id=1710235955]
+
+[node name="Shape" type="CollisionShape3D" parent="ShelteringButtress/ButtressWest/Col" unique_id=1942712871]
+shape = ExtResource("11_k76mn")
+
+[node name="ButtressEast" type="Node3D" parent="ShelteringButtress" unique_id=1789037731]
+
+[node name="Visual" type="Node3D" parent="ShelteringButtress/ButtressEast" unique_id=1759314023 instance=ExtResource("12_nmm51")]
+
+[node name="Col" type="StaticBody3D" parent="ShelteringButtress/ButtressEast" unique_id=1700762880]
+
+[node name="Shape" type="CollisionShape3D" parent="ShelteringButtress/ButtressEast/Col" unique_id=800192831]
+shape = ExtResource("13_ilt5k")
+
+[node name="MossSeatPadK" type="MeshInstance3D" parent="ShelteringButtress" unique_id=1160587700]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 2.91, -12)
+material_override = SubResource("StandardMaterial3D_por0y")
+mesh = SubResource("CylinderMesh_3fbfd")
+
+[node name="Col" type="StaticBody3D" parent="ShelteringButtress/MossSeatPadK" unique_id=204709898]
+
+[node name="Shape" type="CollisionShape3D" parent="ShelteringButtress/MossSeatPadK/Col" unique_id=1489770654]
+shape = SubResource("CylinderShape3D_ixmuy")
+
+[node name="WaterRoot" type="Node3D" parent="." unique_id=57366402]
+
+[node name="WaterRootMesh" type="Node3D" parent="WaterRoot" unique_id=535004994]
+
+[node name="Visual" type="Node3D" parent="WaterRoot/WaterRootMesh" unique_id=1820066970 instance=ExtResource("14_nhux1")]
+
+[node name="Col" type="StaticBody3D" parent="WaterRoot/WaterRootMesh" unique_id=1374995735]
+
+[node name="Shape" type="CollisionShape3D" parent="WaterRoot/WaterRootMesh/Col" unique_id=2020004827]
+shape = ExtResource("15_76g34")
+
+[node name="WestClimbSpur" type="Node3D" parent="." unique_id=611504004]
+
+[node name="BarkClimbCorner" type="Node3D" parent="WestClimbSpur" unique_id=2099433464 groups=["climbable_wall", "tower_corner_route"] instance=ExtResource("16_nfjdg")]
+transform = Transform3D(0.9800666, 0, 0.19866933, 0, 1, 0, -0.19866933, 0, 0.9800666, -23, 4.3, 1)
+script = ExtResource("17_2vvld")
+
+[node name="GeneratedCollision" type="Node3D" parent="WestClimbSpur/BarkClimbCorner" unique_id=1197475754]
+
+[node name="ClimbCore" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=776980010]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ClimbCore" unique_id=553061417]
 shape = SubResource("BoxShape3D_r6318")
 
-[node name="ReturnRidgeGtoE_Seg1" type="MeshInstance3D" parent="WestClimbSpur" unique_id=1798090656]
-transform = Transform3D(-0.5476592, 0.12583756, -0.82718456, 0, 0.98862565, 0.1503972, 0.8367015, 0.082366414, -0.54142994, -12.75, 6.395, 7.8)
-material_override = SubResource("StandardMaterial3D_fbhj4")
-mesh = SubResource("BoxMesh_wsd8o")
+[node name="SummitDeck" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=816471942 groups=["grove_climb_summit"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.62, 3.65, -0.42)
 
-[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ReturnRidgeGtoE_Seg1" unique_id=681534267]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SummitDeck" unique_id=1813117446]
+shape = SubResource("BoxShape3D_wsd8o")
 
-[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ReturnRidgeGtoE_Seg1/Col" unique_id=1132161281]
+[node name="ApproachFoot_R0" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=476944879]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0.27, 2.31)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ApproachFoot_R0" unique_id=879755210]
 shape = SubResource("BoxShape3D_triqu")
 
-[node name="ReturnRidgeGtoE_Soffit1" type="MeshInstance3D" parent="WestClimbSpur" unique_id=1988806428]
-transform = Transform3D(-0.5476592, 0.12583756, -0.82718456, 0, 0.98862565, 0.1503972, 0.8367015, 0.082366414, -0.54142994, -12.75, 6.095, 7.8)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("BoxMesh_f2fie")
+[node name="ApproachHold_R0_Main" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=880076580]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.71, 2.3)
 
-[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ReturnRidgeGtoE_Soffit1" unique_id=1643088234]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ApproachHold_R0_Main" unique_id=273472593]
+shape = SubResource("BoxShape3D_f2fie")
 
-[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ReturnRidgeGtoE_Soffit1/Col" unique_id=636938895]
+[node name="ApproachHold_R1_Step" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=933068672]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 1.07, 2.3)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ApproachHold_R1_Step" unique_id=50497605]
 shape = SubResource("BoxShape3D_o6lqw")
 
-[node name="ReturnRidgeGtoE_Seg2" type="MeshInstance3D" parent="WestClimbSpur" unique_id=1795523218]
-transform = Transform3D(-0.56231, 0.13492866, -0.8158442, 0, 0.9865982, 0.16316886, 0.8269265, 0.09175148, -0.554774, -7.5, 5.395, 11.3)
-material_override = SubResource("StandardMaterial3D_fbhj4")
-mesh = SubResource("BoxMesh_6l4t0")
+[node name="ApproachHold_R2_Approach" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=482056373]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.05, 1.85, 2.3)
 
-[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ReturnRidgeGtoE_Seg2" unique_id=493668495]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ApproachHold_R2_Approach" unique_id=2089414343]
+shape = SubResource("BoxShape3D_6l4t0")
 
-[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ReturnRidgeGtoE_Seg2/Col" unique_id=1755443120]
+[node name="ApproachHold_R2_Corner" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=2039671940]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.97, 1.85, 2.3)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ApproachHold_R2_Corner" unique_id=1382336668]
 shape = SubResource("BoxShape3D_ss2s7")
 
-[node name="ReturnRidgeGtoE_Soffit2" type="MeshInstance3D" parent="WestClimbSpur" unique_id=1482943802]
-transform = Transform3D(-0.56231, 0.13492866, -0.8158442, 0, 0.9865982, 0.16316886, 0.8269265, 0.09175148, -0.554774, -7.5, 5.095, 11.3)
-material_override = SubResource("StandardMaterial3D_ckdkn")
-mesh = SubResource("BoxMesh_ang7d")
+[node name="SideFoot_R1" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=1179331819]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.31, 1.07, 1.6)
 
-[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ReturnRidgeGtoE_Soffit2" unique_id=1298222788]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SideFoot_R1" unique_id=540647061]
+shape = SubResource("BoxShape3D_ang7d")
 
-[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ReturnRidgeGtoE_Soffit2/Col" unique_id=1819316923]
+[node name="SideHold_R2_Corner" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=422901925]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 1.85, 1.94)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SideHold_R2_Corner" unique_id=954404806]
 shape = SubResource("BoxShape3D_eqhxp")
 
-[node name="DistantTrunks" type="Node3D" parent="." unique_id=1842772044]
+[node name="SideHold_R3_Offset" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=601933900]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 2.63, 1.45)
 
-[node name="FarTrunkNW" type="MeshInstance3D" parent="DistantTrunks" unique_id=1990278992]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 16, -34)
-material_override = SubResource("StandardMaterial3D_dxusc")
-mesh = SubResource("CylinderMesh_ylxra")
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SideHold_R3_Offset" unique_id=1519338006]
+shape = SubResource("BoxShape3D_dxusc")
 
-[node name="FarTrunkW" type="MeshInstance3D" parent="DistantTrunks" unique_id=1679707103]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -52, 16, 20)
-material_override = SubResource("StandardMaterial3D_dxusc")
-mesh = SubResource("CylinderMesh_cyipb")
+[node name="SideHold_R3_Mid" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=1011642269]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 2.63, 0.58)
 
-[node name="FarTrunkNE" type="MeshInstance3D" parent="DistantTrunks" unique_id=14743553]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46, 16, -36)
-material_override = SubResource("StandardMaterial3D_dxusc")
-mesh = SubResource("CylinderMesh_ktqev")
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SideHold_R3_Mid" unique_id=1025658136]
+shape = SubResource("BoxShape3D_ylxra")
 
-[node name="FarTrunkE" type="MeshInstance3D" parent="DistantTrunks" unique_id=332890036]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 52, 16, 18)
-material_override = SubResource("StandardMaterial3D_dxusc")
-mesh = SubResource("CylinderMesh_4cq8k")
+[node name="SideHold_R4_Top" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=1330130616]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 3.43, 0.95)
 
-[node name="ConvexScreenN" type="MeshInstance3D" parent="DistantTrunks" unique_id=422980558]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 31, 9, -25)
-material_override = SubResource("StandardMaterial3D_dxusc")
-mesh = SubResource("CylinderMesh_knpy7")
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SideHold_R4_Top" unique_id=2076651774]
+shape = SubResource("BoxShape3D_cyipb")
+
+[node name="ApproachRampF" type="Node3D" parent="WestClimbSpur" unique_id=1967189241]
+
+[node name="Visual" type="Node3D" parent="WestClimbSpur/ApproachRampF" unique_id=1252810730 instance=ExtResource("18_erq70")]
+
+[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ApproachRampF" unique_id=2125431878]
+
+[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ApproachRampF/Col" unique_id=1248016124]
+shape = ExtResource("19_ich13")
+
+[node name="ClimbApron" type="Node3D" parent="WestClimbSpur" unique_id=285056146]
+transform = Transform3D(0.9800666, 0, 0.19866933, 0, 1, 0, -0.19866933, 0, 0.9800666, -23, 4.3, 1)
+
+[node name="Visual" type="Node3D" parent="WestClimbSpur/ClimbApron" unique_id=1180688858 instance=ExtResource("20_1ojfu")]
+
+[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ClimbApron" unique_id=1539105004]
+
+[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ClimbApron/Col" unique_id=166134493]
+shape = ExtResource("21_o3dii")
+
+[node name="ReturnRidgeGtoE" type="Node3D" parent="WestClimbSpur" unique_id=577285776]
+
+[node name="Visual" type="Node3D" parent="WestClimbSpur/ReturnRidgeGtoE" unique_id=1927520111 instance=ExtResource("22_ljegc")]
+
+[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ReturnRidgeGtoE" unique_id=281382548]
+
+[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ReturnRidgeGtoE/Col" unique_id=800210935]
+shape = ExtResource("23_n5rpi")
+
+[node name="ShelfCapMossG" type="Node3D" parent="WestClimbSpur" unique_id=2041199020]
+transform = Transform3D(0.9800666, 0, 0.19866933, 0, 1, 0, -0.19866933, 0, 0.9800666, -23, 8, 1)
+
+[node name="Visual" type="Node3D" parent="WestClimbSpur/ShelfCapMossG" unique_id=621905145 instance=ExtResource("24_cuqpu")]
+
+[node name="DistantTrunks" type="Node3D" parent="." unique_id=1494009459]
+
+[node name="FarTrunkNW" type="Node3D" parent="DistantTrunks" unique_id=1778797283]
+transform = Transform3D(0.9689124, 0, 0.24740396, 0, 1, 0, -0.24740396, 0, 0.9689124, -48, 0, -34)
+
+[node name="Visual" type="Node3D" parent="DistantTrunks/FarTrunkNW" unique_id=1503575468 instance=ExtResource("25_py7xl")]
+
+[node name="FarTrunkW" type="Node3D" parent="DistantTrunks" unique_id=1799674551]
+transform = Transform3D(0.16996716, 0, 0.98544973, 0, 1, 0, -0.98544973, 0, 0.16996716, -52, 0, 20)
+
+[node name="Visual" type="Node3D" parent="DistantTrunks/FarTrunkW" unique_id=598973339 instance=ExtResource("26_cjvsl")]
+
+[node name="FarTrunkNE" type="Node3D" parent="DistantTrunks" unique_id=1955852386]
+transform = Transform3D(0.62161, 0, -0.7833269, 0, 1, 0, 0.7833269, 0, 0.62161, 46, 0, -36)
+
+[node name="Visual" type="Node3D" parent="DistantTrunks/FarTrunkNE" unique_id=201011516 instance=ExtResource("25_py7xl")]
+
+[node name="FarTrunkE" type="Node3D" parent="DistantTrunks" unique_id=1905019251]
+transform = Transform3D(-0.54735774, 0, 0.83689874, 0, 1, 0, -0.83689874, 0, -0.54735774, 52, 0, 18)
+
+[node name="Visual" type="Node3D" parent="DistantTrunks/FarTrunkE" unique_id=490152647 instance=ExtResource("26_cjvsl")]
+
+[node name="ConvexScreenN" type="Node3D" parent="DistantTrunks" unique_id=1491779454]
+transform = Transform3D(0.9393727, 0, -0.3428978, 0, 1, 0, 0.3428978, 0, 0.9393727, 31, 0, -25)
+
+[node name="Visual" type="Node3D" parent="DistantTrunks/ConvexScreenN" unique_id=628753199 instance=ExtResource("27_638ck")]

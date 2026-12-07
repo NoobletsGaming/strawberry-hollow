@@ -21,6 +21,7 @@ func _apply_presentation() -> void:
 	if gauges != null:
 		gauges.visible = not neutral_mode
 	if not neutral_mode:
+		_override_meshes(self, null)
 		return
 	var neutral_mat := StandardMaterial3D.new()
 	neutral_mat.albedo_color = Color(0.64, 0.64, 0.62, 1.0)

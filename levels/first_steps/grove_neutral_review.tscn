@@ -18,7 +18,7 @@ tonemap_exposure = 0.9
 script = ExtResource("1_controller")
 terrain_path = NodePath("GroveTerrain")
 chunk_streaming_enabled = false
-developer_section_start_path = NodePath("DeveloperStarts/NeutralReviewStart")
+developer_section_start_path = NodePath("DeveloperStarts/WestSpurStart")
 water_body_path = NodePath("")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
@@ -39,10 +39,10 @@ top_level = true
 neutral_mode = true
 
 [node name="SafeSpawn" type="Marker3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 3.6, 30)
+transform = Transform3D(0.980067, 0, 0.198669, 0, 1, 0, -0.198669, 0, 0.980067, -20, 2.08, 16)
 
 [node name="ChibiRunner" parent="." instance=ExtResource("4_runner")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 3.6, 30)
+transform = Transform3D(0.980067, 0, 0.198669, 0, 1, 0, -0.198669, 0, 0.980067, -20, 2.08, 16)
 
 [node name="DeveloperStarts" type="Node3D" parent="."]
 
@@ -55,7 +55,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 5.1, 13)
 metadata/developer_action = &"debug_zone_2"
 
 [node name="WestSpurStart" type="Marker3D" parent="DeveloperStarts" groups=["first_steps_developer_starts"]]
-transform = Transform3D(0.35, 0, 0.9367, 0, 1, 0, -0.9367, 0, 0.35, -20, 2.1, 16)
+transform = Transform3D(0.980067, 0, 0.198669, 0, 1, 0, -0.198669, 0, 0.980067, -20, 2.08, 16)
 metadata/developer_action = &"debug_zone_3"
 
 [node name="ClearingStart" type="Marker3D" parent="DeveloperStarts" groups=["first_steps_developer_starts"]]

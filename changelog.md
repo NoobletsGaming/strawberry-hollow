@@ -2,7 +2,7 @@
 
 ## In progress
 
-- **Tree of Life opening area · Owner Antigravity with project owner** · Replacing First Steps Valley from a clean layout. **Checkpoint 1 · Blockout, footing and scale** accepted and published as `e21d460` (`1/6` checkpoints accepted); **Checkpoint 2 · Climb and route feel** in scope review (`0/6` tasks). [Living tracker](docs/planning/first-steps/TRACKER.md) · [CP1 record](changelog/2026-12-07-grove-01.md) · [CP2 scope](changelog/2026-12-07-grove-02.md) · [Creative brief](changelog/2026-12-07-tree-of-life-direction.md)
+- **Tree of Life opening area · Owner Antigravity with project owner** · Replacing First Steps Valley from a clean layout. **Checkpoints 1 & 2** accepted (`2/6` checkpoints accepted; `source-art` `origin/first-steps-grove` `e8ebdf6`, `strawberry-hollow` CP2 publishing). **Checkpoint 3 · Art, landscape and sightlines** in scope review (`0/6` tasks, carrying forward clearer corner climb cues and richer bark/ledge textures). [Living tracker](docs/planning/first-steps/TRACKER.md) · [CP1 record](changelog/2026-12-07-grove-01.md) · [CP2 record](changelog/2026-12-07-grove-02.md) · [CP3 scope](changelog/2026-12-07-grove-03.md) · [Creative brief](changelog/2026-12-07-tree-of-life-direction.md)
 
 - **Codebase quality with Desloppify · Owner Codex** · Stopped at the user's request after two verified, approved, and published checkpoints. Checkpoint 2 was published as `f4763f2`. Strict score 78.3/100. The queue retains 109 review findings. [Checkpoint 2 publication](changelog/2026-12-07-desloppify-quality-02.md#publication-on-2026-12-07) · [Checkpoint 1 publication](changelog/2026-12-07-desloppify-quality-01.md#publication-on-2026-12-07)
 
