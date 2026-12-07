@@ -2,12 +2,14 @@
 class_name ChibiExpressionTransitionBaker
 extends RefCounted
 
+const MeshBuilder := preload("res://features/runner/expressions/face/expression_mesh_builder.gd")
+
 ## Bakes the production face builders into a preloadable shared Godot Resource.
 ## Run with tools/expressions/bake_face_transitions_cli.gd or the EditorScript wrapper.
 
 const OUTPUT_PATH := "res://features/runner/expressions/face/baked_transitions.res"
 const LIBRARY_SCRIPT_PATH := "res://features/runner/expressions/face/expression_transition_library.gd"
-const FACE_SCRIPT_PATH := "res://features/runner/expressions/scripts/expression_face.gd"
+const MESH_BUILDER_SCRIPT_PATH := "res://features/runner/expressions/face/expression_mesh_builder.gd"
 const MODEL_SCENE_PATH := "res://assets/characters/chibi_runner.glb"
 const RIG_BINDER_SCRIPT_PATH := "res://features/runner/animation/chibi_rig_binder.gd"
 const CPU_SURFACE_DATA_META := &"_chibi_expression_cpu_surface_data"
@@ -54,6 +56,7 @@ const SOURCE_PATHS: Array[String] = [
 	"res://features/runner/expressions/face/moods_geometry.json",
 	"res://features/runner/expressions/face/expression_transition_library.gd",
 	"res://features/runner/expressions/scripts/expression_face.gd",
+	MESH_BUILDER_SCRIPT_PATH,
 	"res://features/runner/animation/chibi_rig_binder.gd",
 	"res://features/runner/appearance/runner_appearance.gd",
 	"res://config/wardrobe.json",
@@ -148,41 +151,46 @@ func _bake_presentation(scene_root: Node, presentation: Dictionary) -> Dictionar
 	runner.name = "_ExpressionTransitionBake_%s" % String(presentation["id"])
 	scene_root.add_child(runner)
 
-	var face_script := load(FACE_SCRIPT_PATH) as Script
-	if face_script == null:
-		push_error("Could not load the production expression face builder.")
+	var face_instance := rig_binder.get("expression_mesh") as MeshInstance3D
+	var original_mesh := face_instance.mesh as ArrayMesh if face_instance != null else null
+	if original_mesh == null:
+		push_error("The runner rig did not expose an ArrayMesh expression face for baking.")
 		_cleanup_runner(scene_root, runner)
 		return {}
-	var face := face_script.new() as Node
-	face.name = "_ExpressionTransitionBakeFace"
-	runner.add_child(face)
-	face.call("setup", runner)
-	if not bool(face.get("_setup_complete")):
-		push_error("The production face builder could not bind presentation '%s'." % String(presentation["id"]))
-		_cleanup_runner(scene_root, runner)
-		return {}
-	if bool(face.get("_mouth_only_mode")) != bool(presentation["mouth_only"]):
+	var mouth_only := original_mesh.get_surface_count() == 1
+	if mouth_only != bool(presentation["mouth_only"]):
 		push_error(
 			"Presentation '%s' resolved to an unexpected face layout." % String(presentation["id"])
 		)
 		_cleanup_runner(scene_root, runner)
 		return {}
 
-	# Build fresh endpoint meshes directly from the production geometry builders.
-	# This bypasses any shared baked data already loaded by runtime integration, so
-	# regenerating from CLI cannot accidentally package the previous output.
+	MeshBuilder.cache_surface_data_from_render_server(original_mesh)
+	var ensemble_geometry := MeshBuilder.load_geometry(
+		"res://features/runner/expressions/face/ensemble_geometry.json"
+	)
+	if ensemble_geometry.is_empty():
+		_cleanup_runner(scene_root, runner)
+		return {}
+	var overlay_material := MeshBuilder.create_overlay_material()
+
+	# Build endpoint meshes from explicit rig and geometry inputs. This bypasses
+	# runtime caches and any loaded shared bake, so a CLI bake cannot package its
+	# own previous output.
 	var prepared_assets: Dictionary = {}
 	var pose_bundles: Dictionary = {}
 	for pose_id: String in POSE_ORDER:
 		var pose_index: int = POSE_INDICES[pose_id]
-		var pose_assets := _build_pose_assets(face, pose_id, bool(presentation["mouth_only"]))
+		var pose_assets := MeshBuilder.build_pose_assets(
+			original_mesh, ensemble_geometry, overlay_material,
+			POSE_SOURCE_NAMES[pose_id], false, bool(presentation["mouth_only"])
+		)
 		if pose_assets.is_empty() or pose_assets.get("mouth") == null:
 			push_error("Could not build endpoint pose '%s' for '%s'." % [pose_id, String(presentation["id"])])
 			_cleanup_runner(scene_root, runner)
 			return {}
 		prepared_assets[pose_index] = pose_assets
 		pose_bundles[pose_id] = pose_assets.duplicate()
-	face.set("_prepared_pose_assets", prepared_assets)
 
 	var result: Dictionary = {}
 	for pair_names: Array in PAIRS:
@@ -190,11 +198,13 @@ func _bake_presentation(scene_root: Node, presentation: Dictionary) -> Dictionar
 		var target_name := StringName(pair_names[1])
 		var source_index: int = POSE_INDICES[String(source_name)]
 		var target_index: int = POSE_INDICES[String(target_name)]
-		var bundle: Dictionary
-		if bool(presentation["mouth_only"]):
-			bundle = face.call("_build_prepared_mouth_transition", source_index, target_index)
-		else:
-			bundle = face.call("_build_prepared_transition", source_index, target_index)
+		var source_assets: Dictionary = prepared_assets[source_index]
+		var target_assets: Dictionary = prepared_assets[target_index]
+		var neutral_assets: Dictionary = prepared_assets[POSE_INDICES["neutral"]]
+		var bundle: Dictionary = MeshBuilder.build_transition_bundle(
+			source_assets, target_assets, neutral_assets, target_index,
+			overlay_material, bool(presentation["mouth_only"])
+		)
 		if bundle.is_empty():
 			push_error(
 				"Could not build %s→%s for presentation '%s'." % [
@@ -203,7 +213,6 @@ func _bake_presentation(scene_root: Node, presentation: Dictionary) -> Dictionar
 			)
 			_cleanup_runner(scene_root, runner)
 			return {}
-		bundle = bundle.duplicate()
 		# Normalize the serialized dictionary shape across both mesh layouts. In the
 		# mouth-only layout these are null because that rig keeps the native face visible.
 		for key: String in ["face", "brow", "mouth", "mouth_open"]:
@@ -219,18 +228,6 @@ func _bake_presentation(scene_root: Node, presentation: Dictionary) -> Dictionar
 
 	_cleanup_runner(scene_root, runner)
 	return {"poses": pose_bundles, "transitions": result}
-
-
-func _build_pose_assets(face: Node, pose_id: String, mouth_only: bool) -> Dictionary:
-	var source_name: String = POSE_SOURCE_NAMES[pose_id]
-	var assets := {"face": null, "mouth": null, "brow": null}
-	if mouth_only:
-		assets["mouth"] = face.call("_build_overlay_mesh", source_name, false)
-		return assets
-	assets["face"] = face.call("_build_pose_mesh", source_name, false)
-	assets["mouth"] = face.call("_build_overlay_mesh", source_name, false)
-	assets["brow"] = face.call("_build_overlay_mesh", "brow-" + source_name, false)
-	return assets
 
 
 func _cleanup_runner(scene_root: Node, runner: Node) -> void:

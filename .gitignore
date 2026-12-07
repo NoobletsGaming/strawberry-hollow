@@ -4,5 +4,8 @@
 /builds/
 /addons/terrain_3d/bin/~*.dll*
 
+# Desloppify local state
+.desloppify/
+
 # macOS Finder metadata
 .DS_Store
