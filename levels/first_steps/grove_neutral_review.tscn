@@ -1,0 +1,63 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" uid="uid://7odcc42ihtfd" path="res://levels/first_steps/scripts/first_steps_valley_controller.gd" id="1_controller"]
+[ext_resource type="PackedScene" path="res://levels/first_steps/terrain/grove_terrain.tscn" id="2_terrain"]
+[ext_resource type="PackedScene" path="res://levels/first_steps/blockout/grove_blockout.tscn" id="3_blockout"]
+[ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="4_runner"]
+
+[sub_resource type="Environment" id="Environment_neutral_review"]
+background_mode = 1
+background_color = Color(0.76, 0.78, 0.80, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.86, 0.87, 0.88, 1)
+ambient_light_energy = 0.72
+tonemap_mode = 3
+tonemap_exposure = 0.9
+
+[node name="GroveNeutralReview" type="Node3D"]
+script = ExtResource("1_controller")
+terrain_path = NodePath("GroveTerrain")
+chunk_streaming_enabled = false
+developer_section_start_path = NodePath("DeveloperStarts/NeutralReviewStart")
+water_body_path = NodePath("")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_neutral_review")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 0, 0)
+light_color = Color(0.96, 0.96, 0.96, 1)
+light_energy = 0.92
+shadow_enabled = true
+directional_shadow_max_distance = 96.0
+
+[node name="GroveTerrain" parent="." instance=ExtResource("2_terrain")]
+displacement_scale = 0.42
+top_level = true
+
+[node name="GroveBlockout" parent="." instance=ExtResource("3_blockout")]
+neutral_mode = true
+
+[node name="SafeSpawn" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 3.6, 30)
+
+[node name="ChibiRunner" parent="." instance=ExtResource("4_runner")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 3.6, 30)
+
+[node name="DeveloperStarts" type="Node3D" parent="."]
+
+[node name="NeutralReviewStart" type="Marker3D" parent="DeveloperStarts" groups=["first_steps_developer_starts"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 3.6, 30)
+metadata/developer_action = &"debug_zone_1"
+
+[node name="ElevatedStart" type="Marker3D" parent="DeveloperStarts" groups=["first_steps_developer_starts"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 5.1, 13)
+metadata/developer_action = &"debug_zone_2"
+
+[node name="WestSpurStart" type="Marker3D" parent="DeveloperStarts" groups=["first_steps_developer_starts"]]
+transform = Transform3D(0.35, 0, 0.9367, 0, 1, 0, -0.9367, 0, 0.35, -20, 2.1, 16)
+metadata/developer_action = &"debug_zone_3"
+
+[node name="ClearingStart" type="Marker3D" parent="DeveloperStarts" groups=["first_steps_developer_starts"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, -4)
+metadata/developer_action = &"debug_zone_4"

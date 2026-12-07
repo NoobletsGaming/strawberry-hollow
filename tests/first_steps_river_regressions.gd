@@ -4,7 +4,7 @@ extends RefCounted
 ## Movement is driven through ChibiInput's touch-stick methods. Explicit spawns
 ## keep the flow and steering measurements repeatable without a full trail run.
 
-const FIRST_STEPS_SCENE := "res://levels/first_steps/first_steps_valley.tscn"
+const FIRST_STEPS_SCENE := "res://tests/fixtures/river_course_fixture.tscn"
 const ROOFTOP_GYM_SCENE := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 const WATER_QUERY_METHODS: Array[StringName] = [
 	&"get_surface_height_at",

@@ -1,0 +1,104 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="1_runner"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/clover_bank/bank_satin_grass.glb" id="2_grass"]
+[ext_resource type="PackedScene" uid="uid://dd7nxawgjobiv" path="res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb" id="3_bellflower"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_mushrooms/amber_step.glb" id="4_mushroom"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/crossing_dimpled_strawberry.glb" id="5_strawberry"]
+
+[sub_resource type="Environment" id="Environment_study"]
+background_mode = 1
+background_color = Color(0.68, 0.78, 0.84, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.84, 0.87, 0.82, 1)
+ambient_light_energy = 0.7
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(160, 1, 160)
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+size = Vector3(160, 1, 160)
+
+[sub_resource type="StandardMaterial3D" id="Mat_floor"]
+albedo_color = Color(0.45, 0.52, 0.39, 1)
+
+[sub_resource type="CylinderMesh" id="Cyl_40h"]
+top_radius = 18.0
+bottom_radius = 24.0
+height = 56.0
+radial_segments = 24
+
+[sub_resource type="StandardMaterial3D" id="Mat_40h"]
+albedo_color = Color(0.46, 0.38, 0.3, 1)
+
+[sub_resource type="CylinderMesh" id="Cyl_80h"]
+top_radius = 38.0
+bottom_radius = 48.0
+height = 72.0
+radial_segments = 28
+
+[sub_resource type="StandardMaterial3D" id="Mat_80h"]
+transparency = 1
+albedo_color = Color(0.38, 0.33, 0.28, 0.65)
+
+[sub_resource type="SphereMesh" id="Sphere_seed"]
+radius = 0.24
+height = 0.48
+
+[sub_resource type="SphereMesh" id="Sphere_berry"]
+radius = 0.38
+height = 0.76
+
+[node name="GroveScaleStudy" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_study")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, -0.40558, 0.40558, 0, 0.707107, 0.707107, -0.573576, -0.579228, 0.579228, 0, 0, 0)
+light_energy = 1.05
+shadow_enabled = true
+
+[node name="Ground" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("BoxShape3D_floor")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("BoxMesh_floor")
+surface_material_override/0 = SubResource("Mat_floor")
+
+[node name="ChibiRunner" parent="." instance=ExtResource("1_runner")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0.02, 40)
+
+[node name="RefGrass" parent="." instance=ExtResource("2_grass")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.5, 0, 39)
+
+[node name="RefBellflower" parent="." instance=ExtResource("3_bellflower")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.2, 0, 38.5)
+
+[node name="RefMushroom" parent="." instance=ExtResource("4_mushroom")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.6, 0, 38.2)
+
+[node name="RefStrawberry" parent="." instance=ExtResource("5_strawberry")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.4, 0.35, 38.6)
+
+[node name="TorsoSeedGauge" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.8, 0.24, 38.8)
+mesh = SubResource("Sphere_seed")
+
+[node name="EyeBerryGauge" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.2, 0.9, 38.8)
+mesh = SubResource("Sphere_berry")
+
+[node name="TrunkTrial40H" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 28, -37)
+mesh = SubResource("Cyl_40h")
+surface_material_override/0 = SubResource("Mat_40h")
+
+[node name="TrunkTrial80H" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 36, -37)
+visible = false
+mesh = SubResource("Cyl_80h")
+surface_material_override/0 = SubResource("Mat_80h")
