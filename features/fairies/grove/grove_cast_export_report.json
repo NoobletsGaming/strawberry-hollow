@@ -1,0 +1,334 @@
+{
+  "source_dir": "/Users/countnoobula/Code/noobletsgaming/source-art/resources/characters/grove",
+  "output_dir": "/Users/countnoobula/Code/noobletsgaming/strawberry-hollow/features/fairies/grove",
+  "glbs": {
+    "carrier_a": {
+      "path": "carrier_a.glb",
+      "triangles": 1772,
+      "bones": [
+        "root",
+        "pelvis",
+        "spine",
+        "head",
+        "arm_l",
+        "arm_r",
+        "wing_l",
+        "wing_r",
+        "leg_l",
+        "leg_r"
+      ],
+      "clips": [
+        "Idle",
+        "Brace",
+        "Pull",
+        "Slip",
+        "Sit",
+        "Wave",
+        "Carry",
+        "CrowdTurn",
+        "Walk"
+      ],
+      "materials": [
+        "MI_CarrierA_Boot",
+        "MI_CarrierA_Hair",
+        "MI_CarrierA_Tunic",
+        "MI_GroveFairy_Eye",
+        "MI_GroveFairy_JuicePalm",
+        "MI_GroveFairy_Skin",
+        "M_GroveFairy_Wings"
+      ],
+      "bounds_min": [
+        -0.2033,
+        0.0,
+        -0.1267
+      ],
+      "bounds_max": [
+        0.2033,
+        0.8149,
+        0.1074
+      ],
+      "dimensions_m": [
+        0.4066,
+        0.8149,
+        0.2341
+      ]
+    },
+    "carrier_b": {
+      "path": "carrier_b.glb",
+      "triangles": 1672,
+      "bones": [
+        "root",
+        "pelvis",
+        "spine",
+        "head",
+        "arm_l",
+        "arm_r",
+        "wing_l",
+        "wing_r",
+        "leg_l",
+        "leg_r"
+      ],
+      "clips": [
+        "Idle",
+        "Brace",
+        "Pull",
+        "Slip",
+        "Sit",
+        "Wave",
+        "Carry",
+        "CrowdTurn",
+        "Walk"
+      ],
+      "materials": [
+        "MI_CarrierB_Hair",
+        "MI_CarrierB_Kerchief",
+        "MI_CarrierB_Tunic",
+        "MI_GroveFairy_Eye",
+        "MI_GroveFairy_Skin",
+        "M_GroveFairy_Wings"
+      ],
+      "bounds_min": [
+        -0.2079,
+        0.0,
+        -0.1296
+      ],
+      "bounds_max": [
+        0.2079,
+        0.7992,
+        0.1098
+      ],
+      "dimensions_m": [
+        0.4158,
+        0.7992,
+        0.2394
+      ]
+    },
+    "local_child": {
+      "path": "local_child.glb",
+      "triangles": 1896,
+      "bones": [
+        "root",
+        "pelvis",
+        "spine",
+        "head",
+        "arm_l",
+        "arm_r",
+        "wing_l",
+        "wing_r",
+        "leg_l",
+        "leg_r"
+      ],
+      "clips": [
+        "Idle",
+        "Run",
+        "GlanceBack",
+        "Shuffle",
+        "DoublePat",
+        "Sit",
+        "Whisper",
+        "ReturnGreet"
+      ],
+      "materials": [
+        "MI_Child_Cap",
+        "MI_Child_Hair",
+        "MI_Child_Tunic",
+        "MI_GroveFairy_Eye",
+        "MI_GroveFairy_Skin",
+        "M_GroveFairy_Wings"
+      ],
+      "bounds_min": [
+        -0.1571,
+        0.0,
+        -0.104
+      ],
+      "bounds_max": [
+        0.1571,
+        0.6547,
+        0.0877
+      ],
+      "dimensions_m": [
+        0.3142,
+        0.6547,
+        0.1917
+      ]
+    },
+    "carer": {
+      "path": "carer.glb",
+      "triangles": 1840,
+      "bones": [
+        "root",
+        "pelvis",
+        "spine",
+        "head",
+        "arm_l",
+        "arm_r",
+        "wing_l",
+        "wing_r",
+        "leg_l",
+        "leg_r"
+      ],
+      "clips": [
+        "Idle",
+        "Turn",
+        "Kneel",
+        "OfferFinger",
+        "SettleBreathing"
+      ],
+      "materials": [
+        "MI_Carer_Hair",
+        "MI_Carer_Shawl",
+        "MI_Carer_Tunic",
+        "MI_GroveFairy_Eye",
+        "MI_GroveFairy_Skin",
+        "M_GroveFairy_Wings"
+      ],
+      "bounds_min": [
+        -0.2125,
+        0.0,
+        -0.1325
+      ],
+      "bounds_max": [
+        0.2125,
+        0.8519,
+        0.1122
+      ],
+      "dimensions_m": [
+        0.425,
+        0.8519,
+        0.2447
+      ]
+    },
+    "newborn": {
+      "path": "newborn.glb",
+      "triangles": 1672,
+      "bones": [
+        "root",
+        "pelvis",
+        "spine",
+        "head",
+        "arm_l",
+        "arm_r",
+        "wing_l",
+        "wing_r",
+        "leg_l",
+        "leg_r"
+      ],
+      "clips": [
+        "CurledRest",
+        "WingCatch",
+        "WingRelease",
+        "Reach",
+        "QuietRepeat"
+      ],
+      "materials": [
+        "MI_GroveFairy_Eye",
+        "MI_GroveFairy_Skin",
+        "MI_Newborn_Hair",
+        "MI_Newborn_Sash",
+        "MI_Newborn_Tunic",
+        "M_GroveFairy_Wings"
+      ],
+      "bounds_min": [
+        -0.1016,
+        0.0,
+        -0.0634
+      ],
+      "bounds_max": [
+        0.1016,
+        0.3907,
+        0.0537
+      ],
+      "dimensions_m": [
+        0.2032,
+        0.3907,
+        0.1171
+      ]
+    },
+    "bumblebee": {
+      "path": "bumblebee.glb",
+      "triangles": 1860,
+      "bones": [
+        "root",
+        "body",
+        "abdomen",
+        "head",
+        "wing_l",
+        "wing_r",
+        "legs_all"
+      ],
+      "clips": [
+        "Hover",
+        "Land",
+        "Settle",
+        "Brush",
+        "PushOff"
+      ],
+      "materials": [
+        "MI_Bee_Dark",
+        "MI_Bee_Gold",
+        "MI_Bee_PollenCuff",
+        "MI_Critter_Eye",
+        "M_Bee_WingBlur"
+      ],
+      "bounds_min": [
+        -0.2614,
+        0.0064,
+        -0.25
+      ],
+      "bounds_max": [
+        0.2614,
+        0.303,
+        0.18
+      ],
+      "dimensions_m": [
+        0.5228,
+        0.2966,
+        0.43
+      ]
+    },
+    "dew_spider": {
+      "path": "dew_spider.glb",
+      "triangles": 1424,
+      "bones": [
+        "root",
+        "body",
+        "abdomen",
+        "front_leg_l",
+        "front_leg_r",
+        "brace_legs"
+      ],
+      "clips": [
+        "Idle",
+        "DrawThread",
+        "Release",
+        "Turn"
+      ],
+      "materials": [
+        "MI_Critter_Eye",
+        "MI_Spider_Brown",
+        "MI_Spider_Caramel"
+      ],
+      "bounds_min": [
+        -0.2072,
+        0.0045,
+        -0.187
+      ],
+      "bounds_max": [
+        0.2072,
+        0.187,
+        0.181
+      ],
+      "dimensions_m": [
+        0.4144,
+        0.1825,
+        0.368
+      ]
+    }
+  },
+  "textures": [
+    "T_GroveCastCritters_BaseColor.png",
+    "T_GroveCastCritters_Roughness.png",
+    "T_GroveCastFairies_BaseColor.png",
+    "T_GroveCastFairies_Roughness.png"
+  ]
+}

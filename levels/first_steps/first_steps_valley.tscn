@@ -1,4 +1,4 @@
-[gd_scene load_steps=35 format=3 uid="uid://d2x1ljuxx47jx"]
+[gd_scene load_steps=36 format=3 uid="uid://d2x1ljuxx47jx"]
 
 [ext_resource type="Script" uid="uid://7odcc42ihtfd" path="res://levels/first_steps/scripts/first_steps_valley_controller.gd" id="1_controller"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/terrain/grove_terrain.tscn" id="2_terrain"]
@@ -8,6 +8,7 @@
 [ext_resource type="Resource" path="res://levels/first_steps/terrain/first_steps_river_profile.tres" id="6_river_profile"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/environment/ambient_breeze.tscn" id="7_ambient_breeze"]
 [ext_resource type="Script" path="res://levels/first_steps/scripts/grove_opening_framing.gd" id="8_opening_framing"]
+[ext_resource type="Script" path="res://features/fairies/grove/grove_morning_director.gd" id="32_morning_director"]
 [ext_resource type="Script" uid="uid://70qrrm5eodic" path="res://levels/first_steps/environment/scripts/creek_vegetation.gd" id="9_creek_vegetation"]
 [ext_resource type="Script" uid="uid://cc17jgct05068" path="res://levels/first_steps/terrain/interactive_meadow.gd" id="10_interactive_meadow"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/mound_variants/trail_cushion.glb" id="11_trail_cushion"]
@@ -96,6 +97,13 @@ surface_sun_path = NodePath("../Sun")
 [node name="OpeningFraming" type="Node" parent="."]
 script = ExtResource("8_opening_framing")
 runner_path = NodePath("../ChibiRunner")
+
+[node name="GroveMorningDirector" type="Node3D" parent="."]
+script = ExtResource("32_morning_director")
+runner_path = NodePath("../ChibiRunner")
+terrain_path = NodePath("../GroveTerrain")
+blockout_path = NodePath("../GroveBlockout")
+opening_framing_path = NodePath("../OpeningFraming")
 
 [node name="Dressing" type="Node3D" parent="."]
 
