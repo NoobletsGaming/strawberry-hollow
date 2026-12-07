@@ -25,7 +25,7 @@ const STATIONS := {
 	"Station_I": Vector3(14.0, 1.4, 0.0),
 	"Station_J": Vector3(0.0, 2.0, -4.0),
 	"Station_K": Vector3(-5.0, 3.0, -12.0),
-	"Station_L": Vector3(1.0, 3.0, -17.0),
+	"Station_L": Vector3(1.0, 3.0, -13.4),
 	"Station_M": Vector3(2.0, 1.5, -37.0),
 	"Station_N": Vector3(24.0, 2.2, -12.0),
 }
@@ -161,7 +161,7 @@ func _build() -> void:
 	_add_glb_part(story, "DewWebH", GROVE_PROPS_DIR, "dew_web", _ground(8.0, 10.6, 0.04), Vector3(0.0, 0.85, 0.0), false)
 	_add_glb_part(story, "SocksTwigLineJ", GROVE_PROPS_DIR, "socks_twig_line", Vector3(-8.4, 3.65, -13.0), Vector3(0.0, 0.55, 0.0), false)
 	_add_glb_part(story, "WovenBasketJ", GROVE_PROPS_DIR, "woven_basket", _ground(2.4, -5.6, 0.0), Vector3(0.0, -0.4, 0.0), false)
-	_add_glb_part(story, "PocketBirthBudL", GROVE_FLORA_DIR, "pocket_birth_bud", _ground(1.5, -18.2, -0.02), Vector3(0.0, 0.35, 0.0), false)
+	_add_glb_part(story, "PocketBirthBudL", GROVE_FLORA_DIR, "pocket_birth_bud", _ground(1.5, -13.65, -0.02), Vector3(0.0, 0.35, 0.0), false)
 
 	var packed := PackedScene.new()
 	var pack_err := packed.pack(_root)

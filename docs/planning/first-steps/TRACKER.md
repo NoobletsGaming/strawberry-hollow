@@ -1,13 +1,13 @@
 # First Steps Valley replacement · living tracker
-**Implementation owner** Antigravity. **Creative approval / playtests** project owner. **Active** CP3 owner playtest. **Implementation tasks completed in active checkpoint** 6/6. **Checkpoints explicitly accepted** 2/6. **Last update** 7 December 2026. **Next action** collect owner CP3 playtest verdict before commit/push.
+**Implementation owner** Antigravity. **Creative approval / playtests** project owner. **Active** CP5 accepted (committed locally). **Implementation tasks completed in active checkpoint** 6/6. **Checkpoints explicitly accepted** 5/6. **Last update** 8 December 2026. **Next action** ingest new art pipeline assets (`ASSET_WISHLIST.md`) / push on request / proceed to CP6.
 
 | Done | Checkpoint / plan and dated verification record | Owner | Current state | Tasks | User acceptance | Published revision(s) |
 |---|---|---|---|---:|---|---|
 | [x] | [1 · Blockout, footing and scale](../../../changelog/2026-12-07-grove-01.md) | Antigravity | Published | 6/6 | Accepted (2026-12-07) | `e21d460` (`source-art` `278f571`) |
 | [x] | [2 · Climb and route feel](../../../changelog/2026-12-07-grove-02.md) | Antigravity | Published | 6/6 | Accepted (2026-12-07) | `2439020` (`source-art` `first-steps-grove` `e8ebdf6`) |
-| [ ] | [3 · Art, landscape and sightlines](../../../changelog/2026-12-07-grove-03.md) | Antigravity | Implemented & verified | 6/6 | Awaiting owner playtest | Uncommitted (`first-steps-grove`) |
-| [ ] | [4 · Inhabitants and discoveries](../../../changelog/2026-12-07-grove-04.md) | Antigravity | Queued | 0/6 | Pending | — |
-| [ ] | [5 · Story, sound and return visit](../../../changelog/2026-12-07-grove-05.md) | Antigravity | Queued | 0/6 | Pending | — |
+| [x] | [3 · Art, landscape and sightlines](../../../changelog/2026-12-07-grove-03.md) | Antigravity | Published | 6/6 | Accepted (2026-12-07) | `3f7f4ce` (`source-art` `first-steps-grove` `329b7a4`) |
+| [x] | [4 · Inhabitants and discoveries](../../../changelog/2026-12-07-grove-04.md) | Antigravity | Published | 6/6 | Accepted (2026-12-07) | `b926618` (`source-art` `first-steps-grove` `e61178b`) |
+| [x] | [5 · Story, sound and return visit](../../../changelog/2026-12-07-grove-05.md) | Antigravity | Accepted & committed locally | 6/6 | Accepted (2026-12-08) | Local `first-steps-grove` (push pending) |
 | [ ] | [6 · Cutover, polish and blind playthrough](../../../changelog/2026-12-07-grove-06.md) | Antigravity | Queued | 0/6 | Pending | — |
 
 ## Operating rule
@@ -16,15 +16,15 @@ At session start, on each completed task, on blockage, and before stopping, rere
 An **implemented** task has landed in the working copy. A **verified** checkpoint has reproducible tests on its identified build. **Owner accepted** requires an explicit decision after play or deliberate approval of its stated coverage. **Published** requires a remote commit check. A request for changes reopens the relevant boxes and retains the prior decision in history. Checkpoint advancement requires acceptance and publication. Read changes by other chats before writing the root index. Avoid moving unrelated entries.
 
 ## Session handoff
-Current owner / date: Antigravity / 2026-12-07
-Active task and state: Checkpoint 4 · Published (`6/6` tasks, `b926618` / `e61178b`); Checkpoints 1–4 Published (`4/6`); Checkpoint 5 queued awaiting owner scope approval
-Last good game SHA / art SHA: strawberry-hollow `first-steps-grove` (`b9266185c18216bda5c7a6242ab6eb0f9dbc8387`); source-art `first-steps-grove` (`e61178ba714622142fd5cb29ebf172e29d6fc27a`, PR-ready over `main` `278f571`)
-Working paths and local changes: clean on `first-steps-grove` across `source-art/` & `strawberry-hollow/` (except untracked `generated_images/`)
-Play/run procedure: Title → Play → Roaming Atlas → First Steps Valley (normal entry), or launch `res://levels/first_steps/grove_neutral_review.tscn` (isolated neutral review)
-Tests and evidence, including platform: macOS Godot 4.7.2.stable & Blender 5.3.0 — `run_tests.gd` 471/471 (`14/14` CP4 checks, `10/10` KB + `10/10` Touch climb), `test_shared_vegetation_response.gd` 645/645 pass, `test_menu_level_flow.gd` desktop & `--mobile-menu` PASS (`near/far 1.90/3.70 m`), `test_world_chunk_streaming.gd` 90/90 pass; Metal 4.0 Forward Mobile Apple M1 1280×720 B=`9.092 ms / p95 10.298 ms / 510 draws`, J/K=`8.486 ms / p95 9.867 ms / 182 draws`; 7 captures in `evidence/cp4/`. `npm` unavailable (`grove_cast.asset.json` validated via Python). Physical Android & Windows unverified.
-Open issue, reproduction, who can unblock: None — CP4 published; awaiting owner approval to begin Checkpoint 5 (note: owner's new art pipeline will upgrade cast meshes later).
-Next single action: Await owner approval for Checkpoint 5 · An invitation
-Decision needed from owner: Confirm go-ahead to begin Checkpoint 5
+Current owner / date: Antigravity / 2026-12-08
+Active task and state: Checkpoint 5 · Accepted & committed locally (`6/6` tasks, `first-steps-grove`); Checkpoints 1–5 accepted (`5/6`); Art pipeline wishlist authored in `ASSET_WISHLIST.md`
+Last good game SHA / art SHA: strawberry-hollow `first-steps-grove` (`62d2de44` prior CP4 -> CP5 committed locally); source-art `first-steps-grove` (`e61178ba714622142fd5cb29ebf172e29d6fc27a`)
+Working paths and local changes: CP5 committed locally on `strawberry-hollow` `first-steps-grove` (`source-art/` clean at `e61178b`; `generated_images/` left untracked)
+Play/run procedure: Title → Play → Roaming Atlas → First Steps Valley (complete narrative visit), or `res://levels/first_steps/grove_neutral_review.tscn` (isolated neutral controls review preserving blind run)
+Tests and evidence, including platform: macOS Godot 4.7.2.stable Apple M1 — `run_tests.gd` `485/485` pass (`13/13` CP5 checks, `CP5_TIMING: unhurried_ceremony_s=14.27 sprint_to_bud_opening_s=2.77`, 300s loop pass), `test_shared_vegetation_response.gd` `645/645` pass, `test_world_chunk_streaming.gd` `90/90` pass, `test_menu_level_flow.gd` desktop & `--mobile-menu` PASS, two-process `test_first_steps_grove_cp5_lan.gd` `5/5` host & `7/7` guest pass, two-process `test_first_steps_lan_game.gd` `89/89` host & `66/66` guest pass; Metal 4.0 Forward Mobile (`1280×720`, VSync off) Entrance B=`12.586 ms / p95 13.795 ms / 352 draws`, Square J/K=`8.732 ms / p95 9.971 ms / 210 draws`, Ceremony K/L=`8.302 ms / p95 9.554 ms / 153 draws`; 8 captures in `evidence/cp5/`. Windows export & physical Android unavailable on this host.
+Open issue, reproduction, who can unblock: Owner noted grove feels sparse and is upgrading the art pipeline; see `docs/planning/first-steps/ASSET_WISHLIST.md` for prioritized world-density & drop-in specs.
+Next single action: Push `first-steps-grove` on request, or ingest new art pipeline assets / begin CP6
+Decision needed from owner: Push now or provide first pipeline asset batch
 Approval words, date and publication status: CP1–4 published (`e21d460`, `2439020`, `3f7f4ce`/`329b7a4`, `b926618`/`e61178b`, 2026-12-07)
 
 ## Discovery coverage
@@ -39,8 +39,8 @@ Approval words, date and publication status: CP1–4 published (`e21d460`, `2439
 | D07 | Inward pulse | [x] | [x] (`D07_bee_pollen_cycles >= 1`, `evidence/cp4/05_station_i_bee_root_light.png`) |
 | D08 | Twine and socks | [x] | [x] (`SocksTwigLineJ` & `evidence/cp4/06_station_jk_living_square.png`) |
 | D09 | Juice stain | [x] | [x] (`D09_stained_palm_porter`, `evidence/cp4/01_cast_contact_sheet.png`) |
-| D10 | First wing | [ ] | [ ] (CP5 queued) |
-| D11 | Return greeting | [ ] | [ ] (CP5 queued) |
+| D10 | First wing | [x] | [x] (`D10_birth_welcomed`, `evidence/cp5/03_bud_opening_wing_release_1280x720.png`) |
+| D11 | Return greeting | [x] | [x] (`D11_return_cup_nudged`, `evidence/cp5/07_return_greeting_cup_nudged_1280x720.png`) |
 | D12 | Distant breeze | [x] | [x] (`D12_n_breeze_witnessed`, CP4 checks pass) |
 
 ## Migration evidence ledger
@@ -57,5 +57,5 @@ Expand into one entry per actual consumer identified by the reference search. Up
 | `tests/test_shared_vegetation_response.gd` | Expects `CreekVegetation` / `TrailheadCoverEast` / `InteractiveMeadow` / `CreekLookout` | Verified (CP3) | `test_shared_vegetation_response.gd` (631/631 pass, 0 failures) |
 | `tests/test_first_steps_full_journey.gd` & `tests/test_first_steps_root_ledges.gd` | Update for new grove journey and CP2 bark climb; keep shared climb/swing/glide coverage | Queued (CP2/CP5/CP6) | Standalone scripts |
 | `tests/test_first_steps_dry_crossing.gd`, `canopy.gd`, `wind.gd`, `creek_lookout.gd`, `streamed_clearing.gd`, `station_starts.gd`, `retry_hud.gd`, `foliage_response.gd`, `breeze.gd` | Audit per-station drivers; retain shared mechanics fixtures or retire course-specific checks in CP6 | Queued (CP6) | Migration audit |
-| `tests/test_first_steps_lan_game.gd` (`VALLEY_SPAWN = (0, 5.08, 34)`) | Update to actual new `SafeSpawn` at `(-15, 2.08, 48)` & new landmarks | Queued (CP5/CP6) | Two-process LAN arrival & transfer |
+| `tests/test_first_steps_lan_game.gd` (`VALLEY_SPAWN = (0, 5.08, 34)`) | Update to actual new `SafeSpawn` at `(-15, 2.08, 48)` & `leaf_walk` landmark | Verified (CP5) | Two-process `test_first_steps_lan_game.gd` `89/66` pass + `test_first_steps_grove_cp5_lan.gd` `5/7` pass |
 | `config/roaming_atlas.json` & `docs/gameplay/first-steps-valley.md` | Retain `first_steps` ID/scene in CP1; update copy/art/docs in CP6 | Queued (CP6) | Title to First Steps, pause, return |

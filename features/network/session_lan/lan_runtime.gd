@@ -1169,6 +1169,39 @@ func _emit_state_packet(packet: Dictionary) -> void:
 	state_packet_received.emit(packet.duplicate(true))
 
 
+func latest_guest_state_packet() -> Dictionary:
+	return _guest_cache.snapshot() if _guest_cache != null else {}
+
+
+func broadcast_region_snapshot() -> void:
+	if not _is_host or _bridge == null or _transfer_commit_pending_attach:
+		return
+	for peer_id: int in _authenticated_peers.keys():
+		var guest: Dictionary = _authenticated_peers[peer_id]
+		if not bool(guest.get("bridge_ready", false)) or not multiplayer.get_peers().has(peer_id):
+			continue
+		var world_packet: Variant = {}
+		if _bridge.has_method("next_snapshot_for_guest"):
+			world_packet = _bridge.call("next_snapshot_for_guest", peer_id)
+		elif _bridge.has_method("snapshot_for_guest"):
+			world_packet = _bridge.call("snapshot_for_guest", peer_id)
+		if not world_packet is Dictionary or not _valid_state_packet(world_packet):
+			continue
+		var profile: Dictionary = guest.get("profile", DEFAULT_PROFILE)
+		var wrapped := _wrap_region_snapshot(world_packet, profile)
+		_rpc_region_state_update.rpc_id(peer_id, _session_id, current_region_id, _region_epoch, wrapped)
+
+
+@rpc("authority", "call_remote", "reliable", RELIABLE_CHANNEL)
+func _rpc_region_state_update(session_id: String, region_id: StringName,
+		region_epoch: int, packet: Dictionary) -> void:
+	if multiplayer.get_remote_sender_id() != 1 or not _is_guest_session:
+		return
+	if session_id != _session_id or region_id != current_region_id or region_epoch != _region_epoch:
+		return
+	_apply_region_packet(packet)
+
+
 func _consume_rate(peer_id: int, bucket: StringName, limit: int) -> bool:
 	var now := Time.get_ticks_msec()
 	var peer_window: Dictionary = _rate_windows.get(peer_id, {})

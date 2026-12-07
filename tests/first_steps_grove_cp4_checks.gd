@@ -199,14 +199,17 @@ func run(tree: SceneTree, check: Callable) -> void:
 	check.call(bell_tilted and pulse_lit and director.get_session().bee_pollen_cycle_count >= 1,
 		"Station I bee brushes tassel -> deflects BellCupHeroI -> sends inward WaterRoot pulse toward M")
 
-	# Verify Station J/K residents & private closed bud (CP5 reserved) & N breeze wave
+	# Verify Station J/K residents & private closed bud BEFORE entering K ceremony trigger & N breeze wave
+	var pre_k_status := director.get_discovery_status()
+	check.call(bool(pre_k_status.get("bud_closed_for_cp5", false)) and String(pre_k_status.get("square_phase", "")) == "working_morning",
+		"Living square starts in working_morning with PocketBirthBudL closed before K approach")
 	runner.reset_for_respawn(Vector3(24.0, 2.3, -12.0))
 	await _ticks(tree, 12)
 	runner.reset_for_respawn(Vector3(-4.5, 3.1, -11.5))
 	await _ticks(tree, 12)
 	var final_status := director.get_discovery_status()
-	check.call(bool(final_status.get("bud_closed_for_cp5", false)) and String(final_status.get("square_phase", "")) == "working_morning" and bool(final_status.get("D12_n_breeze_witnessed", false)),
-		"Living square keeps PocketBirthBudL closed for CP5, settles J/K cast safely, and triggers D12 at N")
+	check.call(bool(final_status.get("D12_n_breeze_witnessed", false)) and String(final_status.get("square_phase", "")) in ["noticed", "gathering", "invitation_available", "bud_opening", "welcomed"],
+		"Approaching N and K triggers D12 breeze wave and advances square ceremony from working_morning")
 
 	AudioServer.set_bus_mute(master_idx, was_muted)
 	level.free()

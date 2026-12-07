@@ -14,6 +14,7 @@ const SKY_REVEAL_TARGET := Vector3(-6.0, 26.0, -37.0)
 const BERRY_JOURNAL_FONT := preload("res://ui/menu/berry_journal_font.tres")
 
 @export var runner_path: NodePath = NodePath("../ChibiRunner")
+@export var camera_assist_enabled: bool = true
 
 var _runner: ParkourController
 var _triggered := false
@@ -27,6 +28,9 @@ var _title_panel: PanelContainer
 
 func _ready() -> void:
 	_runner = get_node_or_null(runner_path) as ParkourController
+	if OS.get_cmdline_user_args().has("--camera-assist=off") \
+			or not bool(ProjectSettings.get_setting("chibi/accessibility/camera_assist", true)):
+		camera_assist_enabled = false
 	_build_title_overlay()
 
 
@@ -119,7 +123,7 @@ func _physics_process(delta: float) -> void:
 	var dist := _runner.global_position.distance_to(STATION_B)
 	if not _triggered and dist <= TRIGGER_RADIUS:
 		_triggered = true
-		_assist_active = true
+		_assist_active = camera_assist_enabled
 		_assist_timer = 0.0
 		_title_timer = 0.0
 		_update_safe_rect()
@@ -150,6 +154,16 @@ func _physics_process(delta: float) -> void:
 				_safe_container.modulate.a = 0.0
 			else:
 				_safe_container.modulate.a = 1.0 - t
+
+
+func set_camera_assist_enabled(enabled: bool) -> void:
+	camera_assist_enabled = enabled
+	if not camera_assist_enabled:
+		release_framing_assist()
+
+
+func is_camera_assist_enabled() -> bool:
+	return camera_assist_enabled
 
 
 func release_framing_assist() -> void:

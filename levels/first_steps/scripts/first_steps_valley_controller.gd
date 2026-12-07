@@ -327,6 +327,9 @@ func _setup_lan_session() -> void:
 			_runner.touch_hud.set_level_map_companion_marker_provider(
 				Callable(session, &"companion_marker_snapshot")
 			)
+		var director := get_node_or_null("GroveMorningDirector")
+		if director != null and director.has_method("bind_lan_session"):
+			director.call("bind_lan_session", session)
 	else:
 		push_warning("First Steps could not initialize its optional LAN presence session.")
 		session.queue_free()

@@ -40,6 +40,7 @@ func _run_all() -> void:
 	await preload("res://tests/first_steps_grove_climb_checks.gd").new().run(self, _assert_true)
 	await preload("res://tests/first_steps_grove_cp3_checks.gd").new().run(self, _assert_true)
 	await preload("res://tests/first_steps_grove_cp4_checks.gd").new().run(self, _assert_true)
+	await preload("res://tests/first_steps_grove_cp5_checks.gd").new().run(self, _assert_true)
 
 	print("=== SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
