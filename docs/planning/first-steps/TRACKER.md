@@ -17,15 +17,15 @@ An **implemented** task has landed in the working copy. A **verified** checkpoin
 
 ## Session handoff
 Current owner / date: Antigravity / 2026-12-07
-Active task and state: Checkpoint 3 · Owner-accepted & verified (`6/6` tasks, publishing over `a762a84` / `329b7a4`); Checkpoints 1–2 Published (`e21d460`, `2439020`)
-Last good game SHA / art SHA: strawberry-hollow `first-steps-grove` (`a762a84` + accepted CP3); source-art `first-steps-grove` (`329b7a4263b83728a25fb5abb0e8d0746670e297`, PR-ready over `main` `278f571`)
-Working paths and local changes: `source-art/` & `strawberry-hollow/` on `first-steps-grove` with uncommitted CP3 art/runtime work (except untracked `generated_images/`)
+Active task and state: Checkpoint 3 · Published (`6/6` tasks, `3f7f4ce` / `329b7a4`); Checkpoints 1–3 Published (`e21d460`, `2439020`, `3f7f4ce`); Checkpoint 4 queued awaiting owner scope approval
+Last good game SHA / art SHA: strawberry-hollow `first-steps-grove` (`3f7f4ce5d79585d8dcbbd294815a3e0573101111`); source-art `first-steps-grove` (`329b7a4263b83728a25fb5abb0e8d0746670e297`, PR-ready over `main` `278f571`)
+Working paths and local changes: clean on `first-steps-grove` across `source-art/` & `strawberry-hollow/` (except untracked `generated_images/`)
 Play/run procedure: Title → Play → Roaming Atlas → First Steps Valley (normal entry), or launch `res://levels/first_steps/grove_neutral_review.tscn` (isolated neutral review)
 Tests and evidence, including platform: macOS Godot 4.7.2.stable & Blender 5.3.0 — `run_tests.gd` 457/457 (`10/10` KB + `10/10` Touch climb, Grove CP3 & blockout checks pass), `test_shared_vegetation_response.gd` 645/645 pass, `test_menu_level_flow.gd` desktop & `--mobile-menu` PASS (`near/far 1.90/3.70 m`), `test_world_chunk_streaming.gd` 90/90 pass; Metal 4.0 Forward Mobile Apple M1 1280×720 median 11.015 ms / p95 13.248 ms / 484 draws / 1,980,561 prims; 15 pass-3 captures in `evidence/cp3/`. `npm` unavailable on host (`source-art` `.asset.json` validated via Python). Physical Android & Windows unverified.
-Open issue, reproduction, who can unblock: Owner accepted CP3 (`"These are way better, fantastic work!"`, 2026-12-07); publishing CP3 to `first-steps-grove`. Note: run sequential headless Godot tests against a single `HOME` to avoid shader/resource cache lock contention.
-Next single action: Commit & push accepted CP3 on `strawberry-hollow` `first-steps-grove`, then await owner go for Checkpoint 4
-Decision needed from owner: Confirm go-ahead to begin Checkpoint 4 after CP3 publication
-Approval words, date and publication status: CP1 published (`e21d460`); CP2 accepted (`2439020` / `e8ebdf6`); CP3 scope approved (`"Yes"`, 2026-12-07) & playtest accepted (`"These are way better, fantastic work!"`, 2026-12-07, `source-art` `329b7a4`)
+Open issue, reproduction, who can unblock: None — CP3 published; awaiting owner approval to begin Checkpoint 4.
+Next single action: Await owner approval for Checkpoint 4 · A morning at the roots
+Decision needed from owner: Confirm go-ahead to begin Checkpoint 4
+Approval words, date and publication status: CP1 published (`e21d460`); CP2 accepted (`2439020` / `e8ebdf6`); CP3 scope approved (`"Yes"`, 2026-12-07) & published (`3f7f4ce` / `329b7a4`, `"These are way better, fantastic work!"`)
 
 ## Discovery coverage
 | ID | Private test | Implemented | Verified / evidence |
