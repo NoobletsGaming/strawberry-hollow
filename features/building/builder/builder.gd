@@ -1,0 +1,523 @@
+class_name Builder
+extends Node
+
+## Handling things in the arranging view, the way The Sims does: click to pick
+## up, move, turn with , and . or by dragging, click to set down, right-click to
+## put it back. The BuildView passes input here before using it for the camera.
+
+const FONT := preload("res://ui/menu/berry_journal_font.tres")
+const SOUNDS := {
+	&"pick_up": preload("res://assets/temp_placeholder/kenney_interface_sounds/pick_up.ogg"),
+	&"turn": preload("res://assets/temp_placeholder/kenney_interface_sounds/turn.ogg"),
+	&"place": preload("res://assets/temp_placeholder/kenney_interface_sounds/place.ogg"),
+	&"reject": preload("res://assets/temp_placeholder/kenney_interface_sounds/reject.ogg"),
+	&"cancel": preload("res://assets/temp_placeholder/kenney_interface_sounds/cancel.ogg"),
+}
+const LIFT := 0.09
+const LIFT_RATE := 18.0
+const TURN_RATE := 22.0
+const SETTLE_SECONDS := 0.24
+## A left press dragged this far turns the held item.
+const TURN_DRAG := 14.0
+const GOOD := Color("6fbf52")
+const BAD := Color("d8503f")
+
+## Empty when nothing is held: {id, def, yaw, grab, grid}.
+var held := {}
+## Where the held item would go, and why it cannot (empty if it can).
+var placement := {}
+var reason := ""
+## The item under the pointer while nothing is held.
+var hovered := 0
+
+var _layout: BuildLayout
+var _world: BuildWorld
+var _view: BuildView
+var _pointer := Vector2.ZERO
+var _ghost: Node3D
+var _lift := 0.0
+var _spin := 0.0
+var _press := Vector2.INF
+var _turning := false
+var _turn_pointer := Vector2.ZERO
+var _footprint: MeshInstance3D
+var _grid_lines: MeshInstance3D
+var _grid_key := ""
+var _ui: CanvasLayer
+var _tag: PanelContainer
+var _tag_label: Label
+var _strip: Label
+var _tints: Dictionary[Color, StandardMaterial3D] = {}
+var _players: Dictionary[StringName, AudioStreamPlayer] = {}
+
+
+func setup(layout: BuildLayout, world: BuildWorld, view: BuildView, offered: Array[StringName]) -> void:
+	_layout = layout
+	_world = world
+	_view = view
+	view.tool = self
+	view.entered.connect(_on_entered)
+	view.leaving.connect(_on_leaving)
+	for def_id in offered:
+		view.add_item_button(layout.def(def_id).noun.capitalize(), take.bind(def_id))
+
+
+func _ready() -> void:
+	_footprint = _flat_mesh("Footprint")
+	_grid_lines = _flat_mesh("GridLines")
+	for key: StringName in SOUNDS:
+		var player := AudioStreamPlayer.new()
+		player.stream = SOUNDS[key]
+		player.bus = &"SFX"
+		player.volume_db = -6.0
+		add_child(player)
+		_players[key] = player
+	_build_ui()
+	set_process(false)
+
+
+func holding() -> bool:
+	return not held.is_empty()
+
+
+## Hold a new item from the shelf.
+func take(def_id: StringName) -> void:
+	cancel(true)
+	held = {"id": 0, "def": def_id, "yaw": 0.0, "grab": Vector3.ZERO, "grid": -1}
+	_ghost = _world.make_node(_layout.def(def_id))
+	_ghost.visible = false
+	_begin_hold()
+
+
+## Pick up something already placed, keeping hold of the point clicked.
+func pick_up(id: int, point: Vector3) -> void:
+	cancel(true)
+	var pose := _layout.world_of(id)
+	held = {"id": id, "def": _layout.item(id).def, "yaw": pose.basis.get_euler().y,
+			"grab": pose.affine_inverse() * point, "grid": -1}
+	_begin_hold()
+
+
+## Turn by one step: 45° on the floor and grass, 15° on furniture.
+func turn(steps: int) -> void:
+	if not holding():
+		return
+	var change := steps * BuildLayout.turn_step(placement.get("owner", BuildLayout.LEVEL))
+	held.yaw = wrapf(held.yaw + change, -PI, PI)
+	_spin -= change
+	_play(&"turn")
+	refresh()
+
+
+func toggle_grid() -> void:
+	if holding():
+		held.grid = 0 if _grid_on() else 1
+		refresh()
+
+
+## Set the held item down. Returns false, still holding, if it does not fit.
+func confirm() -> bool:
+	if not holding():
+		return false
+	refresh()
+	var id := _layout.commit(placement) if reason.is_empty() else 0
+	if id == 0:
+		_play(&"reject")
+		return false
+	var moved := _layout.subtree(id)
+	_release()
+	for each in moved:
+		_settle(_world.node_of(each))
+	_play(&"place")
+	return true
+
+
+## Put the held item back where it was, or drop a new one.
+func cancel(quietly := false) -> void:
+	if not holding():
+		return
+	var was: Array[int] = []
+	if held.id != 0:
+		was = _layout.subtree(held.id)
+	_release()
+	_world.sync()
+	for each in was:
+		_visual(_world.node_of(each)).position.y = 0.0
+	if not quietly:
+		_play(&"cancel")
+
+
+## Work out where the pointer puts the held item, and show it.
+func refresh() -> void:
+	if not holding():
+		return
+	var camera := _view.camera()
+	var at := _turn_pointer if _turning else _pointer
+	var grid: int = 0 if Input.is_key_pressed(KEY_ALT) else held.grid
+	placement = _layout.aim(held.id, held.def, camera.project_ray_origin(at),
+			camera.project_ray_normal(at), held.grab, held.yaw, grid)
+	reason = _layout.check(placement)
+	_show_preview()
+
+
+## Input from the BuildView. True when it was used and must go no further.
+func handle_input(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion:
+		_pointer = (event as InputEventMouseMotion).position
+		if holding() and _press != Vector2.INF:
+			_drag_turn()
+		return false
+	if event is InputEventMouseButton:
+		return _button_input(event as InputEventMouseButton)
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if not holding() or not key.pressed or key.ctrl_pressed or key.meta_pressed:
+			return false
+		match key.physical_keycode:
+			KEY_COMMA:
+				turn(-1)
+			KEY_PERIOD:
+				turn(1)
+			KEY_G:
+				if not key.echo:
+					toggle_grid()
+			_:
+				return false
+		return true
+	return false
+
+
+func _button_input(button: InputEventMouseButton) -> bool:
+	if button.button_index != MOUSE_BUTTON_LEFT:
+		return false
+	_pointer = button.position
+	if button.pressed:
+		if _view.over_ui() or not _view.is_settled():
+			return false
+		if holding():
+			_press = button.position
+		else:
+			var camera := _view.camera()
+			var hit := _layout.pick(camera.project_ray_origin(_pointer), camera.project_ray_normal(_pointer))
+			if not hit.is_empty():
+				pick_up(hit.id, hit.point)
+		return true
+	# The release of the click that picked something up does nothing.
+	if _press == Vector2.INF:
+		return false
+	confirm()
+	_press = Vector2.INF
+	_turning = false
+	return true
+
+
+## The item turns to face where the pointer is dragged.
+func _drag_turn() -> void:
+	if placement.is_empty() or (not _turning and _pointer.distance_to(_press) < TURN_DRAG):
+		return
+	var camera := _view.camera()
+	var centre: Vector3 = _layout.trial_poses(placement)[held.id].origin
+	if not _turning:
+		_turning = true
+		# From here the item turns about its middle and stays put.
+		held.grab = Vector3(0.0, held.grab.y, 0.0)
+		_turn_pointer = camera.unproject_position(centre + Vector3.UP * held.grab.y)
+	var from := camera.project_ray_origin(_pointer)
+	var direction := camera.project_ray_normal(_pointer)
+	if absf(direction.y) < 0.001:
+		return
+	var toward := from + direction * ((centre.y - from.y) / direction.y) - centre
+	if Vector2(toward.x, toward.z).length() < 0.02:
+		return
+	var step := BuildLayout.turn_step(placement.owner)
+	var heading := snappedf(atan2(toward.x, toward.z), step)
+	if absf(angle_difference(held.yaw, heading)) > 0.001:
+		_spin -= angle_difference(held.yaw, heading)
+		held.yaw = heading
+		_play(&"turn")
+
+
+func _begin_hold() -> void:
+	hovered = 0
+	_tint_all(null)
+	_lift = 0.0
+	_spin = 0.0
+	_press = Vector2.INF
+	_turning = false
+	_play(&"pick_up")
+	refresh()
+
+
+func _release() -> void:
+	_tint_all(null)
+	held = {}
+	placement = {}
+	reason = ""
+	_press = Vector2.INF
+	_turning = false
+	if _ghost != null:
+		_ghost.queue_free()
+		_ghost = null
+	_footprint.visible = false
+	_grid_lines.visible = false
+	_tag.visible = false
+
+
+func _grid_on() -> bool:
+	if Input.is_key_pressed(KEY_ALT):
+		return false
+	return held.grid == 1 or (held.grid == -1 and placement.get("owner", BuildLayout.LEVEL) == BuildLayout.LEVEL)
+
+
+func _held_nodes() -> Dictionary:
+	if held.id == 0:
+		return {0: _ghost}
+	var nodes := {}
+	for id in _layout.subtree(held.id):
+		nodes[id] = _world.node_of(id)
+	return nodes
+
+
+func _show_preview() -> void:
+	if placement.is_empty():
+		_footprint.visible = false
+		_grid_lines.visible = false
+		return
+	var poses := _layout.trial_poses(placement)
+	var root: Transform3D = poses[held.id]
+	var turning := Transform3D(Basis(Vector3.UP, _spin), root.origin) * Transform3D(Basis.IDENTITY, -root.origin)
+	var nodes := _held_nodes()
+	var tint: Material = null if reason.is_empty() else _tint(Color(BAD, 0.45))
+	for id: int in nodes:
+		var node: Node3D = nodes[id]
+		node.visible = true
+		node.global_transform = turning * (poses[id] as Transform3D)
+		_visual(node).position.y = _lift
+		_tint_node(node, tint)
+	var size := _layout.def(held.def).size
+	_draw_footprint(turning * root, Vector2(size.x, size.z), reason.is_empty())
+	_draw_grid()
+
+
+func _process(delta: float) -> void:
+	if not _view.is_settled():
+		return
+	if holding():
+		_lift = lerpf(_lift, LIFT, 1.0 - exp(-LIFT_RATE * delta))
+		_spin = lerpf(_spin, 0.0, 1.0 - exp(-TURN_RATE * delta))
+		refresh()
+	else:
+		_update_hover()
+	_update_labels()
+
+
+func _update_hover() -> void:
+	var found := 0
+	if not _view.over_ui():
+		var camera := _view.camera()
+		found = _layout.pick(camera.project_ray_origin(_pointer), camera.project_ray_normal(_pointer)).get("id", 0)
+	if found == hovered:
+		return
+	_tint_all(null)
+	hovered = found
+	if hovered != 0:
+		_tint_node(_world.node_of(hovered), _tint(Color(1.0, 0.93, 0.7, 0.28)))
+
+
+func _update_labels() -> void:
+	if not holding():
+		_tag.visible = false
+		_strip.text = "Click something to pick it up, or choose below" if hovered == 0 \
+				else "%s  ·  click to pick up" % _layout.def(_layout.item(hovered).def).display_name
+		return
+	var where := ""
+	if not placement.is_empty():
+		var support := _layout.surface(placement.owner, placement.surface)
+		where = "  ·  on the %s" % support.label
+	_strip.text = "%s%s  ·  grid %s (G)  ·  , . or drag to turn  ·  right-click to cancel" % [
+			_layout.def(held.def).display_name, where, "on" if _grid_on() else "off"]
+	_tag.visible = not _view.over_ui()
+	_tag_label.text = "Click to place" if reason.is_empty() else reason
+	_tag_label.add_theme_color_override("font_color", Color("3f6b2c") if reason.is_empty() else Color("a3352b"))
+	_tag.reset_size()
+	var screen := get_viewport().get_visible_rect().size
+	_tag.position = (_pointer + Vector2(22, 22)).clamp(Vector2.ZERO, screen - _tag.size)
+
+
+## A soft patch under the item. A blocked spot is also crossed through.
+func _draw_footprint(pose: Transform3D, size: Vector2, good: bool) -> void:
+	var color := GOOD if good else BAD
+	var mesh := _footprint.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	var half := size * 0.5 + Vector2(0.012, 0.012)
+	var corners: Array[Vector3] = [Vector3(-half.x, 0, -half.y), Vector3(half.x, 0, -half.y),
+			Vector3(half.x, 0, half.y), Vector3(-half.x, 0, half.y)]
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	_quad(mesh, corners, Color(color, 0.3))
+	var width := clampf(minf(size.x, size.y) * 0.07, 0.008, 0.03)
+	for index in 4:
+		_stroke(mesh, corners[index], corners[(index + 1) % 4], width, color)
+	if not good:
+		_stroke(mesh, corners[0], corners[2], width, color)
+		_stroke(mesh, corners[1], corners[3], width, color)
+	mesh.surface_end()
+	_footprint.global_transform = pose.translated(Vector3.UP * 0.004)
+	_footprint.visible = true
+
+
+## Faint lines on the support while the grid is on.
+func _draw_grid() -> void:
+	if not _grid_on():
+		_grid_lines.visible = false
+		return
+	_grid_lines.visible = true
+	var frame := _layout.surface_frame(placement.owner, placement.surface)
+	_grid_lines.global_transform = frame.translated(Vector3.UP * 0.002)
+	var key := "%d/%s" % [placement.owner, placement.surface]
+	if key == _grid_key:
+		return
+	_grid_key = key
+	var area := _layout.surface(placement.owner, placement.surface).area
+	var step := BuildLayout.grid_step(placement.owner)
+	var mesh := _grid_lines.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	mesh.surface_set_color(Color(1, 1, 1, 0.35))
+	var x := ceilf(area.position.x / step) * step
+	while x <= area.end.x + 0.0001:
+		mesh.surface_add_vertex(Vector3(x, 0, area.position.y))
+		mesh.surface_add_vertex(Vector3(x, 0, area.end.y))
+		x += step
+	var z := ceilf(area.position.y / step) * step
+	while z <= area.end.y + 0.0001:
+		mesh.surface_add_vertex(Vector3(area.position.x, 0, z))
+		mesh.surface_add_vertex(Vector3(area.end.x, 0, z))
+		z += step
+	mesh.surface_end()
+
+
+func _quad(mesh: ImmediateMesh, corners: Array[Vector3], color: Color) -> void:
+	mesh.surface_set_color(color)
+	for index: int in [0, 1, 2, 0, 2, 3]:
+		mesh.surface_add_vertex(corners[index])
+
+
+func _stroke(mesh: ImmediateMesh, from: Vector3, to: Vector3, width: float, color: Color) -> void:
+	var side := (to - from).normalized().cross(Vector3.UP) * width * 0.5
+	var up := Vector3.UP * 0.001
+	_quad(mesh, [from - side + up, to - side + up, to + side + up, from + side + up], color)
+
+
+func _flat_mesh(mesh_name: String) -> MeshInstance3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.vertex_color_use_as_albedo = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var instance := MeshInstance3D.new()
+	instance.name = mesh_name
+	instance.mesh = ImmediateMesh.new()
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.top_level = true
+	instance.visible = false
+	add_child(instance)
+	return instance
+
+
+func _visual(node: Node3D) -> Node3D:
+	return node.get_node("Visual") as Node3D
+
+
+## The little drop and bounce when something is set down. Looks only.
+func _settle(node: Node3D) -> void:
+	var visual := _visual(node)
+	visual.position.y = LIFT
+	var tween := visual.create_tween()
+	tween.tween_property(visual, "position:y", 0.0, SETTLE_SECONDS) \
+			.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+
+
+func _tint(color: Color) -> StandardMaterial3D:
+	if not _tints.has(color):
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color = color
+		_tints[color] = material
+	return _tints[color]
+
+
+func _tint_node(node: Node, material: Material) -> void:
+	for mesh in node.find_children("*", "MeshInstance3D", true, false):
+		(mesh as MeshInstance3D).material_overlay = material
+
+
+func _tint_all(material: Material) -> void:
+	hovered = 0
+	for id in _layout.ids():
+		if _world.node_of(id) != null:
+			_tint_node(_world.node_of(id), material)
+
+
+func _play(key: StringName) -> void:
+	_players[key].play()
+
+
+func _on_entered() -> void:
+	_pointer = get_viewport().get_mouse_position()
+	_ui.visible = true
+	set_process(true)
+
+
+func _on_leaving() -> void:
+	cancel(true)
+	_tint_all(null)
+	_ui.visible = false
+	set_process(false)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _ui != null:
+		cancel(true)
+
+
+## A tag beside the pointer and a line above the bar. Neither takes the mouse.
+func _build_ui() -> void:
+	_ui = CanvasLayer.new()
+	_ui.layer = 22
+	_ui.visible = false
+	add_child(_ui)
+	_tag = PanelContainer.new()
+	_tag.name = "PointerTag"
+	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Color("f6ecd6")
+	paper.border_color = Color("7a5334")
+	paper.set_border_width_all(2)
+	paper.set_corner_radius_all(10)
+	paper.content_margin_left = 12.0
+	paper.content_margin_right = 12.0
+	paper.content_margin_top = 4.0
+	paper.content_margin_bottom = 4.0
+	_tag.add_theme_stylebox_override("panel", paper)
+	_tag.visible = false
+	_ui.add_child(_tag)
+	_tag_label = Label.new()
+	_tag_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tag_label.add_theme_font_override("font", FONT)
+	_tag_label.add_theme_font_size_override("font_size", 20)
+	_tag.add_child(_tag_label)
+	_strip = Label.new()
+	_strip.name = "Strip"
+	_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_strip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_strip.add_theme_font_override("font", FONT)
+	_strip.add_theme_font_size_override("font_size", 19)
+	_strip.add_theme_color_override("font_color", Color("fff6e4"))
+	_strip.add_theme_color_override("font_outline_color", Color("3a2417"))
+	_strip.add_theme_constant_override("outline_size", 6)
+	_ui.add_child(_strip)
+	_strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_strip.offset_top = -BuildView.BAR_HEIGHT - 34.0
+	_strip.offset_bottom = -BuildView.BAR_HEIGHT - 6.0

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="BuildItemDef" format=3]
+
+[ext_resource type="Script" path="res://features/building/layout/build_item_def.gd" id="1"]
+[ext_resource type="Script" path="res://features/building/layout/build_surface_def.gd" id="2"]
+[ext_resource type="PackedScene" path="res://features/building/items/bentwood_tray/bentwood_tray.tscn" id="3"]
+
+[sub_resource type="Resource" id="inner_base"]
+script = ExtResource("2")
+id = &"inner_base"
+kind = &"tray_top"
+label = "tray"
+height = 0.014
+area = Rect2(-0.2, -0.15, 0.4, 0.3)
+
+[resource]
+script = ExtResource("1")
+id = &"bentwood_tray"
+display_name = "Bentwood tray"
+noun = "tray"
+scene = ExtResource("3")
+size = Vector3(0.44, 0.055, 0.34)
+fits_on = Array[StringName]([&"tabletop", &"bench_seat", &"crate_top"])
+surfaces = Array[ExtResource("2")]([SubResource("inner_base")])
+pick_height = 0.016

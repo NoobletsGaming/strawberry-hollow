@@ -6,6 +6,8 @@ extends Node
 ## `setup`, then `enter`. Keyboard, mouse and Mac trackpad.
 
 signal entered
+## Emitted as the player leaves, before the camera drops back.
+signal leaving
 signal exited
 
 enum Walls { DOWN, CUTAWAY, UP }
@@ -37,6 +39,10 @@ const CONTROLS := [
 	["Zoom", "Mouse wheel, or Z / X"],
 	["Walls up / down", "Home / End   (Mac laptop: Fn + ← / →)"],
 	["Top-down view", "T"],
+	["Pick up / set down", "Left click"],
+	["Turn what you hold", ",  and  .   or press and drag"],
+	["Put it back", "Right click or Esc"],
+	["Grid on / off", "G, or hold Alt to place freely"],
 	["Finish", "Esc or Done"],
 ]
 
@@ -46,6 +52,8 @@ var view_size := 10.0
 var yaw := FIRST_YAW
 var pitch := FIRST_PITCH
 var walls := Walls.CUTAWAY
+## Optional handler for objects (a Builder). Offered input before the camera.
+var tool: Builder
 
 var _runner: ParkourController
 var _bounds := Rect2()
@@ -63,6 +71,8 @@ var _pitch_before_top := FIRST_PITCH
 var _framed := false
 var _orbiting := false
 var _panning := false
+var _right_travel := 0.0
+var _item_row: HBoxContainer
 
 
 func _ready() -> void:
@@ -83,6 +93,19 @@ func setup(runner: ParkourController, bounds: Rect2, cutaway_root: Node) -> void
 
 func is_settled() -> bool:
 	return active and _lift >= 1.0
+
+
+func camera() -> Camera3D:
+	return _camera
+
+
+func over_ui() -> bool:
+	return get_viewport().gui_get_hovered_control() != null
+
+
+## A shelf button for taking out a new item.
+func add_item_button(caption: String, pressed: Callable) -> void:
+	_button(_item_row, caption, Color("5f7f8f")).pressed.connect(pressed)
 
 
 func enter() -> void:
@@ -115,6 +138,7 @@ func leave() -> void:
 		return
 	_lift_target = 0.0
 	_release_drags()
+	leaving.emit()
 	_ui.visible = false
 	_apply_cutaway(false)
 
@@ -264,10 +288,15 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if _help.visible:
 			_help.visible = false
+		elif tool != null and tool.holding():
+			tool.cancel()
 		else:
 			leave()
 		return
 	if _lift_target <= 0.0:
+		return
+	if tool != null and tool.handle_input(event):
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey:
 		_key_input(event as InputEventKey)
@@ -275,6 +304,7 @@ func _input(event: InputEvent) -> void:
 		_button_input(event as InputEventMouseButton)
 	elif event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
+		_right_travel += motion.relative.length()
 		if _orbiting:
 			orbit(motion.relative)
 		elif _panning and is_settled():
@@ -311,23 +341,23 @@ func _key_input(key: InputEventKey) -> void:
 func _button_input(button: InputEventMouseButton) -> void:
 	# Releases always end a drag, even over the bar.
 	if button.button_index == MOUSE_BUTTON_MIDDLE:
-		_orbiting = button.pressed and not _over_ui()
+		_orbiting = button.pressed and not over_ui()
 		return
 	if button.button_index == MOUSE_BUTTON_RIGHT:
 		if not button.pressed:
+			# A right click that did not drag puts the held item back.
+			if (_panning or _orbiting) and _right_travel < CLICK_SLOP and tool != null:
+				tool.cancel()
 			_release_drags()
-		elif not _over_ui():
+		elif not over_ui():
+			_right_travel = 0.0
 			_orbiting = button.ctrl_pressed
 			_panning = not button.ctrl_pressed
 		return
-	if button.pressed and is_settled() and not _over_ui() \
+	if button.pressed and is_settled() and not over_ui() \
 			and button.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		get_viewport().set_input_as_handled()
 		zoom_by(ZOOM_STEP if button.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / ZOOM_STEP, button.position)
-
-
-func _over_ui() -> bool:
-	return get_viewport().gui_get_hovered_control() != null
 
 
 func _release_drags() -> void:
@@ -390,6 +420,10 @@ func _build_ui() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 20)
 	panel.add_child(row)
+	_item_row = HBoxContainer.new()
+	_item_row.add_theme_constant_override("separation", 10)
+	row.add_child(_item_row)
+	row.add_child(VSeparator.new())
 	var controls := _button(row, "Controls", Color("7a8f6a"))
 	controls.pressed.connect(func() -> void: _help.visible = not _help.visible)
 	_walls_button = _button(row, WALL_NAMES[walls], Color("9d7350"))
@@ -403,7 +437,7 @@ func _button(parent: Node, caption: String, color: Color) -> Button:
 	button.name = caption.to_pascal_case()
 	button.text = caption
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(150, 52)
+	button.custom_minimum_size = Vector2(130, 52)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override("font", FONT)

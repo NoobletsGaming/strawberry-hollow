@@ -127,9 +127,10 @@ func _build_walls() -> void:
 
 	var south := _wall_side(walls, "South", Vector3(0, 0, 1))
 	var south_z := t * 0.5
-	_wall_piece(south, -outer, -0.7, 0.0, h, south_z, false)
-	_wall_piece(south, 0.7, outer, 0.0, h, south_z, false)
-	_wall_piece(south, -0.7, 0.7, 2.0, h, south_z, false)
+	# Plaster stops 1 cm behind the trim's faces so the two never flicker.
+	_wall_piece(south, -outer, -0.71, 0.0, h, south_z, false)
+	_wall_piece(south, 0.71, outer, 0.0, h, south_z, false)
+	_wall_piece(south, -0.71, 0.71, 2.01, h, south_z, false)
 	for x: float in [-0.74, 0.74]:
 		_box(south.get_node("Full"), Vector3(x, 1.0, south_z), Vector3(0.08, 2.0, t + 0.04), "b98a5a")
 		_box(south.get_node("Stub"), Vector3(x, STUB_HEIGHT * 0.5, south_z), Vector3(0.08, STUB_HEIGHT, t + 0.04), "b98a5a")
@@ -182,8 +183,9 @@ func _build_roof() -> void:
 	var roof := _group(self, "Roof")
 	roof.add_to_group(CUTAWAY_GROUP)
 	roof.set_meta(&"outward", Vector3.ZERO)
-	var ceiling := _box(roof, Vector3(0, WALL_HEIGHT + 0.03, -2.5), Vector3(6.3, 0.05, 5.3), "f2ead8")
-	ceiling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The roof casts shadows so the sun only reaches indoors through the door and
+	# window. Hiding it for building also lets the daylight in.
+	_box(roof, Vector3(0, WALL_HEIGHT + 0.03, -2.5), Vector3(6.3, 0.05, 5.3), "f2ead8")
 	var rise := 0.8
 	var run := 2.9
 	var slope := atan2(rise, run)
@@ -192,7 +194,6 @@ func _build_roof() -> void:
 		var slab := _box(roof, Vector3(0, WALL_HEIGHT + 0.05 + rise * 0.5, -2.5 + side * run * 0.5),
 			Vector3(6.6, 0.09, length + 0.06), "8a9a7e")
 		slab.rotation.x = side * slope
-		slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for x: float in [-3.07, 3.07]:
 		var gable := PrismMesh.new()
 		gable.size = Vector3(run * 2.0 - 0.5, rise, 0.14)
@@ -201,7 +202,6 @@ func _build_roof() -> void:
 		instance.mesh = gable
 		instance.position = Vector3(x, WALL_HEIGHT + rise * 0.5, -2.5)
 		instance.rotation.y = PI * 0.5
-		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		roof.add_child(instance)
 	_solid(roof, Vector3(0, WALL_HEIGHT + 0.1, -2.5), Vector3(6.3, 0.2, 5.3))
 

@@ -1,6 +1,6 @@
 # Bedroom and garden building
 
-**Date** 2026-12-08 · **Owner** Claude · **Status** Slice 1 of 6 approved by the user. Slice 2 not started.
+**Date** 2026-12-08 · **Owner** Claude · **Status** Slices 1 and 2 of 6 approved by the user. Slice 3 not started.
 
 Source pack: `../Bedroom-Garden/` (beside the game repository). Its measured plan, catalogue sizes and placement rules are the spec except where this record changes them.
 
@@ -83,10 +83,10 @@ Each slice ends with tests, screenshots, your playtest and, once you approve, a 
 **You check:** from the title screen, walk the room and garden, enter and leave Arrange. You cannot escape the fence.
 
 ### 2. The feel (most important review)
-- [ ] Layout data, surfaces and placement rules
-- [ ] Desk, tray and book: ghost, pick up, turn, place, cancel
-- [ ] Moving a support carries what is on it
-- [ ] Hover, lift, settle, sounds, footprint and reason text
+- [x] Layout data, surfaces and placement rules
+- [x] Desk, tray and book: ghost, pick up, turn, place, cancel
+- [x] Moving a support carries what is on it
+- [x] Hover, lift, settle, sounds, footprint and reason text
 
 **You check:** put a book on a tray on the desk, move and turn the desk, walk in and look. Tell me what feels wrong; we tune before adding items.
 
@@ -156,3 +156,32 @@ The LAN and older suites ran before the camera rework; it touched only the build
 **Temporary art notes:** the stand-in bed is blue, not the brief's red quilt. The user supplied Kenney Interface Sounds on 2026-12-08; six are in the temporary folder for slice 2, picked by filename and not yet auditioned.
 
 **Published:** commit `3ccdb61` pushed to `origin/worktree-main-feature` on 2026-12-08 and confirmed on the remote. `main` is unchanged.
+
+## Slice 2 record, 2026-12-08
+
+**Paths:** `features/building/layout/` (item and surface definitions, layout data with the rules, world display), `features/building/builder/`, `features/building/items/` (desk, tray, book), `tests/test_building.gd`. Changed: `build_view.gd` (offers input to the builder, shelf buttons, controls card), `intro_home.gd` (surfaces, protected space, seeded desk), `docs/gameplay/intro-home.md`.
+
+**Choices to review:**
+- Three shelf buttons stand in for the catalogue until slice 4.
+- The doorway path and sign space are protected now, ahead of slice 3, so the desk cannot trap Chibi.
+- Furniture within 13 cm of a wall slides flush.
+- Furniture follows the floor under the pointer; small things go on whatever is visibly under it.
+- `,` / `.` turn the held item; with empty hands they still turn the view.
+
+**Checks** (Godot 4.7.2, macOS, Apple M1, Forward Mobile, 1280x720; input injected by script):
+
+| Check | Result |
+| --- | --- |
+| `test_building.gd`, headless and windowed: art sizes, edges, scenery, book and tray and desk handling, refusals, wall catch, grid, drag-turn, Done | Pass |
+| `test_intro_home.gd`, `run_tests.gd`, `test_atlas_catalog.gd` | Pass |
+| `test_menu_level_flow.gd`, desktop | Failed once ("First Steps Play should launch the creek bend"), then passed three runs in a row. Slice 2 does not touch that route; cause not found. |
+
+LAN and mobile menu tests were not re-run.
+
+**Not verified:** the feel by hand with a real mouse or trackpad, and the sounds by ear. No exported build.
+
+**Not done yet:** delete, undo, save (slice 3).
+
+**Playtest feedback, 2026-12-08:** the user is "loving it", and noted that indoors the sunlight looked as if there were no roof. Cause: shadow casting was off for the ceiling and roof (from slice 1). Turned on, so on foot the sun reaches indoors only through the door and window; building hides the roof and stays fully lit. Also fixed a flickering patch inside the door frame (plaster and trim shared a face). Compared fixed views before and after in Forward Mobile; `test_building.gd`, `test_intro_home.gd`, `run_tests.gd`, `test_atlas_catalog.gd` and `test_menu_level_flow.gd` pass.
+
+**Approved:** 2026-12-08, after the user's playtest and the lighting fix ("Looks good").

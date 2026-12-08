@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="BuildItemDef" format=3]
+
+[ext_resource type="Script" path="res://features/building/layout/build_item_def.gd" id="1"]
+[ext_resource type="Script" path="res://features/building/layout/build_surface_def.gd" id="2"]
+[ext_resource type="PackedScene" path="res://features/building/items/writing_desk/writing_desk.tscn" id="3"]
+
+[sub_resource type="Resource" id="desk_top"]
+script = ExtResource("2")
+id = &"desk_top"
+kind = &"tabletop"
+label = "desk"
+height = 0.7
+area = Rect2(-0.65, -0.325, 1.3, 0.65)
+
+[resource]
+script = ExtResource("1")
+id = &"writing_desk"
+display_name = "Writing desk"
+noun = "desk"
+scene = ExtResource("3")
+size = Vector3(1.3, 0.7, 0.65)
+fits_on = Array[StringName]([&"floor"])
+surfaces = Array[ExtResource("2")]([SubResource("desk_top")])
+solid_on_foot = true
