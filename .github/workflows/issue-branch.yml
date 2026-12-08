@@ -6,6 +6,7 @@ on:
     types: [opened, reopened, synchronize, edited, ready_for_review]
 
 permissions:
+  contents: read
   issues: read
 
 jobs:
@@ -60,3 +61,18 @@ jobs:
 
           print(f'Branch and pull request identify open issue #{issue_number}.')
           PY
+
+      # Kept in this job because its name is the required status check.
+      - name: Check out commits
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Check Commitizen commit messages
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/ci/check_commit_message.py --range "$BASE_SHA..$HEAD_SHA"

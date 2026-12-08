@@ -1,0 +1,8 @@
+#!/bin/sh
+# Enable once per clone: git config core.hooksPath .githooks
+root=$(git rev-parse --show-toplevel)
+python=$(command -v python3 || command -v python) || {
+	echo "commit-msg: Python not found; the pull request check still applies." >&2
+	exit 0
+}
+exec "$python" "$root/tools/ci/check_commit_message.py" "$1"
