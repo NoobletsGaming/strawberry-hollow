@@ -18,12 +18,14 @@ const FIRST_PITCH := deg_to_rad(55.0)
 const MIN_PITCH := deg_to_rad(25.0)
 const TOP_PITCH := deg_to_rad(89.5)
 const LIFT_SECONDS := 0.35
-## Narrow lens used at the top of the lift, where it matches orthographic.
-const FLAT_FOV := 4.0
+## A gentle lens: enough depth that panning reads as travelling over the floor.
+const VIEW_FOV := 30.0
 const MIN_SIZE := 2.2
 const ZOOM_STEP := 0.88
 const KEY_ZOOM_RATE := 1.6 # Natural-log units per second.
-const PAN_SPEED := 0.85 # Screen heights per second.
+const PAN_SPEED := 0.85 # Screen heights of floor per second.
+## How far past the plot the middle of the view may go.
+const PAN_MARGIN := 2.0
 const ORBIT_PER_PIXEL := 0.008
 const TILT_PER_PIXEL := 0.005
 const KEY_TURN := PI * 0.25
@@ -203,18 +205,38 @@ func zoom_by(factor: float, screen_point: Vector2) -> void:
 	_move_focus(before - _ground_point(screen_point))
 
 
-## Move the view so the ground appears to slide against `pixels`.
+## Move the view so the ground appears to slide against `pixels`, as a drag does.
 func pan_screen(pixels: Vector2) -> void:
+	_pan(pixels, 1.0 / sin(_shown_pitch))
+
+
+## Move across the floor by the same distance in every direction, as keys do.
+func pan_floor(pixels: Vector2) -> void:
+	_pan(pixels, 1.0)
+
+
+func _pan(pixels: Vector2, depth: float) -> void:
 	var per_pixel := view_size / get_viewport().get_visible_rect().size.y
 	var right := _basis_for(_shown_yaw, _shown_pitch).x
 	var forward := Vector3.UP.cross(right)
-	_move_focus(right * pixels.x * per_pixel - forward * pixels.y * per_pixel / sin(_shown_pitch))
+	_move_focus((right * pixels.x - forward * pixels.y * depth) * per_pixel)
 
 
+## Stops at the limit without changing heading: clamping each axis alone would
+## slide the view along the edge, off the line the player asked for.
 func _move_focus(delta: Vector3) -> void:
-	focus.x = clampf(focus.x + delta.x, _bounds.position.x, _bounds.end.x)
-	focus.z = clampf(focus.z + delta.z, _bounds.position.y, _bounds.end.y)
+	var limit := _bounds.grow(PAN_MARGIN)
+	var share := minf(_share(focus.x, delta.x, limit.position.x, limit.end.x),
+			_share(focus.z, delta.z, limit.position.y, limit.end.y))
+	focus += Vector3(delta.x, 0.0, delta.z) * share
 	_apply_camera()
+
+
+## The fraction of `step` that fits between `from` and the limit it heads for.
+func _share(from: float, step: float, low: float, high: float) -> float:
+	if is_zero_approx(step):
+		return 1.0
+	return clampf(((high if step > 0.0 else low) - from) / step, 0.0, 1.0)
 
 
 func _basis_for(view_yaw: float, view_pitch: float) -> Basis:
@@ -245,7 +267,8 @@ func _fit_size() -> float:
 	var screen := get_viewport().get_visible_rect().size
 	var tall := seen.size.y / (1.0 - _bar_fraction())
 	var wide := seen.size.x * screen.y / maxf(screen.x, 1.0)
-	return maxf(tall, wide) * 1.08
+	# The extra covers the near edge, which a lens with depth draws larger.
+	return maxf(tall, wide) * 1.18
 
 
 func _ground_point(screen_point: Vector2) -> Vector3:
@@ -261,17 +284,12 @@ func _apply_camera() -> void:
 		return
 	var eased := smoothstep(0.0, 1.0, _lift)
 	var basis := _basis_for(_shown_yaw, _shown_pitch)
-	if eased >= 1.0:
-		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		_camera.size = view_size
-		_camera.global_transform = Transform3D(basis, focus + basis.z * 40.0)
-		return
 	# Blend by what is framed (focus, height, lens) so the lift ends without a pop.
 	var start := _return_camera.global_transform
 	var start_distance := maxf(start.origin.distance_to(_runner.global_position + Vector3.UP * 0.8), 0.5)
 	var start_focus := start.origin - start.basis.z * start_distance
 	var start_height := 2.0 * start_distance * tan(deg_to_rad(_return_camera.fov) * 0.5)
-	var fov := lerpf(_return_camera.fov, FLAT_FOV, eased)
+	var fov := lerpf(_return_camera.fov, VIEW_FOV, eased)
 	var height := lerpf(start_height, view_size, eased)
 	var turned := Basis(start.basis.get_rotation_quaternion().slerp(basis.get_rotation_quaternion(), eased))
 	var distance := height / (2.0 * tan(deg_to_rad(fov) * 0.5))
@@ -291,7 +309,7 @@ func _process(delta: float) -> void:
 	if is_settled() and not (Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META)):
 		var move := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
 		if not move.is_zero_approx():
-			pan_screen(move * PAN_SPEED * delta * get_viewport().get_visible_rect().size.y)
+			pan_floor(move * PAN_SPEED * delta * get_viewport().get_visible_rect().size.y)
 		var zoom := float(Input.is_physical_key_pressed(KEY_X)) - float(Input.is_physical_key_pressed(KEY_Z))
 		if not is_zero_approx(zoom):
 			zoom_by(exp(zoom * KEY_ZOOM_RATE * delta), get_viewport().get_visible_rect().size * 0.5)
