@@ -1,0 +1,404 @@
+extends SceneTree
+## Runs every test script in its own Godot process and reports one result.
+##
+## godot --headless --path . --script res://tests/run_all.gd [-- options]
+##
+## Options (after `--`):
+##   --filter <text>  Only run tests whose path contains <text>.
+##   --jobs <n>       Run up to <n> tests at once (default 1).
+##   --keep           Keep every test's temporary home folder and log.
+##   --list           Print the tests that would run, then exit.
+##
+## Each test gets a fresh temporary home folder, so `user://` never points at
+## the player's real save folder. A test fails when it exits non-zero, runs past
+## its time limit, or prints a script error. Expected failures and per-test
+## time limits live in res://tests/run_all.json, as do tests that need a host
+## and a guest process running together.
+
+const TESTS_DIR := "res://tests/"
+const CONFIG_PATH := "res://tests/run_all.json"
+const SUITE_PATH := "res://tests/run_tests.gd"
+const DEFAULT_TIMEOUT_SEC := 300.0
+const POLL_MSEC := 25
+const READ_CHUNK := 65536
+## Each two-process test gets its own port so parallel runs do not collide.
+const LAN_BASE_PORT := 25800
+## The runner's own engine log lands here; children never write here.
+const GUARD_IGNORED_DIRS := ["logs"]
+
+var _filter := ""
+var _jobs := 1
+var _keep := false
+var _list_only := false
+var _known_failures: Dictionary = {}
+var _timeouts: Dictionary = {}
+var _two_process: Dictionary = {}
+var _pair_index := 0
+var _run_root := ""
+
+
+func _init() -> void:
+	_parse_args()
+	var code := _run()
+	quit(code)
+
+
+func _parse_args() -> void:
+	var args := OS.get_cmdline_user_args()
+	var i := 0
+	while i < args.size():
+		match args[i]:
+			"--filter":
+				i += 1
+				_filter = args[i] if i < args.size() else ""
+			"--jobs":
+				i += 1
+				_jobs = maxi(1, int(args[i])) if i < args.size() else 1
+			"--keep":
+				_keep = true
+			"--list":
+				_list_only = true
+			_:
+				push_warning("run_all: unknown option %s" % args[i])
+		i += 1
+
+
+func _run() -> int:
+	if not _load_config():
+		return 1
+	var tests := _discover_tests()
+	if tests.is_empty():
+		printerr("run_all: no tests matched")
+		return 1
+	if _list_only:
+		for path in tests:
+			print(path)
+		return 0
+
+	_run_root = OS.get_temp_dir().path_join("chibi-tests-%d" % Time.get_unix_time_from_system())
+	DirAccess.make_dir_recursive_absolute(_run_root)
+	var real_user_dir := OS.get_user_data_dir()
+	var before := _snapshot(real_user_dir)
+	var saved_env := _save_env()
+
+	print("Running %d test scripts (%d at a time). Logs: %s" % [tests.size(), _jobs, _run_root])
+	var started_at := Time.get_ticks_msec()
+	var results := _run_pool(tests)
+	_restore_env(saved_env)
+
+	var after := _snapshot(real_user_dir)
+	var guard_changes := _diff_snapshots(before, after)
+	return _report(results, guard_changes, (Time.get_ticks_msec() - started_at) / 1000.0)
+
+
+# --- Configuration and discovery -------------------------------------------
+
+func _load_config() -> bool:
+	if not FileAccess.file_exists(CONFIG_PATH):
+		return true
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(CONFIG_PATH))
+	if typeof(parsed) != TYPE_DICTIONARY:
+		printerr("run_all: %s is not a JSON object" % CONFIG_PATH)
+		return false
+	_known_failures = parsed.get("known_failures", {})
+	_timeouts = parsed.get("timeouts", {})
+	_two_process = parsed.get("two_process", {})
+	for path: String in _known_failures.keys() + _timeouts.keys() + _two_process.keys():
+		if not FileAccess.file_exists(path):
+			printerr("run_all: %s names a missing test: %s" % [CONFIG_PATH, path])
+			return false
+	return true
+
+
+func _discover_tests() -> PackedStringArray:
+	var found := PackedStringArray()
+	for file in DirAccess.get_files_at(TESTS_DIR):
+		var path := TESTS_DIR + file
+		var runnable := file.ends_with(".gd") and (file.begins_with("test_") or path == SUITE_PATH)
+		if runnable and _is_scene_tree_script(path, 0) and (_filter == "" or path.contains(_filter)):
+			found.append(path)
+	found.sort()
+	return found
+
+
+## Follows `extends "res://..."` chains so helpers named test_* that extend
+## RefCounted or Node are left to the scripts that load them.
+func _is_scene_tree_script(path: String, depth: int) -> bool:
+	if depth > 8 or not FileAccess.file_exists(path):
+		return false
+	for line in FileAccess.get_file_as_string(path).split("\n"):
+		var text := line.strip_edges()
+		if not text.begins_with("extends "):
+			continue
+		var base := text.trim_prefix("extends ").strip_edges()
+		if base == "SceneTree":
+			return true
+		if base.begins_with("\""):
+			return _is_scene_tree_script(base.trim_prefix("\"").get_slice("\"", 0), depth + 1)
+		return false
+	return false
+
+
+# --- Running ----------------------------------------------------------------
+
+func _run_pool(tests: PackedStringArray) -> Array[Dictionary]:
+	var queue := Array(tests)
+	var running: Array[Dictionary] = []
+	var done: Array[Dictionary] = []
+	while not queue.is_empty() or not running.is_empty():
+		while running.size() < _jobs and not queue.is_empty():
+			running.append(_start(queue.pop_front()))
+		for job in running.duplicate():
+			_drain(job)
+			var elapsed: float = (Time.get_ticks_msec() - int(job.started)) / 1000.0
+			var finished := _all_exited(job)
+			if not finished and elapsed > job.timeout:
+				for proc: Dictionary in job.procs:
+					if OS.is_process_running(proc.pid):
+						OS.kill(proc.pid)
+				job.timed_out = true
+				finished = true
+			if finished:
+				_drain(job)
+				running.erase(job)
+				var result := _finish(job, elapsed)
+				done.append(result)
+				_print_result(result)
+		OS.delay_msec(POLL_MSEC)
+	return done
+
+
+## A job is one test. Most run as one process; a test listed under
+## "two_process" in run_all.json runs as a host and a guest at the same time,
+## each with its own home folder and a shared CHIBI_LAN_TEST_DIR.
+func _start(path: String) -> Dictionary:
+	var slug := path.get_file().get_basename()
+	var job := {
+		path = path, homes = [], procs = [], started = Time.get_ticks_msec(),
+		timeout = float(_timeouts.get(path, DEFAULT_TIMEOUT_SEC)), timed_out = false,
+		spawn_failed = false,
+	}
+	var roles := [{name = "", args = []}]
+	if _two_process.has(path):
+		_pair_index += 1
+		var shared := _run_root.path_join(slug).path_join("shared")
+		DirAccess.make_dir_recursive_absolute(shared)
+		job.homes.append(_run_root.path_join(slug))
+		OS.set_environment("CHIBI_LAN_TEST_DIR", shared)
+		OS.set_environment("CHIBI_LAN_TEST_PORT", str(LAN_BASE_PORT + _pair_index))
+		var guest_args: Array = _two_process[path].get("guest_args", [])
+		roles = [{name = "host", args = []}, {name = "guest", args = guest_args}]
+	for role: Dictionary in roles:
+		var home := _run_root.path_join(slug)
+		if role.name != "":
+			home = home.path_join(role.name)
+		DirAccess.make_dir_recursive_absolute(home)
+		job.homes.append(home)
+		_point_user_dir_at(home)
+		var args := PackedStringArray([
+			"--headless", "--path", ProjectSettings.globalize_path("res://"), "--script", path,
+		])
+		if not role.args.is_empty():
+			args.append("--")
+			args.append_array(PackedStringArray(role.args))
+		var pipe := OS.execute_with_pipe(OS.get_executable_path(), args, false)
+		if pipe.is_empty():
+			job.spawn_failed = true
+			break
+		job.procs.append({
+			role = role.name, pid = pipe.pid, stdio = pipe.stdio, stderr = pipe.stderr,
+			output = PackedByteArray(),
+		})
+	OS.unset_environment("CHIBI_LAN_TEST_DIR")
+	OS.unset_environment("CHIBI_LAN_TEST_PORT")
+	return job
+
+
+## Children inherit the environment, so these redirect user:// on every
+## desktop platform: HOME (macOS), APPDATA (Windows), XDG_* (Linux).
+func _point_user_dir_at(home: String) -> void:
+	OS.set_environment("HOME", home)
+	OS.set_environment("APPDATA", home.path_join("AppData/Roaming"))
+	OS.set_environment("LOCALAPPDATA", home.path_join("AppData/Local"))
+	OS.set_environment("XDG_DATA_HOME", home.path_join(".local/share"))
+	OS.set_environment("XDG_CONFIG_HOME", home.path_join(".config"))
+	OS.set_environment("XDG_CACHE_HOME", home.path_join(".cache"))
+
+
+func _all_exited(job: Dictionary) -> bool:
+	for proc: Dictionary in job.procs:
+		if OS.is_process_running(proc.pid):
+			return false
+	return true
+
+
+## Reads whatever the children have written so a full pipe never blocks them.
+func _drain(job: Dictionary) -> void:
+	for proc: Dictionary in job.procs:
+		for stream: FileAccess in [proc.stdio, proc.stderr]:
+			var chunk := stream.get_buffer(READ_CHUNK)
+			while not chunk.is_empty():
+				proc.output.append_array(chunk)
+				chunk = stream.get_buffer(READ_CHUNK)
+
+
+func _finish(job: Dictionary, elapsed: float) -> Dictionary:
+	var output := ""
+	var exit_codes := PackedStringArray()
+	var any_nonzero := false
+	for proc: Dictionary in job.procs:
+		var text: String = proc.output.get_string_from_utf8()
+		output += ("===== %s =====\n" % proc.role if proc.role != "" else "") + text
+		if not job.timed_out:
+			var code := OS.get_process_exit_code(proc.pid)
+			if code != 0:
+				any_nonzero = true
+				exit_codes.append(("%s " % proc.role if proc.role != "" else "") + str(code))
+	var script_errors := output.count("SCRIPT ERROR")
+	var engine_errors := output.count("\nERROR:") + (1 if output.begins_with("ERROR:") else 0)
+
+	var failure := ""
+	if job.spawn_failed:
+		failure = "could not start Godot"
+	elif job.timed_out:
+		failure = "timed out after %d s" % int(job.timeout)
+		if script_errors > 0:
+			failure += " after %d script error(s)" % script_errors
+	elif any_nonzero:
+		failure = "exit code " + ", ".join(exit_codes)
+	elif script_errors > 0:
+		failure = "%d script error(s)" % script_errors
+
+	var known: bool = _known_failures.has(job.path)
+	var status := "PASS"
+	if failure != "":
+		status = "KNOWN" if known else ("TIMEOUT" if job.timed_out else "FAIL")
+	elif known:
+		status = "UNEXPECTED PASS"
+		failure = "listed as a known failure but passed; remove it from run_all.json"
+
+	var log_path: String = _run_root.path_join(job.path.get_file().get_basename() + ".log")
+	var keep_files := _keep or status != "PASS"
+	if keep_files:
+		var file := FileAccess.open(log_path, FileAccess.WRITE)
+		if file:
+			file.store_string(output)
+	if not _keep:
+		for home: String in job.homes:
+			_remove_tree(home)
+
+	return {
+		path = job.path, status = status, detail = failure, seconds = elapsed,
+		engine_errors = engine_errors, log = log_path if keep_files else "",
+	}
+
+
+func _print_result(result: Dictionary) -> void:
+	var line := "%-16s %6.1fs  %s" % [result.status, result.seconds, result.path]
+	if result.detail != "":
+		line += "  (%s)" % result.detail
+	if result.engine_errors > 0:
+		line += "  [%d engine ERROR lines]" % result.engine_errors
+	print(line)
+
+
+# --- Reporting --------------------------------------------------------------
+
+func _report(results: Array[Dictionary], guard_changes: PackedStringArray, total_sec: float) -> int:
+	var counts := {}
+	for result in results:
+		counts[result.status] = counts.get(result.status, 0) + 1
+	print("")
+	print("Summary: %s in %.0f s" % [", ".join(counts.keys().map(func(k): return "%d %s" % [counts[k], k])), total_sec])
+	for result in results:
+		if result.status != "PASS" and result.status != "KNOWN":
+			print("  %s %s: %s  log: %s" % [result.status, result.path, result.detail, result.log])
+	for result in results:
+		if result.status == "KNOWN":
+			var entry: Dictionary = _known_failures[result.path]
+			print("  KNOWN %s: %s (%s)" % [result.path, entry.get("reason", ""), entry.get("issue", "")])
+
+	var ok := true
+	for result in results:
+		if result.status not in ["PASS", "KNOWN"]:
+			ok = false
+	if not guard_changes.is_empty():
+		ok = false
+		print("Real save folder changed during the run (%s):" % OS.get_user_data_dir())
+		for change in guard_changes:
+			print("  " + change)
+	print("RESULT: %s" % ("PASS" if ok else "FAIL"))
+	if not _keep and ok:
+		_remove_tree(_run_root)
+	return 0 if ok else 1
+
+
+# --- Real save folder guard ---------------------------------------------------
+
+func _snapshot(root: String) -> Dictionary:
+	var entries := {}
+	if DirAccess.dir_exists_absolute(root):
+		_snapshot_dir(root, "", entries)
+	return entries
+
+
+func _snapshot_dir(root: String, rel: String, entries: Dictionary) -> void:
+	var dir := DirAccess.open(root.path_join(rel))
+	if dir == null:
+		return
+	dir.include_hidden = true
+	for sub in dir.get_directories():
+		var sub_rel := rel.path_join(sub) if rel != "" else sub
+		if rel == "" and sub in GUARD_IGNORED_DIRS:
+			continue
+		_snapshot_dir(root, sub_rel, entries)
+	for file in dir.get_files():
+		var file_rel := rel.path_join(file) if rel != "" else file
+		var full := root.path_join(file_rel)
+		entries[file_rel] = "%d:%d" % [FileAccess.get_modified_time(full), FileAccess.get_size(full)]
+
+
+func _diff_snapshots(before: Dictionary, after: Dictionary) -> PackedStringArray:
+	var changes := PackedStringArray()
+	for key in after:
+		if not before.has(key):
+			changes.append("added " + key)
+		elif before[key] != after[key]:
+			changes.append("changed " + key)
+	for key in before:
+		if not after.has(key):
+			changes.append("removed " + key)
+	return changes
+
+
+# --- Helpers ----------------------------------------------------------------
+
+const _ENV_KEYS := ["HOME", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+	"CHIBI_LAN_TEST_DIR", "CHIBI_LAN_TEST_PORT"]
+
+
+func _save_env() -> Dictionary:
+	var saved := {}
+	for key in _ENV_KEYS:
+		saved[key] = OS.get_environment(key) if OS.has_environment(key) else null
+	return saved
+
+
+func _restore_env(saved: Dictionary) -> void:
+	for key in saved:
+		if saved[key] == null:
+			OS.unset_environment(key)
+		else:
+			OS.set_environment(key, saved[key])
+
+
+func _remove_tree(path: String) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	dir.include_hidden = true
+	for sub in dir.get_directories():
+		_remove_tree(path.path_join(sub))
+	for file in dir.get_files():
+		DirAccess.remove_absolute(path.path_join(file))
+	DirAccess.remove_absolute(path)
