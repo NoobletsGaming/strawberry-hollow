@@ -18,9 +18,9 @@ const ROOFTOP_MAP_LABELS := {
 }
 const VALLEY_MAP_LABELS := {
 	&"trailhead": "Trailhead",
-	&"dry_crossing": "Dry Crossing",
-	&"clearing": "Clearing",
-	&"creek_lookout": "Creek Lookout",
+	&"leaf_walk": "Leaf Walk",
+	&"root_rise": "Root Rise",
+	&"meadow_square": "Clearing",
 }
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"

@@ -4,6 +4,8 @@ extends Node
 ## Binds one playable region to the app-lifetime LAN runtime. The runtime keeps
 ## the authenticated session alive while a scene is replaced for a region move.
 
+signal region_state_received(state: Dictionary)
+
 const PresenceBridge := preload("res://features/network/session_lan/valley_lan_presence.gd")
 const AtlasPreviewScene := preload("res://ui/menu/atlas/atlas_preview.tscn")
 const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
@@ -110,6 +112,45 @@ func current_region_id() -> StringName:
 	return _region_id
 
 
+func is_guest_session() -> bool:
+	return _guest
+
+
+func set_region_state_provider(provider: Callable) -> void:
+	if not _guest and _bridge != null and _bridge.has_method("set_extra_state_provider"):
+		_bridge.call("set_extra_state_provider", provider)
+
+
+func broadcast_region_state() -> void:
+	if not _guest and _attached and is_instance_valid(_lan) and _lan.has_method("broadcast_region_snapshot"):
+		_lan.call("broadcast_region_snapshot")
+
+
+func get_remote_companion_world_positions() -> Array[Vector3]:
+	var positions: Array[Vector3] = []
+	if not _attached or _transfer_started or _guest_region_suspended \
+			or not _transfer_loading_path.is_empty():
+		return positions
+	for peer_id: int in _connected_companion_peers.keys():
+		var avatar := _avatars.get(peer_id) as LanAvatar
+		if is_instance_valid(avatar) and avatar.has_current_pose():
+			positions.append(avatar.global_position)
+	if positions.is_empty() and not _guest and _bridge != null and _bridge.has_method("get_guest_poses"):
+		var bridge_poses: Variant = _bridge.call("get_guest_poses")
+		if bridge_poses is Array:
+			for p: Variant in bridge_poses:
+				if p is Vector3:
+					positions.append(p)
+	return positions
+
+
+func get_initial_region_state() -> Dictionary:
+	if _guest and is_instance_valid(_lan) and _lan.has_method("latest_guest_state_packet"):
+		var state: Variant = _lan.call("latest_guest_state_packet")
+		return (state as Dictionary).duplicate(true) if state is Dictionary else {}
+	return {}
+
+
 ## Returns admitted peers with a usable smoothed pose in this loaded region.
 func companion_marker_snapshot() -> Array[Dictionary]:
 	var snapshot: Array[Dictionary] = []
@@ -160,7 +201,7 @@ func _connect_runtime_signals() -> void:
 		&"remote_pose", &"remote_peer_left", &"host_availability_changed",
 		&"host_mode_changed", &"connection_state_changed", &"roster_changed",
 		&"region_transfer_offered", &"region_transfer_offer_cancelled", &"region_transfer_started",
-		&"region_transfer_rollback", &"guest_session_ended",
+		&"region_transfer_rollback", &"guest_session_ended", &"state_packet_received",
 	]:
 		_connect_signal(_lan, signal_name, Callable(self, "_on_" + String(signal_name)))
 
@@ -172,7 +213,7 @@ func _disconnect_runtime_signals() -> void:
 		&"remote_pose", &"remote_peer_left", &"host_availability_changed",
 		&"host_mode_changed", &"connection_state_changed", &"roster_changed",
 		&"region_transfer_offered", &"region_transfer_offer_cancelled", &"region_transfer_started",
-		&"region_transfer_rollback", &"guest_session_ended",
+		&"region_transfer_rollback", &"guest_session_ended", &"state_packet_received",
 	]:
 		_disconnect_signal(_lan, signal_name, Callable(self, "_on_" + String(signal_name)))
 
@@ -221,6 +262,12 @@ func _on_remote_pose(peer_id: int, pose: Transform3D, item_id: StringName = &"")
 	var avatar := _avatar_for_peer(peer_id)
 	if avatar != null:
 		avatar.apply_pose(pose, item_id)
+
+
+func _on_state_packet_received(packet: Dictionary) -> void:
+	var state: Variant = packet.get("state", {})
+	if state is Dictionary:
+		region_state_received.emit((state as Dictionary).duplicate(true))
 
 
 func _on_remote_peer_left(peer_id: int) -> void:

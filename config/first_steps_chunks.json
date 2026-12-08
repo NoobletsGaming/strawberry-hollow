@@ -3,8 +3,5 @@
   "cell_size_m": 64,
   "load_distance_m": 64,
   "unload_distance_m": 88,
-  "gameplay_chunks": {
-    "0,0": "res://levels/first_steps/chunks/colony_clearing.tscn",
-    "0,-1": "res://levels/first_steps/chunks/creek_lookout.tscn"
-  }
+  "gameplay_chunks": {}
 }

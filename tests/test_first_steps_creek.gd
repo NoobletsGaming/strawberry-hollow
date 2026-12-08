@@ -4,7 +4,7 @@ extends RefCounted
 ## input path used by the touch HUD. The runner starts at SafeSpawn and is never
 ## repositioned during the traversal.
 
-const LEVEL_SCENE := "res://levels/first_steps/first_steps_valley.tscn"
+const LEVEL_SCENE := "res://tests/fixtures/river_course_fixture.tscn"
 const WAYPOINT_REACH_RADIUS := 1.10
 
 

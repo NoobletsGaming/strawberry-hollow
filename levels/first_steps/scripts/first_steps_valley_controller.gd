@@ -18,9 +18,11 @@ const DEFAULT_CAMERA_PITCH := -0.22
 
 @export var runner_path: NodePath = NodePath("ChibiRunner")
 @export var safe_spawn_path: NodePath = NodePath("SafeSpawn")
+@export var terrain_path: NodePath = NodePath("GroveTerrain")
 @export_range(-100.0, 0.0, 0.5) var fall_limit_y: float = -24.0
+@export var chunk_streaming_enabled: bool = true
 @export_group("Developer start")
-@export var developer_section_start_path: NodePath = NodePath("DryCrossing/DeveloperStart")
+@export var developer_section_start_path: NodePath = NodePath("DeveloperStarts/NeutralReviewStart")
 @export var developer_section_start_enabled: bool = true
 @export_group("Water caustics")
 @export var water_body_path: NodePath = NodePath("CreekWater")
@@ -39,8 +41,15 @@ var lan_session: LanRegionSession
 var _unavailable_chunk_alerted_cells: Dictionary[Vector2i, bool] = {}
 
 
+func _get_terrain() -> Terrain3D:
+	var terrain := get_node_or_null(terrain_path) as Terrain3D
+	if terrain == null and terrain_path != NodePath("CreekTerrain"):
+		terrain = get_node_or_null("CreekTerrain") as Terrain3D
+	return terrain
+
+
 func _enter_tree() -> void:
-	var creek_terrain := get_node_or_null("CreekTerrain") as Terrain3D
+	var creek_terrain := _get_terrain()
 	if creek_terrain != null:
 		creek_terrain.collision_mode = Terrain3DCollision.FULL_GAME
 		if creek_terrain.material != null:
@@ -50,7 +59,9 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	# The playable valley uses physics for ground queries. Terrain3D's 2×2
 	# mouse-picking viewport cannot render the creek's screen-space refraction.
-	var mouse_viewport := get_node_or_null("CreekTerrain/MouseViewport") as SubViewport
+	var creek_terrain := _get_terrain()
+	var mouse_viewport := creek_terrain.get_node_or_null("MouseViewport") as SubViewport \
+		if creek_terrain != null else null
 	if mouse_viewport != null:
 		mouse_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_journal_progress_provider = LevelProgressProvider.new("First Steps Valley")
@@ -62,11 +73,15 @@ func _ready() -> void:
 		_runner.expression_director.prepare_shared_transitions()
 	if _safe_spawn == null:
 		push_error("First Steps Valley could not find its SafeSpawn marker.")
+	elif _runner != null and _runner.camera_ctrl != null:
+		_runner.camera_ctrl.yaw = _safe_spawn.global_transform.basis.get_euler().y
+		_runner.camera_ctrl.pitch = DEFAULT_CAMERA_PITCH
+		_runner.camera_ctrl.reset_after_teleport()
 	_bind_developer_starts()
-	_setup_chunk_streaming()
+	if chunk_streaming_enabled:
+		_setup_chunk_streaming()
 	_setup_lan_session()
 	_configure_terrain_relief()
-	var creek_terrain := get_node_or_null("CreekTerrain") as Terrain3D
 	var use_stock_terrain_shader := _requires_stock_terrain_shader()
 	var terrain_material: Terrain3DMaterial
 	if creek_terrain != null:
@@ -127,9 +142,9 @@ func _requires_stock_terrain_shader() -> bool:
 
 
 func _configure_terrain_relief() -> void:
-	var creek_terrain := get_node_or_null("CreekTerrain") as Terrain3D
+	var creek_terrain := _get_terrain()
 	if creek_terrain == null:
-		push_error("First Steps Valley could not find its CreekTerrain.")
+		push_error("First Steps Valley could not find its Terrain3D node.")
 		return
 	if _runner != null:
 		creek_terrain.clipmap_target = _runner
@@ -142,16 +157,18 @@ func _configure_terrain_relief() -> void:
 	if use_relief:
 		var terrain_material := creek_terrain.material as Terrain3DMaterial
 		if terrain_material == null:
-			push_error("First Steps Valley could not configure terrain relief lighting: CreekTerrain has no Terrain3DMaterial.")
+			push_error("First Steps Valley could not configure terrain relief lighting: Terrain3D has no Terrain3DMaterial.")
 			return
 		if ReliefSurfaceShader.install(terrain_material):
 			terrain_material.set_shader_param("relief_lighting_strength", 1.0)
 
 
 func _configure_water_caustics(terrain_surface_enabled: bool) -> void:
-	var creek_terrain := get_node_or_null("CreekTerrain") as Terrain3D
+	if water_body_path.is_empty():
+		return
+	var creek_terrain := _get_terrain()
 	if creek_terrain == null:
-		push_error("First Steps Valley could not find its CreekTerrain for water caustics.")
+		push_error("First Steps Valley could not find its Terrain3D node for water caustics.")
 		return
 	var water := get_node_or_null(water_body_path) as WaterBody3D
 	if water == null:
@@ -159,7 +176,7 @@ func _configure_water_caustics(terrain_surface_enabled: bool) -> void:
 		return
 	var terrain_material := creek_terrain.material as Terrain3DMaterial
 	if terrain_material == null:
-		push_error("First Steps Valley CreekTerrain has no Terrain3DMaterial for water caustics.")
+		push_error("First Steps Valley Terrain3D has no Terrain3DMaterial for water caustics.")
 		return
 	if terrain_surface_enabled:
 		if not WaterCausticSurfaceShader.install(terrain_material):
@@ -310,6 +327,9 @@ func _setup_lan_session() -> void:
 			_runner.touch_hud.set_level_map_companion_marker_provider(
 				Callable(session, &"companion_marker_snapshot")
 			)
+		var director := get_node_or_null("GroveMorningDirector")
+		if director != null and director.has_method("bind_lan_session"):
+			director.call("bind_lan_session", session)
 	else:
 		push_warning("First Steps could not initialize its optional LAN presence session.")
 		session.queue_free()

@@ -67,6 +67,7 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 
 ## World rules
 
+- Build every system and feature as a global, reusable system that all levels can use, unless the user says otherwise. Do not build one-off versions for a single level. Put shared code, shaders, and resources under `features/`. Levels place the shared feature and keep only their placements and local overrides, such as palettes or tuning. The shared sky and world clock are an example: `features/sky/` and the `WorldClock` autoload.
 - Use one shared library of reusable assets and feature scenes across levels. Levels and chunks own placements and local tuning. Give each new placeable feature one entry scene at its folder root and group private supporting files underneath as needed.
 - Scene Builder is the editor placement catalog for shared scenes. Register Rooftop Gym test fixtures there as they are added. Reuse the playable feature scene when testing a mechanic in the gym. In-game build options can reference the same definitions and apply player unlocks and permissions.
 - Time-based world systems use one authoritative world clock across players and chunks. Derive growth, schedules, and environmental changes from that clock and saved timestamps. Editor time previews evaluate a chosen time without changing the live clock. See [world streaming and time](docs/references/world-streaming-and-time.md).
@@ -75,6 +76,7 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 
 | Location | What belongs here |
 | --- | --- |
+| `features/sky/` and `features/world_time/` | Place a `WorldSky` node in each level and point it at the level's WorldEnvironment, sun and optional fill light. The sky material uses `world_sky.gdshader`. Shared time-of-day palettes live in `palettes/`. Give a level its own palettes or cloud tuning only when its look should differ. The `WorldClock` autoload owns the time of day. |
 | `features/water/` | Place `water_body_3d.tscn` in a level and set its outline, depth, and profile. Shared scripts, profiles, river tools, shaders, and examples have their own subfolders. |
 | `features/runner/` | The playable `chibi_runner.tscn`, movement and climbing, camera, animation, gear, swimming, and runner effects. |
 | `features/stations/` | Placeable beam, pole, line, swing, and trampoline scenes, their behavior, and equipment paint defaults. Set station dimensions and line mode on each instance. |

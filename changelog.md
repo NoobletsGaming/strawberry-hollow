@@ -2,15 +2,18 @@
 
 ## In progress
 
+- **Tree of Life opening area · Owner Antigravity with project owner** · Replacing First Steps Valley from a clean layout. **Checkpoints 1–5** accepted (`5/6`; CP1–CP4 published `e21d460`, `2439020`, `3f7f4ce`, `62d2de4`; **CP5** `285966f`; `source-art` `e61178b`) and **Checkpoint 6 tasks `6.1–6.2`** (cutover, legacy cleanup, migration ledger & standalone test closeout) verified and brought onto `main` so code refactors can proceed cleanly. **Paused remaining checkpoints** (to resume once the art pipeline asset drop is ready): **Asset drop** (`ASSET_WISHLIST.md`) → **6.3** (asset & source parity audit) → **6.4** (full scene & visual polish pass) → **6.5** (Windows/Android exports, performance & interruption matrix) → **6.6** (fresh blind playthrough, retired test cleanup & final closeout). [Resume instructions](docs/planning/first-steps/RESUME_CP6_AFTER_ASSETS.md) · [Asset wishlist](docs/planning/first-steps/ASSET_WISHLIST.md) · [Living tracker](docs/planning/first-steps/TRACKER.md) · [CP1 record](changelog/2026-12-07-grove-01.md) · [CP2 record](changelog/2026-12-07-grove-02.md) · [CP3 record](changelog/2026-12-07-grove-03.md) · [CP4 record](changelog/2026-12-07-grove-04.md) · [CP5 record](changelog/2026-12-07-grove-05.md) · [CP6 record](changelog/2026-12-07-grove-06.md) · [Creative brief](changelog/2026-12-07-tree-of-life-direction.md)
+
 - **Codebase quality with Desloppify · Owner Codex** · Stopped at the user's request after two verified, approved, and published checkpoints. Checkpoint 2 was published as `f4763f2`. Strict score 78.3/100. The queue retains 109 review findings. [Checkpoint 2 publication](changelog/2026-12-07-desloppify-quality-02.md#publication-on-2026-12-07) · [Checkpoint 1 publication](changelog/2026-12-07-desloppify-quality-01.md#publication-on-2026-12-07)
 
 ### Other active work
-
 
 Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
 
 ## Completed work
 
+- **Global world sky and clock · 2026-12-08** · User-approved · The pastel sky is now a shared feature in every level, driven by one `WorldClock` that LAN hosts send to guests. Rooftop Gym and First Steps use it. Verified on macOS Metal with the test suite passing. [Plan, verification, and approval](changelog/2026-12-08-global-world-sky.md)
+- **Rooftop pastel sky and time of day · 2026-12-08** · User-approved · Drifting cumulus and wisps, palette-driven time of day from a `SkyCycle` node, and moon phases that set night brightness. Verified on macOS Metal with the test suite passing. [Plan, verification, and approval](changelog/2026-12-08-rooftop-pastel-sky.md)
 - **Bedroom and garden building · 2026-12-08** · User-approved · Chibi's bedroom and garden can be arranged with Sims-style controls, 18 items and saving, solo, on keyboard and mouse. Its art and sounds are borrowed placeholders to replace. Verified on macOS, including from an exported data pack. [Plan, verification, and approval](changelog/2026-12-08-bedroom-garden.md)
 - **Strawberry Hollow tooling cleanup · 2026-12-07** · Both checkpoints user-approved and published. Consolidated picnic artwork, retired one-off creek and benchmark tools, and shared Blender exporter logic. Verified matched picnic previews, Godot gameplay and menu flows, Blender export comparisons, wardrobe behavior, and Scene Builder placement. [Cleanup and gameplay checks](changelog/2026-12-06-tooling-cleanup-01.md) · [Blender refactor and closeout](changelog/2026-12-06-tooling-cleanup-02.md#publication-and-closeout)
 - **Official Strawberry Hollow repository · 2026-12-06** · User-approved cutover and verified build-only workflow. The game uses the sibling source-art resources and both platforms build from a clean game checkout. [Cutover and build verification](changelog/2026-12-06-official-repository.md) · [Earlier source-art layout](changelog/2026-12-05-source-art-layout.md)
@@ -21,10 +24,14 @@ Add each active target here with its owner, status, and a short description. Che
 - **Alt+B for Windows bug reports · 2026-12-05** · User-approved for publication · Players can open bug reporting during play or from the pause journal, then resume mouse look after closing it. [Plan, verification, and approval](changelog/2026-12-05-bug-reporter-alt-b.md#2026-12-05--publication-approval)
 - **First Steps zipline reach · 2026-12-05** · User-approved after playtesting · Chibi can jump onto the Canopy Gap zipline from the swing landing after stopping or on a run-up. [Plan, verification, and approval](changelog/2026-12-05-first-steps-zipline-reach.md#2026-12-05-approval-for-publication)
 - **Shared moss and flower response · 2026-12-05** · User-approved in both levels · Moss and flowers sway and bend as Chibi passes, then spring back while moss stays attached to solid surfaces. [Plan, verification, and approval](changelog/2026-12-05-shared-moss-flower-response.md#2026-12-05-approval-for-publication)
-- **Shared low-poly journal map · 2026-12-05** · User-approved · Both levels have generated journal maps, with Chibi and landmark pins in First Steps and five Travel destinations on Rooftop Gym. [Plan, verification, and approval](changelog/2026-12-05-shared-journal-map.md#2026-12-05-approval-and-publication)
-- **Rooftop fungus block and small growable response · 2026-12-05** · User-approved · Chibi can climb the Rooftop fungus block while small mushrooms and bellflowers bend in response. [Plan, verification, and approval](changelog/2026-12-05-rooftop-fungus-and-growable-response.md#2026-12-05-implementation-and-verification)
 
 ## History and retention
+
+Revisions `b73b0fd` and `5d72324` contain the index prior to merging `first-steps-grove` into `main`, when [Shared low-poly journal map](changelog/2026-12-05-shared-journal-map.md#2026-12-05-approval-and-publication) and [Rooftop fungus block and small growable response](changelog/2026-12-05-rooftop-fungus-and-growable-response.md#2026-12-05-implementation-and-verification) aged out of the 12-entry index; both dated records remain in `changelog/`.
+
+Revision `c57e19c` contains the index before the global sky entry was added. The Rooftop fungus block and small growable response entry aged out of the 12-entry index, and its record remains in the archive.
+
+Revision `285966f` contains the index before the Rooftop sky entry was added. The Rooftop Gym reactive grass field entry aged out of the 12-entry index. [Its record](changelog/2026-12-05-rooftop-reactive-grass-field.md) remains in the archive.
 
 Revision `6d2e47d9f1fd2004f405460e0744dc5449abfebc` contains the index before the tooling cleanup closed. The First Steps nature and mechanics and Rooftop portrait and book entries aged out of the 12-entry index. Their dated records remain in the archive. [Tooling cleanup closeout](changelog/2026-12-06-tooling-cleanup-02.md#publication-and-closeout)
 

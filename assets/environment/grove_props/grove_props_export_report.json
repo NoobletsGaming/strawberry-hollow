@@ -1,0 +1,289 @@
+{
+  "source_dir": "/Users/countnoobula/Code/noobletsgaming/source-art/resources/environment/props/grove",
+  "output_dir": "/Users/countnoobula/Code/noobletsgaming/strawberry-hollow/assets/environment/grove_props",
+  "glbs": {
+    "acorn_cup_upright": {
+      "path": "acorn_cup_upright.glb",
+      "objects": [
+        "SM_SET01_AcornCupUpright"
+      ],
+      "materials": [
+        "M_GrovePropsWood"
+      ],
+      "triangles": 216,
+      "bounds_min": [
+        -0.095,
+        0.0,
+        -0.0936
+      ],
+      "bounds_max": [
+        0.095,
+        0.115,
+        0.0936
+      ],
+      "dimensions_m": [
+        0.19,
+        0.115,
+        0.1872
+      ]
+    },
+    "acorn_cup_chipped": {
+      "path": "acorn_cup_chipped.glb",
+      "objects": [
+        "SM_SET01_AcornCupChipped"
+      ],
+      "materials": [
+        "M_GrovePropsWood"
+      ],
+      "triangles": 216,
+      "bounds_min": [
+        -0.09,
+        0.0,
+        -0.0886
+      ],
+      "bounds_max": [
+        0.09,
+        0.11,
+        0.0886
+      ],
+      "dimensions_m": [
+        0.18,
+        0.11,
+        0.1772
+      ]
+    },
+    "acorn_cup_side": {
+      "path": "acorn_cup_side.glb",
+      "objects": [
+        "SM_SET01_AcornCupSide"
+      ],
+      "materials": [
+        "M_GrovePropsWood"
+      ],
+      "triangles": 216,
+      "bounds_min": [
+        -0.088,
+        0.0,
+        -0.0472
+      ],
+      "bounds_max": [
+        0.088,
+        0.1694,
+        0.0578
+      ],
+      "dimensions_m": [
+        0.176,
+        0.1694,
+        0.105
+      ]
+    },
+    "berry_sling_taut": {
+      "path": "berry_sling_taut.glb",
+      "objects": [
+        "SM_SET02_SlingTaut_1",
+        "SM_SET02_SlingTaut_2",
+        "SM_SET02_SlingTaut_3"
+      ],
+      "materials": [
+        "M_GrovePropsWeave"
+      ],
+      "triangles": 180,
+      "bounds_min": [
+        -0.1339,
+        0.023,
+        -0.3528
+      ],
+      "bounds_max": [
+        0.1339,
+        0.3003,
+        0.4348
+      ],
+      "dimensions_m": [
+        0.2678,
+        0.2773,
+        0.7876
+      ]
+    },
+    "berry_sling_slack": {
+      "path": "berry_sling_slack.glb",
+      "objects": [
+        "SM_SET02_SlingSlack_1",
+        "SM_SET02_SlingSlack_2",
+        "SM_SET02_SlingSlack_3"
+      ],
+      "materials": [
+        "M_GrovePropsWeave"
+      ],
+      "triangles": 180,
+      "bounds_min": [
+        -0.1339,
+        0.0078,
+        -0.3491
+      ],
+      "bounds_max": [
+        0.1339,
+        0.235,
+        0.4329
+      ],
+      "dimensions_m": [
+        0.2678,
+        0.2272,
+        0.782
+      ]
+    },
+    "berry_resting_shelf": {
+      "path": "berry_resting_shelf.glb",
+      "objects": [
+        "SM_SET03_BerryRestingShelf"
+      ],
+      "materials": [
+        "M_GrovePropsWood"
+      ],
+      "triangles": 192,
+      "bounds_min": [
+        -0.44,
+        0.0,
+        -0.28
+      ],
+      "bounds_max": [
+        0.44,
+        0.2294,
+        0.28
+      ],
+      "dimensions_m": [
+        0.88,
+        0.2294,
+        0.56
+      ]
+    },
+    "dew_shell": {
+      "path": "dew_shell.glb",
+      "objects": [
+        "SM_SET04_DewShellCup",
+        "SM_SET04_DewWetSpot"
+      ],
+      "materials": [
+        "M_GrovePropsWetMark",
+        "M_GrovePropsWood"
+      ],
+      "triangles": 228,
+      "bounds_min": [
+        -0.22,
+        0.0,
+        -0.2167
+      ],
+      "bounds_max": [
+        0.22,
+        0.14,
+        0.2167
+      ],
+      "dimensions_m": [
+        0.44,
+        0.14,
+        0.4334
+      ]
+    },
+    "socks_twig_line": {
+      "path": "socks_twig_line.glb",
+      "objects": [
+        "SM_SET05_TwigPeg",
+        "SM_SET05_TwineLine",
+        "SM_SET05_SockLong",
+        "SM_SET05_SockShort"
+      ],
+      "materials": [
+        "M_GrovePropsKnit",
+        "M_GrovePropsKnitSage",
+        "M_GrovePropsWeave",
+        "M_GrovePropsWood"
+      ],
+      "triangles": 192,
+      "bounds_min": [
+        -0.7833,
+        0.2001,
+        -0.0479
+      ],
+      "bounds_max": [
+        0.7823,
+        0.678,
+        0.076
+      ],
+      "dimensions_m": [
+        1.5656,
+        0.4779,
+        0.1239
+      ]
+    },
+    "woven_basket": {
+      "path": "woven_basket.glb",
+      "objects": [
+        "SM_SET06_BasketBody",
+        "SM_SET06_BasketHandle"
+      ],
+      "materials": [
+        "M_GrovePropsWeave"
+      ],
+      "triangles": 296,
+      "bounds_min": [
+        -0.2278,
+        0.0,
+        -0.2167
+      ],
+      "bounds_max": [
+        0.2278,
+        0.598,
+        0.2167
+      ],
+      "dimensions_m": [
+        0.4556,
+        0.598,
+        0.4334
+      ]
+    },
+    "dew_web": {
+      "path": "dew_web.glb",
+      "objects": [
+        "SM_SET07_DewWebInner",
+        "SM_SET07_DewWebOuter",
+        "SM_SET07_DewWebDrops"
+      ],
+      "materials": [
+        "M_GrovePropsDew",
+        "M_GrovePropsSilk"
+      ],
+      "triangles": 176,
+      "bounds_min": [
+        -0.9028,
+        0.104,
+        -0.087
+      ],
+      "bounds_max": [
+        0.923,
+        0.5264,
+        0.0821
+      ],
+      "dimensions_m": [
+        1.8258,
+        0.4224,
+        0.1691
+      ]
+    }
+  },
+  "collisions": {
+    "berry_resting_shelf": {
+      "path": "berry_resting_shelf_collision.tres",
+      "triangles": 12
+    }
+  },
+  "textures": [
+    "T_GrovePropsKnit_BaseColor.png",
+    "T_GrovePropsKnit_NormalGL.png",
+    "T_GrovePropsKnit_Roughness.png",
+    "T_GrovePropsWeave_BaseColor.png",
+    "T_GrovePropsWeave_NormalGL.png",
+    "T_GrovePropsWeave_Roughness.png",
+    "T_GrovePropsWood_BaseColor.png",
+    "T_GrovePropsWood_NormalGL.png",
+    "T_GrovePropsWood_Roughness.png"
+  ]
+}

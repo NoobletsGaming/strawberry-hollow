@@ -1,0 +1,536 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://levels/first_steps/blockout/grove_blockout_controller.gd" id="1_auvmy"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/ancient_trunk.glb" id="2_61dqj"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/ancient_trunk_collision.tres" id="3_v0lue"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/crown_lobes.glb" id="4_4yboi"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/low_tassel_limb.glb" id="5_w8077"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/crest_and_arch.glb" id="6_mk8fg"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/crest_and_arch_collision.tres" id="7_dpm0k"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/bridge_origin_tail.glb" id="8_26k55"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/shelf_cap_moss_e.glb" id="9_5fetw"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/buttress_west.glb" id="10_por0y"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/buttress_west_collision.tres" id="11_3fbfd"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/buttress_east.glb" id="12_ixmuy"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/buttress_east_collision.tres" id="13_r6318"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/water_root.glb" id="14_wsd8o"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/water_root_collision.tres" id="15_triqu"]
+[ext_resource type="PackedScene" path="res://levels/first_steps/climb/bark_climb_corner.tscn" id="16_f2fie"]
+[ext_resource type="Script" path="res://levels/first_steps/climb/bark_climb_corner.gd" id="17_o6lqw"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/approach_ramp_f.glb" id="18_6l4t0"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/approach_ramp_f_collision.tres" id="19_ss2s7"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/climb_apron.glb" id="20_ang7d"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/climb_apron_collision.tres" id="21_eqhxp"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/return_ridge_g_to_e.glb" id="22_dxusc"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/life_oak/collision/return_ridge_g_to_e_collision.tres" id="23_ylxra"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/shelf_cap_moss_g.glb" id="24_cyipb"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/distant_trunk_a.glb" id="25_ktqev"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/distant_trunk_b.glb" id="26_4cq8k"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/distant_trunk_c.glb" id="27_knpy7"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/leaf_shelter.glb" id="28_hcl8f"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/torso_seed.glb" id="29_odj1s"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/tassel_cluster_a.glb" id="30_t4uxe"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/tassel_cluster_b.glb" id="31_bpitl"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/tassel_brushed.glb" id="32_yq516"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/bell_cup_hero.glb" id="33_fgi8u"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/bell_cup_dress_a.glb" id="34_n8sij"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/bell_cup_dress_b.glb" id="35_dee5j"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/fungi_broad_cap.glb" id="36_5p115"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/grove_flora/collision/fungi_broad_cap_collision.tres" id="37_d6omf"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/fungi_button.glb" id="38_vv8rx"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/folded_dew_leaf.glb" id="39_elnfx"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/canopy_skirt_a.glb" id="40_iw6o2"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/canopy_skirt_b.glb" id="41_8hput"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/boundary_litter.glb" id="42_cjtm5"]
+[ext_resource type="PackedScene" path="res://assets/environment/grove_props/dew_shell.glb" id="43_6rjet"]
+[ext_resource type="PackedScene" path="res://assets/environment/grove_props/berry_resting_shelf.glb" id="44_pgpg4"]
+[ext_resource type="Shape3D" path="res://assets/environment/grove_props/collision/berry_resting_shelf_collision.tres" id="45_ghv8w"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/berry_reveal_plant.glb" id="46_1qs2w"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/loose_berry.glb" id="47_1ddjr"]
+[ext_resource type="PackedScene" path="res://assets/environment/grove_props/berry_sling_taut.glb" id="48_3yeno"]
+[ext_resource type="PackedScene" path="res://assets/environment/grove_props/acorn_cup_upright.glb" id="49_lqtxh"]
+[ext_resource type="PackedScene" path="res://assets/environment/grove_props/acorn_cup_side.glb" id="50_8ev47"]
+[ext_resource type="PackedScene" path="res://assets/environment/grove_props/acorn_cup_chipped.glb" id="51_le3ny"]
+[ext_resource type="PackedScene" path="res://assets/environment/grove_props/dew_web.glb" id="52_22v3b"]
+[ext_resource type="PackedScene" path="res://assets/environment/grove_props/socks_twig_line.glb" id="53_mvxoa"]
+[ext_resource type="PackedScene" path="res://assets/environment/grove_props/woven_basket.glb" id="54_owajh"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/pocket_birth_bud.glb" id="55_6xpie"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_e2qwv"]
+size = Vector3(4.6, 3.6, 4.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_gmoho"]
+size = Vector3(6, 0.1, 5.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_mwtwd"]
+size = Vector3(1.6, 0.14, 0.14)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_205tg"]
+size = Vector3(2.4, 0.14, 0.16)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_dhmtm"]
+size = Vector3(1.7, 0.14, 0.16)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_le6l8"]
+size = Vector3(0.64, 0.14, 0.16)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_no4mc"]
+size = Vector3(0.82, 0.14, 0.16)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0f175"]
+size = Vector3(0.14, 0.14, 1.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_57kh4"]
+size = Vector3(0.16, 0.14, 0.88)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ya3r1"]
+size = Vector3(0.16, 0.14, 0.72)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_a0q4k"]
+size = Vector3(0.16, 0.14, 0.76)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cjl5k"]
+size = Vector3(0.16, 0.14, 1.5)
+
+[node name="GroveBlockout" type="Node3D" unique_id=467813923]
+script = ExtResource("1_auvmy")
+
+[node name="Stations" type="Node3D" parent="." unique_id=2083962561]
+
+[node name="Station_A" type="Marker3D" parent="Stations" unique_id=1594862251]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 2, 48)
+
+[node name="Station_B" type="Marker3D" parent="Stations" unique_id=561532652]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 3, 40)
+
+[node name="Station_C" type="Marker3D" parent="Stations" unique_id=24778660]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 3.5, 30)
+
+[node name="Station_D" type="Marker3D" parent="Stations" unique_id=1367479399]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.8, 24)
+
+[node name="Station_E" type="Marker3D" parent="Stations" unique_id=1558894370]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 5, 13)
+
+[node name="Station_F" type="Marker3D" parent="Stations" unique_id=510518602]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 2, 16)
+
+[node name="Station_G" type="Marker3D" parent="Stations" unique_id=681920979]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23, 8, 1)
+
+[node name="Station_H" type="Marker3D" parent="Stations" unique_id=515406867]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0.4, 12)
+
+[node name="Station_I" type="Marker3D" parent="Stations" unique_id=580346422]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.4, 0)
+
+[node name="Station_J" type="Marker3D" parent="Stations" unique_id=954284278]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -4)
+
+[node name="Station_K" type="Marker3D" parent="Stations" unique_id=1149739572]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 3, -12)
+
+[node name="Station_L" type="Marker3D" parent="Stations" unique_id=375998759]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 3, -13.4)
+
+[node name="Station_M" type="Marker3D" parent="Stations" unique_id=1934671877]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, -37)
+
+[node name="Station_N" type="Marker3D" parent="Stations" unique_id=1264512296]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 2.2, -12)
+
+[node name="OldOak" type="Node3D" parent="." unique_id=547185867]
+
+[node name="AncientTrunk" type="Node3D" parent="OldOak" unique_id=1246920678]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, -37)
+
+[node name="Visual" type="Node3D" parent="OldOak/AncientTrunk" unique_id=1661647766 instance=ExtResource("2_61dqj")]
+
+[node name="Col" type="StaticBody3D" parent="OldOak/AncientTrunk" unique_id=857419676]
+
+[node name="Shape" type="CollisionShape3D" parent="OldOak/AncientTrunk/Col" unique_id=577447382]
+shape = ExtResource("3_v0lue")
+
+[node name="CrownLobes" type="Node3D" parent="OldOak" unique_id=204309457]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, -37)
+
+[node name="Visual" type="Node3D" parent="OldOak/CrownLobes" unique_id=518550334 instance=ExtResource("4_4yboi")]
+
+[node name="LowTasselLimb" type="Node3D" parent="OldOak" unique_id=720691611]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, -37)
+
+[node name="Visual" type="Node3D" parent="OldOak/LowTasselLimb" unique_id=372156526 instance=ExtResource("5_w8077")]
+
+[node name="WalkRootBridge" type="Node3D" parent="." unique_id=604289841]
+
+[node name="CrestAndArch" type="Node3D" parent="WalkRootBridge" unique_id=1745997510]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 13)
+
+[node name="Visual" type="Node3D" parent="WalkRootBridge/CrestAndArch" unique_id=640067329 instance=ExtResource("6_mk8fg")]
+
+[node name="Col" type="StaticBody3D" parent="WalkRootBridge/CrestAndArch" unique_id=360476930]
+
+[node name="Shape" type="CollisionShape3D" parent="WalkRootBridge/CrestAndArch/Col" unique_id=373984183]
+shape = ExtResource("7_dpm0k")
+
+[node name="BridgeOriginTail" type="Node3D" parent="WalkRootBridge" unique_id=1057922723]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 13)
+
+[node name="Visual" type="Node3D" parent="WalkRootBridge/BridgeOriginTail" unique_id=2027168132 instance=ExtResource("8_26k55")]
+
+[node name="ShelfCapMossE" type="Node3D" parent="WalkRootBridge" unique_id=1226266236]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 5, 13)
+
+[node name="Visual" type="Node3D" parent="WalkRootBridge/ShelfCapMossE" unique_id=542976959 instance=ExtResource("9_5fetw")]
+
+[node name="ShelteringButtress" type="Node3D" parent="." unique_id=610872996]
+
+[node name="ButtressWest" type="Node3D" parent="ShelteringButtress" unique_id=1454688003]
+
+[node name="Visual" type="Node3D" parent="ShelteringButtress/ButtressWest" unique_id=918372255 instance=ExtResource("10_por0y")]
+
+[node name="Col" type="StaticBody3D" parent="ShelteringButtress/ButtressWest" unique_id=1587062037]
+
+[node name="Shape" type="CollisionShape3D" parent="ShelteringButtress/ButtressWest/Col" unique_id=1843228654]
+shape = ExtResource("11_3fbfd")
+
+[node name="ButtressEast" type="Node3D" parent="ShelteringButtress" unique_id=1958243669]
+
+[node name="Visual" type="Node3D" parent="ShelteringButtress/ButtressEast" unique_id=451589851 instance=ExtResource("12_ixmuy")]
+
+[node name="Col" type="StaticBody3D" parent="ShelteringButtress/ButtressEast" unique_id=397019575]
+
+[node name="Shape" type="CollisionShape3D" parent="ShelteringButtress/ButtressEast/Col" unique_id=560044077]
+shape = ExtResource("13_r6318")
+
+[node name="WaterRoot" type="Node3D" parent="." unique_id=930421898]
+
+[node name="WaterRootMesh" type="Node3D" parent="WaterRoot" unique_id=1789550361]
+
+[node name="Visual" type="Node3D" parent="WaterRoot/WaterRootMesh" unique_id=1174880881 instance=ExtResource("14_wsd8o")]
+
+[node name="Col" type="StaticBody3D" parent="WaterRoot/WaterRootMesh" unique_id=1760643697]
+
+[node name="Shape" type="CollisionShape3D" parent="WaterRoot/WaterRootMesh/Col" unique_id=1253694746]
+shape = ExtResource("15_triqu")
+
+[node name="WestClimbSpur" type="Node3D" parent="." unique_id=538939189]
+
+[node name="BarkClimbCorner" type="Node3D" parent="WestClimbSpur" unique_id=519238629 groups=["climbable_wall", "tower_corner_route"] instance=ExtResource("16_f2fie")]
+transform = Transform3D(0.9800666, 0, 0.19866933, 0, 1, 0, -0.19866933, 0, 0.9800666, -23, 4.3, 1)
+script = ExtResource("17_o6lqw")
+
+[node name="GeneratedCollision" type="Node3D" parent="WestClimbSpur/BarkClimbCorner" unique_id=1710690920]
+
+[node name="ClimbCore" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=1502377913]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ClimbCore" unique_id=957148532]
+shape = SubResource("BoxShape3D_e2qwv")
+
+[node name="SummitDeck" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=1455823096 groups=["grove_climb_summit"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.62, 3.65, -0.42)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SummitDeck" unique_id=826725452]
+shape = SubResource("BoxShape3D_gmoho")
+
+[node name="ApproachFoot_R0" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=1129935639]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0.27, 2.31)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ApproachFoot_R0" unique_id=1283243654]
+shape = SubResource("BoxShape3D_mwtwd")
+
+[node name="ApproachHold_R0_Main" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=1434143169]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.71, 2.3)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ApproachHold_R0_Main" unique_id=1184160699]
+shape = SubResource("BoxShape3D_205tg")
+
+[node name="ApproachHold_R1_Step" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=758958203]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 1.07, 2.3)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ApproachHold_R1_Step" unique_id=59640732]
+shape = SubResource("BoxShape3D_dhmtm")
+
+[node name="ApproachHold_R2_Approach" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=914864997]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.05, 1.85, 2.3)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ApproachHold_R2_Approach" unique_id=1745971687]
+shape = SubResource("BoxShape3D_le6l8")
+
+[node name="ApproachHold_R2_Corner" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=1862946455]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.97, 1.85, 2.3)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/ApproachHold_R2_Corner" unique_id=397515965]
+shape = SubResource("BoxShape3D_no4mc")
+
+[node name="SideFoot_R1" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=1459052183]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.31, 1.07, 1.6)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SideFoot_R1" unique_id=757136446]
+shape = SubResource("BoxShape3D_0f175")
+
+[node name="SideHold_R2_Corner" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=1408060027]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 1.85, 1.94)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SideHold_R2_Corner" unique_id=651242818]
+shape = SubResource("BoxShape3D_57kh4")
+
+[node name="SideHold_R3_Offset" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=435205127]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 2.63, 1.45)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SideHold_R3_Offset" unique_id=656031710]
+shape = SubResource("BoxShape3D_ya3r1")
+
+[node name="SideHold_R3_Mid" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=1070561943]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 2.63, 0.58)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SideHold_R3_Mid" unique_id=136965259]
+shape = SubResource("BoxShape3D_a0q4k")
+
+[node name="SideHold_R4_Top" type="StaticBody3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision" unique_id=687361619]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 3.43, 0.95)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WestClimbSpur/BarkClimbCorner/GeneratedCollision/SideHold_R4_Top" unique_id=1693484624]
+shape = SubResource("BoxShape3D_cjl5k")
+
+[node name="ApproachRampF" type="Node3D" parent="WestClimbSpur" unique_id=366721739]
+
+[node name="Visual" type="Node3D" parent="WestClimbSpur/ApproachRampF" unique_id=812482253 instance=ExtResource("18_6l4t0")]
+
+[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ApproachRampF" unique_id=1479899237]
+
+[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ApproachRampF/Col" unique_id=2078126877]
+shape = ExtResource("19_ss2s7")
+
+[node name="ClimbApron" type="Node3D" parent="WestClimbSpur" unique_id=346909534]
+transform = Transform3D(0.9800666, 0, 0.19866933, 0, 1, 0, -0.19866933, 0, 0.9800666, -23, 4.3, 1)
+
+[node name="Visual" type="Node3D" parent="WestClimbSpur/ClimbApron" unique_id=182728215 instance=ExtResource("20_ang7d")]
+
+[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ClimbApron" unique_id=890709073]
+
+[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ClimbApron/Col" unique_id=1555634475]
+shape = ExtResource("21_eqhxp")
+
+[node name="ReturnRidgeGtoE" type="Node3D" parent="WestClimbSpur" unique_id=1528792854]
+
+[node name="Visual" type="Node3D" parent="WestClimbSpur/ReturnRidgeGtoE" unique_id=1428935584 instance=ExtResource("22_dxusc")]
+
+[node name="Col" type="StaticBody3D" parent="WestClimbSpur/ReturnRidgeGtoE" unique_id=1544202345]
+
+[node name="Shape" type="CollisionShape3D" parent="WestClimbSpur/ReturnRidgeGtoE/Col" unique_id=311812732]
+shape = ExtResource("23_ylxra")
+
+[node name="ShelfCapMossG" type="Node3D" parent="WestClimbSpur" unique_id=2002823579]
+transform = Transform3D(0.9800666, 0, 0.19866933, 0, 1, 0, -0.19866933, 0, 0.9800666, -23, 8, 1)
+
+[node name="Visual" type="Node3D" parent="WestClimbSpur/ShelfCapMossG" unique_id=1401581257 instance=ExtResource("24_cyipb")]
+
+[node name="DistantTrunks" type="Node3D" parent="." unique_id=1581140485]
+
+[node name="FarTrunkNW" type="Node3D" parent="DistantTrunks" unique_id=203109220]
+transform = Transform3D(0.9689124, 0, 0.24740396, 0, 1, 0, -0.24740396, 0, 0.9689124, -48, 0, -34)
+
+[node name="Visual" type="Node3D" parent="DistantTrunks/FarTrunkNW" unique_id=2137185892 instance=ExtResource("25_ktqev")]
+
+[node name="FarTrunkW" type="Node3D" parent="DistantTrunks" unique_id=1338002526]
+transform = Transform3D(0.16996716, 0, 0.98544973, 0, 1, 0, -0.98544973, 0, 0.16996716, -52, 0, 20)
+
+[node name="Visual" type="Node3D" parent="DistantTrunks/FarTrunkW" unique_id=1226419926 instance=ExtResource("26_4cq8k")]
+
+[node name="FarTrunkNE" type="Node3D" parent="DistantTrunks" unique_id=1961562701]
+transform = Transform3D(0.62161, 0, -0.7833269, 0, 1, 0, 0.7833269, 0, 0.62161, 46, 0, -36)
+
+[node name="Visual" type="Node3D" parent="DistantTrunks/FarTrunkNE" unique_id=1114517934 instance=ExtResource("25_ktqev")]
+
+[node name="FarTrunkE" type="Node3D" parent="DistantTrunks" unique_id=669241668]
+transform = Transform3D(-0.54735774, 0, 0.83689874, 0, 1, 0, -0.83689874, 0, -0.54735774, 52, 0, 18)
+
+[node name="Visual" type="Node3D" parent="DistantTrunks/FarTrunkE" unique_id=1074630423 instance=ExtResource("26_4cq8k")]
+
+[node name="ConvexScreenN" type="Node3D" parent="DistantTrunks" unique_id=73411197]
+transform = Transform3D(0.9393727, 0, -0.3428978, 0, 1, 0, 0.3428978, 0, 0.9393727, 31, 0, -25)
+
+[node name="Visual" type="Node3D" parent="DistantTrunks/ConvexScreenN" unique_id=1712428897 instance=ExtResource("27_knpy7")]
+
+[node name="GroveFlora" type="Node3D" parent="." unique_id=589862048]
+
+[node name="LeafShelterA" type="Node3D" parent="GroveFlora" unique_id=648844400]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 2, 48)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/LeafShelterA" unique_id=1102524386 instance=ExtResource("28_hcl8f")]
+
+[node name="TorsoSeedC" type="Node3D" parent="GroveFlora" unique_id=317668311]
+transform = Transform3D(0.90044713, 0, 0.43496552, 0, 1, 0, -0.43496552, 0, 0.90044713, -9.1, 3.4911032, 30.8)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/TorsoSeedC" unique_id=1608150087 instance=ExtResource("29_odj1s")]
+
+[node name="TasselClusterMain" type="Node3D" parent="GroveFlora" unique_id=2057664836]
+transform = Transform3D(0.9800666, 0, 0.19866933, 0, 1, 0, -0.19866933, 0, 0.9800666, 16.6, 10.65, 1.5)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/TasselClusterMain" unique_id=547125664 instance=ExtResource("30_t4uxe")]
+
+[node name="TasselClusterTwigB" type="Node3D" parent="GroveFlora" unique_id=2001306672]
+transform = Transform3D(0.8253356, 0, -0.5646425, 0, 1, 0, 0.5646425, 0, 0.8253356, 12.2, 11, -0.4)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/TasselClusterTwigB" unique_id=1402397300 instance=ExtResource("31_bpitl")]
+
+[node name="TasselClusterBrushed" type="Node3D" parent="GroveFlora" unique_id=958158715]
+transform = Transform3D(0.62161, 0, 0.7833269, 0, 1, 0, -0.7833269, 0, 0.62161, 18.2, 10.4, 1.2)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/TasselClusterBrushed" unique_id=444897300 instance=ExtResource("32_yq516")]
+
+[node name="BellCupHeroI" type="Node3D" parent="GroveFlora" unique_id=741552949]
+transform = Transform3D(0.90044713, 0, -0.43496552, 0, 1, 0, 0.43496552, 0, 0.90044713, 15.8, 1.38, 1.4)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/BellCupHeroI" unique_id=719562128 instance=ExtResource("33_fgi8u")]
+
+[node name="BellCupDressAI" type="Node3D" parent="GroveFlora" unique_id=24283374]
+transform = Transform3D(0.6967067, 0, 0.7173561, 0, 1, 0, -0.7173561, 0, 0.6967067, 16.4, 1.38, 0.2)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/BellCupDressAI" unique_id=1510343102 instance=ExtResource("34_n8sij")]
+
+[node name="BellCupDressBI" type="Node3D" parent="GroveFlora" unique_id=638715700]
+transform = Transform3D(0.21900666, 0, -0.9757234, 0, 1, 0, 0.9757234, 0, 0.21900666, 15.1, 1.38, -1)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/BellCupDressBI" unique_id=1259893988 instance=ExtResource("35_dee5j")]
+
+[node name="FungiBroadF" type="Node3D" parent="GroveFlora" unique_id=843139584]
+transform = Transform3D(0.87758255, 0, 0.47942555, 0, 1, 0, -0.47942555, 0, 0.87758255, -17.4, 1.98, 18.4)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/FungiBroadF" unique_id=333079547 instance=ExtResource("36_5p115")]
+
+[node name="Col" type="StaticBody3D" parent="GroveFlora/FungiBroadF" unique_id=86573450]
+
+[node name="Shape" type="CollisionShape3D" parent="GroveFlora/FungiBroadF/Col" unique_id=833723339]
+shape = ExtResource("37_d6omf")
+
+[node name="FungiButtonF" type="Node3D" parent="GroveFlora" unique_id=1496891275]
+transform = Transform3D(0.921061, 0, -0.38941833, 0, 1, 0, 0.38941833, 0, 0.921061, -16.9, 1.98, 17.7)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/FungiButtonF" unique_id=265200369 instance=ExtResource("38_vv8rx")]
+
+[node name="FungiBroadH" type="Node3D" parent="GroveFlora" unique_id=1161316613]
+transform = Transform3D(0.4535961, 0, -0.8912074, 0, 1, 0, 0.8912074, 0, 0.4535961, 13.8, 0.5494277, 8.6)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/FungiBroadH" unique_id=1937433052 instance=ExtResource("36_5p115")]
+
+[node name="Col" type="StaticBody3D" parent="GroveFlora/FungiBroadH" unique_id=843010736]
+
+[node name="Shape" type="CollisionShape3D" parent="GroveFlora/FungiBroadH/Col" unique_id=197431763]
+shape = ExtResource("37_d6omf")
+
+[node name="FungiButtonH" type="Node3D" parent="GroveFlora" unique_id=1845277346]
+transform = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 14.3, 1.2879193, 9.1)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/FungiButtonH" unique_id=1193264882 instance=ExtResource("38_vv8rx")]
+
+[node name="FoldedDewLeafH" type="Node3D" parent="GroveFlora" unique_id=78191005]
+transform = Transform3D(0.2481754, 0, 0.96871513, 0, 1, 0, -0.96871513, 0, 0.2481754, 8.7, 0.7456725, 11.4)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/FoldedDewLeafH" unique_id=2108100792 instance=ExtResource("39_elnfx")]
+
+[node name="CanopySkirtN1" type="Node3D" parent="GroveFlora" unique_id=407470460]
+transform = Transform3D(0.6967067, 0, -0.7173561, 0, 1, 0, 0.7173561, 0, 0.6967067, 29.8, 2.4395154, -15.6)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/CanopySkirtN1" unique_id=1940930686 instance=ExtResource("40_iw6o2")]
+
+[node name="CanopySkirtN2" type="Node3D" parent="GroveFlora" unique_id=554003477]
+transform = Transform3D(0.87758255, 0, 0.47942555, 0, 1, 0, -0.47942555, 0, 0.87758255, 32.5, 2.8979747, -10.5)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/CanopySkirtN2" unique_id=1897172599 instance=ExtResource("41_8hput")]
+
+[node name="BoundaryLitterN" type="Node3D" parent="GroveFlora" unique_id=2068835904]
+transform = Transform3D(0.921061, 0, 0.38941833, 0, 1, 0, -0.38941833, 0, 0.921061, 27.8, 2.237416, -9.2)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/BoundaryLitterN" unique_id=919380514 instance=ExtResource("42_cjtm5")]
+
+[node name="BoundaryLitterNW" type="Node3D" parent="GroveFlora" unique_id=129195073]
+transform = Transform3D(0.3623577, 0, -0.9320391, 0, 1, 0, 0.9320391, 0, 0.3623577, -28, 2.769581, 7.5)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/BoundaryLitterNW" unique_id=1420545398 instance=ExtResource("42_cjtm5")]
+
+[node name="CanopySkirtW" type="Node3D" parent="GroveFlora" unique_id=2108777485]
+transform = Transform3D(0.26749888, 0, 0.9635582, 0, 1, 0, -0.9635582, 0, 0.26749888, -26.5, 2.9934716, 24.5)
+
+[node name="Visual" type="Node3D" parent="GroveFlora/CanopySkirtW" unique_id=1385873802 instance=ExtResource("40_iw6o2")]
+
+[node name="HandmadeProps" type="Node3D" parent="." unique_id=906838322]
+
+[node name="DewShellA" type="Node3D" parent="HandmadeProps" unique_id=777626607]
+transform = Transform3D(0.9393727, 0, -0.3428978, 0, 1, 0, 0.3428978, 0, 0.9393727, -13.3, 1.99, 48.2)
+
+[node name="Visual" type="Node3D" parent="HandmadeProps/DewShellA" unique_id=1658031978 instance=ExtResource("43_6rjet")]
+
+[node name="RestingShelfD" type="Node3D" parent="HandmadeProps" unique_id=519384397]
+transform = Transform3D(0.8525245, 0, -0.52268726, 0, 1, 0, 0.52268726, 0, 0.8525245, 5.2, 0.74, 24.4)
+
+[node name="Visual" type="Node3D" parent="HandmadeProps/RestingShelfD" unique_id=1306599965 instance=ExtResource("44_pgpg4")]
+
+[node name="Col" type="StaticBody3D" parent="HandmadeProps/RestingShelfD" unique_id=1949211581]
+
+[node name="Shape" type="CollisionShape3D" parent="HandmadeProps/RestingShelfD/Col" unique_id=943087309]
+shape = ExtResource("45_ghv8w")
+
+[node name="RestingShelfJ" type="Node3D" parent="HandmadeProps" unique_id=1533662086]
+transform = Transform3D(0.9393727, 0, 0.3428978, 0, 1, 0, -0.3428978, 0, 0.9393727, 3.8, 1.92, -6.4)
+
+[node name="Visual" type="Node3D" parent="HandmadeProps/RestingShelfJ" unique_id=828123037 instance=ExtResource("44_pgpg4")]
+
+[node name="Col" type="StaticBody3D" parent="HandmadeProps/RestingShelfJ" unique_id=1724002884]
+
+[node name="Shape" type="CollisionShape3D" parent="HandmadeProps/RestingShelfJ/Col" unique_id=293669521]
+shape = ExtResource("45_ghv8w")
+
+[node name="StoryBeats" type="Node3D" parent="." unique_id=39440394]
+
+[node name="BerryRevealB" type="Node3D" parent="StoryBeats" unique_id=1611527271]
+transform = Transform3D(0.8869949, 0, 0.46177918, 0, 1, 0, -0.46177918, 0, 0.8869949, -10.4, 2.99, 39.2)
+
+[node name="Visual" type="Node3D" parent="StoryBeats/BerryRevealB" unique_id=1799872542 instance=ExtResource("46_1qs2w")]
+
+[node name="LooseBerryD" type="Node3D" parent="StoryBeats" unique_id=1562403371]
+transform = Transform3D(0.9553365, 0, 0.29552022, 0, 1, 0, -0.29552022, 0, 0.9553365, 4.1, 0.8, 24.9)
+
+[node name="Visual" type="Node3D" parent="StoryBeats/LooseBerryD" unique_id=831565834 instance=ExtResource("47_1ddjr")]
+
+[node name="BerrySlingD" type="Node3D" parent="StoryBeats" unique_id=831102382]
+transform = Transform3D(0.9553365, 0, 0.29552022, 0, 1, 0, -0.29552022, 0, 0.9553365, 4.1, 0.81, 24.9)
+
+[node name="Visual" type="Node3D" parent="StoryBeats/BerrySlingD" unique_id=1830903540 instance=ExtResource("48_3yeno")]
+
+[node name="AcornCupGUpright" type="Node3D" parent="StoryBeats" unique_id=1213281728]
+transform = Transform3D(0.9689124, 0, 0.24740396, 0, 1, 0, -0.24740396, 0, 0.9689124, -21.6, 8, 2.2)
+
+[node name="Visual" type="Node3D" parent="StoryBeats/AcornCupGUpright" unique_id=1942802634 instance=ExtResource("49_lqtxh")]
+
+[node name="AcornCupGSide" type="Node3D" parent="StoryBeats" unique_id=797795612]
+transform = Transform3D(0.40848747, 0, 0.91276395, 0, 1, 0, -0.91276395, 0, 0.40848747, -21.35, 8, 2.38)
+
+[node name="Visual" type="Node3D" parent="StoryBeats/AcornCupGSide" unique_id=773230667 instance=ExtResource("50_8ev47")]
+
+[node name="AcornCupKChipped" type="Node3D" parent="StoryBeats" unique_id=1138493974]
+transform = Transform3D(0.7648422, 0, -0.64421767, 0, 1, 0, 0.64421767, 0, 0.7648422, -6.3, 3, -12.6)
+
+[node name="Visual" type="Node3D" parent="StoryBeats/AcornCupKChipped" unique_id=560476495 instance=ExtResource("51_le3ny")]
+
+[node name="DewWebH" type="Node3D" parent="StoryBeats" unique_id=2104318846]
+transform = Transform3D(0.6599831, 0, 0.7512804, 0, 1, 0, -0.7512804, 0, 0.6599831, 8, 0.7679988, 10.6)
+
+[node name="Visual" type="Node3D" parent="StoryBeats/DewWebH" unique_id=344098046 instance=ExtResource("52_22v3b")]
+
+[node name="SocksTwigLineJ" type="Node3D" parent="StoryBeats" unique_id=1412124325]
+transform = Transform3D(0.8525245, 0, 0.52268726, 0, 1, 0, -0.52268726, 0, 0.8525245, -8.4, 3.65, -13)
+
+[node name="Visual" type="Node3D" parent="StoryBeats/SocksTwigLineJ" unique_id=1213527893 instance=ExtResource("53_mvxoa")]
+
+[node name="WovenBasketJ" type="Node3D" parent="StoryBeats" unique_id=1692798100]
+transform = Transform3D(0.921061, 0, -0.38941833, 0, 1, 0, 0.38941833, 0, 0.921061, 2.4, 2, -5.6)
+
+[node name="Visual" type="Node3D" parent="StoryBeats/WovenBasketJ" unique_id=1856013915 instance=ExtResource("54_owajh")]
+
+[node name="PocketBirthBudL" type="Node3D" parent="StoryBeats" unique_id=439597838]
+transform = Transform3D(0.9393727, 0, 0.3428978, 0, 1, 0, -0.3428978, 0, 0.9393727, 1.5, 2.98, -13.65)
+
+[node name="Visual" type="Node3D" parent="StoryBeats/PocketBirthBudL" unique_id=879373109 instance=ExtResource("55_6xpie")]

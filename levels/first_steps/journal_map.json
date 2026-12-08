@@ -3,24 +3,22 @@
   "chunks_index": "res://config/first_steps_chunks.json",
   "landmarks": [
     {
-      "id": "dry_crossing",
-      "label": "Dry Crossing",
+      "id": "leaf_walk",
+      "label": "Leaf Walk",
       "kind": "landmark",
-      "path": "DryCrossing/BalanceLog"
+      "path": "GroveBlockout/Stations/Station_C"
     },
     {
-      "id": "clearing",
+      "id": "root_rise",
+      "label": "Root Rise",
+      "kind": "landmark",
+      "path": "GroveBlockout/Stations/Station_E"
+    },
+    {
+      "id": "meadow_square",
       "label": "Clearing",
       "kind": "landmark",
-      "chunk_cell": [0, 0],
-      "path": "Landmark"
-    },
-    {
-      "id": "creek_lookout",
-      "label": "Creek Lookout",
-      "kind": "landmark",
-      "chunk_cell": [0, -1],
-      "path": "WestMossStone"
+      "path": "GroveBlockout/Stations/Station_J"
     }
   ]
 }

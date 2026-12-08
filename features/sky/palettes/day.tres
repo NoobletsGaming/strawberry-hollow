@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="SkyPalette" format=3]
+
+[ext_resource type="Script" path="res://features/sky/sky_palette.gd" id="1_palette"]
+
+[resource]
+script = ExtResource("1_palette")
+label = "Day"
+hour = 10.0
+hold_hours = 2.0
+sun_heading = 35.0
+sun_elevation = 45.0
+zenith = Color(0.4510, 0.7373, 0.8392, 1)
+mid = Color(0.6510, 0.8471, 0.8706, 1)
+horizon = Color(0.9176, 0.9412, 0.8471, 1)
+ground_haze = Color(0.7647, 0.7882, 0.8392, 1)
+sun_glow = Color(1.0000, 0.9451, 0.8000, 1)
+horizon_glow = 0.1
+star_visibility = 0.0
+cloud_lit = Color(1.0000, 0.9804, 0.9412, 1)
+cloud_shadow = Color(0.7020, 0.7490, 0.8510, 1)
+cloud_rim = Color(1.0000, 0.9059, 0.8118, 1)
+wisp = Color(1.0000, 1.0000, 1.0000, 1)
+light_color = Color(1.0000, 0.9451, 0.8392, 1)
+light_energy = 1.2
+ambient_color = Color(0.8941, 0.9333, 0.9765, 1)
+ambient_energy = 0.6
+fill_energy = 0.27
+fog_color = Color(0.8980, 0.9137, 0.8863, 1)

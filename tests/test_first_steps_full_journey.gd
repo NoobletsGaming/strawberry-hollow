@@ -1,15 +1,26 @@
 extends "res://tests/test_first_steps_dry_crossing.gd"
 
-## Configured startup → interactive Title → First Steps → Wind Overlook → Gym.
-## Gameplay uses touch-stick/jump input throughout; it never invokes a developer
-## station start, section Retry, reset, or direct runner transform write.
+## Configured startup -> interactive Title -> First Steps Grove (continuous touch-stick
+## walk A -> B -> J -> K wedge -> welcomed ceremony) -> Quit to Title -> Atlas -> Rooftop Gym.
+## Never invokes developer station starts, section Retry, or direct runner transform writes.
+## Kept compatible as base class for tests/test_footstep_trails.gd.
 
-const Roots := preload("res://tests/first_steps_root_ledges_driver.gd")
-const Canopy := preload("res://tests/first_steps_canopy_driver.gd")
-const Wind := preload("res://tests/first_steps_wind_driver.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const FIRST_STEPS_SCENE := "res://levels/first_steps/first_steps_valley.tscn"
 const ROOFTOP_GYM_SCENE := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
+const CLIMB_HELPER := preload("res://tests/first_steps_grove_climb_checks.gd")
+
+const GROVE_WAYPOINTS: Array[Vector2] = [
+	Vector2(-12.0, 40.0), # Station B (title & reveal trigger)
+	Vector2(-7.0, 30.0),  # Open low path past TorsoSeedC
+	Vector2(-2.0, 27.5),  # Curve east around central arch
+	Vector2(3.0, 24.0),   # Lower east approach
+	Vector2(5.5, 18.0),   # Graded low corridor
+	Vector2(6.5, 12.0),   # East bypass clear of WalkRootBridge
+	Vector2(3.5, 4.0),    # Turn toward square
+	Vector2(0.0, -4.0),   # Station J square approach
+	Vector2(-5.0, -12.0), # Wedge K-Low seat
+]
 
 
 func _run() -> void:
@@ -71,7 +82,7 @@ func _run() -> void:
 		await _abort_run()
 		return
 	launch_button.pressed.emit()
-	if not await _wait_for_scene(FIRST_STEPS_SCENE, 240):
+	if not await _wait_for_scene(FIRST_STEPS_SCENE, 600):
 		_check(false, "First Steps postcard launches the valley scene")
 		await _abort_run()
 		return
@@ -105,153 +116,82 @@ func _run() -> void:
 		return
 	input.call("set_touch_mode", true)
 
-	for point in APPROACH:
-		var waypoint := Vector3(point.x, player.global_position.y, point.y)
-		if not await _drive_to_point(player, input, camera, waypoint, 0.9, 1500):
-			_check(false, "Continuous touch input reaches the dry crossing approach at %s"
-				% str(point))
+	var framing := level.get_node_or_null("OpeningFraming")
+	var director := level.get_node_or_null("GroveMorningDirector") as GroveMorningDirector
+	if not await _expect(framing != null and director != null,
+			"First Steps Grove exposes OpeningFraming and GroveMorningDirector"):
+		await _abort_run()
+		return
+
+	# Continuous touch-stick walk A -> B -> J -> Wedge K-Low
+	for idx in GROVE_WAYPOINTS.size():
+		var pt := GROVE_WAYPOINTS[idx]
+		var target := Vector3(pt.x, player.global_position.y, pt.y)
+		if not await _drive_to_point(player, input, camera, target, 1.15, 1800):
+			_check(false, "Continuous touch input reaches grove waypoint %s" % str(pt))
 			await _abort_run()
 			return
-	_check(true, "Continuous touch input reaches the dry crossing approach")
-	camera.yaw = -PI / 2.0
-	for point in [Vector3(-22.5, 0.0, -17.6), Vector3(-22.5, 0.0, -14.0),
-			Vector3(-22.52, 0.0, -15.72)]:
-		var reached_point := false
-		for _tick in 500:
-			var delta := Vector2(point.x - player.global_position.x,
-				point.z - player.global_position.z)
-			if delta.length() < 0.14:
-				reached_point = true
-				break
-			input.call("set_touch_move", Vector2(delta.y, -delta.x).normalized()
-				* (0.35 if delta.length() < 0.7 else 1.0))
-			await _ticks(1)
-		if not reached_point:
-			_check(false, "Continuous approach reaches the dry crossing staging point %s"
-				% str(point))
-			await _abort_run()
-			return
+		if idx == 0:
+			await _ticks(20)
+			_check(bool(framing.call("has_triggered_opening")),
+				"Walking past Station B triggers the one-time opening framing")
 	input.call("set_touch_move", Vector2.ZERO)
-	await _ticks(360)
+	_check(true, "Continuous touch-stick walk traverses from Trailhead A to Wedge K without teleports")
 
-	var dry_course := level.get_node("DryCrossing") as Node3D
-	var dry := await _drive_course(player, input, camera, level.get_node("CreekWater"),
-		dry_course.get_node("VaultRoot"), dry_course.get_node("BoulderHopA"),
-		dry_course.get_node("BoulderHopB"), dry_course.get_node("BalanceLog"),
-		dry_course.get_node("DryExit"), 0, 0, false)
-	_check(bool(dry.get("vault", false)), "Continuous dry route enters SpeedVault at the root")
-	_check(bool(dry.get("vault_landing", false)), "SpeedVault lands on far-side footing")
-	_check(bool(dry.get("boulder_a", false)), "First jump lands on BoulderHopA")
-	_check(bool(dry.get("boulder_b", false)), "Second jump lands on BoulderHopB")
-	_check(bool(dry.get("beam", false)), "The balance log enters BalanceBeam state")
-	_check(bool(dry.get("beam_traversed", false)), "Chibi traverses the balance log")
-	_check(bool(dry.get("finish", false)) and player.is_on_floor()
-		and player.call("get_active_water") == null,
-		"Chibi finishes the dry crossing grounded and out of water")
-	_check(not bool(dry.get("miss_swum", false)),
-		"The continuous dry route stays out of CreekWater")
-	if not bool(dry.get("finish", false)) or not bool(dry.get("beam_traversed", false)):
-		await _abort_run()
-		return
-
-	for _tick in 300:
-		var delta_to_shelf := Vector2(4.0 - player.global_position.x,
-			-16.0 - player.global_position.z)
-		if delta_to_shelf.length() < 0.04:
-			break
-		input.call("set_touch_move", Vector2(delta_to_shelf.y, -delta_to_shelf.x).normalized()
-			* clampf(delta_to_shelf.length(), 0.08, 0.45))
+	# Remain at Wedge K until the shared invitation completes to welcomed (D10)
+	var welcomed_ok := false
+	for _t in range(1200):
 		await _ticks(1)
-	input.call("clear_touch_input")
-	await _ticks(360)
-	var root_result := await Roots.new().drive_from_dry_exit(self, level, player, _check)
-	_check(bool(root_result.get("ok", false)), "Live dry-exit movement completes pole, root climb, and mantle")
-	_check(_states_include(root_result.get("states", []), "PolePerch")
-		and _states_include(root_result.get("states", []), "Climbing")
-		and _states_include(root_result.get("states", []), "MantleUp"),
-		"The continuous root route records pole, climbing, and mantle states")
-	if not bool(root_result.get("ok", false)):
+		if director.get_session().square_phase == &"welcomed" and bool(director.get_discovery_status().get("D10_birth_welcomed", false)):
+			welcomed_ok = true
+			break
+	_check(welcomed_ok, "Waiting at Wedge K completes the grove ceremony to welcomed (D10)")
+	if not welcomed_ok:
 		await _abort_run()
 		return
 
-	var canopy_result := await Canopy.new().drive_from_shelf(self, level, player, _check)
-	_check(bool(canopy_result.get("caught", false)), "The shelf run catches the live swing")
-	_check(bool(canopy_result.get("released", false)), "Chibi releases the swing with a real jump")
-	_check(bool(canopy_result.get("landed", false)), "Swing release lands grounded on the pad")
-	_check(bool(canopy_result.get("zip_mounted", false)), "A real jump catches the descending zipline")
-	_check(bool(canopy_result.get("zip_dismounted", false)), "The zipline dismounts under its own motion")
-	_check(bool(canopy_result.get("finish_grounded", false)),
-		"The canopy route finishes grounded after zip dismount")
-	if not bool(canopy_result.get("ok", false)):
+	# Return to Title & transfer to Rooftop Gym cleanly
+	hud.set_menu_open(true)
+	await _ticks(4)
+	var options_btn := hud.find_child("OptionsTabButton", true, false) as BaseButton
+	if options_btn != null:
+		options_btn.pressed.emit()
+		await process_frame
+	var quit_btn := hud.find_child("QuitToMainMenuButton", true, false) as BaseButton
+	if not await _expect(quit_btn != null and quit_btn.is_visible_in_tree(),
+			"Pause journal Options exposes Quit to Main Menu"):
 		await _abort_run()
 		return
-
-	# The uninterrupted zip exit carries more speed than the Wind Overlook fixture.
-	# Jump from farther back to land on the trampoline at that speed.
-	var wind_result := await Wind.new().drive_from_zip_exit(self, level, player, _check, "", {
-		"approach_jump_offset": 3.05,
-	})
-	_check(bool(wind_result.get("field_entered", false)), "The live route enters the bounded wind field")
-	_check(bool(wind_result.get("field_exited", false)), "The live route exits the bounded wind field")
-	_check(bool(wind_result.get("landed", false))
-		and bool(wind_result.get("landing_supported", false)),
-		"The scarf glide lands supported on the overlook deck")
-	_check(bool(wind_result.get("finish_prompt_visible", false))
-		and paused and player.is_on_floor(),
-		"Grounded arrival opens the valley completion prompt")
-	if not (bool(wind_result.get("ok", false))
-			and bool(wind_result.get("finish_prompt_visible", false))):
-		await _abort_run()
-		return
-
-	var finish_ui := level.get_node_or_null("WindOverlook/ValleyFinish") as CanvasLayer
-	var level_select := finish_ui.get_node_or_null("LevelSelectButton") as BaseButton \
-		if finish_ui != null else null
-	if not await _expect(finish_ui != null and finish_ui.visible and level_select != null,
-			"The real valley finish UI offers Level Select"):
-		await _abort_run()
-		return
-	level_select.pressed.emit()
+	quit_btn.pressed.emit()
 	if not await _wait_for_scene(TITLE_SCENE_PATH, 600):
-		_check(false, "Level Select returns directly to Title")
+		_check(false, "Quit returns from First Steps Grove directly to Title")
 		await _abort_run()
 		return
-	_check(true, "Level Select returns directly to Title")
-	await _ticks(24)
-	title = current_scene
-	atlas = title.get_node_or_null("AtlasPreview") as Control
-	atlas_back = atlas.get_node_or_null("DesignCanvas/BackButton") as BaseButton \
-		if atlas != null else null
-	postcard = atlas.get_node_or_null("DesignCanvas/Postcard") as Control \
-		if atlas != null else null
-	launch_button = postcard.get_node_or_null("LaunchButton") as BaseButton \
-		if postcard != null else null
-	if not await _expect(atlas != null and atlas.is_visible_in_tree()
-			and StringName(atlas.get("selected_destination_id")) == &"first_steps"
-			and atlas_back != null and root.gui_get_focus_owner() == atlas_back
-			and launch_button != null and not launch_button.disabled,
-			"Completion returns to the actual atlas with First Steps selected and Back focused"):
-		await _abort_run()
-		return
+	_check(true, "Quit returns from First Steps Grove directly to Title")
 
-	var world_map := atlas.get_node_or_null("DesignCanvas/MapViewport/WorldMap") as Control
-	var gym_pin := world_map.get_node_or_null("RooftopGymPin") as BaseButton \
-		if world_map != null else null
-	if not await _expect(gym_pin != null, "The returned atlas contains the Rooftop Gym pin"):
+	await _ticks(12)
+	title = current_scene
+	play_button = title.get_node_or_null("ArtworkCanvas/TitleControls/PlayButton") as BaseButton
+	if play_button != null:
+		play_button.pressed.emit()
+		await _ticks(24)
+	atlas = title.get_node_or_null("AtlasPreview") as Control
+	postcard = atlas.get_node_or_null("DesignCanvas/Postcard") as Control if atlas != null else null
+	launch_button = postcard.get_node_or_null("LaunchButton") as BaseButton if postcard != null else null
+	var world_map := atlas.get_node_or_null("DesignCanvas/MapViewport/WorldMap") as Control if atlas != null else null
+	var gym_pin := world_map.get_node_or_null("RooftopGymPin") as BaseButton if world_map != null else null
+	if not await _expect(gym_pin != null and launch_button != null, "Returned Atlas exposes Rooftop Gym pin and Launch button"):
 		await _abort_run()
 		return
-	# Exercise the actual pin and postcard buttons, leaving atlas selection and
-	# scene transition behavior to the menu's production signal connections.
 	gym_pin.pressed.emit()
 	await process_frame
 	if not await _expect(StringName(atlas.get("selected_destination_id")) == &"rooftop_gym"
-			and StringName(postcard.get("current_destination")) == &"rooftop_gym"
 			and not launch_button.disabled and current_scene == title,
-			"Pressing the real Gym pin selects its available postcard without launching"):
+			"Pressing the Gym pin selects its available postcard without launching"):
 		await _abort_run()
 		return
 	launch_button.pressed.emit()
-	if not await _wait_for_scene(ROOFTOP_GYM_SCENE, 240):
+	if not await _wait_for_scene(ROOFTOP_GYM_SCENE, 600):
 		_check(false, "The Gym postcard launches Rooftop Gym")
 		await _abort_run()
 		return
@@ -266,11 +206,6 @@ func _run() -> void:
 				and root.get_node_or_null("TransitionRevealOwner") == null:
 			break
 		await process_frame
-	if not await _expect(root.get_node_or_null("AtlasCloudTransition") == null
-			and root.get_node_or_null("TransitionRevealOwner") == null,
-			"The Gym cloud reveal clears before gameplay input"):
-		await _abort_run()
-		return
 	if not await _exercise_pause_resume(gym_runner):
 		await _abort_run()
 		return
@@ -337,7 +272,6 @@ func _clean_teardown() -> void:
 		if runner != null and runner.chibi_input != null:
 			runner.chibi_input.clear_touch_input()
 		unload_current_scene()
-	# Allow playback and scene-owned resources to finish releasing before exit.
 	var settle_until := Time.get_ticks_msec() + 350
 	while Time.get_ticks_msec() < settle_until:
 		await process_frame

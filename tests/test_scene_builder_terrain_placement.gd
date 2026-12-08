@@ -33,7 +33,9 @@ func _run() -> void:
 	root.add_child(valley)
 	await _wait_physics_frames(8)
 
-	var terrain := valley.get_node("CreekTerrain") as Node3D
+	var terrain := valley.get_node_or_null(valley.terrain_path) as Node3D
+	if terrain == null:
+		terrain = valley.get_node_or_null("GroveTerrain") as Node3D
 	var physics_space: PhysicsDirectSpaceState3D = terrain.get_world_3d().direct_space_state
 	var slope_hit := _find_slope_hit(physics_space)
 	_assert(not slope_hit.is_empty(), "Terrain3D collision raycast finds a resculpted slope")
@@ -98,7 +100,10 @@ func _run() -> void:
 				_assert(reopened_rock.owner == reopened_valley
 					and reopened_rock.global_transform.is_equal_approx(placed_transform),
 					"reopened rock preserves its terrain position, rotation and scale")
-			var reopened_space: PhysicsDirectSpaceState3D = reopened_valley.get_node("CreekTerrain").get_world_3d().direct_space_state
+			var reopened_t := reopened_valley.get_node_or_null(reopened_valley.terrain_path) as Node3D
+			if reopened_t == null:
+				reopened_t = reopened_valley.get_node_or_null("GroveTerrain") as Node3D
+			var reopened_space: PhysicsDirectSpaceState3D = reopened_t.get_world_3d().direct_space_state
 			var reopened_hit := _raycast(reopened_space, Vector2(-10.0, 14.0))
 			_assert(not reopened_hit.is_empty(), "Terrain3D collision is available after reopening")
 			reopened_valley.free()

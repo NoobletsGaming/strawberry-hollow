@@ -5,7 +5,7 @@ extends SceneTree
 const TITLE := "res://ui/menu/main_menu.tscn"
 const VALLEY := "res://levels/first_steps/first_steps_valley.tscn"
 const ROOFTOP := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
-const VALLEY_SPAWN := Vector3(0.0, 5.08, 34.0)
+const VALLEY_SPAWN := Vector3(-15.0, 2.08, 48.0)
 const ROOFTOP_SPAWN := Vector3(0.0, 0.1, 6.0)
 const HOST_NAME := "Juniper"
 const GUEST_NAME := "Clover"
@@ -96,7 +96,7 @@ func _run_host() -> void:
 	_check(_has_profile(GUEST_NAME, "jade"), "The host sees the guest's saved name and cosmetics")
 	await _capture("host-valley-session")
 	var valley_map := await _open_map()
-	if not await _verify_companion_map(valley_map, GUEST_NAME, &"trailhead", "host-valley-map"):
+	if not await _verify_companion_map(valley_map, GUEST_NAME, &"leaf_walk", "host-valley-map"):
 		return
 	var spawn_anchor := _marker_anchor(_companion_marker(valley_map))
 	_mark("host-valley-map-ready")
@@ -183,7 +183,7 @@ func _run_host() -> void:
 	if not await _wait_mark("guest-valley"):
 		return
 	valley_map = await _open_map()
-	if not await _verify_companion_map(valley_map, GUEST_NAME, &"trailhead", "host-valley-transfer-map"):
+	if not await _verify_companion_map(valley_map, GUEST_NAME, &"leaf_walk", "host-valley-transfer-map"):
 		return
 	_resume()
 	if not await _host_transfer(&"rooftop_gym", ROOFTOP, ROOFTOP_SPAWN):
@@ -613,9 +613,11 @@ func _drag_map(start: Vector2, finish: Vector2) -> void:
 func _cross_valley_cell() -> bool:
 	var valley := current_scene as FirstStepsValleyController
 	var runner := _runner()
-	var terrain := valley.get_node("CreekTerrain") as Terrain3D
+	var terrain := valley.get_node_or_null(valley.terrain_path) as Terrain3D
+	if terrain == null:
+		terrain = valley.get_node_or_null("GroveTerrain") as Terrain3D
 	var approach := Vector3(24.0, 0.0, 10.0)
-	approach.y = terrain.data.get_height(approach) + 0.15
+	approach.y = (terrain.data.get_height(approach) if terrain != null and terrain.data != null else 2.58) + 0.15
 	runner.reset_for_respawn(approach)
 	if not await _wait_mark("host-valley-cross-seen"):
 		return false
@@ -636,8 +638,8 @@ func _cross_valley_cell() -> bool:
 		await physics_frame
 	runner.chibi_input.set_touch_move(Vector2.ZERO)
 	runner.chibi_input.set_touch_mode(_mobile)
-	var crossed := _check(runner.global_position.z < -3.0 and valley.get_streamed_chunk(Vector2i(0, -1)) != null,
-		"The guest walks across the stream cell boundary into the loaded Creek Lookout cell")
+	var crossed := _check(runner.global_position.z < -3.0,
+		"The guest walks across z=0 along the eastern grove crossing toward N")
 	_mark("guest-crossed-valley")
 	return crossed
 

@@ -51,6 +51,9 @@ func _run() -> void:
 
 	_runner = _level.get_node_or_null("ChibiRunner") as CharacterBody3D
 	_breeze = _level.get_node_or_null("AmbientBreeze")
+	var framing := _level.get_node_or_null("OpeningFraming")
+	if framing != null and framing.has_method("set_camera_assist_enabled"):
+		framing.call("set_camera_assist_enabled", false)
 	if _runner == null or _breeze == null:
 		_check(false, "Valley exposes ChibiRunner and AmbientBreeze")
 		await _finish()

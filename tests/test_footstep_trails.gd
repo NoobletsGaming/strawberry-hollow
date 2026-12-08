@@ -4,18 +4,29 @@ extends "res://tests/test_first_steps_full_journey.gd"
 ## CHIBI_FOOTSTEP_CAPTURE_DIR to collect chase and matched low-angle screenshots.
 
 
+const VALLEY_TERRAIN_FIXTURE := "res://tests/fixtures/valley_terrain_fixture.tscn"
+
+
 func _run() -> void:
 	Engine.physics_ticks_per_second = 60
 	_capture_dir = OS.get_environment("CHIBI_FOOTSTEP_CAPTURE_DIR").strip_edges()
 	var fallback := OS.get_cmdline_user_args().has("--footprint-fallback")
 	if fallback:
-		var valley := (load(FIRST_STEPS_SCENE) as PackedScene).instantiate() as FirstStepsValleyController
+		var valley := (load(VALLEY_TERRAIN_FIXTURE) as PackedScene).instantiate() as FirstStepsValleyController
 		valley.relief_enabled = false
 		root.add_child(valley)
 		current_scene = valley
-	elif not await _launch_from_atlas(&"first_steps", FIRST_STEPS_SCENE):
-		quit(1)
-		return
+	else:
+		if not await _launch_from_atlas(&"first_steps", FIRST_STEPS_SCENE):
+			quit(1)
+			return
+		await _ticks(16)
+		await _check_live_grove_footsteps()
+		if change_scene_to_file(VALLEY_TERRAIN_FIXTURE) != OK:
+			_check(false, "Valley terrain fixture opens")
+			quit(1)
+			return
+		await scene_changed
 	await _ticks(16)
 	await _check_valley(fallback)
 	await _check_moss_ripples(fallback)
@@ -27,6 +38,20 @@ func _run() -> void:
 	await _clean_teardown()
 	print("Footstep trails: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+
+
+func _check_live_grove_footsteps() -> void:
+	var player := current_scene.get_node("ChibiRunner") as ParkourController
+	var terrain := current_scene.get_node_or_null("GroveTerrain") as Terrain3D
+	var trail := current_scene.get_node_or_null("ValleyFootsteps/FootprintTrail")
+	_check(terrain != null and trail != null, "Live First Steps Grove binds GroveTerrain and ValleyFootsteps")
+	if player == null or trail == null:
+		return
+	player.chibi_input.set_touch_mode(true)
+	_set_world_move(player.chibi_input, player.camera_ctrl, Vector3.FORWARD)
+	await _ticks(30)
+	player.chibi_input.set_touch_move(Vector2.ZERO)
+	_check(int(trail.get("_count")) > 0, "Live First Steps Grove stamps footprints on GroveTerrain")
 
 
 func _launch_from_atlas(destination: StringName, path: String) -> bool:

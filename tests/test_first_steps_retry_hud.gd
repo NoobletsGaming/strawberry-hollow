@@ -38,8 +38,14 @@ func _run() -> void:
 		and not _has_property(controller, &"active_checkpoint_id"),
 		"The Valley controller exposes no player Retry action or active section checkpoint")
 
-	for path in ["DryCrossing", "RootLedges", "CanopyGap", "WindOverlook"]:
-		_assert(level.get_node_or_null(path + "/DeveloperStart") is Marker3D,
+	for path in [
+		"DeveloperStarts/NeutralReviewStart",
+		"DeveloperStarts/ElevatedStart",
+		"DeveloperStarts/WestSpurStart",
+		"DeveloperStarts/ClearingStart",
+	]:
+		var marker := level.get_node_or_null(path) as Marker3D
+		_assert(marker != null and marker.is_in_group(&"first_steps_developer_starts"),
 			"%s retains its editor-authored developer start" % path)
 
 	var start := runner.global_position

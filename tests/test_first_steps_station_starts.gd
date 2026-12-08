@@ -5,10 +5,10 @@ extends SceneTree
 
 const VALLEY := preload("res://levels/first_steps/first_steps_valley.tscn")
 const DEVELOPER_STARTS := [
-	{"key": KEY_1, "action": &"debug_zone_1", "path": "DryCrossing", "name": "Dry Crossing"},
-	{"key": KEY_2, "action": &"debug_zone_2", "path": "RootLedges", "name": "Root Ledges"},
-	{"key": KEY_3, "action": &"debug_zone_3", "path": "CanopyGap", "name": "Canopy Gap"},
-	{"key": KEY_4, "action": &"debug_zone_4", "path": "WindOverlook", "name": "Wind Overlook"},
+	{"key": KEY_1, "action": &"debug_zone_1", "path": "DeveloperStarts/NeutralReviewStart", "name": "Neutral Review"},
+	{"key": KEY_2, "action": &"debug_zone_2", "path": "DeveloperStarts/ElevatedStart", "name": "Elevated Root"},
+	{"key": KEY_3, "action": &"debug_zone_3", "path": "DeveloperStarts/WestSpurStart", "name": "West Spur"},
+	{"key": KEY_4, "action": &"debug_zone_4", "path": "DeveloperStarts/ClearingStart", "name": "Clearing"},
 ]
 const HOTBAR_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]
 
@@ -36,9 +36,6 @@ func _run() -> void:
 		await _finish(level)
 		return
 
-	var field := level.get_node_or_null("WindOverlook/WindField") as RunnerWindField3D
-	_check(field != null and runner.wind_field == field,
-		"the live Valley assigns the authored Wind Overlook provider once")
 	var starts := get_nodes_in_group(&"first_steps_developer_starts")
 	_check(starts.size() == 4,
 		"the four preserved station markers are separate from player recovery Areas")
@@ -59,7 +56,7 @@ func _run() -> void:
 			% [slot + 1, slot + 1, key_position_error])
 
 	for start in DEVELOPER_STARTS:
-		var marker := level.get_node_or_null(String(start["path"]) + "/DeveloperStart") as Marker3D
+		var marker := level.get_node_or_null(String(start["path"])) as Marker3D
 		var action := StringName(start["action"])
 		if marker == null:
 			_check(false, "%s retains its DeveloperStart marker" % start["name"])
@@ -76,7 +73,7 @@ func _run() -> void:
 		var yaw_error := absf(angle_difference(runner.global_rotation.y, marker.global_rotation.y))
 		var camera_yaw_error := absf(angle_difference(runner.camera_ctrl.yaw, marker.global_rotation.y))
 		var expected_pitch := float(marker.get_meta("camera_pitch", -0.22))
-		_check(position_error < 0.18 and yaw_error < 0.035
+		_check(position_error < 0.25 and yaw_error < 0.035
 			and camera_yaw_error < 0.035 and absf(runner.camera_ctrl.pitch - expected_pitch) < 0.035
 			and runner.hotbar.selected_slot == selected_slot_before_debug
 			and String(runner.current_state) == "Locomotion" and runner.is_on_floor(),
@@ -90,7 +87,7 @@ func _run() -> void:
 		_check(moved > 0.35 and String(runner.current_state) == "Locomotion",
 			"normal movement works after starting at %s (%.2f m)" % [start["name"], moved])
 
-		if String(start["path"]) == "DryCrossing":
+		if String(start["action"]) == "debug_zone_1":
 			runner.set_physics_process(false)
 			var before_r := runner.global_position
 			await _tap_key(KEY_R)

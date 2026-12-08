@@ -38,7 +38,7 @@ The source maps are packed into `materials/*_albedo_height.png` and `materials/*
 
 ## Painting Interactive Meadow
 
-Open First Steps Valley and select `CreekTerrain`. In Terrain3D’s **Textures** dock, select **Interactive Meadow** (the fifth swatch), then use **Paint Texture** (`B`) anywhere on the Valley’s terrain. The editor grows grass and small bellflowers from the painted surface, including across region boundaries. **Spray Texture** (`V`) gives lighter grass coverage at blended edges. Paint **Creek Earth** or another swatch over the meadow to clear the generated plants.
+Open First Steps Valley and select `GroveTerrain` (`CreekTerrain` in shared river fixtures). In Terrain3D’s **Textures** dock, select **Interactive Meadow** (the fifth swatch), then use **Paint Texture** (`B`) anywhere on the Valley’s terrain. The editor grows grass and small bellflowers from the painted surface, including across region boundaries. **Spray Texture** (`V`) gives lighter grass coverage at blended edges. Paint **Creek Earth** or another swatch over the meadow to clear the generated plants.
 
 Place a standard woodland stone from Scene Builder on painted ground. The preview clears instances beneath the stone’s footprint and restores them when the stone moves away or is removed. Add a custom stone’s root to the `meadow_vegetation_blocker` group to opt it in. Save the scene to store the paint in the terrain regions. Reopening the valley regenerates the preview from those regions. In play, grass parts and painted bellflowers bend and rebound around Chibi. The valley breeze also moves the bellflowers.
 

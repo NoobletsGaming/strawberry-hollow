@@ -53,8 +53,8 @@
 	  },
 	  "sticker": "res://ui/menu/art/atlas/postcards/first_steps_meadow.png",
 	  "title": "First Steps Valley",
-	  "tagline": "I wonder how cold the creek is.",
-	  "description": "Explore the creek and meadow. Test balance, climbing, swimming, and gliding.",
+	  "tagline": "Something stirs beneath the morning leaves.",
+	  "description": "Step out from beneath a damp leaf into a sunlit woodland grove. Climb roots, explore shaded hollows, and follow your curiosity.",
 	  "enabled": true,
 	  "scene": "res://levels/first_steps/first_steps_valley.tscn"
 	}

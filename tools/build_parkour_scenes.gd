@@ -377,10 +377,10 @@ func _build_rooftop_gym_scene() -> void:
 	# Low evening sun and lavender fill keep shaded route cues readable.
 	var env := Environment.new()
 	var sky := Sky.new()
-	# This atmosphere is static during play, so its radiance can be generated once.
-	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	# Clouds drift every frame, so the radiance uses the cheap real-time path.
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME
 	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = preload("res://levels/rooftop_gym/shaders/rooftop_sky.gdshader")
+	sky_mat.shader = preload("res://features/sky/world_sky.gdshader")
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -410,7 +410,6 @@ func _build_rooftop_gym_scene() -> void:
 	sun.shadow_enabled = true
 	sun.shadow_blur = 2.7
 	sun.directional_shadow_max_distance = 58.0
-	sky_mat.set_shader_parameter("sun_direction", sun.transform.basis.z.normalized())
 	root.add_child(sun)
 
 	# Soft sky bounce shapes the character even under the tall obstacles.
@@ -422,6 +421,14 @@ func _build_rooftop_gym_scene() -> void:
 	fill.light_energy = 0.28
 	fill.light_specular = 0.0
 	root.add_child(fill)
+
+	# The shared world sky follows the WorldClock autoload, like every level.
+	var world_sky := WorldSky.new()
+	world_sky.name = "WorldSky"
+	world_sky.world_environment = we
+	world_sky.sun_light = sun
+	world_sky.fill_light = fill
+	root.add_child(world_sky)
 
 	var mat_floor := _make_grid_mat(PALETTE.SURFACE, Color("cfc5c1"), 2.0, 0.85)
 	var mat_lane := _make_mat(Color("eee4dc"), 0.86)

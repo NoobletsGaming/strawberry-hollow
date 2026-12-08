@@ -76,8 +76,6 @@ func _ready() -> void:
 			_footprint_trail.setup(Callable(self, &"_publish_rooftop_footprints"))
 		_player.ground_footstep_planted.connect(_on_ground_footstep_planted)
 		_player.ground_footsteps_reset.connect(_clear_rooftop_footprints)
-		if OS.get_cmdline_user_args().has("--debug-menu"):
-			_add_sky_preview()
 
 
 func _setup_lan_session() -> void:
@@ -290,17 +288,6 @@ func _clear_rooftop_footprints() -> void:
 	for receiver in _footprint_surface_receivers:
 		if is_instance_valid(receiver):
 			receiver.clear()
-
-
-func _add_sky_preview() -> void:
-	var lighting := preload("res://levels/rooftop_gym/scripts/rooftop_celestial_lighting.gd").new()
-	lighting.name = "CelestialLighting"
-	lighting.setup($WorldEnvironment, $SunLight, $SkyFill, _player.camera_ctrl)
-	add_child(lighting)
-	var preview := preload("res://levels/rooftop_gym/scripts/rooftop_sky_preview.gd").new()
-	preview.name = "SkyPreview"
-	preview.setup(lighting, _player)
-	add_child(preview)
 
 
 func _physics_process(_delta: float) -> void:
