@@ -12,7 +12,7 @@
 
 The [world and scene architecture](references/world-architecture.md) records Chibi's current ownership and command boundaries, including First Steps streaming and LAN. It also records design defaults for future shared-world features.
 
-Change the owning page when a mechanic changes. Cross-link related rules and update any affected pages in the same change. If approved direction and observed behavior diverge, record the discrepancy and its resolution in the active changelog record.
+Change the owning page when a mechanic changes. Cross-link related rules and update any affected pages in the same change. If approved direction and observed behavior diverge, record the discrepancy and its resolution on the GitHub issue for the work.
 
 [Running and sprinting](gameplay/running.md) describes how Flow builds speed and how to sprint with Shift.
 
