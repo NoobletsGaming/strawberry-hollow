@@ -5,15 +5,16 @@
 [ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="3_runner"]
 [ext_resource type="PackedScene" path="res://features/building/arrange_sign/arrange_sign.tscn" id="4_sign"]
 [ext_resource type="Script" path="res://features/building/view/build_view.gd" id="5_view"]
+[ext_resource type="Shader" path="res://features/sky/world_sky.gdshader" id="6_sky_shader"]
+[ext_resource type="Script" path="res://features/sky/world_sky.gd" id="7_world_sky"]
+[ext_resource type="Script" path="res://features/sky/sky_linked_light.gd" id="8_sky_light"]
 
-[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial"]
-sky_top_color = Color(0.45, 0.66, 0.86, 1)
-sky_horizon_color = Color(0.93, 0.9, 0.8, 1)
-ground_bottom_color = Color(0.35, 0.42, 0.27, 1)
-ground_horizon_color = Color(0.78, 0.8, 0.66, 1)
+[sub_resource type="ShaderMaterial" id="SkyMaterial"]
+shader = ExtResource("6_sky_shader")
 
 [sub_resource type="Sky" id="Sky"]
 sky_material = SubResource("SkyMaterial")
+process_mode = 3
 
 [sub_resource type="Environment" id="Environment"]
 background_mode = 2
@@ -36,11 +37,18 @@ light_energy = 0.85
 shadow_enabled = true
 directional_shadow_max_distance = 80.0
 
+[node name="WorldSky" type="Node" parent="." node_paths=PackedStringArray("world_environment", "sun_light")]
+script = ExtResource("7_world_sky")
+world_environment = NodePath("../WorldEnvironment")
+sun_light = NodePath("../SunLight")
+
 [node name="RoomGlow" type="OmniLight3D" parent="."]
 position = Vector3(-1.6, 1.9, -2.5)
 light_color = Color(1, 0.88, 0.68, 1)
 light_energy = 0.5
 omni_range = 5.0
+script = ExtResource("8_sky_light")
+follows = 1
 
 [node name="HomeShell" type="Node3D" parent="."]
 script = ExtResource("2_shell")
