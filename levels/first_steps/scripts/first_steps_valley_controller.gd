@@ -18,11 +18,11 @@ const DEFAULT_CAMERA_PITCH := -0.22
 
 @export var runner_path: NodePath = NodePath("ChibiRunner")
 @export var safe_spawn_path: NodePath = NodePath("SafeSpawn")
-@export var terrain_path: NodePath = NodePath("CreekTerrain")
+@export var terrain_path: NodePath = NodePath("GroveTerrain")
 @export_range(-100.0, 0.0, 0.5) var fall_limit_y: float = -24.0
 @export var chunk_streaming_enabled: bool = true
 @export_group("Developer start")
-@export var developer_section_start_path: NodePath = NodePath("DryCrossing/DeveloperStart")
+@export var developer_section_start_path: NodePath = NodePath("DeveloperStarts/NeutralReviewStart")
 @export var developer_section_start_enabled: bool = true
 @export_group("Water caustics")
 @export var water_body_path: NodePath = NodePath("CreekWater")

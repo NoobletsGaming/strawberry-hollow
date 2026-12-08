@@ -1,6 +1,6 @@
 extends SceneTree
 
-const LEVEL := "res://levels/first_steps/first_steps_valley.tscn"
+const LEVEL := "res://tests/fixtures/valley_terrain_fixture.tscn"
 const CATALOG := preload("res://Data/scene_builder/scene_builder_database.tres")
 const PLACEMENT := preload("res://addons/scene_builder/scene_builder_placement.gd")
 const FOLIAGE_SHADER := preload("res://assets/environment/woodland/foliage.gdshader")

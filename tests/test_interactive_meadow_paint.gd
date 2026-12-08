@@ -1,6 +1,6 @@
 extends SceneTree
 
-const VALLEY := "res://levels/first_steps/first_steps_valley.tscn"
+const VALLEY := "res://tests/fixtures/valley_terrain_fixture.tscn"
 const MEADOW := NodePath("Dressing/Bend/CreekVegetation/InteractiveMeadow")
 const CENTER := Vector3(-21.0, 0.0, -8.0)
 const TRAILHEAD_SEAM := Vector3(0.0, 0.0, 26.0)
