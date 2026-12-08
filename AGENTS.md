@@ -114,7 +114,8 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 
 | Location | What belongs here |
 | --- | --- |
-| `features/sky/` and `features/world_time/` | Place a `WorldSky` node in each level and point it at the level's WorldEnvironment, sun and optional fill light. The sky material uses `world_sky.gdshader`. Shared time-of-day palettes live in `palettes/`. Give a level its own palettes or cloud tuning only when its look should differ. The `WorldClock` autoload owns the time of day. |
+| `features/sky/` and `features/world_time/` | Place a `WorldSky` node in each level and point it at the level's WorldEnvironment, sun and optional fill light. The sky material uses `world_sky.gdshader`. Shared time-of-day palettes live in `palettes/`. Give a level its own palettes or cloud tuning only when its look should differ. The `WorldClock` autoload owns the time of day and the saved day count; a level's root joins the `world_time_level` group to let time pass there. |
+| `features/persistence/` | The `SavePoints` autoload says when to save (scene change, quit, Android backgrounding, once a minute); durable features connect to `save_point` and write their own file through `JsonSaveFile`. |
 | `features/water/` | Place `water_body_3d.tscn` in a level and set its outline, depth, and profile. Shared scripts, profiles, river tools, shaders, and examples have their own subfolders. |
 | `features/runner/` | The playable `chibi_runner.tscn`, movement and climbing, camera, animation, gear, swimming, and runner effects. |
 | `features/stations/` | Placeable beam, pole, line, swing, and trampoline scenes, their behavior, and equipment paint defaults. Set station dimensions and line mode on each instance. |

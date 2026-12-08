@@ -16,6 +16,8 @@ The [world and scene architecture](references/world-architecture.md) records Chi
 
 Change the owning page when a mechanic changes. Cross-link related rules and update any affected pages in the same change. If approved direction and observed behavior diverge, record the discrepancy and its resolution on the GitHub issue for the work.
 
+[World time](gameplay/world-time.md) describes the shared time of day, when it passes, and how it is kept between sessions.
+
 [Running and sprinting](gameplay/running.md) describes how Flow builds speed and how to sprint with Shift.
 
 [Gameplay camera](gameplay/camera.md) describes mouse-wheel zoom during play.

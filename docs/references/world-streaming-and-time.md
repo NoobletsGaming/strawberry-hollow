@@ -44,7 +44,13 @@ Give the shared world one continuous authoritative time value when a feature nee
 
 Choose offline advancement when designing the feature. In LAN play the host owns the clock. Live clock updates and save acknowledgments have separate lifetimes. Keep editor time preview isolated from gameplay, using a requested time to evaluate visuals or derived values. The sky preview panel is an existing example. [World architecture](world-architecture.md)
 
-The [`WorldClock` autoload](../../features/world_time/world_clock.gd) is the current time-of-day clock. It holds the hour, moon phase, day length and cloud drift, and it keeps running across level changes. In LAN play the host sends it to guests every two seconds, and a guest snaps to the host's time when it drifts. Each level's [`WorldSky`](../../features/sky/world_sky.gd) node reads it. The clock is not saved yet, so a new launch starts at 17:30.
+The [`WorldClock` autoload](../../features/world_time/world_clock.gd) is the one world clock. It keeps a single count, `world_minutes`, that only goes up. The hour (`time_of_day`) and the `day` are derived from it, and `day_started(day)` fires once for each new day. A new world starts on day 0 at 17:30. Assigning an hour, or calling `advance_to_hour()`, moves forward to the next time that hour comes round; nothing winds the count back. It also holds the moon phase, day length (16 real minutes per day) and cloud drift. Each level's [`WorldSky`](../../features/sky/world_sky.gd) node reads it.
+
+Time passes only while the current scene is a playable level. A level opts in by putting its root node in the `world_time_level` group, as the Rooftop Gym, First Steps and the bedroom and garden do. The title, Atlas and loading screens don't count. Pausing the game stops the clock because the autoload pauses with the tree.
+
+The clock saves to its own file, `user://world_clock.json`, at every save point from the [`SavePoints` autoload](../../features/persistence/save_points.gd): changing scene, closing the window, quitting, Android backgrounding, and once a minute during play. Other durable features connect to the same `save_point` signal rather than adding their own hooks. Files are written through [`JsonSaveFile`](../../features/persistence/json_save_file.gd): written beside the old file, read back, then swapped in, with a backup; a file it cannot read is set aside, never overwritten. The world waits while the game is closed: the save holds no real-world time, and loading restores the saved count with no catch-up.
+
+In LAN play the host sends its count to guests every two seconds, and a guest snaps to the host's time when it drifts. A guest shows the host's day and time but never saves it. When the session ends, the guest reloads its own saved count, so visiting cannot change a world's age. The clock message is part of LAN protocol version 4.
 
 ## Two-region prototype acceptance
 
