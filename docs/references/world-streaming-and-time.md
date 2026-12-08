@@ -42,7 +42,9 @@ Live nodes are runtime views of those records. On chunk load, build the authored
 
 Give the shared world one continuous authoritative time value when a feature needs gameplay time. Store planting times and schedules against that clock and derive age from saved timestamps. The loaded world owns time so a chunk unload leaves its rate alone. Evaluate one-time outcomes once across repeated loads.
 
-Choose offline advancement when designing the feature. In LAN play the host owns the clock. Live clock updates and save acknowledgments have separate lifetimes. Keep editor time preview isolated from gameplay, using a requested time to evaluate visuals or derived values. The Rooftop sky preview is an existing editor example. [World architecture](world-architecture.md)
+Choose offline advancement when designing the feature. In LAN play the host owns the clock. Live clock updates and save acknowledgments have separate lifetimes. Keep editor time preview isolated from gameplay, using a requested time to evaluate visuals or derived values. The sky preview panel is an existing example. [World architecture](world-architecture.md)
+
+The [`WorldClock` autoload](../../features/world_time/world_clock.gd) is the current time-of-day clock. It holds the hour, moon phase, day length and cloud drift, and it keeps running across level changes. In LAN play the host sends it to guests every two seconds, and a guest snaps to the host's time when it drifts. Each level's [`WorldSky`](../../features/sky/world_sky.gd) node reads it. The clock is not saved yet, so a new launch starts at 17:30.
 
 ## Two-region prototype acceptance
 

@@ -9,6 +9,8 @@
 [ext_resource type="PackedScene" path="res://levels/first_steps/environment/ambient_breeze.tscn" id="7_ambient_breeze"]
 [ext_resource type="Script" path="res://levels/first_steps/scripts/grove_opening_framing.gd" id="8_opening_framing"]
 [ext_resource type="Script" path="res://features/fairies/grove/grove_morning_director.gd" id="32_morning_director"]
+[ext_resource type="Shader" path="res://features/sky/world_sky.gdshader" id="40_world_sky_shader"]
+[ext_resource type="Script" path="res://features/sky/world_sky.gd" id="41_world_sky"]
 [ext_resource type="Script" uid="uid://70qrrm5eodic" path="res://levels/first_steps/environment/scripts/creek_vegetation.gd" id="9_creek_vegetation"]
 [ext_resource type="Script" uid="uid://cc17jgct05068" path="res://levels/first_steps/terrain/interactive_meadow.gd" id="10_interactive_meadow"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/mound_variants/trail_cushion.glb" id="11_trail_cushion"]
@@ -33,15 +35,12 @@
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/bell_cup_dress_a.glb" id="30_bell_cup_dress_a"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/bell_cup_dress_b.glb" id="31_bell_cup_dress_b"]
 
-[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_grove_morning"]
-sky_top_color = Color(0.36, 0.62, 0.76, 1)
-sky_horizon_color = Color(0.96, 0.82, 0.66, 1)
-ground_bottom_color = Color(0.28, 0.37, 0.26, 1)
-ground_horizon_color = Color(0.65, 0.73, 0.52, 1)
-sun_angle_max = 18.0
+[sub_resource type="ShaderMaterial" id="SkyMaterial_grove_morning"]
+shader = ExtResource("40_world_sky_shader")
 
 [sub_resource type="Sky" id="Sky_grove_morning"]
 sky_material = SubResource("SkyMaterial_grove_morning")
+process_mode = 3
 
 [sub_resource type="Environment" id="Environment_grove_morning"]
 background_mode = 2
@@ -76,6 +75,11 @@ light_energy = 1.14
 shadow_enabled = true
 shadow_blur = 1.6
 directional_shadow_max_distance = 96.0
+
+[node name="WorldSky" type="Node" parent="." node_paths=PackedStringArray("world_environment", "sun_light")]
+script = ExtResource("41_world_sky")
+world_environment = NodePath("../WorldEnvironment")
+sun_light = NodePath("../Sun")
 
 [node name="GroveTerrain" parent="." unique_id=1823273876 instance=ExtResource("2_terrain")]
 displacement_scale = 0.42

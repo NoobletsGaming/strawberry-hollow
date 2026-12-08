@@ -8,11 +8,11 @@
 
 ### Other active work
 
-
 Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
 
 ## Completed work
 
+- **Global world sky and clock · 2026-12-08** · User-approved · The pastel sky is now a shared feature in every level, driven by one `WorldClock` that LAN hosts send to guests. Rooftop Gym and First Steps use it. Verified on macOS Metal with the test suite passing. [Plan, verification, and approval](changelog/2026-12-08-global-world-sky.md)
 - **Rooftop pastel sky and time of day · 2026-12-08** · User-approved · Drifting cumulus and wisps, palette-driven time of day from a `SkyCycle` node, and moon phases that set night brightness. Verified on macOS Metal with the test suite passing. [Plan, verification, and approval](changelog/2026-12-08-rooftop-pastel-sky.md)
 - **Strawberry Hollow tooling cleanup · 2026-12-07** · Both checkpoints user-approved and published. Consolidated picnic artwork, retired one-off creek and benchmark tools, and shared Blender exporter logic. Verified matched picnic previews, Godot gameplay and menu flows, Blender export comparisons, wardrobe behavior, and Scene Builder placement. [Cleanup and gameplay checks](changelog/2026-12-06-tooling-cleanup-01.md) · [Blender refactor and closeout](changelog/2026-12-06-tooling-cleanup-02.md#publication-and-closeout)
 - **Official Strawberry Hollow repository · 2026-12-06** · User-approved cutover and verified build-only workflow. The game uses the sibling source-art resources and both platforms build from a clean game checkout. [Cutover and build verification](changelog/2026-12-06-official-repository.md) · [Earlier source-art layout](changelog/2026-12-05-source-art-layout.md)
@@ -24,9 +24,10 @@ Add each active target here with its owner, status, and a short description. Che
 - **First Steps zipline reach · 2026-12-05** · User-approved after playtesting · Chibi can jump onto the Canopy Gap zipline from the swing landing after stopping or on a run-up. [Plan, verification, and approval](changelog/2026-12-05-first-steps-zipline-reach.md#2026-12-05-approval-for-publication)
 - **Shared moss and flower response · 2026-12-05** · User-approved in both levels · Moss and flowers sway and bend as Chibi passes, then spring back while moss stays attached to solid surfaces. [Plan, verification, and approval](changelog/2026-12-05-shared-moss-flower-response.md#2026-12-05-approval-for-publication)
 - **Shared low-poly journal map · 2026-12-05** · User-approved · Both levels have generated journal maps, with Chibi and landmark pins in First Steps and five Travel destinations on Rooftop Gym. [Plan, verification, and approval](changelog/2026-12-05-shared-journal-map.md#2026-12-05-approval-and-publication)
-- **Rooftop fungus block and small growable response · 2026-12-05** · User-approved · Chibi can climb the Rooftop fungus block while small mushrooms and bellflowers bend in response. [Plan, verification, and approval](changelog/2026-12-05-rooftop-fungus-and-growable-response.md#2026-12-05-implementation-and-verification)
 
 ## History and retention
+
+Revision `c57e19c` contains the index before the global sky entry was added. The Rooftop fungus block and small growable response entry aged out of the 12-entry index, and its record remains in the archive.
 
 Revision `285966f` contains the index before the Rooftop sky entry was added. The Rooftop Gym reactive grass field entry aged out of the 12-entry index. [Its record](changelog/2026-12-05-rooftop-reactive-grass-field.md) remains in the archive.
 

@@ -1,13 +1,22 @@
 extends CanvasLayer
 
-const Lighting := preload("res://levels/rooftop_gym/scripts/rooftop_celestial_lighting.gd")
+## Debug panel (key L, `--debug-menu`) that previews an hour and moon phase on
+## a level's WorldSky without changing the shared world clock.
+
+const PRESETS: Array[Dictionary] = [
+	{"label": "Dawn", "hour": 6.0},
+	{"label": "Day", "hour": 10.0},
+	{"label": "Golden", "hour": 17.5},
+	{"label": "Dusk", "hour": 19.5},
+	{"label": "Night", "hour": 23.0},
+]
 const TouchPointer := preload("res://ui/hud/menu_touch_pointer.gd")
 const PHASE_NAMES := [
 	"New moon", "Waxing crescent", "First quarter", "Waxing gibbous",
 	"Full moon", "Waning gibbous", "Last quarter", "Waning crescent",
 ]
 
-var _lighting: Lighting
+var _sky: WorldSky
 var _input_handler: ChibiInput
 var _touch_hud: CanvasLayer
 var _pointer := TouchPointer.new()
@@ -20,8 +29,8 @@ var _phase_label: Label
 var _touch_was_processing := true
 
 
-func setup(lighting: Lighting, player: ParkourController) -> void:
-	_lighting = lighting
+func setup(sky: WorldSky, player: ParkourController) -> void:
+	_sky = sky
 	_input_handler = player.chibi_input
 	_touch_hud = player.touch_hud
 
@@ -57,7 +66,7 @@ func _ready() -> void:
 	var header := HBoxContainer.new()
 	column.add_child(header)
 	var title := Label.new()
-	title.text = "Rooftop sky"
+	title.text = "Sky preview"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	_button(header, "Default", _restore)
@@ -65,12 +74,12 @@ func _ready() -> void:
 
 	var presets := HBoxContainer.new()
 	column.add_child(presets)
-	for preset in Lighting.PRESETS:
+	for preset in PRESETS:
 		var button := _button(presets, preset.label, _choose_hour.bind(float(preset.hour)))
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	_time_label = Label.new()
-	_time_label.text = "Time of day · Authored"
+	_time_label.text = "Time of day · World clock"
 	column.add_child(_time_label)
 	_time = _slider(column, "TimeSlider", 24.0, 0.05, 9.0)
 	_phase_label = Label.new()
@@ -147,7 +156,7 @@ func _choose_hour(hour: float) -> void:
 
 
 func _update_preview(_value: float) -> void:
-	_lighting.apply_preview(_time.value, _phase.value)
+	_sky.begin_preview(_time.value, _phase.value)
 	var minutes := roundi(_time.value * 60.0) % 1440
 	_time_label.text = "Time of day · %02d:%02d" % [floori(minutes / 60.0), minutes % 60]
 	_update_phase_label()
@@ -155,10 +164,10 @@ func _update_preview(_value: float) -> void:
 
 func _update_phase_label() -> void:
 	var name_index := roundi(_phase.value * PHASE_NAMES.size()) % PHASE_NAMES.size()
-	var lit_percent := roundi(100.0 * Lighting.moon_fraction(_phase.value))
+	var lit_percent := roundi(100.0 * WorldSky.moon_fraction(_phase.value))
 	_phase_label.text = "Moon phase · %s (%d%% lit)" % [PHASE_NAMES[name_index], lit_percent]
 
 
 func _restore() -> void:
-	_lighting.restore_authored()
-	_time_label.text = "Time of day · Authored"
+	_sky.end_preview()
+	_time_label.text = "Time of day · World clock"

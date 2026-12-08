@@ -380,7 +380,7 @@ func _build_rooftop_gym_scene() -> void:
 	# Clouds drift every frame, so the radiance uses the cheap real-time path.
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME
 	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = preload("res://levels/rooftop_gym/shaders/rooftop_sky.gdshader")
+	sky_mat.shader = preload("res://features/sky/world_sky.gdshader")
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -422,15 +422,13 @@ func _build_rooftop_gym_scene() -> void:
 	fill.light_specular = 0.0
 	root.add_child(fill)
 
-	# One clock drives the sky palette, cloud drift, sun, fill, ambient and fog.
-	var sky_cycle := RooftopSkyCycle.new()
-	sky_cycle.name = "SkyCycle"
-	sky_cycle.world_environment = we
-	sky_cycle.sun_light = sun
-	sky_cycle.fill_light = fill
-	for palette_name in ["night", "dawn", "day", "afternoon", "golden_hour", "dusk"]:
-		sky_cycle.palettes.append(load("res://levels/rooftop_gym/sky_palettes/%s.tres" % palette_name))
-	root.add_child(sky_cycle)
+	# The shared world sky follows the WorldClock autoload, like every level.
+	var world_sky := WorldSky.new()
+	world_sky.name = "WorldSky"
+	world_sky.world_environment = we
+	world_sky.sun_light = sun
+	world_sky.fill_light = fill
+	root.add_child(world_sky)
 
 	var mat_floor := _make_grid_mat(PALETTE.SURFACE, Color("cfc5c1"), 2.0, 0.85)
 	var mat_lane := _make_mat(Color("eee4dc"), 0.86)

@@ -1,8 +1,8 @@
 @tool
-class_name RooftopSkyPalette
+class_name SkyPalette
 extends Resource
 
-## One time-of-day look for the Rooftop sky. RooftopSkyCycle holds this palette
+## One time-of-day look for the shared world sky. WorldSky holds this palette
 ## from `hour` for `hold_hours`, then blends toward the next palette.
 
 @export var label := "Golden hour"

@@ -1,6 +1,6 @@
-[gd_resource type="Resource" script_class="RooftopSkyPalette" format=3]
+[gd_resource type="Resource" script_class="SkyPalette" format=3]
 
-[ext_resource type="Script" path="res://levels/rooftop_gym/scripts/rooftop_sky_palette.gd" id="1_palette"]
+[ext_resource type="Script" path="res://features/sky/sky_palette.gd" id="1_palette"]
 
 [resource]
 script = ExtResource("1_palette")
