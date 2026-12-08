@@ -1,0 +1,156 @@
+# Bedroom and garden building
+
+**Date** 2026-12-08 · **Owner** Claude · **Status** Slice 1 of 6 approved by the user. Slice 2 not started.
+
+Source pack: `../Bedroom-Garden/` (beside the game repository). Its measured plan, catalogue sizes and placement rules are the spec except where this record changes them.
+
+## Player intent
+
+Arranging Chibi's room should be a pleasure in itself, in the spirit of The Sims: pick something up, see exactly where it will go, set it down with a satisfying tap, try again freely. Then walk in on foot and see the room you made.
+
+## Changes from the pack
+
+- The Atlas title stays **Change can be scary...**.
+- Keyboard and mouse only. Touch and controller come later. The builder takes intentions (aim, rotate, confirm, cancel) so they can be added without changing the rules.
+- No Blender work. Art is temporary and CC0 until the real assets arrive.
+- Work stops for review after every slice.
+
+## Temporary art
+
+Everything temporary lives in `assets/temp_placeholder/`, one subfolder per source, with a `README.md` listing each file, its source, licence and what it stands in for. Each catalogue item has one wrapper scene under `features/building/items/`; replacing art means changing the model in that scene. Sizes, footprints and surfaces come from catalogue data, so real art swaps in without changing rules.
+
+### Packs to approve (all CC0, free tier)
+
+| Pack | Download | Used for |
+| --- | --- | --- |
+| [KayKit Furniture Bits](https://kaylousberg.itch.io/furniture-bits) | 3.6 MB | Bed, stool, rug, lamp, picture frames |
+| [Tiny Treats House Plants](https://tinytreats.itch.io/house-plants) | 17 MB | Pots, watering can |
+| [Tiny Treats Pleasant Picnic](https://tinytreats.itch.io/pleasant-picnic) | 3.4 MB | Cushion, mug |
+| [Tiny Treats Pretty Park](https://tinytreats.itch.io/pretty-park) | 2.8 MB | Garden bench, small flowers |
+| [Tiny Treats Homely House](https://tinytreats.itch.io/homely-house) | 3.1 MB | Moving crate (its parcel box) |
+| [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds) | size not shown on page | Pick up, turn, place, reject sounds |
+
+Licences and sizes were read from each page on 2026-12-08. The model choices come from the preview pictures; exact files are confirmed after download.
+
+### Item coverage
+
+| Item | Stand-in |
+| --- | --- |
+| Writing desk, book, tray, fence bay, fence post | The five models supplied in the pack |
+| Bed, round stool, rug, lamp, framed keepsake | Furniture Bits (stool and lamp shapes differ from the brief) |
+| Garden bench, daisy plug | Pretty Park |
+| Moving crate | Homely House |
+| Watering can | House Plants |
+| Mug, cushion | Pleasant Picnic |
+| Potted strawberry | House Plants pot with the game's `valley_strawberry.glb` |
+| Lavender plug | The game's bellflowers, tinted |
+| Daisy vase | Small pot plus a park flower |
+| Cubby cabinet, planter box | Simple shapes made in Godot (no pack match) |
+| Floor, walls, roof, door, window, lawn, pegs, sign badge | Simple shapes made in Godot; sign reuses the woodland waymark |
+
+## What makes it feel like The Sims
+
+In the pack already: live ghost under the cursor, clear valid or invalid footprint with a reason, grid and free placement, moving furniture with its contents, undo and redo.
+
+Added by this plan:
+
+- **Hover and lift.** The item under the cursor highlights. Picked-up items rise slightly over a soft shadow and settle with a small bounce and sound.
+- **Sims camera** (changed on 2026-12-08 at the user's request, replacing 90° steps): free pan, rotate, tilt and zoom, walls up / cutaway / down, top-down view and an in-game controls card.
+
+## Controls
+
+Camera (built in slice 1): WASD, arrows or right-drag to move; wheel-drag or `Ctrl`+right-drag to rotate and tilt; `,` / `.` to turn; wheel or `Z` / `X` to zoom; `Home` / `End` for walls; `T` for top-down; `Esc` or Done to finish.
+
+Objects (slices 2 to 5, Sims keys): left click to pick up and place; `,` / `.` to turn a held item; right click or `Esc` to cancel; `Alt` to place off the grid; `G` to toggle the grid; `Shift`+click to keep placing; `E` eyedropper to copy; `K` or `Delete` to remove; `R` to change colour; `Ctrl`/`Cmd`+`Z` and `Ctrl`/`Cmd`+`Y` to undo and redo.
+
+## How it is built
+
+- `features/building/`: item definitions, surfaces and sockets, placement rules, edit history, save, build camera and UI. Reusable by later levels.
+- `levels/intro_home/`: room, garden, protected routes, seeded desk, allowed catalogue, save name.
+- The layout is plain data (stable IDs, support, local position, finish). Scene nodes only display it. This is in place from slice 2 so undo and save do not need a rewrite.
+
+## Slices
+
+Each slice ends with tests, screenshots, your playtest and, once you approve, a commit and push.
+
+### 1. Walk in
+- [x] Add temporary art and its README
+- [x] Block out the measured room, doorway, garden and fence with collision
+- [x] Enable the Intro pin, solo only
+- [x] Spawn Chibi; add the Arrange sign and prompt
+- [x] Switch to the overhead camera and back, with Sims camera controls and wall modes
+
+**You check:** from the title screen, walk the room and garden, enter and leave Arrange. You cannot escape the fence.
+
+### 2. The feel (most important review)
+- [ ] Layout data, surfaces and placement rules
+- [ ] Desk, tray and book: ghost, pick up, turn, place, cancel
+- [ ] Moving a support carries what is on it
+- [ ] Hover, lift, settle, sounds, footprint and reason text
+
+**You check:** put a book on a tray on the desk, move and turn the desk, walk in and look. Tell me what feels wrong; we tune before adding items.
+
+### 3. Safe to play with
+- [ ] Undo, redo, delete, keep placing, copy
+- [ ] Save and restore, with backup recovery
+- [ ] Protected doorway, spawn and sign; furniture collision on foot
+
+**You check:** rearrange, undo, quit and restart. Everything is where you left it.
+
+### 4. The catalogue
+- [ ] Four tabs with picture cards
+- [ ] All flat-surface items, including bench, stool, mug, pot, lamp, vase, cushion, watering can
+
+**You check:** furnish the room and garden. Look for items that sit or collide badly.
+
+### 5. Special items
+- [ ] Rug under furniture
+- [ ] Picture pegs and planter hollows
+- [ ] Cubby with Inside view; two-crate stacking limit
+- [ ] Colour finishes
+
+**You check:** the six arrangements and their deliberate failures from the pack.
+
+### 6. Finish
+- [ ] Exported build loads the level and art
+- [ ] First Steps and Rooftop menu and LAN flows unchanged
+- [ ] Gameplay documentation and replacement list for the real assets
+
+**You check:** one full run from a fresh save.
+
+## Verification
+
+Godot 4.7.2, Mobile renderer. Headless tests for placement geometry, support transforms and save round trips; an entry-to-sign-to-desk test; the existing `run_tests.gd`, atlas and menu-flow tests (the menu test's Intro expectation changes). Touch and controller are not tested.
+
+## Open decisions
+
+1. Intro pin: open its postcard with Play, like other pins (recommended), or load on one click as the pack asks.
+2. Approve the added Sims-style controls, including turning the view.
+3. Approve the packs above.
+
+## Review
+
+- 2026-12-08: user approved the plan and the packs.
+- 2026-12-08: user did not like the fixed angle and quarter turns, and asked for The Sims' camera shortcuts with a reminder. Implemented.
+- 2026-12-08: user approved slice 1 for commit and push. Before the commit, `test_intro_home.gd`, `run_tests.gd`, `test_atlas_catalog.gd` and `test_menu_level_flow.gd` (desktop) passed again, headless.
+
+## Slice 1 record, 2026-12-08
+
+**Paths:** `levels/intro_home/`, `features/building/` (view, arrange sign, model fit), `assets/temp_placeholder/`, `tests/test_intro_home.gd`, `docs/gameplay/intro-home.md`. Changed: atlas config, catalogue and postcard (`solo`), main menu and LAN region gates, HUD `set_world_modal`, physics layer 6 `PlayerBoundary`.
+
+**Checks** (Godot 4.7.2, macOS, Apple M1, Forward Mobile, 1280x720; input injected by script):
+
+| Check | Result |
+| --- | --- |
+| `test_intro_home.gd`: door, sign, camera controls, walls, exit, 11 sprint-and-jump escape attempts, LAN travel gate | Pass |
+| Title, Play, Intro pin, postcard Play, arrive in bedroom (windowed) | Pass |
+| `run_tests.gd`, `test_atlas_catalog.gd`, `test_valley_lan_transport.gd` | Pass |
+| `test_menu_level_flow.gd`, desktop and `--mobile-menu` | Pass |
+| `test_first_steps_lan_game.gd`, host and guest | Pass |
+| `test_atlas_join_by_ip_ui.gd` | Fails: it expects no Join by IP on Rooftop Gym. By reading the code this predates the slice (Rooftop has supported LAN since 2026-12-05); not run on unchanged main, not fixed. |
+
+The LAN and older suites ran before the camera rework; it touched only the build view.
+
+**Not done:** Mac trackpad gestures and a real mouse have not been tried by hand. Exported build not checked (slice 6). Furniture cannot be placed yet.
+
+**Temporary art notes:** the stand-in bed is blue, not the brief's red quilt. The user supplied Kenney Interface Sounds on 2026-12-08; six are in the temporary folder for slice 2, picked by filename and not yet auditioned.

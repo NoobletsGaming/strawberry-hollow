@@ -511,7 +511,7 @@ func _is_launchable_region(region_id: StringName) -> bool:
 	var catalog := AtlasCatalog.new()
 	catalog.read_catalog()
 	var record: Variant = catalog.destinations.get(region_id)
-	return record is Dictionary and not AtlasCatalog.launch_scene(record).is_empty()
+	return record is Dictionary and AtlasCatalog.supports_lan(record)
 
 
 func _selected_local_profile() -> Dictionary:

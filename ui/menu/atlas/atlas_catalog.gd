@@ -54,6 +54,11 @@ static func launch_scene(record: Dictionary) -> String:
 	return ""
 
 
+## Solo destinations offer Play only: no Join by IP and no LAN region transfer.
+static func supports_lan(record: Dictionary) -> bool:
+	return not record.get("solo", false) and not launch_scene(record).is_empty()
+
+
 static func _record_problem(record: Variant) -> String:
 	if not record is Dictionary:
 		return "expected an object"
@@ -66,6 +71,8 @@ static func _record_problem(record: Variant) -> String:
 		return "position must contain two numbers"
 	if not record.get("enabled") is bool or not record.get("scene") is String:
 		return "expected an enabled boolean and a scene path (or empty string)"
+	if not record.get("solo", false) is bool:
+		return "solo must be a boolean"
 	var pin: Variant = record.get("pin")
 	if not pin is Dictionary or not _positive(pin.get("scale", 0.75)):
 		return "pin needs a positive scale"

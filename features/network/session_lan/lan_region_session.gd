@@ -804,7 +804,7 @@ func _scene_path_for_region(region_id: StringName) -> String:
 	var catalog := AtlasCatalog.new()
 	catalog.read_catalog()
 	var record: Variant = catalog.destinations.get(region_id)
-	return AtlasCatalog.launch_scene(record) if record is Dictionary else ""
+	return AtlasCatalog.launch_scene(record) if record is Dictionary and AtlasCatalog.supports_lan(record) else ""
 
 
 func _region_name(region_id: StringName) -> String:

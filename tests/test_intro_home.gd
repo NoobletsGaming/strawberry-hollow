@@ -1,0 +1,305 @@
+extends SceneTree
+
+## Plays the intro home with real input actions: door, sign, arranging view and
+## fence. Run windowed with `-- --capture <dir>` to also save screenshots.
+
+const LEVEL := "res://levels/intro_home/intro_home.tscn"
+const HomeShell := preload("res://levels/intro_home/home_shell.gd")
+const Catalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
+
+var _failures: Array[String] = []
+var _capture_dir := ""
+var _level: Node3D
+var _runner: ParkourController
+var _view: BuildView
+var _sign: ArrangeSign
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.has("--capture"):
+		_capture_dir = args[args.find("--capture") + 1]
+	_run.call_deferred()
+
+
+func _run() -> void:
+	_check_catalog()
+	await _check_transfer_gate()
+	_level = (load(LEVEL) as PackedScene).instantiate() as Node3D
+	root.add_child(_level)
+	current_scene = _level
+	await _frames(40)
+	_runner = _level.get("runner")
+	_view = _level.get("build_view")
+	_sign = _level.get("arrange_sign")
+	_check_plot()
+	await _shot("01-spawn")
+	await _walk_to_sign()
+	await _check_arranging()
+	await _check_containment()
+	_level.free()
+	if _failures.is_empty():
+		print("PASS intro home")
+		quit(0)
+	else:
+		for failure in _failures:
+			printerr("FAIL ", failure)
+		quit(1)
+
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append(message)
+
+
+func _check_catalog() -> void:
+	var catalog := Catalog.new()
+	catalog.read_catalog()
+	var intro: Dictionary = catalog.destinations.get(&"intro", {})
+	_expect(intro.get("title") == "Change can be scary...", "Intro keeps its title.")
+	_expect(Catalog.launch_scene(intro) == LEVEL, "Intro launches the home level.")
+	_expect(not Catalog.supports_lan(intro), "Intro is solo.")
+	for id: StringName in [&"first_steps", &"rooftop_gym"]:
+		_expect(Catalog.supports_lan(catalog.destinations[id]), "%s keeps LAN." % id)
+
+
+func _check_transfer_gate() -> void:
+	var atlas := (load("res://ui/menu/atlas/atlas_preview.tscn") as PackedScene).instantiate() as Control
+	root.add_child(atlas)
+	await _frames(5)
+	atlas.call("set_region_transfer_mode", true)
+	atlas.call("_set_selected_destination", &"intro")
+	var play := atlas.find_child("LaunchButton", true, false) as BaseButton
+	_expect(play.disabled, "A LAN host cannot travel to Intro.")
+	atlas.call("_set_selected_destination", &"rooftop_gym")
+	_expect(not play.disabled, "A LAN host can still travel to Rooftop Gym.")
+	atlas.free()
+
+
+func _check_plot() -> void:
+	_expect(get_nodes_in_group(&"fence_bay").size() == 22, "22 fence bays.")
+	_expect(get_nodes_in_group(&"fence_post").size() == 23, "23 fence posts.")
+	_expect(_runner.global_position.distance_to(Vector3(0, 0, -2.35)) < 0.2, "Spawns beside the bed, on the floor.")
+	_expect(not _sign.is_in_range(), "No prompt at spawn.")
+
+
+func _walk_to_sign() -> void:
+	_face(Vector3.BACK)
+	Input.action_press(&"move_forward")
+	for frame in 400:
+		await physics_frame
+		if _runner.global_position.z >= 1.2:
+			break
+	Input.action_release(&"move_forward")
+	_expect(_runner.global_position.z >= 1.1, "Walks out through the doorway, reached z %.2f." % _runner.global_position.z)
+	await _frames(30)
+	await _shot("02-garden")
+	_face(Vector3.RIGHT)
+	Input.action_press(&"move_forward")
+	for frame in 200:
+		await physics_frame
+		if _runner.global_position.x >= 0.6:
+			break
+	Input.action_release(&"move_forward")
+	await _frames(40)
+	_expect(_sign.is_in_range(), "Prompt shows on the pad at %s." % _runner.global_position)
+	await _shot("03-sign")
+
+
+func _check_arranging() -> void:
+	var camera := root.get_camera_3d()
+	var waiting := _runner.global_position
+	await _tap_key(KEY_E)
+	await _frames(40)
+	_expect(_view.is_settled(), "E opens the arranging view.")
+	_expect(root.get_camera_3d() != camera, "The build camera takes over.")
+	_expect(root.get_camera_3d().projection == Camera3D.PROJECTION_ORTHOGONAL, "Overhead view is orthographic.")
+	_expect_cut({"South": true, "East": true, "North": false, "West": false})
+	await _shot("04-arrange")
+	var focus := _view.focus
+	Input.action_press(&"move_forward")
+	await _frames(20)
+	Input.action_release(&"move_forward")
+	_expect(_view.focus.distance_to(focus) > 0.1, "WASD pans the view.")
+	_expect(_runner.global_position.distance_to(waiting) < 0.05, "Chibi waits while the view moves.")
+	var size := _view.view_size
+	for step in 8:
+		_view.zoom_by(0.88, root.get_visible_rect().size * 0.4)
+	_expect(_view.view_size < size * 0.5, "Zooms in.")
+	await _frames(4)
+	await _shot("05-zoomed")
+	_view.frame_plot()
+	await _check_camera_controls()
+	await _tap_key(KEY_ESCAPE)
+	await _frames(40)
+	_expect(not _view.active, "Esc leaves the view.")
+	_expect(root.get_camera_3d() == camera, "The runner camera returns.")
+	_expect(not paused, "The leaving press does not also open the journal.")
+	_expect_cut({"South": false, "East": false, "North": false, "West": false})
+	_expect(_sign.is_in_range(), "Chibi is still by the sign.")
+	await _tap_key(KEY_E)
+	await _frames(40)
+	_expect(_view.is_settled(), "The view opens a second time.")
+	_view.leave()
+	await _frames(40)
+	var before := _runner.global_position
+	Input.action_press(&"move_forward")
+	await _frames(20)
+	Input.action_release(&"move_forward")
+	_expect(_runner.global_position.distance_to(before) > 0.2, "Movement works again afterwards.")
+
+
+func _check_camera_controls() -> void:
+	var yaw := _view.yaw
+	await _drag(MOUSE_BUTTON_MIDDLE, Vector2(-120, 0))
+	_expect(absf(angle_difference(yaw, _view.yaw)) > 0.5, "Dragging the wheel rotates the view.")
+	var pitch := _view.pitch
+	await _drag(MOUSE_BUTTON_MIDDLE, Vector2(0, 60))
+	_expect(_view.pitch > pitch + 0.2, "Dragging the wheel tilts the view.")
+	var focus := _view.focus
+	await _drag(MOUSE_BUTTON_RIGHT, Vector2(90, 40))
+	_expect(_view.focus.distance_to(focus) > 0.2, "Right-drag moves the view.")
+	yaw = _view.yaw
+	await _drag(MOUSE_BUTTON_RIGHT, Vector2(-80, 0), true)
+	_expect(absf(angle_difference(yaw, _view.yaw)) > 0.3, "Ctrl + right-drag rotates for trackpads.")
+	var size := _view.view_size
+	await _hold_key(KEY_Z, 20)
+	_expect(_view.view_size < size, "Z zooms in.")
+	size = _view.view_size
+	await _hold_key(KEY_X, 20)
+	_expect(_view.view_size > size, "X zooms out.")
+
+	_view.yaw = PI * 0.75 # From the north-east.
+	_view.pitch = BuildView.FIRST_PITCH
+	_view.frame_plot()
+	await _frames(30)
+	_expect_cut({"East": true, "North": true, "South": false, "West": false})
+	await _shot("06-turned")
+	await _tap_key(KEY_HOME)
+	_expect_cut({"East": false, "North": false, "South": false, "West": false})
+	await _tap_key(KEY_END)
+	await _tap_key(KEY_END)
+	_expect_cut({"East": true, "North": true, "South": true, "West": true})
+	await _shot("07-walls-down")
+	await _tap_key(KEY_HOME)
+	_expect(_view.walls == BuildView.Walls.CUTAWAY, "Home steps the walls back up.")
+	pitch = _view.pitch
+	await _tap_key(KEY_T)
+	await _frames(30)
+	_expect(_view.pitch > deg_to_rad(88.0), "T looks straight down.")
+	_view.frame_plot()
+	await _shot("08-top-down")
+	await _tap_key(KEY_T)
+	_expect(is_equal_approx(_view.pitch, pitch), "T again restores the angle.")
+	(_view.find_child("Controls", true, false) as Button).pressed.emit()
+	await _frames(10)
+	await _shot("09-controls")
+	var card := _view.find_child("ControlsCard", true, false) as Control
+	_expect(card.visible, "Controls shows the reminder card.")
+	await _tap_key(KEY_ESCAPE)
+	_expect(not card.visible and _view.active, "Esc closes the card first.")
+
+
+func _drag(button: MouseButton, by: Vector2, ctrl := false) -> void:
+	var from := root.get_visible_rect().size * 0.4
+	await _mouse_button(button, from, true, ctrl)
+	var motion := InputEventMouseMotion.new()
+	motion.position = from + by
+	motion.global_position = motion.position
+	motion.relative = by
+	root.push_input(motion, true)
+	await process_frame
+	await _mouse_button(button, from + by, false, ctrl)
+	await _frames(20)
+
+
+func _mouse_button(button: MouseButton, at: Vector2, pressed: bool, ctrl: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.position = at
+	event.global_position = at
+	event.pressed = pressed
+	event.ctrl_pressed = ctrl
+	root.push_input(event, true)
+	await process_frame
+
+
+func _hold_key(code: Key, frames: int) -> void:
+	await _send_key(code, true)
+	await _frames(frames)
+	await _send_key(code, false)
+
+
+func _expect_cut(expected: Dictionary) -> void:
+	for side: String in expected:
+		var stub := _level.get_node("HomeShell/Walls/%s/Stub" % side) as Node3D
+		_expect(stub.visible == expected[side], "%s wall cutaway should be %s." % [side, expected[side]])
+
+
+## Sprint and jump at every edge and corner with the safety respawn switched off.
+func _check_containment() -> void:
+	_level.set_physics_process(false)
+	var attempts := [
+		[Vector3(-3.3, 0, 5.3), Vector3(-1, 0, 1)], [Vector3(3.3, 0, 5.3), Vector3(1, 0, 1)],
+		[Vector3(-3.3, 0, 0.7), Vector3(-1, 0, -1)], [Vector3(3.3, 0, 0.7), Vector3(1, 0, -1)],
+		[Vector3(0, 0, 4.5), Vector3(0, 0, 1)], [Vector3(-2.5, 0, 3), Vector3(-1, 0, 0)],
+		[Vector3(2.5, 0, 3), Vector3(1, 0, 0)], [Vector3(2.6, 0, 1.8), Vector3(0, 0, -1)],
+		[Vector3(-2.6, 0, 1.8), Vector3(0, 0, -1)], [Vector3(-1.9, 0.6, -3.2), Vector3(-1, 0, 0)],
+		[Vector3(1.5, 0.8, -4.0), Vector3(0, 0, -1)],
+	]
+	for attempt: Array in attempts:
+		_runner.global_position = attempt[0] + Vector3.UP * 0.05
+		_runner.velocity = Vector3.ZERO
+		_face(attempt[1])
+		Input.action_press(&"move_forward")
+		Input.action_press(&"sprint")
+		var highest := 0.0
+		var escaped := Vector3.ZERO
+		for frame in 240:
+			if frame % 30 == 5:
+				Input.action_press(&"jump")
+			elif frame % 30 == 22:
+				Input.action_release(&"jump")
+			await physics_frame
+			var at := _runner.global_position
+			highest = maxf(highest, at.y)
+			if escaped == Vector3.ZERO and not Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), HomeShell.OUTLINE):
+				escaped = at
+		for action: StringName in [&"move_forward", &"sprint", &"jump"]:
+			Input.action_release(action)
+		_expect(escaped == Vector3.ZERO, "Escaped from %s toward %s at %s." % [attempt[0], attempt[1], escaped])
+		_expect(highest < 2.4, "Climbed to %.2f from %s toward %s." % [highest, attempt[0], attempt[1]])
+		await _frames(20)
+	_level.set_physics_process(true)
+
+
+func _face(direction: Vector3) -> void:
+	_runner.camera_ctrl.yaw = atan2(-direction.x, -direction.z)
+
+
+func _tap_key(code: Key) -> void:
+	await _send_key(code, true)
+	await _send_key(code, false)
+
+
+func _send_key(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	await process_frame
+	await process_frame
+
+
+func _frames(count: int) -> void:
+	for frame in count:
+		await physics_frame
+		await process_frame
+
+
+func _shot(shot_name: String) -> void:
+	if _capture_dir.is_empty():
+		return
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(_capture_dir.path_join(shot_name + ".png"))

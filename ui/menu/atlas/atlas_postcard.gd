@@ -49,6 +49,7 @@ var _current_destination: StringName = &""
 var _availability_text := ""
 var _lead_in_text := ""
 var _launch_is_available := false
+var _lan_is_supported := false
 var _launch_scene := ""
 var _side_layout_geometry: Dictionary = {}
 var _bottom_layout_active := false
@@ -224,18 +225,21 @@ func present(record: Dictionary) -> void:
 	_hero_art.texture = load(sticker_path) as Texture2D if not sticker_path.is_empty() else null
 
 	_launch_scene = str(AtlasCatalog.launch_scene(record))
-	_launch_is_available = not _launch_scene.is_empty()
+	_lan_is_supported = AtlasCatalog.supports_lan(record)
+	var solo_only := _region_transfer_mode and not _launch_scene.is_empty() and not _lan_is_supported
+	_launch_is_available = not _launch_scene.is_empty() and not solo_only
 	_launch_error_label.hide()
 	_transfer_countdown_label.hide()
-	_availability_text = "Available" if _launch_is_available else "Coming soon"
+	var unavailable_text := "Solo only" if solo_only else "Coming soon"
+	_availability_text = "Available" if _launch_is_available else unavailable_text
 	_launch_button.disabled = not _launch_is_available
 	_launch_button.focus_mode = Control.FOCUS_ALL if _launch_is_available else Control.FOCUS_NONE
-	_launch_label.text = _launch_action_label() if _launch_is_available else "Coming soon"
+	_launch_label.text = _launch_action_label() if _launch_is_available else unavailable_text
 	_launch_button.accessibility_name = "%s %s" % [_launch_label.text, title]
-	_launch_button.accessibility_description = _launch_action_description(title) if _launch_is_available else "%s is coming soon." % title
+	_launch_button.accessibility_description = _launch_action_description(title) if _launch_is_available else "%s: %s." % [title, unavailable_text.to_lower()]
 	_launch_button.tooltip_text = _launch_button.accessibility_description
 	_launch_label.add_theme_color_override("font_color", Color("#642044") if _launch_is_available else PicnicButtonStyle.DISABLED_LABEL_COLOR)
-	_join_button.visible = not _region_transfer_mode and _launch_is_available
+	_join_button.visible = not _region_transfer_mode and _launch_is_available and _lan_is_supported
 	_update_join_button()
 	_update_launch_highlight()
 	_layout_launch_error_label()
@@ -400,7 +404,7 @@ func _add_character_edit_badge() -> void:
 func _update_join_button() -> void:
 	if not is_instance_valid(_join_button):
 		return
-	_join_button.visible = not _region_transfer_mode and _launch_is_available
+	_join_button.visible = not _region_transfer_mode and _launch_is_available and _lan_is_supported
 	var description := "Connect to a friend using their local IP address. You will join their current region."
 	var busy := _join_connection_state in [&"connecting", &"authenticating", &"synchronizing", &"reconnecting"]
 	if _has_guest_session and _join_connection_state == &"connected":

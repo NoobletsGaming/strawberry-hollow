@@ -13,5 +13,6 @@ Edit [roaming_atlas.json](roaming_atlas.json) and reopen the atlas to see change
 | `title`, `tagline` | First and second parts of the quote. The title heads the postcard and the tagline appears in italics. |
 | `description` | Story or gameplay description below the divider. |
 | `enabled`, `scene` | Set `enabled` to `true` and supply a playable Godot scene path to show **Play**. Use `false` and an empty scene path for a future location. An unavailable destination stays inspectable with **Coming soon**. |
+| `solo` | Optional, default `false`. A solo destination offers **Play** only: no **Join by IP**, and a LAN host cannot move the party there. |
 
 The order of the `destinations` array sets the tab order. Directional navigation uses map positions. Set `default_destination` to the ID that should open first. Godot reports malformed entries in its output with the catalog path and entry number.

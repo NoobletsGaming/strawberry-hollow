@@ -185,7 +185,8 @@ func _run() -> void:
 		return
 	if not _check_postcard_copy(postcard, "Change can be scary...", "...but it doesn't always have to be."):
 		return
-	if not await _check_focus_berry_interactions(atlas, postcard, launch_button, false):
+	var intro_join := postcard.get_node_or_null("JoinByIPButton") as Button
+	if not _check(not launch_button.disabled and intro_join != null and not intro_join.visible, "Intro should offer Play without Join by IP."):
 		return
 	var lake_selected := await _select_pin(atlas, map_viewport, postcard, launch_button, &"lake", lake_pin, main_menu, touch_input)
 	if not lake_selected:
@@ -193,6 +194,8 @@ func _run() -> void:
 	if not _check_pin_title(lake_pin, "We fear what we cannot see..."):
 		return
 	if not _check_postcard_copy(postcard, "We fear what we cannot see...", "...but beneath the surface lies a world of wonder."):
+		return
+	if not await _check_focus_berry_interactions(atlas, postcard, launch_button, false):
 		return
 	var lake_tip_screen: Vector2 = atlas.call("get_pin_tip_screen", &"lake")
 	var lake_tip_local := map_viewport.get_global_transform_with_canvas().affine_inverse() * lake_tip_screen
@@ -439,7 +442,7 @@ func _run() -> void:
 	var settle_until := Time.get_ticks_msec() + 350
 	while Time.get_ticks_msec() < settle_until:
 		await process_frame
-	print("PASS: Title, four atlas pins, Intro/Lake pending, First Steps and Rooftop launches, pause/resume, Gear and hotbar, quit to title and replay")
+	print("PASS: Title, four atlas pins, Intro solo, Lake pending, First Steps and Rooftop launches, pause/resume, Gear and hotbar, quit to title and replay")
 	quit(0)
 
 
@@ -3360,7 +3363,7 @@ func _select_pin(atlas: Control, map_viewport: Control, postcard: Control, launc
 		return false
 	if not _check(not str(postcard.get("availability_label")).is_empty(), "The %s postcard should show availability." % destination):
 		return false
-	if destination in [&"lake", &"intro"]:
+	if destination == &"lake":
 		if not _check_pending_cta(postcard, launch_button, destination):
 			return false
 		_click(_center(launch_button), touch_input)

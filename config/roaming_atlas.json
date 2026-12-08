@@ -26,8 +26,9 @@
 	  "title": "Change can be scary...",
 	  "tagline": "...but it doesn't always have to be.",
 	  "description": "Revisit the summer Chibi moved to the village.",
-	  "enabled": false,
-	  "scene": ""
+	  "enabled": true,
+	  "scene": "res://levels/intro_home/intro_home.tscn",
+	  "solo": true
 	},
 	{
 	  "id": "rooftop_gym",

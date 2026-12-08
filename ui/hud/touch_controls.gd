@@ -76,6 +76,7 @@ var _pause_capture_pending := false
 var _pause_capture_root_was_visible := true
 var _pause_focus_after_capture := false
 var _gameplay_input_suppressed := false
+var _world_modal := false
 var _colony_network_waiting := false
 var _colony_waiting_prior_input_menu_open := false
 var _colony_reconnect_dialog: Control
@@ -181,7 +182,7 @@ func expression_touch_button_rect() -> Rect2:
 
 
 func is_gameplay_input_suppressed() -> bool:
-	return _gameplay_input_suppressed or _colony_network_waiting
+	return _gameplay_input_suppressed or _colony_network_waiting or _world_modal
 
 
 func handle_expression_system_back() -> bool:
@@ -986,6 +987,27 @@ func _handle_menu_back() -> void:
 	set_menu_open(not menu_open)
 
 
+## A world tool such as the arranging view takes over input and the screen. The
+## HUD steps aside without consuming events, and the runner waits with a free pointer.
+func set_world_modal(active: bool) -> void:
+	if _world_modal == active:
+		return
+	_world_modal = active
+	_reset_touches()
+	if active and is_instance_valid(_expression_picker):
+		_expression_picker.close_picker()
+	_root.visible = not active
+	if chibi_input != null:
+		if active:
+			chibi_input.set_gameplay_input_suppressed(true)
+			chibi_input.set_menu_open(true)
+		else:
+			chibi_input.set_menu_open(menu_open)
+			chibi_input.set_gameplay_input_suppressed(_gameplay_input_suppressed)
+	if is_instance_valid(_expression_picker):
+		_expression_picker.refresh_trigger_layout()
+
+
 ## The Atlas may cover a newly loaded Rooftop while rendering warmup runs.
 ## Clear any active touch ownership and ignore HUD interaction until reveal ends.
 func set_gameplay_input_suppressed(suppressed: bool) -> void:
@@ -1003,6 +1025,8 @@ func set_gameplay_input_suppressed(suppressed: bool) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _world_modal:
+		return
 	var gamepad_pause: bool = event is InputEventJoypadButton \
 		and event.button_index == JOY_BUTTON_START and event.pressed
 	if _lan_transfer_offer_is_visible() and (event.is_action_pressed(&"ui_cancel") or gamepad_pause):

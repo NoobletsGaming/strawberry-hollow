@@ -185,6 +185,7 @@ pointing/emulate_mouse_from_touch=false
 3d_physics/layer_3="Climbable"
 3d_physics/layer_4="InteractiveTrigger"
 3d_physics/layer_5="Water"
+3d_physics/layer_6="PlayerBoundary"
 
 [physics]
 

@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://levels/intro_home/intro_home.gd" id="1_level"]
+[ext_resource type="Script" path="res://levels/intro_home/home_shell.gd" id="2_shell"]
+[ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="3_runner"]
+[ext_resource type="PackedScene" path="res://features/building/arrange_sign/arrange_sign.tscn" id="4_sign"]
+[ext_resource type="Script" path="res://features/building/view/build_view.gd" id="5_view"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial"]
+sky_top_color = Color(0.45, 0.66, 0.86, 1)
+sky_horizon_color = Color(0.93, 0.9, 0.8, 1)
+ground_bottom_color = Color(0.35, 0.42, 0.27, 1)
+ground_horizon_color = Color(0.78, 0.8, 0.66, 1)
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMaterial")
+
+[sub_resource type="Environment" id="Environment"]
+background_mode = 2
+sky = SubResource("Sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.86, 0.82, 0.76, 1)
+ambient_light_energy = 0.62
+tonemap_mode = 2
+
+[node name="IntroHome" type="Node3D"]
+script = ExtResource("1_level")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.5, 0.612372, -0.612372, 0, 0.707107, 0.707107, 0.866025, -0.353553, 0.353553, 0, 4, 0)
+light_color = Color(1, 0.93, 0.8, 1)
+light_energy = 0.85
+shadow_enabled = true
+directional_shadow_max_distance = 80.0
+
+[node name="RoomGlow" type="OmniLight3D" parent="."]
+position = Vector3(-1.6, 1.9, -2.5)
+light_color = Color(1, 0.88, 0.68, 1)
+light_energy = 0.5
+omni_range = 5.0
+
+[node name="HomeShell" type="Node3D" parent="."]
+script = ExtResource("2_shell")
+
+[node name="ArrangeSign" parent="." instance=ExtResource("4_sign")]
+transform = Transform3D(-0.573576, 0, -0.819152, 0, 1, 0, 0.819152, 0, -0.573576, 1.45, 0, 1.25)
+
+[node name="ChibiRunner" parent="." instance=ExtResource("3_runner")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.02, -2.35)
+
+[node name="BuildView" type="Node" parent="."]
+script = ExtResource("5_view")
