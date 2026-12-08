@@ -59,7 +59,7 @@ fog_sky_affect = 0.0
 fog_depth_begin = 34.0
 fog_depth_end = 108.0
 
-[node name="FirstStepsValley" type="Node3D" unique_id=1413662773]
+[node name="FirstStepsValley" type="Node3D" unique_id=1413662773 groups=["world_time_level"]]
 script = ExtResource("1_controller")
 terrain_path = NodePath("GroveTerrain")
 developer_section_start_path = NodePath("DeveloperStarts/NeutralReviewStart")
