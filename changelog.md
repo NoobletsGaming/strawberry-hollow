@@ -2,7 +2,6 @@
 
 ## In progress
 
-- **Bedroom and garden building · Owner Claude** · Slice 5 of 6 approved; 5 of 6 checkpoints approved. Slice 6 not started. [Plan](changelog/2026-12-08-bedroom-garden.md)
 - **Codebase quality with Desloppify · Owner Codex** · Stopped at the user's request after two verified, approved, and published checkpoints. Checkpoint 2 was published as `f4763f2`. Strict score 78.3/100. The queue retains 109 review findings. [Checkpoint 2 publication](changelog/2026-12-07-desloppify-quality-02.md#publication-on-2026-12-07) · [Checkpoint 1 publication](changelog/2026-12-07-desloppify-quality-01.md#publication-on-2026-12-07)
 
 ### Other active work
@@ -12,6 +11,7 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Bedroom and garden building · 2026-12-08** · User-approved · Chibi's bedroom and garden can be arranged with Sims-style controls, 18 items and saving, solo, on keyboard and mouse. Its art and sounds are borrowed placeholders to replace. Verified on macOS, including from an exported data pack. [Plan, verification, and approval](changelog/2026-12-08-bedroom-garden.md)
 - **Strawberry Hollow tooling cleanup · 2026-12-07** · Both checkpoints user-approved and published. Consolidated picnic artwork, retired one-off creek and benchmark tools, and shared Blender exporter logic. Verified matched picnic previews, Godot gameplay and menu flows, Blender export comparisons, wardrobe behavior, and Scene Builder placement. [Cleanup and gameplay checks](changelog/2026-12-06-tooling-cleanup-01.md) · [Blender refactor and closeout](changelog/2026-12-06-tooling-cleanup-02.md#publication-and-closeout)
 - **Official Strawberry Hollow repository · 2026-12-06** · User-approved cutover and verified build-only workflow. The game uses the sibling source-art resources and both platforms build from a clean game checkout. [Cutover and build verification](changelog/2026-12-06-official-repository.md) · [Earlier source-art layout](changelog/2026-12-05-source-art-layout.md)
 - **Rounded ledge shimmy · 2026-12-05** · User-approved after playtesting · Chibi follows the Rooftop mushroom cap with shorter reaches, keeps a hand on the outer bevel, and settles into a two-hand hang. Verified in both directions on desktop and simulated landscape touch. [Plan, verification, and approval](changelog/2026-12-05-rounded-ledge-shimmy.md#2026-12-05-playtest-approval-and-publication)
@@ -23,7 +23,6 @@ Add each active target here with its owner, status, and a short description. Che
 - **Shared moss and flower response · 2026-12-05** · User-approved in both levels · Moss and flowers sway and bend as Chibi passes, then spring back while moss stays attached to solid surfaces. [Plan, verification, and approval](changelog/2026-12-05-shared-moss-flower-response.md#2026-12-05-approval-for-publication)
 - **Shared low-poly journal map · 2026-12-05** · User-approved · Both levels have generated journal maps, with Chibi and landmark pins in First Steps and five Travel destinations on Rooftop Gym. [Plan, verification, and approval](changelog/2026-12-05-shared-journal-map.md#2026-12-05-approval-and-publication)
 - **Rooftop fungus block and small growable response · 2026-12-05** · User-approved · Chibi can climb the Rooftop fungus block while small mushrooms and bellflowers bend in response. [Plan, verification, and approval](changelog/2026-12-05-rooftop-fungus-and-growable-response.md#2026-12-05-implementation-and-verification)
-- **Rooftop Gym reactive grass field · 2026-12-05** · User-approved · A walk-up ramp leads into a Rooftop Gym field of reactive grass, moss, and a solid moss-capped stone. [Plan, verification, and approval](changelog/2026-12-05-rooftop-reactive-grass-field.md#2026-12-05-implementation-and-verification)
 
 ## History and retention
 
@@ -42,3 +41,5 @@ Revision `5efe46dd9e53c2a1f50f9b7c65a3fdf0856f3243` contains the completed index
 Revision `7fc546802d23f5113a485f7d0d92574d45a6637c` contains the completed index before the [Roaming Atlas zoom checkpoint closed](changelog/2026-12-05-roaming-atlas-zoom.md#2026-12-05-publication-approval). The [Shared Windows bug reports record](changelog/2026-12-04-shared-bug-reports.md) remains in the archive.
 
 Revision `f897212e276b2e5b5e6a9904ac78e14099bae33d` contains the completed index before the rounded ledge shimmy checkpoint closed. The [Rooftop Gym map and waypoints record](changelog/2026-12-04-rooftop-gym-map-waypoints.md) remains in the archive.
+
+Revision `6cf6cd67ce2a881335851293f014b556b5200444` contains the index before the bedroom and garden entry was added. The Rooftop Gym reactive grass field entry aged out then; its dated record remains.

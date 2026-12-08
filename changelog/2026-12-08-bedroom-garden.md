@@ -1,6 +1,6 @@
 # Bedroom and garden building
 
-**Date** 2026-12-08 · **Owner** Claude · **Status** Slices 1 to 5 of 6 approved by the user. Slice 6 not started.
+**Date** 2026-12-08 · **Owner** Claude · **Status** Complete. All 6 slices approved by the user.
 
 Source pack: `../Bedroom-Garden/` (beside the game repository). Its measured plan, catalogue sizes and placement rules are the spec except where this record changes them.
 
@@ -112,9 +112,9 @@ Each slice ends with tests, screenshots, your playtest and, once you approve, a 
 **You check:** the six arrangements and their deliberate failures from the pack.
 
 ### 6. Finish
-- [ ] Exported build loads the level and art
-- [ ] First Steps and Rooftop menu and LAN flows unchanged
-- [ ] Gameplay documentation and replacement list for the real assets
+- [x] Exported build loads the level and art (data pack on macOS; see the record)
+- [x] First Steps and Rooftop menu and LAN flows unchanged
+- [x] Gameplay documentation and replacement list for the real assets
 
 **You check:** one full run from a fresh save.
 
@@ -263,3 +263,23 @@ LAN and mobile menu tests were not re-run.
 ## Merge to main, 2026-12-08
 
 The user asked for slices 1 to 5 to be pushed to `main`, ahead of slice 6, with a note that the borrowed assets must be replaced. Added that note to `README.md` and `assets/temp_placeholder/README.md`. Still open from slice 6: an exported build has not been checked.
+
+## Slice 6 record, 2026-12-08
+
+**Export check** (Godot 4.7.2, macOS, Apple M1): exported the data pack with the `Windows Desktop` preset (`--export-pack`) and ran it from an empty folder, with only the Terrain3D library beside it as a real export would have. No export templates are installed here, so no executable or APK was built.
+
+| Check | Result |
+| --- | --- |
+| From the pack, headless: `test_intro_home`, `test_special_items`, `test_catalogue`, `test_building`, `test_building_save`, `test_menu_level_flow` | Pass |
+| From the pack, drawn (Forward Mobile): models, catalogue pictures and colours seen in screenshots | Pass |
+| In the project: the building tests, `run_tests`, `test_atlas_catalog`, `test_menu_level_flow` desktop and `--mobile-menu`, LAN transport, First Steps host and guest | Pass |
+
+**Fixed:** repainting rebuilt colour materials on every change and logged `Parameter "material" is null`. Each colour now shares one material (`build_world.gd`); the message is gone.
+
+**Windowed tests are not reliable on a machine in use:** some runs stalled or failed. One screenshot showed the real mouse had moved the held item away from where the test pointed; screenshots also stalled for up to a minute or more. The same tests passed headless every time.
+
+**Gameplay page and asset list:** reviewed. `pictureframe_medium.gltf` and `flower_B.gltf` in the temporary folder are unused.
+
+**Still open:** Windows and Android builds on real devices; `test_atlas_join_by_ip_ui` (fails, predates this work by code reading); handles or spouts overhanging furniture can enter a wall; screen sizes other than 1280x720; touch and controller building.
+
+**Approved:** 2026-12-08, the user asked for slice 6 to be pushed to `main` ("Yes, push to main").

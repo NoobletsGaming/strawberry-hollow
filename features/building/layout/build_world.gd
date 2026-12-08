@@ -5,6 +5,8 @@ extends Node3D
 ## the data says, with a `Visual` child that may lift or bounce for feel.
 
 var _layout: BuildLayout
+static var _paints: Dictionary[Color, StandardMaterial3D] = {}
+
 ## Items being held, which keep showing wherever they are carried.
 var in_hand: Array[int] = []
 
@@ -32,15 +34,20 @@ static func paint(art: Node, def: BuildItemDef, finish: BuildFinishDef) -> void:
 	for mesh in art.find_children("*", "MeshInstance3D", true, false):
 		var instance := mesh as MeshInstance3D
 		for index in instance.mesh.get_surface_count():
-			instance.set_surface_override_material(index, null)
 			var material := instance.mesh.surface_get_material(index)
-			if not finish.recolour or material == null \
-					or (not finish.material_name.is_empty() and material.resource_name != finish.material_name):
-				continue
-			var painted := StandardMaterial3D.new()
-			painted.albedo_color = finish.swatch
-			painted.roughness = 0.9
-			instance.set_surface_override_material(index, painted)
+			var wanted := finish.recolour and material != null \
+					and (finish.material_name.is_empty() or material.resource_name == finish.material_name)
+			instance.set_surface_override_material(index, _paint_of(finish.swatch) if wanted else null)
+
+
+## One shared material for each colour, so repainting does not churn materials.
+static func _paint_of(colour: Color) -> StandardMaterial3D:
+	if not _paints.has(colour):
+		var painted := StandardMaterial3D.new()
+		painted.albedo_color = colour
+		painted.roughness = 0.9
+		_paints[colour] = painted
+	return _paints[colour]
 
 
 ## A holder for an item, not yet part of the arrangement.
