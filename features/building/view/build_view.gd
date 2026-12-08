@@ -30,7 +30,7 @@ const KEY_TURN := PI * 0.25
 const FOLLOW_RATE := 16.0
 ## A right press that moves less than this is a click, not a drag.
 const CLICK_SLOP := 6.0
-const BAR_HEIGHT := 96.0
+const BAR_HEIGHT := 168.0
 const WALL_NAMES: PackedStringArray = ["Walls down", "Walls cutaway", "Walls up"]
 const CONTROLS := [
 	["Move", "W A S D, arrows, or hold right-click and drag"],
@@ -76,8 +76,8 @@ var _framed := false
 var _orbiting := false
 var _panning := false
 var _right_travel := 0.0
-var _item_row: HBoxContainer
-var _edit_row: HBoxContainer
+var _shelf_slot: MarginContainer
+var _edit_column: VBoxContainer
 
 
 func _ready() -> void:
@@ -112,13 +112,13 @@ func over_ui() -> bool:
 	return get_viewport().gui_get_hovered_control() != null
 
 
-## A shelf button for taking out a new item.
-func add_item_button(caption: String, pressed: Callable) -> void:
-	_button(_item_row, caption, Color("5f7f8f")).pressed.connect(pressed)
+## Put the catalogue in the middle of the bar.
+func set_shelf(shelf: Control) -> void:
+	_shelf_slot.add_child(shelf)
 
 
 func add_edit_button(caption: String, pressed: Callable) -> Button:
-	var button := _button(_edit_row, caption, Color("8a7a9c"))
+	var button := _button(_edit_column, caption, Color("8a7a9c"))
 	button.pressed.connect(pressed)
 	return button
 
@@ -432,23 +432,35 @@ func _build_ui() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	panel.offset_top = -BAR_HEIGHT
 	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
-	panel.add_child(row)
-	_item_row = HBoxContainer.new()
-	_item_row.add_theme_constant_override("separation", 10)
-	row.add_child(_item_row)
+	row.add_theme_constant_override("separation", 10)
+	var margin := MarginContainer.new()
+	for side: String in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 12)
+	margin.add_child(row)
+	panel.add_child(margin)
+	# Editing on the left, the catalogue in the middle, the view on the right.
+	_edit_column = _column(row)
 	row.add_child(VSeparator.new())
-	_edit_row = HBoxContainer.new()
-	_edit_row.add_theme_constant_override("separation", 10)
-	row.add_child(_edit_row)
+	_shelf_slot = MarginContainer.new()
+	_shelf_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shelf_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_shelf_slot)
 	row.add_child(VSeparator.new())
-	var controls := _button(row, "Controls", Color("7a8f6a"))
+	var view_column := _column(row)
+	var controls := _button(view_column, "Controls", Color("7a8f6a"))
 	controls.pressed.connect(func() -> void: _help.visible = not _help.visible)
-	_walls_button = _button(row, WALL_NAMES[walls], Color("9d7350"))
+	_walls_button = _button(view_column, WALL_NAMES[walls], Color("9d7350"))
 	_walls_button.pressed.connect(func() -> void: set_walls((walls + 1) % WALL_NAMES.size()))
-	_button(row, "Done", Color("a84e64")).pressed.connect(leave)
+	_button(view_column, "Done", Color("a84e64")).pressed.connect(leave)
 	_help = _build_help()
+
+
+func _column(parent: Node) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 6)
+	parent.add_child(column)
+	return column
 
 
 func _button(parent: Node, caption: String, color: Color) -> Button:
@@ -456,11 +468,11 @@ func _button(parent: Node, caption: String, color: Color) -> Button:
 	button.name = caption.to_pascal_case()
 	button.text = caption
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(88, 52)
+	button.custom_minimum_size = Vector2(112, 44)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override("font", FONT)
-	button.add_theme_font_size_override("font_size", 20)
+	button.add_theme_font_size_override("font_size", 18)
 	for state: String in ["normal", "hover", "pressed", "disabled"]:
 		var tone := color.lightened(0.1) if state == "hover" else color
 		var style := _paper(Color(tone, 0.4) if state == "disabled" else tone, 14)
@@ -479,20 +491,20 @@ func _build_help() -> Control:
 	var panel := PanelContainer.new()
 	panel.name = "ControlsCard"
 	var style := _paper(Color("f6ecd6"), 16)
-	style.set_content_margin_all(18.0)
+	style.set_content_margin_all(12.0)
 	panel.add_theme_stylebox_override("panel", style)
 	panel.visible = false
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 28)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("v_separation", 1)
 	panel.add_child(grid)
 	for row: Array in CONTROLS:
 		for column in 2:
 			var label := Label.new()
 			label.text = row[column]
 			label.add_theme_font_override("font", FONT)
-			label.add_theme_font_size_override("font_size", 19)
+			label.add_theme_font_size_override("font_size", 17)
 			label.add_theme_color_override("font_color", Color("a84e64") if column == 0 else Color("4a2f22"))
 			grid.add_child(label)
 	_ui.add_child(panel)

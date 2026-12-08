@@ -17,6 +17,7 @@ script = ExtResource("1")
 id = &"writing_desk"
 display_name = "Writing desk"
 noun = "desk"
+category = &"furniture"
 scene = ExtResource("3")
 size = Vector3(1.3, 0.7, 0.65)
 fits_on = Array[StringName]([&"floor"])

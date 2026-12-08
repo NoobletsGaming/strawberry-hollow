@@ -13,3 +13,5 @@ extends Resource
 @export var height := 0.0
 ## Usable X/Z outline, in the owner's own axes.
 @export var area := Rect2()
+## The usable top is the oval inside `area`, such as a round stool.
+@export var rounded := false

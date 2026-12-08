@@ -5,11 +5,11 @@ extends RefCounted
 ## origin, so replacement art can arrive at any scale or pivot.
 
 
-static func fitted(scene: PackedScene, size: Vector3, yaw := 0.0) -> Node3D:
+static func fitted(scene: PackedScene, size: Vector3, yaw := 0.0, tilt := 0.0) -> Node3D:
 	var holder := Node3D.new()
 	var model := scene.instantiate() as Node3D
 	var turned := Node3D.new()
-	turned.rotation.y = yaw
+	turned.rotation = Vector3(tilt, yaw, 0.0)
 	turned.add_child(model)
 	var scaled := Node3D.new()
 	scaled.add_child(turned)

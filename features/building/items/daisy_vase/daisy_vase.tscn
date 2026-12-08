@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/building/fitted_model.gd" id="fit"]
+[ext_resource type="PackedScene" path="res://assets/temp_placeholder/house_plants/pot_A_small.gltf" id="m0"]
+[ext_resource type="PackedScene" path="res://assets/temp_placeholder/pretty_park/flower_A.gltf" id="m1"]
+
+[sub_resource type="StandardMaterial3D" id="leaf"]
+albedo_color = Color(0.36, 0.55, 0.26, 1)
+
+[sub_resource type="CylinderMesh" id="stem"]
+material = SubResource("leaf")
+top_radius = 0.006
+bottom_radius = 0.007
+height = 0.21000000000000002
+
+[node name="DaisyVase" type="Node3D"]
+
+[node name="Vase" type="Node3D" parent="."]
+script = ExtResource("fit")
+model = ExtResource("m0")
+size = Vector3(0.11, 0.2, 0.11)
+
+[node name="Daisy" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.365, 0)
+script = ExtResource("fit")
+model = ExtResource("m1")
+size = Vector3(0.18, 0.055, 0.18)
+
+[node name="Stem" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.28500000000000003, 0)
+mesh = SubResource("stem")

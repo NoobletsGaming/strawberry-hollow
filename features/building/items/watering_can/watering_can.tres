@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="BuildItemDef" format=3]
+
+[ext_resource type="Script" path="res://features/building/layout/build_item_def.gd" id="1"]
+[ext_resource type="Script" path="res://features/building/layout/build_surface_def.gd" id="2"]
+[ext_resource type="PackedScene" path="res://features/building/items/watering_can/watering_can.tscn" id="3"]
+
+[resource]
+script = ExtResource("1")
+id = &"watering_can"
+display_name = "Enamel watering can"
+noun = "watering can"
+category = &"garden"
+scene = ExtResource("3")
+size = Vector3(0.38, 0.3, 0.2)
+fits_on = Array[StringName]([&"floor", &"ground", &"tabletop", &"bench_seat", &"crate_top"])
+base = Vector2(0.22, 0.18)
+solid_on_foot = true

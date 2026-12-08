@@ -1,6 +1,6 @@
 # Bedroom and garden building
 
-**Date** 2026-12-08 · **Owner** Claude · **Status** Slices 1 to 3 of 6 approved by the user. Slice 4 not started.
+**Date** 2026-12-08 · **Owner** Claude · **Status** Slices 1 to 4 of 6 approved by the user. Slice 5 not started.
 
 Source pack: `../Bedroom-Garden/` (beside the game repository). Its measured plan, catalogue sizes and placement rules are the spec except where this record changes them.
 
@@ -98,8 +98,8 @@ Each slice ends with tests, screenshots, your playtest and, once you approve, a 
 **You check:** rearrange, undo, quit and restart. Everything is where you left it.
 
 ### 4. The catalogue
-- [ ] Four tabs with picture cards
-- [ ] All flat-surface items, including bench, stool, mug, pot, lamp, vase, cushion, watering can
+- [x] Four tabs with picture cards
+- [x] All flat-surface items, including bench, stool, mug, pot, lamp, vase, cushion, watering can
 
 **You check:** furnish the room and garden. Look for items that sit or collide badly.
 
@@ -211,3 +211,24 @@ LAN and mobile menu tests were not re-run.
 **Approved:** 2026-12-08, after the user's playtest ("Looks good").
 
 **Published:** commit `49b1183` pushed to `origin/worktree-main-feature` on 2026-12-08 and confirmed on the remote. `main` is unchanged.
+
+## Slice 4 record, 2026-12-08
+
+**Paths:** eight new folders in `features/building/items/`, `features/building/fitted_model.gd`, `features/building/view/build_catalogue.gd`, `tests/test_catalogue.gd`. Changed: item and surface definitions (catalogue tab, contact base, round top, backrest), `build_layout.gd`, `build_view.gd` (taller bar), `builder.gd`, `intro_home.gd`, the earlier building tests, `docs/gameplay/intro-home.md`.
+
+**Behaviour:** card pictures are rendered from each item's own scene. Nothing can be placed where Chibi is waiting. Refusals now read "The bench doesn't go on the floor".
+
+**Stand-in art:** the vase and strawberry pot are assembled from two models each; the mug is teal, the watering can grey and the lamp cream rather than the pack's colours; the stool is square-topped although its usable top is round.
+
+**Checks** (Godot 4.7.2, macOS, Apple M1, Forward Mobile, 1280x720; input injected by script):
+
+| Check | Result |
+| --- | --- |
+| `test_catalogue.gd`, headless and windowed: tab contents, bench picking, where items may go, a pot moved grass to bench to desk, jumping from a bench at the fence | Pass |
+| `test_building.gd`, `test_building_save.gd`, `test_intro_home.gd` | Pass |
+| `run_tests.gd`, `test_atlas_catalog.gd`, `test_menu_level_flow.gd` (desktop) | Pass |
+| `test_building.gd`, windowed | Failed once at setting the desk down, then passed three runs in a row. Possibly the real pointer disturbing the injected one; not confirmed. |
+
+**Not verified:** by hand with a real mouse, screens narrower or wider than 1280x720, and an exported build.
+
+**Approved:** 2026-12-08, after the user's playtest ("Looks good").

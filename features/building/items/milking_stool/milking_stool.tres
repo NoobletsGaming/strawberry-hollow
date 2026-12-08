@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="BuildItemDef" format=3]
+
+[ext_resource type="Script" path="res://features/building/layout/build_item_def.gd" id="1"]
+[ext_resource type="Script" path="res://features/building/layout/build_surface_def.gd" id="2"]
+[ext_resource type="PackedScene" path="res://features/building/items/milking_stool/milking_stool.tscn" id="3"]
+
+[sub_resource type="Resource" id="top"]
+script = ExtResource("2")
+id = &"top"
+kind = &"stool_top"
+label = "stool"
+height = 0.38
+area = Rect2(-0.19, -0.19, 0.38, 0.38)
+rounded = true
+
+[resource]
+script = ExtResource("1")
+id = &"milking_stool"
+display_name = "Round milking stool"
+noun = "stool"
+category = &"furniture"
+scene = ExtResource("3")
+size = Vector3(0.4, 0.38, 0.4)
+fits_on = Array[StringName]([&"floor", &"ground"])
+surfaces = Array[ExtResource("2")]([SubResource("top")])
+solid_on_foot = true

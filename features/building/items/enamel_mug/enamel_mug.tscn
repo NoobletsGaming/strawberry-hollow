@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/building/fitted_model.gd" id="fit"]
+[ext_resource type="PackedScene" path="res://assets/temp_placeholder/pleasant_picnic/mug.gltf" id="m0"]
+
+[node name="EnamelMug" type="Node3D"]
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("fit")
+model = ExtResource("m0")
+size = Vector3(0.13, 0.1, 0.1)

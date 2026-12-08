@@ -5,8 +5,16 @@ extends Node3D
 const HomeShell := preload("res://levels/intro_home/home_shell.gd")
 const ITEMS: Array[BuildItemDef] = [
 	preload("res://features/building/items/writing_desk/writing_desk.tres"),
-	preload("res://features/building/items/bentwood_tray/bentwood_tray.tres"),
+	preload("res://features/building/items/milking_stool/milking_stool.tres"),
+	preload("res://features/building/items/garden_bench/garden_bench.tres"),
 	preload("res://features/building/items/cloth_book/cloth_book.tres"),
+	preload("res://features/building/items/bentwood_tray/bentwood_tray.tres"),
+	preload("res://features/building/items/enamel_mug/enamel_mug.tres"),
+	preload("res://features/building/items/daisy_vase/daisy_vase.tres"),
+	preload("res://features/building/items/mushroom_lamp/mushroom_lamp.tres"),
+	preload("res://features/building/items/picnic_cushion/picnic_cushion.tres"),
+	preload("res://features/building/items/potted_strawberry/potted_strawberry.tres"),
+	preload("res://features/building/items/watering_can/watering_can.tres"),
 ]
 
 const SPAWN := Vector3(0.0, 0.02, -2.35)
@@ -74,6 +82,8 @@ func _set_up_building() -> void:
 	elif loaded == BuildSave.Loaded.UNREADABLE:
 		builder.warning = UNREADABLE
 	layout.changed.connect(_save)
+	build_view.entered.connect(func() -> void: layout.set_visitor(runner.global_position))
+	build_view.leaving.connect(func() -> void: layout.set_visitor(null))
 	build_view.leaving.connect(func() -> void:
 		if builder.warning == SAVE_FAILED:
 			_save())

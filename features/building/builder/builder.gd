@@ -60,6 +60,7 @@ var _notice_left := 0.0
 var _undo_button: Button
 var _redo_button: Button
 var _remove_button: Button
+var _catalogue: BuildCatalogue
 
 
 func setup(layout: BuildLayout, world: BuildWorld, view: BuildView, offered: Array[StringName]) -> void:
@@ -69,8 +70,14 @@ func setup(layout: BuildLayout, world: BuildWorld, view: BuildView, offered: Arr
 	view.tool = self
 	view.entered.connect(_on_entered)
 	view.leaving.connect(_on_leaving)
+	var defs: Array[BuildItemDef] = []
 	for def_id in offered:
-		view.add_item_button(layout.def(def_id).noun.capitalize(), take.bind(def_id))
+		defs.append(layout.def(def_id))
+	_catalogue = BuildCatalogue.new()
+	_catalogue.name = "Catalogue"
+	view.set_shelf(_catalogue)
+	_catalogue.setup(defs)
+	_catalogue.chosen.connect(func(def_id: StringName) -> void: take(def_id))
 	_undo_button = view.add_edit_button("Undo", undo)
 	_redo_button = view.add_edit_button("Redo", redo)
 	_remove_button = view.add_edit_button("Remove", remove_held)
@@ -592,6 +599,7 @@ func _play(key: StringName) -> void:
 
 func _on_entered() -> void:
 	_pointer = get_viewport().get_mouse_position()
+	_catalogue.refresh_pictures()
 	_ui.visible = true
 	set_process(true)
 

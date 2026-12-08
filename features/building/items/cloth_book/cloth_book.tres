@@ -8,6 +8,7 @@ script = ExtResource("1")
 id = &"cloth_book"
 display_name = "Clothbound book"
 noun = "book"
+category = &"small"
 scene = ExtResource("3")
 size = Vector3(0.22, 0.035, 0.15)
 fits_on = Array[StringName]([&"tabletop", &"bench_seat", &"tray_top", &"cubby", &"stool_top", &"crate_top"])

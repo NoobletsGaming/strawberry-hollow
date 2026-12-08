@@ -28,6 +28,8 @@ var _level_surfaces: Dictionary[StringName, BuildSurfaceDef] = {}
 var _obstacles: Array[Dictionary] = []
 var _protected: Array[Dictionary] = []
 var _next_id := 1
+## Where Chibi waits, which nothing may be put on top of. Null when unknown.
+var _visitor: Variant = null
 ## Each entry is one confirmed edit of one item: {id, before, after}, where an
 ## empty record means the item did not exist. Contents follow their support, so
 ## moving a loaded desk is still one entry.
@@ -56,6 +58,13 @@ func add_obstacle(label: String, centre: Vector2, size: Vector2, height: float, 
 ## Floor space that must stay walkable.
 func add_protected(area: Rect2, reason: String) -> void:
 	_protected.append({"box": _box(area.get_center(), area.size, 0.0, 0.0, 0.0), "reason": reason})
+
+
+## Keep Chibi's standing spot free while arranging. Pass null to release it.
+func set_visitor(position: Variant) -> void:
+	_visitor = null
+	if position != null:
+		_visitor = _box(Vector2(position.x, position.z), Vector2(0.45, 0.45), 0.0, 0.0, 1.0)
 
 
 func ids() -> Array[int]:
@@ -130,7 +139,7 @@ func check(placement: Dictionary) -> String:
 		return "It can't rest on itself"
 	var support := surface(placement.owner, placement.surface)
 	if not support.kind in item_def.fits_on:
-		return "A %s can't go on the %s" % [item_def.noun, support.label]
+		return "The %s doesn't go on the %s" % [item_def.noun, support.label]
 
 	var poses := trial_poses(placement)
 	var boxes := {}
@@ -142,10 +151,14 @@ func check(placement: Dictionary) -> String:
 			if _footprints_overlap(boxes[id], zone.box):
 				return zone.reason
 
-	var local := _box(placement.at, Vector2(item_def.size.x, item_def.size.z), placement.yaw, 0.0, 0.0)
-	var allowed := support.area.grow(TOLERANCE)
+	# On furniture the base must be supported; on the floor the whole thing must
+	# clear the walls, handles and all.
+	var contact := Vector2(item_def.size.x, item_def.size.z)
+	if placement.owner != LEVEL and item_def.base != Vector2.ZERO:
+		contact = item_def.base
+	var local := _box(placement.at, contact, placement.yaw, 0.0, 0.0)
 	for corner in _corners(local):
-		if not _inside(allowed, corner):
+		if not _supports(support, corner):
 			return "Keep the whole %s on the %s" % [item_def.noun, support.label]
 
 	var supports: Array[int] = []
@@ -154,6 +167,8 @@ func check(placement: Dictionary) -> String:
 		supports.append(below)
 		below = _items[below].owner
 	for id: int in boxes:
+		if _visitor != null and _solids_overlap(boxes[id], _visitor):
+			return "Chibi is standing there"
 		for obstacle in _obstacles:
 			if _solids_overlap(boxes[id], obstacle.box):
 				return "The %s is in the way" % obstacle.label
@@ -423,6 +438,11 @@ func _cast(from: Vector3, direction: Vector3, skip: Array[int]) -> Dictionary:
 		var tall := item_def.pick_height if item_def.pick_height > 0.0 else item_def.size.y
 		var distance := _ray_box(from, direction, world_of(id),
 				Vector3(item_def.size.x, tall, item_def.size.z))
+		if item_def.back_depth > 0.0:
+			var back := world_of(id) * Transform3D(Basis.IDENTITY,
+					Vector3(0.0, tall, (item_def.back_depth - item_def.size.z) * 0.5))
+			distance = minf(distance, _ray_box(from, direction, back,
+					Vector3(item_def.size.x, item_def.size.y - tall, item_def.back_depth)))
 		if distance < best_distance:
 			best_distance = distance
 			best = {"id": id, "point": from + direction * distance}
@@ -486,7 +506,10 @@ static func _corners(box: Dictionary) -> PackedVector2Array:
 	return [centre - right - back, centre + right - back, centre + right + back, centre - right + back]
 
 
-static func _inside(area: Rect2, point: Vector2) -> bool:
+static func _supports(support: BuildSurfaceDef, point: Vector2) -> bool:
+	var area := support.area.grow(TOLERANCE)
+	if support.rounded:
+		return ((point - area.get_center()) / (area.size * 0.5)).length_squared() <= 1.0
 	return point.x >= area.position.x and point.x <= area.end.x \
 			and point.y >= area.position.y and point.y <= area.end.y
 

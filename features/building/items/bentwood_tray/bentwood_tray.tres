@@ -17,6 +17,7 @@ script = ExtResource("1")
 id = &"bentwood_tray"
 display_name = "Bentwood tray"
 noun = "tray"
+category = &"small"
 scene = ExtResource("3")
 size = Vector3(0.44, 0.055, 0.34)
 fits_on = Array[StringName]([&"tabletop", &"bench_seat", &"crate_top"])

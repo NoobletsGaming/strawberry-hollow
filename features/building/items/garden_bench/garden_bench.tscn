@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/building/fitted_model.gd" id="fit"]
+[ext_resource type="PackedScene" path="res://assets/temp_placeholder/pretty_park/bench.gltf" id="m0"]
+
+[node name="GardenBench" type="Node3D"]
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("fit")
+model = ExtResource("m0")
+size = Vector3(1.25, 0.72, 0.52)

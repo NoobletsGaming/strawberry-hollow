@@ -54,7 +54,7 @@ func _edit_with_history() -> void:
 	await _frames(10)
 
 	# Shift+click keeps placing.
-	_shelf("Book")
+	_shelf("ClothBook")
 	await _point(Vector3(1.15, 0.7, -4.0))
 	await _click(true)
 	_expect(_ids() == 2 and _builder.holding() and _builder.held.id == 0, "Shift+click places and holds another.")

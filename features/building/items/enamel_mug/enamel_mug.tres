@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BuildItemDef" format=3]
+
+[ext_resource type="Script" path="res://features/building/layout/build_item_def.gd" id="1"]
+[ext_resource type="Script" path="res://features/building/layout/build_surface_def.gd" id="2"]
+[ext_resource type="PackedScene" path="res://features/building/items/enamel_mug/enamel_mug.tscn" id="3"]
+
+[resource]
+script = ExtResource("1")
+id = &"enamel_mug"
+display_name = "Enamel mug"
+noun = "mug"
+category = &"small"
+scene = ExtResource("3")
+size = Vector3(0.13, 0.1, 0.1)
+fits_on = Array[StringName]([&"tabletop", &"bench_seat", &"tray_top", &"cubby", &"stool_top", &"crate_top"])
+base = Vector2(0.1, 0.1)

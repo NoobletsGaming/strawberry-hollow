@@ -4,7 +4,9 @@ extends SceneTree
 ## Run windowed with `-- --capture <dir>` to also save screenshots.
 
 const LEVEL := "res://levels/intro_home/intro_home.tscn"
-const FLOOR := &"bedroom_floor"
+const ITEMS: Array[StringName] = [&"writing_desk", &"milking_stool", &"garden_bench", &"cloth_book",
+		&"bentwood_tray", &"enamel_mug", &"daisy_vase", &"mushroom_lamp", &"picnic_cushion",
+		&"potted_strawberry", &"watering_can"]
 
 var _failures: Array[String] = []
 var _capture_dir := ""
@@ -59,7 +61,7 @@ func _expect(condition: bool, message: String) -> void:
 
 
 func _check_art_sizes() -> void:
-	for def_id: StringName in [&"writing_desk", &"bentwood_tray", &"cloth_book"]:
+	for def_id: StringName in ITEMS:
 		var def := _layout.def(def_id)
 		var art := def.scene.instantiate() as Node3D
 		var box := ModelFit.bounds(art)
@@ -82,13 +84,13 @@ func _check_geometry() -> void:
 	_expect(_layout.check(desk) == "Keep the doorway path clear", "The walking lane stays open.")
 	desk.at = Vector2(1.5, 3.0)
 	desk.surface = &"garden_ground"
-	_expect(_layout.check(desk) == "A desk can't go on the grass", "The desk is indoor furniture.")
+	_expect(_layout.check(desk) == "The desk doesn't go on the grass", "The desk is indoor furniture.")
 	var revision := _layout.revision
 	_expect(_layout.commit(desk) == 0 and _layout.revision == revision, "A refused commit changes nothing.")
 
 
 func _book_on_desk() -> void:
-	_shelf("Book")
+	_shelf("ClothBook")
 	await _point(Vector3(1.25, 0.7, -3.95))
 	_expect(_builder.reason.is_empty(), "Book fits on the desk: %s" % _builder.reason)
 	await _shot("10-holding-book")
@@ -99,7 +101,7 @@ func _book_on_desk() -> void:
 	_expect(_flat_distance(_layout.world_of(book).origin, Vector3(1.25, 0, -3.95)) < 0.03,
 			"The book is where the pointer was, at %s." % _layout.world_of(book).origin)
 
-	_shelf("Book")
+	_shelf("ClothBook")
 	await _point(Vector3(2.19, 0.7, -3.95))
 	_expect(_builder.reason == "Keep the whole book on the desk", "Overhang is refused: '%s'." % _builder.reason)
 	await _shot("11-overhang")
@@ -108,14 +110,14 @@ func _book_on_desk() -> void:
 	await _point(_layout.world_of(book).origin + Vector3.UP * 0.035)
 	_expect(_builder.reason == "The book is in the way", "Books do not overlap: '%s'." % _builder.reason)
 	await _point(Vector3(0.75, 0.0, -3.5))
-	_expect(_builder.reason == "A book can't go on the floor", "Books stay off the floor: '%s'." % _builder.reason)
+	_expect(_builder.reason == "The book doesn't go on the floor", "Books stay off the floor: '%s'." % _builder.reason)
 	await _right_click()
 	_expect(not _builder.holding() and _layout.ids().size() == 2, "Right-click drops a new book.")
 
 
 func _tray_and_stack() -> void:
 	var book := _layout.ids()[1]
-	_shelf("Tray")
+	_shelf("BentwoodTray")
 	await _point(Vector3(1.8, 0.7, -4.1))
 	await _click()
 	var tray := _newest()
@@ -174,7 +176,7 @@ func _move_the_desk() -> void:
 	await _tap_key(KEY_PERIOD)
 	await _click()
 	await _frames(30)
-	_expect(not _builder.holding(), "The desk is set down.")
+	_expect(not _builder.holding(), "The desk is set down: '%s'." % _builder.reason)
 	_expect(not _layout.world_of(_desk).is_equal_approx(start), "The desk moved.")
 	_expect(_layout.item(tray) == tray_local and _layout.item(book) == book_local,
 			"Tray and book keep their places on their supports.")
@@ -230,7 +232,7 @@ func _refusals() -> void:
 func _finish() -> void:
 	var revision := _layout.revision
 	var desk := _layout.world_of(_desk)
-	_shelf("Book")
+	_shelf("ClothBook")
 	await _point(Vector3(1.0, 0.0, 3.0))
 	_view.leave()
 	await _frames(40)

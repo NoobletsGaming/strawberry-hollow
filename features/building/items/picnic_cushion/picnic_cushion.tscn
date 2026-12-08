@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/building/fitted_model.gd" id="fit"]
+[ext_resource type="PackedScene" path="res://assets/temp_placeholder/pleasant_picnic/pillow_small_red.gltf" id="m0"]
+
+[node name="PicnicCushion" type="Node3D"]
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("fit")
+model = ExtResource("m0")
+size = Vector3(0.36, 0.1, 0.32)
+tilt = -1.5707963
