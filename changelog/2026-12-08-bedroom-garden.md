@@ -257,3 +257,5 @@ LAN and mobile menu tests were not re-run.
 **Not verified:** by hand with a real mouse, other screen sizes, and an exported build.
 
 **Approved:** 2026-12-08, after the user's playtest ("Looks good").
+
+**Published:** commit `7e9da6c` pushed to `origin/worktree-main-feature` on 2026-12-08 and confirmed on the remote. `main` is unchanged.
