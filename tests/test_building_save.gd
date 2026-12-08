@@ -34,6 +34,7 @@ func _run() -> void:
 	await _remove_the_desk()
 	await _walk_into_desk()
 	await _close()
+	await _rejected_saves()
 	_wipe()
 	if _failures.is_empty():
 		print("PASS building save")
@@ -160,6 +161,58 @@ func _damaged_saves() -> void:
 	_expect(_builder.warning.is_empty(), "The next change saves again.")
 
 
+## Readable JSON the game cannot load: a newer version, or an item it no longer has.
+func _rejected_saves() -> void:
+	var newer := JSON.stringify({"version": 99, "items": [], "next_id": 1})
+	var retired := JSON.stringify({"version": 1, "next_id": 2, "items": [{"id": 1,
+			"def": "retired_item", "owner": 0, "surface": "bedroom_floor", "at": [0, 0]}]})
+
+	# Neither file loads.
+	_wipe()
+	_store(SAVE, newer)
+	_store(SAVE + ".bak", retired)
+	await _open()
+	_expect(_builder.warning == _level.get("UNREADABLE"), "An unloadable room is reported.")
+	_expect(FileAccess.get_file_as_string(SAVE) == newer, "Looking around leaves it in place.")
+	for edit in 3:
+		_nudge()
+	_expect(_kept(newer), "A rejected save survives later edits.")
+	_expect(_kept(retired), "A rejected backup survives later edits.")
+	await _close()
+
+	# The save is rejected but the backup is good.
+	_wipe()
+	await _open()
+	_nudge()
+	var good := FileAccess.get_file_as_string(SAVE)
+	await _close()
+	_store(SAVE, retired)
+	_store(SAVE + ".bak", good)
+	_store(SAVE + ".damaged", "an earlier casualty")
+	await _open()
+	_expect(_builder.warning == _level.get("FROM_BACKUP"), "A rejected save falls back to the backup.")
+	_nudge()
+	_expect(FileAccess.get_file_as_string(SAVE + ".bak") == good, "A rejected save never replaces the backup.")
+	_expect(_kept(retired), "The rejected save is kept aside.")
+	_expect(_kept("an earlier casualty"), "An earlier set-aside file is not overwritten.")
+	await _close()
+
+
+func _nudge() -> void:
+	var item := _layout.item(_layout.ids()[0])
+	item.at += Vector2(0.01, 0.0)
+	_expect(_layout.commit(item) != 0, "The desk can be nudged.")
+
+
+## Whether any file beside the save still holds exactly this text.
+func _kept(text: String) -> bool:
+	var folder := SAVE.get_base_dir()
+	for file in DirAccess.get_files_at(folder):
+		if FileAccess.get_file_as_string(folder.path_join(file)) == text:
+			return true
+	return false
+
+
 func _remove_the_desk() -> void:
 	var desk := _layout.ids()[0]
 	for id in _layout.subtree(desk).slice(1):
@@ -202,8 +255,10 @@ func _close() -> void:
 
 
 func _wipe() -> void:
-	for suffix: String in ["", ".bak", ".tmp", ".damaged"]:
-		DirAccess.remove_absolute(SAVE + suffix)
+	var folder := SAVE.get_base_dir()
+	for file in DirAccess.get_files_at(folder):
+		if file.begins_with(SAVE.get_file()):
+			DirAccess.remove_absolute(folder.path_join(file))
 
 
 func _store(path: String, text: String) -> void:

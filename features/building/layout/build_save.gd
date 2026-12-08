@@ -3,7 +3,8 @@ extends RefCounted
 
 ## Keeps a layout on disk without ever leaving the player with nothing: a new
 ## file is written beside the old one and swapped in, and the previous good file
-## is kept as a backup. A damaged file is set aside, never copied over the backup.
+## is kept as a backup. A file the layout cannot load, whether it is garbled or
+## merely unknown to this version, is set aside and never written over.
 
 enum Loaded { NOTHING, SAVE, BACKUP, UNREADABLE }
 
@@ -35,11 +36,27 @@ static func write(path: String, layout: BuildLayout) -> bool:
 	if not written or _parse(path + TEMPORARY) == null:
 		return false
 	if FileAccess.file_exists(path):
-		if _parse(path) == null:
-			DirAccess.rename_absolute(path, path + DAMAGED)
-		elif DirAccess.copy_absolute(path, path + BACKUP) != OK:
-			return false
+		if not layout.accepts(_parse(path)):
+			if not _set_aside(path):
+				return false
+		else:
+			var backup := path + BACKUP
+			if FileAccess.file_exists(backup) and not layout.accepts(_parse(backup)) \
+					and not _set_aside(backup):
+				return false
+			if DirAccess.copy_absolute(path, backup) != OK:
+				return false
 	return DirAccess.rename_absolute(path + TEMPORARY, path) == OK
+
+
+## Move a file out of the way under a name no earlier one has taken.
+static func _set_aside(path: String) -> bool:
+	var aside := path + DAMAGED
+	var number := 1
+	while FileAccess.file_exists(aside):
+		number += 1
+		aside = "%s%s-%d" % [path, DAMAGED, number]
+	return DirAccess.rename_absolute(path, aside) == OK
 
 
 static func _parse(path: String) -> Variant:

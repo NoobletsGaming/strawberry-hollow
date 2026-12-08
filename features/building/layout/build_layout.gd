@@ -430,13 +430,33 @@ func to_data() -> Dictionary:
 ## Replace the arrangement with saved data. Returns false, changing nothing, if
 ## anything in it does not make sense.
 func load_data(data: Variant) -> bool:
-	if not data is Dictionary or int(data.get("version", 0)) != SAVE_VERSION or not data.get("items") is Array:
+	var read: Variant = _read_items(data)
+	if read == null:
 		return false
+	_items = read
+	_next_id = int(data.get("next_id", 1))
+	for id: int in _items:
+		_next_id = maxi(_next_id, id + 1)
+	clear_history()
+	revision += 1
+	changed.emit()
+	return true
+
+
+## Whether load_data would take this. Changes nothing.
+func accepts(data: Variant) -> bool:
+	return _read_items(data) != null
+
+
+## The items saved data describes, or null if it does not make sense.
+func _read_items(data: Variant) -> Variant:
+	if not data is Dictionary or int(data.get("version", 0)) != SAVE_VERSION or not data.get("items") is Array:
+		return null
 	var waiting: Array[Dictionary] = []
 	for entry: Variant in data["items"]:
 		if not entry is Dictionary or not entry.get("at") is Array or entry["at"].size() != 2 \
 				or def(StringName(str(entry.get("def")))) == null or int(entry.get("id", 0)) <= 0:
-			return false
+			return null
 		waiting.append({"id": int(entry["id"]), "def": StringName(str(entry["def"])),
 				"owner": int(entry.get("owner", -1)), "surface": StringName(str(entry.get("surface"))),
 				"at": Vector2(entry["at"][0], entry["at"][1]), "yaw": float(entry.get("yaw", 0.0)),
@@ -451,20 +471,16 @@ func load_data(data: Variant) -> bool:
 				continue
 			if _items.has(record.id) or surface(record.owner, record.surface) == null:
 				_items = previous
-				return false
+				return null
 			_items[record.id] = record
 			waiting.erase(record)
 			loaded += 1
 		if loaded == 0:
 			_items = previous
-			return false
-	_next_id = int(data.get("next_id", 1))
-	for id: int in _items:
-		_next_id = maxi(_next_id, id + 1)
-	clear_history()
-	revision += 1
-	changed.emit()
-	return true
+			return null
+	var read := _items
+	_items = previous
+	return read
 
 
 func _record(id: int, before: Dictionary, after: Dictionary) -> void:
