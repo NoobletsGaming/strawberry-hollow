@@ -3,43 +3,102 @@ extends Node
 ## The one world clock (autoload `WorldClock`). Every level's sky, light and
 ## other time-based visuals read this time of day, so it carries across level
 ## changes. In LAN play the host owns the clock and sends it to guests.
+##
+## The clock keeps one ever-increasing count, `world_minutes`. The hour and the
+## day are derived from it, so time can only move forward. It advances only
+## while the current scene is a playable level (its root is in the
+## `world_time_level` group) and the game is not paused. It is saved to its own
+## file at every `SavePoints` save point. The world waits while the game is
+## closed: loading restores the saved count with no catch-up for time away.
 
 signal time_changed(time_of_day: float)
+## Fires once for each new day the count reaches, including several at once.
+signal day_started(day: int)
 
 const HOURS_PER_DAY := 24.0
+const MINUTES_PER_DAY := 1440.0
+## A brand-new world starts on day 0 at 17:30.
+const START_MINUTES := 17.5 * 60.0
 const CLOUD_TIME_WRAP := 86400.0
+## The root of a scene in this group lets the clock advance.
+const LEVEL_GROUP := &"world_time_level"
+const SAVE_VERSION := 1
 ## Seconds between host clock broadcasts to LAN guests.
 const SYNC_INTERVAL := 2.0
 ## Guests snap to the host when they drift further than this many hours.
 const SNAP_THRESHOLD_HOURS := 0.02
 
-## Hour of the day, 0–24.
-var time_of_day := 17.5:
+## Where the count is saved. Tests point a separate clock at their own file.
+var save_path := "user://world_clock.json"
+## The LAN runtime asked whether this game hosts. Tests that build their own
+## peers clear it so the multiplayer peer alone decides.
+var lan_runtime_path := ^"/root/ColonyLan"
+## Game minutes since the world began. Only ever increases, except on a LAN
+## guest, which shows the host's count and never saves it.
+var world_minutes := START_MINUTES:
 	set(value):
-		time_of_day = fposmod(value, HOURS_PER_DAY)
+		world_minutes = value if is_finite(value) and value >= 0.0 else world_minutes
+## Hour of the day, 0–24, derived from world_minutes. Assigning an hour moves
+## the clock forward to the next time that hour comes round; it never goes back.
+var time_of_day: float:
+	get:
+		return fposmod(world_minutes / 60.0, HOURS_PER_DAY)
+	set(value):
+		advance_to_hour(value)
+## Whole days since the world began.
+var day: int:
+	get:
+		return int(floor(world_minutes / MINUTES_PER_DAY))
 ## 0 = new moon, 0.5 = full moon.
 var moon_phase := 0.5:
 	set(value):
 		moon_phase = fposmod(value, 1.0)
 ## Real minutes for one 24 hour day.
 var day_length_minutes := 16.0
-## Whether the clock advances.
+## Whether the clock advances at all.
 var running := true
 ## Seconds of cloud drift; shared so clouds line up across level changes.
 var cloud_time := 0.0
 
 var _sync_elapsed := 0.0
+var _saved_state := {}
+## True while this game shows a LAN host's clock instead of its own.
+var _following_host := false
+
+
+func _ready() -> void:
+	load_saved()
+	var save_points := get_node_or_null(^"/root/SavePoints")
+	if save_points != null:
+		save_points.save_point.connect(_on_save_point)
+
+
+func _exit_tree() -> void:
+	save()
 
 
 func _process(delta: float) -> void:
 	cloud_time = fposmod(cloud_time + delta, CLOUD_TIME_WRAP)
-	if running and day_length_minutes > 0.0:
-		time_of_day += delta * HOURS_PER_DAY / (day_length_minutes * 60.0)
+	if _following_host and not _is_lan_guest():
+		# The visit is over: go back to this world's own saved count.
+		_following_host = false
+		running = true
+		load_saved()
+	if is_counting():
+		advance_minutes(delta * hours_per_second() * 60.0)
 	time_changed.emit(time_of_day)
 	_sync_elapsed += delta
 	if _sync_elapsed >= SYNC_INTERVAL:
 		_sync_elapsed = 0.0
 		broadcast_to_guests()
+
+
+## True when time is passing: the clock runs and a playable level is current.
+func is_counting() -> bool:
+	if not running or day_length_minutes <= 0.0 or not is_inside_tree():
+		return false
+	var scene := get_tree().current_scene
+	return scene != null and scene.is_in_group(LEVEL_GROUP)
 
 
 func hours_per_second() -> float:
@@ -48,34 +107,119 @@ func hours_per_second() -> float:
 	return HOURS_PER_DAY / (day_length_minutes * 60.0)
 
 
+## Moves the clock forward by `minutes` game minutes. Negative values do nothing.
+func advance_minutes(minutes: float) -> void:
+	if not is_finite(minutes) or minutes <= 0.0:
+		return
+	var before := day
+	world_minutes += minutes
+	for new_day in range(before + 1, day + 1):
+		day_started.emit(new_day)
+
+
+## Moves forward to the next time the clock shows `hour` (less than a day).
+func advance_to_hour(hour: float) -> void:
+	var target := fposmod(hour, HOURS_PER_DAY) * 60.0
+	advance_minutes(fposmod(target - fposmod(world_minutes, MINUTES_PER_DAY), MINUTES_PER_DAY))
+
+
+# --- Saving -------------------------------------------------------------------
+
+## Writes the count if it changed. A LAN guest never saves the host's time.
+func save() -> bool:
+	if _following_host or _is_lan_guest():
+		return false
+	var state := _to_data()
+	if state == _saved_state:
+		return true
+	if not JsonSaveFile.write(save_path, state, _accepts):
+		push_warning("WorldClock: could not save %s" % save_path)
+		return false
+	_saved_state = state
+	return true
+
+
+## Restores the saved count. With no save, the world starts fresh.
+func load_saved() -> JsonSaveFile.Loaded:
+	var result := JsonSaveFile.read(save_path, _accepts)
+	var data: Variant = result[1]
+	if data == null:
+		world_minutes = START_MINUTES
+		moon_phase = 0.5
+		_saved_state = {}
+	else:
+		world_minutes = float(data.world_minutes)
+		moon_phase = float(data.moon_phase)
+		day_length_minutes = float(data.day_length_minutes)
+		_saved_state = _to_data()
+	return result[0]
+
+
+func _to_data() -> Dictionary:
+	return {
+		version = SAVE_VERSION, world_minutes = world_minutes,
+		moon_phase = moon_phase, day_length_minutes = day_length_minutes,
+	}
+
+
+func _accepts(data: Dictionary) -> bool:
+	if int(data.get("version", -1)) != SAVE_VERSION:
+		return false
+	for key in ["world_minutes", "moon_phase", "day_length_minutes"]:
+		var value: Variant = data.get(key)
+		if not (value is float or value is int) or not is_finite(float(value)) or float(value) < 0.0:
+			return false
+	return float(data.day_length_minutes) > 0.0
+
+
+func _on_save_point(_reason: StringName) -> void:
+	save()
+
+
+# --- LAN ------------------------------------------------------------------------
+
 ## Sends the clock to every connected LAN peer when this game is the host.
 func broadcast_to_guests() -> void:
 	if not _is_lan_host():
 		return
-	_rpc_clock.rpc(time_of_day, moon_phase, day_length_minutes, running, cloud_time)
+	_rpc_clock.rpc(world_minutes, moon_phase, day_length_minutes, running, cloud_time)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _rpc_clock(host_time: float, host_phase: float, host_day_length: float,
+func _rpc_clock(host_minutes: float, host_phase: float, host_day_length: float,
 		host_running: bool, host_cloud_time: float) -> void:
 	if multiplayer.get_remote_sender_id() != 1:
 		return
-	if not (is_finite(host_time) and is_finite(host_phase) and is_finite(host_day_length) and is_finite(host_cloud_time)):
+	if not (is_finite(host_minutes) and host_minutes >= 0.0 and is_finite(host_phase)
+			and is_finite(host_day_length) and is_finite(host_cloud_time)):
 		return
+	# This world's own count is already on disk: the scene change into the
+	# session was a save point, and nothing is saved while following.
+	_following_host = true
 	day_length_minutes = clampf(host_day_length, 0.5, 1440.0)
 	running = host_running
 	moon_phase = host_phase
-	var drift := absf(wrapf(host_time - time_of_day, -12.0, 12.0))
-	if drift > SNAP_THRESHOLD_HOURS:
-		time_of_day = host_time
+	if absf(host_minutes - world_minutes) > SNAP_THRESHOLD_HOURS * 60.0:
+		world_minutes = host_minutes
 		cloud_time = fposmod(host_cloud_time, CLOUD_TIME_WRAP)
 
 
 func _is_lan_host() -> bool:
+	if not is_inside_tree():
+		return false
 	var peer := multiplayer.multiplayer_peer
 	if peer == null or peer is OfflineMultiplayerPeer or not multiplayer.is_server():
 		return false
 	if multiplayer.get_peers().is_empty():
 		return false
-	var lan := get_node_or_null(^"/root/ColonyLan")
+	var lan := get_node_or_null(lan_runtime_path) if not lan_runtime_path.is_empty() else null
 	return lan == null or not lan.has_method("is_host") or bool(lan.call("is_host"))
+
+
+func _is_lan_guest() -> bool:
+	if not is_inside_tree():
+		return false
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer or multiplayer.is_server():
+		return false
+	return peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED

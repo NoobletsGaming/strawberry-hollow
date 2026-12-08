@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Versioned messages shared by the LAN runtime and its client cache.
 
-const PROTOCOL_VERSION := 3
+const PROTOCOL_VERSION := 4
 const TRANSFER_OFFER_TIMEOUT_SECONDS := 5.0
 const MAX_PROFILE_NAME_LENGTH := 32
 
