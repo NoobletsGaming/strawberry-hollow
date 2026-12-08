@@ -1,0 +1,81 @@
+name: Task
+description: Plan an approved game, content, tooling, or documentation change.
+title: "[Task]: "
+labels:
+  - "status: backlog"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the intended outcome and a reviewable scope. The plan must be approved before implementation starts. Keep progress and evidence in this issue and its pull request.
+
+  - type: textarea
+    id: player_outcome
+    attributes:
+      label: Intended player or project outcome
+      description: What should the player be able to do, see, or understand? For non-game work, describe the project outcome.
+      placeholder: A concise description of the result and why it matters.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and boundaries
+      description: Describe the requested work and what is outside this issue.
+      placeholder: Include relevant game rules, content, platforms, or systems.
+    validations:
+      required: true
+
+  - type: textarea
+    id: starting_paths
+    attributes:
+      label: Starting files and references
+      description: List known scenes, scripts, assets, design pages, or prior issues. Write “Unknown — investigate” when the starting point is unclear.
+      placeholder: "- `features/...`\n- `docs/...`"
+    validations:
+      required: true
+
+  - type: textarea
+    id: checklist
+    attributes:
+      label: Work checklist
+      description: Add actionable steps, one per line. Keep an overall checklist here when this issue has multiple checkpoints.
+      placeholder: "- [ ] Inspect the current behavior and related design\n- [ ] Implement the approved scope\n- [ ] Record evidence and review decision"
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance checks
+      description: State the player-visible result and how someone can tell the task is complete.
+      placeholder: Describe repeatable inputs and the expected in-game result where applicable.
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification and evidence
+      description: List checks to run and evidence to collect, such as command output, renderer/platform, resolution, captures, or playtest observations.
+      placeholder: Describe expected output and the conditions needed to reproduce the checks.
+    validations:
+      required: true
+
+  - type: textarea
+    id: checkpoints
+    attributes:
+      label: Review and playtest checkpoints
+      description: List each checkpoint that needs user review or player testing. Keep implementation, technical verification, and approval as separate states.
+      placeholder: "- Checkpoint 1: player-visible acceptance check; evidence to collect; approval needed before the next checkpoint."
+    validations:
+      required: false
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and follow-ups
+      description: Link related issues, required assets, blockers, or future work. Leave blank when none are known.
+    validations:
+      required: false

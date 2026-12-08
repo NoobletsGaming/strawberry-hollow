@@ -1,0 +1,97 @@
+name: Bug report
+description: Record a reproducible problem and the expected player experience.
+title: "[Bug]: "
+labels:
+  - "status: backlog"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe a reproducible issue and its player impact. Keep progress and verification evidence in this issue and its pull request. Separate technical verification from user approval.
+
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed behavior
+      description: What happened, and what did the player see or experience?
+      placeholder: Include any error text or unexpected result.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened from the player's perspective?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Give repeatable steps, including setup or save state when needed.
+      placeholder: |
+        1. Start from ...
+        2. Do ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Affected context
+      description: Include the level or scene, platform/device, build or commit, renderer, resolution, and input method when relevant.
+      placeholder: List what you know; write “Unknown” for details you cannot determine.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Impact and affected scope
+      description: Describe how often it happens, who or what it affects, and whether there is a workaround.
+    validations:
+      required: true
+
+  - type: textarea
+    id: starting_paths
+    attributes:
+      label: Starting files and references
+      description: List known scenes, scripts, design pages, related issues, or logs. Write “Unknown — investigate” when unclear.
+    validations:
+      required: true
+
+  - type: textarea
+    id: checklist
+    attributes:
+      label: Work checklist
+      description: Add actionable investigation, fix, and review steps, one per line.
+      placeholder: "- [ ] Confirm the reproduction\n- [ ] Fix the approved scope\n- [ ] Repeat verification and record evidence"
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification and evidence
+      description: State the expected fixed behavior and checks needed to verify it, including repeatable playtest conditions where relevant.
+    validations:
+      required: true
+
+  - type: textarea
+    id: checkpoints
+    attributes:
+      label: Review and playtest checkpoints
+      description: List any checkpoints that need user review or player testing. Record implementation, verification, and approval separately.
+    validations:
+      required: false
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and follow-ups
+      description: Link related issues, missing assets, blockers, or follow-up work. Leave blank when none are known.
+    validations:
+      required: false
