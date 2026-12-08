@@ -185,3 +185,5 @@ LAN and mobile menu tests were not re-run.
 **Playtest feedback, 2026-12-08:** the user is "loving it", and noted that indoors the sunlight looked as if there were no roof. Cause: shadow casting was off for the ceiling and roof (from slice 1). Turned on, so on foot the sun reaches indoors only through the door and window; building hides the roof and stays fully lit. Also fixed a flickering patch inside the door frame (plaster and trim shared a face). Compared fixed views before and after in Forward Mobile; `test_building.gd`, `test_intro_home.gd`, `run_tests.gd`, `test_atlas_catalog.gd` and `test_menu_level_flow.gd` pass.
 
 **Approved:** 2026-12-08, after the user's playtest and the lighting fix ("Looks good").
+
+**Published:** commit `de3a676` pushed to `origin/worktree-main-feature` on 2026-12-08 and confirmed on the remote. `main` is unchanged.
