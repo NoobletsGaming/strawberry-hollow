@@ -154,3 +154,5 @@ The LAN and older suites ran before the camera rework; it touched only the build
 **Not done:** Mac trackpad gestures and a real mouse have not been tried by hand. Exported build not checked (slice 6). Furniture cannot be placed yet.
 
 **Temporary art notes:** the stand-in bed is blue, not the brief's red quilt. The user supplied Kenney Interface Sounds on 2026-12-08; six are in the temporary folder for slice 2, picked by filename and not yet auditioned.
+
+**Published:** commit `3ccdb61` pushed to `origin/worktree-main-feature` on 2026-12-08 and confirmed on the remote. `main` is unchanged.
