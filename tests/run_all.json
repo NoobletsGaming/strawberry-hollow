@@ -1,0 +1,28 @@
+{
+  "known_failures": {
+    "res://tests/test_atlas_join_by_ip_ui.gd": {
+      "reason": "Join by IP still shows after selecting the Rooftop Gym",
+      "issue": "#37"
+    },
+    "res://tests/test_fairy_visual.gd": {
+      "reason": "Calls play_behavior_cue, which FairyVisual no longer has",
+      "issue": "#36"
+    }
+  },
+  "timeouts": {
+    "res://tests/run_tests.gd": 1200,
+    "res://tests/test_fairy_visual.gd": 60
+  },
+  "two_process": {
+    "res://tests/test_first_steps_grove_cp5_lan.gd": {
+      "guest_args": [
+        "--lan-guest"
+      ]
+    },
+    "res://tests/test_first_steps_lan_game.gd": {
+      "guest_args": [
+        "--lan-guest"
+      ]
+    }
+  }
+}

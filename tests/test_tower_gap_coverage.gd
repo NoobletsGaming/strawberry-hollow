@@ -1,7 +1,7 @@
 extends SceneTree
 
-## Direction-only tower gap audit. Run directly with the project's Godot console:
-## Godot_v4.7.2-stable_win64_console.exe --headless --path . --script res://tests/tower_gap_coverage.gd
+## Direction-only tower gap audit.
+## Runs with the project tests: godot --headless --path . --script res://tests/run_all.gd -- --filter tower_gap
 
 const TOWER_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_climb_tower.tscn")
 const RUNNER_SCENE := preload("res://features/runner/chibi_runner.tscn")

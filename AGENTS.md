@@ -70,10 +70,10 @@ overwrite it.
 - Run the relevant automated checks and verify the affected flow in the game. For visual or motion work, compare equivalent views or repeatable gameplay inputs and record the renderer and test conditions.
 
 ```powershell
-godot --headless --path . --script res://tests/run_tests.gd
+godot --headless --path . --script res://tests/run_all.gd
 ```
 
-Run this from the Godot project root using the installed Godot executable if `godot` is unavailable on PATH.
+Run this from the Godot project root using the installed Godot executable if `godot` is unavailable on PATH. It runs the gameplay suite (`tests/run_tests.gd`) and every standalone `tests/test_*.gd`, each in its own process with a time limit and a temporary `user://` folder, and exits non-zero on any failure, hang or script error. Add `-- --filter <text>` to run a subset. Record expected failures (with their issue), longer time limits and host-plus-guest LAN tests in `tests/run_all.json`. Name new standalone tests `test_*.gd` so the runner finds them.
 
 ## Editable game content
 
