@@ -23,7 +23,7 @@ ambient_light_color = Color(0.86, 0.82, 0.76, 1)
 ambient_light_energy = 0.62
 tonemap_mode = 2
 
-[node name="IntroHome" type="Node3D"]
+[node name="IntroHome" type="Node3D" groups=["world_time_level"]]
 script = ExtResource("1_level")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]

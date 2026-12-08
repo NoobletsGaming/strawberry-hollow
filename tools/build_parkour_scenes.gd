@@ -373,6 +373,8 @@ func _build_rooftop_gym_scene() -> void:
 	var root := Node3D.new()
 	root.name = "RooftopParkourGym"
 	root.set_script(preload("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd"))
+	# A playable level: the shared WorldClock counts days while it is current.
+	root.add_to_group(&"world_time_level", true)
 
 	# Low evening sun and lavender fill keep shaded route cues readable.
 	var env := Environment.new()
