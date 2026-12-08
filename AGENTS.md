@@ -1,29 +1,37 @@
 # Working on Chibi
 
-## Work one target at a time
+## Work one issue per worktree
 
-1. Start with the user’s target. Read this file and `changelog.md`, then inspect the current scenes, scripts, project settings, and assets relevant to the request.
+1. Start with the user’s target and its GitHub issue. Read this file and inspect the current scenes, scripts, project settings, and assets relevant to the request. For existing work that has not migrated, also read its linked changelog tracker and dated record.
 2. Assume other Codex chats may have changed the project. Use Git status and diffs when available. In a folder without Git, read the affected files and record the current behavior before changing them. Treat the project on disk as the current baseline and preserve concurrent edits.
-3. Plan the target first. Describe the intended player experience, the changes, and how to verify them. Resolve open choices with the user when they would materially change the result. Wait for the user’s approval before implementing.
-4. Once the user approves the plan, delegate implementation to GPT-6 Luna subagents at Max reasoning effort. The lead agent reviews and integrates their work, verifies the result in the normal Godot entry point, and records the outcome and any remaining issue before waiting for the next target.
+3. Plan the target first in its issue. Describe the intended player experience, the scope, and how to verify it. Resolve open choices with the user when they would materially change the result. Wait for the user’s approval before implementing.
+4. Once the user approves the plan, delegate implementation to GPT-6 Luna subagents at Max reasoning effort. The lead agent reviews and integrates their work, verifies the result in the normal Godot entry point, and records the outcome and any remaining issue in the issue and pull request before waiting for the next checkpoint.
+
+Separate issue branches and Git worktrees allow work on different issues to proceed concurrently. Keep each worktree focused on one issue, and coordinate before multiple contributors edit shared scenes, generators, or tests.
 
 ## Delegate with Luna Max
 
 - When delegating, use GPT-6 Luna at Max reasoning effort. Give each subagent the current target, the approved plan for implementation work, the relevant project context, and clear ownership of the files or section it will edit.
 - Coordinate edits to shared scenes, generators, and tests before agents write to them. Ask agents to report their changes, checks, and unresolved issues. Review the integrated result.
 
-## Keep the changelog current
+## GitHub issue-first workflow
 
-- Put the active target at the top of `changelog.md` under **In progress** with its owner and status. Track planning, implementation, and verification there.
-- Reread the file before updating it. Keep edits from other agents and update the entry you own.
-- When adding an active target or checkpoint, create its linked plan in `changelog/` immediately. Give each milestone a separate file, with actionable steps for every tracker checkbox, player intent, dependencies and starting files, acceptance criteria, and evidence to collect. Preserve design decisions, the current blocker or next action, and the review state so another chat can resume directly.
-- Keep the plan and dated changes in that same file. Update it as work lands with the actual paths, tests, renderer or platform, captures, remaining issues, user decision, and approval commit/push. Link to it from the active tracker, then keep that link in the recent completed entry. After the entry ages out of the 12-entry window, use the history note's baseline Git revision to retrieve the older index and record.
-- During history pruning, leave active trackers and their links intact. Keep only the 12 most recent completed product entries in the root `changelog.md`. Add a short History and retention note with the cleanup record link and baseline Git revision.
-- Remove older completed record files only when their status is closed, superseded, or retired and repository-wide reference checks find no links from `AGENTS.md`, active or retained records, docs, skills, or other project files. Retain records with uncertain review or status, any still-referenced record, and historical execution plans these instructions require.
-- For multi-checkpoint work, keep a tracker first under **In progress** with the owner, current checkpoint and status, tasks completed in that checkpoint, and checkpoints explicitly approved out of the total. Give each checkpoint its own task checkboxes and player-visible acceptance check.
-- Link each checkpoint to its dated verification record as work lands. Record tests, relevant renderer, resolution, captures, open issues, and the review decision. Distinguish implemented, verified, and user-approved. Keep the overall checklist at the top until the target closes.
-- Stop at every checkpoint for user review. Record requested adjustments under that checkpoint, repeat the affected checks, and advance only after user approval.
-- Close each verified, user-approved checkpoint with a dedicated Git commit and push to the current tracking branch. Review the staged diff, include its changelog entry, preserve unrelated and concurrent work, and confirm the remote contains the commit. Report the commit and push result before advancing.
+Use Issues and the linked GitHub Project in `NoobletsGaming/strawberry-hollow` for new work. The issue is the active plan and tracker; its pull request is the implementation, review, and verification record. Keep player-facing acceptance and user approval explicit.
+
+- Before starting new work, search open issues and the project board for an existing target. If none covers the request, file one with the Task or Bug template in `.github/ISSUE_TEMPLATE/`. Keep its intended player outcome, approved scope, starting paths and references, checklist, acceptance checks, evidence to collect, dependencies, and review checkpoints actionable enough for another contributor to continue.
+- Claim an issue by assigning yourself, moving its project status to **In Progress**, and commenting with the branch, next action, and any checkpoint currently underway. Move blocked work to **Blocked** and explain the blocker and next step in a comment. Keep exactly one `status: …` label on the issue and update it together with the board status. Preserve area, type, priority, and review labels.
+- New issues start in **Backlog**. Move scoped work to **Ready** once its acceptance checks, dependencies, and required plan approval are clear. Use **Review** when a pull request or checkpoint awaits review. Use **Verified** only after the relevant checks pass and the required review decision is recorded. Keep test verification and user approval as distinct statements in the issue or pull request.
+- Make every repository change on an issue branch and deliver it through a pull request to the default branch. Do not commit or push directly to the default branch. Use exactly `feat/<id>-<slug_of_issue_name>` for task issues and `fix/<id>-<slug_of_issue_name>` for bug issues. Use the issue number for `<id>`. Lowercase the issue title, replace each run of characters outside `a–z` and `0–9` with an underscore, trim edge underscores, and use `issue` if the result is empty. For example, issue `#123` titled `Rooftop shadow casting` uses `feat/123-rooftop_shadow_casting`.
+- Use one Git worktree per issue when working concurrently. Keep a worktree and branch scoped to that issue; do not combine unrelated issues in one pull request. Put `Refs #123` on its own line in the pull request body for partial work or a checkpoint. Use `Closes #123` once the pull request completes that issue’s approved scope.
+- Put overall and checkpoint checklists, current checkpoint, owner, dependencies, evidence, blockers, and decisions in the issue and linked pull request. For named demos, release targets, or review checkpoints that need grouping, use GitHub milestones. Record actual changed paths, test commands and results, renderer/platform and resolution when relevant, captures, remaining issues, and review decisions in the pull request or issue.
+- For multi-checkpoint work, keep the overall checklist and approved checkpoint count in the issue. Give each checkpoint its own actionable tasks and player-visible acceptance check. Make a dedicated commit on the issue branch for each verified, user-approved checkpoint, review the staged diff, push it, and update the pull request with evidence and the commit. Stop for user review at every checkpoint, record requested adjustments, repeat affected checks, and advance only after approval. Never publish a checkpoint directly to the default branch.
+- After the issue’s entire approved scope is complete and reviewed, make sure the pull request links it with a closing keyword, then follow the repository’s PR review and merge process. Preserve unrelated and concurrent work.
+
+### Existing changelog records during migration
+
+The dated records and active checkpoint trackers already in `changelog.md` and `changelog/` remain in place during the transition. Until an existing target is migrated, follow its current tracker and linked plan. To migrate it, create or link its GitHub issue with the current checkpoint, approvals, decisions, blockers, and record links; from then on, use the issue and pull request as the active source of truth and leave the existing records as history. Do not rewrite or remove those records as part of migration.
+
+For targets opened after the issue-first workflow takes effect, do not add duplicate active trackers, plans, or dated verification records to `changelog.md` or `changelog/`. Keep new planning, checkpoint evidence, verification, approvals, and follow-up links in the issue and pull request. The existing changelog remains a historical archive and may be consulted for older decisions.
 
 ## Godot tools and verification
 

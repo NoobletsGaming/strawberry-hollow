@@ -1,0 +1,62 @@
+name: Issue-linked pull requests
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions:
+  issues: read
+
+jobs:
+  issue-branch:
+    name: Check issue branch and PR link
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Validate branch and linked issue
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.request
+
+          with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as event:
+              pull_request = json.load(event)['pull_request']
+
+          branch = pull_request['head']['ref']
+          match = re.fullmatch(r'(feat|fix)/([1-9][0-9]*)-([a-z0-9]+(?:_[a-z0-9]+)*)', branch)
+          if not match:
+              raise SystemExit('Expected feat/<issue-id>-<issue_title_slug> or fix/<issue-id>-<issue_title_slug>.')
+
+          kind, issue_number, slug = match.groups()
+          url = f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/issues/{issue_number}"
+          request = urllib.request.Request(url, headers={
+              'Accept': 'application/vnd.github+json',
+              'Authorization': f"Bearer {os.environ['GH_TOKEN']}",
+          })
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  issue = json.load(response)
+          except urllib.error.HTTPError as error:
+              raise SystemExit(f'GitHub could not look up issue #{issue_number} (HTTP {error.code}).') from None
+
+          if 'pull_request' in issue or issue['state'] != 'open':
+              raise SystemExit(f'Branch must identify an open issue in this repository. Check #{issue_number}.')
+
+          expected_slug = re.sub(r'[^a-z0-9]+', '_', issue['title'].lower()).strip('_') or 'issue'
+          if slug != expected_slug:
+              raise SystemExit(f'Use {kind}/{issue_number}-{expected_slug} to match the issue title.')
+
+          body = pull_request.get('body') or ''
+          reference = rf'(?:Refs|Closes|Fixes|Resolves)[ \t]+#{issue_number}[ \t]*'
+          if not any(re.fullmatch(reference, line, re.IGNORECASE) for line in body.splitlines()):
+              raise SystemExit(f'Add a standalone Refs #{issue_number} or Closes #{issue_number} line to the PR body.')
+
+          print(f'Branch and pull request identify open issue #{issue_number}.')
+          PY
