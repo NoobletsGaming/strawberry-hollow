@@ -53,12 +53,7 @@ Read these files first when resuming after the art drop:
 1. Present a clean fresh-visit build with the **spoiler-free prompt** in [2026-12-07-grove-06.md](https://github.com/NoobletsGaming/strawberry-hollow/blob/ea0bbe826b5ec97a5137ff43a41838f2d02f2949/changelog/2026-12-07-grove-06.md):
    > *"Launch normally, take as long as you like, then tell us what happened to you in your own words."*
 2. Collect the owner's blind account first, record any issues, patch and retest, then obtain explicit CP6 acceptance.
-3. Obtain owner sign-off to clean up or archive the 5 retired old-creek-course drivers left on disk during `6.2`:
-   - `tests/test_first_steps_canopy.gd` (swing/zip covered by Rooftop Gym suite in `tests/run_tests.gd`)
-   - `tests/test_first_steps_wind.gd` (wind tunnel/glide covered by Rooftop Gym suite in `tests/run_tests.gd`)
-   - `tests/test_first_steps_creek_lookout.gd` (chunk streaming covered by `tests/test_world_chunk_streaming.gd`)
-   - `tests/test_first_steps_streamed_clearing.gd` (chunk persistence & vegetation covered by `tests/test_world_chunk_streaming.gd` & `tests/test_shared_vegetation_response.gd`)
-   - `tests/test_first_steps_dry_crossing.gd` (**important:** currently imported via `extends` by `tests/test_first_steps_full_journey.gd` and `tests/test_footstep_trails.gd`; extract the shared helper methods `_ticks`, `_check`, `_clean_teardown`, `_set_world_move`, `_wait_for_scene`, `_drive_to_point` into a shared helper before deleting `test_first_steps_dry_crossing.gd`).
+3. ~~Obtain owner sign-off to clean up or archive the 5 retired old-creek-course drivers left on disk during `6.2`.~~ Done in #5 (owner decision, 8 December 2026: the removed valley sections will not return). Deleted `test_first_steps_canopy.gd`, `test_first_steps_wind.gd`, `test_first_steps_creek_lookout.gd`, `test_first_steps_streamed_clearing.gd` and `test_first_steps_dry_crossing.gd`, plus the canopy and wind drivers. The helpers `test_first_steps_full_journey.gd` inherited now live in `tests/first_steps_route_test_base.gd`.
 4. Finalize [TRACKER.md](TRACKER.md), post the closing evidence on [issue #19](https://github.com/NoobletsGaming/strawberry-hollow/issues/19), then commit and verify remotes across both checkouts.
 
 ---
@@ -78,7 +73,7 @@ Code refactors landing on `main` while art assets are produced must keep these c
    - [river_course_fixture.tscn](../../../tests/fixtures/river_course_fixture.tscn) (`test_first_steps_river.gd` + `run_tests.gd` creek suite)
    - [valley_terrain_fixture.tscn](../../../tests/fixtures/valley_terrain_fixture.tscn) (`test_interactive_meadow_paint.gd`, `test_first_steps_foliage_response.gd`, `test_footstep_trails.gd`)
    - `levels/first_steps/chunks/{colony_clearing,creek_lookout}.tscn` (`test_shared_vegetation_response.gd`)
-   - Keep `tests/test_first_steps_dry_crossing.gd` intact until shared helpers are factored out of the inheritance chain used by `test_first_steps_full_journey.gd` and `test_footstep_trails.gd`.
+   - [first_steps_route_test_base.gd](../../../tests/first_steps_route_test_base.gd) (base of `test_first_steps_full_journey.gd`, which `test_footstep_trails.gd` extends)
 5. **Post-Refactor Verification Commands (macOS Godot 4.7.2, Run Sequentially)**
    ```sh
    HOME=/tmp/chibi-test-home /Applications/Godot.app/Contents/MacOS/Godot --headless --path strawberry-hollow --fixed-fps 60 -s res://tests/run_tests.gd

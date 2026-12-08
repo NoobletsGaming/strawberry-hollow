@@ -1,20 +1,28 @@
 {
   "known_failures": {
-    "res://tests/test_atlas_join_by_ip_ui.gd": {"reason": "Join by IP still shows after selecting the Rooftop Gym", "issue": "#37"},
-    "res://tests/test_fairy_visual.gd": {"reason": "Calls play_behavior_cue, which FairyVisual no longer has", "issue": "#36"},
-    "res://tests/test_first_steps_canopy.gd": {"reason": "Valley no longer loads the markers this test expects", "issue": "#35"},
-    "res://tests/test_first_steps_creek_lookout.gd": {"reason": "Valley no longer loads the creek terrain", "issue": "#35"},
-    "res://tests/test_first_steps_dry_crossing.gd": {"reason": "Valley no longer loads the dry crossing section", "issue": "#35"},
-    "res://tests/test_first_steps_streamed_clearing.gd": {"reason": "Chunk index is empty, so nothing streams", "issue": "#35"},
-    "res://tests/test_first_steps_wind.gd": {"reason": "Valley no longer loads the marker this test expects", "issue": "#35"}
+    "res://tests/test_atlas_join_by_ip_ui.gd": {
+      "reason": "Join by IP still shows after selecting the Rooftop Gym",
+      "issue": "#37"
+    },
+    "res://tests/test_fairy_visual.gd": {
+      "reason": "Calls play_behavior_cue, which FairyVisual no longer has",
+      "issue": "#36"
+    }
   },
   "timeouts": {
     "res://tests/run_tests.gd": 1200,
-    "res://tests/test_fairy_visual.gd": 60,
-    "res://tests/test_first_steps_creek_lookout.gd": 90
+    "res://tests/test_fairy_visual.gd": 60
   },
   "two_process": {
-    "res://tests/test_first_steps_grove_cp5_lan.gd": {"guest_args": ["--lan-guest"]},
-    "res://tests/test_first_steps_lan_game.gd": {"guest_args": ["--lan-guest"]}
+    "res://tests/test_first_steps_grove_cp5_lan.gd": {
+      "guest_args": [
+        "--lan-guest"
+      ]
+    },
+    "res://tests/test_first_steps_lan_game.gd": {
+      "guest_args": [
+        "--lan-guest"
+      ]
+    }
   }
 }

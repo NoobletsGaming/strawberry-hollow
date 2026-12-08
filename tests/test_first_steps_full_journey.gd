@@ -1,4 +1,4 @@
-extends "res://tests/test_first_steps_dry_crossing.gd"
+extends "res://tests/first_steps_route_test_base.gd"
 
 ## Configured startup -> interactive Title -> First Steps Grove (continuous touch-stick
 ## walk A -> B -> J -> K wedge -> welcomed ceremony) -> Quit to Title -> Atlas -> Rooftop Gym.
