@@ -142,13 +142,13 @@ func _check_idle_blend_meshes(director: Node) -> void:
 	check(giggle_meshes == [face._face.mesh, face._mouth_overlay.mesh, face._brow_overlay.mesh],
 		"Repeated idle giggles reuse the same face, mouth and brow transition meshes")
 	var eye_surface: int = face._eye_surface_indices.front()
-	var neutral: Array = face._get_effective_surface_arrays(face._face, eye_surface)
+	var neutral: Array = face._get_effective_surface_arrays_for_instance(face._face)[eye_surface]
 	face._set_transition_weights(0.5)
-	var before: Array = face._get_effective_surface_arrays(face._face, eye_surface)
+	var before: Array = face._get_effective_surface_arrays_for_instance(face._face)[eye_surface]
 	check(before[Mesh.ARRAY_VERTEX] != neutral[Mesh.ARRAY_VERTEX],
 		"The interrupt test samples a moving blend between the endpoints")
 	face.blend_to_pose(1, 0.32)
-	var after: Array = face._get_effective_surface_arrays(face._face, eye_surface)
+	var after: Array = face._get_effective_surface_arrays_for_instance(face._face)[eye_surface]
 	check(face._face.mesh != settle_meshes[0] and before[Mesh.ARRAY_VERTEX] == after[Mesh.ARRAY_VERTEX],
 		"An interrupted giggle starts at the displayed eye geometry")
 	face._finish_blend()
@@ -196,9 +196,9 @@ func _check_sprint_blend(director: Node, location: String) -> Array[ArrayMesh]:
 	face._blend_elapsed = 0.08
 	face._set_transition_weights(face._blend_eased_weight())
 	face._update_mouth_transition_weight()
-	var before: Array = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	var before: Array = face._get_effective_surface_arrays_for_instance(face._mouth_overlay)[0]
 	face.blend_to_pose(-1, 0.20)
-	var after: Array = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	var after: Array = face._get_effective_surface_arrays_for_instance(face._mouth_overlay)[0]
 	check(face._blend_active and face._blend_target_index == -1,
 		"%s can clear Bright Smile while the blend is active" % location)
 	check(not before.is_empty() and not after.is_empty() and _same_vertices(before[Mesh.ARRAY_VERTEX], after[Mesh.ARRAY_VERTEX]),
@@ -215,9 +215,9 @@ func _check_sprint_blend(director: Node, location: String) -> Array[ArrayMesh]:
 	face._set_transition_weights(face._blend_eased_weight())
 	face._update_mouth_transition_weight()
 	var clear_mesh: ArrayMesh = face._mouth_overlay.mesh
-	before = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	before = face._get_effective_surface_arrays_for_instance(face._mouth_overlay)[0]
 	face.blend_to_pose(0, 0.20)
-	after = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	after = face._get_effective_surface_arrays_for_instance(face._mouth_overlay)[0]
 	check(face._blend_active and face._blend_target_index == 0 and clear_mesh == face._mouth_overlay.mesh,
 		"%s redirects an in-flight clear to explicit Neutral using the same mouth mesh" % location)
 	check(not before.is_empty() and not after.is_empty() and _same_vertices(before[Mesh.ARRAY_VERTEX], after[Mesh.ARRAY_VERTEX]),
@@ -226,20 +226,20 @@ func _check_sprint_blend(director: Node, location: String) -> Array[ArrayMesh]:
 	check(face._pose_index == 0 and face._mouth_overlay.visible,
 		"%s settles on explicit Neutral and keeps the mouth overlay" % location)
 	face.show_pose(3)
-	var bright: Array = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	var bright: Array = face._get_effective_surface_arrays_for_instance(face._mouth_overlay)[0]
 	face.blend_to_pose(-1, 0.25)
 	face._blend_elapsed = 0.21
 	face._set_transition_weights(face._blend_eased_weight())
 	face._update_mouth_transition_weight()
-	before = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	before = face._get_effective_surface_arrays_for_instance(face._mouth_overlay)[0]
 	face.blend_to_pose(3, 0.20)
-	after = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	after = face._get_effective_surface_arrays_for_instance(face._mouth_overlay)[0]
 	check(not before.is_empty() and not after.is_empty() and _same_vertices(before[Mesh.ARRAY_VERTEX], after[Mesh.ARRAY_VERTEX]),
 		"%s reverses the late mouth-close phase without a vertex jump" % location)
 	face._blend_elapsed = face._blend_duration
 	face._set_transition_weights(face._blend_eased_weight())
 	face._update_mouth_transition_weight()
-	var reversed: Array = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	var reversed: Array = face._get_effective_surface_arrays_for_instance(face._mouth_overlay)[0]
 	check(not bright.is_empty() and not reversed.is_empty() and _same_vertices(bright[Mesh.ARRAY_VERTEX], reversed[Mesh.ARRAY_VERTEX]),
 		"%s returns to the Bright Smile mouth geometry before the reversed blend settles" % location)
 	face.clear_pose()
