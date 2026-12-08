@@ -18,6 +18,11 @@ signal region_transfer_rollback(region_id: StringName)
 signal guest_session_ended(reason: StringName)
 
 const DEFAULT_PORT := 24777
+## Setting this environment variable to a port number replaces the
+## chibi/lan/port project setting for this process, so two copies of the game
+## (or tests running side by side) on one machine do not fight over one port.
+const PORT_ENV := "CHIBI_LAN_PORT"
+const PORT_SETTING := "chibi/lan/port"
 const PROTOCOL_VERSION := LanPacketProtocol.PROTOCOL_VERSION
 const MAX_PEERS := 8
 const MAX_AUTHENTICATED_GUESTS := 1
@@ -104,9 +109,27 @@ var _signal_api: MultiplayerAPI
 var _signals_connected := false
 
 
+func _enter_tree() -> void:
+	apply_port_override()
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_connect_multiplayer_signals()
+
+
+## Applies CHIBI_LAN_PORT, if set to a valid port, to the chibi/lan/port
+## setting. Returns true when it did.
+static func apply_port_override() -> bool:
+	var value := OS.get_environment(PORT_ENV).strip_edges()
+	if not value.is_valid_int():
+		return false
+	var port := int(value)
+	if port < 1024 or port > 65535:
+		push_warning("%s=%s is not a usable port; keeping %s" % [PORT_ENV, value, PORT_SETTING])
+		return false
+	ProjectSettings.set_setting(PORT_SETTING, port)
+	return true
 
 
 func host(bridge: Object = null, port: int = DEFAULT_PORT) -> Error:

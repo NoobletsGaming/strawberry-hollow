@@ -6,8 +6,17 @@
     }
   },
   "timeouts": {
-    "res://tests/run_tests.gd": 1200,
     "res://tests/test_fairy_visual.gd": 60
+  },
+  "slow": {
+    "res://tests/test_tower_gap_coverage.gd": 162,
+    "res://tests/test_gym_parkour.gd": 158,
+    "res://tests/test_first_steps_grove_climb.gd": 135,
+    "res://tests/test_tower_climb.gd": 133,
+    "res://tests/test_shared_vegetation_response.gd": 66,
+    "res://tests/test_intro_home.gd": 63,
+    "res://tests/test_fairy_visual.gd": 60,
+    "res://tests/test_first_steps_grove_cp5.gd": 52
   },
   "two_process": {
     "res://tests/test_first_steps_grove_cp5_lan.gd": {

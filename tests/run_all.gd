@@ -5,7 +5,8 @@ extends SceneTree
 ##
 ## Options (after `--`):
 ##   --filter <text>  Only run tests whose path contains <text>.
-##   --jobs <n>       Run up to <n> tests at once (default 1).
+##   --jobs <n>       Run up to <n> tests at once. The default is the number of
+##                    CPU cores minus two, at most 6. Use 1 to run one at a time.
 ##   --keep           Keep every test's temporary home folder and log.
 ##   --list           Print the tests that would run, then exit.
 ##
@@ -13,27 +14,37 @@ extends SceneTree
 ## the player's real save folder. A test fails when it exits non-zero, runs past
 ## its time limit, or prints a script error. Expected failures and per-test
 ## time limits live in res://tests/run_all.json, as do tests that need a host
-## and a guest process running together.
+## and a guest process running together. Tests listed under "slow" there start
+## first, longest first, so a long test never starts last and holds up the run.
 
 const TESTS_DIR := "res://tests/"
 const CONFIG_PATH := "res://tests/run_all.json"
-const SUITE_PATH := "res://tests/run_tests.gd"
 const DEFAULT_TIMEOUT_SEC := 300.0
+## Six at once took the full run from about 24 minutes to under 5 on an Apple M1
+## (8 cores, 8 GB) and peaked near 2.7 GB. Two cores stay free for the desktop.
+const MAX_DEFAULT_JOBS := 6
 const POLL_MSEC := 25
 const READ_CHUNK := 65536
 ## Each two-process test gets its own port so parallel runs do not collide.
 const LAN_BASE_PORT := 25800
+## Every test also gets its own game LAN port (CHIBI_LAN_PORT), because levels
+## start a LAN host when they load and tests running side by side would
+## otherwise all reach for the same one. Kept clear of the ports tests pick
+## for themselves.
+const GAME_BASE_PORT := 45100
 ## The runner's own engine log lands here; children never write here.
 const GUARD_IGNORED_DIRS := ["logs"]
 
 var _filter := ""
-var _jobs := 1
+var _jobs := clampi(OS.get_processor_count() - 2, 1, MAX_DEFAULT_JOBS)
 var _keep := false
 var _list_only := false
 var _known_failures: Dictionary = {}
 var _timeouts: Dictionary = {}
 var _two_process: Dictionary = {}
+var _slow: Dictionary = {}
 var _pair_index := 0
+var _job_index := 0
 var _run_root := ""
 
 
@@ -103,7 +114,8 @@ func _load_config() -> bool:
 	_known_failures = parsed.get("known_failures", {})
 	_timeouts = parsed.get("timeouts", {})
 	_two_process = parsed.get("two_process", {})
-	for path: String in _known_failures.keys() + _timeouts.keys() + _two_process.keys():
+	_slow = parsed.get("slow", {})
+	for path: String in _known_failures.keys() + _timeouts.keys() + _two_process.keys() + _slow.keys():
 		if not FileAccess.file_exists(path):
 			printerr("run_all: %s names a missing test: %s" % [CONFIG_PATH, path])
 			return false
@@ -114,11 +126,27 @@ func _discover_tests() -> PackedStringArray:
 	var found := PackedStringArray()
 	for file in DirAccess.get_files_at(TESTS_DIR):
 		var path := TESTS_DIR + file
-		var runnable := file.ends_with(".gd") and (file.begins_with("test_") or path == SUITE_PATH)
+		var runnable := file.ends_with(".gd") and file.begins_with("test_")
 		if runnable and _is_scene_tree_script(path, 0) and (_filter == "" or path.contains(_filter)):
 			found.append(path)
 	found.sort()
-	return found
+	return _longest_first(found)
+
+
+## Puts the tests listed under "slow" first, longest first. The rest keep their
+## name order.
+func _longest_first(paths: PackedStringArray) -> PackedStringArray:
+	var slow: Array = []
+	var rest := PackedStringArray()
+	for path in paths:
+		if _slow.has(path):
+			slow.append(path)
+		else:
+			rest.append(path)
+	slow.sort_custom(func(a: String, b: String) -> bool: return float(_slow[a]) > float(_slow[b]))
+	var ordered := PackedStringArray(slow)
+	ordered.append_array(rest)
+	return ordered
 
 
 ## Follows `extends "res://..."` chains so helpers named test_* that extend
@@ -179,6 +207,8 @@ func _start(path: String) -> Dictionary:
 		spawn_failed = false,
 	}
 	var roles := [{name = "", args = []}]
+	_job_index += 1
+	OS.set_environment("CHIBI_LAN_PORT", str(GAME_BASE_PORT + _job_index))
 	if _two_process.has(path):
 		_pair_index += 1
 		var shared := _run_root.path_join(slug).path_join("shared")
@@ -211,6 +241,7 @@ func _start(path: String) -> Dictionary:
 		})
 	OS.unset_environment("CHIBI_LAN_TEST_DIR")
 	OS.unset_environment("CHIBI_LAN_TEST_PORT")
+	OS.unset_environment("CHIBI_LAN_PORT")
 	return job
 
 
@@ -374,7 +405,7 @@ func _diff_snapshots(before: Dictionary, after: Dictionary) -> PackedStringArray
 # --- Helpers ----------------------------------------------------------------
 
 const _ENV_KEYS := ["HOME", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
-	"CHIBI_LAN_TEST_DIR", "CHIBI_LAN_TEST_PORT"]
+	"CHIBI_LAN_TEST_DIR", "CHIBI_LAN_TEST_PORT", "CHIBI_LAN_PORT"]
 
 
 func _save_env() -> Dictionary:
