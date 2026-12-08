@@ -1,0 +1,154 @@
+[gd_scene format=3]
+
+
+[sub_resource type="StandardMaterial3D" id="mat0"]
+albedo_color = Color(0.953, 0.918, 0.839, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="mesh0"]
+material = SubResource("mat0")
+size = Vector3(0.34, 0.26, 0.012)
+
+[sub_resource type="StandardMaterial3D" id="mat1"]
+albedo_color = Color(0.612, 0.420, 0.259, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="mesh2"]
+material = SubResource("mat1")
+size = Vector3(0.38, 0.025, 0.035)
+
+[sub_resource type="BoxMesh" id="mesh4"]
+material = SubResource("mat1")
+size = Vector3(0.38, 0.025, 0.035)
+
+[sub_resource type="BoxMesh" id="mesh5"]
+material = SubResource("mat1")
+size = Vector3(0.025, 0.25, 0.035)
+
+[sub_resource type="BoxMesh" id="mesh6"]
+material = SubResource("mat1")
+size = Vector3(0.025, 0.25, 0.035)
+
+[sub_resource type="StandardMaterial3D" id="mat2"]
+albedo_color = Color(0.333, 0.447, 0.227, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="mesh7"]
+material = SubResource("mat2")
+size = Vector3(0.008, 0.17, 0.004)
+
+[sub_resource type="StandardMaterial3D" id="mat3"]
+albedo_color = Color(0.427, 0.561, 0.290, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="mesh9"]
+material = SubResource("mat3")
+size = Vector3(0.15, 0.016, 0.004)
+
+[sub_resource type="BoxMesh" id="mesh11"]
+material = SubResource("mat3")
+size = Vector3(0.13, 0.016, 0.004)
+
+[sub_resource type="BoxMesh" id="mesh12"]
+material = SubResource("mat3")
+size = Vector3(0.1, 0.016, 0.004)
+
+[sub_resource type="BoxMesh" id="mesh13"]
+material = SubResource("mat3")
+size = Vector3(0.07, 0.016, 0.004)
+
+[sub_resource type="BoxMesh" id="mesh14"]
+material = SubResource("mat3")
+size = Vector3(0.04, 0.016, 0.004)
+
+[sub_resource type="StandardMaterial3D" id="mat4"]
+albedo_color = Color(0.769, 0.263, 0.310, 1)
+roughness = 0.9
+
+[sub_resource type="SphereMesh" id="mesh15"]
+material = SubResource("mat4")
+radius = 0.055
+height = 0.12
+
+[sub_resource type="StandardMaterial3D" id="mat5"]
+albedo_color = Color(0.365, 0.502, 0.251, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="mesh17"]
+material = SubResource("mat5")
+size = Vector3(0.03, 0.022, 0.006)
+
+[sub_resource type="BoxMesh" id="mesh19"]
+material = SubResource("mat5")
+size = Vector3(0.03, 0.022, 0.006)
+
+[sub_resource type="BoxMesh" id="mesh20"]
+material = SubResource("mat5")
+size = Vector3(0.03, 0.022, 0.006)
+
+[node name="FramedKeepsake" type="Node3D"]
+
+[node name="Paper" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, -0.004)
+mesh = SubResource("mesh0")
+
+[node name="Bottom" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0125, 0)
+mesh = SubResource("mesh2")
+
+[node name="Top" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2875, 0)
+mesh = SubResource("mesh4")
+
+[node name="Left" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1775, 0.15, 0)
+mesh = SubResource("mesh5")
+
+[node name="Right" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1775, 0.15, 0)
+mesh = SubResource("mesh6")
+
+[node name="Finish_fern" type="Node3D" parent="."]
+
+[node name="Stem" type="MeshInstance3D" parent="Finish_fern"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.145, 0.004)
+mesh = SubResource("mesh7")
+
+[node name="Leaf0" type="MeshInstance3D" parent="Finish_fern"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0.005)
+mesh = SubResource("mesh9")
+
+[node name="Leaf1" type="MeshInstance3D" parent="Finish_fern"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.13, 0.005)
+mesh = SubResource("mesh11")
+
+[node name="Leaf2" type="MeshInstance3D" parent="Finish_fern"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 0.005)
+mesh = SubResource("mesh12")
+
+[node name="Leaf3" type="MeshInstance3D" parent="Finish_fern"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.19, 0.005)
+mesh = SubResource("mesh13")
+
+[node name="Leaf4" type="MeshInstance3D" parent="Finish_fern"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.22, 0.005)
+mesh = SubResource("mesh14")
+
+[node name="Finish_strawberry" type="Node3D" parent="."]
+visible = false
+
+[node name="Berry" type="MeshInstance3D" parent="Finish_strawberry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.12, 0, 0.135, 0.002)
+mesh = SubResource("mesh15")
+
+[node name="Cap0" type="MeshInstance3D" parent="Finish_strawberry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.032, 0.1904, 0.008)
+mesh = SubResource("mesh17")
+
+[node name="Cap1" type="MeshInstance3D" parent="Finish_strawberry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.2, 0.008)
+mesh = SubResource("mesh19")
+
+[node name="Cap2" type="MeshInstance3D" parent="Finish_strawberry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.032, 0.1904, 0.008)
+mesh = SubResource("mesh20")

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BuildItemDef" format=3]
+
+[ext_resource type="Script" path="res://features/building/layout/build_item_def.gd" id="1"]
+[ext_resource type="Script" path="res://features/building/layout/build_surface_def.gd" id="2"]
+[ext_resource type="PackedScene" path="res://features/building/items/daisy_plug/daisy_plug.tscn" id="3"]
+
+[resource]
+script = ExtResource("1")
+id = &"daisy_plug"
+display_name = "Daisy plant plug"
+noun = "daisy plant"
+category = &"garden"
+scene = ExtResource("3")
+size = Vector3(0.22, 0.24, 0.2)
+fits_on = Array[StringName]([&"plant_socket"])

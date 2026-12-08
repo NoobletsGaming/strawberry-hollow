@@ -29,3 +29,8 @@ extends Resource
 @export var back_depth := 0.0
 ## Blocks Chibi when it stands on the floor or ground.
 @export var solid_on_foot := false
+## Lies flat under furniture, such as a rug.
+@export var overlay := false
+## The most of this item that may stand on one another. Zero means no limit.
+@export var stack_limit := 0
+@export var finishes: Array[BuildFinishDef] = []

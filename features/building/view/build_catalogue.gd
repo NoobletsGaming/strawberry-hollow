@@ -109,7 +109,9 @@ func _picture(def: BuildItemDef) -> SubViewport:
 	sun.rotation = Vector3(-0.9, 0.5, 0.0)
 	sun.light_energy = 0.8
 	viewport.add_child(sun)
-	viewport.add_child(def.scene.instantiate())
+	var art := def.scene.instantiate()
+	viewport.add_child(art)
+	BuildWorld.paint(art, def, null if def.finishes.is_empty() else def.finishes[0])
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	var basis := Basis(Vector3.UP, PI * 0.2) * Basis(Vector3.RIGHT, -0.5)

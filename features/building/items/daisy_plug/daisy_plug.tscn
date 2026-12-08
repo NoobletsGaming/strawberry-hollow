@@ -1,0 +1,72 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/building/fitted_model.gd" id="e0"]
+[ext_resource type="PackedScene" path="res://assets/temp_placeholder/pretty_park/flower_A.gltf" id="e1"]
+
+[sub_resource type="StandardMaterial3D" id="mat0"]
+albedo_color = Color(0.427, 0.561, 0.290, 1)
+roughness = 0.9
+
+[sub_resource type="SphereMesh" id="mesh0"]
+material = SubResource("mat0")
+radius = 0.1
+height = 0.09
+is_hemisphere = false
+
+[sub_resource type="StandardMaterial3D" id="mat1"]
+albedo_color = Color(0.365, 0.502, 0.251, 1)
+roughness = 0.9
+
+[sub_resource type="CylinderMesh" id="mesh2"]
+material = SubResource("mat1")
+top_radius = 0.005
+bottom_radius = 0.006
+height = 0.17
+
+[sub_resource type="CylinderMesh" id="mesh4"]
+material = SubResource("mat1")
+top_radius = 0.005
+bottom_radius = 0.006
+height = 0.205
+
+[sub_resource type="CylinderMesh" id="mesh5"]
+material = SubResource("mat1")
+top_radius = 0.005
+bottom_radius = 0.006
+height = 0.135
+
+[node name="DaisyPlug" type="Node3D"]
+
+[node name="Leaves" type="MeshInstance3D" parent="."]
+transform = Transform3D(1.1, 0, 0, 0, 0.7, 0, 0, 0, 1.0, 0, 0.03, 0)
+mesh = SubResource("mesh0")
+
+[node name="Stem0" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, 0.085, 0.01)
+mesh = SubResource("mesh2")
+
+[node name="Daisy0" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, 0.17, 0.01)
+script = ExtResource("e0")
+model = ExtResource("e1")
+size = Vector3(0.1, 0.035, 0.1)
+
+[node name="Stem1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, 0.1025, -0.05)
+mesh = SubResource("mesh4")
+
+[node name="Daisy1" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, 0.205, -0.05)
+script = ExtResource("e0")
+model = ExtResource("e1")
+size = Vector3(0.1, 0.035, 0.1)
+
+[node name="Stem2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, 0.0675, 0.05)
+mesh = SubResource("mesh5")
+
+[node name="Daisy2" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, 0.135, 0.05)
+script = ExtResource("e0")
+model = ExtResource("e1")
+size = Vector3(0.1, 0.035, 0.1)

@@ -7,14 +7,21 @@ const ITEMS: Array[BuildItemDef] = [
 	preload("res://features/building/items/writing_desk/writing_desk.tres"),
 	preload("res://features/building/items/milking_stool/milking_stool.tres"),
 	preload("res://features/building/items/garden_bench/garden_bench.tres"),
+	preload("res://features/building/items/cubby_cabinet/cubby_cabinet.tres"),
+	preload("res://features/building/items/moving_crate/moving_crate.tres"),
 	preload("res://features/building/items/cloth_book/cloth_book.tres"),
 	preload("res://features/building/items/bentwood_tray/bentwood_tray.tres"),
 	preload("res://features/building/items/enamel_mug/enamel_mug.tres"),
 	preload("res://features/building/items/daisy_vase/daisy_vase.tres"),
 	preload("res://features/building/items/mushroom_lamp/mushroom_lamp.tres"),
+	preload("res://features/building/items/framed_keepsake/framed_keepsake.tres"),
+	preload("res://features/building/items/braided_rug/braided_rug.tres"),
 	preload("res://features/building/items/picnic_cushion/picnic_cushion.tres"),
 	preload("res://features/building/items/potted_strawberry/potted_strawberry.tres"),
 	preload("res://features/building/items/watering_can/watering_can.tres"),
+	preload("res://features/building/items/planter_box/planter_box.tres"),
+	preload("res://features/building/items/daisy_plug/daisy_plug.tres"),
+	preload("res://features/building/items/lavender_plug/lavender_plug.tres"),
 ]
 
 const SPAWN := Vector3(0.0, 0.02, -2.35)
@@ -58,8 +65,13 @@ func _set_up_building() -> void:
 	layout.add_obstacle("bed", Vector2(-1.9, -3.7), Vector2(1.05, 1.9), 0.84)
 	layout.add_obstacle("sign", Vector2(1.45, 1.25), Vector2(0.45, 0.45), 1.1)
 	layout.add_obstacle("window sill", Vector2(-2.94, -2.5), Vector2(0.12, 1.32), 0.04, 0.0, 0.88)
-	layout.add_protected(Rect2(-0.6, -2.9, 1.2, 4.65), "Keep the doorway path clear")
+	# A rug may lie along the path, but never on the sill, Chibi's start or the pad.
+	layout.add_protected(Rect2(-0.6, -2.9, 1.2, 4.65), "Keep the doorway path clear", true)
 	layout.add_protected(Rect2(0.35, 0.8, 0.8, 0.9), "Keep the Arrange sign reachable")
+	layout.add_protected(Rect2(-0.3, -2.65, 0.6, 0.6), "Keep Chibi's starting spot clear")
+	layout.add_protected(Rect2(-0.7, -0.2, 1.4, 0.2), "Keep the doorway sill clear")
+	for peg: Array in [[&"north_left", -0.4], [&"north_right", 1.6]]:
+		_add_peg(peg[0], peg[1])
 	var loaded := BuildSave.Loaded.NOTHING
 	if not save_path.is_empty():
 		loaded = BuildSave.read(save_path, layout)
@@ -92,6 +104,26 @@ func _set_up_building() -> void:
 func _save() -> void:
 	if not save_path.is_empty():
 		builder.warning = "" if BuildSave.write(save_path, layout) else SAVE_FAILED
+
+
+## A picture hangs just below its peg, flat to the north wall, facing the room.
+func _add_peg(id: StringName, x: float) -> void:
+	var peg := BuildSurfaceDef.new()
+	peg.id = id
+	peg.kind = &"picture_hook"
+	peg.label = "picture peg"
+	peg.height = 1.36
+	peg.area = Rect2(x, -4.97, 0.0, 0.0)
+	peg.socket = true
+	peg.fixed_facing = true
+	layout.add_level_surface(peg)
+
+
+## Pictures disappear with their wall when it is cut away.
+func _process(_delta: float) -> void:
+	var shown := (shell.get_node("Walls/North/Full") as Node3D).visible
+	for id: StringName in [&"north_left", &"north_right"]:
+		layout.set_hidden(id, not shown)
 
 
 func _add_surface(id: StringName, kind: StringName, label: String, area: Rect2) -> void:

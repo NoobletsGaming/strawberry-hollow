@@ -43,6 +43,8 @@ const CONTROLS := [
 	["Turn what you hold", ",  and  .   or press and drag"],
 	["Put it back", "Right click or Esc"],
 	["Grid on / off", "G, or hold Alt to place freely"],
+	["Next colour", "R, or click a colour name"],
+	["Look inside a cabinet", "I"],
 	["Keep placing", "Shift + click"],
 	["Copy (eyedropper)", "Point at something and press E"],
 	["Remove what you hold", "K, Delete or Backspace"],

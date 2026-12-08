@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/building/fitted_model.gd" id="e0"]
+[ext_resource type="PackedScene" path="res://assets/temp_placeholder/homely_house/package.gltf" id="e1"]
+
+[node name="MovingCrate" type="Node3D"]
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("e0")
+model = ExtResource("e1")
+size = Vector3(0.54, 0.4, 0.48)

@@ -1,5 +1,6 @@
 [gd_resource type="Resource" script_class="BuildItemDef" format=3]
 
+[ext_resource type="Script" path="res://features/building/layout/build_finish_def.gd" id="f"]
 [ext_resource type="Script" path="res://features/building/layout/build_item_def.gd" id="1"]
 [ext_resource type="Script" path="res://features/building/layout/build_surface_def.gd" id="2"]
 [ext_resource type="PackedScene" path="res://features/building/items/garden_bench/garden_bench.tscn" id="3"]
@@ -11,6 +12,19 @@ kind = &"bench_seat"
 label = "bench"
 height = 0.344
 area = Rect2(-0.6, -0.09, 1.2, 0.35)
+
+[sub_resource type="Resource" id="finish_wood"]
+script = ExtResource("f")
+id = &"wood"
+label = "Bare wood"
+swatch = Color(0.788, 0.561, 0.369, 1)
+
+[sub_resource type="Resource" id="finish_sage"]
+script = ExtResource("f")
+id = &"sage"
+label = "Sage"
+swatch = Color(0.576, 0.659, 0.529, 1)
+recolour = true
 
 [resource]
 script = ExtResource("1")
@@ -25,3 +39,4 @@ surfaces = Array[ExtResource("2")]([SubResource("seat")])
 pick_height = 0.344
 back_depth = 0.17
 solid_on_foot = true
+finishes = Array[ExtResource("f")]([SubResource("finish_wood"), SubResource("finish_sage")])

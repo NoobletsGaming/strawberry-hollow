@@ -53,7 +53,7 @@ func _run() -> void:
 
 
 func _tabs() -> void:
-	var counts := {"TabFurniture": 3, "TabSmall": 5, "TabTextiles": 1, "TabGarden": 2}
+	var counts := {"TabFurniture": 5, "TabSmall": 6, "TabTextiles": 2, "TabGarden": 5}
 	for tab: String in counts:
 		var button := _view.find_child(tab, true, false) as Button
 		button.pressed.emit()
@@ -70,7 +70,8 @@ func _tabs() -> void:
 func _layout_defs() -> Array[StringName]:
 	return [&"writing_desk", &"milking_stool", &"garden_bench", &"cloth_book", &"bentwood_tray",
 			&"enamel_mug", &"daisy_vase", &"mushroom_lamp", &"picnic_cushion", &"potted_strawberry",
-			&"watering_can"]
+			&"watering_can", &"cubby_cabinet", &"moving_crate", &"framed_keepsake", &"braided_rug", &"planter_box",
+		&"daisy_plug", &"lavender_plug"]
 
 
 func _bench_by_pointer() -> void:

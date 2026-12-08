@@ -6,7 +6,8 @@ extends SceneTree
 const LEVEL := "res://levels/intro_home/intro_home.tscn"
 const ITEMS: Array[StringName] = [&"writing_desk", &"milking_stool", &"garden_bench", &"cloth_book",
 		&"bentwood_tray", &"enamel_mug", &"daisy_vase", &"mushroom_lamp", &"picnic_cushion",
-		&"potted_strawberry", &"watering_can"]
+		&"potted_strawberry", &"watering_can", &"cubby_cabinet", &"moving_crate", &"framed_keepsake", &"braided_rug", &"planter_box",
+		&"daisy_plug", &"lavender_plug"]
 
 var _failures: Array[String] = []
 var _capture_dir := ""

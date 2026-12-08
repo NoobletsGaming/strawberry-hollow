@@ -5,6 +5,9 @@ extends Node3D
 ## the data says, with a `Visual` child that may lift or bounce for feel.
 
 var _layout: BuildLayout
+## Items being held, which keep showing wherever they are carried.
+var in_hand: Array[int] = []
+
 var _nodes: Dictionary[int, Node3D] = {}
 
 
@@ -16,6 +19,28 @@ func setup(layout: BuildLayout) -> void:
 
 func node_of(id: int) -> Node3D:
 	return _nodes.get(id)
+
+
+## Show a finish on an item's art: paint it, or switch to its version.
+static func paint(art: Node, def: BuildItemDef, finish: BuildFinishDef) -> void:
+	if finish == null:
+		return
+	for each in def.finishes:
+		var version := art.find_child("Finish_" + String(each.id), true, false) as Node3D
+		if version != null:
+			version.visible = each.id == finish.id
+	for mesh in art.find_children("*", "MeshInstance3D", true, false):
+		var instance := mesh as MeshInstance3D
+		for index in instance.mesh.get_surface_count():
+			instance.set_surface_override_material(index, null)
+			var material := instance.mesh.surface_get_material(index)
+			if not finish.recolour or material == null \
+					or (not finish.material_name.is_empty() and material.resource_name != finish.material_name):
+				continue
+			var painted := StandardMaterial3D.new()
+			painted.albedo_color = finish.swatch
+			painted.roughness = 0.9
+			instance.set_surface_override_material(index, painted)
 
 
 ## A holder for an item, not yet part of the arrangement.
@@ -40,12 +65,33 @@ func make_node(def: BuildItemDef) -> Node3D:
 	return holder
 
 
+## Show what the layout says is in sight, and the lids set aside to look inside.
+## Items in hand are left to whoever is holding them.
+func show_hidden() -> void:
+	for id: int in _nodes:
+		if _layout.item(id).is_empty():
+			continue
+		if not id in in_hand:
+			_nodes[id].visible = not _layout.is_hidden(id)
+		var def := _layout.def(_layout.item(id).def)
+		if def.surfaces.any(func(each: BuildSurfaceDef) -> bool: return each.clearance > 0.0):
+			var lid := _nodes[id].get_node("Visual").get_node_or_null("Top") as Node3D
+			if lid != null:
+				lid.visible = not _layout.inside
+
+
+func _process(_delta: float) -> void:
+	if _layout != null:
+		show_hidden()
+
+
 ## Put every node back where the data has it.
 func sync() -> void:
 	for id in _layout.ids():
 		if not _nodes.has(id):
 			_nodes[id] = make_node(_layout.def(_layout.item(id).def))
 		_nodes[id].global_transform = _layout.world_of(id)
+		paint(_nodes[id].get_node("Visual"), _layout.def(_layout.item(id).def), _layout.finish_of(_layout.item(id)))
 	for id: int in _nodes.keys():
 		if _layout.item(id).is_empty():
 			_nodes[id].queue_free()

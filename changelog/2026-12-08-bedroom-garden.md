@@ -1,6 +1,6 @@
 # Bedroom and garden building
 
-**Date** 2026-12-08 · **Owner** Claude · **Status** Slices 1 to 4 of 6 approved by the user. Slice 5 not started.
+**Date** 2026-12-08 · **Owner** Claude · **Status** Slices 1 to 5 of 6 approved by the user. Slice 6 not started.
 
 Source pack: `../Bedroom-Garden/` (beside the game repository). Its measured plan, catalogue sizes and placement rules are the spec except where this record changes them.
 
@@ -37,13 +37,13 @@ Licences and sizes were read from each page on 2026-12-08. The model choices com
 | Item | Stand-in |
 | --- | --- |
 | Writing desk, book, tray, fence bay, fence post | The five models supplied in the pack |
-| Bed, round stool, rug, lamp, framed keepsake | Furniture Bits (stool and lamp shapes differ from the brief) |
+| Bed, round stool, rug, lamp | Furniture Bits (stool and lamp shapes differ from the brief) |
 | Garden bench, daisy plug | Pretty Park |
 | Moving crate | Homely House |
 | Watering can | House Plants |
 | Mug, cushion | Pleasant Picnic |
 | Potted strawberry | House Plants pot with the game's `valley_strawberry.glb` |
-| Lavender plug | The game's bellflowers, tinted |
+| Lavender plug, framed keepsake | Simple shapes made in Godot |
 | Daisy vase | Small pot plus a park flower |
 | Cubby cabinet, planter box | Simple shapes made in Godot (no pack match) |
 | Floor, walls, roof, door, window, lawn, pegs, sign badge | Simple shapes made in Godot; sign reuses the woodland waymark |
@@ -104,10 +104,10 @@ Each slice ends with tests, screenshots, your playtest and, once you approve, a 
 **You check:** furnish the room and garden. Look for items that sit or collide badly.
 
 ### 5. Special items
-- [ ] Rug under furniture
-- [ ] Picture pegs and planter hollows
-- [ ] Cubby with Inside view; two-crate stacking limit
-- [ ] Colour finishes
+- [x] Rug under furniture
+- [x] Picture pegs and planter hollows
+- [x] Cubby with Inside view; two-crate stacking limit
+- [x] Colour finishes
 
 **You check:** the six arrangements and their deliberate failures from the pack.
 
@@ -234,3 +234,26 @@ LAN and mobile menu tests were not re-run.
 **Approved:** 2026-12-08, after the user's playtest ("Looks good").
 
 **Published:** commit `1564057` pushed to `origin/worktree-main-feature` on 2026-12-08 and confirmed on the remote. `main` is unchanged.
+
+## Slice 5 record, 2026-12-08
+
+**Paths:** seven new folders in `features/building/items/` (cabinet, crate, keepsake, rug, planter, daisy, lavender), `features/building/layout/build_finish_def.gd`, `tests/test_special_items.gd`. Changed: item and surface definitions (finishes, rug, stack limit, sockets, shelf headroom), the book, bench and cushion definitions (finishes), `build_layout.gd`, `build_world.gd`, `builder.gd`, `build_view.gd`, `build_catalogue.gd`, `intro_home.gd`, `test_building.gd`, `test_catalogue.gd`, `docs/gameplay/intro-home.md`.
+
+**Choices to review:**
+- Clicking a colour name for something already placed recolours it at once, as one undoable edit. The pack asks for preview then confirm; `R` does that. Reaching for the button would otherwise drag the item off its spot.
+- The Look inside button appears whenever a cabinet is placed, and `I` does the same.
+- Colours on stand-in art paint over the whole model, except the book, where only the cover changes.
+
+**Checks** (Godot 4.7.2, macOS, Apple M1, Forward Mobile, 1280x720; input injected by script):
+
+| Check | Result |
+| --- | --- |
+| `test_special_items.gd`, headless and windowed: the pack's six arrangements and their deliberate failures, colours, reload, jumping from stacked crates at the fence | Pass |
+| `test_catalogue.gd`, `test_building.gd`, `test_building_save.gd`, `test_intro_home.gd` | Pass |
+| `run_tests.gd`, `test_atlas_catalog.gd`, `test_menu_level_flow.gd` (desktop) | Pass |
+
+**Known gap:** the walls are checked for things standing on the floor, not for a handle or spout overhanging furniture, so one on a desk pushed flush could poke into the wall.
+
+**Not verified:** by hand with a real mouse, other screen sizes, and an exported build.
+
+**Approved:** 2026-12-08, after the user's playtest ("Looks good").

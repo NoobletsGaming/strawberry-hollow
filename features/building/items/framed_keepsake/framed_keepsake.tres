@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="BuildItemDef" format=3]
+
+[ext_resource type="Script" path="res://features/building/layout/build_item_def.gd" id="1"]
+[ext_resource type="Script" path="res://features/building/layout/build_surface_def.gd" id="2"]
+[ext_resource type="PackedScene" path="res://features/building/items/framed_keepsake/framed_keepsake.tscn" id="3"]
+[ext_resource type="Script" path="res://features/building/layout/build_finish_def.gd" id="f"]
+
+[sub_resource type="Resource" id="finish_fern"]
+script = ExtResource("f")
+id = &"fern"
+label = "Pressed fern"
+swatch = Color(0.427, 0.561, 0.290, 1)
+
+[sub_resource type="Resource" id="finish_strawberry"]
+script = ExtResource("f")
+id = &"strawberry"
+label = "Strawberry sketch"
+swatch = Color(0.769, 0.263, 0.310, 1)
+
+[resource]
+script = ExtResource("1")
+id = &"framed_keepsake"
+display_name = "Framed keepsake"
+noun = "frame"
+category = &"small"
+scene = ExtResource("3")
+size = Vector3(0.38, 0.3, 0.035)
+fits_on = Array[StringName]([&"picture_hook"])
+finishes = Array[ExtResource("f")]([SubResource("finish_fern"), SubResource("finish_strawberry")])

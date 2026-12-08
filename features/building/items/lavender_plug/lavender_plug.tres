@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BuildItemDef" format=3]
+
+[ext_resource type="Script" path="res://features/building/layout/build_item_def.gd" id="1"]
+[ext_resource type="Script" path="res://features/building/layout/build_surface_def.gd" id="2"]
+[ext_resource type="PackedScene" path="res://features/building/items/lavender_plug/lavender_plug.tscn" id="3"]
+
+[resource]
+script = ExtResource("1")
+id = &"lavender_plug"
+display_name = "Lavender plant plug"
+noun = "lavender"
+category = &"garden"
+scene = ExtResource("3")
+size = Vector3(0.2, 0.32, 0.18)
+fits_on = Array[StringName]([&"plant_socket"])

@@ -1,0 +1,100 @@
+[gd_scene format=3]
+
+
+[sub_resource type="StandardMaterial3D" id="mat0"]
+albedo_color = Color(0.498, 0.584, 0.439, 1)
+roughness = 0.9
+
+[sub_resource type="SphereMesh" id="mesh0"]
+material = SubResource("mat0")
+radius = 0.09
+height = 0.08
+
+[sub_resource type="StandardMaterial3D" id="mat1"]
+albedo_color = Color(0.553, 0.475, 0.761, 1)
+roughness = 0.9
+
+[sub_resource type="CapsuleMesh" id="mesh2"]
+material = SubResource("mat1")
+radius = 0.018
+height = 0.1
+
+[sub_resource type="StandardMaterial3D" id="mat2"]
+albedo_color = Color(0.365, 0.502, 0.251, 1)
+roughness = 0.9
+
+[sub_resource type="CylinderMesh" id="mesh4"]
+material = SubResource("mat2")
+top_radius = 0.005
+bottom_radius = 0.006
+height = 0.19
+
+[sub_resource type="CylinderMesh" id="mesh6"]
+material = SubResource("mat2")
+top_radius = 0.005
+bottom_radius = 0.006
+height = 0.16999999999999998
+
+[sub_resource type="CylinderMesh" id="mesh7"]
+material = SubResource("mat2")
+top_radius = 0.005
+bottom_radius = 0.006
+height = 0.24
+
+[sub_resource type="CylinderMesh" id="mesh8"]
+material = SubResource("mat2")
+top_radius = 0.005
+bottom_radius = 0.006
+height = 0.15000000000000002
+
+[sub_resource type="CylinderMesh" id="mesh9"]
+material = SubResource("mat2")
+top_radius = 0.005
+bottom_radius = 0.006
+height = 0.21999999999999997
+
+[node name="LavenderPlug" type="Node3D"]
+
+[node name="Leaves" type="MeshInstance3D" parent="."]
+transform = Transform3D(1.1, 0, 0, 0, 0.7, 0, 0, 0, 1.0, 0, 0.028, 0)
+mesh = SubResource("mesh0")
+
+[node name="Stem0" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07, 0.095, 0.01)
+mesh = SubResource("mesh4")
+
+[node name="Bud0" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07, 0.22, 0.01)
+mesh = SubResource("mesh2")
+
+[node name="Stem1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.07, 0.085, -0.02)
+mesh = SubResource("mesh6")
+
+[node name="Bud1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.07, 0.2, -0.02)
+mesh = SubResource("mesh2")
+
+[node name="Stem2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.12, -0.065)
+mesh = SubResource("mesh7")
+
+[node name="Bud2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.27, -0.065)
+mesh = SubResource("mesh2")
+
+[node name="Stem3" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.015, 0.075, 0.07)
+mesh = SubResource("mesh8")
+
+[node name="Bud3" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.015, 0.18, 0.07)
+mesh = SubResource("mesh2")
+
+[node name="Stem4" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.11, 0.0)
+mesh = SubResource("mesh9")
+
+[node name="Bud4" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.25, 0.0)
+mesh = SubResource("mesh2")

@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/building/fitted_model.gd" id="e0"]
+[ext_resource type="PackedScene" path="res://assets/temp_placeholder/furniture_bits/rug_oval_A.gltf" id="e1"]
+
+[node name="BraidedRug" type="Node3D"]
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("e0")
+model = ExtResource("e1")
+size = Vector3(1.4, 0.012, 0.86)

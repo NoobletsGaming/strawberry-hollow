@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="BuildItemDef" format=3]
+
+[ext_resource type="Script" path="res://features/building/layout/build_item_def.gd" id="1"]
+[ext_resource type="Script" path="res://features/building/layout/build_surface_def.gd" id="2"]
+[ext_resource type="PackedScene" path="res://features/building/items/cubby_cabinet/cubby_cabinet.tscn" id="3"]
+
+[sub_resource type="Resource" id="top"]
+script = ExtResource("2")
+id = &"top"
+kind = &"tabletop"
+label = "cabinet"
+height = 0.66
+area = Rect2(-0.525, -0.225, 1.05, 0.45)
+
+[sub_resource type="Resource" id="inside"]
+script = ExtResource("2")
+id = &"inside"
+kind = &"cubby"
+label = "shelf"
+height = 0.315
+area = Rect2(-0.5, -0.2, 1.0, 0.41)
+clearance = 0.32
+
+[resource]
+script = ExtResource("1")
+id = &"cubby_cabinet"
+display_name = "Open cubby cabinet"
+noun = "cabinet"
+category = &"furniture"
+scene = ExtResource("3")
+size = Vector3(1.05, 0.66, 0.45)
+fits_on = Array[StringName]([&"floor"])
+surfaces = Array[ExtResource("2")]([SubResource("top"), SubResource("inside")])
+solid_on_foot = true

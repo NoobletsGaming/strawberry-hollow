@@ -30,14 +30,21 @@ The room starts with one desk. The catalogue along the bottom has picture cards 
 | --- | --- |
 | Writing desk | Bedroom floor |
 | Garden bench | Grass |
+| Cubby cabinet | Bedroom floor |
 | Milking stool | Floor, grass |
-| Book | Desk, bench, tray, stool |
-| Bentwood tray | Desk, bench |
-| Enamel mug, daisy vase | Desk, bench, tray, stool |
-| Mushroom lamp | Desk |
+| Moving crate | Floor, grass, one other crate |
+| Book, enamel mug, daisy vase | Desk or cabinet top, cabinet shelf, bench, tray, stool, crate |
+| Bentwood tray | Desk or cabinet top, bench, crate |
+| Mushroom lamp | Desk or cabinet top, crate |
+| Framed keepsake | The two picture pegs |
+| Braided rug | Bedroom floor |
 | Picnic cushion | Floor, grass, bench |
-| Potted strawberry | Floor, grass, desk, bench, stool |
-| Watering can | Floor, grass, desk, bench |
+| Potted strawberry | Floor, grass, desk or cabinet top, bench, stool, crate |
+| Watering can | Floor, grass, desk or cabinet top, bench, crate |
+| Planter box | Grass |
+| Daisy plant, lavender | The two hollows in a planter box |
+
+The lamp and the vase are too tall for the cabinet shelf.
 
 | Action | Control |
 | --- | --- |
@@ -48,6 +55,8 @@ The room starts with one desk. The catalogue along the bottom has picture cards 
 | Keep placing another | `Shift` + click |
 | Copy something | Point at it and press `E` |
 | Remove what you hold | `K`, `Delete` or `Backspace`, or **Remove** |
+| Change colour or picture | `R` while holding, or click a colour name |
+| Look inside a cabinet | `I`, or **Look inside** |
 | Undo / redo | `Ctrl` or `Cmd` + `Z` / `Y`, or the buttons |
 
 - A handle, rim or spout may reach past a piece of furniture if the base is on it. On the floor and grass the whole item must clear the walls and fence.
@@ -59,8 +68,16 @@ The room starts with one desk. The catalogue along the bottom has picture cards 
 - A piece with things on it cannot be removed until they are moved off.
 - Undo with something in hand puts it back first. History lasts until you leave the level.
 
+## Special items
+
+- **Rug.** Furniture stands on it, and moving the rug leaves the furniture where it is. It may lie along the doorway path, but not on the sill, Chibi's starting spot or the space by the sign. Part of it must stay visible, and rugs do not overlap each other.
+- **Pegs and hollows.** While you hold a picture or plant, a dot marks each empty place for it. A picture hangs flat. A plant turns in 45° steps. Pictures are out of sight while their wall is cut away.
+- **Cabinet.** It has a top and a shelf. Looking inside sets the top, and anything on it, aside so you can use the shelf. It closes when you cancel, set something down elsewhere or finish.
+- **Crates.** Two is the highest stack. The upper one lines up with the lower and can only be turned end for end.
+- **Colours.** The book, bench, rug, cushion and keepsake come in two or three. With something new in hand, choosing one previews it. Clicking a colour name for something already placed recolours it where it stands; `R` previews the next one until you set it down or cancel.
+
 ## Saving
 
 The room saves by itself after every change and is restored next time, including a removed desk. If a save is damaged, the one before it is used and you are told.
 
-Not yet available: the rug, picture frames, planter box and its plants, cubby cabinet, moving crate and colour choices. Arranging is keyboard and mouse only; touch and controller are planned.
+Arranging is keyboard and mouse only; touch and controller are planned.

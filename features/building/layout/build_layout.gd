@@ -5,9 +5,9 @@ extends RefCounted
 ## that support. Scene nodes only display this. Also owns the placement rules, so
 ## a preview and a commit always get the same answer.
 ##
-## A placement is {id, def, owner, surface, at, yaw}. `owner` is the supporting
-## item's id, or LEVEL. `at` and `yaw` are in the support surface's own axes.
-## `id` 0 means an item that does not exist yet.
+## A placement is {id, def, owner, surface, at, yaw, finish}. `owner` is the
+## supporting item's id, or LEVEL. `at` and `yaw` are in the support surface's own
+## axes. `id` 0 means an item that does not exist yet; `finish` may be left out.
 
 signal changed
 
@@ -19,8 +19,13 @@ const EDGE_CATCH := 0.13
 const SAVE_VERSION := 1
 const HISTORY_LIMIT := 200
 const HOLDS_THINGS := "Move the items off this surface first"
+## How near the pointer must come to a peg or hollow.
+const SOCKET_REACH := 0.12
+const SOCKET_KINDS: Array[StringName] = [&"picture_hook", &"plant_socket"]
 
 var revision := 0
+## Looking inside cabinets: their tops are set aside for pointing.
+var inside := false
 
 var _defs: Dictionary[StringName, BuildItemDef] = {}
 var _items: Dictionary[int, Dictionary] = {}
@@ -30,6 +35,8 @@ var _protected: Array[Dictionary] = []
 var _next_id := 1
 ## Where Chibi waits, which nothing may be put on top of. Null when unknown.
 var _visitor: Variant = null
+## Level mounts currently out of sight, such as pegs on a cut-away wall.
+var _hidden: Dictionary[StringName, bool] = {}
 ## Each entry is one confirmed edit of one item: {id, before, after}, where an
 ## empty record means the item did not exist. Contents follow their support, so
 ## moving a loaded desk is still one entry.
@@ -55,9 +62,114 @@ func add_obstacle(label: String, centre: Vector2, size: Vector2, height: float, 
 	_obstacles.append({"label": label, "box": _box(centre, size, yaw, bottom, bottom + height)})
 
 
-## Floor space that must stay walkable.
-func add_protected(area: Rect2, reason: String) -> void:
-	_protected.append({"box": _box(area.get_center(), area.size, 0.0, 0.0, 0.0), "reason": reason})
+## Floor space that must stay walkable. `flat_allowed` lets a rug lie there.
+func add_protected(area: Rect2, reason: String, flat_allowed := false) -> void:
+	_protected.append({"box": _box(area.get_center(), area.size, 0.0, 0.0, 0.0),
+			"reason": reason, "flat_allowed": flat_allowed})
+
+
+func set_hidden(surface_id: StringName, hidden: bool) -> void:
+	_hidden[surface_id] = hidden
+
+
+## Out of sight: hung on something cut away, or under a lid being looked past.
+func is_hidden(id: int) -> bool:
+	var record := _items[id]
+	if record.owner == LEVEL:
+		return _hidden.get(record.surface, false)
+	if inside and surface(record.owner, record.surface).clearance == 0.0 \
+			and _enclosed_surface(record.owner) != null:
+		return true
+	return is_hidden(record.owner)
+
+
+## An item's shelf with a lid over it, or null.
+func _enclosed_surface(id: int) -> BuildSurfaceDef:
+	for each in def(_items[id].def).surfaces:
+		if each.clearance > 0.0:
+			return each
+	return null
+
+
+## The finish a placement shows, falling back to the item's first.
+func finish_of(placement: Dictionary) -> BuildFinishDef:
+	var finishes := def(placement.def).finishes
+	for each in finishes:
+		if each.id == placement.get("finish", &""):
+			return each
+	return null if finishes.is_empty() else finishes[0]
+
+
+## Whether a thing of this kind only ever goes on pegs or in hollows.
+func mounted(def_id: StringName) -> bool:
+	return _socket_only(def(def_id))
+
+
+## Whether anything placed has a lidded shelf to look into.
+func has_enclosure() -> bool:
+	return _items.keys().any(func(id: int) -> bool: return _enclosed_surface(id) != null)
+
+
+## Where to show a mounted thing that has no mount under the pointer: level with
+## the nearest mount's wall or soil, or else wherever the ray lands.
+func loose_pose(def_id: StringName, from: Vector3, direction: Vector3, moving: Array[int]) -> Variant:
+	var best: Variant = null
+	var best_miss := INF
+	for mount in sockets_for(def_id, moving):
+		var frame: Transform3D = mount.frame
+		var normal := frame.basis.z if mount.fixed else Vector3.UP
+		var facing := direction.dot(normal)
+		if absf(facing) < 0.0001:
+			continue
+		var distance := (frame.origin - from).dot(normal) / facing
+		var point := from + direction * distance
+		if distance < 0.0 or point.distance_to(frame.origin) >= best_miss:
+			continue
+		best_miss = point.distance_to(frame.origin)
+		var centre := Vector3.UP * def(def_id).size.y * 0.5 if mount.fixed else Vector3.ZERO
+		best = Transform3D(frame.basis, point - centre)
+	if best == null:
+		var hit := _cast(from, direction, moving, true)
+		if not hit.is_empty():
+			best = Transform3D(Basis.IDENTITY, hit.point)
+	return best
+
+
+## What to say when a held item has nowhere at all under the pointer.
+func missing_reason(def_id: StringName) -> String:
+	var fits := def(def_id).fits_on
+	if fits.has(&"picture_hook"):
+		return "Try an empty picture peg"
+	if fits.has(&"plant_socket"):
+		return "Try an empty planting hollow"
+	return "Point at a place to put it"
+
+
+## Every mount that takes this item, as {owner, surface, frame, taken}.
+func sockets_for(def_id: StringName, moving: Array[int] = []) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var fits := def(def_id).fits_on
+	var mounts: Array = []
+	for surface_id: StringName in _level_surfaces:
+		if not _hidden.get(surface_id, false):
+			mounts.append([LEVEL, _level_surfaces[surface_id]])
+	for id: int in _items:
+		if not id in moving and not is_hidden(id):
+			for each in def(_items[id].def).surfaces:
+				mounts.append([id, each])
+	for mount: Array in mounts:
+		var each: BuildSurfaceDef = mount[1]
+		if each.socket and each.kind in fits:
+			found.append({"owner": mount[0], "surface": each.id, "frame": surface_frame(mount[0], each.id),
+					"fixed": each.fixed_facing, "taken": _occupied(mount[0], each.id, moving)})
+	return found
+
+
+func _occupied(owner: int, surface_id: StringName, ignoring: Array[int]) -> bool:
+	for id: int in _items:
+		if not id in ignoring and _items[id].owner == owner and _items[id].surface == surface_id:
+			return true
+	return false
 
 
 ## Keep Chibi's standing spot free while arranging. Pass null to release it.
@@ -103,7 +215,9 @@ func surface_frame(owner: int, surface_id: StringName, moved: Dictionary = {}) -
 	var base := Transform3D.IDENTITY
 	if owner != LEVEL:
 		base = moved[owner] if moved.has(owner) else world_of(owner)
-	return base * Transform3D(Basis.IDENTITY, Vector3(0.0, surface(owner, surface_id).height, 0.0))
+	var each := surface(owner, surface_id)
+	var middle := each.area.get_center() if each.socket else Vector2.ZERO
+	return base * Transform3D(Basis.IDENTITY, Vector3(middle.x, each.height, middle.y))
 
 
 func world_of(id: int) -> Transform3D:
@@ -127,7 +241,8 @@ func trial_poses(placement: Dictionary) -> Dictionary:
 
 
 ## An empty string means the placement is allowed. Otherwise one reason, chosen
-## in a stable order: support, protected route, edge, self-support, overlap.
+## in a stable order: support or mount, protected route, edge or headroom,
+## self-support or stack height, overlap.
 func check(placement: Dictionary) -> String:
 	if placement.is_empty():
 		return "Point at a place to put it"
@@ -140,6 +255,8 @@ func check(placement: Dictionary) -> String:
 	var support := surface(placement.owner, placement.surface)
 	if not support.kind in item_def.fits_on:
 		return "The %s doesn't go on the %s" % [item_def.noun, support.label]
+	if support.socket and _occupied(placement.owner, placement.surface, moving):
+		return missing_reason(placement.def)
 
 	var poses := trial_poses(placement)
 	var boxes := {}
@@ -147,38 +264,98 @@ func check(placement: Dictionary) -> String:
 		var each := item_def if id == placement.id else def(_items[id].def)
 		boxes[id] = _solid(each, poses[id])
 	for zone in _protected:
+		if item_def.overlay and zone.flat_allowed:
+			continue
 		for id: int in boxes:
 			if _footprints_overlap(boxes[id], zone.box):
 				return zone.reason
 
-	# On furniture the base must be supported; on the floor the whole thing must
-	# clear the walls, handles and all.
-	var contact := Vector2(item_def.size.x, item_def.size.z)
-	if placement.owner != LEVEL and item_def.base != Vector2.ZERO:
-		contact = item_def.base
-	var local := _box(placement.at, contact, placement.yaw, 0.0, 0.0)
-	for corner in _corners(local):
-		if not _supports(support, corner):
-			return "Keep the whole %s on the %s" % [item_def.noun, support.label]
+	if not support.socket:
+		# On furniture the base must be supported; on the floor the whole thing
+		# must clear the walls, handles and all.
+		var contact := Vector2(item_def.size.x, item_def.size.z)
+		if placement.owner != LEVEL and item_def.base != Vector2.ZERO:
+			contact = item_def.base
+		for corner in _corners(_box(placement.at, contact, placement.yaw, 0.0, 0.0)):
+			if not _supports(support, corner):
+				return "Keep the whole %s on the %s" % [item_def.noun, support.label]
 
 	var supports: Array[int] = []
 	var below: int = placement.owner
+	var shelf: StringName = placement.surface
 	while below != LEVEL:
 		supports.append(below)
+		var lid := surface(below, shelf).clearance
+		if lid > 0.0:
+			var ceiling := surface_frame(below, shelf).origin.y + lid
+			for id: int in boxes:
+				if boxes[id].high > ceiling + TOLERANCE:
+					return "This shelf is too low"
+		shelf = _items[below].surface
 		below = _items[below].owner
+
+	if item_def.stack_limit > 0:
+		var under := 0
+		for id in supports:
+			if _items[id].def != placement.def:
+				break
+			under += 1
+		if under + _stack_height(placement.id, placement.def) > item_def.stack_limit:
+			return "Two %ss is the highest stack" % item_def.noun
+
+	if item_def.overlay and not _showing(boxes[placement.id], moving):
+		return "Leave part of the %s showing" % item_def.noun
 	for id: int in boxes:
-		if _visitor != null and _solids_overlap(boxes[id], _visitor):
-			return "Chibi is standing there"
-		for obstacle in _obstacles:
-			if _solids_overlap(boxes[id], obstacle.box):
-				return "The %s is in the way" % obstacle.label
+		var flat := item_def.overlay if id == placement.id else def(_items[id].def).overlay
+		if not flat:
+			if _visitor != null and _solids_overlap(boxes[id], _visitor):
+				return "Chibi is standing there"
+			for obstacle in _obstacles:
+				if _solids_overlap(boxes[id], obstacle.box):
+					return "The %s is in the way" % obstacle.label
 		for other: int in _items:
 			if other in moving or other in supports:
 				continue
 			var other_def := def(_items[other].def)
-			if _solids_overlap(boxes[id], _solid(other_def, world_of(other))):
+			# Rugs only get in the way of rugs.
+			if other_def.overlay == flat and _solids_overlap(boxes[id], _solid(other_def, world_of(other))):
 				return "The %s is in the way" % other_def.noun
 	return ""
+
+
+## How many of one kind stand on each other from this item upwards.
+func _stack_height(id: int, def_id: StringName) -> int:
+	var tallest := 0
+	if id != 0:
+		for child: int in _items:
+			if _items[child].owner == id and _items[child].def == def_id:
+				tallest = maxi(tallest, _stack_height(child, def_id))
+	return tallest + 1
+
+
+## Whether some of a rug would still be visible, and so could be picked up again.
+func _showing(rug: Dictionary, moving: Array[int]) -> bool:
+	var covers: Array[Dictionary] = []
+	for obstacle in _obstacles:
+		covers.append(obstacle.box)
+	for id: int in _items:
+		var each := def(_items[id].def)
+		if not id in moving and _items[id].owner == LEVEL and not each.overlay:
+			covers.append(_solid(each, world_of(id)))
+	var axes := _axes(rug.yaw)
+	for x in 9:
+		for z in 7:
+			var offset := Vector2(x / 8.0 - 0.5, z / 6.0 - 0.5) * 1.9 * (rug.half as Vector2)
+			var point: Vector2 = rug.centre + axes[0] * offset.x + axes[1] * offset.y
+			if not covers.any(func(box: Dictionary) -> bool: return _contains(box, point)):
+				return true
+	return false
+
+
+static func _contains(box: Dictionary, point: Vector2) -> bool:
+	var axes := _axes(box.yaw)
+	var away: Vector2 = point - box.centre
+	return absf(away.dot(axes[0])) <= box.half.x and absf(away.dot(axes[1])) <= box.half.y
 
 
 ## Accept a placement. Returns the item's id, or 0 with nothing changed.
@@ -245,7 +422,8 @@ func to_data() -> Dictionary:
 	for id: int in _items:
 		var record := _items[id]
 		saved.append({"id": id, "def": String(record.def), "owner": record.owner,
-				"surface": String(record.surface), "at": [record.at.x, record.at.y], "yaw": record.yaw})
+				"surface": String(record.surface), "at": [record.at.x, record.at.y], "yaw": record.yaw,
+				"finish": String(record.get("finish", &""))})
 	return {"version": SAVE_VERSION, "next_id": _next_id, "items": saved}
 
 
@@ -261,7 +439,8 @@ func load_data(data: Variant) -> bool:
 			return false
 		waiting.append({"id": int(entry["id"]), "def": StringName(str(entry["def"])),
 				"owner": int(entry.get("owner", -1)), "surface": StringName(str(entry.get("surface"))),
-				"at": Vector2(entry["at"][0], entry["at"][1]), "yaw": float(entry.get("yaw", 0.0))})
+				"at": Vector2(entry["at"][0], entry["at"][1]), "yaw": float(entry.get("yaw", 0.0)),
+				"finish": StringName(str(entry.get("finish", "")))})
 	var previous := _items
 	_items = {}
 	# Supports first: an item loads once whatever holds it has loaded.
@@ -307,12 +486,12 @@ func _apply(id: int, record: Dictionary) -> void:
 
 static func _same_place(a: Dictionary, b: Dictionary) -> bool:
 	return a.owner == b.owner and a.surface == b.surface and (a.at as Vector2).is_equal_approx(b.at) \
-			and absf(angle_difference(a.yaw, b.yaw)) < 0.0001
+			and absf(angle_difference(a.yaw, b.yaw)) < 0.0001 and a.get("finish", &"") == b.get("finish", &"")
 
 
 ## The nearest item under a pointer ray, or {} when scenery or nothing is there.
 func pick(from: Vector3, direction: Vector3) -> Dictionary:
-	var hit := _cast(from, direction, [])
+	var hit := _cast(from, direction, [], false)
 	return hit if hit.get("id", 0) != 0 else {}
 
 
@@ -328,6 +507,8 @@ func aim(id: int, def_id: StringName, from: Vector3, direction: Vector3,
 	var moving: Array[int] = []
 	if id != 0:
 		moving = subtree(id)
+	if _socket_only(item_def):
+		return _aim_socket(id, def_id, from, direction, moving, yaw)
 	var owner := LEVEL
 	var surface_id: StringName = &""
 	if _level_only(item_def):
@@ -337,13 +518,14 @@ func aim(id: int, def_id: StringName, from: Vector3, direction: Vector3,
 			return {}
 		surface_id = _level_surface_at(_centre_for(spot, grab, yaw), item_def)
 	else:
-		var hit := _cast(from, direction, moving)
+		var hit := _cast(from, direction, moving, true)
 		if hit.is_empty():
 			return {}
 		var target: int = hit.get("id", 0)
-		if target != 0 and not def(_items[target].def).surfaces.is_empty():
+		var shelf: BuildSurfaceDef = null if target == 0 else _open_surface(target)
+		if shelf != null:
 			owner = target
-			surface_id = def(_items[target].def).surfaces[0].id
+			surface_id = shelf.id
 		elif target != 0:
 			owner = _items[target].owner
 			surface_id = _items[target].surface
@@ -364,6 +546,10 @@ func aim(id: int, def_id: StringName, from: Vector3, direction: Vector3,
 		at = at.snapped(Vector2(step, step))
 	if owner == LEVEL:
 		at = _caught(at, item_def, local_yaw, support.area)
+	elif _fills(item_def, support):
+		# Something that fills its support lines up with it: a crate on a crate.
+		at = support.area.get_center()
+		local_yaw = snappedf(local_yaw, PI)
 	return {"id": id, "def": def_id, "owner": owner, "surface": surface_id, "at": at, "yaw": local_yaw}
 
 
@@ -371,8 +557,67 @@ static func grid_step(owner: int) -> float:
 	return 0.25 if owner == LEVEL else 0.05
 
 
-static func turn_step(owner: int) -> float:
-	return PI / 4.0 if owner == LEVEL else PI / 12.0
+## Whether an item covers its support, so it can only sit square on it.
+func _fills(item_def: BuildItemDef, support: BuildSurfaceDef) -> bool:
+	return not support.socket and item_def.size.x >= support.area.size.x - 0.01 \
+			and item_def.size.z >= support.area.size.y - 0.01
+
+
+## 45° on the floor, grass and mounts; 15° on furniture; end for end when it fills
+## what it sits on.
+func turn_step(placement: Dictionary) -> float:
+	if placement.is_empty() or placement.owner == LEVEL \
+			or surface(placement.owner, placement.surface).socket:
+		return PI / 4.0
+	if _fills(def(placement.def), surface(placement.owner, placement.surface)):
+		return PI
+	return PI / 12.0
+
+
+## The surface of an item that a loose thing would go on, or null.
+func _open_surface(id: int) -> BuildSurfaceDef:
+	if inside and _enclosed_surface(id) != null:
+		return _enclosed_surface(id)
+	for each in def(_items[id].def).surfaces:
+		if not each.socket and each.clearance == 0.0:
+			return each
+	return null
+
+
+func _socket_only(item_def: BuildItemDef) -> bool:
+	return item_def.fits_on.all(func(kind: StringName) -> bool: return kind in SOCKET_KINDS)
+
+
+## The nearest matching peg or hollow to the pointer, or {} if none is close.
+func _aim_socket(id: int, def_id: StringName, from: Vector3, direction: Vector3,
+		moving: Array[int], yaw: float) -> Dictionary:
+	var size := def(def_id).size
+	var best := {}
+	var best_miss := INF
+	for mount in sockets_for(def_id, moving):
+		var frame: Transform3D = mount.frame
+		# A peg is judged on the wall's plane, a hollow on the soil's.
+		var normal := frame.basis.z if mount.fixed else Vector3.UP
+		var mark := frame.origin + (Vector3.UP * size.y * 0.5 if mount.fixed else Vector3.ZERO)
+		var facing := direction.dot(normal)
+		var miss := INF
+		if absf(facing) > 0.0001:
+			var distance := (mark - from).dot(normal) / facing
+			if distance >= 0.0:
+				miss = (from + direction * distance).distance_to(mark)
+		# Pointing right at where the item would be also counts, at any zoom.
+		if _ray_box(from, direction, frame, size) < INF:
+			miss = minf(miss, SOCKET_REACH)
+		if miss > SOCKET_REACH or miss > best_miss \
+				or (miss == best_miss and String(mount.surface) > String(best.surface)):
+			continue
+		best_miss = miss
+		var local_yaw := 0.0
+		if not mount.fixed:
+			local_yaw = wrapf(snappedf(yaw, PI / 4.0) - frame.basis.get_euler().y, -PI, PI)
+		best = {"id": id, "def": def_id, "owner": mount.owner, "surface": mount.surface,
+				"at": Vector2.ZERO, "yaw": local_yaw}
+	return best
 
 
 func _level_only(item_def: BuildItemDef) -> bool:
@@ -387,6 +632,8 @@ func _level_surface_at(point: Vector2, item_def: BuildItemDef) -> StringName:
 	var best_score := INF
 	for surface_id: StringName in _level_surfaces:
 		var each := _level_surfaces[surface_id]
+		if each.socket:
+			continue
 		var nearest := point.clamp(each.area.position, each.area.end)
 		var score := point.distance_to(nearest)
 		if score > 0.0 and not each.kind in item_def.fits_on:
@@ -428,14 +675,19 @@ static func _on_height(from: Vector3, direction: Vector3, height: float) -> Vari
 
 
 ## Nearest hit among items, standing scenery and the level surfaces.
-func _cast(from: Vector3, direction: Vector3, skip: Array[int]) -> Dictionary:
+## `through_flat` looks past rugs, for putting something on the floor.
+func _cast(from: Vector3, direction: Vector3, skip: Array[int], through_flat: bool) -> Dictionary:
 	var best := {}
 	var best_distance := INF
 	for id: int in _items:
 		if id in skip:
 			continue
 		var item_def := def(_items[id].def)
+		if is_hidden(id) or (through_flat and item_def.overlay):
+			continue
 		var tall := item_def.pick_height if item_def.pick_height > 0.0 else item_def.size.y
+		if inside and _enclosed_surface(id) != null:
+			tall = _enclosed_surface(id).height
 		var distance := _ray_box(from, direction, world_of(id),
 				Vector3(item_def.size.x, tall, item_def.size.z))
 		if item_def.back_depth > 0.0:
@@ -455,6 +707,8 @@ func _cast(from: Vector3, direction: Vector3, skip: Array[int]) -> Dictionary:
 			best_distance = distance
 			best = {"id": 0, "point": from + direction * distance}
 	for surface_id: StringName in _level_surfaces:
+		if _level_surfaces[surface_id].socket:
+			continue
 		var spot: Variant = _on_height(from, direction, _level_surfaces[surface_id].height)
 		if spot != null and from.distance_to(spot) < best_distance:
 			best_distance = from.distance_to(spot)

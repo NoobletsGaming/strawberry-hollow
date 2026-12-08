@@ -25,7 +25,7 @@ const TURN_DRAG := 14.0
 const GOOD := Color("6fbf52")
 const BAD := Color("d8503f")
 
-## Empty when nothing is held: {id, def, yaw, grab, grid}.
+## Empty when nothing is held: {id, def, yaw, grab, grid, finish}.
 var held := {}
 ## Where the held item would go, and why it cannot (empty if it can).
 var placement := {}
@@ -61,6 +61,9 @@ var _undo_button: Button
 var _redo_button: Button
 var _remove_button: Button
 var _catalogue: BuildCatalogue
+var _swatches: HBoxContainer
+var _inside_button: Button
+var _mounts: MeshInstance3D
 
 
 func setup(layout: BuildLayout, world: BuildWorld, view: BuildView, offered: Array[StringName]) -> void:
@@ -88,6 +91,7 @@ func setup(layout: BuildLayout, world: BuildWorld, view: BuildView, offered: Arr
 func _ready() -> void:
 	_footprint = _flat_mesh("Footprint")
 	_grid_lines = _flat_mesh("GridLines")
+	_mounts = _flat_mesh("Mounts")
 	for key: StringName in SOUNDS:
 		var player := AudioStreamPlayer.new()
 		player.stream = SOUNDS[key]
@@ -104,9 +108,9 @@ func holding() -> bool:
 
 
 ## Hold a new item from the shelf.
-func take(def_id: StringName, yaw := 0.0, grid := -1, quietly := false) -> void:
+func take(def_id: StringName, yaw := 0.0, grid := -1, quietly := false, finish: StringName = &"") -> void:
 	cancel(true)
-	held = {"id": 0, "def": def_id, "yaw": yaw, "grab": Vector3.ZERO, "grid": grid}
+	held = {"id": 0, "def": def_id, "yaw": yaw, "grab": Vector3.ZERO, "grid": grid, "finish": finish}
 	_ghost = _world.make_node(_layout.def(def_id))
 	_ghost.visible = false
 	_begin_hold(quietly)
@@ -115,7 +119,8 @@ func take(def_id: StringName, yaw := 0.0, grid := -1, quietly := false) -> void:
 ## The eyedropper: hold a new one like an item already placed, facing the same way.
 func copy(id: int) -> void:
 	if id != 0:
-		take(_layout.item(id).def, _layout.world_of(id).basis.get_euler().y)
+		take(_layout.item(id).def, _layout.world_of(id).basis.get_euler().y, -1, false,
+				_layout.item(id).get("finish", &""))
 
 
 ## Remove what is in hand. Something holding other things stays in hand.
@@ -156,18 +161,67 @@ func pick_up(id: int, point: Vector3) -> void:
 	cancel(true)
 	var pose := _layout.world_of(id)
 	held = {"id": id, "def": _layout.item(id).def, "yaw": pose.basis.get_euler().y,
-			"grab": pose.affine_inverse() * point, "grid": -1}
+			"grab": pose.affine_inverse() * point, "grid": -1, "finish": _layout.item(id).get("finish", &"")}
 	_begin_hold()
 
 
 ## Turn by one step: 45° on the floor and grass, 15° on furniture.
 func turn(steps: int) -> void:
-	if not holding():
+	if not holding() or _hung():
 		return
-	var change := steps * BuildLayout.turn_step(placement.get("owner", BuildLayout.LEVEL))
+	var change := steps * _layout.turn_step(placement)
 	held.yaw = wrapf(held.yaw + change, -PI, PI)
 	_spin -= change
 	_play(&"turn")
+	refresh()
+
+
+## Choose a colour or picture for what is in hand. It is kept when set down.
+func set_finish(finish_id: StringName) -> void:
+	if not holding():
+		return
+	var finishes := _layout.def(held.def).finishes
+	held.finish = &"" if finishes.is_empty() or finishes[0].id == finish_id else finish_id
+	_paint_held()
+	_update_swatches()
+	_play(&"turn")
+	refresh()
+
+
+func next_finish() -> void:
+	if not holding():
+		return
+	var finishes := _layout.def(held.def).finishes
+	if finishes.size() > 1:
+		set_finish(finishes[(finishes.find(_layout.finish_of(held)) + 1) % finishes.size()].id)
+
+
+## A swatch click on something already placed recolours it where it stands, as
+## one edit. For something new it only changes what is in hand.
+func choose_swatch(finish_id: StringName) -> void:
+	if not holding():
+		return
+	var id: int = held.id
+	set_finish(finish_id)
+	if id == 0:
+		return
+	var record := _layout.item(id)
+	record.finish = held.finish
+	_release()
+	if _layout.commit(record) == 0:
+		_world.sync()
+		return
+	_settle(_world.node_of(id))
+	_play(&"place")
+	_update_buttons()
+
+
+## Look past a cabinet's top to the shelf inside, or back again.
+func set_inside(on: bool) -> void:
+	_layout.inside = on and _layout.has_enclosure()
+	_world.show_hidden()
+	_tint_all(null)
+	_inside_button.text = "Show tops (I)" if _layout.inside else "Look inside (I)"
 	refresh()
 
 
@@ -189,12 +243,15 @@ func confirm(keep := false) -> bool:
 		return false
 	var moved := _layout.subtree(id)
 	var again := held.duplicate()
+	var shelf := _layout.surface(placement.owner, placement.surface)
 	_release()
+	if _layout.inside and shelf.clearance == 0.0:
+		set_inside(false)
 	for each in moved:
 		_settle(_world.node_of(each))
 	_play(&"place")
 	if keep:
-		take(again.def, again.yaw, again.grid, true)
+		take(again.def, again.yaw, again.grid, true, again.finish)
 	return true
 
 
@@ -211,6 +268,8 @@ func cancel(quietly := false) -> void:
 		_visual(_world.node_of(each)).position.y = 0.0
 	if not quietly:
 		_play(&"cancel")
+		if _layout.inside:
+			set_inside(false)
 	_update_buttons()
 
 
@@ -223,7 +282,11 @@ func refresh() -> void:
 	var grid: int = 0 if Input.is_key_pressed(KEY_ALT) else held.grid
 	placement = _layout.aim(held.id, held.def, camera.project_ray_origin(at),
 			camera.project_ray_normal(at), held.grab, held.yaw, grid)
-	reason = _layout.check(placement)
+	if placement.is_empty():
+		reason = _layout.missing_reason(held.def)
+	else:
+		placement.finish = held.finish
+		reason = _layout.check(placement)
 	_show_preview()
 
 
@@ -258,6 +321,10 @@ func _key_input(key: InputEventKey) -> bool:
 		if not key.echo:
 			copy(held.id if holding() else hovered)
 		return true
+	if key.physical_keycode == KEY_I and (_layout.has_enclosure() or _layout.inside):
+		if not key.echo:
+			set_inside(not _layout.inside)
+		return true
 	if not holding():
 		return false
 	match key.physical_keycode:
@@ -265,6 +332,9 @@ func _key_input(key: InputEventKey) -> bool:
 			turn(-1)
 		KEY_PERIOD:
 			turn(1)
+		KEY_R:
+			if not key.echo:
+				next_finish()
 		KEY_G:
 			if not key.echo:
 				toggle_grid()
@@ -302,7 +372,7 @@ func _button_input(button: InputEventMouseButton) -> bool:
 
 ## The item turns to face where the pointer is dragged.
 func _drag_turn() -> void:
-	if placement.is_empty() or (not _turning and _pointer.distance_to(_press) < TURN_DRAG):
+	if placement.is_empty() or _hung() or (not _turning and _pointer.distance_to(_press) < TURN_DRAG):
 		return
 	var camera := _view.camera()
 	var centre: Vector3 = _layout.trial_poses(placement)[held.id].origin
@@ -318,7 +388,7 @@ func _drag_turn() -> void:
 	var toward := from + direction * ((centre.y - from.y) / direction.y) - centre
 	if Vector2(toward.x, toward.z).length() < 0.02:
 		return
-	var step := BuildLayout.turn_step(placement.owner)
+	var step := _layout.turn_step(placement)
 	var heading := snappedf(atan2(toward.x, toward.z), step)
 	if absf(angle_difference(held.yaw, heading)) > 0.001:
 		_spin -= angle_difference(held.yaw, heading)
@@ -334,8 +404,12 @@ func _begin_hold(quietly := false) -> void:
 	_press = Vector2.INF
 	_turning = false
 	notice = ""
+	if held.id != 0:
+		_world.in_hand = _layout.subtree(held.id)
 	if not quietly:
 		_play(&"pick_up")
+	_paint_held()
+	_update_swatches()
 	_update_buttons()
 	refresh()
 
@@ -352,7 +426,21 @@ func _release() -> void:
 		_ghost = null
 	_footprint.visible = false
 	_grid_lines.visible = false
+	_mounts.visible = false
 	_tag.visible = false
+	_world.in_hand = []
+	_update_swatches()
+
+
+## Hanging on a peg, which decides which way it faces.
+func _hung() -> bool:
+	return not placement.is_empty() and _layout.surface(placement.owner, placement.surface).fixed_facing
+
+
+func _paint_held() -> void:
+	var node := _ghost if held.id == 0 else _world.node_of(held.id)
+	var def := _layout.def(held.def)
+	BuildWorld.paint(_visual(node), def, _layout.finish_of(held))
 
 
 func _grid_on() -> bool:
@@ -371,9 +459,12 @@ func _held_nodes() -> Dictionary:
 
 
 func _show_preview() -> void:
+	_draw_mounts()
 	if placement.is_empty():
 		_footprint.visible = false
 		_grid_lines.visible = false
+		if _layout.mounted(held.def):
+			_show_adrift()
 		return
 	var poses := _layout.trial_poses(placement)
 	var root: Transform3D = poses[held.id]
@@ -386,9 +477,74 @@ func _show_preview() -> void:
 		node.global_transform = turning * (poses[id] as Transform3D)
 		_visual(node).position.y = _lift
 		_tint_node(node, tint)
+	if _layout.surface(placement.owner, placement.surface).socket:
+		# The dot marks the spot; a peg or hollow has no floor space to show.
+		_footprint.visible = false
+		_grid_lines.visible = false
+		return
 	var size := _layout.def(held.def).size
 	_draw_footprint(turning * root, Vector2(size.x, size.z), reason.is_empty())
 	_draw_grid()
+
+
+## Something for a peg or hollow, with none under the pointer: show it in red
+## where it is being carried.
+func _show_adrift() -> void:
+	var camera := _view.camera()
+	var moving: Array[int] = []
+	if held.id != 0:
+		moving = _layout.subtree(held.id)
+	var pose: Variant = _layout.loose_pose(held.def, camera.project_ray_origin(_pointer),
+			camera.project_ray_normal(_pointer), moving)
+	if pose == null:
+		return
+	var node: Node3D = _ghost if held.id == 0 else _world.node_of(held.id)
+	node.visible = true
+	node.global_transform = pose
+	_visual(node).position.y = _lift
+	_tint_node(node, _tint(Color(BAD, 0.45)))
+
+
+## A dot on every empty peg or hollow that would take what is in hand, and a
+## brighter ring on the one chosen.
+func _draw_mounts() -> void:
+	var mesh := _mounts.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	_mounts.visible = false
+	if not _layout.mounted(held.def):
+		return
+	var moving: Array[int] = []
+	if held.id != 0:
+		moving = _layout.subtree(held.id)
+	var size := _layout.def(held.def).size
+	var open := _layout.sockets_for(held.def, moving).filter(
+			func(mount: Dictionary) -> bool: return not mount.taken)
+	if open.is_empty():
+		return
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for mount: Dictionary in open:
+		var frame: Transform3D = mount.frame
+		var across := frame.basis.x
+		var up := frame.basis.y if mount.fixed else frame.basis.z
+		var centre := frame.origin + (frame.basis.y * size.y * 0.5 + frame.basis.z * 0.03
+				if mount.fixed else Vector3.UP * 0.01)
+		var chosen: bool = not placement.is_empty() and placement.owner == mount.owner \
+				and placement.surface == mount.surface
+		var color := Color(GOOD, 0.95) if chosen else Color(1.0, 0.95, 0.75, 0.85)
+		var inner := 0.07 if chosen else 0.0
+		var outer := 0.1 if chosen else 0.045
+		for index in 20:
+			var a := TAU * index / 20.0
+			var b := TAU * (index + 1) / 20.0
+			var first := across * cos(a) + up * sin(a)
+			var second := across * cos(b) + up * sin(b)
+			mesh.surface_set_color(color)
+			for point: Vector3 in [first * inner, first * outer, second * outer,
+					first * inner, second * outer, second * inner]:
+				mesh.surface_add_vertex(centre + point)
+	mesh.surface_end()
+	_mounts.global_transform = Transform3D.IDENTITY
+	_mounts.visible = true
 
 
 func _process(delta: float) -> void:
@@ -406,6 +562,10 @@ func _process(delta: float) -> void:
 	_update_labels()
 	# The controls card covers this line's place.
 	_strip.visible = not _view.help_open()
+	_swatches.visible = holding() and _swatches.get_child_count() > 0 and not _view.help_open()
+	_inside_button.visible = _layout.has_enclosure() and not _view.help_open()
+	if _layout.inside and not _layout.has_enclosure():
+		set_inside(false)
 
 
 func _update_hover() -> void:
@@ -426,14 +586,27 @@ func _update_labels() -> void:
 		_tag.visible = false
 		_strip.text = "Click something to pick it up, or choose below" if hovered == 0 \
 				else "%s  ·  click to pick up  ·  E to copy" % _layout.def(_layout.item(hovered).def).display_name
+		if hovered != 0 and not _layout.inside and _has_shelf(hovered):
+			_strip.text += "  ·  I to look inside"
 		_add_messages()
 		return
 	var where := ""
 	if not placement.is_empty():
 		var support := _layout.surface(placement.owner, placement.surface)
-		where = "  ·  on the %s" % support.label
-	_strip.text = "%s%s  ·  grid %s (G)  ·  , . or drag to turn  ·  right-click to cancel" % [
-			_layout.def(held.def).display_name, where, "on" if _grid_on() else "off"]
+		where = "  ·  %s the %s" % ["in" if support.kind == &"plant_socket" else "on", support.label]
+	var def := _layout.def(held.def)
+	var parts: PackedStringArray = [def.display_name + where]
+	if not _layout.mounted(held.def):
+		parts.append("grid %s (G)" % ("on" if _grid_on() else "off"))
+	if not _hung():
+		parts.append(", . or drag to turn")
+	if def.finishes.size() > 1:
+		parts.append("R colour")
+	if not placement.is_empty() and placement.owner != BuildLayout.LEVEL and not _layout.inside \
+			and _has_shelf(placement.owner):
+		parts.append("I look inside")
+	parts.append("right-click to cancel")
+	_strip.text = "  ·  ".join(parts)
 	_tag.visible = not _view.over_ui()
 	_tag_label.text = "Click to place" if reason.is_empty() else reason
 	_tag_label.add_theme_color_override("font_color", Color("3f6b2c") if reason.is_empty() else Color("a3352b"))
@@ -441,6 +614,45 @@ func _update_labels() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	_tag.position = (_pointer + Vector2(22, 22)).clamp(Vector2.ZERO, screen - _tag.size)
 	_add_messages()
+
+
+func _has_shelf(id: int) -> bool:
+	return _layout.def(_layout.item(id).def).surfaces.any(
+			func(each: BuildSurfaceDef) -> bool: return each.clearance > 0.0)
+
+
+## Named colour buttons for what is in hand, with the current one marked.
+func _update_swatches() -> void:
+	for child in _swatches.get_children():
+		_swatches.remove_child(child)
+		child.queue_free()
+	if not holding() or _layout.def(held.def).finishes.size() < 2:
+		_swatches.visible = false
+		return
+	var current := _layout.finish_of(held)
+	for finish in _layout.def(held.def).finishes:
+		var button := Button.new()
+		button.name = "Swatch_" + String(finish.id)
+		button.text = finish.label
+		button.focus_mode = Control.FOCUS_NONE
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		button.add_theme_font_override("font", FONT)
+		button.add_theme_font_size_override("font_size", 18)
+		var chosen := finish == current
+		for state: String in ["normal", "hover", "pressed"]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = finish.swatch.lightened(0.12) if state == "hover" else finish.swatch
+			style.border_color = Color("fff6e4") if chosen else Color("7a5334")
+			style.set_border_width_all(5 if chosen else 2)
+			style.set_corner_radius_all(12)
+			style.set_content_margin_all(9.0)
+			button.add_theme_stylebox_override(state, style)
+		var ink := Color("3a2417") if finish.swatch.get_luminance() > 0.55 else Color("fff6e4")
+		for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+			button.add_theme_color_override(state, ink)
+		button.pressed.connect(choose_swatch.bind(finish.id))
+		_swatches.add_child(button)
+	_swatches.visible = true
 
 
 ## Notices and warnings take the line above the bar.
@@ -494,7 +706,10 @@ func _draw_footprint(pose: Transform3D, size: Vector2, good: bool) -> void:
 		_stroke(mesh, corners[0], corners[2], width, color)
 		_stroke(mesh, corners[1], corners[3], width, color)
 	mesh.surface_end()
-	_footprint.global_transform = pose.translated(Vector3.UP * 0.004)
+	var clear := 0.004
+	if placement.owner == BuildLayout.LEVEL:
+		clear = 0.016
+	_footprint.global_transform = pose.translated(Vector3.UP * clear)
 	_footprint.visible = true
 
 
@@ -505,7 +720,8 @@ func _draw_grid() -> void:
 		return
 	_grid_lines.visible = true
 	var frame := _layout.surface_frame(placement.owner, placement.surface)
-	_grid_lines.global_transform = frame.translated(Vector3.UP * 0.002)
+	_grid_lines.global_transform = frame.translated(
+			Vector3.UP * (0.014 if placement.owner == BuildLayout.LEVEL else 0.002))
 	var key := "%d/%s" % [placement.owner, placement.surface]
 	if key == _grid_key:
 		return
@@ -606,6 +822,8 @@ func _on_entered() -> void:
 
 func _on_leaving() -> void:
 	cancel(true)
+	if _layout.inside:
+		set_inside(false)
 	_tint_all(null)
 	_ui.visible = false
 	set_process(false)
@@ -655,3 +873,34 @@ func _build_ui() -> void:
 	_strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_strip.offset_top = -BuildView.BAR_HEIGHT - 34.0
 	_strip.offset_bottom = -BuildView.BAR_HEIGHT - 6.0
+	_swatches = HBoxContainer.new()
+	_swatches.name = "Swatches"
+	_swatches.alignment = BoxContainer.ALIGNMENT_CENTER
+	_swatches.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_swatches.add_theme_constant_override("separation", 8)
+	_swatches.visible = false
+	_ui.add_child(_swatches)
+	_swatches.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_swatches.offset_top = -BuildView.BAR_HEIGHT - 86.0
+	_swatches.offset_bottom = -BuildView.BAR_HEIGHT - 40.0
+	_inside_button = Button.new()
+	_inside_button.name = "LookInside"
+	_inside_button.text = "Look inside (I)"
+	_inside_button.focus_mode = Control.FOCUS_NONE
+	_inside_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_inside_button.add_theme_font_override("font", FONT)
+	_inside_button.add_theme_font_size_override("font_size", 18)
+	for state: String in ["normal", "hover", "pressed"]:
+		var style := paper.duplicate() as StyleBoxFlat
+		style.bg_color = Color("fff6e4") if state == "hover" else Color("f6ecd6")
+		style.set_content_margin_all(9.0)
+		_inside_button.add_theme_stylebox_override(state, style)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		_inside_button.add_theme_color_override(state, Color("4a2f22"))
+	_inside_button.pressed.connect(func() -> void: set_inside(not _layout.inside))
+	_inside_button.visible = false
+	_ui.add_child(_inside_button)
+	_inside_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_inside_button.offset_left = 12.0
+	_inside_button.offset_top = -BuildView.BAR_HEIGHT - 90.0
+	_inside_button.offset_bottom = -BuildView.BAR_HEIGHT - 48.0

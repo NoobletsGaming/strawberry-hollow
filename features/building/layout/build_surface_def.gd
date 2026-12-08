@@ -15,3 +15,9 @@ extends Resource
 @export var area := Rect2()
 ## The usable top is the oval inside `area`, such as a round stool.
 @export var rounded := false
+## A fixed mount holding one item at the middle of `area`: a peg or a hollow.
+@export var socket := false
+## The mount also decides which way the item faces.
+@export var fixed_facing := false
+## Room above an enclosed shelf. Zero means open sky.
+@export var clearance := 0.0
