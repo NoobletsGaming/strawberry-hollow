@@ -1,6 +1,6 @@
 # Bedroom and garden building
 
-**Date** 2026-12-08 · **Owner** Claude · **Status** Slices 1 and 2 of 6 approved by the user. Slice 3 not started.
+**Date** 2026-12-08 · **Owner** Claude · **Status** Slices 1 to 3 of 6 approved by the user. Slice 4 not started.
 
 Source pack: `../Bedroom-Garden/` (beside the game repository). Its measured plan, catalogue sizes and placement rules are the spec except where this record changes them.
 
@@ -91,9 +91,9 @@ Each slice ends with tests, screenshots, your playtest and, once you approve, a 
 **You check:** put a book on a tray on the desk, move and turn the desk, walk in and look. Tell me what feels wrong; we tune before adding items.
 
 ### 3. Safe to play with
-- [ ] Undo, redo, delete, keep placing, copy
-- [ ] Save and restore, with backup recovery
-- [ ] Protected doorway, spawn and sign; furniture collision on foot
+- [x] Undo, redo, delete, keep placing, copy
+- [x] Save and restore, with backup recovery
+- [x] Protected doorway, spawn and sign; furniture collision on foot
 
 **You check:** rearrange, undo, quit and restart. Everything is where you left it.
 
@@ -187,3 +187,25 @@ LAN and mobile menu tests were not re-run.
 **Approved:** 2026-12-08, after the user's playtest and the lighting fix ("Looks good").
 
 **Published:** commit `de3a676` pushed to `origin/worktree-main-feature` on 2026-12-08 and confirmed on the remote. `main` is unchanged.
+
+## Slice 3 record, 2026-12-08
+
+**Paths:** new `features/building/layout/build_save.gd` and `tests/test_building_save.gd`. Changed: `build_layout.gd` (history, remove, save data), `builder.gd`, `build_view.gd` (Undo, Redo and Remove buttons, controls card), `intro_home.gd` (load, autosave, warnings), the two earlier tests (no save file), `docs/gameplay/intro-home.md`.
+
+**Behaviour:** every accepted change saves to `user://homes/intro_home.json`, keeping the previous good file as `.bak`. A damaged file is set aside as `.damaged`. Copy duplicates one item, not what is on it. Remove acts on what is held, as the pack specifies.
+
+**Checks** (Godot 4.7.2, macOS, Apple M1; input injected by script):
+
+| Check | Result |
+| --- | --- |
+| `test_building_save.gd`: history, keep placing, copy, remove, reload, damaged and unwritable saves, removed desk stays removed, Chibi blocked by a desk | Pass |
+| `test_building.gd`, `test_intro_home.gd`, headless and windowed | Pass |
+| `run_tests.gd`, `test_atlas_catalog.gd`, `test_menu_level_flow.gd` (desktop) | Pass |
+
+**Not done from the pack:** edit receipts with repeat and stale-edit rejection. Edits are applied directly in one process today; add this with networked building.
+
+**For slice 4:** once things can stand in the garden, stop them being placed on top of Chibi waiting beside the pad.
+
+**Not verified:** a restart of the actual game by hand, Cmd key shortcuts on a real keyboard, and an exported build.
+
+**Approved:** 2026-12-08, after the user's playtest ("Looks good").

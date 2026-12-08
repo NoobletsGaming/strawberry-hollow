@@ -32,6 +32,10 @@ The room starts with one desk. The **Desk**, **Tray** and **Book** buttons take 
 | Turn what you hold | `,` / `.`, or press and drag toward where it should face |
 | Put it back | Right click or `Esc`. A new item is discarded |
 | Grid on / off | `G`, or hold `Alt` to place freely |
+| Keep placing another | `Shift` + click |
+| Copy something | Point at it and press `E` |
+| Remove what you hold | `K`, `Delete` or `Backspace`, or **Remove** |
+| Undo / redo | `Ctrl` or `Cmd` + `Z` / `Y`, or the buttons |
 
 - A desk stands on the bedroom floor. A tray goes on a desktop. A book goes on a desktop or in a tray.
 - On the floor, things snap to a 25 cm grid and turn in 45° steps. Near a wall they slide flush. On furniture they move freely and turn in 15° steps.
@@ -39,5 +43,11 @@ The room starts with one desk. The **Desk**, **Tray** and **Book** buttons take 
 - The whole base must be on its support, and things cannot overlap. The doorway path and the space by the sign stay clear.
 - A green patch means it fits. A crossed red patch comes with the reason, and clicking keeps hold of the item.
 - **Done** discards anything still in your hand.
+- A piece with things on it cannot be removed until they are moved off.
+- Undo with something in hand puts it back first. History lasts until you leave the level.
 
-Not yet available: removing, undo and redo, saving (the room resets when you leave the level), and the full catalogue. Arranging is keyboard and mouse only; touch and controller are planned.
+## Saving
+
+The room saves by itself after every change and is restored next time, including a removed desk. If a save is damaged, the one before it is used and you are told.
+
+Not yet available: the full catalogue. Arranging is keyboard and mouse only; touch and controller are planned.

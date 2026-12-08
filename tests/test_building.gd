@@ -25,6 +25,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_level = (load(LEVEL) as PackedScene).instantiate() as Node3D
+	_level.set("save_path", "")
 	root.add_child(_level)
 	current_scene = _level
 	await _frames(30)

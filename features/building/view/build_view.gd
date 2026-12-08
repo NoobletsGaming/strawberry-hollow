@@ -35,7 +35,7 @@ const WALL_NAMES: PackedStringArray = ["Walls down", "Walls cutaway", "Walls up"
 const CONTROLS := [
 	["Move", "W A S D, arrows, or hold right-click and drag"],
 	["Rotate and tilt", "Hold the mouse wheel (or Ctrl + right-click) and drag"],
-	["Turn 45°", ",  and  ."],
+	["Turn the view 45°", ",  and  .  with empty hands"],
 	["Zoom", "Mouse wheel, or Z / X"],
 	["Walls up / down", "Home / End   (Mac laptop: Fn + ← / →)"],
 	["Top-down view", "T"],
@@ -43,6 +43,10 @@ const CONTROLS := [
 	["Turn what you hold", ",  and  .   or press and drag"],
 	["Put it back", "Right click or Esc"],
 	["Grid on / off", "G, or hold Alt to place freely"],
+	["Keep placing", "Shift + click"],
+	["Copy (eyedropper)", "Point at something and press E"],
+	["Remove what you hold", "K, Delete or Backspace"],
+	["Undo / redo", "Ctrl or Cmd + Z / Y"],
 	["Finish", "Esc or Done"],
 ]
 
@@ -73,6 +77,7 @@ var _orbiting := false
 var _panning := false
 var _right_travel := 0.0
 var _item_row: HBoxContainer
+var _edit_row: HBoxContainer
 
 
 func _ready() -> void:
@@ -99,6 +104,10 @@ func camera() -> Camera3D:
 	return _camera
 
 
+func help_open() -> bool:
+	return _help.visible
+
+
 func over_ui() -> bool:
 	return get_viewport().gui_get_hovered_control() != null
 
@@ -106,6 +115,12 @@ func over_ui() -> bool:
 ## A shelf button for taking out a new item.
 func add_item_button(caption: String, pressed: Callable) -> void:
 	_button(_item_row, caption, Color("5f7f8f")).pressed.connect(pressed)
+
+
+func add_edit_button(caption: String, pressed: Callable) -> Button:
+	var button := _button(_edit_row, caption, Color("8a7a9c"))
+	button.pressed.connect(pressed)
+	return button
 
 
 func enter() -> void:
@@ -418,11 +433,15 @@ func _build_ui() -> void:
 	panel.offset_top = -BAR_HEIGHT
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 20)
+	row.add_theme_constant_override("separation", 12)
 	panel.add_child(row)
 	_item_row = HBoxContainer.new()
 	_item_row.add_theme_constant_override("separation", 10)
 	row.add_child(_item_row)
+	row.add_child(VSeparator.new())
+	_edit_row = HBoxContainer.new()
+	_edit_row.add_theme_constant_override("separation", 10)
+	row.add_child(_edit_row)
 	row.add_child(VSeparator.new())
 	var controls := _button(row, "Controls", Color("7a8f6a"))
 	controls.pressed.connect(func() -> void: _help.visible = not _help.visible)
@@ -437,18 +456,20 @@ func _button(parent: Node, caption: String, color: Color) -> Button:
 	button.name = caption.to_pascal_case()
 	button.text = caption
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(130, 52)
+	button.custom_minimum_size = Vector2(88, 52)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override("font", FONT)
-	button.add_theme_font_size_override("font_size", 22)
-	for state: String in ["normal", "hover", "pressed"]:
-		var style := _paper(color if state != "hover" else color.lightened(0.1), 14)
-		style.content_margin_left = 18.0
-		style.content_margin_right = 18.0
+	button.add_theme_font_size_override("font_size", 20)
+	for state: String in ["normal", "hover", "pressed", "disabled"]:
+		var tone := color.lightened(0.1) if state == "hover" else color
+		var style := _paper(Color(tone, 0.4) if state == "disabled" else tone, 14)
+		style.content_margin_left = 14.0
+		style.content_margin_right = 14.0
 		button.add_theme_stylebox_override(state, style)
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
 		button.add_theme_color_override(state, Color("fff6e4"))
+	button.add_theme_color_override("font_disabled_color", Color("fff6e4"))
 	parent.add_child(button)
 	return button
 

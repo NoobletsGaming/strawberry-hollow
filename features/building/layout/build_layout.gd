@@ -16,6 +16,9 @@ const LEVEL := 0
 const TOLERANCE := 0.002
 ## Furniture this close to a wall or the fence slides up against it.
 const EDGE_CATCH := 0.13
+const SAVE_VERSION := 1
+const HISTORY_LIMIT := 200
+const HOLDS_THINGS := "Move the items off this surface first"
 
 var revision := 0
 
@@ -25,6 +28,11 @@ var _level_surfaces: Dictionary[StringName, BuildSurfaceDef] = {}
 var _obstacles: Array[Dictionary] = []
 var _protected: Array[Dictionary] = []
 var _next_id := 1
+## Each entry is one confirmed edit of one item: {id, before, after}, where an
+## empty record means the item did not exist. Contents follow their support, so
+## moving a loaded desk is still one entry.
+var _undo: Array[Dictionary] = []
+var _redo: Array[Dictionary] = []
 
 
 func add_def(def: BuildItemDef) -> void:
@@ -163,13 +171,128 @@ func commit(placement: Dictionary) -> int:
 	if not check(placement).is_empty():
 		return 0
 	var record := placement.duplicate()
+	var before := {}
 	if record.id == 0:
 		record.id = _next_id
 		_next_id += 1
-	_items[record.id] = record
+	else:
+		before = item(record.id)
+		if _same_place(before, record):
+			return record.id
+	_record(record.id, before, record)
+	return record.id
+
+
+## Take an item away. Returns why not, or an empty string once it is gone.
+func remove(id: int) -> String:
+	if subtree(id).size() > 1:
+		return HOLDS_THINGS
+	_record(id, item(id), {})
+	return ""
+
+
+func can_undo() -> bool:
+	return not _undo.is_empty()
+
+
+func can_redo() -> bool:
+	return not _redo.is_empty()
+
+
+## Reverse the last edit. Returns the item concerned, or 0 if there was none.
+func undo() -> int:
+	if _undo.is_empty():
+		return 0
+	var edit: Dictionary = _undo.pop_back()
+	_redo.append(edit)
+	_apply(edit.id, edit.before)
+	return edit.id
+
+
+func redo() -> int:
+	if _redo.is_empty():
+		return 0
+	var edit: Dictionary = _redo.pop_back()
+	_undo.append(edit)
+	_apply(edit.id, edit.after)
+	return edit.id
+
+
+## Forget history, for example after a level has set out its starting things.
+func clear_history() -> void:
+	_undo.clear()
+	_redo.clear()
+
+
+## The arrangement as JSON-safe data.
+func to_data() -> Dictionary:
+	var saved := []
+	for id: int in _items:
+		var record := _items[id]
+		saved.append({"id": id, "def": String(record.def), "owner": record.owner,
+				"surface": String(record.surface), "at": [record.at.x, record.at.y], "yaw": record.yaw})
+	return {"version": SAVE_VERSION, "next_id": _next_id, "items": saved}
+
+
+## Replace the arrangement with saved data. Returns false, changing nothing, if
+## anything in it does not make sense.
+func load_data(data: Variant) -> bool:
+	if not data is Dictionary or int(data.get("version", 0)) != SAVE_VERSION or not data.get("items") is Array:
+		return false
+	var waiting: Array[Dictionary] = []
+	for entry: Variant in data["items"]:
+		if not entry is Dictionary or not entry.get("at") is Array or entry["at"].size() != 2 \
+				or def(StringName(str(entry.get("def")))) == null or int(entry.get("id", 0)) <= 0:
+			return false
+		waiting.append({"id": int(entry["id"]), "def": StringName(str(entry["def"])),
+				"owner": int(entry.get("owner", -1)), "surface": StringName(str(entry.get("surface"))),
+				"at": Vector2(entry["at"][0], entry["at"][1]), "yaw": float(entry.get("yaw", 0.0))})
+	var previous := _items
+	_items = {}
+	# Supports first: an item loads once whatever holds it has loaded.
+	while not waiting.is_empty():
+		var loaded := 0
+		for record in waiting.duplicate():
+			if record.owner != LEVEL and not _items.has(record.owner):
+				continue
+			if _items.has(record.id) or surface(record.owner, record.surface) == null:
+				_items = previous
+				return false
+			_items[record.id] = record
+			waiting.erase(record)
+			loaded += 1
+		if loaded == 0:
+			_items = previous
+			return false
+	_next_id = int(data.get("next_id", 1))
+	for id: int in _items:
+		_next_id = maxi(_next_id, id + 1)
+	clear_history()
 	revision += 1
 	changed.emit()
-	return record.id
+	return true
+
+
+func _record(id: int, before: Dictionary, after: Dictionary) -> void:
+	_undo.append({"id": id, "before": before, "after": after.duplicate()})
+	if _undo.size() > HISTORY_LIMIT:
+		_undo.pop_front()
+	_redo.clear()
+	_apply(id, after)
+
+
+func _apply(id: int, record: Dictionary) -> void:
+	if record.is_empty():
+		_items.erase(id)
+	else:
+		_items[id] = record.duplicate()
+	revision += 1
+	changed.emit()
+
+
+static func _same_place(a: Dictionary, b: Dictionary) -> bool:
+	return a.owner == b.owner and a.surface == b.surface and (a.at as Vector2).is_equal_approx(b.at) \
+			and absf(angle_difference(a.yaw, b.yaw)) < 0.0001
 
 
 ## The nearest item under a pointer ray, or {} when scenery or nothing is there.

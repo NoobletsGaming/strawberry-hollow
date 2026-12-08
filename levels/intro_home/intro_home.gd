@@ -11,6 +11,12 @@ const ITEMS: Array[BuildItemDef] = [
 
 const SPAWN := Vector3(0.0, 0.02, -2.35)
 const DESK_AT := Vector2(1.55, -4.05)
+const SAVE_FAILED := "Your room could not be saved. It will try again with your next change."
+const FROM_BACKUP := "Your last save was damaged, so the room before it was restored."
+const UNREADABLE := "Your saved room could not be read. It has been kept aside."
+
+## Where the arrangement is kept. Empty keeps nothing. Set before entering the tree.
+var save_path := "user://homes/intro_home.json"
 
 var layout := BuildLayout.new()
 var builder: Builder
@@ -46,8 +52,14 @@ func _set_up_building() -> void:
 	layout.add_obstacle("window sill", Vector2(-2.94, -2.5), Vector2(0.12, 1.32), 0.04, 0.0, 0.88)
 	layout.add_protected(Rect2(-0.6, -2.9, 1.2, 4.65), "Keep the doorway path clear")
 	layout.add_protected(Rect2(0.35, 0.8, 0.8, 0.9), "Keep the Arrange sign reachable")
-	layout.commit({"id": 0, "def": &"writing_desk", "owner": BuildLayout.LEVEL,
-			"surface": &"bedroom_floor", "at": DESK_AT, "yaw": 0.0})
+	var loaded := BuildSave.Loaded.NOTHING
+	if not save_path.is_empty():
+		loaded = BuildSave.read(save_path, layout)
+	# A saved room is kept as it is, even with the desk gone.
+	if loaded == BuildSave.Loaded.NOTHING or loaded == BuildSave.Loaded.UNREADABLE:
+		layout.commit({"id": 0, "def": &"writing_desk", "owner": BuildLayout.LEVEL,
+				"surface": &"bedroom_floor", "at": DESK_AT, "yaw": 0.0})
+		layout.clear_history()
 
 	var world := BuildWorld.new()
 	world.name = "Arrangement"
@@ -57,6 +69,19 @@ func _set_up_building() -> void:
 	builder.name = "Builder"
 	add_child(builder)
 	builder.setup(layout, world, build_view, offered)
+	if loaded == BuildSave.Loaded.BACKUP:
+		builder.warning = FROM_BACKUP
+	elif loaded == BuildSave.Loaded.UNREADABLE:
+		builder.warning = UNREADABLE
+	layout.changed.connect(_save)
+	build_view.leaving.connect(func() -> void:
+		if builder.warning == SAVE_FAILED:
+			_save())
+
+
+func _save() -> void:
+	if not save_path.is_empty():
+		builder.warning = "" if BuildSave.write(save_path, layout) else SAVE_FAILED
 
 
 func _add_surface(id: StringName, kind: StringName, label: String, area: Rect2) -> void:

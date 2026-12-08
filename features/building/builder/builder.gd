@@ -3,7 +3,8 @@ extends Node
 
 ## Handling things in the arranging view, the way The Sims does: click to pick
 ## up, move, turn with , and . or by dragging, click to set down, right-click to
-## put it back. The BuildView passes input here before using it for the camera.
+## put it back, with remove, undo, keep placing and copy. The BuildView passes
+## input here before using it for the camera.
 
 const FONT := preload("res://ui/menu/berry_journal_font.tres")
 const SOUNDS := {
@@ -12,7 +13,9 @@ const SOUNDS := {
 	&"place": preload("res://assets/temp_placeholder/kenney_interface_sounds/place.ogg"),
 	&"reject": preload("res://assets/temp_placeholder/kenney_interface_sounds/reject.ogg"),
 	&"cancel": preload("res://assets/temp_placeholder/kenney_interface_sounds/cancel.ogg"),
+	&"remove": preload("res://assets/temp_placeholder/kenney_interface_sounds/remove.ogg"),
 }
+const NOTICE_SECONDS := 2.5
 const LIFT := 0.09
 const LIFT_RATE := 18.0
 const TURN_RATE := 22.0
@@ -29,6 +32,10 @@ var placement := {}
 var reason := ""
 ## The item under the pointer while nothing is held.
 var hovered := 0
+## A standing problem to show, such as a save that failed.
+var warning := ""
+## A short-lived message, such as why something cannot be removed.
+var notice := ""
 
 var _layout: BuildLayout
 var _world: BuildWorld
@@ -49,6 +56,10 @@ var _tag_label: Label
 var _strip: Label
 var _tints: Dictionary[Color, StandardMaterial3D] = {}
 var _players: Dictionary[StringName, AudioStreamPlayer] = {}
+var _notice_left := 0.0
+var _undo_button: Button
+var _redo_button: Button
+var _remove_button: Button
 
 
 func setup(layout: BuildLayout, world: BuildWorld, view: BuildView, offered: Array[StringName]) -> void:
@@ -60,6 +71,11 @@ func setup(layout: BuildLayout, world: BuildWorld, view: BuildView, offered: Arr
 	view.leaving.connect(_on_leaving)
 	for def_id in offered:
 		view.add_item_button(layout.def(def_id).noun.capitalize(), take.bind(def_id))
+	_undo_button = view.add_edit_button("Undo", undo)
+	_redo_button = view.add_edit_button("Redo", redo)
+	_remove_button = view.add_edit_button("Remove", remove_held)
+	layout.changed.connect(_update_buttons)
+	_update_buttons()
 
 
 func _ready() -> void:
@@ -81,12 +97,51 @@ func holding() -> bool:
 
 
 ## Hold a new item from the shelf.
-func take(def_id: StringName) -> void:
+func take(def_id: StringName, yaw := 0.0, grid := -1, quietly := false) -> void:
 	cancel(true)
-	held = {"id": 0, "def": def_id, "yaw": 0.0, "grab": Vector3.ZERO, "grid": -1}
+	held = {"id": 0, "def": def_id, "yaw": yaw, "grab": Vector3.ZERO, "grid": grid}
 	_ghost = _world.make_node(_layout.def(def_id))
 	_ghost.visible = false
-	_begin_hold()
+	_begin_hold(quietly)
+
+
+## The eyedropper: hold a new one like an item already placed, facing the same way.
+func copy(id: int) -> void:
+	if id != 0:
+		take(_layout.item(id).def, _layout.world_of(id).basis.get_euler().y)
+
+
+## Remove what is in hand. Something holding other things stays in hand.
+func remove_held() -> void:
+	if not holding():
+		return
+	var id: int = held.id
+	if id == 0:
+		cancel(true)
+	elif _layout.subtree(id).size() > 1:
+		_say(BuildLayout.HOLDS_THINGS)
+		_play(&"reject")
+		return
+	else:
+		_release()
+		_layout.remove(id)
+	_play(&"remove")
+	_update_buttons()
+
+
+## Undo while holding only puts the item back; the next undo reverses an edit.
+func undo() -> void:
+	if holding():
+		cancel()
+	else:
+		_replay(_layout.undo())
+
+
+func redo() -> void:
+	if holding():
+		cancel()
+	else:
+		_replay(_layout.redo())
 
 
 ## Pick up something already placed, keeping hold of the point clicked.
@@ -116,7 +171,8 @@ func toggle_grid() -> void:
 
 
 ## Set the held item down. Returns false, still holding, if it does not fit.
-func confirm() -> bool:
+## With `keep`, another of the same is in hand straight away.
+func confirm(keep := false) -> bool:
 	if not holding():
 		return false
 	refresh()
@@ -125,10 +181,13 @@ func confirm() -> bool:
 		_play(&"reject")
 		return false
 	var moved := _layout.subtree(id)
+	var again := held.duplicate()
 	_release()
 	for each in moved:
 		_settle(_world.node_of(each))
 	_play(&"place")
+	if keep:
+		take(again.def, again.yaw, again.grid, true)
 	return true
 
 
@@ -145,6 +204,7 @@ func cancel(quietly := false) -> void:
 		_visual(_world.node_of(each)).position.y = 0.0
 	if not quietly:
 		_play(&"cancel")
+	_update_buttons()
 
 
 ## Work out where the pointer puts the held item, and show it.
@@ -170,21 +230,43 @@ func handle_input(event: InputEvent) -> bool:
 	if event is InputEventMouseButton:
 		return _button_input(event as InputEventMouseButton)
 	if event is InputEventKey:
-		var key := event as InputEventKey
-		if not holding() or not key.pressed or key.ctrl_pressed or key.meta_pressed:
-			return false
-		match key.physical_keycode:
-			KEY_COMMA:
-				turn(-1)
-			KEY_PERIOD:
-				turn(1)
-			KEY_G:
-				if not key.echo:
-					toggle_grid()
-			_:
-				return false
-		return true
+		return _key_input(event as InputEventKey)
 	return false
+
+
+func _key_input(key: InputEventKey) -> bool:
+	if not key.pressed:
+		return false
+	if key.ctrl_pressed or key.meta_pressed:
+		# Ctrl or Cmd: Z undoes, Y or Shift+Z redoes.
+		if key.keycode != KEY_Z and key.keycode != KEY_Y:
+			return false
+		if not key.echo:
+			if key.keycode == KEY_Y or key.shift_pressed:
+				redo()
+			else:
+				undo()
+		return true
+	if key.physical_keycode == KEY_E:
+		if not key.echo:
+			copy(held.id if holding() else hovered)
+		return true
+	if not holding():
+		return false
+	match key.physical_keycode:
+		KEY_COMMA:
+			turn(-1)
+		KEY_PERIOD:
+			turn(1)
+		KEY_G:
+			if not key.echo:
+				toggle_grid()
+		KEY_K, KEY_DELETE, KEY_BACKSPACE:
+			if not key.echo:
+				remove_held()
+		_:
+			return false
+	return true
 
 
 func _button_input(button: InputEventMouseButton) -> bool:
@@ -205,8 +287,8 @@ func _button_input(button: InputEventMouseButton) -> bool:
 	# The release of the click that picked something up does nothing.
 	if _press == Vector2.INF:
 		return false
-	confirm()
 	_press = Vector2.INF
+	confirm(button.shift_pressed)
 	_turning = false
 	return true
 
@@ -237,14 +319,17 @@ func _drag_turn() -> void:
 		_play(&"turn")
 
 
-func _begin_hold() -> void:
+func _begin_hold(quietly := false) -> void:
 	hovered = 0
 	_tint_all(null)
 	_lift = 0.0
 	_spin = 0.0
 	_press = Vector2.INF
 	_turning = false
-	_play(&"pick_up")
+	notice = ""
+	if not quietly:
+		_play(&"pick_up")
+	_update_buttons()
 	refresh()
 
 
@@ -302,6 +387,9 @@ func _show_preview() -> void:
 func _process(delta: float) -> void:
 	if not _view.is_settled():
 		return
+	_notice_left -= delta
+	if _notice_left <= 0.0:
+		notice = ""
 	if holding():
 		_lift = lerpf(_lift, LIFT, 1.0 - exp(-LIFT_RATE * delta))
 		_spin = lerpf(_spin, 0.0, 1.0 - exp(-TURN_RATE * delta))
@@ -309,6 +397,8 @@ func _process(delta: float) -> void:
 	else:
 		_update_hover()
 	_update_labels()
+	# The controls card covers this line's place.
+	_strip.visible = not _view.help_open()
 
 
 func _update_hover() -> void:
@@ -328,7 +418,8 @@ func _update_labels() -> void:
 	if not holding():
 		_tag.visible = false
 		_strip.text = "Click something to pick it up, or choose below" if hovered == 0 \
-				else "%s  ·  click to pick up" % _layout.def(_layout.item(hovered).def).display_name
+				else "%s  ·  click to pick up  ·  E to copy" % _layout.def(_layout.item(hovered).def).display_name
+		_add_messages()
 		return
 	var where := ""
 	if not placement.is_empty():
@@ -342,6 +433,41 @@ func _update_labels() -> void:
 	_tag.reset_size()
 	var screen := get_viewport().get_visible_rect().size
 	_tag.position = (_pointer + Vector2(22, 22)).clamp(Vector2.ZERO, screen - _tag.size)
+	_add_messages()
+
+
+## Notices and warnings take the line above the bar.
+func _add_messages() -> void:
+	if not notice.is_empty():
+		_strip.text = notice
+	elif not warning.is_empty():
+		_strip.text = warning
+
+
+func _say(message: String) -> void:
+	notice = message
+	_notice_left = NOTICE_SECONDS
+
+
+## Show the result of an undo or redo on the item it changed.
+func _replay(id: int) -> void:
+	if id == 0:
+		return
+	_tint_all(null)
+	if _layout.item(id).is_empty():
+		_play(&"remove")
+	else:
+		for each in _layout.subtree(id):
+			_settle(_world.node_of(each))
+		_play(&"place")
+
+
+func _update_buttons() -> void:
+	if _undo_button == null:
+		return
+	_undo_button.disabled = not holding() and not _layout.can_undo()
+	_redo_button.disabled = not holding() and not _layout.can_redo()
+	_remove_button.disabled = not holding()
 
 
 ## A soft patch under the item. A blocked spot is also crossed through.
