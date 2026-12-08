@@ -114,7 +114,7 @@ func _check_arranging() -> void:
 	await _frames(40)
 	_expect(_view.is_settled(), "E opens the arranging view.")
 	_expect(root.get_camera_3d() != camera, "The build camera takes over.")
-	_expect(root.get_camera_3d().projection == Camera3D.PROJECTION_ORTHOGONAL, "Overhead view is orthographic.")
+	_expect(root.get_camera_3d().projection == Camera3D.PROJECTION_PERSPECTIVE, "The overhead view has depth.")
 	_expect_cut({"South": true, "East": true, "North": false, "West": false})
 	await _shot("04-arrange")
 	var focus := _view.focus
@@ -130,6 +130,7 @@ func _check_arranging() -> void:
 	await _frames(4)
 	await _shot("05-zoomed")
 	_view.frame_plot()
+	await _check_panning()
 	await _check_camera_controls()
 	await _tap_key(KEY_ESCAPE)
 	await _frames(40)
@@ -148,6 +149,45 @@ func _check_arranging() -> void:
 	await _frames(20)
 	Input.action_release(&"move_forward")
 	_expect(_runner.global_position.distance_to(before) > 0.2, "Movement works again afterwards.")
+
+
+## Panning goes across the floor the way it is asked, at any turn and tilt.
+func _check_panning() -> void:
+	var first_yaw := _view.yaw
+	var first_pitch := _view.pitch
+	var middle := Vector3(0.0, 0.0, 0.5)
+	_view.pitch = BuildView.MIN_PITCH
+	await _frames(40)
+	var travelled: Array[float] = []
+	for action: StringName in [&"move_forward", &"move_right"]:
+		_view.focus = middle
+		Input.action_press(action)
+		_view._process(0.05) # A fixed step, since headless frame times vary.
+		Input.action_release(action)
+		travelled.append(_view.focus.distance_to(middle))
+	_expect(travelled[0] < travelled[1] * 1.3 and travelled[1] < travelled[0] * 1.3,
+			"At a low tilt W covers as much floor as D: %s" % [travelled])
+
+	for view_yaw: float in [BuildView.FIRST_YAW, deg_to_rad(-70.0)]:
+		_view.yaw = view_yaw
+		await _frames(40)
+		_view.focus = middle
+		_view.pan_screen(Vector2(0.0, -1.0))
+		var heading := (_view.focus - middle).normalized()
+		var strayed := 0.0
+		for step in 200:
+			var before := _view.focus
+			_view.pan_screen(Vector2(0.0, -10.0))
+			var moved := _view.focus - before
+			strayed = maxf(strayed, (moved - heading * moved.dot(heading)).length())
+		_expect(strayed < 0.001, "The edge stops the view instead of sliding it aside: %.3f" % strayed)
+		var edge := _view.focus
+		_view.pan_screen(Vector2(0.0, 10.0))
+		_expect(_view.focus.distance_to(edge) > 0.05, "Panning back leaves the edge.")
+	_view.yaw = first_yaw
+	_view.pitch = first_pitch
+	await _frames(40)
+	_view.frame_plot()
 
 
 func _check_camera_controls() -> void:
