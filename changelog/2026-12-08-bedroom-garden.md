@@ -259,3 +259,7 @@ LAN and mobile menu tests were not re-run.
 **Approved:** 2026-12-08, after the user's playtest ("Looks good").
 
 **Published:** commit `7e9da6c` pushed to `origin/worktree-main-feature` on 2026-12-08 and confirmed on the remote. `main` is unchanged.
+
+## Merge to main, 2026-12-08
+
+The user asked for slices 1 to 5 to be pushed to `main`, ahead of slice 6, with a note that the borrowed assets must be replaced. Added that note to `README.md` and `assets/temp_placeholder/README.md`. Still open from slice 6: an exported build has not been checked.

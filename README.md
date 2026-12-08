@@ -16,6 +16,10 @@ For tagged GitHub builds, see [Build and release](docs/references/releasing.md).
 
 This repository starts from a snapshot of the game. Earlier revisions remain in the [legacy repository](https://github.com/countnoobula/chibis-playground/tree/c88df468a48514c52b22405002e03b3f4a91a2aa).
 
+## Borrowed placeholder assets
+
+The bedroom and garden level uses **borrowed, temporary art and sounds that must be replaced** with Strawberry Hollow's own. They are all listed, with their sources and licences, in [assets/temp_placeholder](assets/temp_placeholder/README.md).
+
 ## Mood
 
 When you become small enough to notice them, you discover that even the smallest things have a place, a purpose and a story.
