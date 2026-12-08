@@ -209,3 +209,5 @@ LAN and mobile menu tests were not re-run.
 **Not verified:** a restart of the actual game by hand, Cmd key shortcuts on a real keyboard, and an exported build.
 
 **Approved:** 2026-12-08, after the user's playtest ("Looks good").
+
+**Published:** commit `49b1183` pushed to `origin/worktree-main-feature` on 2026-12-08 and confirmed on the remote. `main` is unchanged.
