@@ -50,7 +50,10 @@ jobs:
           if 'pull_request' in issue or issue['state'] != 'open':
               raise SystemExit(f'Branch must identify an open issue in this repository. Check #{issue_number}.')
 
-          expected_slug = re.sub(r'[^a-z0-9]+', '_', issue['title'].lower()).strip('_') or 'issue'
+          # Issue templates start titles with a label such as "[Task]: ".
+          # It is not part of the branch name.
+          title = re.sub(r'^\s*\[[^\]]*\]:?\s*', '', issue['title'])
+          expected_slug = re.sub(r'[^a-z0-9]+', '_', title.lower()).strip('_') or 'issue'
           if slug != expected_slug:
               raise SystemExit(f'Use {kind}/{issue_number}-{expected_slug} to match the issue title.')
 
