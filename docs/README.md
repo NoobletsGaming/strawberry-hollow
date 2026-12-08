@@ -8,6 +8,8 @@
 | `player-skils/` | What earns XP, how levels are reached, what unlocks, and who receives credit. |
 | [References](references/) | Current system behavior, architecture, and technical verification guidance. |
 
+The [living-world architecture audit](architecture/ecs-strategy/README.md) proposes how plants, creatures and tasks become a shared simulation, with its roadmap, decisions and benchmarks. It is **Proposed** apart from its recorded decisions.
+
 [Recorded device and rendering benchmarks](benchmarks/README.md) collects measured Chibi cases with their setup, comparisons, timing scope, and limits.
 
 The [world and scene architecture](references/world-architecture.md) records Chibi's current ownership and command boundaries, including First Steps streaming and LAN. It also records design defaults for future shared-world features.
