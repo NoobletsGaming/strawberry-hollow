@@ -1141,6 +1141,10 @@ func _role_at(point: Vector2) -> int:
 		return Role.EXPRESSIONS
 	if not touch_visible or not _bounds.has_point(point):
 		return Role.NONE
+	# A tappable prompt in the world, such as the Arrange sign, keeps its own touches.
+	for prompt: Control in get_tree().get_nodes_in_group(&"touch_prompts"):
+		if prompt.get_global_rect().grow(16.0).has_point(point):
+			return Role.NONE
 	if _state_debugger.visible and _state_debugger.get_global_rect().has_point(point):
 		return Role.NONE
 	for role in ACTION_ROLES:

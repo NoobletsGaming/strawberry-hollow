@@ -6,7 +6,7 @@ Chibi starts indoors facing the open doorway. The garden is enclosed by the fenc
 
 ## Arranging
 
-Stand beside the **Arrange** sign in the garden and press `E`. The view lifts overhead, the roof clears and the walls nearest the camera drop to a low edge. Chibi waits by the sign.
+Stand beside the **Arrange** sign in the garden and press `E`, West on a controller, or tap the prompt. The view lifts overhead, the roof clears and the walls nearest the camera drop to a low edge. Chibi waits by the sign.
 
 The controls follow The Sims. The **Controls** button shows this list in game.
 
@@ -52,7 +52,7 @@ The lamp and the vase are too tall for the cabinet shelf.
 | Turn what you hold | `,` / `.`, or press and drag toward where it should face |
 | Put it back | Right click or `Esc`. A new item is discarded |
 | Grid on / off | `G`, or hold `Alt` to place freely |
-| Keep placing another | `Shift` + click |
+| Keep placing another | `Shift` + click, or turn on **Keep placing** |
 | Copy something | Point at it and press `E` |
 | Remove what you hold | `K`, `Delete` or `Backspace`, or **Remove** |
 | Change colour or picture | `R` while holding, or click a colour name |
@@ -68,6 +68,42 @@ The lamp and the vase are too tall for the cabinet shelf.
 - A piece with things on it cannot be removed until they are moved off.
 - Undo with something in hand puts it back first. History lasts until you leave the level.
 
+## Controller
+
+A hand cursor takes the place of the mouse. Hints and the **Controls** card follow whichever you used last.
+
+| Action | Control |
+| --- | --- |
+| Move the cursor; the view follows at the edges | Left stick |
+| Rotate and tilt | Right stick |
+| Zoom | Triggers |
+| Pick up / set down | South |
+| Put it back, or finish with empty hands | East |
+| Turn what you hold, or the view with empty hands | Shoulders |
+| Catalogue and buttons (empty hands) / next colour (holding) | North |
+| Copy (empty hands) / remove (holding) | West |
+| Undo / redo | D-pad left / right |
+| Walls up / down | D-pad up / down |
+| Grid on / off | Left stick click |
+| Top-down view | Right stick click |
+| Look inside a cabinet | View button |
+| Controls card | Menu button |
+
+Among the buttons, the D-pad or left stick moves, the shoulders change catalogue tab, South chooses and East closes.
+
+## Touch
+
+| Action | Gesture |
+| --- | --- |
+| Pick something up | Tap it, or tap a card |
+| Move what you hold | Drag it, or tap where it should go |
+| Set it down | **Place** |
+| Turn, copy, grid, put back | **Turn left**, **Turn right**, **Copy**, **Grid**, **Cancel** |
+| Move the view | Drag with one finger |
+| Zoom / rotate / tilt the view | Pinch / twist / slide two fingers up or down |
+
+Lifting your finger never sets something down. A held item stays on its spot while you move the view. A phone's Back closes the Controls card, then puts the item back, then finishes.
+
 ## Special items
 
 - **Rug.** Furniture stands on it, and moving the rug leaves the furniture where it is. It may lie along the doorway path, but not on the sill, Chibi's starting spot or the space by the sign. Part of it must stay visible, and rugs do not overlap each other.
@@ -80,4 +116,4 @@ The lamp and the vase are too tall for the cabinet shelf.
 
 The room saves by itself after every change and is restored next time, including a removed desk. If a save is damaged, the one before it is used and you are told.
 
-Arranging is keyboard and mouse only; touch and controller are planned.
+Arranging works with keyboard and mouse, a controller or touch.

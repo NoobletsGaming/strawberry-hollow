@@ -14,7 +14,8 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	var next := mode
-	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+	if (event is InputEventScreenTouch or event is InputEventScreenDrag) \
+			and event.device != InputEvent.DEVICE_ID_EMULATION:
 		next = Mode.TOUCH
 	elif event is InputEventJoypadButton and event.pressed:
 		next = Mode.CONTROLLER
@@ -24,6 +25,11 @@ func _input(event: InputEvent) -> void:
 		next = Mode.KEYBOARD
 	elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
 		next = Mode.KEYBOARD
+	use(next)
+
+
+## For input this does not watch itself, such as mouse movement.
+func use(next: Mode) -> void:
 	if next != mode:
 		mode = next
 		mode_changed.emit()
