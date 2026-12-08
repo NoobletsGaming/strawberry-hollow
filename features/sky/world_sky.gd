@@ -9,6 +9,9 @@ extends Node
 
 signal lighting_changed
 
+## Every WorldSky joins this group so lights can follow the sky in their view.
+const GROUP := &"world_sky"
+
 const HOURS_PER_DAY := 24.0
 ## Fraction of night ambient, fill and sky light left under a new moon.
 const NEW_MOON_LIGHT := 0.45
@@ -41,12 +44,14 @@ const DEFAULT_PALETTES: Array[SkyPalette] = [
 @export var animate_in_editor := false
 
 var cloud_time := 0.0
+var _daylight := 1.0
 var _preview_active := false
 var _preview_hour := 0.0
 var _preview_phase := 0.5
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	_apply()
 	if not Engine.is_editor_hint():
 		_connect_runner.call_deferred()
@@ -78,6 +83,25 @@ func end_preview() -> void:
 ## The hour this sky is currently showing.
 func displayed_hour() -> float:
 	return _sample()[0]
+
+
+## How much daylight this sky shows: 1 with the sun up, 0 once it has set,
+## blending through dusk and dawn. Follows previews too. Lamps and window
+## light read this instead of hard-coding hours.
+func daylight() -> float:
+	return _daylight
+
+
+## The WorldSky drawing into `viewport`, or null. Lights use it so a lamp in
+## another viewport, such as a catalogue picture, ignores the level's sky.
+static func find_for(viewport: Viewport) -> WorldSky:
+	if viewport == null or not viewport.is_inside_tree():
+		return null
+	for node in viewport.get_tree().get_nodes_in_group(GROUP):
+		var sky := node as WorldSky
+		if sky != null and sky.get_viewport() == viewport:
+			return sky
+	return null
 
 
 # Keeps underwater ambient in step with the sky, and adds the debug preview
@@ -179,6 +203,7 @@ func _apply() -> void:
 	moon_dir.y = absf(moon_dir.y)
 	moon_dir = moon_dir.normalized()
 	var sun_visibility := smoothstep(-0.04, 0.06, sun_dir.y)
+	_daylight = smoothstep(-0.06, 0.16, sun_dir.y)
 	var moon_visibility := smoothstep(0.04, 0.14, -sun_dir.y)
 	# Moon phase: a full moon lights the night, a new moon leaves it dark and starry.
 	var moon_lit := moon_fraction(phase)

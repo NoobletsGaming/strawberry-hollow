@@ -46,6 +46,8 @@ The room starts with one desk. The catalogue along the bottom has picture cards 
 
 The lamp and the vase are too tall for the cabinet shelf.
 
+The bedroom and garden share the world's time of day and sky. A placed Mushroom lamp turns on as it gets dark and off after sunrise. At night it is the room's only warm light.
+
 | Action | Control |
 | --- | --- |
 | Pick up / set down | Left click |

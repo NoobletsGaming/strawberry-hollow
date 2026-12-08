@@ -1,6 +1,6 @@
 # World time
 
-The world has one shared time of day and counts the days that pass. A full day lasts 16 real minutes. The sky, sun and light in the Rooftop Gym and First Steps follow it, so leaving one at dusk brings you to dusk in the other. The bedroom and garden count time too but still have their own fixed sky for now.
+The world has one shared time of day and counts the days that pass. A full day lasts 16 real minutes. The sky, sun and light in the Rooftop Gym, First Steps and the bedroom and garden follow it, so leaving one at dusk brings you to dusk in the next. Daylight through the bedroom window fades at sunset. After dark the room's only warm light is a Mushroom lamp, if one is placed.
 
 - **Time passes only while you play.** It moves in the Rooftop Gym, First Steps and the bedroom and garden. It stands still on the title screen, in the Atlas and while the game is paused.
 - **The world waits while the game is closed.** Quit at 21:00 on day 3 and you come back to 21:00 on day 3, however long you were away.
