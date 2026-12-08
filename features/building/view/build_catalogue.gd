@@ -57,6 +57,12 @@ func show_tab(category: StringName) -> void:
 		_tabs[key].set_pressed_no_signal(key == category)
 
 
+## Taller tabs for fingers.
+func set_touch(on: bool) -> void:
+	for key: StringName in _tabs:
+		_tabs[key].custom_minimum_size.y = 42.0 if on else 30.0
+
+
 ## Take the pictures again; called when the catalogue first comes on screen.
 func refresh_pictures() -> void:
 	for picture in _pictures:

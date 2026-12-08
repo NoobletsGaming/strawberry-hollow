@@ -3,7 +3,8 @@ extends Node
 
 ## The overhead arranging view, with The Sims' camera habits: free pan, orbit,
 ## tilt and zoom, walls up / cutaway / down, and a top-down toggle. A level calls
-## `setup`, then `enter`. Keyboard, mouse, Mac trackpad and gamepad (BuildPad).
+## `setup`, then `enter`. Keyboard, mouse, Mac trackpad,
+## gamepad (BuildPad) and touch (BuildTouch).
 
 signal entered
 ## Emitted as the player leaves, before the camera drops back.
@@ -13,6 +14,7 @@ signal exited
 enum Walls { DOWN, CUTAWAY, UP }
 
 const FONT := preload("res://ui/menu/berry_journal_font.tres")
+const SafeArea := preload("res://ui/layout/safe_area.gd")
 const FIRST_YAW := PI * 0.25 # From the south-east, looking north-west.
 const FIRST_PITCH := deg_to_rad(55.0)
 const MIN_PITCH := deg_to_rad(25.0)
@@ -72,6 +74,18 @@ const PAD_CONTROLS := [
 	["Look inside a cabinet", "View button"],
 	["This card", "Menu button"],
 ]
+const TOUCH_CONTROLS := [
+	["Pick something up", "Tap it, or tap a card below"],
+	["Move what you hold", "Drag it, or tap where it should go"],
+	["Set it down", "Place"],
+	["Turn, copy, grid", "The buttons above the bar"],
+	["Put it back", "Cancel"],
+	["Move the view", "Drag with one finger"],
+	["Zoom", "Pinch"],
+	["Rotate the view", "Twist two fingers"],
+	["Tilt the view", "Slide two fingers up or down"],
+	["Finish", "Done"],
+]
 
 var active := false
 var focus := Vector3.ZERO
@@ -93,6 +107,8 @@ var _help: Control
 var _help_grid: GridContainer
 var _hint: HudInputHint
 var _pad: BuildPad
+var _touch: BuildTouch
+var _bar: PanelContainer
 var _lift := 0.0
 var _lift_target := 0.0
 var _shown_yaw := FIRST_YAW
@@ -120,6 +136,10 @@ func _ready() -> void:
 	_pad.name = "Pad"
 	add_child(_pad)
 	_pad.setup(self)
+	_touch = BuildTouch.new()
+	_touch.name = "Touch"
+	add_child(_touch)
+	_touch.setup(self)
 	_hint.mode_changed.connect(_fill_help)
 	set_process(false)
 	set_process_input(false)
@@ -143,9 +163,37 @@ func help_open() -> bool:
 	return _help.visible
 
 
-## A resting mouse must not count while the gamepad cursor is in charge.
+## A resting mouse must not count while a gamepad or finger is in charge.
 func over_ui() -> bool:
-	return not using_pad() and get_viewport().gui_get_hovered_control() != null
+	return not using_pad() and not using_touch() and get_viewport().gui_get_hovered_control() != null
+
+
+## True while the last input was a finger on the screen.
+func using_touch() -> bool:
+	return _hint.mode == HudInputHint.Mode.TOUCH
+
+
+## Whether a finger here is on the bar or a button, not on the room.
+func over_buttons(at: Vector2) -> bool:
+	if _bar.get_global_rect().has_point(at):
+		return true
+	if _help.visible and _help.get_global_rect().has_point(at):
+		return true
+	return bar_buttons().any(func(button: Button) -> bool: return button.get_global_rect().has_point(at))
+
+
+## Bring a new item from the catalogue into sight.
+func present_item() -> void:
+	if using_touch():
+		_touch.present()
+
+
+## How far the screen's usable area is in from each edge: left, top, right, bottom.
+func safe_insets() -> Vector4:
+	var screen := get_viewport().get_visible_rect()
+	var safe := SafeArea.view_bounds(get_viewport())
+	return Vector4(maxf(safe.position.x - screen.position.x, 0.0), maxf(safe.position.y - screen.position.y, 0.0),
+			maxf(screen.end.x - safe.end.x, 0.0), maxf(screen.end.y - safe.end.y, 0.0))
 
 
 ## True while the last input came from a gamepad.
@@ -166,7 +214,7 @@ func toggle_help() -> void:
 	_help.visible = not _help.visible
 
 
-## Every button the gamepad can reach: the bar and any floating above it.
+## Every button a gamepad or finger can reach: the bar and any floating above it.
 func bar_buttons() -> Array[Button]:
 	var found: Array[Button] = []
 	var layers: Array[Node] = [_ui]
@@ -203,6 +251,8 @@ func enter() -> void:
 	_release_drags()
 	_pad.release()
 	_pad.centre()
+	_touch.stop()
+	_fit_screen()
 	_shown_yaw = yaw
 	_shown_pitch = pitch
 	if not _framed:
@@ -224,6 +274,7 @@ func leave() -> void:
 	_lift_target = 0.0
 	_release_drags()
 	_pad.stop()
+	_touch.stop()
 	leaving.emit()
 	_ui.visible = false
 	_apply_cutaway(false)
@@ -384,6 +435,7 @@ func _process(delta: float) -> void:
 			zoom_by(exp(zoom * KEY_ZOOM_RATE * delta), get_viewport().get_visible_rect().size * 0.5)
 	if is_settled() and _lift_target > 0.0:
 		_pad.tick(delta)
+		_touch.tick()
 	if _lift_target > 0.0:
 		_apply_cutaway(true)
 	_apply_camera()
@@ -402,6 +454,15 @@ func _input(event: InputEvent) -> void:
 		if _lift_target > 0.0:
 			_pad.handle(event)
 		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		# The project also makes touches out of mouse clicks; those are the mouse's.
+		if event.device != InputEvent.DEVICE_ID_EMULATION and _lift_target > 0.0:
+			get_viewport().set_input_as_handled()
+			_touch.handle(event)
+		return
+	# A finger on a button arrives again as a stand-in mouse; only the button wants it.
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	# Taking up the mouse again hands control back to it. A bump or a cursor
 	# jump is one event, so it takes several to count.
 	if event is InputEventMouseMotion and using_pad():
@@ -410,12 +471,7 @@ func _input(event: InputEvent) -> void:
 			_hint.use(HudInputHint.Mode.KEYBOARD)
 	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
 		get_viewport().set_input_as_handled()
-		if _help.visible:
-			_help.visible = false
-		elif tool != null and tool.holding():
-			tool.cancel()
-		else:
-			leave()
+		_back()
 		return
 	if _lift_target <= 0.0:
 		return
@@ -438,6 +494,16 @@ func _input(event: InputEvent) -> void:
 		zoom_by(1.0 / maxf(pinch.factor, 0.01), pinch.position)
 	elif event is InputEventPanGesture and is_settled():
 		pan_screen((event as InputEventPanGesture).delta * 18.0)
+
+
+## Esc, or a phone's Back: close the card, put the item back, then finish.
+func _back() -> void:
+	if _help.visible:
+		_help.visible = false
+	elif tool != null and tool.holding():
+		tool.cancel()
+	else:
+		leave()
 
 
 func _key_input(key: InputEventKey) -> void:
@@ -493,6 +559,9 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _pad != null:
 		_release_drags()
 		_pad.release()
+		_touch.release()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and active:
+		_back()
 
 
 func _finish_leaving() -> void:
@@ -536,6 +605,7 @@ func _build_ui() -> void:
 	_ui.visible = false
 	add_child(_ui)
 	var panel := PanelContainer.new()
+	_bar = panel
 	panel.name = "Bar"
 	panel.add_theme_stylebox_override("panel", _paper(Color("f6ecd6"), 0))
 	_ui.add_child(panel)
@@ -596,6 +666,15 @@ func _button(parent: Node, caption: String, color: Color) -> Button:
 	return button
 
 
+## Keep the bar clear of notches and system bars.
+func _fit_screen() -> void:
+	var inset := safe_insets()
+	_bar.offset_left = inset.x
+	_bar.offset_right = -inset.z
+	_bar.offset_top = -BAR_HEIGHT - inset.w
+	_bar.offset_bottom = -inset.w
+
+
 ## The reminder card behind the Controls button.
 func _build_help() -> Control:
 	var panel := PanelContainer.new()
@@ -624,7 +703,12 @@ func _fill_help() -> void:
 	for child in _help_grid.get_children():
 		_help_grid.remove_child(child)
 		child.queue_free()
-	for row: Array in (PAD_CONTROLS if using_pad() else CONTROLS):
+	var rows := CONTROLS
+	if using_pad():
+		rows = PAD_CONTROLS
+	elif using_touch():
+		rows = TOUCH_CONTROLS
+	for row: Array in rows:
 		for column in 2:
 			var label := Label.new()
 			label.text = row[column]

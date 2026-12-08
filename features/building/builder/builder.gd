@@ -5,7 +5,7 @@ extends Node
 ## up, move, turn with , and . or by dragging, click to set down, right-click to
 ## put it back, with remove, undo, keep placing and copy. The BuildView passes
 ## input here before using it for the camera. A gamepad drives the same actions
-## through BuildPad.
+## through BuildPad, and touch through BuildTouch.
 
 const FONT := preload("res://ui/menu/berry_journal_font.tres")
 const SOUNDS := {
@@ -67,6 +67,7 @@ var _catalogue: BuildCatalogue
 var _swatches: HBoxContainer
 var _inside_button: Button
 var _keep_button: Button
+var _touch_row: HBoxContainer
 var _mounts: MeshInstance3D
 
 
@@ -84,7 +85,9 @@ func setup(layout: BuildLayout, world: BuildWorld, view: BuildView, offered: Arr
 	_catalogue.name = "Catalogue"
 	view.set_shelf(_catalogue)
 	_catalogue.setup(defs)
-	_catalogue.chosen.connect(func(def_id: StringName) -> void: take(def_id))
+	_catalogue.chosen.connect(func(def_id: StringName) -> void:
+		take(def_id)
+		_view.present_item())
 	_undo_button = view.add_edit_button("Undo", undo)
 	_redo_button = view.add_edit_button("Redo", redo)
 	_remove_button = view.add_edit_button("Remove", remove_held)
@@ -120,6 +123,39 @@ func point_at(screen: Vector2) -> void:
 	_pointer = screen
 
 
+func pointer() -> Vector2:
+	return _pointer
+
+
+## Whether a screen point is on the item in hand.
+func touches_held(screen: Vector2) -> bool:
+	if not holding() or placement.is_empty():
+		return false
+	var camera := _view.camera()
+	var from := camera.project_ray_origin(screen)
+	var direction := camera.project_ray_normal(screen)
+	var pose: Transform3D = _layout.trial_poses(placement)[held.id]
+	var size := _layout.def(held.def).size
+	var box := AABB(Vector3(-size.x * 0.5, 0.0, -size.z * 0.5), size).grow(0.05)
+	var back := pose.affine_inverse()
+	return box.intersects_ray(back * from, back.basis * direction) != null
+
+
+## The point in the room that puts the held item under a screen point: where
+## the ray reaches the height it is being held at.
+func spot_under(screen: Vector2) -> Vector3:
+	var camera := _view.camera()
+	var from := camera.project_ray_origin(screen)
+	var direction := camera.project_ray_normal(screen)
+	var height := 0.0
+	if holding() and not placement.is_empty():
+		height = (_layout.trial_poses(placement)[held.id] as Transform3D).origin.y + (held.grab as Vector3).y
+	if absf(direction.y) < 0.001:
+		return from + direction
+	var along := (height - from.y) / direction.y
+	return from + direction * (along if along > 0.0 else 3.0)
+
+
 ## The one-button version of a click: pick up what is pointed at, or set down.
 func act() -> void:
 	if holding():
@@ -150,6 +186,14 @@ func copy(id: int) -> void:
 	if id != 0:
 		take(_layout.item(id).def, _layout.world_of(id).basis.get_euler().y, -1, false,
 				_layout.item(id).get("finish", &""))
+
+
+## Swap what is in hand for a new one like it, putting the first back.
+func copy_held() -> void:
+	if not holding():
+		return
+	var like := held.duplicate()
+	take(like.def, like.yaw, like.grid, false, like.finish)
 
 
 ## Remove what is in hand. Something holding other things stays in hand.
@@ -592,13 +636,16 @@ func _process(delta: float) -> void:
 	_inside_button.visible = _layout.has_enclosure() and not _view.help_open()
 	_label_inside()
 	_keep_button.visible = not _view.help_open()
+	_touch_row.visible = _view.using_touch() and holding() and not _view.help_open()
+	_catalogue.set_touch(_view.using_touch())
 	if _layout.inside and not _layout.has_enclosure():
 		set_inside(false)
 
 
 func _update_hover() -> void:
 	var found := 0
-	if not _view.over_ui():
+	# A finger has no hover.
+	if not _view.over_ui() and not _view.using_touch():
 		var camera := _view.camera()
 		found = _layout.pick(camera.project_ray_origin(_pointer), camera.project_ray_normal(_pointer)).get("id", 0)
 	if found == hovered:
@@ -611,6 +658,9 @@ func _update_hover() -> void:
 
 func _update_labels() -> void:
 	var pad := _view.using_pad()
+	if _view.using_touch():
+		_touch_labels()
+		return
 	if not holding():
 		_tag.visible = false
 		if hovered == 0:
@@ -648,16 +698,41 @@ func _update_labels() -> void:
 	_tag.visible = not _view.over_ui()
 	var place_hint := "South to place" if pad else "Click to place"
 	_tag_label.text = place_hint if reason.is_empty() else reason
-	_tag_label.add_theme_color_override("font_color", Color("3f6b2c") if reason.is_empty() else Color("a3352b"))
-	_tag.reset_size()
-	var screen := get_viewport().get_visible_rect().size
-	_tag.position = (_pointer + Vector2(22, 22)).clamp(Vector2.ZERO, screen - _tag.size)
+	_show_tag(Vector2(22, 22))
 	_add_messages()
 
 
+## The tag sits clear of the finger, above the item.
+func _touch_labels() -> void:
+	if not holding():
+		_tag.visible = false
+		_strip.text = "Tap something to pick it up, or choose below"
+	else:
+		var where := ""
+		if not placement.is_empty():
+			var support := _layout.surface(placement.owner, placement.surface)
+			where = "  ·  %s the %s" % ["in" if support.kind == &"plant_socket" else "on", support.label]
+		_strip.text = _layout.def(held.def).display_name + where + "  ·  drag to move"
+		_tag.visible = true
+		_tag_label.text = "Tap Place" if reason.is_empty() else reason
+		_tag.reset_size()
+		_show_tag(Vector2(-_tag.size.x * 0.5, -80.0))
+	_add_messages()
+
+
+func _show_tag(offset: Vector2) -> void:
+	_tag_label.add_theme_color_override("font_color", Color("3f6b2c") if reason.is_empty() else Color("a3352b"))
+	_tag.reset_size()
+	var screen := get_viewport().get_visible_rect().size
+	_tag.position = (_pointer + offset).clamp(Vector2.ZERO, screen - _tag.size)
+
+
 func _label_inside() -> void:
-	var key := "View" if _view.using_pad() else "I"
-	_inside_button.text = "%s (%s)" % ["Show tops" if _layout.inside else "Look inside", key]
+	var caption := "Show tops" if _layout.inside else "Look inside"
+	if _view.using_touch():
+		_inside_button.text = caption
+	else:
+		_inside_button.text = "%s (%s)" % [caption, "View" if _view.using_pad() else "I"]
 
 
 func _has_shelf(id: int) -> bool:
@@ -859,6 +934,7 @@ func _play(key: StringName) -> void:
 
 func _on_entered() -> void:
 	_pointer = _view.pad_cursor() if _view.using_pad() else get_viewport().get_mouse_position()
+	_fit_screen()
 	_catalogue.refresh_pictures()
 	_ui.visible = true
 	set_process(true)
@@ -960,7 +1036,62 @@ func _build_ui() -> void:
 	_ui.add_child(_keep_button)
 	_keep_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	_keep_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_keep_button.offset_left = -200.0
-	_keep_button.offset_right = -12.0
-	_keep_button.offset_top = -BuildView.BAR_HEIGHT - 90.0
-	_keep_button.offset_bottom = -BuildView.BAR_HEIGHT - 48.0
+	_build_touch_row()
+
+
+## Finger-sized buttons for what keys and mouse buttons do.
+func _build_touch_row() -> void:
+	_touch_row = HBoxContainer.new()
+	_touch_row.name = "TouchActions"
+	_touch_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_touch_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_touch_row.add_theme_constant_override("separation", 12)
+	_touch_row.visible = false
+	_ui.add_child(_touch_row)
+	_touch_row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	var actions := [
+		["Cancel", Color("8a7a9c"), func() -> void: cancel()],
+		["Turn left", Color("9d7350"), func() -> void: turn(-1)],
+		["Turn right", Color("9d7350"), func() -> void: turn(1)],
+		["Copy", Color("7a8f6a"), func() -> void: copy_held()],
+		["Grid", Color("7a8f6a"), toggle_grid],
+		["Place", Color("5a9440"), func() -> void: confirm(keep_placing)],
+	]
+	for action: Array in actions:
+		var button := Button.new()
+		button.name = String(action[0]).to_pascal_case()
+		button.text = action[0]
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(124, 60)
+		button.add_theme_font_override("font", FONT)
+		button.add_theme_font_size_override("font_size", 22)
+		for state: String in ["normal", "hover", "pressed"]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = (action[1] as Color).darkened(0.12) if state == "pressed" else action[1]
+			style.border_color = Color("fff6e4")
+			style.set_border_width_all(3)
+			style.set_corner_radius_all(16)
+			button.add_theme_stylebox_override(state, style)
+		for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+			button.add_theme_color_override(state, Color("fff6e4"))
+		button.pressed.connect(action[2])
+		_touch_row.add_child(button)
+
+
+## Everything above the bar keeps clear of notches and system bars too.
+func _fit_screen() -> void:
+	var inset := _view.safe_insets()
+	var bar := BuildView.BAR_HEIGHT + inset.w
+	_strip.offset_top = -bar - 34.0
+	_strip.offset_bottom = -bar - 6.0
+	_swatches.offset_top = -bar - 86.0
+	_swatches.offset_bottom = -bar - 40.0
+	_touch_row.offset_top = -bar - 156.0
+	_touch_row.offset_bottom = -bar - 96.0
+	_inside_button.offset_left = inset.x + 12.0
+	_inside_button.offset_top = -bar - 90.0
+	_inside_button.offset_bottom = -bar - 48.0
+	_keep_button.offset_left = -inset.z - 200.0
+	_keep_button.offset_right = -inset.z - 12.0
+	_keep_button.offset_top = -bar - 90.0
+	_keep_button.offset_bottom = -bar - 48.0

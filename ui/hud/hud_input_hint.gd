@@ -14,7 +14,8 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	var next := mode
-	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+	if (event is InputEventScreenTouch or event is InputEventScreenDrag) \
+			and event.device != InputEvent.DEVICE_ID_EMULATION:
 		next = Mode.TOUCH
 	elif event is InputEventJoypadButton and event.pressed:
 		next = Mode.CONTROLLER

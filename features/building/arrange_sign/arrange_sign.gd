@@ -2,7 +2,8 @@ class_name ArrangeSign
 extends Node3D
 
 ## A waymark with a paintbrush badge. Standing on its approach pad offers one
-## contextual press (`pick_up`) that asks the level to start arranging.
+## contextual press (`pick_up`), or a tap on the prompt, that asks the level to
+## start arranging.
 
 signal activated
 
@@ -24,6 +25,7 @@ var _in_range := false
 var _prompt: CanvasLayer
 var _label: Label
 var _hint: HudInputHint
+var _panel: PanelContainer
 @onready var _body: StaticBody3D = $Body
 
 
@@ -33,6 +35,7 @@ func _ready() -> void:
 	_prompt.visible = false
 	add_child(_prompt)
 	var panel := PanelContainer.new()
+	_panel = panel
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("f6ecd6")
 	style.border_color = Color("7a5334")
@@ -61,8 +64,8 @@ func _ready() -> void:
 
 ## The key or button that matches what the player is using.
 func _label_prompt() -> void:
-	var key := _hint.for_device("E", "West", "")
-	_label.text = prompt_text if key.is_empty() else "%s   %s" % [key, prompt_text]
+	var key := _hint.for_device("E", "West", "Tap")
+	_label.text = "%s   %s" % [key, prompt_text]
 
 
 func is_in_range() -> bool:
@@ -85,8 +88,24 @@ func _can_reach() -> bool:
 
 func _set_in_range(value: bool) -> void:
 	_in_range = value
+	if _panel != null:
+		if value:
+			_panel.add_to_group(&"touch_prompts")
+		elif _panel.is_in_group(&"touch_prompts"):
+			_panel.remove_from_group(&"touch_prompts")
 	if _prompt != null:
 		_prompt.visible = value
+
+
+## The touch controls leave this spot alone while the prompt is in the group.
+func _input(event: InputEvent) -> void:
+	var touch := event as InputEventScreenTouch
+	if touch == null or not touch.pressed or touch.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if _in_range and _panel.get_global_rect().grow(16.0).has_point(touch.position):
+		get_viewport().set_input_as_handled()
+		_set_in_range(false)
+		activated.emit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
