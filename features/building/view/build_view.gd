@@ -3,7 +3,7 @@ extends Node
 
 ## The overhead arranging view, with The Sims' camera habits: free pan, orbit,
 ## tilt and zoom, walls up / cutaway / down, and a top-down toggle. A level calls
-## `setup`, then `enter`. Keyboard, mouse and Mac trackpad.
+## `setup`, then `enter`. Keyboard, mouse, Mac trackpad and gamepad (BuildPad).
 
 signal entered
 ## Emitted as the player leaves, before the camera drops back.
@@ -32,6 +32,8 @@ const KEY_TURN := PI * 0.25
 const FOLLOW_RATE := 16.0
 ## A right press that moves less than this is a click, not a drag.
 const CLICK_SLOP := 6.0
+## Mouse travel that takes control back from a gamepad.
+const MOUSE_TAKEOVER := 60.0
 const BAR_HEIGHT := 168.0
 const WALL_NAMES: PackedStringArray = ["Walls down", "Walls cutaway", "Walls up"]
 const CONTROLS := [
@@ -53,6 +55,23 @@ const CONTROLS := [
 	["Undo / redo", "Ctrl or Cmd + Z / Y"],
 	["Finish", "Esc or Done"],
 ]
+const PAD_CONTROLS := [
+	["Move the cursor", "Left stick (the view follows at the edges)"],
+	["Rotate and tilt", "Right stick"],
+	["Zoom", "Triggers"],
+	["Pick up / set down", "South"],
+	["Put it back, or finish", "East"],
+	["Turn what you hold", "Shoulders (with empty hands they turn the view)"],
+	["Catalogue and buttons", "North with empty hands"],
+	["Next colour", "North while holding"],
+	["Copy / remove", "West: copy with empty hands, remove while holding"],
+	["Undo / redo", "D-pad left / right"],
+	["Walls up / down", "D-pad up / down"],
+	["Grid on / off", "Left stick click"],
+	["Top-down view", "Right stick click"],
+	["Look inside a cabinet", "View button"],
+	["This card", "Menu button"],
+]
 
 var active := false
 var focus := Vector3.ZERO
@@ -71,6 +90,9 @@ var _return_camera: Camera3D
 var _ui: CanvasLayer
 var _walls_button: Button
 var _help: Control
+var _help_grid: GridContainer
+var _hint: HudInputHint
+var _pad: BuildPad
 var _lift := 0.0
 var _lift_target := 0.0
 var _shown_yaw := FIRST_YAW
@@ -80,6 +102,7 @@ var _framed := false
 var _orbiting := false
 var _panning := false
 var _right_travel := 0.0
+var _mouse_travel := 0.0
 var _shelf_slot: MarginContainer
 var _edit_column: VBoxContainer
 
@@ -89,7 +112,15 @@ func _ready() -> void:
 	_camera.name = "BuildCamera"
 	_camera.far = 600.0
 	add_child(_camera)
+	_hint = HudInputHint.new()
+	_hint.name = "InputHint"
+	add_child(_hint)
 	_build_ui()
+	_pad = BuildPad.new()
+	_pad.name = "Pad"
+	add_child(_pad)
+	_pad.setup(self)
+	_hint.mode_changed.connect(_fill_help)
 	set_process(false)
 	set_process_input(false)
 
@@ -112,8 +143,41 @@ func help_open() -> bool:
 	return _help.visible
 
 
+## A resting mouse must not count while the gamepad cursor is in charge.
 func over_ui() -> bool:
-	return get_viewport().gui_get_hovered_control() != null
+	return not using_pad() and get_viewport().gui_get_hovered_control() != null
+
+
+## True while the last input came from a gamepad.
+func using_pad() -> bool:
+	return _hint.mode == HudInputHint.Mode.CONTROLLER
+
+
+func browsing() -> bool:
+	return _pad.browsing
+
+
+## Where the gamepad cursor is.
+func pad_cursor() -> Vector2:
+	return _pad.cursor
+
+
+func toggle_help() -> void:
+	_help.visible = not _help.visible
+
+
+## Every button the gamepad can reach: the bar and any floating above it.
+func bar_buttons() -> Array[Button]:
+	var found: Array[Button] = []
+	var layers: Array[Node] = [_ui]
+	if tool != null:
+		layers.append(tool.ui())
+	for layer in layers:
+		for node in layer.find_children("*", "Button", true, false):
+			var button := node as Button
+			if button.is_visible_in_tree() and not button.disabled:
+				found.append(button)
+	return found
 
 
 ## Put the catalogue in the middle of the bar.
@@ -137,6 +201,8 @@ func enter() -> void:
 	_lift = 0.0
 	_lift_target = 1.0
 	_release_drags()
+	_pad.release()
+	_pad.centre()
 	_shown_yaw = yaw
 	_shown_pitch = pitch
 	if not _framed:
@@ -157,6 +223,7 @@ func leave() -> void:
 		return
 	_lift_target = 0.0
 	_release_drags()
+	_pad.stop()
 	leaving.emit()
 	_ui.visible = false
 	_apply_cutaway(false)
@@ -307,18 +374,40 @@ func _process(delta: float) -> void:
 	_shown_yaw = lerp_angle(_shown_yaw, yaw, follow)
 	_shown_pitch = lerpf(_shown_pitch, pitch, follow)
 	if is_settled() and not (Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META)):
-		var move := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
+		# On a gamepad the left stick moves the cursor instead.
+		var move := Vector2.ZERO if using_pad() \
+				else Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
 		if not move.is_zero_approx():
 			pan_floor(move * PAN_SPEED * delta * get_viewport().get_visible_rect().size.y)
 		var zoom := float(Input.is_physical_key_pressed(KEY_X)) - float(Input.is_physical_key_pressed(KEY_Z))
 		if not is_zero_approx(zoom):
 			zoom_by(exp(zoom * KEY_ZOOM_RATE * delta), get_viewport().get_visible_rect().size * 0.5)
+	if is_settled() and _lift_target > 0.0:
+		_pad.tick(delta)
 	if _lift_target > 0.0:
 		_apply_cutaway(true)
 	_apply_camera()
 
 
 func _input(event: InputEvent) -> void:
+	# All gamepad input belongs to the pad, so no menu action also sees it.
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		get_viewport().set_input_as_handled()
+		var pushed := event is InputEventJoypadMotion \
+				and absf((event as InputEventJoypadMotion).axis_value) > BuildPad.DEADZONE
+		if pushed:
+			_hint.use(HudInputHint.Mode.CONTROLLER)
+		if pushed or event is InputEventJoypadButton:
+			_mouse_travel = 0.0
+		if _lift_target > 0.0:
+			_pad.handle(event)
+		return
+	# Taking up the mouse again hands control back to it. A bump or a cursor
+	# jump is one event, so it takes several to count.
+	if event is InputEventMouseMotion and using_pad():
+		_mouse_travel += minf((event as InputEventMouseMotion).relative.length(), MOUSE_TAKEOVER / 3.0)
+		if _mouse_travel >= MOUSE_TAKEOVER:
+			_hint.use(HudInputHint.Mode.KEYBOARD)
 	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
 		get_viewport().set_input_as_handled()
 		if _help.visible:
@@ -401,8 +490,9 @@ func _release_drags() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _pad != null:
 		_release_drags()
+		_pad.release()
 
 
 func _finish_leaving() -> void:
@@ -468,7 +558,7 @@ func _build_ui() -> void:
 	row.add_child(VSeparator.new())
 	var view_column := _column(row)
 	var controls := _button(view_column, "Controls", Color("7a8f6a"))
-	controls.pressed.connect(func() -> void: _help.visible = not _help.visible)
+	controls.pressed.connect(toggle_help)
 	_walls_button = _button(view_column, WALL_NAMES[walls], Color("9d7350"))
 	_walls_button.pressed.connect(func() -> void: set_walls((walls + 1) % WALL_NAMES.size()))
 	_button(view_column, "Done", Color("a84e64")).pressed.connect(leave)
@@ -515,23 +605,38 @@ func _build_help() -> Control:
 	panel.add_theme_stylebox_override("panel", style)
 	panel.visible = false
 	var grid := GridContainer.new()
+	_help_grid = grid
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 28)
 	grid.add_theme_constant_override("v_separation", 1)
 	panel.add_child(grid)
-	for row: Array in CONTROLS:
+	_ui.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, int(BAR_HEIGHT) + 12)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_help = panel
+	_fill_help()
+	return panel
+
+
+## The card lists the controls for whatever is in the player's hands.
+func _fill_help() -> void:
+	for child in _help_grid.get_children():
+		_help_grid.remove_child(child)
+		child.queue_free()
+	for row: Array in (PAD_CONTROLS if using_pad() else CONTROLS):
 		for column in 2:
 			var label := Label.new()
 			label.text = row[column]
 			label.add_theme_font_override("font", FONT)
 			label.add_theme_font_size_override("font_size", 17)
 			label.add_theme_color_override("font_color", Color("a84e64") if column == 0 else Color("4a2f22"))
-			grid.add_child(label)
-	_ui.add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, int(BAR_HEIGHT) + 12)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	return panel
+			_help_grid.add_child(label)
+	# Collapse to its anchor; it grows from there to fit the new rows.
+	_help.offset_left = 0.0
+	_help.offset_right = 0.0
+	_help.offset_top = -BAR_HEIGHT - 12.0
+	_help.offset_bottom = -BAR_HEIGHT - 12.0
 
 
 func _paper(color: Color, radius: int) -> StyleBoxFlat:

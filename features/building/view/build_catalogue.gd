@@ -31,11 +31,13 @@ func setup(defs: Array[BuildItemDef]) -> void:
 		var button := _button(tab[1], Vector2(128, 30), 17)
 		button.name = "Tab" + String(tab[0]).to_pascal_case()
 		button.toggle_mode = true
+		button.set_meta(&"tab", true)
 		button.pressed.connect(show_tab.bind(tab[0]))
 		tab_row.add_child(button)
 		_tabs[tab[0]] = button
 		var scroll := ScrollContainer.new()
 		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.follow_focus = true
 		scroll.custom_minimum_size.y = CARD.y + 8.0
 		add_child(scroll)
 		var row := HBoxContainer.new()
@@ -64,6 +66,7 @@ func refresh_pictures() -> void:
 func _card(def: BuildItemDef) -> Button:
 	var card := _button("", CARD, 15)
 	card.name = String(def.id).to_pascal_case()
+	card.set_meta(&"card", true)
 	card.tooltip_text = def.display_name
 	card.pressed.connect(func() -> void: chosen.emit(def.id))
 	var picture := _picture(def)

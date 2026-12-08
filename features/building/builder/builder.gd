@@ -4,7 +4,8 @@ extends Node
 ## Handling things in the arranging view, the way The Sims does: click to pick
 ## up, move, turn with , and . or by dragging, click to set down, right-click to
 ## put it back, with remove, undo, keep placing and copy. The BuildView passes
-## input here before using it for the camera.
+## input here before using it for the camera. A gamepad drives the same actions
+## through BuildPad.
 
 const FONT := preload("res://ui/menu/berry_journal_font.tres")
 const SOUNDS := {
@@ -34,6 +35,8 @@ var reason := ""
 var hovered := 0
 ## A standing problem to show, such as a save that failed.
 var warning := ""
+## Set something down and keep another in hand, without holding Shift.
+var keep_placing := false
 ## A short-lived message, such as why something cannot be removed.
 var notice := ""
 
@@ -63,6 +66,7 @@ var _remove_button: Button
 var _catalogue: BuildCatalogue
 var _swatches: HBoxContainer
 var _inside_button: Button
+var _keep_button: Button
 var _mounts: MeshInstance3D
 
 
@@ -105,6 +109,31 @@ func _ready() -> void:
 
 func holding() -> bool:
 	return not held.is_empty()
+
+
+func ui() -> CanvasLayer:
+	return _ui
+
+
+## Where the pointer or gamepad cursor is, in screen pixels.
+func point_at(screen: Vector2) -> void:
+	_pointer = screen
+
+
+## The one-button version of a click: pick up what is pointed at, or set down.
+func act() -> void:
+	if holding():
+		confirm(keep_placing)
+		return
+	var camera := _view.camera()
+	var hit := _layout.pick(camera.project_ray_origin(_pointer), camera.project_ray_normal(_pointer))
+	if not hit.is_empty():
+		pick_up(hit.id, hit.point)
+
+
+func toggle_inside() -> void:
+	if _layout.has_enclosure() or _layout.inside:
+		set_inside(not _layout.inside)
 
 
 ## Hold a new item from the shelf.
@@ -221,7 +250,7 @@ func set_inside(on: bool) -> void:
 	_layout.inside = on and _layout.has_enclosure()
 	_world.show_hidden()
 	_tint_all(null)
-	_inside_button.text = "Show tops (I)" if _layout.inside else "Look inside (I)"
+	_label_inside()
 	refresh()
 
 
@@ -356,16 +385,13 @@ func _button_input(button: InputEventMouseButton) -> bool:
 		if holding():
 			_press = button.position
 		else:
-			var camera := _view.camera()
-			var hit := _layout.pick(camera.project_ray_origin(_pointer), camera.project_ray_normal(_pointer))
-			if not hit.is_empty():
-				pick_up(hit.id, hit.point)
+			act()
 		return true
 	# The release of the click that picked something up does nothing.
 	if _press == Vector2.INF:
 		return false
 	_press = Vector2.INF
-	confirm(button.shift_pressed)
+	confirm(button.shift_pressed or keep_placing)
 	_turning = false
 	return true
 
@@ -564,6 +590,8 @@ func _process(delta: float) -> void:
 	_strip.visible = not _view.help_open()
 	_swatches.visible = holding() and _swatches.get_child_count() > 0 and not _view.help_open()
 	_inside_button.visible = _layout.has_enclosure() and not _view.help_open()
+	_label_inside()
+	_keep_button.visible = not _view.help_open()
 	if _layout.inside and not _layout.has_enclosure():
 		set_inside(false)
 
@@ -582,12 +610,20 @@ func _update_hover() -> void:
 
 
 func _update_labels() -> void:
+	var pad := _view.using_pad()
 	if not holding():
 		_tag.visible = false
-		_strip.text = "Click something to pick it up, or choose below" if hovered == 0 \
-				else "%s  ·  click to pick up  ·  E to copy" % _layout.def(_layout.item(hovered).def).display_name
-		if hovered != 0 and not _layout.inside and _has_shelf(hovered):
-			_strip.text += "  ·  I to look inside"
+		if hovered == 0:
+			_strip.text = "South picks things up  ·  North opens the catalogue" if pad \
+					else "Click something to pick it up, or choose below"
+		else:
+			var pointed := _layout.def(_layout.item(hovered).def).display_name
+			_strip.text = ("%s  ·  South to pick up  ·  West to copy" if pad \
+					else "%s  ·  click to pick up  ·  E to copy") % pointed
+			if not _layout.inside and _has_shelf(hovered):
+				_strip.text += "  ·  View to look inside" if pad else "  ·  I to look inside"
+		if _view.browsing():
+			_strip.text = "South to choose  ·  shoulders change tab  ·  East to close"
 		_add_messages()
 		return
 	var where := ""
@@ -597,23 +633,31 @@ func _update_labels() -> void:
 	var def := _layout.def(held.def)
 	var parts: PackedStringArray = [def.display_name + where]
 	if not _layout.mounted(held.def):
-		parts.append("grid %s (G)" % ("on" if _grid_on() else "off"))
+		parts.append("grid %s (%s)" % ["on" if _grid_on() else "off", "left stick" if pad else "G"])
 	if not _hung():
-		parts.append(", . or drag to turn")
+		parts.append("shoulders turn" if pad else ", . or drag to turn")
 	if def.finishes.size() > 1:
-		parts.append("R colour")
+		parts.append("North colour" if pad else "R colour")
 	if not placement.is_empty() and placement.owner != BuildLayout.LEVEL and not _layout.inside \
 			and _has_shelf(placement.owner):
-		parts.append("I look inside")
-	parts.append("right-click to cancel")
+		parts.append("View looks inside" if pad else "I look inside")
+	if pad:
+		parts.append("West removes")
+	parts.append("East to cancel" if pad else "right-click to cancel")
 	_strip.text = "  ·  ".join(parts)
 	_tag.visible = not _view.over_ui()
-	_tag_label.text = "Click to place" if reason.is_empty() else reason
+	var place_hint := "South to place" if pad else "Click to place"
+	_tag_label.text = place_hint if reason.is_empty() else reason
 	_tag_label.add_theme_color_override("font_color", Color("3f6b2c") if reason.is_empty() else Color("a3352b"))
 	_tag.reset_size()
 	var screen := get_viewport().get_visible_rect().size
 	_tag.position = (_pointer + Vector2(22, 22)).clamp(Vector2.ZERO, screen - _tag.size)
 	_add_messages()
+
+
+func _label_inside() -> void:
+	var key := "View" if _view.using_pad() else "I"
+	_inside_button.text = "%s (%s)" % ["Show tops" if _layout.inside else "Look inside", key]
 
 
 func _has_shelf(id: int) -> bool:
@@ -814,7 +858,7 @@ func _play(key: StringName) -> void:
 
 
 func _on_entered() -> void:
-	_pointer = get_viewport().get_mouse_position()
+	_pointer = _view.pad_cursor() if _view.using_pad() else get_viewport().get_mouse_position()
 	_catalogue.refresh_pictures()
 	_ui.visible = true
 	set_process(true)
@@ -904,3 +948,19 @@ func _build_ui() -> void:
 	_inside_button.offset_left = 12.0
 	_inside_button.offset_top = -BuildView.BAR_HEIGHT - 90.0
 	_inside_button.offset_bottom = -BuildView.BAR_HEIGHT - 48.0
+	# The same paper button, on the other side.
+	_keep_button = _inside_button.duplicate(0) as Button
+	_keep_button.name = "KeepPlacing"
+	_keep_button.text = "Keep placing: off"
+	_keep_button.toggle_mode = true
+	_keep_button.visible = true
+	_keep_button.toggled.connect(func(on: bool) -> void:
+		keep_placing = on
+		_keep_button.text = "Keep placing: on" if on else "Keep placing: off")
+	_ui.add_child(_keep_button)
+	_keep_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_keep_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_keep_button.offset_left = -200.0
+	_keep_button.offset_right = -12.0
+	_keep_button.offset_top = -BuildView.BAR_HEIGHT - 90.0
+	_keep_button.offset_bottom = -BuildView.BAR_HEIGHT - 48.0

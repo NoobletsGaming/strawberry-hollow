@@ -24,6 +24,11 @@ func _input(event: InputEvent) -> void:
 		next = Mode.KEYBOARD
 	elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
 		next = Mode.KEYBOARD
+	use(next)
+
+
+## For input this does not watch itself, such as mouse movement.
+func use(next: Mode) -> void:
 	if next != mode:
 		mode = next
 		mode_changed.emit()
