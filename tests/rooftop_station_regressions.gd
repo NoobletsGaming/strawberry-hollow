@@ -268,6 +268,7 @@ func _test_swing_approach_and_side_rejection() -> void:
 	await _test_swing_forward_release_window()
 	await _test_swing_backflip_release_timing()
 	await _test_swing_neutral_jump_releases()
+	await _test_swing_double_jump_release_window()
 	await _test_swing_backflip_cleanup()
 
 
@@ -431,24 +432,10 @@ func _test_swing_backflip_release_timing() -> void:
 		return
 
 	_test_swing_backflip_release_gate_directions()
+	var reached_early_rising_arc := await _pump_to_swing_backflip_window()
 	var swing_cap := RopeSwingSolver.maximum_arc(_chibi._swing_max_angle)
-	var release_threshold := swing_cap * ParkourController.ROPE_SWING_BACKFLIP_ARC_RATIO
-	var release_arc_limit := swing_cap * ParkourController.ROPE_SWING_BACKFLIP_ARC_MAX_RATIO
-	var reached_early_rising_arc := false
-	var release_angle := 0.0
-	var release_angular_speed := 0.0
-	for _tick in 400:
-		_chibi.chibi_input.set_touch_move(Vector2.UP if _chibi._swing_ang_vel >= 0.0 else Vector2.DOWN)
-		await _ticks(1)
-		var moving_upward := _chibi._swing_angle * _chibi._swing_ang_vel > 0.0
-		if absf(_chibi._swing_angle) >= release_threshold \
-			and absf(_chibi._swing_angle) < release_arc_limit and moving_upward \
-			and absf(_chibi._swing_ang_vel) >= ParkourController.ROPE_SWING_BACKFLIP_RISING_MIN_ANGULAR_SPEED \
-			and absf(_chibi._swing_ang_vel) <= ParkourController.ROPE_SWING_BACKFLIP_RISING_MAX_ANGULAR_SPEED:
-			reached_early_rising_arc = true
-			release_angle = _chibi._swing_angle
-			release_angular_speed = _chibi._swing_ang_vel
-			break
+	var release_angle := _chibi._swing_angle
+	var release_angular_speed := _chibi._swing_ang_vel
 	_chibi.chibi_input.set_touch_move(Vector2.UP)
 	var release_pose := _chibi.visual_pivot.transform
 	var expected_velocity := _swing_release_velocity()
@@ -565,8 +552,74 @@ func _test_swing_neutral_jump_releases() -> void:
 		"A held-forward release just before the apex drops without a hop")
 
 
+func _pump_to_swing_backflip_window() -> bool:
+	var swing_cap := RopeSwingSolver.maximum_arc(_chibi._swing_max_angle)
+	var release_threshold := swing_cap * ParkourController.ROPE_SWING_BACKFLIP_ARC_RATIO
+	var release_arc_limit := swing_cap * ParkourController.ROPE_SWING_BACKFLIP_ARC_MAX_RATIO
+	for _tick in 400:
+		_chibi.chibi_input.set_touch_move(Vector2.UP if _chibi._swing_ang_vel >= 0.0 else Vector2.DOWN)
+		await _ticks(1)
+		var moving_upward := _chibi._swing_angle * _chibi._swing_ang_vel > 0.0
+		if absf(_chibi._swing_angle) >= release_threshold \
+			and absf(_chibi._swing_angle) < release_arc_limit and moving_upward \
+			and absf(_chibi._swing_ang_vel) >= ParkourController.ROPE_SWING_BACKFLIP_RISING_MIN_ANGULAR_SPEED \
+			and absf(_chibi._swing_ang_vel) <= ParkourController.ROPE_SWING_BACKFLIP_RISING_MAX_ANGULAR_SPEED:
+			return true
+	return false
+
+
+func _test_swing_double_jump_release_window() -> void:
+	var swing := _gym.get_node("Zone4_AerialCircuit/RopeSwing_01") as ParkourRopeSwing
+	var full_arc := RopeSwingSolver.maximum_arc(deg_to_rad(swing.max_swing_angle_deg))
+
+	await _run_controlled_swing_release(full_arc * 0.20, 1.1, Vector2.UP)
+	var early_release_y := _chibi.velocity.y
+	_chibi.request_jump()
+	_check.call(early_release_y > 0.0 and _chibi.velocity.y <= early_release_y
+		and not _chibi._rope_swing_backflip_active,
+		"An early swing release grants no extra jump")
+
+	await _run_controlled_swing_release(full_arc * 0.85, -0.4, Vector2.UP)
+	var late_release_y := _chibi.velocity.y
+	_chibi.request_jump()
+	_check.call(_chibi.velocity.y <= late_release_y and not _chibi._rope_swing_backflip_active,
+		"A late swing release grants no extra jump")
+
+	if not await _run_up_to_swing() or not await _pump_to_swing_backflip_window():
+		_check.call(false, "Chibi reaches the live rope's backflip window")
+		return
+	_chibi.chibi_input.set_touch_move(Vector2.UP)
+	_chibi.chibi_input.set_touch_jump(true)
+	await _ticks(1)
+	_chibi.chibi_input.set_touch_jump(false)
+	# Let the release carry Chibi over the gap so the turn can finish before landing.
+	_chibi.chibi_input.set_touch_move(Vector2.ZERO)
+	var turning := _chibi._rope_swing_backflip_active
+	var before_turn_y := _chibi.velocity.y
+	_chibi.request_jump()
+	_check.call(turning and _chibi.velocity.y <= before_turn_y,
+		"A timed swing release grants no extra jump while the flip is turning")
+	for frame in ceili(ParkourController.ROPE_SWING_BACKFLIP_DURATION * 60.0) + 2:
+		if not _chibi._rope_swing_backflip_active:
+			break
+		await _ticks(1)
+
+	var finished_in_air := turning and not _chibi._rope_swing_backflip_active and not _chibi.is_on_floor()
+	_chibi.chibi_input.set_touch_jump(true)
+	await _ticks(2)
+	_chibi.chibi_input.set_touch_jump(false)
+	_check.call(finished_in_air and _chibi.velocity.y > 0.0 and _chibi.current_anim_label == "JumpStart",
+		"Jump adds a midair lift after a correctly timed swing flip completes")
+	await _ticks(3)
+	var before_extra_press := _chibi.velocity.y
+	_chibi.request_jump()
+	_check.call(_chibi.velocity.y <= before_extra_press,
+		"A completed flip grants only one extra jump")
+
+
 func _run_controlled_swing_release(angle: float, angular_speed: float, move: Vector2) -> Dictionary:
 	_reset(Vector3(4.0, 8.0, 21.0))
+	_chibi.chibi_input.set_touch_move(move)
 	await _ticks(1)
 	var swing := _gym.get_node("Zone4_AerialCircuit/RopeSwing_01") as ParkourRopeSwing
 	_chibi._swing_length = swing.rope_length
@@ -574,7 +627,6 @@ func _run_controlled_swing_release(angle: float, angular_speed: float, move: Vec
 	_chibi._swing_plane_fwd = Vector3.FORWARD
 	_chibi._swing_angle = angle
 	_chibi._swing_ang_vel = angular_speed
-	_chibi.chibi_input.set_touch_move(move)
 	_chibi.transition_to("RopeSwing")
 	var expected := _swing_release_velocity()
 	_chibi._jump_off_rope_swing()
