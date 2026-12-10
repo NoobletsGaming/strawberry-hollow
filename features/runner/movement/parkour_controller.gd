@@ -20,8 +20,9 @@ const GROUND_PIVOT_DURATION := 0.18
 const MIN_SOFT_LAND_IMPACT_SPEED := 2.1
 const LEDGE_DROP_COAST_DURATION := 0.18
 const LEDGE_DROP_LATERAL_BRAKE_SCALE := 0.30
-const ROPE_SWING_BACKFLIP_ARC_RATIO := 0.80
-const ROPE_SWING_BACKFLIP_MAX_ANGULAR_SPEED := 0.85
+const ROPE_SWING_BACKFLIP_ARC_RATIO := 0.65
+const ROPE_SWING_BACKFLIP_APEX_MAX_ANGULAR_SPEED := 0.85
+const ROPE_SWING_BACKFLIP_RISING_MAX_ANGULAR_SPEED := 1.80
 const ROPE_SWING_BACKFLIP_DURATION := 0.78
 const VAULT_PHASES := [0.0, 0.24, 0.42, 0.72, 1.0]
 const WallClimbMotion := preload("res://features/runner/climbing/wall_climb_motion.gd")
@@ -3072,7 +3073,7 @@ func _release_rope_swing() -> void:
 
 
 func _jump_off_rope_swing() -> void:
-	var do_backflip := _is_rope_swing_backflip_apex()
+	var do_backflip := _is_rope_swing_backflip_release_eligible()
 	var release_pose := visual_pivot.transform if do_backflip and visual_pivot != null else _visual_rest_transform
 	_release_rope_swing()
 	var tangent := _swing_plane_fwd * cos(_swing_angle) + Vector3.UP * sin(_swing_angle)
@@ -3086,10 +3087,15 @@ func _jump_off_rope_swing() -> void:
 		_start_rope_swing_backflip(release_pose)
 
 
-func _is_rope_swing_backflip_apex() -> bool:
+func _is_rope_swing_backflip_release_eligible() -> bool:
 	var full_arc := RopeSwingSolver.maximum_arc(_swing_max_angle)
-	return absf(_swing_angle) >= full_arc * ROPE_SWING_BACKFLIP_ARC_RATIO \
-		and absf(_swing_ang_vel) <= ROPE_SWING_BACKFLIP_MAX_ANGULAR_SPEED
+	if absf(_swing_angle) < full_arc * ROPE_SWING_BACKFLIP_ARC_RATIO:
+		return false
+	var angular_speed := absf(_swing_ang_vel)
+	if angular_speed <= ROPE_SWING_BACKFLIP_APEX_MAX_ANGULAR_SPEED:
+		return true
+	var rising_away_from_bottom := _swing_angle * _swing_ang_vel > 0.0
+	return rising_away_from_bottom and angular_speed <= ROPE_SWING_BACKFLIP_RISING_MAX_ANGULAR_SPEED
 
 
 func _start_rope_swing_backflip(release_pose: Transform3D) -> void:
@@ -3128,7 +3134,8 @@ func _set_rope_swing_backflip_pose(progress: float) -> void:
 
 
 static func _rope_swing_backflip_turn_progress(progress: float) -> float:
-	return smoothstep(0.0, 1.0, clampf(progress, 0.0, 1.0))
+	var t := clampf(progress, 0.0, 1.0)
+	return 1.0 - pow(1.0 - t, 3.0)
 
 
 func _clear_rope_swing_backflip() -> void:

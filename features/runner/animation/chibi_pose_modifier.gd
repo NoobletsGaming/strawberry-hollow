@@ -2999,9 +2999,9 @@ func _apply_balance_rope_grip(skel: Skeleton3D) -> void:
 
 static func rope_swing_backflip_pose_weights(progress: float) -> Vector3:
 	var t := clampf(progress, 0.0, 1.0)
-	var extension := 1.0 - smoothstep(0.02, 0.24, t)
-	var tuck := smoothstep(0.12, 0.38, t) * (1.0 - smoothstep(0.68, 0.90, t))
-	var opening := smoothstep(0.72, 1.0, t)
+	var extension := 1.0 - smoothstep(0.0, 0.14, t)
+	var tuck := smoothstep(0.02, 0.16, t) * (1.0 - smoothstep(0.38, 0.78, t))
+	var opening := smoothstep(0.30, 0.98, t)
 	return Vector3(extension, tuck, opening)
 
 
