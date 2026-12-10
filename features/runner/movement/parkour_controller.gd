@@ -99,7 +99,8 @@ var _scarf_glide_cancel_action_frame: int = -1
 # Core timers & feel buffers
 var coyote_timer: float = 0.0
 var jump_buffer_timer: float = 0.0
-var _midair_jump_available: bool = false
+enum JumpSequence { NONE, FIRST_JUMP, SECOND_JUMP }
+var _jump_sequence := JumpSequence.NONE
 var air_time: float = 0.0
 var peak_fall_speed: float = 0.0
 var was_falling: bool = false
@@ -405,7 +406,7 @@ func transition_to(new_state: String) -> void:
 		_rope_swing_drop_air_control_locked = false
 	_wall_run_entry_armed = false
 	if current_state == "Locomotion" and new_state != "Locomotion":
-		_midair_jump_available = false
+		_jump_sequence = JumpSequence.NONE
 		_ledge_drop_coast_time = 0.0
 		# Keep the velocity already imparted by the gust, but do not carry its
 		# Flow bookkeeping into an unrelated movement state.
@@ -506,7 +507,7 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	suppress_auto_roll = false
 	coyote_timer = 0.0
 	jump_buffer_timer = 0.0
-	_midair_jump_available = false
+	_jump_sequence = JumpSequence.NONE
 	scarf_glide_phase = &"stowed"
 	scarf_glide_progress = 0.0
 	scarf_glide_stow_open = 0.0
@@ -869,10 +870,10 @@ func request_jump() -> void:
 		"Locomotion":
 			if is_on_floor() or coyote_timer > 0.0:
 				_execute_ground_jump()
+			elif _jump_sequence == JumpSequence.FIRST_JUMP:
+				_execute_midair_jump()
 			elif can_deploy_scarf():
 				_start_scarf_deploy()
-			elif _midair_jump_available:
-				_execute_midair_jump()
 			else:
 				jump_buffer_timer = config.jump_buffer_duration
 		"Slide":
@@ -930,7 +931,7 @@ func _execute_ground_jump() -> void:
 	_rope_swing_drop_air_control_locked = false
 	if pose_mod != null:
 		pose_mod.clear_rope_swing_landing_bounce()
-	_midair_jump_available = true
+	_jump_sequence = JumpSequence.FIRST_JUMP
 	if anim_ctrl != null:
 		anim_ctrl.end_running_landing()
 	velocity.y = config.jump_velocity
@@ -945,7 +946,7 @@ func _execute_ground_jump() -> void:
 
 
 func _execute_midair_jump() -> void:
-	_midair_jump_available = false
+	_jump_sequence = JumpSequence.SECOND_JUMP
 	jump_buffer_timer = 0.0
 	velocity.y = config.jump_velocity
 	if juice:
@@ -960,23 +961,28 @@ func _execute_midair_jump() -> void:
 func can_deploy_scarf() -> bool:
 	if not is_inside_tree() or config == null or current_state != "Locomotion":
 		return false
-	if is_on_floor() or coyote_timer > 0.0 or _scarf_glide_used_this_airtime:
+	if is_on_floor() or coyote_timer > 0.0 or _jump_sequence == JumpSequence.FIRST_JUMP or _scarf_glide_used_this_airtime:
 		return false
-	if scarf_glide_phase != &"stowed" or velocity.y >= 0.0:
+	if scarf_glide_phase != &"stowed":
+		return false
+	if velocity.y >= 0.0 and _jump_sequence != JumpSequence.SECOND_JUMP:
 		return false
 	if _swim_recovery_time > 0.0:
 		return false
 	if pose_mod != null and is_instance_valid(pose_mod.dive_gear) and pose_mod.dive_gear.gesture_weight > 0.001:
 		return false
 	var space := get_world_3d().direct_space_state
-	var floor_clearance := PhysicsRayQueryParameters3D.create(
-		global_position + Vector3.UP * 0.04,
-		global_position - Vector3.UP * config.scarf_glide_floor_buffer,
-		WORLD_MASK,
-		[get_rid()]
-	)
-	if not space.intersect_ray(floor_clearance).is_empty():
-		return false
+	# After the double jump, a quick third tap can deploy during the second rise.
+	# Keep the floor buffer for descents so the scarf cannot open just before landing.
+	if velocity.y <= 0.0:
+		var floor_clearance := PhysicsRayQueryParameters3D.create(
+			global_position + Vector3.UP * 0.04,
+			global_position - Vector3.UP * config.scarf_glide_floor_buffer,
+			WORLD_MASK,
+			[get_rid()]
+		)
+		if not space.intersect_ray(floor_clearance).is_empty():
+			return false
 	var capsule_height := _current_half_height() * 2.0
 	# Allow the cloth to pass over both hands and inflate above the capsule.
 	var clearance_size := Vector3(1.9, maxf(config.scarf_glide_headroom, 0.01), 1.30)
@@ -993,7 +999,7 @@ func can_deploy_scarf() -> bool:
 
 
 func _start_scarf_deploy() -> void:
-	_midair_jump_available = false
+	_jump_sequence = JumpSequence.NONE
 	_wall_run_entry_armed = false
 	_scarf_glide_used_this_airtime = true
 	scarf_glide_phase = &"deploy"
@@ -1228,7 +1234,7 @@ func _update_locomotion(delta: float) -> void:
 		_scarf_wind_carry_velocity = scarf_wind_carry_direction * realized_carry_speed
 		_scarf_wind_flow_attribution_velocity = _scarf_wind_carry_velocity
 	if not now_falling:
-		_midair_jump_available = false
+		_jump_sequence = JumpSequence.NONE
 		_wall_run_entry_armed = false
 		_ledge_drop_coast_time = 0.0
 		if _try_land_top_station(vertical_speed_before_slide, on_floor):
@@ -2482,7 +2488,7 @@ func trigger_trampoline_bounce(base_vel: float, super_mult: float) -> bool:
 	_wall_run_entry_armed = false
 	_clear_scarf_glide_phase(true, true)
 	trampoline_cooldown = 0.25
-	_midair_jump_available = false
+	_jump_sequence = JumpSequence.NONE
 	coyote_timer = 0.0
 	last_trampoline_velocity = base_vel
 	last_trampoline_super_mult = super_mult

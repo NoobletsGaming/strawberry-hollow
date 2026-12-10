@@ -4,6 +4,6 @@ On flat, dry ground with full movement input, Chibi’s base run speed is 4.8 m/
 
 On keyboard, hold either **Shift** key with **WASD** or an arrow key to reach top speed immediately while grounded. Release Shift to ease toward the speed your current Flow supports. Shift alone won’t move Chibi. A running jump carries the momentum from the ground. Touch and gamepad build speed through Flow.
 
-After a jump, release Jump and press it again in midair for one extra jump. Landing restores the extra jump. If the scarf is ready while Chibi is falling, Jump opens the scarf.
+Press Jump again in midair to double-jump, then press it a third time to open the scarf. You can open it during the second ascent or wait until Chibi starts falling. The scarf needs room to open, and landing resets the combo.
 
 Wind, shallow water, and obstacles can affect how fast Chibi actually moves. [Runner movement](../references/actor-state-machines.md#current-runner)

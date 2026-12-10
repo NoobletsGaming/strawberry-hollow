@@ -58,19 +58,28 @@ func _test_ground_jump() -> void:
 		and button.get("caption") == "Jump" and button.get("symbol") != "parachute",
 		"Scarf glide leaves the ordinary jump and ascent prompt intact")
 
-	await _wait_until_available()
-	var ready_during_descent: bool = _chibi.can_deploy_scarf() and _chibi.velocity.y < 0.0
-	_check.call(ready_during_descent and _chibi.scarf_glide_phase == &"stowed"
-		and button.get("symbol") == "parachute" and button.get("caption") == "Glide",
-		"An ordinary jump offers glide on descent without retriggering held Jump")
+	await _ticks(19)
+	_check.call(_chibi.velocity.y < 0.0 and not _chibi.is_on_floor()
+		and _chibi.scarf_glide_phase == &"stowed" and not _chibi.can_deploy_scarf()
+		and button.get("caption") == "Jump",
+		"Holding the first tap through descent leaves the second jump available")
 
 	_touch_jump(point, false)
 	_touch_jump(point, true)
 	await _ticks(2)
-	_check.call(_chibi.scarf_glide_phase == &"deploy" and not _chibi.can_deploy_scarf()
-		and button.get("symbol") != "parachute" and _chibi.jump_buffer_timer <= 0.0,
-		"A fresh touch deploys once and removes the availability icon")
 	_touch_jump(point, false)
+	_check.call(_chibi.velocity.y > 0.0 and _chibi.scarf_glide_phase == &"stowed",
+		"A second touch tap during descent double-jumps")
+	await _ticks(21)
+	_check.call(_chibi.velocity.y < 0.0 and _chibi.can_deploy_scarf()
+		and button.get("symbol") == "parachute" and button.get("caption") == "Glide",
+		"The touch prompt still offers Glide after waiting through the second ascent")
+	_touch_jump(point, true)
+	await _ticks(2)
+	_touch_jump(point, false)
+	_check.call(_chibi.scarf_glide_phase == &"deploy" and not _chibi.can_deploy_scarf()
+		and button.get("caption") == "Drop" and _chibi.jump_buffer_timer <= 0.0,
+		"A delayed third touch tap deploys the scarf")
 
 
 func _test_double_jump() -> void:
@@ -80,10 +89,10 @@ func _test_double_jump() -> void:
 	var point := button.get_global_rect().get_center()
 
 	_key_event(KEY_SPACE, true)
-	await _ticks(5)
+	await _ticks(3)
 	var initial_rise := _chibi.velocity.y
 	_key_event(KEY_SPACE, false)
-	await _ticks(3)
+	await _ticks(2)
 	var before_second_press := _chibi.velocity.y
 	_key_event(KEY_SPACE, true)
 	await _ticks(2)
@@ -93,14 +102,15 @@ func _test_double_jump() -> void:
 		and second_rise > before_second_press,
 		"A second Space press increases Chibi's upward velocity")
 
-	await _ticks(3)
+	await _ticks(1)
 	var before_third_press := _chibi.velocity.y
+	var ready_during_ascent := _chibi.can_deploy_scarf()
 	_key_event(KEY_SPACE, true)
 	await _ticks(2)
 	_key_event(KEY_SPACE, false)
-	_check.call(before_third_press > 0.0 and _chibi.velocity.y < before_third_press,
-		"A third airborne press gives no additional lift")
-	# Clear the ordinary landing buffer before touching down.
+	_check.call(ready_during_ascent and before_third_press > 0.0
+		and _chibi.scarf_glide_phase == &"deploy" and _chibi.velocity.y <= before_third_press,
+		"A quick third Space press deploys the scarf during ascent")
 	await _ticks(100)
 	_check.call(_chibi.is_on_floor(), "Chibi lands after the double jump")
 
@@ -253,9 +263,11 @@ func _test_steering_and_landing() -> void:
 	await _ticks(25)
 	_check.call(_chibi.scarf_glide_phase == &"stowed" and button.get("caption") == "Jump",
 		"Finishing the wrap restores the dry scarf and ordinary Jump prompt")
-	_chibi.chibi_input.set_touch_jump(true)
-	await _ticks(2)
-	_chibi.chibi_input.set_touch_jump(false)
+	for tap in 2:
+		_chibi.chibi_input.set_touch_jump(true)
+		await _ticks(3)
+		_chibi.chibi_input.set_touch_jump(false)
+		await _ticks(2)
 	await _wait_until_available()
 	_check.call(_chibi.can_deploy_scarf(), "A new airtime after dry touchdown re-arms the scarf")
 
@@ -290,9 +302,11 @@ func _test_uninterrupted_glide_landing() -> void:
 	await _ticks(25)
 	_check.call(_chibi.scarf_glide_phase == &"stowed" and button.get("caption") == "Jump",
 		"An uninterrupted touchdown finishes the scarf wrap and restores Jump")
-	_touch_jump(point, true)
-	await _ticks(2)
-	_touch_jump(point, false)
+	for tap in 2:
+		_touch_jump(point, true)
+		await _ticks(3)
+		_touch_jump(point, false)
+		await _ticks(2)
 	await _wait_until_available()
 	_check.call(_chibi.can_deploy_scarf(), "A normal scarf landing re-arms the next airtime")
 
