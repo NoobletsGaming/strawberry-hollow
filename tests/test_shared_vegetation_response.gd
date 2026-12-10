@@ -95,21 +95,21 @@ func _place_catalog_entries(level_path: String) -> void:
 					"%s/%s has the intended rooted or drift-only role" % [level_path.get_file(), item_name])
 			elif is_rooted:
 				eligible_soft_count += 1
-			var prior_count := int(_plants.call("get_registered_plant_count"))
 			var prop := _place_item(collection, item_name, _catalog_spot(placement_index), source_path)
 			placement_index += 1
 			if prop == null:
 				continue
 			await _ticks(3)
-			var actual_count := int(_plants.call("get_registered_plant_count"))
+			# Ask about this plant, not the total: First Steps may still be streaming
+			# other plants in, which changes the count.
 			if is_rooted:
-				_check(actual_count == prior_count + 1,
+				_check(bool(_plants.call("is_plant_registered", prop)),
 					"%s/%s registers through Scene Builder's live placement action" % [level_path.get_file(), item_name])
 				_check(_has_foliage_target(prop),
 					"%s/%s resolves to a foliage target" % [level_path.get_file(), item_name])
 				await _check_live_plant_brush(prop, _catalog_spot(placement_index - 1), level_path.get_file(), item_name)
 			else:
-				_check(actual_count == prior_count,
+				_check(not bool(_plants.call("is_plant_registered", prop)),
 					"%s/%s stays outside rooted contact response" % [level_path.get_file(), item_name])
 			if item_name == "Floating Petals":
 				_check(_has_animated_material(prop),
