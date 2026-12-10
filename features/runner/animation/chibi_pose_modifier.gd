@@ -3111,6 +3111,12 @@ static func rope_swing_backflip_pose_weights(progress: float) -> Vector3:
 	return Vector3(extension, tuck, opening)
 
 
+static func rope_swing_backflip_arm_open_weight(progress: float) -> float:
+	var t := clampf(progress, 0.0, 1.0)
+	var opening := rope_swing_backflip_pose_weights(t).z
+	return maxf(opening, smoothstep(0.02, 0.13, t))
+
+
 func _cache_rope_swing_release_pose(skel: Skeleton3D) -> void:
 	if _rope_swing_release_local_poses.size() != 6:
 		_rope_swing_release_local_poses.resize(6)
@@ -3199,6 +3205,7 @@ func _apply_rope_swing_backflip_pose(skel: Skeleton3D, progress: float) -> void:
 	var extension := weights.x
 	var tuck := weights.y
 	var opening := weights.z
+	var arm_opening := rope_swing_backflip_arm_open_weight(progress)
 	var skeleton_world := skel.global_transform
 	var skeleton_inverse := skeleton_world.affine_inverse()
 	var actor_basis := skeleton_world.basis.orthonormalized()
@@ -3221,7 +3228,7 @@ func _apply_rope_swing_backflip_pose(skel: Skeleton3D, progress: float) -> void:
 		var elbow_pitch := deg_to_rad(BACKFLIP_ELBOW_TUCK_DEG * tuck)
 		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, upper_arm, right, arm_pitch)
 		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, lower_arm, right, elbow_pitch)
-		var arm_open := deg_to_rad(18.0 * opening * -side_sign)
+		var arm_open := deg_to_rad(26.0 * arm_opening * -side_sign)
 		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, upper_arm, forward, arm_open)
 
 

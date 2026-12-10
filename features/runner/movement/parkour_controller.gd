@@ -21,8 +21,10 @@ const MIN_SOFT_LAND_IMPACT_SPEED := 2.1
 const LEDGE_DROP_COAST_DURATION := 0.18
 const LEDGE_DROP_LATERAL_BRAKE_SCALE := 0.30
 const ROPE_SWING_BACKFLIP_ARC_RATIO := 0.65
-const ROPE_SWING_BACKFLIP_APEX_MAX_ANGULAR_SPEED := 0.85
+const ROPE_SWING_BACKFLIP_ARC_MAX_RATIO := 0.90
+const ROPE_SWING_BACKFLIP_RISING_MIN_ANGULAR_SPEED := 0.55
 const ROPE_SWING_BACKFLIP_RISING_MAX_ANGULAR_SPEED := 1.80
+const ROPE_SWING_BACKFLIP_MAX_INITIAL_TURN_SLOPE := 0.22
 const ROPE_SWING_BACKFLIP_DURATION := 0.78
 const ROPE_SWING_BACKFLIP_LANDING_WINDOW := 1.25
 const VAULT_PHASES := [0.0, 0.24, 0.42, 0.72, 1.0]
@@ -217,6 +219,8 @@ var _swing_entry_offset := Vector3.ZERO
 var _rope_swing_backflip_active := false
 var _rope_swing_backflip_elapsed := 0.0
 var _rope_swing_backflip_release_pitch := 0.0
+var _rope_swing_backflip_target_pitch := 0.0
+var _rope_swing_backflip_initial_turn_slope := 0.0
 var _rope_swing_backflip_start_center := Vector3.ZERO
 var _rope_swing_backflip_landing_pending := false
 var _rope_swing_backflip_landing_time_left := 0.0
@@ -3094,28 +3098,43 @@ func _release_rope_swing() -> void:
 
 func _jump_off_rope_swing() -> void:
 	var do_backflip := _is_rope_swing_backflip_release_eligible()
+	var do_jump_boost := _is_rope_swing_low_jump_release()
 	var release_pose := visual_pivot.transform if do_backflip and visual_pivot != null else _visual_rest_transform
 	_release_rope_swing()
 	var tangent := _swing_plane_fwd * cos(_swing_angle) + Vector3.UP * sin(_swing_angle)
 	var lin_vel := tangent * (_swing_ang_vel * _swing_length)
-	velocity = lin_vel + Vector3(0.0, _swing_launch_boost_up, 0.0)
+	velocity = lin_vel
+	if do_jump_boost:
+		velocity.y += _swing_launch_boost_up
 	if juice:
 		juice.play_sfx("Whee")
 	transition_to("Locomotion")
-	_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
 	if do_backflip:
 		_start_rope_swing_backflip(release_pose)
+	elif do_jump_boost:
+		_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
+
+
+func _is_rope_swing_low_jump_release() -> bool:
+	var full_arc := RopeSwingSolver.maximum_arc(_swing_max_angle)
+	if absf(_swing_angle) >= full_arc * ROPE_SWING_BACKFLIP_ARC_RATIO:
+		return false
+	var rising_away_from_bottom := _swing_angle * _swing_ang_vel > 0.0
+	var near_bottom_touch_release := absf(_swing_angle) < deg_to_rad(10.0)
+	return rising_away_from_bottom or near_bottom_touch_release
 
 
 func _is_rope_swing_backflip_release_eligible() -> bool:
 	var full_arc := RopeSwingSolver.maximum_arc(_swing_max_angle)
-	if absf(_swing_angle) < full_arc * ROPE_SWING_BACKFLIP_ARC_RATIO:
+	var arc_ratio := absf(_swing_angle) / maxf(full_arc, 0.1)
+	if arc_ratio < ROPE_SWING_BACKFLIP_ARC_RATIO \
+		or arc_ratio >= ROPE_SWING_BACKFLIP_ARC_MAX_RATIO:
 		return false
 	var angular_speed := absf(_swing_ang_vel)
-	if angular_speed <= ROPE_SWING_BACKFLIP_APEX_MAX_ANGULAR_SPEED:
-		return true
 	var rising_away_from_bottom := _swing_angle * _swing_ang_vel > 0.0
-	return rising_away_from_bottom and angular_speed <= ROPE_SWING_BACKFLIP_RISING_MAX_ANGULAR_SPEED
+	return rising_away_from_bottom \
+		and angular_speed >= ROPE_SWING_BACKFLIP_RISING_MIN_ANGULAR_SPEED \
+		and angular_speed <= ROPE_SWING_BACKFLIP_RISING_MAX_ANGULAR_SPEED
 
 
 func _start_rope_swing_backflip(release_pose: Transform3D) -> void:
@@ -3127,6 +3146,14 @@ func _start_rope_swing_backflip(release_pose: Transform3D) -> void:
 	_rope_swing_backflip_landing_time_left = ROPE_SWING_BACKFLIP_LANDING_WINDOW
 	var release_rotation := (_visual_rest_transform.basis.inverse() * release_pose.basis).orthonormalized()
 	_rope_swing_backflip_release_pitch = atan2(release_rotation.y.z, release_rotation.y.y)
+	var turn_direction := -1.0 if _swing_ang_vel < 0.0 else 1.0
+	_rope_swing_backflip_target_pitch = turn_direction * TAU
+	var remaining_turn := absf(_rope_swing_backflip_target_pitch - _rope_swing_backflip_release_pitch)
+	_rope_swing_backflip_initial_turn_slope = clampf(
+		0.60 * absf(_swing_ang_vel) * ROPE_SWING_BACKFLIP_DURATION / maxf(remaining_turn, 0.1),
+		0.0,
+		ROPE_SWING_BACKFLIP_MAX_INITIAL_TURN_SLOPE
+	)
 	var center := Vector3.UP * config.capsule_height * 0.5
 	_rope_swing_backflip_start_center = release_pose * center
 	_set_rope_swing_backflip_pose(0.0)
@@ -3150,7 +3177,11 @@ func _update_rope_swing_backflip(delta: float) -> void:
 
 func _set_rope_swing_backflip_pose(progress: float) -> void:
 	var t := clampf(progress, 0.0, 1.0)
-	var angle := lerpf(_rope_swing_backflip_release_pitch, TAU, _rope_swing_backflip_turn_progress(t))
+	var angle := lerpf(
+		_rope_swing_backflip_release_pitch,
+		_rope_swing_backflip_target_pitch,
+		_rope_swing_backflip_turn_progress(t, _rope_swing_backflip_initial_turn_slope)
+	)
 	var flip_basis := _visual_rest_transform.basis * Basis(Vector3.RIGHT, angle)
 	var center := Vector3.UP * config.capsule_height * 0.5
 	var rest_center := _visual_rest_transform * center
@@ -3158,16 +3189,24 @@ func _set_rope_swing_backflip_pose(progress: float) -> void:
 	visual_pivot.transform = Transform3D(flip_basis, turn_center - flip_basis * center)
 
 
-static func _rope_swing_backflip_turn_progress(progress: float) -> float:
+static func _rope_swing_backflip_turn_progress(progress: float, initial_slope: float = 0.0) -> float:
 	var t := clampf(progress, 0.0, 1.0)
-	# Start with zero angular velocity, reach the main turn early, then ease into landing.
-	return 1.0 - pow(1.0 - t, 5.0) * (1.0 + 5.0 * t)
+	# Carry a little release pitch rate into a fast main turn and a slow upright finish.
+	var front_loaded := 1.0 - pow(1.0 - t, 5.0) * (1.0 + 5.0 * t)
+	return clampf(
+		front_loaded + clampf(initial_slope, 0.0, ROPE_SWING_BACKFLIP_MAX_INITIAL_TURN_SLOPE) \
+		* t * pow(1.0 - t, 5.0),
+		0.0,
+		1.0
+	)
 
 
 func _clear_rope_swing_backflip(clear_landing_pending: bool = true) -> void:
 	_rope_swing_backflip_active = false
 	_rope_swing_backflip_elapsed = 0.0
 	_rope_swing_backflip_release_pitch = 0.0
+	_rope_swing_backflip_target_pitch = 0.0
+	_rope_swing_backflip_initial_turn_slope = 0.0
 	_rope_swing_backflip_start_center = Vector3.ZERO
 	if visual_pivot != null:
 		visual_pivot.transform = _visual_rest_transform
