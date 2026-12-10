@@ -265,6 +265,8 @@ func _test_swing_approach_and_side_rejection() -> void:
 	_chibi.chibi_input.set_touch_move(Vector2.ZERO)
 	_check.call(side_rejected, "A side flyby beyond connector reach cannot attach to the swing")
 	await _test_swing_keyboard_crossing()
+	await _test_swing_backflip_release_timing()
+	await _test_swing_backflip_cleanup()
 
 
 func _run_up_to_swing() -> bool:
@@ -289,7 +291,8 @@ func _test_swing_release_and_regrab(swing: ParkourRopeSwing, rest_connector: Vec
 	await _ticks(1)
 	_chibi.chibi_input.set_touch_jump(false)
 	_check.call(settled_on_swing and _chibi.current_state == "Locomotion" and _chibi._active_swing == null
-		and not swing.is_ridden and _chibi.swing_cooldown > 0.40,
+		and not swing.is_ridden and _chibi.swing_cooldown > 0.40
+		and not _chibi._rope_swing_backflip_active,
 		"Touch Jump releases on the next physics tick and starts the usual swing cooldown")
 	var released_motion := swing.get_connector_world() - before_position
 	_check.call(before_velocity.length() > 0.75 and released_motion.length() < 0.15
@@ -340,6 +343,7 @@ func _test_swing_keyboard_crossing() -> void:
 	var reached_release := _chibi.current_state == "RopeSwing" and _chibi._swing_angle > 0.42
 	_swing_keyboard_jump(true)
 	await _ticks(1)
+	var early_release_kept_normal_pose := not _chibi._rope_swing_backflip_active
 	_swing_keyboard_jump(false)
 	for _tick in 110:
 		if _chibi.is_on_floor():
@@ -347,8 +351,78 @@ func _test_swing_keyboard_crossing() -> void:
 		await _ticks(1)
 	Input.action_release(&"move_forward")
 	var feet := _chibi.global_position
-	_check.call(reached_release and _chibi.is_on_floor() and feet.y > 2.15 and feet.z < -33.75,
-		"The usual keyboard jump-off reaches the far swing pad (height %.2f m, z %.2f m)" % [feet.y, feet.z])
+	_check.call(reached_release and early_release_kept_normal_pose and _chibi.is_on_floor()
+		and feet.y > 2.15 and feet.z < -33.75,
+		"An early keyboard release keeps its normal launch and reaches the far pad (height %.2f m, z %.2f m)" % [feet.y, feet.z])
+
+
+func _test_swing_backflip_release_timing() -> void:
+	var mounted := await _run_up_to_swing()
+	if not mounted:
+		_check.call(false, "A near-apex touch release starts one visual backflip")
+		_check.call(false, "The full-swing backflip preserves the original release velocity")
+		return
+
+	var reached_full_swing_apex := false
+	for _tick in 400:
+		_chibi.chibi_input.set_touch_move(Vector2.UP if _chibi._swing_ang_vel >= 0.0 else Vector2.DOWN)
+		await _ticks(1)
+		if absf(rad_to_deg(_chibi._swing_angle)) > 68.0 and absf(_chibi._swing_ang_vel) < 0.60:
+			reached_full_swing_apex = true
+			break
+	_chibi.chibi_input.set_touch_move(Vector2.ZERO)
+	var expected_velocity := _swing_release_velocity()
+	var expected_after_physics := expected_velocity
+	var expected_planar := Vector3(expected_velocity.x, 0.0, expected_velocity.z)
+	expected_planar = expected_planar.move_toward(Vector3.ZERO, _chibi.config.air_decel / 60.0)
+	expected_after_physics.x = expected_planar.x
+	expected_after_physics.y -= _chibi.config.gravity / 60.0
+	expected_after_physics.z = expected_planar.z
+	var apex_guard_passed := reached_full_swing_apex and _chibi._is_rope_swing_backflip_apex()
+	_chibi.chibi_input.set_touch_jump(true)
+	await _ticks(1)
+	_chibi.chibi_input.set_touch_jump(false)
+	var backflip_started := _chibi._rope_swing_backflip_active
+	var launch_preserved := _chibi.velocity.distance_to(expected_after_physics) < 0.03
+	_check.call(apex_guard_passed and backflip_started,
+		"A near-apex touch release starts one visual backflip")
+	_check.call(launch_preserved,
+		"The full-swing backflip preserves the original release velocity")
+	if not backflip_started:
+		return
+
+	await _ticks(22)
+	var relative_basis := _chibi._visual_rest_transform.basis.inverse() * _chibi.visual_pivot.transform.basis
+	var halfway_rotation := relative_basis.y.dot(Vector3.DOWN) > 0.95
+	_check.call(_chibi._rope_swing_backflip_active and halfway_rotation,
+		"The release rotates Chibi backward through one full turn")
+	await _ticks(30)
+	_check.call(not _chibi._rope_swing_backflip_active
+		and _chibi.visual_pivot.transform.is_equal_approx(_chibi._visual_rest_transform),
+		"The backflip returns to the normal airborne pose after one turn")
+
+
+func _swing_release_velocity() -> Vector3:
+	var tangent := _chibi._swing_plane_fwd * cos(_chibi._swing_angle) + Vector3.UP * sin(_chibi._swing_angle)
+	return tangent * (_chibi._swing_ang_vel * _chibi._swing_length) \
+		+ Vector3(0.0, _chibi._swing_launch_boost_up, 0.0)
+
+
+func _test_swing_backflip_cleanup() -> void:
+	_reset(OPEN_DECK)
+	await _ticks(12)
+	_chibi._start_rope_swing_backflip()
+	await _ticks(1)
+	var landing_cleared := _chibi.is_on_floor() and not _chibi._rope_swing_backflip_active \
+		and _chibi.visual_pivot.transform.is_equal_approx(_chibi._visual_rest_transform)
+	_check.call(landing_cleared, "Landing interrupts the backflip and restores the normal pose")
+
+	_chibi._start_rope_swing_backflip()
+	_chibi.transition_to("Slide")
+	var interruption_cleared := not _chibi._rope_swing_backflip_active \
+		and _chibi.visual_pivot.transform.is_equal_approx(_chibi._visual_rest_transform)
+	_check.call(interruption_cleared, "A movement-state interruption clears the backflip pose")
+	_reset(OPEN_DECK)
 
 
 func _swing_keyboard_jump(pressed: bool) -> void:

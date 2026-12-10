@@ -20,6 +20,9 @@ const GROUND_PIVOT_DURATION := 0.18
 const MIN_SOFT_LAND_IMPACT_SPEED := 2.1
 const LEDGE_DROP_COAST_DURATION := 0.18
 const LEDGE_DROP_LATERAL_BRAKE_SCALE := 0.30
+const ROPE_SWING_BACKFLIP_ARC_RATIO := 0.80
+const ROPE_SWING_BACKFLIP_MAX_ANGULAR_SPEED := 0.85
+const ROPE_SWING_BACKFLIP_DURATION := 0.78
 const VAULT_PHASES := [0.0, 0.24, 0.42, 0.72, 1.0]
 const WallClimbMotion := preload("res://features/runner/climbing/wall_climb_motion.gd")
 const WallClimbGeometry := preload("res://features/runner/climbing/wall_climb_geometry.gd")
@@ -209,6 +212,8 @@ var _swing_pump_accel: float = 3.4
 var _swing_launch_boost_up: float = 2.6
 var _swing_time: float = 0.0
 var _swing_entry_offset := Vector3.ZERO
+var _rope_swing_backflip_active := false
+var _rope_swing_backflip_elapsed := 0.0
 
 # External controllers (Water / Climbing)
 var _active_water_body: WaterBody3D = null
@@ -377,6 +382,8 @@ func add_flow_boost(amount: float) -> void:
 func transition_to(new_state: String) -> void:
 	if current_state == new_state:
 		return
+	if _rope_swing_backflip_active and new_state != "Locomotion":
+		_clear_rope_swing_backflip()
 	_wall_run_entry_armed = false
 	if current_state == "Locomotion" and new_state != "Locomotion":
 		_ledge_drop_coast_time = 0.0
@@ -434,6 +441,7 @@ func transition_to(new_state: String) -> void:
 
 
 func reset_for_respawn(spawn_position: Vector3) -> void:
+	_clear_rope_swing_backflip()
 	if expression_director != null:
 		expression_director.clear_requests()
 	wind_reset_serial += 1
@@ -578,6 +586,7 @@ func _physics_process(delta: float) -> void:
 		"Climbing":
 			if is_wall_climbing():
 				_update_wall_climb(delta)
+	_update_rope_swing_backflip(delta)
 
 	var attribution_decel := 0.0
 	if not _is_scarf_wind_glide_active():
@@ -1150,6 +1159,8 @@ func _update_locomotion(delta: float) -> void:
 	move_and_slide()
 
 	var now_falling := not is_on_floor()
+	if not now_falling and _rope_swing_backflip_active:
+		_clear_rope_swing_backflip()
 	var actual_velocity := get_real_velocity()
 	if scarf_wind_carry_requested.length_squared() > 1e-6 \
 		and not scarf_wind_carry_direction.is_zero_approx():
@@ -3043,6 +3054,7 @@ func _release_rope_swing() -> void:
 
 
 func _jump_off_rope_swing() -> void:
+	var do_backflip := _is_rope_swing_backflip_apex()
 	_release_rope_swing()
 	var tangent := _swing_plane_fwd * cos(_swing_angle) + Vector3.UP * sin(_swing_angle)
 	var lin_vel := tangent * (_swing_ang_vel * _swing_length)
@@ -3051,6 +3063,53 @@ func _jump_off_rope_swing() -> void:
 		juice.play_sfx("Whee")
 	transition_to("Locomotion")
 	_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
+	if do_backflip:
+		_start_rope_swing_backflip()
+
+
+func _is_rope_swing_backflip_apex() -> bool:
+	var full_arc := RopeSwingSolver.maximum_arc(_swing_max_angle)
+	return absf(_swing_angle) >= full_arc * ROPE_SWING_BACKFLIP_ARC_RATIO \
+		and absf(_swing_ang_vel) <= ROPE_SWING_BACKFLIP_MAX_ANGULAR_SPEED
+
+
+func _start_rope_swing_backflip() -> void:
+	if visual_pivot == null:
+		return
+	_rope_swing_backflip_active = true
+	_rope_swing_backflip_elapsed = 0.0
+	_set_rope_swing_backflip_pose(0.0)
+
+
+func _update_rope_swing_backflip(delta: float) -> void:
+	if not _rope_swing_backflip_active:
+		return
+	if current_state != "Locomotion" or is_on_floor() or visual_pivot == null:
+		_clear_rope_swing_backflip()
+		return
+	_rope_swing_backflip_elapsed += delta
+	var progress := clampf(_rope_swing_backflip_elapsed / ROPE_SWING_BACKFLIP_DURATION, 0.0, 1.0)
+	_set_rope_swing_backflip_pose(progress)
+	if progress >= 1.0:
+		_clear_rope_swing_backflip()
+
+
+func _set_rope_swing_backflip_pose(progress: float) -> void:
+	var angle := TAU * clampf(progress, 0.0, 1.0)
+	var flip_basis := Basis(Vector3.RIGHT, angle)
+	var center := Vector3.UP * config.capsule_height * 0.5
+	var flip_transform := Transform3D(flip_basis, center - flip_basis * center)
+	visual_pivot.transform = _visual_rest_transform * flip_transform
+
+
+func _clear_rope_swing_backflip() -> void:
+	if not _rope_swing_backflip_active:
+		_rope_swing_backflip_elapsed = 0.0
+		return
+	_rope_swing_backflip_active = false
+	_rope_swing_backflip_elapsed = 0.0
+	if visual_pivot != null:
+		visual_pivot.transform = _visual_rest_transform
 
 
 # ---------------------------------------------------------------------------
