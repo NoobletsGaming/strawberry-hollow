@@ -24,6 +24,7 @@ const VALLEY_MAP_LABELS := {
 }
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
+const SCENE_LOAD_TIMEOUT_MSEC := 60000
 const SettingsStore := preload("res://settings/game_settings.gd")
 const MAP_TEST_CHARACTER_NAME := "Juniper"
 
@@ -65,7 +66,7 @@ func _run() -> void:
 		_fail("The configured startup scene could not be loaded.")
 		return
 	await scene_changed
-	if not await _wait_for_scene(TITLE_SCENE_PATH, 600):
+	if not await _wait_for_scene(TITLE_SCENE_PATH):
 		_fail("The configured startup did not reach the interactive Title.")
 		return
 	await process_frame
@@ -224,7 +225,8 @@ func _run() -> void:
 	var cloud_cover_seen := false
 	_click(_center(launch_button), touch_input)
 	_click(_center(launch_button), touch_input)
-	for _frame in range(240):
+	var launch_deadline := Time.get_ticks_msec() + SCENE_LOAD_TIMEOUT_MSEC
+	while Time.get_ticks_msec() < launch_deadline:
 		await process_frame
 		if is_instance_valid(postcard):
 			postcard_max_x = maxf(postcard_max_x, postcard.position.x)
@@ -232,7 +234,7 @@ func _run() -> void:
 		if current_scene != null and current_scene != main_menu \
 				and current_scene.scene_file_path == "res://levels/first_steps/first_steps_valley.tscn":
 			break
-	if not await _wait_for_scene("res://levels/first_steps/first_steps_valley.tscn", 1):
+	if not await _wait_for_scene("res://levels/first_steps/first_steps_valley.tscn"):
 		scene_changed.disconnect(on_launch_scene_changed)
 		_fail("First Steps Play should launch the creek bend.")
 		return
@@ -329,7 +331,7 @@ func _run() -> void:
 	if not _check(root.gui_get_focus_owner() == launch_button, "Rooftop Gym focus navigation should reach postcard Play."):
 		return
 	_gamepad_button(JOY_BUTTON_A)
-	var rooftop_opened := await _wait_for_scene("res://levels/rooftop_gym/rooftop_parkour_gym.tscn", 240)
+	var rooftop_opened := await _wait_for_scene("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 	if not rooftop_opened:
 		_fail("Postcard Play should launch Rooftop Gym.")
 		return
@@ -412,7 +414,7 @@ func _run() -> void:
 			return
 		_gamepad_button(JOY_BUTTON_A)
 
-	if not await _wait_for_scene(TITLE_SCENE_PATH, 240):
+	if not await _wait_for_scene(TITLE_SCENE_PATH):
 		_fail("Quit to Main Menu should return to the title.")
 		return
 	play = current_scene.get_node_or_null("ArtworkCanvas/TitleControls/PlayButton") as BaseButton
@@ -432,7 +434,7 @@ func _run() -> void:
 		if not _check_controls_fit([launch_button], "Fold5 inner Atlas replay"):
 			return
 	_click(_center(launch_button), touch_input)
-	if not await _wait_for_scene("res://levels/first_steps/first_steps_valley.tscn", 240):
+	if not await _wait_for_scene("res://levels/first_steps/first_steps_valley.tscn"):
 		_fail("A level should be playable after quitting to the title.")
 		return
 
@@ -3680,10 +3682,15 @@ func _gamepad_axis(axis: int, value: float) -> void:
 	root.push_input(release)
 
 
-func _wait_for_scene(path: String, max_frames: int) -> bool:
-	for _frame in range(max_frames):
+## Waits by the clock, not by frames: headless frames are almost instant, and a
+## busy machine can run many of them before a level has finished loading.
+func _wait_for_scene(path: String) -> bool:
+	var deadline := Time.get_ticks_msec() + SCENE_LOAD_TIMEOUT_MSEC
+	while true:
 		if current_scene != null and current_scene.scene_file_path == path:
 			return true
+		if Time.get_ticks_msec() >= deadline:
+			return false
 		await process_frame
 	return false
 
