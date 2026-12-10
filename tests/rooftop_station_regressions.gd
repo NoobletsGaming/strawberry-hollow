@@ -445,6 +445,16 @@ func _test_swing_backflip_release_timing() -> void:
 	_check.call(release_weights.x > 0.95 and release_weights.y < 0.02
 		and tuck_weights.y > 0.95 and landing_weights.z > 0.75 and landing_weights.y < 0.10,
 		"The backflip tucks early and gradually opens toward landing")
+	var bounce_start := ChibiPoseModifier.rope_swing_landing_bounce_weights(0.0)
+	var bounce_rebound := ChibiPoseModifier.rope_swing_landing_bounce_weights(
+		ChibiPoseModifier.ROPE_SWING_LANDING_BOUNCE_DURATION * 0.17
+	)
+	var bounce_end := ChibiPoseModifier.rope_swing_landing_bounce_weights(
+		ChibiPoseModifier.ROPE_SWING_LANDING_BOUNCE_DURATION
+	)
+	_check.call(bounce_start.x > 0.99 and bounce_start.y < 0.01
+		and bounce_rebound.y > 0.99 and bounce_end.x < 0.01 and bounce_end.y < 0.01,
+		"The landing bounce compresses first, rebounds, then settles")
 
 
 func _test_swing_backflip_release_gate_directions() -> void:
@@ -498,8 +508,21 @@ func _test_swing_backflip_cleanup() -> void:
 	_chibi._start_rope_swing_backflip(_chibi.visual_pivot.transform)
 	_chibi.transition_to("Slide")
 	var interruption_cleared := not _chibi._rope_swing_backflip_active \
+		and not _chibi._rope_swing_backflip_landing_pending \
+		and is_zero_approx(_chibi._rope_swing_backflip_landing_time_left) \
 		and _chibi.visual_pivot.transform.is_equal_approx(_chibi._visual_rest_transform)
-	_check.call(interruption_cleared, "A movement-state interruption clears the backflip pose")
+	_check.call(interruption_cleared,
+		"A movement-state interruption clears the backflip pose and pending landing")
+
+	_chibi.transition_to("Locomotion")
+	_chibi._rope_swing_backflip_active = false
+	_chibi._rope_swing_backflip_landing_pending = true
+	_chibi._rope_swing_backflip_landing_time_left = 0.5
+	_chibi.transition_to("PoolSwim")
+	var finished_turn_interruption_cleared := not _chibi._rope_swing_backflip_landing_pending \
+		and is_zero_approx(_chibi._rope_swing_backflip_landing_time_left)
+	_check.call(finished_turn_interruption_cleared,
+		"A state change after the turn clears its pending landing window")
 	_reset(OPEN_DECK)
 
 

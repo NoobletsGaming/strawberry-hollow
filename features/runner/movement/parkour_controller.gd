@@ -24,6 +24,7 @@ const ROPE_SWING_BACKFLIP_ARC_RATIO := 0.65
 const ROPE_SWING_BACKFLIP_APEX_MAX_ANGULAR_SPEED := 0.85
 const ROPE_SWING_BACKFLIP_RISING_MAX_ANGULAR_SPEED := 1.80
 const ROPE_SWING_BACKFLIP_DURATION := 0.78
+const ROPE_SWING_BACKFLIP_LANDING_WINDOW := 1.25
 const VAULT_PHASES := [0.0, 0.24, 0.42, 0.72, 1.0]
 const WallClimbMotion := preload("res://features/runner/climbing/wall_climb_motion.gd")
 const WallClimbGeometry := preload("res://features/runner/climbing/wall_climb_geometry.gd")
@@ -217,6 +218,8 @@ var _rope_swing_backflip_active := false
 var _rope_swing_backflip_elapsed := 0.0
 var _rope_swing_backflip_release_pitch := 0.0
 var _rope_swing_backflip_start_center := Vector3.ZERO
+var _rope_swing_backflip_landing_pending := false
+var _rope_swing_backflip_landing_time_left := 0.0
 
 # External controllers (Water / Climbing)
 var _active_water_body: WaterBody3D = null
@@ -385,8 +388,12 @@ func add_flow_boost(amount: float) -> void:
 func transition_to(new_state: String) -> void:
 	if current_state == new_state:
 		return
-	if _rope_swing_backflip_active and new_state != "Locomotion":
+	if (_rope_swing_backflip_active or _rope_swing_backflip_landing_pending) \
+		and new_state != "Locomotion":
 		_clear_rope_swing_backflip()
+	if new_state != "Locomotion" and pose_mod != null:
+		pose_mod.clear_rope_swing_release_pose()
+		pose_mod.clear_rope_swing_landing_bounce()
 	_wall_run_entry_armed = false
 	if current_state == "Locomotion" and new_state != "Locomotion":
 		_ledge_drop_coast_time = 0.0
@@ -463,6 +470,8 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	if pose_mod != null:
 		pose_mod.reset_wade_pose()
 		pose_mod.reset_swim_pose()
+		pose_mod.clear_rope_swing_release_pose()
+		pose_mod.clear_rope_swing_landing_bounce()
 	if is_instance_valid(_active_line):
 		_active_line.call("notify_rider_release")
 	if is_instance_valid(_active_swing):
@@ -651,6 +660,10 @@ func _tick_cooldowns(delta: float) -> void:
 	beam_cooldown = maxf(0.0, beam_cooldown - delta)
 	line_cooldown = maxf(0.0, line_cooldown - delta)
 	swing_cooldown = maxf(0.0, swing_cooldown - delta)
+	if _rope_swing_backflip_landing_pending:
+		_rope_swing_backflip_landing_time_left = maxf(0.0, _rope_swing_backflip_landing_time_left - delta)
+		if _rope_swing_backflip_landing_time_left <= 0.0:
+			_rope_swing_backflip_landing_pending = false
 	super_bounce_grace_timer = maxf(0.0, super_bounce_grace_timer - delta)
 	land_anim_timer = maxf(0.0, land_anim_timer - delta)
 
@@ -900,6 +913,8 @@ func _execute_ground_jump() -> void:
 	_wall_run_entry_armed = Vector2(velocity.x, velocity.z).length() >= config.wall_run_entry_min_speed
 	jump_buffer_timer = 0.0
 	coyote_timer = 0.0
+	if pose_mod != null:
+		pose_mod.clear_rope_swing_landing_bounce()
 	if anim_ctrl != null:
 		anim_ctrl.end_running_landing()
 	velocity.y = config.jump_velocity
@@ -1163,7 +1178,7 @@ func _update_locomotion(delta: float) -> void:
 
 	var now_falling := not is_on_floor()
 	if not now_falling and _rope_swing_backflip_active:
-		_clear_rope_swing_backflip()
+		_clear_rope_swing_backflip(false)
 	var actual_velocity := get_real_velocity()
 	if scarf_wind_carry_requested.length_squared() > 1e-6 \
 		and not scarf_wind_carry_direction.is_zero_approx():
@@ -1225,6 +1240,9 @@ func _update_locomotion(delta: float) -> void:
 		super_bounce_active = false
 		super_bounce_grace_timer = 0.0
 		if was_falling:
+			var backflip_landing := _rope_swing_backflip_landing_pending
+			_rope_swing_backflip_landing_pending = false
+			_rope_swing_backflip_landing_time_left = 0.0
 			var landing_fall_speed := peak_fall_speed
 			if scarf_glide_was_used:
 				landing_fall_speed = minf(vertical_speed_before_slide, 0.0)
@@ -1240,7 +1258,9 @@ func _update_locomotion(delta: float) -> void:
 				peak_fall_speed = 0.0
 				was_falling = false
 				return
-			elif jump_buffer_timer <= 0.0 and (landed_with_impact or scarf_run_landing):
+			if backflip_landing and jump_buffer_timer <= 0.0 and pose_mod != null:
+				pose_mod.begin_rope_swing_landing_bounce(ground_motion)
+			if jump_buffer_timer <= 0.0 and (landed_with_impact or scarf_run_landing):
 				land_anim_timer = config.soft_land_anim_duration
 				var seeded_scarf_strike := false
 				if ground_speed < 2.2 and not scarf_run_landing:
@@ -3103,6 +3123,8 @@ func _start_rope_swing_backflip(release_pose: Transform3D) -> void:
 		return
 	_rope_swing_backflip_active = true
 	_rope_swing_backflip_elapsed = 0.0
+	_rope_swing_backflip_landing_pending = true
+	_rope_swing_backflip_landing_time_left = ROPE_SWING_BACKFLIP_LANDING_WINDOW
 	var release_rotation := (_visual_rest_transform.basis.inverse() * release_pose.basis).orthonormalized()
 	_rope_swing_backflip_release_pitch = atan2(release_rotation.y.z, release_rotation.y.y)
 	var center := Vector3.UP * config.capsule_height * 0.5
@@ -3113,14 +3135,17 @@ func _start_rope_swing_backflip(release_pose: Transform3D) -> void:
 func _update_rope_swing_backflip(delta: float) -> void:
 	if not _rope_swing_backflip_active:
 		return
-	if current_state != "Locomotion" or is_on_floor() or visual_pivot == null:
+	if current_state != "Locomotion" or visual_pivot == null:
 		_clear_rope_swing_backflip()
+		return
+	if is_on_floor():
+		_clear_rope_swing_backflip(false)
 		return
 	_rope_swing_backflip_elapsed += delta
 	var progress := get_rope_swing_backflip_progress()
 	_set_rope_swing_backflip_pose(progress)
 	if progress >= 1.0:
-		_clear_rope_swing_backflip()
+		_clear_rope_swing_backflip(false)
 
 
 func _set_rope_swing_backflip_pose(progress: float) -> void:
@@ -3135,19 +3160,20 @@ func _set_rope_swing_backflip_pose(progress: float) -> void:
 
 static func _rope_swing_backflip_turn_progress(progress: float) -> float:
 	var t := clampf(progress, 0.0, 1.0)
-	return 1.0 - pow(1.0 - t, 3.0)
+	# Start with zero angular velocity, reach the main turn early, then ease into landing.
+	return 1.0 - pow(1.0 - t, 5.0) * (1.0 + 5.0 * t)
 
 
-func _clear_rope_swing_backflip() -> void:
-	if not _rope_swing_backflip_active:
-		_rope_swing_backflip_elapsed = 0.0
-		return
+func _clear_rope_swing_backflip(clear_landing_pending: bool = true) -> void:
 	_rope_swing_backflip_active = false
 	_rope_swing_backflip_elapsed = 0.0
 	_rope_swing_backflip_release_pitch = 0.0
 	_rope_swing_backflip_start_center = Vector3.ZERO
 	if visual_pivot != null:
 		visual_pivot.transform = _visual_rest_transform
+	if clear_landing_pending:
+		_rope_swing_backflip_landing_pending = false
+		_rope_swing_backflip_landing_time_left = 0.0
 
 
 # ---------------------------------------------------------------------------
