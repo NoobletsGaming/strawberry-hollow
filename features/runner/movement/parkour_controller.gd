@@ -973,16 +973,15 @@ func can_deploy_scarf() -> bool:
 		return false
 	var space := get_world_3d().direct_space_state
 	# After the double jump, a quick third tap can deploy during the second rise.
-	# Keep the floor buffer for descents so the scarf cannot open just before landing.
-	if velocity.y <= 0.0:
-		var floor_clearance := PhysicsRayQueryParameters3D.create(
-			global_position + Vector3.UP * 0.04,
-			global_position - Vector3.UP * config.scarf_glide_floor_buffer,
-			WORLD_MASK,
-			[get_rid()]
-		)
-		if not space.intersect_ray(floor_clearance).is_empty():
-			return false
+	# Always check directly below Chibi so a nearby deck also blocks an ascent.
+	var floor_clearance := PhysicsRayQueryParameters3D.create(
+		global_position + Vector3.UP * 0.04,
+		global_position - Vector3.UP * config.scarf_glide_floor_buffer,
+		WORLD_MASK,
+		[get_rid()]
+	)
+	if not space.intersect_ray(floor_clearance).is_empty():
+		return false
 	var capsule_height := _current_half_height() * 2.0
 	# Allow the cloth to pass over both hands and inflate above the capsule.
 	var clearance_size := Vector3(1.9, maxf(config.scarf_glide_headroom, 0.01), 1.30)
@@ -1147,8 +1146,9 @@ func _update_locomotion(delta: float) -> void:
 				horiz -= _scarf_wind_carry_velocity
 			var terminal_speed := maxf(config.scarf_glide_terminal_speed, 0.01)
 			var fall_ratio := clampf(maxf(-velocity.y, 0.0) / terminal_speed, 0.0, config.scarf_glide_max_drag_ratio)
+			var aerodynamic_open := smoothstep(0.0, 1.0, glide_open)
 			velocity.y -= config.gravity * delta
-			velocity.y += config.gravity * fall_ratio * glide_open * delta
+			velocity.y += config.gravity * fall_ratio * aerodynamic_open * delta
 			if has_move_input:
 				var input_strength := minf(wish.length(), 1.0)
 				var target_v := wish.normalized() * config.scarf_glide_steer_speed * input_strength

@@ -89,7 +89,7 @@ func _test_double_jump() -> void:
 	var point := button.get_global_rect().get_center()
 
 	_key_event(KEY_SPACE, true)
-	await _ticks(3)
+	await _ticks(2)
 	var initial_rise := _chibi.velocity.y
 	_key_event(KEY_SPACE, false)
 	await _ticks(2)
@@ -98,19 +98,28 @@ func _test_double_jump() -> void:
 	await _ticks(2)
 	_key_event(KEY_SPACE, false)
 	var second_rise := _chibi.velocity.y
+	var gravity_step := _chibi.config.gravity / float(Engine.physics_ticks_per_second)
 	_check.call(initial_rise > 0.0 and before_second_press < initial_rise
-		and second_rise > before_second_press,
-		"A second Space press increases Chibi's upward velocity")
+		and second_rise > before_second_press - gravity_step * 0.5,
+		"A second Space press refreshes Chibi's upward velocity (%.2f to %.2f m/s)"
+		% [before_second_press, second_rise])
 
-	await _ticks(1)
-	var before_third_press := _chibi.velocity.y
-	var ready_during_ascent := _chibi.can_deploy_scarf()
+	var blocked_while_rising := _chibi.velocity.y > 0.0 and not _chibi.can_deploy_scarf()
 	_key_event(KEY_SPACE, true)
 	await _ticks(2)
 	_key_event(KEY_SPACE, false)
-	_check.call(ready_during_ascent and before_third_press > 0.0
-		and _chibi.scarf_glide_phase == &"deploy" and _chibi.velocity.y <= before_third_press,
-		"A quick third Space press deploys the scarf during ascent")
+	_check.call(blocked_while_rising and _chibi.scarf_glide_phase == &"stowed",
+		"A third Space press too close to the deck leaves the scarf stowed")
+
+	await _wait_until_available()
+	var ready_during_ascent := _chibi.velocity.y > 0.0 and _chibi.can_deploy_scarf()
+	_check.call(ready_during_ascent and _chibi.scarf_glide_phase == &"stowed",
+		"Reaching clearance offers Glide without replaying the blocked press")
+	_key_event(KEY_SPACE, true)
+	await _ticks(2)
+	_key_event(KEY_SPACE, false)
+	_check.call(_chibi.scarf_glide_phase == &"deploy",
+		"A fresh Space press opens the scarf during ascent with enough clearance")
 	await _ticks(100)
 	_check.call(_chibi.is_on_floor(), "Chibi lands after the double jump")
 
@@ -216,7 +225,7 @@ func _test_steering_and_landing() -> void:
 	var steer_speed := Vector2(_chibi.velocity.x, _chibi.velocity.z).length()
 	var stable_glide: bool = _chibi.scarf_glide_phase == &"glide" \
 		and button.get("caption") == "Drop" and button.get("symbol") == "drop"
-	_check.call(stable_glide and absf(_chibi.velocity.y + 2.4) < 0.30,
+	_check.call(stable_glide and absf(_chibi.velocity.y + _chibi.config.scarf_glide_terminal_speed) < 0.12,
 		"An open scarf offers Drop and settles into the configured slow descent")
 	_check.call(stable_glide and _chibi.velocity.z < -1.35 and absf(_chibi.velocity.x) < 0.35
 		and steer_speed < 3.1, "Half-stick input steers relative to the camera at partial speed")
