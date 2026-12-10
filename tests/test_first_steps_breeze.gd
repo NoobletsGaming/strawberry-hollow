@@ -201,13 +201,21 @@ func _replay_run_and_jump(enabled: bool) -> Array[Dictionary]:
 	var peak_y := start_position.y
 	var jump_launched := false
 	var landed_after_jump := false
+	# One sample per physics step. Waiting for a rendered frame too would let a
+	# slow frame cover two steps, which shifts one replay against the other.
+	await physics_frame
+	var stray_steps := 0
+	var last_step := Engine.get_physics_frames()
 	for tick in RUN_TICKS:
 		_input.call("set_touch_move", Vector2(0.0, -1.0))
 		if tick == JUMP_TICK:
 			_input.call("set_touch_jump", true)
 		elif tick == JUMP_TICK + 1:
 			_input.call("set_touch_jump", false)
-		await _ticks(1)
+		await physics_frame
+		if Engine.get_physics_frames() != last_step + 1:
+			stray_steps += 1
+		last_step = Engine.get_physics_frames()
 		peak_y = maxf(peak_y, _runner.global_position.y)
 		jump_launched = jump_launched or _runner.velocity.y > 0.5
 		landed_after_jump = landed_after_jump or (tick > JUMP_TICK and _runner.is_on_floor())
@@ -219,6 +227,8 @@ func _replay_run_and_jump(enabled: bool) -> Array[Dictionary]:
 		})
 	_input.call("set_touch_jump", false)
 	_input.call("set_touch_move", Vector2.ZERO)
+	_check(stray_steps == 0,
+		"%s replay samples every physics step exactly once (%d off)" % ["Breezy" if enabled else "Still", stray_steps])
 	_check(jump_launched and peak_y - start_position.y > 0.45,
 		"%s replay includes an actual running jump (rise %.2f m)" % ["Breezy" if enabled else "Still", peak_y - start_position.y])
 	_check(landed_after_jump, "%s replay lands during the measured run" % ("Breezy" if enabled else "Still"))
