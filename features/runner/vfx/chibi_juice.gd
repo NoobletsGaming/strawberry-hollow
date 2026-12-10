@@ -137,12 +137,21 @@ func play_tower_foley(key: String, world_position: Vector3, gain_db: float) -> v
 	player.play()
 
 
-func spawn_dust(world_pos: Vector3) -> Node3D:
+func spawn_dust(world_pos: Vector3, particle_scale: float = 1.0) -> Node3D:
 	if dust_puff_scene == null or get_tree() == null or get_tree().current_scene == null:
 		return null
 	var vfx := dust_puff_scene.instantiate() as Node3D
 	if vfx == null:
 		return null
+	if not is_equal_approx(particle_scale, 1.0) and vfx is GPUParticles3D:
+		var particles := vfx as GPUParticles3D
+		var source_material := particles.process_material as ParticleProcessMaterial
+		if source_material != null:
+			var scaled_material := source_material.duplicate() as ParticleProcessMaterial
+			var scale_factor := maxf(particle_scale, 0.0)
+			scaled_material.scale_min *= scale_factor
+			scaled_material.scale_max *= scale_factor
+			particles.process_material = scaled_material
 	get_tree().current_scene.add_child(vfx)
 	vfx.global_position = world_pos
 	return vfx

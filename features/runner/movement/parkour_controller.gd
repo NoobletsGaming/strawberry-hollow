@@ -951,6 +951,7 @@ func _execute_midair_jump() -> void:
 	if juice:
 		juice.trigger_squash(0.91, 1.13)
 		juice.play_sfx("Jump")
+		juice.spawn_dust(global_position, 0.55)
 	var rise_duration := clampf(config.jump_velocity / maxf(config.gravity, 0.001), 0.12, 0.45)
 	_start_air_animation("JumpStart", rise_duration, 0.62)
 
