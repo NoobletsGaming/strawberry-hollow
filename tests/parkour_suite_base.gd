@@ -527,6 +527,8 @@ func _test_full_gym_and_physics() -> void:
 	# step per frame means a slow frame cannot skip over what they look for.
 	var old_max_steps := Engine.max_physics_steps_per_frame
 	Engine.max_physics_steps_per_frame = 1
+	# A frame already under way keeps the steps it was given, so let it finish.
+	await process_frame
 	if sloth_line != null:
 		var resting_midpoint := sloth_line.to_global(sloth_line.end_offset * 0.5 - Vector3.UP * sloth_line.rest_sag)
 		for phase_offset in 2:
