@@ -14,6 +14,11 @@ func run(tree: SceneTree, gym: Node3D, chibi: ParkourController, check: Callable
 	_gym = gym
 	_chibi = chibi
 	_check = check
+	# These checks sample the scarf as it is drawn, and some of what they look for
+	# lasts only a few physics steps. One step per frame means a slow frame
+	# cannot skip past it.
+	var old_max_steps := Engine.max_physics_steps_per_frame
+	Engine.max_physics_steps_per_frame = 1
 	_chibi.touch_hud.set_touch_visible(true)
 	var scarf := _chibi.pose_mod.scarf_glider if _chibi.pose_mod != null else null
 	_check.call(scarf != null and scarf.get_corner_targets().size() == 4,
@@ -34,6 +39,7 @@ func run(tree: SceneTree, gym: Node3D, chibi: ParkourController, check: Callable
 	_chibi.touch_hud.set_touch_visible(false)
 	_chibi.reset_for_respawn(OPEN_DECK)
 	await _ticks(3)
+	Engine.max_physics_steps_per_frame = old_max_steps
 	_check = Callable()
 	_chibi = null
 	_gym = null
