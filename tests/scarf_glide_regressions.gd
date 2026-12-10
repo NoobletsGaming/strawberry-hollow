@@ -25,6 +25,7 @@ func run(tree: SceneTree, gym: Node3D, chibi: ParkourController, check: Callable
 		"The rooftop runner binds four scarf corners to the live hand rig")
 
 	await _test_ground_jump()
+	await _test_double_jump()
 	await _test_partial_deploy_touch_cancel()
 	await _test_key_cancel_bindings()
 	await _test_steering_and_landing()
@@ -70,6 +71,49 @@ func _test_ground_jump() -> void:
 		and button.get("symbol") != "parachute" and _chibi.jump_buffer_timer <= 0.0,
 		"A fresh touch deploys once and removes the availability icon")
 	_touch_jump(point, false)
+
+
+func _test_double_jump() -> void:
+	_reset(OPEN_DECK)
+	await _ticks(10)
+	var button := _chibi.touch_hud.get_node(JUMP_CIRCLE) as Control
+	var point := button.get_global_rect().get_center()
+
+	_key_event(KEY_SPACE, true)
+	await _ticks(5)
+	var initial_rise := _chibi.velocity.y
+	_key_event(KEY_SPACE, false)
+	await _ticks(3)
+	var before_second_press := _chibi.velocity.y
+	_key_event(KEY_SPACE, true)
+	await _ticks(2)
+	_key_event(KEY_SPACE, false)
+	var second_rise := _chibi.velocity.y
+	_check.call(initial_rise > 0.0 and before_second_press < initial_rise
+		and second_rise > before_second_press,
+		"A second Space press increases Chibi's upward velocity")
+
+	await _ticks(3)
+	var before_third_press := _chibi.velocity.y
+	_key_event(KEY_SPACE, true)
+	await _ticks(2)
+	_key_event(KEY_SPACE, false)
+	_check.call(before_third_press > 0.0 and _chibi.velocity.y < before_third_press,
+		"A third airborne press gives no additional lift")
+	# Clear the ordinary landing buffer before touching down.
+	await _ticks(100)
+	_check.call(_chibi.is_on_floor(), "Chibi lands after the double jump")
+
+	_touch_jump(point, true)
+	await _ticks(5)
+	_touch_jump(point, false)
+	await _ticks(3)
+	var before_second_tap := _chibi.velocity.y
+	_touch_jump(point, true)
+	await _ticks(2)
+	_touch_jump(point, false)
+	_check.call(before_second_tap > 0.0 and _chibi.velocity.y > before_second_tap,
+		"Landing restores the extra jump for a second touch tap")
 
 
 func _test_partial_deploy_touch_cancel() -> void:

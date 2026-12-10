@@ -1027,10 +1027,12 @@ func _test_runner_motion(gym: Node3D, chibi: ParkourController, skeleton: Skelet
 	_assert_true(landing_clip_progress > 0.5 and blended_landing and not normal_jump_flailed,
 		"Ordinary jump crossfades directly from fall to landing compression (phase %.3f)" % landing_clip_progress)
 
-	chibi.request_jump()
-	await _wait_physics_frames(31)
+	# Start with a short fall so this press exercises the landing buffer.
+	chibi.reset_for_respawn(Vector3(4.0, 0.65, 21.0))
+	await _wait_physics_frames(13)
 	chibi.chibi_input.set_touch_jump(true)
 	await _wait_physics_frames(2)
+	var queued_landing_jump := chibi.jump_buffer_timer > 0.0
 	chibi.chibi_input.set_touch_jump(false)
 	var buffered_launch := false
 	var buffered_landing_pose := false
@@ -1038,7 +1040,7 @@ func _test_runner_motion(gym: Node3D, chibi: ParkourController, skeleton: Skelet
 		await _wait_physics_frames(1)
 		buffered_launch = buffered_launch or (playback.get_current_node() == &"JumpStart" and _get_clip_phase(anim, "JumpStart") > 0.1)
 		buffered_landing_pose = buffered_landing_pose or playback.get_current_node() == &"LandSoft"
-	_assert_true(buffered_launch and not buffered_landing_pose, "Buffered landing jump takes priority over the soft landing pose")
+	_assert_true(queued_landing_jump and buffered_launch and not buffered_landing_pose, "Buffered landing jump takes priority over the soft landing pose")
 
 	var vault_bar := gym.get_node("Zone1_FlowAndSlides/VaultBar_Low") as StaticBody3D
 	var bar_collision := _find_type(vault_bar, "CollisionShape3D") as CollisionShape3D
@@ -1047,6 +1049,8 @@ func _test_runner_motion(gym: Node3D, chibi: ParkourController, skeleton: Skelet
 	var top_y := bar_collision.global_position.y + bar_size.y * 0.5
 	for flow: float in [0.0, 1.0]:
 		chibi.reset_for_respawn(Vector3(vault_bar.global_position.x, 0.15, front_z + 1.0))
+		# Let the animation tree settle after respawn before sampling the vault.
+		await _wait_physics_frames(12)
 		chibi.rotation.y = 0.0
 		chibi.flow_level = flow
 		chibi.velocity = Vector3(0.0, 1.5, -lerpf(chibi.config.base_run_speed, chibi.config.max_flow_speed, flow))

@@ -99,6 +99,7 @@ var _scarf_glide_cancel_action_frame: int = -1
 # Core timers & feel buffers
 var coyote_timer: float = 0.0
 var jump_buffer_timer: float = 0.0
+var _midair_jump_available: bool = false
 var air_time: float = 0.0
 var peak_fall_speed: float = 0.0
 var was_falling: bool = false
@@ -404,6 +405,7 @@ func transition_to(new_state: String) -> void:
 		_rope_swing_drop_air_control_locked = false
 	_wall_run_entry_armed = false
 	if current_state == "Locomotion" and new_state != "Locomotion":
+		_midair_jump_available = false
 		_ledge_drop_coast_time = 0.0
 		# Keep the velocity already imparted by the gust, but do not carry its
 		# Flow bookkeeping into an unrelated movement state.
@@ -504,6 +506,7 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	suppress_auto_roll = false
 	coyote_timer = 0.0
 	jump_buffer_timer = 0.0
+	_midair_jump_available = false
 	scarf_glide_phase = &"stowed"
 	scarf_glide_progress = 0.0
 	scarf_glide_stow_open = 0.0
@@ -868,6 +871,8 @@ func request_jump() -> void:
 				_execute_ground_jump()
 			elif can_deploy_scarf():
 				_start_scarf_deploy()
+			elif _midair_jump_available:
+				_execute_midair_jump()
 			else:
 				jump_buffer_timer = config.jump_buffer_duration
 		"Slide":
@@ -925,6 +930,7 @@ func _execute_ground_jump() -> void:
 	_rope_swing_drop_air_control_locked = false
 	if pose_mod != null:
 		pose_mod.clear_rope_swing_landing_bounce()
+	_midair_jump_available = true
 	if anim_ctrl != null:
 		anim_ctrl.end_running_landing()
 	velocity.y = config.jump_velocity
@@ -934,6 +940,17 @@ func _execute_ground_jump() -> void:
 		juice.trigger_squash(0.91, 1.13)
 		juice.play_sfx("Jump")
 		juice.spawn_dust(global_position)
+	var rise_duration := clampf(config.jump_velocity / maxf(config.gravity, 0.001), 0.12, 0.45)
+	_start_air_animation("JumpStart", rise_duration, 0.62)
+
+
+func _execute_midair_jump() -> void:
+	_midair_jump_available = false
+	jump_buffer_timer = 0.0
+	velocity.y = config.jump_velocity
+	if juice:
+		juice.trigger_squash(0.91, 1.13)
+		juice.play_sfx("Jump")
 	var rise_duration := clampf(config.jump_velocity / maxf(config.gravity, 0.001), 0.12, 0.45)
 	_start_air_animation("JumpStart", rise_duration, 0.62)
 
@@ -975,6 +992,7 @@ func can_deploy_scarf() -> bool:
 
 
 func _start_scarf_deploy() -> void:
+	_midair_jump_available = false
 	_wall_run_entry_armed = false
 	_scarf_glide_used_this_airtime = true
 	scarf_glide_phase = &"deploy"
@@ -1209,6 +1227,7 @@ func _update_locomotion(delta: float) -> void:
 		_scarf_wind_carry_velocity = scarf_wind_carry_direction * realized_carry_speed
 		_scarf_wind_flow_attribution_velocity = _scarf_wind_carry_velocity
 	if not now_falling:
+		_midair_jump_available = false
 		_wall_run_entry_armed = false
 		_ledge_drop_coast_time = 0.0
 		if _try_land_top_station(vertical_speed_before_slide, on_floor):
@@ -2462,6 +2481,7 @@ func trigger_trampoline_bounce(base_vel: float, super_mult: float) -> bool:
 	_wall_run_entry_armed = false
 	_clear_scarf_glide_phase(true, true)
 	trampoline_cooldown = 0.25
+	_midair_jump_available = false
 	coyote_timer = 0.0
 	last_trampoline_velocity = base_vel
 	last_trampoline_super_mult = super_mult
