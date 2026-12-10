@@ -265,6 +265,10 @@ func _test_swing_approach_and_side_rejection() -> void:
 	_chibi.chibi_input.set_touch_move(Vector2.ZERO)
 	_check.call(side_rejected, "A side flyby beyond connector reach cannot attach to the swing")
 	await _test_swing_keyboard_crossing()
+	await _test_swing_forward_release_window()
+	await _test_swing_backflip_release_timing()
+	await _test_swing_neutral_jump_releases()
+	await _test_swing_backflip_cleanup()
 
 
 func _run_up_to_swing() -> bool:
@@ -289,7 +293,8 @@ func _test_swing_release_and_regrab(swing: ParkourRopeSwing, rest_connector: Vec
 	await _ticks(1)
 	_chibi.chibi_input.set_touch_jump(false)
 	_check.call(settled_on_swing and _chibi.current_state == "Locomotion" and _chibi._active_swing == null
-		and not swing.is_ridden and _chibi.swing_cooldown > 0.40,
+		and not swing.is_ridden and _chibi.swing_cooldown > 0.40
+		and not _chibi._rope_swing_backflip_active,
 		"Touch Jump releases on the next physics tick and starts the usual swing cooldown")
 	var released_motion := swing.get_connector_world() - before_position
 	_check.call(before_velocity.length() > 0.75 and released_motion.length() < 0.15
@@ -340,6 +345,7 @@ func _test_swing_keyboard_crossing() -> void:
 	var reached_release := _chibi.current_state == "RopeSwing" and _chibi._swing_angle > 0.42
 	_swing_keyboard_jump(true)
 	await _ticks(1)
+	var early_release_kept_normal_pose := not _chibi._rope_swing_backflip_active
 	_swing_keyboard_jump(false)
 	for _tick in 110:
 		if _chibi.is_on_floor():
@@ -347,8 +353,329 @@ func _test_swing_keyboard_crossing() -> void:
 		await _ticks(1)
 	Input.action_release(&"move_forward")
 	var feet := _chibi.global_position
-	_check.call(reached_release and _chibi.is_on_floor() and feet.y > 2.15 and feet.z < -33.75,
-		"The usual keyboard jump-off reaches the far swing pad (height %.2f m, z %.2f m)" % [feet.y, feet.z])
+	_check.call(reached_release and early_release_kept_normal_pose and _chibi.is_on_floor()
+		and feet.y > 2.15 and feet.z < -33.75,
+		"An early keyboard release keeps its normal launch and reaches the far pad (height %.2f m, z %.2f m)" % [feet.y, feet.z])
+
+
+func _test_swing_forward_release_window() -> void:
+	var early := await _run_keyboard_swing_release_at_angle(deg_to_rad(-4.0))
+	var later := await _run_keyboard_swing_release_at_angle(deg_to_rad(12.0), true)
+	var edge_z := -33.75
+	var early_position: Vector3 = early["position"]
+	var early_z := early_position.z
+	var early_miss: bool = early["reached"] and not early["backflip"] \
+		and early["on_floor"] and early_z > edge_z \
+		and early_z < edge_z + 0.55
+	_check.call(early_miss,
+		"Holding forward after an early low-angle release comes up just short of the far pad (z %.2f)" % early_z)
+	var later_position: Vector3 = later["position"]
+	var later_z := later_position.z
+	var later_y := later_position.y
+	var later_lands_on_edge: bool = later["reached"] and later["on_floor"] and later_z <= edge_z \
+		and later_z > edge_z - 0.45 and absf(later_y - 2.20) < 0.08
+	_check.call(later_lands_on_edge,
+		"Holding forward after a later low-angle release just lands on the far-pad edge (y %.2f, z %.2f)" % [later_y, later_z])
+
+
+func _run_keyboard_swing_release_at_angle(
+	target_angle: float,
+	continue_forward_to_pad: bool = false
+) -> Dictionary:
+	_reset(Vector3(-11.5, 2.24, -23.25))
+	Input.action_press(&"move_forward")
+	for _tick in 100:
+		if _chibi.global_position.z <= -25.97:
+			break
+		await _ticks(1)
+	_swing_keyboard_jump(true)
+	await _ticks(1)
+	_swing_keyboard_jump(false)
+	var mounted := await _move_until_state("RopeSwing", 45)
+	var reached := false
+	for _tick in 220:
+		if not mounted:
+			break
+		if _chibi._swing_angle >= target_angle and _chibi._swing_ang_vel > 0.0:
+			reached = true
+			break
+		await _ticks(1)
+	var backflip := false
+	if reached:
+		_swing_keyboard_jump(true)
+		await _ticks(1)
+		_swing_keyboard_jump(false)
+		backflip = _chibi._rope_swing_backflip_active
+		for _tick in 110:
+			if _chibi.is_on_floor():
+				if not continue_forward_to_pad \
+					or (_chibi.global_position.y >= 2.19 and _chibi.global_position.z <= -33.75):
+					break
+			await _ticks(1)
+	var on_floor := _chibi.is_on_floor()
+	var position := _chibi.global_position
+	Input.action_release(&"move_forward")
+	return {
+		"reached": reached,
+		"on_floor": on_floor,
+		"position": position,
+		"backflip": backflip,
+	}
+
+
+func _test_swing_backflip_release_timing() -> void:
+	var mounted := await _run_up_to_swing()
+	if not mounted:
+		_check.call(false, "An early rising-arc touch release starts one visual backflip")
+		_check.call(false, "The full-swing backflip preserves the original release velocity")
+		return
+
+	_test_swing_backflip_release_gate_directions()
+	var swing_cap := RopeSwingSolver.maximum_arc(_chibi._swing_max_angle)
+	var release_threshold := swing_cap * ParkourController.ROPE_SWING_BACKFLIP_ARC_RATIO
+	var release_arc_limit := swing_cap * ParkourController.ROPE_SWING_BACKFLIP_ARC_MAX_RATIO
+	var reached_early_rising_arc := false
+	var release_angle := 0.0
+	var release_angular_speed := 0.0
+	for _tick in 400:
+		_chibi.chibi_input.set_touch_move(Vector2.UP if _chibi._swing_ang_vel >= 0.0 else Vector2.DOWN)
+		await _ticks(1)
+		var moving_upward := _chibi._swing_angle * _chibi._swing_ang_vel > 0.0
+		if absf(_chibi._swing_angle) >= release_threshold \
+			and absf(_chibi._swing_angle) < release_arc_limit and moving_upward \
+			and absf(_chibi._swing_ang_vel) >= ParkourController.ROPE_SWING_BACKFLIP_RISING_MIN_ANGULAR_SPEED \
+			and absf(_chibi._swing_ang_vel) <= ParkourController.ROPE_SWING_BACKFLIP_RISING_MAX_ANGULAR_SPEED:
+			reached_early_rising_arc = true
+			release_angle = _chibi._swing_angle
+			release_angular_speed = _chibi._swing_ang_vel
+			break
+	_chibi.chibi_input.set_touch_move(Vector2.UP)
+	var release_pose := _chibi.visual_pivot.transform
+	var expected_velocity := _swing_release_velocity()
+	var expected_after_physics := expected_velocity
+	var expected_planar := Vector3(expected_velocity.x, 0.0, expected_velocity.z)
+	var forward_target := _chibi.camera_ctrl.get_forward_xz() * _chibi._run_speed_limit(false)
+	expected_planar = expected_planar.move_toward(
+		forward_target, _chibi.config.ground_accel * _chibi.config.air_control / 60.0
+	)
+	expected_after_physics.x = expected_planar.x
+	expected_after_physics.y -= _chibi.config.gravity / 60.0
+	expected_after_physics.z = expected_planar.z
+	var rising_gate_passed := reached_early_rising_arc and _chibi._is_rope_swing_backflip_release_eligible()
+	_chibi.chibi_input.set_touch_jump(true)
+	await _ticks(1)
+	_chibi.chibi_input.set_touch_jump(false)
+	var backflip_started := _chibi._rope_swing_backflip_active
+	var launch_preserved := _chibi.velocity.distance_to(expected_after_physics) < 0.03
+	_check.call(rising_gate_passed and backflip_started,
+		"Jump starts its backflip on the early rising arc (%.1f%% cap, %.2f rad/s)" % [
+			absf(release_angle) / swing_cap * 100.0, absf(release_angular_speed)
+		])
+	_check.call(launch_preserved,
+		"The full-swing backflip follows tangent velocity without an initiation boost")
+	_check.call(_chibi.current_anim_label != "JumpStart",
+		"A valid flip flows directly into the turn without a jump-start pose")
+	if not backflip_started:
+		return
+	var first_progress := _chibi.get_rope_swing_backflip_progress()
+	_chibi._set_rope_swing_backflip_pose(0.0)
+	var release_continuity := _chibi.visual_pivot.transform.is_equal_approx(release_pose)
+	_chibi._set_rope_swing_backflip_pose(first_progress)
+	_check.call(release_continuity,
+		"The eased turn starts from the exact leaned release pose")
+	var release_rate_blended := _chibi._rope_swing_backflip_initial_turn_slope > 0.0 \
+		and ParkourController._rope_swing_backflip_turn_progress(
+			0.02, _chibi._rope_swing_backflip_initial_turn_slope
+		) > ParkourController._rope_swing_backflip_turn_progress(0.02)
+	var turn_follows_swing_direction := signf(_chibi._rope_swing_backflip_target_pitch) \
+		== signf(_chibi._swing_ang_vel)
+	_check.call(release_rate_blended and turn_follows_swing_direction,
+		"The flip carries signed swing motion into its opening and matches its rise direction")
+
+	await _ticks(4)
+	var early_start_basis := _chibi.visual_pivot.transform.basis
+	await _ticks(9)
+	var early_end_basis := _chibi.visual_pivot.transform.basis
+	var early_delta := _swing_visual_pitch_delta(early_start_basis, early_end_basis)
+	var release_basis := release_pose.basis.orthonormalized()
+	var relative_to_release := release_basis.inverse() * _chibi.visual_pivot.transform.basis.orthonormalized()
+	var observed_turn := atan2(relative_to_release.y.z, relative_to_release.y.y)
+	var release_rotation := (_chibi._visual_rest_transform.basis.inverse() * release_pose.basis).orthonormalized()
+	var release_pitch := atan2(release_rotation.y.z, release_rotation.y.y)
+	var turn_progress := _chibi.get_rope_swing_backflip_progress()
+	var expected_turn := (_chibi._rope_swing_backflip_target_pitch - release_pitch) \
+		* ParkourController._rope_swing_backflip_turn_progress(
+			turn_progress, _chibi._rope_swing_backflip_initial_turn_slope
+		)
+	var turn_error := absf(wrapf(observed_turn - expected_turn + PI, 0.0, TAU) - PI)
+	var turn_matches_curve := turn_progress > 0.25 and turn_error < 0.05
+	_check.call(_chibi._rope_swing_backflip_active and turn_matches_curve,
+		"The backflip follows its front-loaded turn curve (error %.3f rad)" % turn_error)
+	await _ticks(14)
+	var late_start_basis := _chibi.visual_pivot.transform.basis
+	await _ticks(9)
+	var late_end_basis := _chibi.visual_pivot.transform.basis
+	var late_delta := _swing_visual_pitch_delta(late_start_basis, late_end_basis)
+	_check.call(early_delta > late_delta * 1.5,
+		"The backflip rotates farther early than late (%.1f° vs %.1f°)" % [
+			rad_to_deg(early_delta), rad_to_deg(late_delta)
+	])
+	var reached_far_pad := _chibi.is_on_floor() and _chibi.global_position.y > 2.15 \
+		and _chibi.global_position.z < -33.75
+	_chibi.chibi_input.set_touch_move(Vector2.ZERO)
+	await _ticks(12)
+	_check.call(not _chibi._rope_swing_backflip_active
+		and _chibi.visual_pivot.transform.is_equal_approx(_chibi._visual_rest_transform),
+		"The backflip returns to the normal airborne pose after one turn")
+	_check.call(reached_far_pad,
+		"A tangent-only flip release reaches the far pad before the turn finishes")
+	var release_weights := ChibiPoseModifier.rope_swing_backflip_pose_weights(0.0)
+	var tuck_weights := ChibiPoseModifier.rope_swing_backflip_pose_weights(0.20)
+	var landing_weights := ChibiPoseModifier.rope_swing_backflip_pose_weights(0.92)
+	_check.call(release_weights.x > 0.95 and release_weights.y < 0.02
+		and tuck_weights.y > 0.95 and landing_weights.z > 0.75 and landing_weights.y < 0.10,
+		"The backflip tucks early and gradually opens toward landing")
+	var bounce_start := ChibiPoseModifier.rope_swing_landing_bounce_weights(0.0)
+	var bounce_rebound := ChibiPoseModifier.rope_swing_landing_bounce_weights(
+		ChibiPoseModifier.ROPE_SWING_LANDING_BOUNCE_DURATION * 0.17
+	)
+	var bounce_end := ChibiPoseModifier.rope_swing_landing_bounce_weights(
+		ChibiPoseModifier.ROPE_SWING_LANDING_BOUNCE_DURATION
+	)
+	_check.call(bounce_start.x > 0.99 and bounce_start.y < 0.01
+		and bounce_rebound.y > 0.99 and bounce_end.x < 0.01 and bounce_end.y < 0.01,
+		"The landing bounce compresses first, rebounds, then settles")
+
+
+func _test_swing_neutral_jump_releases() -> void:
+	var swing := _gym.get_node("Zone4_AerialCircuit/RopeSwing_01") as ParkourRopeSwing
+	var full_arc := RopeSwingSolver.maximum_arc(deg_to_rad(swing.max_swing_angle_deg))
+	var low_neutral := await _run_controlled_swing_release(full_arc * 0.20, 1.1, Vector2.ZERO)
+	var flip_neutral := await _run_controlled_swing_release(full_arc * 0.70, 1.2, Vector2.ZERO)
+	var late_forward := await _run_controlled_swing_release(full_arc * 0.85, -0.4, Vector2.UP)
+	var near_apex_forward := await _run_controlled_swing_release(full_arc * 0.92, 0.2, Vector2.UP)
+	_check.call(low_neutral.no_flip and low_neutral.locked and low_neutral.falling,
+		"Neutral Jump on the low arc releases without a boost")
+	_check.call(flip_neutral.no_flip and flip_neutral.locked and flip_neutral.falling,
+		"Neutral Jump in the flip window releases without starting a flip")
+	_check.call(late_forward.no_flip and late_forward.locked and late_forward.falling \
+		and late_forward.keeps_tangent,
+		"A held-forward late release falls while preserving tangent momentum and suppressing air steer")
+	_check.call(near_apex_forward.no_flip and near_apex_forward.locked and near_apex_forward.falling,
+		"A held-forward release just before the apex drops without a hop")
+
+
+func _run_controlled_swing_release(angle: float, angular_speed: float, move: Vector2) -> Dictionary:
+	_reset(Vector3(4.0, 8.0, 21.0))
+	await _ticks(1)
+	var swing := _gym.get_node("Zone4_AerialCircuit/RopeSwing_01") as ParkourRopeSwing
+	_chibi._swing_length = swing.rope_length
+	_chibi._swing_max_angle = deg_to_rad(swing.max_swing_angle_deg)
+	_chibi._swing_plane_fwd = Vector3.FORWARD
+	_chibi._swing_angle = angle
+	_chibi._swing_ang_vel = angular_speed
+	_chibi.chibi_input.set_touch_move(move)
+	_chibi.transition_to("RopeSwing")
+	var expected := _swing_release_velocity()
+	_chibi._jump_off_rope_swing()
+	var no_flip := not _chibi._rope_swing_backflip_active \
+		and not _chibi._rope_swing_backflip_landing_pending
+	var locked := _chibi._rope_swing_drop_air_control_locked
+	await _ticks(1)
+	var expected_planar := Vector3(expected.x, 0.0, expected.z)
+	expected_planar = expected_planar.move_toward(Vector3.ZERO, _chibi.config.air_decel / 60.0)
+	var actual_planar := Vector3(_chibi.velocity.x, 0.0, _chibi.velocity.z)
+	return {
+		"no_flip": no_flip and _chibi.current_anim_label != "JumpStart",
+		"locked": locked,
+		"falling": _chibi.velocity.y < 0.0,
+		"keeps_tangent": actual_planar.distance_to(expected_planar) < 0.03,
+	}
+
+
+func _test_swing_backflip_release_gate_directions() -> void:
+	var saved_angle := _chibi._swing_angle
+	var saved_velocity := _chibi._swing_ang_vel
+	var full_arc := RopeSwingSolver.maximum_arc(_chibi._swing_max_angle)
+	var threshold := full_arc * ParkourController.ROPE_SWING_BACKFLIP_ARC_RATIO
+	var upper_limit := full_arc * ParkourController.ROPE_SWING_BACKFLIP_ARC_MAX_RATIO
+	var angle := threshold * 1.02
+	_chibi._swing_angle = angle
+	_chibi._swing_ang_vel = 1.2
+	var positive_rising := _chibi._is_rope_swing_backflip_release_eligible()
+	_chibi._swing_angle = -angle
+	_chibi._swing_ang_vel = -1.2
+	var negative_rising := _chibi._is_rope_swing_backflip_release_eligible()
+	_chibi._swing_angle = angle
+	_chibi._swing_ang_vel = -1.2
+	var high_descent_rejected := not _chibi._is_rope_swing_backflip_release_eligible() \
+		and not _chibi._is_rope_swing_low_jump_release()
+	_chibi._swing_angle = threshold * 0.98
+	_chibi._swing_ang_vel = 1.2
+	var low_arc_rejected := not _chibi._is_rope_swing_backflip_release_eligible()
+	var low_rising_keeps_jump := _chibi._is_rope_swing_low_jump_release()
+	_chibi._swing_angle = full_arc * 0.88
+	_chibi._swing_ang_vel = 0.10
+	var apex_release_drops := not _chibi._is_rope_swing_backflip_release_eligible() \
+		and not _chibi._is_rope_swing_low_jump_release()
+	_chibi._swing_angle = upper_limit * 1.01
+	_chibi._swing_ang_vel = 1.2
+	var full_extension_rejected := not _chibi._is_rope_swing_backflip_release_eligible() \
+		and not _chibi._is_rope_swing_low_jump_release()
+	_chibi._swing_angle = threshold * 0.50
+	_chibi._swing_ang_vel = -1.2
+	var low_descending_drops := not _chibi._is_rope_swing_low_jump_release()
+	_chibi._swing_angle = deg_to_rad(2.0)
+	_chibi._swing_ang_vel = -0.8
+	var near_bottom_keeps_jump := _chibi._is_rope_swing_low_jump_release()
+	_chibi._swing_angle = saved_angle
+	_chibi._swing_ang_vel = saved_velocity
+	_check.call(positive_rising and negative_rising and high_descent_rejected
+		and low_arc_rejected and low_rising_keeps_jump and apex_release_drops
+		and full_extension_rejected and low_descending_drops and near_bottom_keeps_jump,
+		"The gate flips only in the rising window, keeps low rising jumps, and drops late presses")
+
+
+func _swing_visual_pitch_delta(from_basis: Basis, to_basis: Basis) -> float:
+	var relative := from_basis.orthonormalized().inverse() * to_basis.orthonormalized()
+	return absf(atan2(relative.y.z, relative.y.y))
+
+
+func _swing_release_velocity() -> Vector3:
+	var tangent := _chibi._swing_plane_fwd * cos(_chibi._swing_angle) + Vector3.UP * sin(_chibi._swing_angle)
+	return tangent * (_chibi._swing_ang_vel * _chibi._swing_length)
+
+
+func _test_swing_backflip_cleanup() -> void:
+	_reset(OPEN_DECK)
+	await _ticks(12)
+	_chibi._start_rope_swing_backflip(_chibi.visual_pivot.transform)
+	await _ticks(1)
+	var landing_cleared := _chibi.is_on_floor() and not _chibi._rope_swing_backflip_active \
+		and _chibi.visual_pivot.transform.is_equal_approx(_chibi._visual_rest_transform)
+	_check.call(landing_cleared, "Landing interrupts the backflip and restores the normal pose")
+
+	_chibi._start_rope_swing_backflip(_chibi.visual_pivot.transform)
+	_chibi.transition_to("Slide")
+	var interruption_cleared := not _chibi._rope_swing_backflip_active \
+		and not _chibi._rope_swing_backflip_landing_pending \
+		and is_zero_approx(_chibi._rope_swing_backflip_landing_time_left) \
+		and _chibi.visual_pivot.transform.is_equal_approx(_chibi._visual_rest_transform)
+	_check.call(interruption_cleared,
+		"A movement-state interruption clears the backflip pose and pending landing")
+
+	_chibi.transition_to("Locomotion")
+	_chibi._rope_swing_backflip_active = false
+	_chibi._rope_swing_backflip_landing_pending = true
+	_chibi._rope_swing_backflip_landing_time_left = 0.5
+	_chibi._rope_swing_drop_air_control_locked = true
+	_chibi.transition_to("PoolSwim")
+	var finished_turn_interruption_cleared := not _chibi._rope_swing_backflip_landing_pending \
+		and is_zero_approx(_chibi._rope_swing_backflip_landing_time_left) \
+		and not _chibi._rope_swing_drop_air_control_locked
+	_check.call(finished_turn_interruption_cleared,
+		"A state change after the turn clears its pending landing and drop control")
+	_reset(OPEN_DECK)
 
 
 func _swing_keyboard_jump(pressed: bool) -> void:

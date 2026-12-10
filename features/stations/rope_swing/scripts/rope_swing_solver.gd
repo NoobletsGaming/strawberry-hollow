@@ -16,7 +16,7 @@ static func advance(
 	max_angle: float
 ) -> Vector2:
 	var gravity := 9.8 / maxf(0.1, rope_length)
-	var arc := clampf(max_angle + deg_to_rad(20.0), 0.1, deg_to_rad(85.0))
+	var arc := maximum_arc(max_angle)
 	var arc_energy := gravity * (1.0 - cos(arc))
 	var drive := clampf(input, -1.0, 1.0) * clampf(pump_accel, 0.0, 0.24 * gravity)
 
@@ -33,3 +33,8 @@ static func advance(
 		angle += dt * angular_velocity
 
 	return Vector2(angle, angular_velocity)
+
+
+static func maximum_arc(max_angle: float) -> float:
+	## Return the solver's energy-capped swing arc for a station's authored angle.
+	return clampf(max_angle + deg_to_rad(20.0), 0.1, deg_to_rad(85.0))

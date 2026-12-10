@@ -35,6 +35,14 @@ const CARRY_MAX_CHAIN_EXTENSION := 0.03
 const CARRY_HAND_SIDE_OFFSET := 0.105
 const CARRY_HAND_BELOW_PROP_BOTTOM := 0.035
 const CARRY_HAND_BACK_OFFSET := 0.05
+const ROPE_SWING_MAX_PUMP_TUCK_DEG := 26.0
+const BACKFLIP_HIP_TUCK_DEG := 34.0
+const BACKFLIP_KNEE_TUCK_DEG := 70.0
+const BACKFLIP_ARM_TUCK_DEG := 34.0
+const BACKFLIP_ELBOW_TUCK_DEG := 54.0
+const ROPE_SWING_RELEASE_BLEND_DURATION := 0.085
+const ROPE_SWING_LANDING_BOUNCE_DURATION := 0.38
+const ROPE_SWING_LANDING_FOOT_PLANT_DURATION := 0.16
 
 ## Post-AnimationTree SkeletonModifier3D porting:
 ## 1. ChibiLedgeAnimInstance.cpp: per-hand 2-stage FindGrip raycast, LedgeShimmy alternating lift arc,
@@ -227,6 +235,13 @@ var _ground_actual_sole_world: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _ground_actual_valid: Array[bool] = [false, false]
 var _wind_support_side := -1
 var _scarf_landing_support_side := -1
+var _rope_swing_release_local_poses: Array[Transform3D] = []
+var _rope_swing_release_pose_valid := false
+var _rope_swing_release_blend_active := false
+var _rope_swing_release_blend_elapsed := 0.0
+var _rope_swing_landing_bounce_active := false
+var _rope_swing_landing_bounce_elapsed := 0.0
+var _rope_swing_landing_support_side := -1
 var _root_bone: int = -1
 var _pelvis_bone: int = -1
 var _spine_bone: int = -1
@@ -273,6 +288,8 @@ func _init_bones() -> void:
 	var skel := get_skeleton()
 	if skel == null:
 		return
+	if _rope_swing_release_local_poses.size() != 6:
+		_rope_swing_release_local_poses.resize(6)
 	_root_bone = skel.find_bone("root")
 	_pelvis_bone = skel.find_bone("pelvis")
 	_spine_bone = skel.find_bone("spine_01")
@@ -1065,6 +1082,82 @@ func begin_scarf_landing_contact(travel: Vector3) -> int:
 	return chosen_side
 
 
+func begin_rope_swing_landing_bounce(travel: Vector3) -> int:
+	clear_rope_swing_landing_bounce()
+	if runner_body == null or parkour_state != "Locomotion" or not _can_use_ground_contacts():
+		return -1
+	if not _bones_ready:
+		_init_bones()
+	var skel := get_skeleton()
+	if skel == null or not _bones_ready:
+		return -1
+	if _ground_feet.size() != 2:
+		_ground_feet = [GroundFootContact.new(), GroundFootContact.new()]
+	reset_ground_contacts()
+
+	var travel_direction := travel.slide(Vector3.UP)
+	if travel_direction.length_squared() < 0.0025:
+		travel_direction = (runner_body.get_real_velocity() - runner_body.get_platform_velocity()).slide(Vector3.UP)
+	if travel_direction.length_squared() < 0.0025:
+		travel_direction = -runner_body.global_basis.z.slide(Vector3.UP)
+	travel_direction = travel_direction.normalized()
+
+	var chosen_side := -1
+	var best_lead := -INF
+	for side in 2:
+		_capture_ground_foot(skel, side, false)
+		var foot := _ground_feet[side]
+		if not foot.anchored or (foot.support != null and not is_instance_valid(foot.support)):
+			continue
+		foot.weight = 1.0
+		if not _ground_foot_reachable(skel, side, foot):
+			_clear_ground_foot(side)
+			continue
+		var target_ankle := foot.sole_world() - foot.ankle_to_sole_world()
+		var lead := (target_ankle - runner_body.global_position).dot(travel_direction)
+		if lead > best_lead:
+			best_lead = lead
+			chosen_side = side
+	for side in 2:
+		if side != chosen_side:
+			_clear_ground_foot(side)
+	if chosen_side >= 0:
+		_ground_feet[chosen_side].weight = 1.0
+		_ground_feet[chosen_side].gait_contact_active = false
+
+	_rope_swing_landing_bounce_active = true
+	_rope_swing_landing_bounce_elapsed = 0.0
+	_rope_swing_landing_support_side = chosen_side
+	return chosen_side
+
+
+func clear_rope_swing_landing_bounce() -> void:
+	if _rope_swing_landing_support_side >= 0:
+		_clear_ground_foot(_rope_swing_landing_support_side)
+	_rope_swing_landing_bounce_active = false
+	_rope_swing_landing_bounce_elapsed = 0.0
+	_rope_swing_landing_support_side = -1
+
+
+func clear_rope_swing_release_pose() -> void:
+	_rope_swing_release_pose_valid = false
+	_rope_swing_release_blend_active = false
+	_rope_swing_release_blend_elapsed = 0.0
+
+
+static func rope_swing_landing_bounce_weights(elapsed: float) -> Vector2:
+	var t := clampf(elapsed / ROPE_SWING_LANDING_BOUNCE_DURATION, 0.0, 1.0)
+	var compression := 1.0 - smoothstep(0.0, 0.11, t)
+	var rebound := smoothstep(0.07, 0.17, t) * (1.0 - smoothstep(0.17, 1.0, t))
+	return Vector2(compression, rebound)
+
+
+func _rope_swing_landing_plant_weight() -> float:
+	if not _rope_swing_landing_bounce_active or _rope_swing_landing_support_side < 0:
+		return 0.0
+	return 1.0 - smoothstep(0.0, ROPE_SWING_LANDING_FOOT_PLANT_DURATION, _rope_swing_landing_bounce_elapsed)
+
+
 ## Called once after CharacterBody3D movement on the physics tick. Contact points are
 ## stored in support-local space so a moving floor carries a planted sole with it.
 func update_ground_targets(delta: float) -> void:
@@ -1090,6 +1183,7 @@ func update_ground_targets(delta: float) -> void:
 	var gait_weight := clampf(anim_ctrl.get_ground_gait_weight(), 0.0, 1.0)
 	var pivot_weight := clampf(runner_body.ground_pivot_weight, 0.0, 1.0)
 	var pivot_side := runner_body.ground_pivot_side
+	var backflip_plant_weight := _rope_swing_landing_plant_weight()
 	var landing_support_active := _scarf_landing_support_side >= 0 \
 		and _scarf_landing_support_side < _ground_feet.size() \
 		and _ground_feet[_scarf_landing_support_side].landing_promotion \
@@ -1098,7 +1192,7 @@ func update_ground_targets(delta: float) -> void:
 	if not landing_support_active:
 		_scarf_landing_support_side = -1
 	var raw_wind_support := maxf(runner_body.wind_brace_weight, runner_body.wind_recoil_weight)
-	var wind_support_requested := not landing_support_active \
+	var wind_support_requested := not landing_support_active and backflip_plant_weight <= 0.001 \
 		and (raw_wind_support >= WIND_SUPPORT_WEIGHT_THRESHOLD or wind_pose_recoil_blend >= 0.18)
 	if landing_support_active:
 		# The first landing shoe owns its strike; wind brace may choose a support
@@ -1114,6 +1208,11 @@ func update_ground_targets(delta: float) -> void:
 		var foot := _ground_feet[side]
 		if foot.anchored and foot.support != null and not is_instance_valid(foot.support):
 			_clear_ground_foot(side)
+			foot = _ground_feet[side]
+		var backflip_landing_contact := side == _rope_swing_landing_support_side \
+			and backflip_plant_weight > 0.001
+		if backflip_landing_contact and not foot.anchored:
+			_capture_ground_foot(skel, side, false)
 			foot = _ground_feet[side]
 
 		# Curves show contact starting ~0.02 cycle before each measured strike.
@@ -1190,7 +1289,8 @@ func update_ground_targets(delta: float) -> void:
 					continue
 
 		wind_support_active = wind_support_requested and _wind_support_side == side
-		var wants_contact := pivot_active or stance_active or wind_support_active or landing_contact_active
+		var wants_contact := pivot_active or stance_active or wind_support_active \
+			or landing_contact_active or backflip_landing_contact
 		if not wants_contact:
 			if foot.anchored:
 				_clear_ground_foot(side)
@@ -1210,7 +1310,10 @@ func update_ground_targets(delta: float) -> void:
 			stance_weight,
 			maxf(
 				pivot_weight if pivot_active else 0.0,
-				maxf(1.0 if wind_support_active else 0.0, landing_contact_weight)
+				maxf(
+					maxf(1.0 if wind_support_active else 0.0, landing_contact_weight),
+					backflip_plant_weight if backflip_landing_contact else 0.0
+				)
 			)
 		)
 		if pivot_active and foot.weight >= 0.80 and not _ground_foot_reachable(skel, side, foot):
@@ -1492,6 +1595,11 @@ func _process_modification_with_delta(_delta: float) -> void:
 		_apply_scarf_preview(skel, _delta)
 		return
 	_advance_wind_pose(_delta)
+	if parkour_state == "RopeSwing":
+		_rope_swing_release_blend_active = false
+		_rope_swing_release_blend_elapsed = 0.0
+	elif parkour_state != "Locomotion":
+		clear_rope_swing_release_pose()
 
 	if dive_gear != null and runner_body != null:
 		var depth := 0.0
@@ -1533,9 +1641,12 @@ func _process_modification_with_delta(_delta: float) -> void:
 	if _ledge_weight > 0.001 and (_arms[0].active or _arms[1].active):
 		_apply_ledge_ik(skel)
 	if parkour_state == "RopeSwing" and runner_body != null:
+		_apply_rope_swing_pump_pose(skel)
 		_apply_rope_swing_grips(skel)
+		_cache_rope_swing_release_pose(skel)
 	if wind_pose_brace_blend > 0.001 or wind_pose_recoil_blend > 0.001:
 		_apply_wind_brace_pose(skel)
+	_apply_rope_swing_landing_bounce_pose(skel, _delta)
 	if runner_body != null and runner_body.has_balance_footing():
 		_balance_weight = move_toward(_balance_weight, 1.0, maxf(_delta, 0.0) * 18.0)
 		_apply_balance_foot_ik(skel)
@@ -1555,6 +1666,11 @@ func _process_modification_with_delta(_delta: float) -> void:
 		and (parkour_state == "Locomotion" or parkour_state == "PoolSwim"):
 		_apply_dive_gear_gesture(skel)
 	_apply_scarf_glide_pose(skel, _delta)
+	if runner_body != null:
+		var backflip_progress := runner_body.get_rope_swing_backflip_progress()
+		if backflip_progress >= 0.0:
+			_apply_rope_swing_backflip_pose(skel, backflip_progress)
+	_apply_rope_swing_release_blend(skel, _delta)
 	if parkour_state == "RopeLine" and _head_bone >= 0:
 		var head_pose := skel.get_bone_global_pose(_head_bone)
 		head_pose.origin += skel.global_transform.basis.inverse() * Vector3.DOWN * SLOTH_HEAD_CLEARANCE
@@ -2985,6 +3101,150 @@ func _apply_balance_rope_grip(skel: Skeleton3D) -> void:
 		skel.set_bone_global_pose(arm.bones[0], skel_inv * (solved["upper"] as Transform3D))
 		skel.set_bone_global_pose(arm.bones[1], skel_inv * (solved["lower"] as Transform3D))
 		skel.set_bone_global_pose(arm.bones[2], skel_inv * hand)
+
+
+static func rope_swing_backflip_pose_weights(progress: float) -> Vector3:
+	var t := clampf(progress, 0.0, 1.0)
+	var extension := 1.0 - smoothstep(0.0, 0.14, t)
+	var tuck := smoothstep(0.02, 0.16, t) * (1.0 - smoothstep(0.38, 0.78, t))
+	var opening := smoothstep(0.30, 0.98, t)
+	return Vector3(extension, tuck, opening)
+
+
+static func rope_swing_backflip_arm_open_weight(progress: float) -> float:
+	var t := clampf(progress, 0.0, 1.0)
+	var opening := rope_swing_backflip_pose_weights(t).z
+	return maxf(opening, smoothstep(0.02, 0.13, t))
+
+
+func _cache_rope_swing_release_pose(skel: Skeleton3D) -> void:
+	if _rope_swing_release_local_poses.size() != 6:
+		_rope_swing_release_local_poses.resize(6)
+	for side in 2:
+		for joint in 3:
+			_rope_swing_release_local_poses[side * 3 + joint] = skel.get_bone_global_pose(_arms[side].bones[joint])
+	_rope_swing_release_pose_valid = true
+
+
+func _apply_rope_swing_release_blend(skel: Skeleton3D, delta: float) -> void:
+	if parkour_state != "Locomotion" or not _rope_swing_release_pose_valid:
+		return
+	if not _rope_swing_release_blend_active:
+		_rope_swing_release_blend_active = true
+		_rope_swing_release_blend_elapsed = 0.0
+	var weight := 1.0 - smoothstep(
+		0.0, ROPE_SWING_RELEASE_BLEND_DURATION, _rope_swing_release_blend_elapsed
+	)
+	for side in 2:
+		for joint in 3:
+			var bone := _arms[side].bones[joint]
+			var current := skel.get_bone_global_pose(bone)
+			var release_pose := _rope_swing_release_local_poses[side * 3 + joint]
+			skel.set_bone_global_pose(bone, _blend_world_pose(current, release_pose, weight))
+	_rope_swing_release_blend_elapsed += maxf(delta, 0.0)
+	if _rope_swing_release_blend_elapsed >= ROPE_SWING_RELEASE_BLEND_DURATION:
+		clear_rope_swing_release_pose()
+
+
+func _apply_rope_swing_landing_bounce_pose(skel: Skeleton3D, delta: float) -> void:
+	if not _rope_swing_landing_bounce_active:
+		return
+	if runner_body == null or parkour_state != "Locomotion" or not runner_body.is_on_floor():
+		clear_rope_swing_landing_bounce()
+		return
+	var weights := rope_swing_landing_bounce_weights(_rope_swing_landing_bounce_elapsed)
+	var compression := weights.x
+	var rebound := weights.y
+	var skeleton_world := skel.global_transform
+	var skeleton_inverse := skeleton_world.affine_inverse()
+	var actor_right := skeleton_world.basis.orthonormalized().x.normalized()
+	if _pelvis_bone >= 0:
+		var pelvis := skeleton_world * skel.get_bone_global_pose(_pelvis_bone)
+		pelvis.origin += Vector3.UP * (-0.012 * compression + 0.008 * rebound)
+		skel.set_bone_global_pose(_pelvis_bone, skeleton_inverse * pelvis)
+	_rotate_bone_pose_world(
+		skel, skeleton_world, skeleton_inverse, _spine_bone, actor_right,
+		deg_to_rad(-2.0 * compression + 1.5 * rebound)
+	)
+	for side in 2:
+		var bones := _leg_bones[side]
+		var hip_pitch := deg_to_rad(2.0 * compression - 1.0 * rebound)
+		var knee_pitch := deg_to_rad(-12.0 * compression + 4.0 * rebound)
+		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, bones[0], actor_right, hip_pitch)
+		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, bones[1], actor_right, knee_pitch)
+	_rope_swing_landing_bounce_elapsed += maxf(delta, 0.0)
+	if _rope_swing_landing_bounce_elapsed >= ROPE_SWING_LANDING_BOUNCE_DURATION:
+		clear_rope_swing_landing_bounce()
+
+
+func _apply_rope_swing_pump_pose(skel: Skeleton3D) -> void:
+	if runner_body == null:
+		return
+	var sample := runner_body.get_rope_swing_pump_sample()
+	var angle_phase := clampf(sample.x, -1.0, 1.0)
+	var speed_phase := clampf(sample.y, -1.0, 1.0)
+	var load := smoothstep(0.10, 0.78, absf(speed_phase))
+	var skeleton_world := skel.global_transform
+	var skeleton_inverse := skeleton_world.affine_inverse()
+	var actor_basis := skeleton_world.basis.orthonormalized()
+	var right := actor_basis.x.normalized()
+	var spine_pitch := deg_to_rad(8.0 * angle_phase - 2.5 * speed_phase)
+	var pelvis_pitch := deg_to_rad(-3.0 * angle_phase)
+	_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, _pelvis_bone, right, pelvis_pitch)
+	_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, _spine_bone, right, spine_pitch)
+	for side in 2:
+		var bones := _leg_bones[side]
+		var hip_pitch := deg_to_rad(ROPE_SWING_MAX_PUMP_TUCK_DEG * load - 4.0 * (1.0 - load))
+		var knee_pitch := deg_to_rad(-42.0 * load)
+		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, bones[0], right, hip_pitch)
+		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, bones[1], right, knee_pitch)
+
+
+func _apply_rope_swing_backflip_pose(skel: Skeleton3D, progress: float) -> void:
+	var weights := rope_swing_backflip_pose_weights(progress)
+	var extension := weights.x
+	var tuck := weights.y
+	var opening := weights.z
+	var arm_opening := rope_swing_backflip_arm_open_weight(progress)
+	var skeleton_world := skel.global_transform
+	var skeleton_inverse := skeleton_world.affine_inverse()
+	var actor_basis := skeleton_world.basis.orthonormalized()
+	var right := actor_basis.x.normalized()
+	var forward := -actor_basis.z.normalized()
+	var spine_pitch := deg_to_rad(5.0 * extension - 15.0 * tuck + 2.0 * opening)
+	var pelvis_pitch := deg_to_rad(-5.0 * tuck + 2.0 * opening)
+	_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, _pelvis_bone, right, pelvis_pitch)
+	_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, _spine_bone, right, spine_pitch)
+	for side in 2:
+		var bones := _leg_bones[side]
+		var hip_pitch := deg_to_rad(-8.0 * extension + BACKFLIP_HIP_TUCK_DEG * tuck)
+		var knee_pitch := deg_to_rad(-BACKFLIP_KNEE_TUCK_DEG * tuck)
+		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, bones[0], right, hip_pitch)
+		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, bones[1], right, knee_pitch)
+		var side_sign := -1.0 if side == 0 else 1.0
+		var upper_arm := _arms[side].bones[0]
+		var lower_arm := _arms[side].bones[1]
+		var arm_pitch := deg_to_rad(-BACKFLIP_ARM_TUCK_DEG * tuck)
+		var elbow_pitch := deg_to_rad(BACKFLIP_ELBOW_TUCK_DEG * tuck)
+		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, upper_arm, right, arm_pitch)
+		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, lower_arm, right, elbow_pitch)
+		var arm_open := deg_to_rad(26.0 * arm_opening * -side_sign)
+		_rotate_bone_pose_world(skel, skeleton_world, skeleton_inverse, upper_arm, forward, arm_open)
+
+
+func _rotate_bone_pose_world(
+	skel: Skeleton3D,
+	skeleton_world: Transform3D,
+	skeleton_inverse: Transform3D,
+	bone: int,
+	axis: Vector3,
+	angle: float
+) -> void:
+	if bone < 0 or absf(angle) < 0.0001 or axis.length_squared() < 0.0001:
+		return
+	var bone_world := skeleton_world * skel.get_bone_global_pose(bone)
+	bone_world.basis = (Basis(Quaternion(axis.normalized(), angle)) * bone_world.basis).orthonormalized()
+	skel.set_bone_global_pose(bone, skeleton_inverse * bone_world)
 
 
 func _apply_rope_swing_grips(skel: Skeleton3D) -> void:

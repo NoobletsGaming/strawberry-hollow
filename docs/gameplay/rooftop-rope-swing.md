@@ -1,6 +1,8 @@
 # Rooftop Gym rope swing
 
-Run across the start pad in the aerial circuit and jump toward the hanging handle. Chibi grabs it automatically when it passes within reach and she has room to swing. Move along the swing to pump and move sideways to steer. Press Jump to let go and carry the swing's momentum toward the far pad.
+Run across the start pad in the aerial circuit and jump toward the hanging handle. Chibi grabs it automatically when it passes within reach and she has room to swing. Move along the swing to pump and move sideways to steer.
+
+Hold forward when you press Jump to jump off or flip. Press as the rope starts to rise for a regular jump-off. If you press too soon, you can reach the face of the far pad before you are high enough to land on top. Press high while Chibi is still rising for a backflip. With no forward input, or at the top of the arc or on the way back down, Jump releases the rope into a drop. Normal movement resumes when Chibi lands. Keep holding forward to reach the far pad, then ease off as you approach it. Chibi opens her arms through the flip and bends her knees on touchdown.
 
 The rope bends as it takes Chibi's weight and changes direction. After a jump-off, the empty handle keeps swinging and gradually settles. Once the brief regrab cooldown has elapsed, a jump can catch the handle while it is still moving. Aim for the handle's current path.
 
