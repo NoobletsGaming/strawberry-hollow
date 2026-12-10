@@ -321,7 +321,7 @@ func _build_state_chart() -> Node:
 	ledge_comp.name = "Ledge"
 	ledge_comp.set_script(COMPOUND_STATE_SCRIPT)
 	root_state.add_child(ledge_comp)
-	for sname in ["LedgeHang", "LedgeShimmy", "LedgeCorner", "MantleUp"]:
+	for sname in ["LedgeHang", "LedgeShimmy", "LedgeCorner", "LedgeTransfer", "MantleUp"]:
 		var st := Node.new()
 		st.name = sname
 		st.set_script(ATOMIC_STATE_SCRIPT)
