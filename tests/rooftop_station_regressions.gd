@@ -371,6 +371,7 @@ func _test_swing_backflip_release_timing() -> void:
 			reached_full_swing_apex = true
 			break
 	_chibi.chibi_input.set_touch_move(Vector2.ZERO)
+	var release_pose := _chibi.visual_pivot.transform
 	var expected_velocity := _swing_release_velocity()
 	var expected_after_physics := expected_velocity
 	var expected_planar := Vector3(expected_velocity.x, 0.0, expected_velocity.z)
@@ -390,16 +391,36 @@ func _test_swing_backflip_release_timing() -> void:
 		"The full-swing backflip preserves the original release velocity")
 	if not backflip_started:
 		return
+	var first_turn := release_pose.basis.orthonormalized().inverse() \
+		* _chibi.visual_pivot.transform.basis.orthonormalized()
+	var release_continuity := first_turn.y.dot(Vector3.UP) > 0.995 \
+		and release_pose.origin.distance_to(_chibi.visual_pivot.transform.origin) < 0.02
+	_check.call(release_continuity,
+		"The backflip carries the leaned release pose into its first frame")
 
 	await _ticks(22)
-	var relative_basis := _chibi._visual_rest_transform.basis.inverse() * _chibi.visual_pivot.transform.basis
-	var halfway_rotation := relative_basis.y.dot(Vector3.DOWN) > 0.95
+	var release_basis := release_pose.basis.orthonormalized()
+	var relative_to_release := release_basis.inverse() * _chibi.visual_pivot.transform.basis.orthonormalized()
+	var observed_turn := atan2(relative_to_release.y.z, relative_to_release.y.y)
+	var release_rotation := (_chibi._visual_rest_transform.basis.inverse() * release_pose.basis).orthonormalized()
+	var release_pitch := atan2(release_rotation.y.z, release_rotation.y.y)
+	var turn_progress := _chibi.get_rope_swing_backflip_progress()
+	var expected_turn := (TAU - release_pitch) \
+		* ParkourController._rope_swing_backflip_turn_progress(turn_progress)
+	var turn_error := absf(wrapf(observed_turn - expected_turn + PI, 0.0, TAU) - PI)
+	var halfway_rotation := turn_progress > 0.35 and turn_error < 0.05
 	_check.call(_chibi._rope_swing_backflip_active and halfway_rotation,
-		"The release rotates Chibi backward through one full turn")
+		"The backflip accelerates through its tucked middle (turn error %.3f rad)" % turn_error)
 	await _ticks(30)
 	_check.call(not _chibi._rope_swing_backflip_active
 		and _chibi.visual_pivot.transform.is_equal_approx(_chibi._visual_rest_transform),
 		"The backflip returns to the normal airborne pose after one turn")
+	var release_weights := ChibiPoseModifier.rope_swing_backflip_pose_weights(0.0)
+	var tuck_weights := ChibiPoseModifier.rope_swing_backflip_pose_weights(0.52)
+	var landing_weights := ChibiPoseModifier.rope_swing_backflip_pose_weights(0.96)
+	_check.call(release_weights.x > 0.95 and release_weights.y < 0.02
+		and tuck_weights.y > 0.95 and landing_weights.z > 0.90 and landing_weights.y < 0.02,
+		"The release extends, the middle tucks, and the landing pose opens")
 
 
 func _swing_release_velocity() -> Vector3:
@@ -411,13 +432,13 @@ func _swing_release_velocity() -> Vector3:
 func _test_swing_backflip_cleanup() -> void:
 	_reset(OPEN_DECK)
 	await _ticks(12)
-	_chibi._start_rope_swing_backflip()
+	_chibi._start_rope_swing_backflip(_chibi.visual_pivot.transform)
 	await _ticks(1)
 	var landing_cleared := _chibi.is_on_floor() and not _chibi._rope_swing_backflip_active \
 		and _chibi.visual_pivot.transform.is_equal_approx(_chibi._visual_rest_transform)
 	_check.call(landing_cleared, "Landing interrupts the backflip and restores the normal pose")
 
-	_chibi._start_rope_swing_backflip()
+	_chibi._start_rope_swing_backflip(_chibi.visual_pivot.transform)
 	_chibi.transition_to("Slide")
 	var interruption_cleared := not _chibi._rope_swing_backflip_active \
 		and _chibi.visual_pivot.transform.is_equal_approx(_chibi._visual_rest_transform)

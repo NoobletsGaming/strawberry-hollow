@@ -214,6 +214,8 @@ var _swing_time: float = 0.0
 var _swing_entry_offset := Vector3.ZERO
 var _rope_swing_backflip_active := false
 var _rope_swing_backflip_elapsed := 0.0
+var _rope_swing_backflip_release_pitch := 0.0
+var _rope_swing_backflip_start_center := Vector3.ZERO
 
 # External controllers (Water / Climbing)
 var _active_water_body: WaterBody3D = null
@@ -3039,10 +3041,26 @@ func get_rope_swing_grip_weight() -> float:
 	return smoothstep(0.03, 0.13, _swing_time) if current_state == "RopeSwing" else 0.0
 
 
+func get_rope_swing_pump_sample() -> Vector2:
+	if current_state != "RopeSwing":
+		return Vector2.ZERO
+	var angle_unit := clampf(_swing_angle / maxf(_swing_max_angle, 0.1), -1.0, 1.0)
+	var natural_frequency := sqrt(9.8 / maxf(_swing_length, 0.8))
+	var peak_speed := maxf(0.35, natural_frequency * maxf(_swing_max_angle, 0.25))
+	var speed_unit := clampf(_swing_ang_vel / peak_speed, -1.0, 1.0)
+	return Vector2(angle_unit, speed_unit)
+
+
 func get_rope_swing_hand_target(side: int) -> Vector3:
 	if not is_instance_valid(_active_swing):
 		return Vector3.INF
 	return _active_swing.get_hand_grip_world(side)
+
+
+func get_rope_swing_backflip_progress() -> float:
+	if not _rope_swing_backflip_active:
+		return -1.0
+	return clampf(_rope_swing_backflip_elapsed / ROPE_SWING_BACKFLIP_DURATION, 0.0, 1.0)
 
 
 func _release_rope_swing() -> void:
@@ -3055,6 +3073,7 @@ func _release_rope_swing() -> void:
 
 func _jump_off_rope_swing() -> void:
 	var do_backflip := _is_rope_swing_backflip_apex()
+	var release_pose := visual_pivot.transform if do_backflip and visual_pivot != null else _visual_rest_transform
 	_release_rope_swing()
 	var tangent := _swing_plane_fwd * cos(_swing_angle) + Vector3.UP * sin(_swing_angle)
 	var lin_vel := tangent * (_swing_ang_vel * _swing_length)
@@ -3064,7 +3083,7 @@ func _jump_off_rope_swing() -> void:
 	transition_to("Locomotion")
 	_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
 	if do_backflip:
-		_start_rope_swing_backflip()
+		_start_rope_swing_backflip(release_pose)
 
 
 func _is_rope_swing_backflip_apex() -> bool:
@@ -3073,11 +3092,15 @@ func _is_rope_swing_backflip_apex() -> bool:
 		and absf(_swing_ang_vel) <= ROPE_SWING_BACKFLIP_MAX_ANGULAR_SPEED
 
 
-func _start_rope_swing_backflip() -> void:
+func _start_rope_swing_backflip(release_pose: Transform3D) -> void:
 	if visual_pivot == null:
 		return
 	_rope_swing_backflip_active = true
 	_rope_swing_backflip_elapsed = 0.0
+	var release_rotation := (_visual_rest_transform.basis.inverse() * release_pose.basis).orthonormalized()
+	_rope_swing_backflip_release_pitch = atan2(release_rotation.y.z, release_rotation.y.y)
+	var center := Vector3.UP * config.capsule_height * 0.5
+	_rope_swing_backflip_start_center = release_pose * center
 	_set_rope_swing_backflip_pose(0.0)
 
 
@@ -3088,18 +3111,24 @@ func _update_rope_swing_backflip(delta: float) -> void:
 		_clear_rope_swing_backflip()
 		return
 	_rope_swing_backflip_elapsed += delta
-	var progress := clampf(_rope_swing_backflip_elapsed / ROPE_SWING_BACKFLIP_DURATION, 0.0, 1.0)
+	var progress := get_rope_swing_backflip_progress()
 	_set_rope_swing_backflip_pose(progress)
 	if progress >= 1.0:
 		_clear_rope_swing_backflip()
 
 
 func _set_rope_swing_backflip_pose(progress: float) -> void:
-	var angle := TAU * clampf(progress, 0.0, 1.0)
-	var flip_basis := Basis(Vector3.RIGHT, angle)
+	var t := clampf(progress, 0.0, 1.0)
+	var angle := lerpf(_rope_swing_backflip_release_pitch, TAU, _rope_swing_backflip_turn_progress(t))
+	var flip_basis := _visual_rest_transform.basis * Basis(Vector3.RIGHT, angle)
 	var center := Vector3.UP * config.capsule_height * 0.5
-	var flip_transform := Transform3D(flip_basis, center - flip_basis * center)
-	visual_pivot.transform = _visual_rest_transform * flip_transform
+	var rest_center := _visual_rest_transform * center
+	var turn_center := _rope_swing_backflip_start_center.lerp(rest_center, smoothstep(0.0, 1.0, t))
+	visual_pivot.transform = Transform3D(flip_basis, turn_center - flip_basis * center)
+
+
+static func _rope_swing_backflip_turn_progress(progress: float) -> float:
+	return smoothstep(0.0, 1.0, clampf(progress, 0.0, 1.0))
 
 
 func _clear_rope_swing_backflip() -> void:
@@ -3108,6 +3137,8 @@ func _clear_rope_swing_backflip() -> void:
 		return
 	_rope_swing_backflip_active = false
 	_rope_swing_backflip_elapsed = 0.0
+	_rope_swing_backflip_release_pitch = 0.0
+	_rope_swing_backflip_start_center = Vector3.ZERO
 	if visual_pivot != null:
 		visual_pivot.transform = _visual_rest_transform
 
