@@ -27,6 +27,7 @@ const ROPE_SWING_BACKFLIP_RISING_MAX_ANGULAR_SPEED := 1.80
 const ROPE_SWING_BACKFLIP_MAX_INITIAL_TURN_SLOPE := 0.22
 const ROPE_SWING_BACKFLIP_DURATION := 0.78
 const ROPE_SWING_BACKFLIP_LANDING_WINDOW := 1.25
+const ROPE_SWING_FORWARD_INPUT_DEADZONE := 0.15
 const VAULT_PHASES := [0.0, 0.24, 0.42, 0.72, 1.0]
 const WallClimbMotion := preload("res://features/runner/climbing/wall_climb_motion.gd")
 const WallClimbGeometry := preload("res://features/runner/climbing/wall_climb_geometry.gd")
@@ -224,6 +225,7 @@ var _rope_swing_backflip_initial_turn_slope := 0.0
 var _rope_swing_backflip_start_center := Vector3.ZERO
 var _rope_swing_backflip_landing_pending := false
 var _rope_swing_backflip_landing_time_left := 0.0
+var _rope_swing_drop_air_control_locked := false
 
 # External controllers (Water / Climbing)
 var _active_water_body: WaterBody3D = null
@@ -398,6 +400,8 @@ func transition_to(new_state: String) -> void:
 	if new_state != "Locomotion" and pose_mod != null:
 		pose_mod.clear_rope_swing_release_pose()
 		pose_mod.clear_rope_swing_landing_bounce()
+	if new_state != "Locomotion":
+		_rope_swing_drop_air_control_locked = false
 	_wall_run_entry_armed = false
 	if current_state == "Locomotion" and new_state != "Locomotion":
 		_ledge_drop_coast_time = 0.0
@@ -476,6 +480,7 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 		pose_mod.reset_swim_pose()
 		pose_mod.clear_rope_swing_release_pose()
 		pose_mod.clear_rope_swing_landing_bounce()
+	_rope_swing_drop_air_control_locked = false
 	if is_instance_valid(_active_line):
 		_active_line.call("notify_rider_release")
 	if is_instance_valid(_active_swing):
@@ -917,6 +922,7 @@ func _execute_ground_jump() -> void:
 	_wall_run_entry_armed = Vector2(velocity.x, velocity.z).length() >= config.wall_run_entry_min_speed
 	jump_buffer_timer = 0.0
 	coyote_timer = 0.0
+	_rope_swing_drop_air_control_locked = false
 	if pose_mod != null:
 		pose_mod.clear_rope_swing_landing_bounce()
 	if anim_ctrl != null:
@@ -1077,7 +1083,11 @@ func _update_scarf_bank(lateral_input: float, delta: float, glide_open: float) -
 # ---------------------------------------------------------------------------
 func _update_locomotion(delta: float) -> void:
 	var on_floor := is_on_floor()
+	if on_floor:
+		_rope_swing_drop_air_control_locked = false
 	var move_in := chibi_input.move_vec if chibi_input else Vector2.ZERO
+	if _rope_swing_drop_air_control_locked and not on_floor:
+		move_in = Vector2.ZERO
 	var cam_fwd := camera_ctrl.get_forward_xz() if camera_ctrl else -global_transform.basis.z
 	var cam_right := camera_ctrl.get_right_xz() if camera_ctrl else global_transform.basis.x
 	var wish := cam_right * move_in.x - cam_fwd * move_in.y
@@ -3097,8 +3107,10 @@ func _release_rope_swing() -> void:
 
 
 func _jump_off_rope_swing() -> void:
-	var do_backflip := _is_rope_swing_backflip_release_eligible()
-	var do_jump_boost := _is_rope_swing_low_jump_release()
+	var has_forward_input := _has_rope_swing_forward_input()
+	var do_backflip := has_forward_input and _is_rope_swing_backflip_release_eligible()
+	var do_jump_boost := has_forward_input and _is_rope_swing_low_jump_release()
+	_rope_swing_drop_air_control_locked = not do_backflip and not do_jump_boost
 	var release_pose := visual_pivot.transform if do_backflip and visual_pivot != null else _visual_rest_transform
 	_release_rope_swing()
 	var tangent := _swing_plane_fwd * cos(_swing_angle) + Vector3.UP * sin(_swing_angle)
@@ -3106,6 +3118,8 @@ func _jump_off_rope_swing() -> void:
 	velocity = lin_vel
 	if do_jump_boost:
 		velocity.y += _swing_launch_boost_up
+	elif _rope_swing_drop_air_control_locked:
+		velocity.y = minf(velocity.y, 0.0)
 	if juice:
 		juice.play_sfx("Whee")
 	transition_to("Locomotion")
@@ -3113,6 +3127,11 @@ func _jump_off_rope_swing() -> void:
 		_start_rope_swing_backflip(release_pose)
 	elif do_jump_boost:
 		_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
+
+
+func _has_rope_swing_forward_input() -> bool:
+	return chibi_input != null \
+		and chibi_input.move_vec.y < -ROPE_SWING_FORWARD_INPUT_DEADZONE
 
 
 func _is_rope_swing_low_jump_release() -> bool:
