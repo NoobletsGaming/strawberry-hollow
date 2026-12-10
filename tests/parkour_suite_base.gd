@@ -3,8 +3,7 @@ extends SceneTree
 ## Shared base for the parkour gym tests. It holds the checks and helpers that
 ## used to live in one long script. Each test that extends it overrides
 ## _run_checks() to run only its own part, so the full test run can spread
-## them across processes. run_tests.gd still runs every part in one process
-## for the release build.
+## them across processes.
 
 var _passed: int = 0
 var _failed: int = 0

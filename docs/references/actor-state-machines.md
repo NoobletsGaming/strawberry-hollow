@@ -59,10 +59,10 @@ godot --headless --path . --script res://tests/test_manual_expressions.gd
 godot --headless --path . --script res://tests/test_expression_interruptions.gd
 ```
 
-Run the gameplay suite for changes that affect runner movement or shared state handling.
+Run the gym parkour tests for changes that affect runner movement or shared state handling.
 
 ```sh
-godot --headless --path . --script res://tests/run_tests.gd
+godot --headless --path . --script res://tests/run_all.gd -- --filter parkour
 ```
 
 For villager work, add checks for two actors with independent orders, a rejected order, and chunk unload followed by return. Keep the existing fall, picker, and Auto interruption case when changing expression priority.

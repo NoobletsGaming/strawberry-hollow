@@ -6,7 +6,7 @@ Use the configured Godot 4.7.2 executable from the game root. Follow docs/refere
 
 ```sh
 godot --headless --path . --import
-godot --headless --path . --script res://tests/run_tests.gd
+godot --headless --path . --script res://tests/run_all.gd
 godot --headless --path . --script res://tests/test_menu_level_flow.gd
 godot --headless --path . --script res://tests/test_menu_level_flow.gd -- --mobile-menu
 godot --headless --path . --fixed-fps 60 --script res://tests/test_first_steps_full_journey.gd
