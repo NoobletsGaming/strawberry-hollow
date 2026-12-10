@@ -948,6 +948,9 @@ func _execute_ground_jump() -> void:
 func _execute_midair_jump() -> void:
 	_jump_sequence = JumpSequence.SECOND_JUMP
 	jump_buffer_timer = 0.0
+	if _rope_swing_backflip_landing_pending:
+		_rope_swing_backflip_landing_pending = false
+		_rope_swing_backflip_landing_time_left = 0.0
 	velocity.y = config.jump_velocity
 	if juice:
 		juice.trigger_squash(0.91, 1.13)
@@ -3219,6 +3222,8 @@ func _update_rope_swing_backflip(delta: float) -> void:
 	_set_rope_swing_backflip_pose(progress)
 	if progress >= 1.0:
 		_clear_rope_swing_backflip(false)
+		# A full airborne turn counts as the first jump in the sequence.
+		_jump_sequence = JumpSequence.FIRST_JUMP
 
 
 func _set_rope_swing_backflip_pose(progress: float) -> void:
