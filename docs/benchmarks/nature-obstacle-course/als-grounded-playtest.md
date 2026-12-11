@@ -1,5 +1,7 @@
 # Ramp and uneven-ground playtest
 
+[See the ramp correction and terrain recheck](ramp-foot-plant-recheck.md) for updated results. This page preserves the original review captures.
+
 [Paired replay](als-grounded-playtest.mp4) · [Exact inputs and measurements](als-grounded-playtest-inputs.json) · [Original Checkpoint 2 comparison](adaptive-comparison.md)
 
 Open **Title → Play → Roaming Atlas → Nature Course**. In the **Course** pause page, choose a checkpoint and reset before each run. The normal visit uses Adaptive. For Baseline, launch the same build with `godot --path . -- --nature-baseline`.

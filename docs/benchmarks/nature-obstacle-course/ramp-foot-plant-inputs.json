@@ -1,0 +1,718 @@
+{
+  "pose_source_git_blob": "93f1d1a8a1db6f85a2963cc30a6b2c69db96d36c",
+  "renderer": "Godot 4.7.2 Forward Mobile, Metal 4.0 on Apple M1",
+  "viewport": [
+    1280,
+    720
+  ],
+  "physics_hz": 60,
+  "sample_interval_ticks": 2,
+  "cases": [
+    {
+      "input": {
+        "name": "stand-sideways-on-ramp",
+        "position": [
+          -1.5,
+          0.78,
+          7.0
+        ],
+        "yaw": -1.5707963267948966,
+        "fixed_camera": {
+          "position": [
+            0.2,
+            1.55,
+            7.85
+          ],
+          "target": [
+            -1.5,
+            0.95,
+            7.0
+          ]
+        },
+        "settle": 24,
+        "facing": true,
+        "steps": [
+          {
+            "actions": [],
+            "ticks": 72
+          },
+          {
+            "actions": [],
+            "ticks": 72,
+            "right_mouse": true
+          },
+          {
+            "actions": [],
+            "ticks": 28,
+            "right_mouse": false
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -1.5,
+          0.715,
+          7.0
+        ],
+        "end": [
+          -1.5,
+          0.715,
+          7.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          172
+        ],
+        "steady_samples_below_0_35_mps": {},
+        "steady_samples_at_or_above_0_35_mps": {},
+        "peak_steady_post_ik_error_m": null,
+        "stance_intervals": [
+          {
+            "window": "idle_no_rmb",
+            "ticks": [
+              30,
+              72
+            ],
+            "sample_count": 22,
+            "dual_plant_samples": 0,
+            "contact_targets": [],
+            "max_target_drift_m": null
+          },
+          {
+            "window": "rmb_held",
+            "ticks": [
+              108,
+              144
+            ],
+            "sample_count": 19,
+            "dual_plant_samples": 0,
+            "contact_targets": [],
+            "max_target_drift_m": null
+          },
+          {
+            "window": "idle_after_rmb_release",
+            "ticks": [
+              156,
+              172
+            ],
+            "sample_count": 9,
+            "dual_plant_samples": 0,
+            "contact_targets": [],
+            "max_target_drift_m": null
+          }
+        ]
+      },
+      "adaptive": {
+        "start": [
+          -1.5,
+          0.715,
+          7.0
+        ],
+        "end": [
+          -1.5,
+          0.715,
+          7.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          172
+        ],
+        "steady_samples_below_0_35_mps": {
+          "Grade30": 172
+        },
+        "steady_samples_at_or_above_0_35_mps": {},
+        "peak_steady_post_ik_error_m": 0.0003,
+        "stance_intervals": [
+          {
+            "window": "idle_no_rmb",
+            "ticks": [
+              30,
+              72
+            ],
+            "sample_count": 22,
+            "dual_plant_samples": 22,
+            "contact_targets": [
+              [
+                -1.463,
+                0.73,
+                6.907
+              ],
+              [
+                -1.463,
+                0.62,
+                7.097
+              ]
+            ],
+            "max_target_drift_m": 0.0
+          },
+          {
+            "window": "rmb_held",
+            "ticks": [
+              108,
+              144
+            ],
+            "sample_count": 19,
+            "dual_plant_samples": 19,
+            "contact_targets": [
+              [
+                -1.463,
+                0.73,
+                6.907
+              ],
+              [
+                -1.463,
+                0.62,
+                7.097
+              ]
+            ],
+            "max_target_drift_m": 0.0
+          },
+          {
+            "window": "idle_after_rmb_release",
+            "ticks": [
+              156,
+              172
+            ],
+            "sample_count": 9,
+            "dual_plant_samples": 9,
+            "contact_targets": [
+              [
+                -1.463,
+                0.73,
+                6.907
+              ],
+              [
+                -1.463,
+                0.62,
+                7.097
+              ]
+            ],
+            "max_target_drift_m": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "name": "run-across-ramp",
+        "position": [
+          -2.05,
+          0.78,
+          7.0
+        ],
+        "yaw": -1.5707963267948966,
+        "fixed_camera": {
+          "position": [
+            -1.55,
+            1.55,
+            9.0
+          ],
+          "target": [
+            -1.5,
+            0.92,
+            7.0
+          ]
+        },
+        "settle": 24,
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 13
+          },
+          {
+            "actions": [],
+            "ticks": 24
+          },
+          {
+            "actions": [
+              "move_back"
+            ],
+            "ticks": 13
+          },
+          {
+            "actions": [],
+            "ticks": 24
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -2.05,
+          0.715,
+          7.0
+        ],
+        "end": [
+          -2.197,
+          0.709,
+          7.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          74
+        ],
+        "steady_samples_below_0_35_mps": {},
+        "steady_samples_at_or_above_0_35_mps": {
+          "Grade30": 1
+        },
+        "peak_steady_post_ik_error_m": 0.00799
+      },
+      "adaptive": {
+        "start": [
+          -2.05,
+          0.715,
+          7.0
+        ],
+        "end": [
+          -2.197,
+          0.709,
+          7.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          74
+        ],
+        "steady_samples_below_0_35_mps": {
+          "Grade30": 13
+        },
+        "steady_samples_at_or_above_0_35_mps": {
+          "Grade30": 1
+        },
+        "peak_steady_post_ik_error_m": 0.02379
+      }
+    },
+    {
+      "input": {
+        "name": "uneven-root-crossing",
+        "position": [
+          0.0,
+          0.02,
+          -20.7
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 42.0
+          },
+          {
+            "actions": [
+              "move_left"
+            ],
+            "ticks": 12.0
+          },
+          {
+            "actions": [],
+            "ticks": 20.0
+          }
+        ],
+        "fixed_camera": {
+          "position": [
+            3.0,
+            1.65,
+            -21.5
+          ],
+          "target": [
+            0.0,
+            0.57,
+            -22.5
+          ]
+        }
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.201,
+          -20.7
+        ],
+        "end": [
+          -1.285,
+          0.201,
+          -23.911
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          74
+        ],
+        "steady_samples_below_0_35_mps": {},
+        "steady_samples_at_or_above_0_35_mps": {
+          "RootsLanding": 2
+        },
+        "peak_steady_post_ik_error_m": 0.00031
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.201,
+          -20.7
+        ],
+        "end": [
+          -1.285,
+          0.201,
+          -23.911
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          74
+        ],
+        "steady_samples_below_0_35_mps": {
+          "RootsLanding": 8
+        },
+        "steady_samples_at_or_above_0_35_mps": {
+          "RootsLanding": 2
+        },
+        "peak_steady_post_ik_error_m": 0.00031
+      }
+    },
+    {
+      "input": {
+        "name": "boulder-low-skirt",
+        "position": [
+          -9.52,
+          0.42,
+          -10.65
+        ],
+        "settle": 24,
+        "fixed_camera": {
+          "position": [
+            -7.6,
+            1.24,
+            -10.05
+          ],
+          "target": [
+            -9.35,
+            0.58,
+            -10.65
+          ]
+        },
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "strength": 0.4,
+            "ticks": 45
+          },
+          {
+            "actions": [],
+            "ticks": 18
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -9.52,
+          0.392,
+          -10.65
+        ],
+        "end": [
+          -9.802,
+          0.001,
+          -11.245
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          63
+        ],
+        "steady_samples_below_0_35_mps": {},
+        "steady_samples_at_or_above_0_35_mps": {},
+        "peak_steady_post_ik_error_m": null
+      },
+      "adaptive": {
+        "start": [
+          -9.52,
+          0.392,
+          -10.65
+        ],
+        "end": [
+          -9.802,
+          0.001,
+          -11.245
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          63
+        ],
+        "steady_samples_below_0_35_mps": {
+          "03 Bank Boulder StoneCollision": 1,
+          "Terrain": 14
+        },
+        "steady_samples_at_or_above_0_35_mps": {},
+        "peak_steady_post_ik_error_m": 0.00995
+      }
+    },
+    {
+      "input": {
+        "name": "root-supported-stride",
+        "position": [
+          -0.68,
+          0.54,
+          -22.45
+        ],
+        "yaw": -1.5707963267948966,
+        "settle": 24,
+        "fixed_camera": {
+          "position": [
+            0.95,
+            1.35,
+            -20.45
+          ],
+          "target": [
+            -0.35,
+            0.62,
+            -22.45
+          ]
+        },
+        "steps": [
+          {
+            "actions": [],
+            "ticks": 52
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "strength": 0.64,
+            "ticks": 32
+          },
+          {
+            "actions": [],
+            "ticks": 20
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -0.68,
+          0.496,
+          -22.45
+        ],
+        "end": [
+          0.587,
+          0.343,
+          -22.45
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          104
+        ],
+        "steady_samples_below_0_35_mps": {},
+        "steady_samples_at_or_above_0_35_mps": {},
+        "peak_steady_post_ik_error_m": null
+      },
+      "adaptive": {
+        "start": [
+          -0.68,
+          0.496,
+          -22.45
+        ],
+        "end": [
+          0.587,
+          0.343,
+          -22.45
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          104
+        ],
+        "steady_samples_below_0_35_mps": {
+          "LowRootB": 66
+        },
+        "steady_samples_at_or_above_0_35_mps": {},
+        "peak_steady_post_ik_error_m": 0.0003
+      }
+    },
+    {
+      "input": {
+        "name": "rock-supported-stride",
+        "position": [
+          -9.15,
+          0.85,
+          -11.12
+        ],
+        "yaw": -1.5707963267948966,
+        "settle": 24,
+        "fixed_camera": {
+          "position": [
+            -7.68,
+            1.48,
+            -9.75
+          ],
+          "target": [
+            -9.12,
+            0.87,
+            -11.1
+          ]
+        },
+        "steps": [
+          {
+            "actions": [],
+            "ticks": 52
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "strength": 0.63,
+            "ticks": 24
+          },
+          {
+            "actions": [],
+            "ticks": 20
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -9.15,
+          0.645,
+          -11.12
+        ],
+        "end": [
+          -8.077,
+          0.0,
+          -11.131
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          96
+        ],
+        "steady_samples_below_0_35_mps": {},
+        "steady_samples_at_or_above_0_35_mps": {},
+        "peak_steady_post_ik_error_m": null
+      },
+      "adaptive": {
+        "start": [
+          -9.15,
+          0.645,
+          -11.12
+        ],
+        "end": [
+          -8.077,
+          0.0,
+          -11.131
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          96
+        ],
+        "steady_samples_below_0_35_mps": {
+          "03 Bank Boulder Raised MossCollision": 52
+        },
+        "steady_samples_at_or_above_0_35_mps": {},
+        "peak_steady_post_ik_error_m": 0.00521
+      }
+    },
+    {
+      "input": {
+        "name": "rock-downslope-stride",
+        "position": [
+          -9.0,
+          0.83,
+          -11.29
+        ],
+        "yaw": 3.141592653589793,
+        "settle": 24,
+        "fixed_camera": {
+          "position": [
+            -7.75,
+            1.5,
+            -9.65
+          ],
+          "target": [
+            -9.0,
+            0.83,
+            -11.05
+          ]
+        },
+        "steps": [
+          {
+            "actions": [],
+            "ticks": 52
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "strength": 0.33,
+            "ticks": 23
+          },
+          {
+            "actions": [],
+            "ticks": 20
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -9.0,
+          0.703,
+          -11.29
+        ],
+        "end": [
+          -9.0,
+          0.662,
+          -11.06
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          95
+        ],
+        "steady_samples_below_0_35_mps": {},
+        "steady_samples_at_or_above_0_35_mps": {},
+        "peak_steady_post_ik_error_m": null
+      },
+      "adaptive": {
+        "start": [
+          -9.0,
+          0.703,
+          -11.29
+        ],
+        "end": [
+          -9.0,
+          0.662,
+          -11.06
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          95
+        ],
+        "steady_samples_below_0_35_mps": {
+          "03 Bank Boulder Raised MossCollision": 70
+        },
+        "steady_samples_at_or_above_0_35_mps": {},
+        "peak_steady_post_ik_error_m": 0.00289
+      }
+    }
+  ]
+}

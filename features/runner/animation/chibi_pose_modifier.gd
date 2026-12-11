@@ -47,6 +47,8 @@ const ADAPTIVE_FACING_TURN_ENTRY_DEG := 55.0
 const ADAPTIVE_FACING_TURN_SETTLE_DEG := 15.0
 const ADAPTIVE_TURN_STEP_DURATION := 0.38
 const ADAPTIVE_IDLE_FOOT_SPEED := 0.12
+const ADAPTIVE_IDLE_SUPPORT_PELVIS_REACH_MAX := 0.12
+const ADAPTIVE_IDLE_SUPPORT_PELVIS_BLEND_RATE := 18.0
 const ADAPTIVE_FACING_BLEND_RATE := 12.0
 const ADAPTIVE_DUCK_PELVIS_DROP := 0.18
 const ADAPTIVE_DUCK_SPINE_PITCH_DEG := 26.0
@@ -287,6 +289,8 @@ var _last_wind_reset_serial := -1
 var _adaptive_ground_weight := 0.0
 var _adaptive_facing_offset := 0.0
 var _adaptive_duck_weight := 0.0
+var _adaptive_idle_pelvis_reach := 0.0
+var _adaptive_modifier_delta := 0.0
 var _adaptive_support_velocity := Vector3.ZERO
 var _adaptive_support_acceleration := Vector3.ZERO
 var _adaptive_previous_support_velocity := Vector3.ZERO
@@ -1204,7 +1208,7 @@ func update_ground_targets(delta: float) -> void:
 	var gait_weight := clampf(anim_ctrl.get_ground_gait_weight(), 0.0, 1.0)
 	var adaptive_idle_facing := _is_adaptive_idle_facing()
 	var adaptive_turn_step := _advance_adaptive_turn_step(delta, adaptive_idle_facing)
-	var adaptive_idle_contact := adaptive_idle_facing and not adaptive_turn_step
+	var adaptive_idle_contact := _is_adaptive_idle_support() and not adaptive_turn_step
 	var pivot_weight := clampf(runner_body.ground_pivot_weight, 0.0, 1.0)
 	var pivot_side := runner_body.ground_pivot_side
 	var backflip_plant_weight := _rope_swing_landing_plant_weight()
@@ -1519,6 +1523,7 @@ func _reset_adaptive_ground_pose() -> void:
 	_adaptive_ground_weight = 0.0
 	_adaptive_facing_offset = 0.0
 	_adaptive_duck_weight = 0.0
+	_adaptive_idle_pelvis_reach = 0.0
 	_adaptive_support_velocity = Vector3.ZERO
 	_adaptive_support_acceleration = Vector3.ZERO
 	_adaptive_previous_support_velocity = Vector3.ZERO
@@ -1530,7 +1535,11 @@ func _reset_adaptive_ground_pose() -> void:
 
 
 func _is_adaptive_idle_facing() -> bool:
-	if not _adaptive_ground_profile_enabled() or not _adaptive_facing_requested() \
+	return _adaptive_facing_requested() and _is_adaptive_idle_support()
+
+
+func _is_adaptive_idle_support() -> bool:
+	if not _adaptive_ground_profile_enabled() \
 		or parkour_state != "Locomotion" or runner_body == null or not runner_body.is_on_floor():
 		return false
 	return _adaptive_relative_ground_velocity().length() <= ADAPTIVE_IDLE_FOOT_SPEED
@@ -1904,7 +1913,8 @@ func _ground_pelvis_drop_required(
 	side: int,
 	foot: GroundFootContact,
 	weight: float,
-	use_interpolated_transform: bool = false
+	use_interpolated_transform: bool = false,
+	max_drop: float = GROUND_PELVIS_COMPRESSION_MAX
 ) -> float:
 	if _pelvis_bone < 0 or weight <= 0.0:
 		return 0.0
@@ -1918,11 +1928,11 @@ func _ground_pelvis_drop_required(
 	var horizontal_delta := target_ankle - hip
 	horizontal_delta.y = 0.0
 	if horizontal_delta.length() >= reach:
-		return GROUND_PELVIS_COMPRESSION_MAX * clampf(weight, 0.0, 1.0)
+		return max_drop * clampf(weight, 0.0, 1.0)
 	var max_vertical := sqrt(maxf(0.0, reach * reach - horizontal_delta.length_squared()))
 	var vertical_distance := maxf(0.0, hip.y - target_ankle.y)
 	var required := maxf(0.0, vertical_distance - max_vertical + 0.002)
-	return minf(required, GROUND_PELVIS_COMPRESSION_MAX) * clampf(weight, 0.0, 1.0)
+	return minf(required, max_drop) * clampf(weight, 0.0, 1.0)
 
 
 func _start_ground_foot_release(side: int) -> void:
@@ -1943,6 +1953,7 @@ func _clear_ground_foot(side: int) -> void:
 
 
 func _process_modification_with_delta(_delta: float) -> void:
+	_adaptive_modifier_delta = maxf(_delta, 0.0)
 	if not _bones_ready:
 		_init_bones()
 	var skel := get_skeleton()
@@ -2912,10 +2923,34 @@ func _apply_ground_foot_ik(skel: Skeleton3D) -> void:
 	var skel_inv := skel_world.affine_inverse()
 	var actor_basis := runner_body.get_global_transform_interpolated().basis if runner_body != null else skel_world.basis
 	var pelvis_drop := 0.0
+	var adaptive_idle_pair := _is_adaptive_idle_support() \
+		and _ground_feet[0].anchored and _ground_feet[1].anchored \
+		and not _ground_feet[0].releasing and not _ground_feet[1].releasing \
+		and _ground_feet[0].weight >= 0.85 and _ground_feet[1].weight >= 0.85
+	var adaptive_idle_reach_target := 0.0
 	for side in 2:
 		var foot := _ground_feet[side]
 		if foot.anchored and foot.weight > 0.001:
-			pelvis_drop = maxf(pelvis_drop, _ground_pelvis_drop_required(skel, side, foot, foot.weight, true))
+			var base_drop := _ground_pelvis_drop_required(
+				skel, side, foot, foot.weight, true
+			)
+			pelvis_drop = maxf(pelvis_drop, base_drop)
+			if adaptive_idle_pair:
+				var reach_drop := _ground_pelvis_drop_required(
+					skel, side, foot, foot.weight, true,
+					ADAPTIVE_IDLE_SUPPORT_PELVIS_REACH_MAX
+				)
+				adaptive_idle_reach_target = maxf(adaptive_idle_reach_target, reach_drop)
+	if _adaptive_ground_profile_enabled():
+		var reach_blend := 1.0 - exp(
+			-ADAPTIVE_IDLE_SUPPORT_PELVIS_BLEND_RATE * _adaptive_modifier_delta
+		)
+		_adaptive_idle_pelvis_reach = lerpf(
+			_adaptive_idle_pelvis_reach, adaptive_idle_reach_target, reach_blend
+		)
+	else:
+		_adaptive_idle_pelvis_reach = 0.0
+	pelvis_drop = maxf(pelvis_drop, _adaptive_idle_pelvis_reach)
 	if _pelvis_bone >= 0 and pelvis_drop > 0.001:
 		var pelvis_world := skel_world * skel.get_bone_global_pose(_pelvis_bone)
 		pelvis_world.origin -= Vector3.UP * pelvis_drop
