@@ -8,7 +8,7 @@ signal colony_lan_access_mode_requested(mode: StringName)
 signal lan_change_region_requested
 signal lan_transfer_response_requested(follow: bool)
 
-enum Page { GEAR, MAP, JOURNAL, OPTIONS, SESSION }
+enum Page { GEAR, MAP, JOURNAL, OPTIONS, SESSION, COURSE }
 
 const DESKTOP_SIZE := Vector2(1280.0, 720.0)
 const MOBILE_SIZE := Vector2(923.0, 426.0)
@@ -92,6 +92,8 @@ var _journal_heading_label: Label
 var _journal_area_label: Label
 var _pip_field_note_label: Label
 var _session_overlay: Control
+var _course_overlay: Control
+var _course_tab: Button
 var _session_region_heading: Label
 var _session_region_label: Label
 var _session_time_label: Label
@@ -181,6 +183,40 @@ func bind_level_map(geometry: LevelMapGeometry, area_name: String, pins: Array[D
 	_update_page_visibility()
 
 
+## A level may inject one local page into the shared pause journal.
+func bind_course_pause_page(content: Control) -> void:
+	if content == _course_overlay:
+		return
+	if is_instance_valid(_course_overlay):
+		if _course_overlay.get_parent() != null:
+			_course_overlay.get_parent().remove_child(_course_overlay)
+		_course_overlay.queue_free()
+	_course_overlay = content
+	if is_instance_valid(_course_overlay):
+		if _course_overlay.get_parent() != null:
+			_course_overlay.get_parent().remove_child(_course_overlay)
+		_course_overlay.name = "CourseContent"
+		_course_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_course_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_design_canvas.add_child(_course_overlay)
+		if not is_instance_valid(_course_tab):
+			_course_tab = _new_button("CourseTabButton", _design_canvas, "Nature course controls")
+			_course_tab.text = "Course"
+			_course_tab.pressed.connect(select_page.bind(Page.COURSE))
+			_design_canvas.move_child(_course_tab, _background.get_index())
+			_tab_buttons.append(_course_tab)
+	else:
+		if is_instance_valid(_course_tab):
+			_tab_buttons.erase(_course_tab)
+			_course_tab.queue_free()
+			_course_tab = null
+		if _active_page == Page.COURSE:
+			_active_page = Page.GEAR
+	_update_page_visibility()
+	_wire_navigation()
+	_fit_canvas()
+
+
 func set_companion_marker_provider(provider: Callable) -> void:
 	_companion_marker_provider = provider
 	if is_instance_valid(_level_map):
@@ -268,7 +304,7 @@ func close_guide() -> bool:
 
 ## Select a journal destination through the same update and focus path as its tabs.
 func select_page(page: int) -> void:
-	if page < Page.GEAR or page > Page.SESSION:
+	if page < Page.GEAR or page > Page.COURSE or (page == Page.COURSE and _course_overlay == null):
 		return
 	_active_page = page
 	_update_content()
@@ -616,6 +652,8 @@ func _wire_navigation() -> void:
 	var navigation: Array[Button] = [_tab_buttons[Page.SESSION]]
 	for page in Page.SESSION:
 		navigation.append(_tab_buttons[page])
+	if is_instance_valid(_course_tab):
+		navigation.append(_course_tab)
 	if is_instance_valid(_colony_lan_access_button) and _colony_lan_access_button.is_visible_in_tree():
 		navigation.append(_colony_lan_access_button)
 	if is_instance_valid(_session_change_region_button) and _session_change_region_button.is_visible_in_tree():
@@ -630,9 +668,14 @@ func _wire_navigation() -> void:
 		button.focus_previous = button.get_path_to(previous)
 		button.focus_next = button.get_path_to(next)
 	var above_resume := _session_change_region_button if _session_change_region_button.is_visible_in_tree() else _tab_buttons[Page.OPTIONS]
+	if _active_page == Page.COURSE and is_instance_valid(_course_overlay):
+		var course_exit: Variant = _course_overlay.call("get_exit_focus") if _course_overlay.has_method("get_exit_focus") else null
+		if is_instance_valid(course_exit):
+			above_resume = course_exit as Button
 	_resume_button.focus_neighbor_top = _resume_button.get_path_to(above_resume)
 	_wire_session_focus()
 	_wire_level_map_focus()
+	_wire_course_focus()
 
 
 func _wire_session_focus() -> void:
@@ -654,6 +697,32 @@ func _wire_level_map_focus() -> void:
 	var entry := _level_map.get_entry_focus() if _active_page == Page.MAP else null
 	map_tab.focus_neighbor_bottom = map_tab.get_path_to(entry) if entry != null else NodePath()
 	map_tab.focus_next = map_tab.get_path_to(entry if entry != null else _tab_buttons[Page.JOURNAL])
+
+
+func _wire_course_focus() -> void:
+	if not is_instance_valid(_course_tab) or not is_instance_valid(_course_overlay):
+		return
+	if not _course_overlay.has_method("get_entry_focus") or not _course_overlay.has_method("get_focus_controls"):
+		return
+	var entry := _course_overlay.call("get_entry_focus") as Control
+	if entry == null:
+		_course_tab.focus_neighbor_bottom = _course_tab.get_path_to(_resume_button)
+		return
+	_course_tab.focus_neighbor_bottom = _course_tab.get_path_to(entry)
+	_course_tab.focus_next = _course_tab.get_path_to(entry)
+	entry.focus_neighbor_top = entry.get_path_to(_course_tab)
+	entry.focus_previous = entry.get_path_to(_course_tab)
+	var controls: Array = _course_overlay.call("get_focus_controls")
+	for index in controls.size():
+		var control := controls[index] as Control
+		if control == null:
+			continue
+		var previous: Control = _course_tab if index == 0 else controls[index - 1] as Control
+		var next: Control = _resume_button if index == controls.size() - 1 else controls[index + 1] as Control
+		control.focus_neighbor_top = control.get_path_to(previous)
+		control.focus_previous = control.get_path_to(previous)
+		control.focus_neighbor_bottom = control.get_path_to(next)
+		control.focus_next = control.get_path_to(next)
 
 
 func _wire_options_focus(active_tab: Button) -> void:
@@ -730,6 +799,9 @@ func _layout_controls() -> void:
 	_design_canvas.size = design_size
 	for overlay in [_gear_overlay, _journal_overlay, _session_overlay]:
 		overlay.size = design_size
+	if is_instance_valid(_course_overlay):
+		if _course_overlay.has_method("configure_course_page"):
+			_course_overlay.call("configure_course_page", _mobile)
 
 	if _mobile:
 		_gear_preview.position = Vector2(516, 66)
@@ -788,6 +860,11 @@ func _layout_controls() -> void:
 	session_tab.add_theme_constant_override("icon_max_width", 36 if _mobile else 44)
 	session_tab.add_theme_constant_override("h_separation", 0)
 	session_tab.queue_redraw()
+	if is_instance_valid(_course_tab):
+		_course_tab.add_theme_font_size_override("font_size", 22 if _mobile else 28)
+		_course_tab.position = Vector2(693, 5) if _mobile else Vector2(888, 43)
+		_course_tab.size = Vector2(132, 53) if _mobile else Vector2(148, 67)
+		_course_tab.queue_redraw()
 	_layout_label(_session_region_heading, Rect2(143, 112, 313, 34) if _mobile else Rect2(174, 160, 430, 42), 19 if _mobile else 25)
 	_layout_label(_session_region_label, Rect2(143, 153, 313, 72) if _mobile else Rect2(174, 207, 430, 112), 29 if _mobile else 42)
 	_layout_label(_session_time_label, Rect2(143, 226, 313, 38) if _mobile else Rect2(174, 322, 430, 48), 16 if _mobile else 22)
@@ -877,6 +954,8 @@ func _update_page_visibility() -> void:
 		_wire_level_map_focus()
 	_journal_overlay.visible = _active_page == Page.JOURNAL
 	_session_overlay.visible = _active_page == Page.SESSION
+	if is_instance_valid(_course_overlay):
+		_course_overlay.visible = _active_page == Page.COURSE
 	for index in _tab_buttons.size():
 		var selected := index == _active_page
 		BUTTON_STYLE.apply(_tab_buttons[index], BUTTON_STYLE.Role.TAB, selected)

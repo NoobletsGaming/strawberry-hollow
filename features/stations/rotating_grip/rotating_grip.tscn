@@ -1,0 +1,23 @@
+[gd_scene load_steps=5 format=3 uid="uid://w0r1vcz5m8i79"]
+
+[ext_resource type="Script" path="res://features/stations/rotating_grip/rotating_grip.gd" id="1_rotation"]
+
+[sub_resource type="BoxShape3D" id="GripShape"]
+size = Vector3(1.8, 0.14, 0.14)
+
+[sub_resource type="StandardMaterial3D" id="GripMaterial"]
+albedo_color = Color(0.69, 0.43, 0.23, 1)
+roughness = 0.86
+
+[sub_resource type="BoxMesh" id="GripMesh"]
+material = SubResource("GripMaterial")
+size = Vector3(1.8, 0.14, 0.14)
+
+[node name="ParkourRotatingGrip" type="AnimatableBody3D"]
+script = ExtResource("1_rotation")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("GripShape")
+
+[node name="Visual" type="MeshInstance3D" parent="."]
+mesh = SubResource("GripMesh")

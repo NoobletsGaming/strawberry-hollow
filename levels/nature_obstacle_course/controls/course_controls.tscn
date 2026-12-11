@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://levels/nature_obstacle_course/controls/course_controls.gd" id="1_controls"]
+
+[node name="CourseControls" type="CanvasLayer"]
+layer = 12
+script = ExtResource("1_controls")

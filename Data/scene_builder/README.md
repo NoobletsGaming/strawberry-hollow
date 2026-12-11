@@ -10,6 +10,8 @@ The checked-in Scene Builder palette lists First Steps scenery in these collecti
 - **Strawberries** contains four decorative strawberry models. These are scenery items, separate from the collectible strawberry.
 - **Gameplay** contains the balance-beam preview item, which instantiates the shared [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) at runtime, and the [raised meadow](../../features/vegetation/raised_meadow/raised_meadow.tscn) used in Rooftop Gym.
 
+The same collection includes the shared [moving platform](../../features/stations/moving_platform/translating_platform.tscn) and [rotating grip](../../features/stations/rotating_grip/rotating_grip.tscn). Their motion timing and reset ownership belong to the level that places them.
+
 ## Water palette
 
 - **Still Water** contains the shared [WaterBody3D scene](../../features/water/water_body_3d.tscn), with a level outline and no directional current. Use the Water Placement dock to draw flowing rivers.

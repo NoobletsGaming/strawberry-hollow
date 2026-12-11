@@ -39,6 +39,7 @@ var _pointer_held := false
 var _held_at_resume: Array[StringName] = []
 var _guarded_movement_actions: Array[StringName] = []
 var _gameplay_input_suppressed := false
+var _ignore_gamepad_look_until_neutral := false
 var _camera_sensitivity: float = 1.0
 var _invert_y: bool = false
 var _last_diagnostic_movement: StringName = &""
@@ -100,6 +101,15 @@ func set_gameplay_input_suppressed(suppressed: bool) -> void:
 				else:
 					_held_at_resume.append(action)
 	_update_mouse_mode()
+
+
+## Clear the current view delta and ignore a held right stick until it returns
+## to neutral. Scene-local resets can use this without changing normal input.
+func guard_current_look_until_released() -> void:
+	_mouse_accum = Vector2.ZERO
+	_touch_look_accum = Vector2.ZERO
+	look_delta = Vector2.ZERO
+	_ignore_gamepad_look_until_neutral = true
 
 
 func is_menu_open() -> bool:
@@ -272,6 +282,9 @@ func poll(delta: float) -> void:
 		Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
 	)
 	if gp_look.length() < 0.16:
+		gp_look = Vector2.ZERO
+		_ignore_gamepad_look_until_neutral = false
+	elif _ignore_gamepad_look_until_neutral:
 		gp_look = Vector2.ZERO
 	look_delta = (_mouse_accum + _touch_look_accum + gp_look * gamepad_look_sensitivity * delta) * _camera_sensitivity
 	if _invert_y:

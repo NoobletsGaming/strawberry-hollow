@@ -186,13 +186,15 @@ func update_camera(_delta: float, flow_level: float, vertical_vel: float, _pool_
 	_vertical_velocity = vertical_vel
 
 
-func reset_after_teleport() -> void:
+func reset_after_teleport(reset_zoom: bool = false) -> void:
 	_flow = 0.0
 	_vertical_velocity = 0.0
 	reset_water_presentation()
 	fov_boost_pop = 0.0
 	target_roll_deg = 0.0
 	current_roll_deg = 0.0
+	if reset_zoom:
+		_zoom_amount = 0.0
 	set_climbing_camera(false)
 	_reset_view()
 	if parkour_pcam != null:

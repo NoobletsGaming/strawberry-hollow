@@ -1,0 +1,759 @@
+{
+  "engine": "Godot 4.7.2",
+  "renderer": "Forward Mobile",
+  "driver": "Metal 4.0",
+  "gpu": "Apple M1",
+  "run_viewport": [
+    1280,
+    720
+  ],
+  "playback_size": [
+    960,
+    540
+  ],
+  "simulation_hz": 60,
+  "playback_fps": 30,
+  "production_base": "8f77f08",
+  "input": "Scripted production actions and contextual F placement",
+  "cases": [
+    {
+      "end": [
+        0.0,
+        0.199,
+        20.292
+      ],
+      "first_recorded_frame": 0,
+      "inputs": {
+        "checkpoint": "FlatApproach",
+        "name": "flat-walk-run-brake",
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "strength": 0.38,
+            "ticks": 19.0
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 16.0
+          },
+          {
+            "actions": [],
+            "ticks": 24.0
+          }
+        ]
+      },
+      "last_recorded_frame": 28,
+      "name": "flat-walk-run-brake",
+      "start": [
+        0.0,
+        0.199,
+        22.0
+      ],
+      "state_ticks": [
+        59
+      ],
+      "states": [
+        "Locomotion"
+      ],
+      "maximum_observed_planar_speed_mps": 4.94,
+      "maximum_observed_wind_mps": 0.0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        -1.664,
+        0.1,
+        26.952
+      ],
+      "first_recorded_frame": 29,
+      "inputs": {
+        "checkpoint": "Start",
+        "name": "hub-sprint-reverse-turn",
+        "steps": [
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 23.0
+          },
+          {
+            "actions": [
+              "move_back"
+            ],
+            "ticks": 20.0
+          },
+          {
+            "actions": [
+              "move_left"
+            ],
+            "ticks": 16.0
+          },
+          {
+            "actions": [],
+            "ticks": 22.0
+          }
+        ]
+      },
+      "last_recorded_frame": 68,
+      "name": "hub-sprint-reverse-turn",
+      "start": [
+        0.0,
+        0.1,
+        29.0
+      ],
+      "state_ticks": [
+        81
+      ],
+      "states": [
+        "Locomotion"
+      ],
+      "maximum_observed_planar_speed_mps": 7.8,
+      "maximum_observed_wind_mps": 0.0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        -1.664,
+        0.1,
+        26.952
+      ],
+      "first_recorded_frame": 69,
+      "inputs": {
+        "checkpoint": "Start",
+        "name": "hub-sprint-reverse-turn-repeat",
+        "steps": [
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 23.0
+          },
+          {
+            "actions": [
+              "move_back"
+            ],
+            "ticks": 20.0
+          },
+          {
+            "actions": [
+              "move_left"
+            ],
+            "ticks": 16.0
+          },
+          {
+            "actions": [],
+            "ticks": 22.0
+          }
+        ]
+      },
+      "last_recorded_frame": 108,
+      "name": "hub-sprint-reverse-turn-repeat",
+      "start": [
+        0.0,
+        0.1,
+        29.0
+      ],
+      "state_ticks": [
+        81
+      ],
+      "states": [
+        "Locomotion"
+      ],
+      "maximum_observed_planar_speed_mps": 7.8,
+      "maximum_observed_wind_mps": 0.0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        0.0,
+        0.37,
+        11.56
+      ],
+      "first_recorded_frame": 109,
+      "inputs": {
+        "name": "step-thresholds",
+        "position": [
+          0.0,
+          0.02,
+          14.7
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 74.0
+          },
+          {
+            "actions": [],
+            "ticks": 22.0
+          }
+        ]
+      },
+      "last_recorded_frame": 156,
+      "name": "step-thresholds",
+      "start": [
+        0.0,
+        0.115,
+        14.605
+      ],
+      "state_ticks": [
+        96
+      ],
+      "states": [
+        "Locomotion"
+      ],
+      "maximum_observed_planar_speed_mps": 5.047,
+      "maximum_observed_wind_mps": 0.0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        -3.864,
+        0.201,
+        8.68
+      ],
+      "first_recorded_frame": 157,
+      "inputs": {
+        "name": "slope-and-cross-slope",
+        "position": [
+          -4.5,
+          0.21,
+          8.7
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 27.0
+          },
+          {
+            "actions": [
+              "move_right"
+            ],
+            "strength": 0.5,
+            "ticks": 16.0
+          },
+          {
+            "actions": [
+              "move_back"
+            ],
+            "ticks": 22.0
+          },
+          {
+            "actions": [],
+            "ticks": 17.0
+          }
+        ]
+      },
+      "last_recorded_frame": 197,
+      "name": "slope-and-cross-slope",
+      "start": [
+        -4.5,
+        0.2,
+        8.7
+      ],
+      "state_ticks": [
+        82
+      ],
+      "states": [
+        "Locomotion"
+      ],
+      "maximum_observed_planar_speed_mps": 5.286,
+      "maximum_observed_wind_mps": 0.0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        -2.1,
+        0.001,
+        -10.226
+      ],
+      "first_recorded_frame": 198,
+      "inputs": {
+        "name": "low-obstacle-step-down",
+        "position": [
+          -2.1,
+          0.02,
+          -2.0
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 17.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint",
+              "jump"
+            ],
+            "ticks": 1.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 46.0
+          },
+          {
+            "actions": [],
+            "ticks": 25.0
+          }
+        ]
+      },
+      "last_recorded_frame": 241,
+      "name": "low-obstacle-step-down",
+      "start": [
+        -2.1,
+        0.001,
+        -2.0
+      ],
+      "state_ticks": [
+        89
+      ],
+      "states": [
+        "Locomotion"
+      ],
+      "maximum_observed_planar_speed_mps": 7.8,
+      "maximum_observed_wind_mps": 0.0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        -0.265,
+        0.001,
+        -8.391
+      ],
+      "first_recorded_frame": 242,
+      "inputs": {
+        "name": "high-vault-turn-brake",
+        "position": [
+          2.1,
+          0.02,
+          -2.0
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 17.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint",
+              "jump"
+            ],
+            "ticks": 1.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 62.0
+          },
+          {
+            "actions": [
+              "move_left",
+              "sprint"
+            ],
+            "ticks": 15.0
+          },
+          {
+            "actions": [],
+            "ticks": 24.0
+          }
+        ]
+      },
+      "last_recorded_frame": 300,
+      "name": "high-vault-turn-brake",
+      "start": [
+        2.083,
+        0.0,
+        -2.001
+      ],
+      "state_ticks": [
+        18,
+        48,
+        53
+      ],
+      "states": [
+        "Locomotion",
+        "SpeedVault",
+        "Locomotion"
+      ],
+      "maximum_observed_planar_speed_mps": 7.823,
+      "maximum_observed_wind_mps": 0.0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        3.737,
+        0.001,
+        -8.636
+      ],
+      "first_recorded_frame": 301,
+      "inputs": {
+        "name": "oblique-vault-cross-slope",
+        "position": [
+          5.052,
+          0.02,
+          -2.0
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 14.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint",
+              "jump"
+            ],
+            "ticks": 1.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 58.0
+          },
+          {
+            "actions": [],
+            "ticks": 24.0
+          }
+        ],
+        "yaw": 0.263
+      },
+      "last_recorded_frame": 348,
+      "name": "oblique-vault-cross-slope",
+      "start": [
+        5.052,
+        0.001,
+        -2.0
+      ],
+      "state_ticks": [
+        15,
+        48,
+        34
+      ],
+      "states": [
+        "Locomotion",
+        "SpeedVault",
+        "Locomotion"
+      ],
+      "maximum_observed_planar_speed_mps": 7.801,
+      "maximum_observed_wind_mps": 0.0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        -1.361,
+        0.201,
+        -23.936
+      ],
+      "first_recorded_frame": 349,
+      "inputs": {
+        "name": "uneven-root-crossing",
+        "position": [
+          0.0,
+          0.02,
+          -20.7
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 42.0
+          },
+          {
+            "actions": [
+              "move_left"
+            ],
+            "ticks": 12.0
+          },
+          {
+            "actions": [],
+            "ticks": 20.0
+          }
+        ]
+      },
+      "last_recorded_frame": 385,
+      "name": "uneven-root-crossing",
+      "start": [
+        0.0,
+        0.201,
+        -20.7
+      ],
+      "state_ticks": [
+        74
+      ],
+      "states": [
+        "Locomotion"
+      ],
+      "maximum_observed_planar_speed_mps": 5.15,
+      "maximum_observed_wind_mps": 0.0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        -4.993,
+        1.49,
+        -26.592
+      ],
+      "first_recorded_frame": 386,
+      "inputs": {
+        "name": "ledge-approach",
+        "position": [
+          -5.0,
+          0.22,
+          -24.4
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 21.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "jump"
+            ],
+            "ticks": 1.0
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 47.0
+          },
+          {
+            "actions": [],
+            "ticks": 20.0
+          }
+        ]
+      },
+      "last_recorded_frame": 429,
+      "name": "ledge-approach",
+      "start": [
+        -5.0,
+        0.201,
+        -24.4
+      ],
+      "state_ticks": [
+        31,
+        58
+      ],
+      "states": [
+        "Locomotion",
+        "Climbing"
+      ],
+      "maximum_observed_planar_speed_mps": 5.272,
+      "maximum_observed_wind_mps": 0.0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        1.096,
+        0.001,
+        -36.353
+      ],
+      "first_recorded_frame": 430,
+      "inputs": {
+        "checkpoint": "WindAndMotion",
+        "name": "moving-platform-and-crosswind",
+        "steps": [
+          {
+            "actions": [],
+            "ticks": 102.0
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 22.0
+          },
+          {
+            "actions": [],
+            "ticks": 16.0
+          }
+        ]
+      },
+      "last_recorded_frame": 499,
+      "name": "moving-platform-and-crosswind",
+      "start": [
+        0.299,
+        0.75,
+        -35.0
+      ],
+      "state_ticks": [
+        140
+      ],
+      "states": [
+        "Locomotion"
+      ],
+      "maximum_observed_planar_speed_mps": 4.898,
+      "maximum_observed_wind_mps": 2.4,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        0.161,
+        0.46,
+        -47.329
+      ],
+      "first_recorded_frame": 500,
+      "inputs": {
+        "name": "current-crossing",
+        "position": [
+          -1.7,
+          0.62,
+          -43.3
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 15.0
+          },
+          {
+            "actions": [
+              "move_right"
+            ],
+            "ticks": 42.0
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 48.0
+          },
+          {
+            "actions": [],
+            "ticks": 16.0
+          }
+        ]
+      },
+      "last_recorded_frame": 559,
+      "name": "current-crossing",
+      "start": [
+        -1.7,
+        0.601,
+        -43.3
+      ],
+      "state_ticks": [
+        46,
+        75
+      ],
+      "states": [
+        "Locomotion",
+        "PoolSwim"
+      ],
+      "maximum_observed_planar_speed_mps": 2.982,
+      "maximum_observed_wind_mps": 0.0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 0
+    },
+    {
+      "end": [
+        1.136,
+        0.201,
+        -55.692
+      ],
+      "first_recorded_frame": 560,
+      "inputs": {
+        "name": "carry-to-marker",
+        "position": [
+          -0.85,
+          0.22,
+          -52.7
+        ],
+        "steps": [
+          {
+            "actions": [
+              "pick_up"
+            ],
+            "ticks": 1.0
+          },
+          {
+            "actions": [],
+            "ticks": 25.0
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 36.0
+          },
+          {
+            "actions": [
+              "move_right"
+            ],
+            "ticks": 19.0
+          },
+          {
+            "actions": [],
+            "ticks": 16.0
+          },
+          {
+            "actions": [],
+            "place": true,
+            "ticks": 20.0
+          }
+        ]
+      },
+      "last_recorded_frame": 617,
+      "name": "carry-to-marker",
+      "start": [
+        -0.85,
+        0.201,
+        -52.7
+      ],
+      "state_ticks": [
+        117
+      ],
+      "states": [
+        "Locomotion"
+      ],
+      "maximum_observed_planar_speed_mps": 5.43,
+      "maximum_observed_wind_mps": 0,
+      "pebble_count_before_end": 0,
+      "maximum_observed_pebble_count": 1
+    }
+  ]
+}

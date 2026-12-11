@@ -1,0 +1,1100 @@
+[gd_scene load_steps=47 format=3]
+
+[ext_resource type="Script" path="res://levels/nature_obstacle_course/nature_obstacle_course.gd" id="1_course"]
+[ext_resource type="PackedScene" path="res://levels/nature_obstacle_course/terrain/nature_course_terrain.tscn" id="2_terrain"]
+[ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="3_runner"]
+[ext_resource type="PackedScene" path="res://levels/nature_obstacle_course/fixtures/measured_box.tscn" id="4_box"]
+[ext_resource type="PackedScene" path="res://levels/nature_obstacle_course/fixtures/root_ridge.tscn" id="5_root"]
+[ext_resource type="Script" path="res://levels/nature_obstacle_course/fixtures/stock_mesh_collision.gd" id="6_stock_collision"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/forest/root_arch_v2.glb" id="7_arch"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/forest/birch_branch.glb" id="8_branch"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/boulder_variants/bank_boulder.glb" id="9_boulder"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/moss_cliff_shelf.glb" id="10_cliff"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb" id="11_bellflowers"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/forest/mushroom_cap_step.glb" id="12_mushroom"]
+[ext_resource type="PackedScene" path="res://features/stations/moving_platform/translating_platform.tscn" id="13_moving"]
+[ext_resource type="PackedScene" path="res://features/stations/rotating_grip/rotating_grip.tscn" id="14_rotating"]
+[ext_resource type="PackedScene" path="res://levels/rooftop_gym/stations/dynamic_climbing_wall.tscn" id="15_climb_wall"]
+[ext_resource type="PackedScene" path="res://features/stations/balance_beam/parkour_balance_beam.tscn" id="16_beam"]
+[ext_resource type="PackedScene" path="res://features/stations/pole/parkour_pole.tscn" id="17_pole"]
+[ext_resource type="PackedScene" path="res://features/stations/balance_rope/balance_rope_post.tscn" id="18_rope_post"]
+[ext_resource type="PackedScene" path="res://features/stations/balance_rope/balance_rope.tscn" id="19_rope"]
+[ext_resource type="PackedScene" path="res://features/stations/rope_swing/parkour_rope_swing.tscn" id="20_swing"]
+[ext_resource type="PackedScene" path="res://features/water/water_body_3d.tscn" id="21_water"]
+[ext_resource type="Script" path="res://levels/nature_obstacle_course/fixtures/current_water.gd" id="22_current"]
+[ext_resource type="Script" path="res://levels/nature_obstacle_course/fixtures/course_wind_field.gd" id="23_wind"]
+[ext_resource type="PackedScene" path="res://levels/nature_obstacle_course/controls/course_pebble_pickup.tscn" id="24_pickup"]
+[ext_resource type="Script" path="res://levels/nature_obstacle_course/fixtures/placement_spot.gd" id="25_place_spot"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/forest/river_pebble.glb" id="26_pebble_model"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/distant_trunk_a.glb" id="27_trunk_a"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/distant_trunk_b.glb" id="28_trunk_b"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/distant_trunk_c.glb" id="29_trunk_c"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/canopy_skirt_a.glb" id="30_canopy_a"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/grove_flora/canopy_skirt_b.glb" id="31_canopy_b"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/valley_leaf_shrub.glb" id="32_shrub"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_shrub.glb" id="33_painted_shrub"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/forest/moss_tuft.glb" id="34_moss"]
+
+[sub_resource type="Environment" id="Environment_course"]
+background_mode = 1
+background_color = Color(0.56, 0.73, 0.83, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.79, 0.84, 0.88, 1)
+ambient_light_energy = 0.9
+reflected_light_source = 1
+tonemap_mode = 2
+tonemap_exposure = 1.08
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.75, 0.83, 0.84, 1)
+fog_density = 0.012
+fog_sky_affect = 0.0
+fog_depth_begin = 35.0
+fog_depth_end = 145.0
+
+[sub_resource type="StandardMaterial3D" id="MaterialHub"]
+albedo_color = Color(0.32, 0.42, 0.29, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="MaterialPath"]
+albedo_color = Color(0.56, 0.47, 0.34, 1)
+roughness = 0.96
+
+[sub_resource type="StandardMaterial3D" id="MaterialMoss"]
+albedo_color = Color(0.26, 0.39, 0.27, 1)
+roughness = 0.96
+
+[sub_resource type="StandardMaterial3D" id="MaterialBark"]
+albedo_color = Color(0.27, 0.17, 0.11, 1)
+roughness = 0.94
+
+[sub_resource type="StandardMaterial3D" id="MaterialStone"]
+albedo_color = Color(0.42, 0.45, 0.42, 1)
+roughness = 0.92
+
+[sub_resource type="StandardMaterial3D" id="MaterialMarker"]
+albedo_color = Color(0.77, 0.67, 0.42, 1)
+roughness = 0.85
+
+[sub_resource type="BoxShape3D" id="HubShape"]
+size = Vector3(8, 0.2, 6)
+
+[sub_resource type="BoxMesh" id="HubMesh"]
+size = Vector3(8, 0.2, 6)
+
+[sub_resource type="BoxShape3D" id="FallRecoveryShape"]
+size = Vector3(200, 1, 200)
+
+[sub_resource type="BoxShape3D" id="PlacementSpotShape"]
+size = Vector3(1.6, 1.4, 1.6)
+
+[sub_resource type="BoxMesh" id="PlacementMarkerMesh"]
+size = Vector3(1.0, 0.08, 1.0)
+material = SubResource("MaterialMarker")
+
+[node name="NatureObstacleCourse" type="Node3D"]
+script = ExtResource("1_course")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_course")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.62, 0.54, 0)
+light_color = Color(1, 0.93, 0.81, 1)
+light_energy = 1.1
+shadow_enabled = true
+shadow_bias = 0.03
+
+[node name="Terrain" parent="." instance=ExtResource("2_terrain")]
+
+[node name="Hub" type="StaticBody3D" parent="."]
+position = Vector3(0, 0, 29)
+collision_layer = 1
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Hub"]
+shape = SubResource("HubShape")
+
+[node name="Visual" type="MeshInstance3D" parent="Hub"]
+mesh = SubResource("HubMesh")
+material_override = SubResource("MaterialHub")
+
+[node name="Runner" parent="." instance=ExtResource("3_runner")]
+position = Vector3(0, 0.1, 29)
+
+[node name="Spawn" type="Marker3D" parent="."]
+position = Vector3(0, 0.1, 29)
+metadata/display_name = "Nature Course Hub"
+
+[node name="Checkpoints" type="Node3D" parent="."]
+
+[node name="Start" type="Marker3D" parent="Checkpoints"]
+position = Vector3(0, 0.1, 29)
+metadata/checkpoint_id = "start"
+metadata/display_name = "Safe Hub"
+metadata/camera_pitch = -0.2
+
+[node name="FlatApproach" type="Marker3D" parent="Checkpoints"]
+position = Vector3(0, 0.1, 22)
+metadata/checkpoint_id = "flat_approach"
+metadata/display_name = "Flat Reference"
+metadata/camera_pitch = -0.2
+
+[node name="StepsAndGrades" type="Marker3D" parent="Checkpoints"]
+position = Vector3(0, 0.2, 15.45)
+metadata/checkpoint_id = "steps_and_grades"
+metadata/display_name = "Steps and Grades"
+metadata/camera_pitch = -0.2
+
+[node name="TurnAndVault" type="Marker3D" parent="Checkpoints"]
+position = Vector3(0, 0.12, 1)
+metadata/checkpoint_id = "turn_and_vault"
+metadata/display_name = "Turns and Vaults"
+metadata/camera_pitch = -0.18
+
+[node name="GapAndOverhang" type="Marker3D" parent="Checkpoints"]
+position = Vector3(0, 0.12, -12)
+metadata/checkpoint_id = "gaps_and_overhangs"
+metadata/display_name = "Gaps and Overhangs"
+metadata/camera_pitch = -0.18
+
+[node name="RootsAndClimb" type="Marker3D" parent="Checkpoints"]
+position = Vector3(0, 0.12, -27)
+metadata/checkpoint_id = "roots_and_climb"
+metadata/display_name = "Roots and Climb"
+metadata/camera_pitch = -0.18
+
+[node name="WindAndMotion" type="Marker3D" parent="Checkpoints"]
+position = Vector3(0, 0.75, -35)
+metadata/checkpoint_id = "wind_and_motion"
+metadata/display_name = "Wind and Motion"
+metadata/camera_pitch = -0.18
+
+[node name="CurrentWater" type="Marker3D" parent="Checkpoints"]
+position = Vector3(0, 0.2, -40.8)
+metadata/checkpoint_id = "current_water"
+metadata/display_name = "Current Water"
+metadata/camera_pitch = -0.18
+
+[node name="CarryLane" type="Marker3D" parent="Checkpoints"]
+position = Vector3(0, 0.12, -54)
+metadata/checkpoint_id = "carry_lane"
+metadata/display_name = "Carry Lane"
+metadata/camera_pitch = -0.18
+
+[node name="GroveArrival" type="Marker3D" parent="Checkpoints"]
+position = Vector3(0, 0.12, -59)
+metadata/checkpoint_id = "grove_arrival"
+metadata/display_name = "Grove Arrival"
+metadata/camera_pitch = -0.22
+
+[node name="FixtureRoutes" type="Node3D" parent="."]
+
+[node name="GradeLanes" type="Node3D" parent="FixtureRoutes"]
+
+[node name="TurnTests" type="Node3D" parent="FixtureRoutes"]
+
+[node name="VaultTests" type="Node3D" parent="FixtureRoutes"]
+
+[node name="GapTests" type="Node3D" parent="FixtureRoutes"]
+
+[node name="OverhangTests" type="Node3D" parent="FixtureRoutes"]
+
+[node name="Climbing" type="Node3D" parent="FixtureRoutes"]
+
+[node name="Moving" type="Node3D" parent="FixtureRoutes"]
+
+[node name="StationPractice" type="Node3D" parent="FixtureRoutes"]
+
+[node name="Water" type="Node3D" parent="FixtureRoutes"]
+
+[node name="Carry" type="Node3D" parent="FixtureRoutes"]
+
+[node name="Arrival" type="Node3D" parent="FixtureRoutes"]
+
+[node name="IrregularRootCrossings" type="Node3D" parent="FixtureRoutes"]
+
+[node name="HubApproachPad" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, 25.3)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(4, 0.2, 1.4)
+fixture_material = SubResource("MaterialPath")
+
+[node name="FlatReferencePad" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, 21.5)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(4, 0.2, 3.2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="StepsBase" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, 15.3)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2.2, 0.2, 1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="Step020" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, 13.9)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.2, 0.45)
+fixture_material = SubResource("MaterialMoss")
+
+[node name="Step035" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.175, 12.9)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.35, 0.45)
+fixture_material = SubResource("MaterialMoss")
+
+[node name="Step040" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.2, 11.9)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.4, 0.45)
+fixture_material = SubResource("MaterialMoss")
+
+[node name="StepLanding" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, 10.8)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2, 0.2, 0.9)
+fixture_material = SubResource("MaterialPath")
+
+[node name="Grade15" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(-4.5, 0.366775, 7)
+rotation = Vector3(0.261799, 0, 0)
+fixture_size = Vector3(1.3, 0.12, 2)
+fixture_material = SubResource("MaterialMoss")
+
+[node name="Grade30" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(-1.5, 0.601962, 7)
+rotation = Vector3(0.523599, 0, 0)
+fixture_size = Vector3(1.3, 0.12, 2)
+fixture_material = SubResource("MaterialMoss")
+
+[node name="Grade45" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(1.5, 0.799533, 7)
+rotation = Vector3(0.785398, 0, 0)
+fixture_size = Vector3(1.3, 0.12, 2)
+fixture_material = SubResource("MaterialMoss")
+
+[node name="Grade50" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(4.5, 0.854611, 7)
+rotation = Vector3(0.872665, 0, 0)
+fixture_size = Vector3(1.3, 0.12, 2)
+fixture_material = SubResource("MaterialMoss")
+
+[node name="GradeApproach15" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(-4.5, 0.1, 8.6)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.3, 0.2, 1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="GradeApproach30" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(-1.5, 0.1, 8.6)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.3, 0.2, 1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="GradeApproach45" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(1.5, 0.1, 8.6)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.3, 0.2, 1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="GradeApproach50" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(4.5, 0.1, 8.6)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.3, 0.2, 1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="GradeHighLanding15" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(-4.5, 0.683549, 5.7)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.3, 0.2, 0.5)
+fixture_material = SubResource("MaterialPath")
+
+[node name="GradeHighLanding30" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(-1.5, 1.15392, 5.7)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.3, 0.2, 0.5)
+fixture_material = SubResource("MaterialPath")
+
+[node name="GradeHighLanding45" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(1.5, 1.54907, 5.7)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.3, 0.2, 0.5)
+fixture_material = SubResource("MaterialPath")
+
+[node name="GradeHighLanding50" parent="FixtureRoutes/GradeLanes" instance=ExtResource("4_box")]
+position = Vector3(4.5, 1.65922, 5.7)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.3, 0.2, 0.5)
+fixture_material = SubResource("MaterialPath")
+
+[node name="MainTrailToTurns" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, 3.5)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2.4, 0.2, 1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="TurnsToVault" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, -2.2)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2.4, 0.2, 1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="Turn90_Approach" parent="FixtureRoutes/TurnTests" instance=ExtResource("4_box")]
+position = Vector3(-3, 0.1, 0.4)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.1, 0.2, 2.2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="Turn90_Exit" parent="FixtureRoutes/TurnTests" instance=ExtResource("4_box")]
+position = Vector3(-2.45, 0.1, -0.7)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2.2, 0.2, 1.1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="Turn180_Approach" parent="FixtureRoutes/TurnTests" instance=ExtResource("4_box")]
+position = Vector3(2.8, 0.1, 0.5)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.1, 0.2, 2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="Turn180_Return" parent="FixtureRoutes/TurnTests" instance=ExtResource("4_box")]
+position = Vector3(4.05, 0.1, -0.4)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.1, 0.2, 2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="Turn180_Arc" parent="FixtureRoutes/TurnTests" instance=ExtResource("4_box")]
+position = Vector3(3.425, 0.1, -1.45)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2.15, 0.2, 1.1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="Vault025" parent="FixtureRoutes/VaultTests" instance=ExtResource("4_box")]
+position = Vector3(-2.1, 0.325, -5.25)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.25, 0.5)
+fixture_material = SubResource("MaterialBark")
+
+[node name="Vault050" parent="FixtureRoutes/VaultTests" instance=ExtResource("4_box")]
+position = Vector3(2.1, 0.45, -5.25)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.5, 0.5)
+fixture_material = SubResource("MaterialBark")
+
+[node name="Vault050SideSlope" parent="FixtureRoutes/VaultTests" instance=ExtResource("4_box")]
+position = Vector3(4.2, 0.45, -5.25)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.5, 0.5)
+fixture_material = SubResource("MaterialBark")
+
+[node name="VaultApproach025" parent="FixtureRoutes/VaultTests" instance=ExtResource("4_box")]
+position = Vector3(-2.1, 0.1, -4.4)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.6, 0.2, 1.2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="VaultApproach050" parent="FixtureRoutes/VaultTests" instance=ExtResource("4_box")]
+position = Vector3(2.1, 0.1, -4.4)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.6, 0.2, 1.2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="VaultApproachSideSlope" parent="FixtureRoutes/VaultTests" instance=ExtResource("4_box")]
+position = Vector3(4.2, 0.1, -4.4)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.6, 0.2, 1.2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="VaultFlatLanding" parent="FixtureRoutes/VaultTests" instance=ExtResource("4_box")]
+position = Vector3(2.1, 0.1, -6.25)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.6, 0.2, 1.4)
+fixture_material = SubResource("MaterialPath")
+
+[node name="VaultStepDownLanding" parent="FixtureRoutes/VaultTests" instance=ExtResource("4_box")]
+position = Vector3(-2.1, 0.025, -6.25)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.6, 0.05, 1.4)
+fixture_material = SubResource("MaterialPath")
+
+[node name="VaultSideSlopeLanding" parent="FixtureRoutes/VaultTests" instance=ExtResource("4_box")]
+position = Vector3(4.2, 0.1, -6.25)
+rotation = Vector3(0, 0, 0.15708)
+fixture_size = Vector3(1.6, 0.2, 1.4)
+fixture_material = SubResource("MaterialPath")
+
+[node name="VaultBypass" parent="FixtureRoutes/VaultTests" instance=ExtResource("4_box")]
+position = Vector3(7.1, 0.1, -5.4)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.2, 3.8)
+fixture_material = SubResource("MaterialPath")
+
+[node name="MainTrailToGaps" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, -7.6)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2.4, 0.2, 1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="Gap025_Start" parent="FixtureRoutes/GapTests" instance=ExtResource("4_box")]
+position = Vector3(-4, 0.3, -9.5)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.6, 1)
+fixture_material = SubResource("MaterialStone")
+
+[node name="Gap025_End" parent="FixtureRoutes/GapTests" instance=ExtResource("4_box")]
+position = Vector3(-4, 0.3, -10.75)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.6, 1)
+fixture_material = SubResource("MaterialStone")
+
+[node name="Gap060_Start" parent="FixtureRoutes/GapTests" instance=ExtResource("4_box")]
+position = Vector3(0, 0.3, -9.5)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.6, 1)
+fixture_material = SubResource("MaterialStone")
+
+[node name="Gap060_End" parent="FixtureRoutes/GapTests" instance=ExtResource("4_box")]
+position = Vector3(0, 0.3, -11.1)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.6, 1)
+fixture_material = SubResource("MaterialStone")
+
+[node name="Gap100_Start" parent="FixtureRoutes/GapTests" instance=ExtResource("4_box")]
+position = Vector3(4, 0.3, -9.5)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.6, 1)
+fixture_material = SubResource("MaterialStone")
+
+[node name="Gap100_End" parent="FixtureRoutes/GapTests" instance=ExtResource("4_box")]
+position = Vector3(4, 0.3, -11.5)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.6, 1)
+fixture_material = SubResource("MaterialStone")
+
+[node name="GapBypassLeft" parent="FixtureRoutes/GapTests" instance=ExtResource("4_box")]
+position = Vector3(-7, 0.1, -10.2)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.3, 0.2, 4.2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="GapBypassRight" parent="FixtureRoutes/GapTests" instance=ExtResource("4_box")]
+position = Vector3(7, 0.1, -10.2)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.3, 0.2, 4.2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="MainTrailToOverhang" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, -14)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2.4, 0.2, 1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="OverhangFloor050" parent="FixtureRoutes/OverhangTests" instance=ExtResource("4_box")]
+position = Vector3(-4, 0.1, -17)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.8, 0.2, 2.8)
+fixture_material = SubResource("MaterialPath")
+
+[node name="OverhangRoof050" parent="FixtureRoutes/OverhangTests" instance=ExtResource("4_box")]
+position = Vector3(-4, 0.8, -17)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2, 0.2, 2.8)
+fixture_material = SubResource("MaterialBark")
+
+[node name="OverhangFloor090" parent="FixtureRoutes/OverhangTests" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, -17)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.8, 0.2, 2.8)
+fixture_material = SubResource("MaterialPath")
+
+[node name="OverhangRoof090" parent="FixtureRoutes/OverhangTests" instance=ExtResource("4_box")]
+position = Vector3(0, 1.2, -17)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2, 0.2, 2.8)
+fixture_material = SubResource("MaterialBark")
+
+[node name="OverhangFloor130" parent="FixtureRoutes/OverhangTests" instance=ExtResource("4_box")]
+position = Vector3(4, 0.1, -17)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.8, 0.2, 2.8)
+fixture_material = SubResource("MaterialPath")
+
+[node name="OverhangRoof130" parent="FixtureRoutes/OverhangTests" instance=ExtResource("4_box")]
+position = Vector3(4, 1.6, -17)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2, 0.2, 2.8)
+fixture_material = SubResource("MaterialBark")
+
+[node name="OverhangBypass" parent="FixtureRoutes/OverhangTests" instance=ExtResource("4_box")]
+position = Vector3(8, 0.1, -17)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.2, 4)
+fixture_material = SubResource("MaterialPath")
+
+[node name="MainTrailToRoots" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, -19.1)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2.4, 0.2, 1)
+fixture_material = SubResource("MaterialPath")
+
+[node name="RootsLanding" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, -23.3)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(3, 0.2, 1.5)
+fixture_material = SubResource("MaterialPath")
+
+[node name="RootBaseLane" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, -21.9)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(4, 0.2, 4.7)
+fixture_material = SubResource("MaterialPath")
+
+[node name="ClimbApproach" parent="FixtureRoutes/Climbing" instance=ExtResource("4_box")]
+position = Vector3(-5, 0.1, -25)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(4, 0.2, 3.8)
+fixture_material = SubResource("MaterialPath")
+
+[node name="ClimbBypass" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(-8.6, 0.1, -27)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(2.4, 0.2, 5)
+fixture_material = SubResource("MaterialPath")
+
+[node name="ClimbSummitDeck" parent="FixtureRoutes/Climbing" instance=ExtResource("4_box")]
+position = Vector3(-5, 2.76, -29)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(4.2, 0.2, 2.2)
+fixture_material = SubResource("MaterialMoss")
+
+[node name="ClimbReturnRamp" parent="FixtureRoutes/Climbing" instance=ExtResource("4_box")]
+position = Vector3(-7.7, 1.46, -28.5)
+rotation = Vector3(0.698132, 0, 0)
+fixture_size = Vector3(1.2, 0.2, 4)
+fixture_material = SubResource("MaterialPath")
+
+[node name="BranchApproachConnector" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(-4.1, 0.1, -19.2)
+fixture_size = Vector3(5.8, 0.2, 1.2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="BranchSideApproach" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(-7.4, 0.1, -19.05)
+fixture_size = Vector3(2.8, 0.2, 1.8)
+fixture_material = SubResource("MaterialPath")
+
+[node name="BranchStep" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(-7.8, 0.3, -20.05)
+fixture_size = Vector3(1.4, 0.6, 0.55)
+fixture_material = SubResource("MaterialStone")
+
+[node name="BranchGripAssembly" type="Node3D" parent="FixtureRoutes" groups=["climbable_wall"]]
+position = Vector3(-7.8, 0, -20.8)
+
+[node name="BranchGripFace" parent="FixtureRoutes/BranchGripAssembly" instance=ExtResource("4_box")]
+position = Vector3(0, 0.45, 0)
+fixture_size = Vector3(2.0, 0.9, 0.18)
+fixture_material = SubResource("MaterialBark")
+
+[node name="BranchGripLip" parent="FixtureRoutes/BranchGripAssembly" instance=ExtResource("4_box")]
+position = Vector3(0, 0.95, -0.08)
+fixture_size = Vector3(2.0, 0.16, 0.42)
+fixture_material = SubResource("MaterialBark")
+
+[node name="BranchGripLanding" parent="FixtureRoutes/BranchGripAssembly" instance=ExtResource("4_box")]
+position = Vector3(0, 0.93, -0.95)
+fixture_size = Vector3(2.3, 0.2, 1.45)
+fixture_material = SubResource("MaterialMoss")
+
+[node name="CliffRuinsConnector" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(4.4, 0.1, -22.5)
+fixture_size = Vector3(6.4, 0.2, 1.0)
+fixture_material = SubResource("MaterialPath")
+
+[node name="CliffRuinsApproach" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(8.5, 0.1, -23.0)
+fixture_size = Vector3(2.4, 0.2, 1.4)
+fixture_material = SubResource("MaterialPath")
+
+[node name="RuinWallFootingWest" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(7.2, 0.3, -25.1)
+fixture_size = Vector3(1.1, 0.6, 0.55)
+fixture_material = SubResource("MaterialStone")
+
+[node name="RuinWallPier" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(8.6, 0.85, -25.1)
+fixture_size = Vector3(0.65, 1.7, 0.55)
+fixture_material = SubResource("MaterialStone")
+
+[node name="RuinWallBrokenLintel" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(9.35, 1.35, -25.1)
+fixture_size = Vector3(1.1, 0.35, 0.55)
+fixture_material = SubResource("MaterialStone")
+
+[node name="RuinWallFootingEast" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(10.45, 0.25, -25.1)
+fixture_size = Vector3(0.75, 0.5, 0.55)
+fixture_material = SubResource("MaterialStone")
+
+[node name="RuinWallRubbleSill" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(7.8, 0.3, -26.6)
+fixture_size = Vector3(1.8, 0.6, 0.65)
+fixture_material = SubResource("MaterialStone")
+
+[node name="RuinWallRubblePier" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(10.0, 0.45, -26.6)
+fixture_size = Vector3(0.8, 0.9, 0.65)
+fixture_material = SubResource("MaterialStone")
+
+[node name="CliffRuinsBypass" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(11.5, 0.1, -26.0)
+fixture_size = Vector3(0.8, 0.2, 5.0)
+fixture_material = SubResource("MaterialPath")
+
+[node name="CliffRuinsReturn" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(8.7, 0.1, -28.4)
+fixture_size = Vector3(4.8, 0.2, 1.6)
+fixture_material = SubResource("MaterialPath")
+
+[node name="StoneArch" type="Node3D" parent="FixtureRoutes"]
+position = Vector3(8, 0, -30.7)
+
+[node name="WestPier" parent="FixtureRoutes/StoneArch" instance=ExtResource("4_box")]
+position = Vector3(-1.45, 0.75, 0)
+fixture_size = Vector3(0.85, 1.5, 1)
+fixture_material = SubResource("MaterialStone")
+
+[node name="EastPier" parent="FixtureRoutes/StoneArch" instance=ExtResource("4_box")]
+position = Vector3(1.45, 0.75, 0)
+fixture_size = Vector3(0.85, 1.5, 1)
+fixture_material = SubResource("MaterialStone")
+
+[node name="WestCorbel" parent="FixtureRoutes/StoneArch" instance=ExtResource("4_box")]
+position = Vector3(-1.25, 1.48, 0)
+fixture_size = Vector3(0.95, 0.42, 0.85)
+fixture_material = SubResource("MaterialStone")
+
+[node name="EastCorbel" parent="FixtureRoutes/StoneArch" instance=ExtResource("4_box")]
+position = Vector3(1.25, 1.48, 0)
+fixture_size = Vector3(0.95, 0.42, 0.85)
+fixture_material = SubResource("MaterialStone")
+
+[node name="SmoothSpan" parent="FixtureRoutes/StoneArch" instance=ExtResource("4_box")]
+position = Vector3(0, 1.92, 0)
+fixture_size = Vector3(3.2, 0.46, 0.75)
+fixture_material = SubResource("MaterialStone")
+
+[node name="WestGrip" parent="FixtureRoutes/StoneArch" instance=ExtResource("4_box")]
+position = Vector3(-1.45, 0.81, 0.47)
+fixture_size = Vector3(0.70, 0.18, 0.5)
+fixture_material = SubResource("MaterialStone")
+
+[node name="WindStartPad" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(-3.6, 0.3, -35)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.6, 1.8)
+fixture_material = SubResource("MaterialPath")
+
+[node name="WindFinishPad" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(2, 0.3, -35)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.4, 0.6, 1.8)
+fixture_material = SubResource("MaterialPath")
+
+[node name="MovingPlatformSupportLeft" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(-2.4, 0.1, -35)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(0.45, 0.2, 2)
+fixture_material = SubResource("MaterialStone")
+
+[node name="MovingPlatformSupportRight" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(1.2, 0.1, -35)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(0.45, 0.2, 2)
+fixture_material = SubResource("MaterialStone")
+
+[node name="WaterApproach" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, -41)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(3, 0.2, 1.4)
+fixture_material = SubResource("MaterialPath")
+
+[node name="WaterShelf" parent="FixtureRoutes/Water" instance=ExtResource("4_box")]
+position = Vector3(-1.7, 0.3, -46)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(1.2, 0.6, 6)
+fixture_material = SubResource("MaterialStone")
+
+[node name="WaterExit" parent="FixtureRoutes" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, -50.9)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(3, 0.2, 1.2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="CarryLane" parent="FixtureRoutes/Carry" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, -54.5)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(4, 0.2, 5.2)
+fixture_material = SubResource("MaterialPath")
+
+[node name="ArrivalPad" parent="FixtureRoutes/Arrival" instance=ExtResource("4_box")]
+position = Vector3(0, 0.1, -59)
+rotation = Vector3(0, 0, 0)
+fixture_size = Vector3(8, 0.2, 6)
+fixture_material = SubResource("MaterialHub")
+
+[node name="LowRootA" parent="FixtureRoutes/IrregularRootCrossings" instance=ExtResource("5_root")]
+position = Vector3(-1.5, 0.18, -22.0)
+rotation = Vector3(0, 0, 0.12)
+radius = 0.15
+length = 3.0
+bark_material = SubResource("MaterialBark")
+
+[node name="LowRootB" parent="FixtureRoutes/IrregularRootCrossings" instance=ExtResource("5_root")]
+position = Vector3(0.0, 0.22, -22.45)
+rotation = Vector3(0, 0, -0.12)
+radius = 0.19
+length = 3.5
+bark_material = SubResource("MaterialBark")
+
+[node name="HighRootA" parent="FixtureRoutes/IrregularRootCrossings" instance=ExtResource("5_root")]
+position = Vector3(1.25, 0.25, -22.8)
+rotation = Vector3(0, 0, 0.33)
+radius = 0.24
+length = 2.5
+bark_material = SubResource("MaterialBark")
+
+[node name="RootReturn" parent="FixtureRoutes/IrregularRootCrossings" instance=ExtResource("5_root")]
+position = Vector3(-0.8, 0.18, -23.2)
+rotation = Vector3(0, 0, -0.38)
+radius = 0.17
+length = 3.3
+bark_material = SubResource("MaterialBark")
+
+[node name="CrossingIrregular" parent="FixtureRoutes/IrregularRootCrossings" instance=ExtResource("5_root")]
+position = Vector3(0.0, 0.16, -21.55)
+rotation = Vector3(0, 0, 0.55)
+radius = 0.12
+length = 2.2
+bark_material = SubResource("MaterialBark")
+
+[node name="FittedWoodlandProps" type="Node3D" parent="."]
+
+[node name="CreekBankBoulder" type="Node3D" parent="FittedWoodlandProps"]
+position = Vector3(-9, 0, -11)
+rotation = Vector3(0, 0.8, 0)
+scale = Vector3(1.0, 1.0, 1.0)
+script = ExtResource("6_stock_collision")
+
+[node name="Model" parent="FittedWoodlandProps/CreekBankBoulder" instance=ExtResource("9_boulder")]
+
+[node name="MossCliffShelf" type="Node3D" parent="FittedWoodlandProps"]
+position = Vector3(9, 0, -12)
+rotation = Vector3(0, -0.55, 0)
+scale = Vector3(1.0, 1.0, 1.0)
+script = ExtResource("6_stock_collision")
+
+[node name="Model" parent="FittedWoodlandProps/MossCliffShelf" instance=ExtResource("10_cliff")]
+
+[node name="ArrivalRootArch" type="Node3D" parent="FittedWoodlandProps"]
+position = Vector3(0, 0.02, -59.0)
+rotation = Vector3(0, 0, 0)
+scale = Vector3(1.15, 1.15, 1.15)
+script = ExtResource("6_stock_collision")
+
+[node name="Model" parent="FittedWoodlandProps/ArrivalRootArch" instance=ExtResource("7_arch")]
+
+[node name="OverheadBirchBranch" type="Node3D" parent="FittedWoodlandProps"]
+position = Vector3(-8.8, 2.9, -20.4)
+rotation = Vector3(0, 0.48, 0)
+scale = Vector3(1.25, 1.25, 1.25)
+script = ExtResource("6_stock_collision")
+
+[node name="Model" parent="FittedWoodlandProps/OverheadBirchBranch" instance=ExtResource("8_branch")]
+
+[node name="Scenery" type="Node3D" parent="."]
+
+[node name="RootWallDecoration" parent="Scenery" instance=ExtResource("12_mushroom")]
+position = Vector3(-2.8, 0.0, -23)
+rotation = Vector3(0, 1.6, 0)
+scale = Vector3(1.15, 1.15, 1.15)
+
+[node name="NorthBellflowers" parent="Scenery" instance=ExtResource("11_bellflowers")]
+position = Vector3(7, 0, -55)
+rotation = Vector3(0, -0.7, 0)
+scale = Vector3(1.15, 1.15, 1.15)
+
+[node name="WestBellflowers" parent="Scenery" instance=ExtResource("11_bellflowers")]
+position = Vector3(-7, 0, -45)
+rotation = Vector3(0, 0.3, 0)
+scale = Vector3(1.0, 1.0, 1.0)
+
+[node name="EastBirchBranch" parent="Scenery" instance=ExtResource("8_branch")]
+position = Vector3(9, 2.6, -5)
+rotation = Vector3(0, -0.6, 0)
+scale = Vector3(1.0, 1.0, 1.0)
+
+[node name="BackForestTrunkWestNorth" parent="Scenery" instance=ExtResource("27_trunk_a")]
+position = Vector3(-20, 1.2, -31)
+rotation = Vector3(0, 0.4, 0)
+scale = Vector3(0.15, 0.15, 0.15)
+
+[node name="BackForestTrunkEastNorth" parent="Scenery" instance=ExtResource("28_trunk_b")]
+position = Vector3(20, 1.2, -31)
+rotation = Vector3(0, -0.7, 0)
+scale = Vector3(0.16, 0.16, 0.16)
+
+[node name="BackForestTrunkWestMiddle" parent="Scenery" instance=ExtResource("29_trunk_c")]
+position = Vector3(-20, 1.2, -6)
+rotation = Vector3(0, -0.3, 0)
+scale = Vector3(0.22, 0.22, 0.22)
+
+[node name="BackForestTrunkEastMiddle" parent="Scenery" instance=ExtResource("27_trunk_a")]
+position = Vector3(20, 1.2, -6)
+rotation = Vector3(0, 0.9, 0)
+scale = Vector3(0.15, 0.15, 0.15)
+
+[node name="BackForestTrunkWestCreek" parent="Scenery" instance=ExtResource("28_trunk_b")]
+position = Vector3(-22, 2.0, -50)
+rotation = Vector3(0, 0.2, 0)
+scale = Vector3(0.15, 0.15, 0.15)
+
+[node name="BackForestTrunkEastCreek" parent="Scenery" instance=ExtResource("29_trunk_c")]
+position = Vector3(22, 2.0, -50)
+rotation = Vector3(0, -0.4, 0)
+scale = Vector3(0.2, 0.2, 0.2)
+
+[node name="CanopyWestNorth" parent="Scenery" instance=ExtResource("30_canopy_a")]
+position = Vector3(-20, 7.6, -31)
+rotation = Vector3(0, 0.4, 0)
+scale = Vector3(1.3, 1.3, 1.3)
+
+[node name="CanopyEastNorth" parent="Scenery" instance=ExtResource("31_canopy_b")]
+position = Vector3(20, 7.5, -31)
+rotation = Vector3(0, -0.7, 0)
+scale = Vector3(1.3, 1.3, 1.3)
+
+[node name="CanopyWestMiddle" parent="Scenery" instance=ExtResource("31_canopy_b")]
+position = Vector3(-20, 6.9, -6)
+rotation = Vector3(0, -0.3, 0)
+scale = Vector3(1.3, 1.3, 1.3)
+
+[node name="CanopyEastMiddle" parent="Scenery" instance=ExtResource("30_canopy_a")]
+position = Vector3(20, 7.6, -6)
+rotation = Vector3(0, 0.9, 0)
+scale = Vector3(1.3, 1.3, 1.3)
+
+[node name="CanopyWestCreek" parent="Scenery" instance=ExtResource("30_canopy_a")]
+position = Vector3(-22, 7.8, -50)
+rotation = Vector3(0, 0.2, 0)
+scale = Vector3(1.35, 1.35, 1.35)
+
+[node name="CanopyEastCreek" parent="Scenery" instance=ExtResource("31_canopy_b")]
+position = Vector3(22, 7.4, -50)
+rotation = Vector3(0, -0.4, 0)
+scale = Vector3(1.35, 1.35, 1.35)
+
+[node name="WestTrailShrubNorth" parent="Scenery" instance=ExtResource("32_shrub")]
+position = Vector3(-11.4, 0, -10)
+rotation = Vector3(0, 0.3, 0)
+scale = Vector3(1.35, 1.35, 1.35)
+
+[node name="EastTrailShrubNorth" parent="Scenery" instance=ExtResource("33_painted_shrub")]
+position = Vector3(11.4, 0, -12)
+rotation = Vector3(0, -0.7, 0)
+scale = Vector3(1.3, 1.3, 1.3)
+
+[node name="WestTrailShrubMiddle" parent="Scenery" instance=ExtResource("33_painted_shrub")]
+position = Vector3(-11.4, 0, -31)
+rotation = Vector3(0, 0.6, 0)
+scale = Vector3(1.35, 1.35, 1.35)
+
+[node name="EastTrailShrubMiddle" parent="Scenery" instance=ExtResource("32_shrub")]
+position = Vector3(11.4, 0, -31)
+rotation = Vector3(0, -0.2, 0)
+scale = Vector3(1.35, 1.35, 1.35)
+
+[node name="WestTrailShrubCreek" parent="Scenery" instance=ExtResource("32_shrub")]
+position = Vector3(-11.4, 0, -47)
+rotation = Vector3(0, 0.1, 0)
+scale = Vector3(1.25, 1.25, 1.25)
+
+[node name="EastTrailShrubCreek" parent="Scenery" instance=ExtResource("33_painted_shrub")]
+position = Vector3(11.4, 0, -53)
+rotation = Vector3(0, -0.4, 0)
+scale = Vector3(1.25, 1.25, 1.25)
+
+[node name="MossedPathEdgeNorth" parent="Scenery" instance=ExtResource("34_moss")]
+position = Vector3(-9.8, 0, -3)
+rotation = Vector3(0, 0.2, 0)
+scale = Vector3(1.2, 1.2, 1.2)
+
+[node name="MossedPathEdgeSouth" parent="Scenery" instance=ExtResource("34_moss")]
+position = Vector3(9.8, 0, -25)
+rotation = Vector3(0, -0.5, 0)
+scale = Vector3(1.0, 1.0, 1.0)
+
+[node name="TrailSigns" type="Node3D" parent="."]
+
+[node name="TrailheadSign" type="Label3D" parent="TrailSigns"]
+position = Vector3(-3.4, 1.45, 26.4)
+text = "OLD BIRCH TRAIL"
+font_size = 24
+pixel_size = 0.0025
+outline_size = 4
+modulate = Color(0.96, 0.91, 0.76, 1)
+outline_modulate = Color(0.13, 0.19, 0.14, 1)
+billboard = 1
+no_depth_test = false
+
+[node name="MeasuredSign" type="Label3D" parent="TrailSigns"]
+position = Vector3(-4.2, 1.35, 9.2)
+text = "MEASURED STEPS / GRADES"
+font_size = 24
+pixel_size = 0.0025
+outline_size = 4
+modulate = Color(0.96, 0.91, 0.76, 1)
+outline_modulate = Color(0.13, 0.19, 0.14, 1)
+billboard = 1
+no_depth_test = false
+
+[node name="RootsSign" type="Label3D" parent="TrailSigns"]
+position = Vector3(4.0, 1.35, -20.1)
+text = "ROOTS AND CLIMB"
+font_size = 24
+pixel_size = 0.0025
+outline_size = 4
+modulate = Color(0.96, 0.91, 0.76, 1)
+outline_modulate = Color(0.13, 0.19, 0.14, 1)
+billboard = 1
+no_depth_test = false
+
+[node name="WindSign" type="Label3D" parent="TrailSigns"]
+position = Vector3(-4.6, 1.35, -32.1)
+text = "WINDWARD CROSSING"
+font_size = 24
+pixel_size = 0.0025
+outline_size = 4
+modulate = Color(0.96, 0.91, 0.76, 1)
+outline_modulate = Color(0.13, 0.19, 0.14, 1)
+billboard = 1
+no_depth_test = false
+
+[node name="WaterSign" type="Label3D" parent="TrailSigns"]
+position = Vector3(4.4, 1.35, -42.3)
+text = "CREEK CROSSING"
+font_size = 24
+pixel_size = 0.0025
+outline_size = 4
+modulate = Color(0.96, 0.91, 0.76, 1)
+outline_modulate = Color(0.13, 0.19, 0.14, 1)
+billboard = 1
+no_depth_test = false
+
+[node name="ArrivalSign" type="Label3D" parent="TrailSigns"]
+position = Vector3(4.2, 1.35, -56.1)
+text = "MOSS ARCH OVERLOOK"
+font_size = 24
+pixel_size = 0.0025
+outline_size = 4
+modulate = Color(0.96, 0.91, 0.76, 1)
+outline_modulate = Color(0.13, 0.19, 0.14, 1)
+billboard = 1
+no_depth_test = false
+
+[node name="WindField" type="Node3D" parent="."]
+position = Vector3(0, 1.2, -35)
+script = ExtResource("23_wind")
+half_extents = Vector3(5, 2.3, 6)
+flow_speed = 2.4
+edge_fade_distance = 0.8
+
+[node name="MovingPlatform" parent="FixtureRoutes/Moving" groups=["nature_course_resettable"] instance=ExtResource("13_moving")]
+position = Vector3(-1.2, 0.65, -35)
+platform_size = Vector3(2, 0.2, 1.8)
+travel_axis = Vector3(1, 0, 0)
+travel_distance = 2.4
+cycle_seconds = 6.0
+start_phase_seconds = 0.0
+
+[node name="RotatingGrip" parent="FixtureRoutes/Moving" groups=["nature_course_resettable"] instance=ExtResource("14_rotating")]
+position = Vector3(5.6, 1.45, -35)
+grip_length = 1.8
+grip_thickness = 0.14
+rotation_period_seconds = 8.0
+start_phase_seconds = 0.0
+
+[node name="BalanceBeam" parent="FixtureRoutes/StationPractice" instance=ExtResource("16_beam")]
+position = Vector3(-6.4, 0.23, -36.5)
+rotation = Vector3(0, 0, 0)
+beam_length = 5.0
+beam_radius = 0.10
+
+[node name="PerchPole" parent="FixtureRoutes/StationPractice" instance=ExtResource("17_pole")]
+position = Vector3(-9.4, 0.1, -36.5)
+pole_height = 1.20
+pole_radius = 0.16
+
+[node name="RopePostStart" parent="FixtureRoutes/StationPractice" instance=ExtResource("18_rope_post")]
+position = Vector3(5.5, 0.0, -35.8)
+
+[node name="RopePostMid" parent="FixtureRoutes/StationPractice" instance=ExtResource("18_rope_post")]
+position = Vector3(5.5, 0.0, -38.0)
+
+[node name="RopePostEnd" parent="FixtureRoutes/StationPractice" instance=ExtResource("18_rope_post")]
+position = Vector3(5.5, 0.0, -40.2)
+
+[node name="BalanceRope" parent="FixtureRoutes/StationPractice" instance=ExtResource("19_rope")]
+post_paths = Array[NodePath]([NodePath("../RopePostStart"), NodePath("../RopePostMid"), NodePath("../RopePostEnd")])
+
+[node name="RopeSwing" parent="FixtureRoutes/StationPractice" groups=["nature_course_resettable"] instance=ExtResource("20_swing")]
+position = Vector3(9.2, 3.2, -36.0)
+rope_length = 2.4
+max_swing_angle_deg = 56.0
+
+[node name="RootClimbWall" parent="FixtureRoutes/Climbing" instance=ExtResource("15_climb_wall")]
+position = Vector3(-5.0, 0.1, -27.0)
+
+[node name="ClimbTopLanding" type="Marker3D" parent="FixtureRoutes/Climbing"]
+position = Vector3(-5.0, 2.9, -29.0)
+
+[node name="CurrentWater" parent="FixtureRoutes/Water" instance=ExtResource("21_water")]
+position = Vector3(0, 1.1, -46.0)
+script = ExtResource("22_current")
+outline = PackedVector2Array(-2.5, -4.0, 2.5, -4.0, 2.5, 4.0, -2.5, 4.0)
+max_depth = 1.2
+current_velocity = Vector3(0, 0, -1.1)
+current_edge_fade = 0.8
+
+[node name="RiverPebblePickup" parent="FixtureRoutes/Carry" instance=ExtResource("24_pickup")]
+position = Vector3(-0.85, 0.24, -53.0)
+
+[node name="PlacementSpot" type="Area3D" parent="FixtureRoutes/Carry" groups=["nature_course_place_spot", "nature_course_resettable"]]
+position = Vector3(0.85, 0.80, -55.3)
+collision_layer = 0
+collision_mask = 2
+monitoring = true
+script = ExtResource("25_place_spot")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FixtureRoutes/Carry/PlacementSpot"]
+shape = SubResource("PlacementSpotShape")
+
+[node name="Marker" type="MeshInstance3D" parent="FixtureRoutes/Carry/PlacementSpot"]
+mesh = SubResource("PlacementMarkerMesh")
+position = Vector3(0, -0.55, 0)
+
+[node name="PlacedPebble" parent="FixtureRoutes/Carry/PlacementSpot" instance=ExtResource("26_pebble_model")]
+position = Vector3(0, -0.34, 0)
+
+[node name="FallRecoveryVolume" type="Area3D" parent="." groups=["nature_course_fall_recovery"]]
+position = Vector3(0, -8, -10)
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FallRecoveryVolume"]
+shape = SubResource("FallRecoveryShape")
+
+[node name="CourseBounds" type="Node3D" parent="."]
+metadata/playable_xz_bounds = "x: -12..12; z: -62..33"
+metadata/arrival_landmark_paths = PackedStringArray("FittedWoodlandProps/ArrivalRootArch", "TrailSigns/ArrivalSign", "FixtureRoutes/Climbing/RootClimbWall")
