@@ -1,3 +1,4 @@
+@tool
 class_name ParkourBalanceBeam
 extends Node3D
 
@@ -6,12 +7,44 @@ extends Node3D
 const PALETTE := preload("res://features/stations/station_palette.gd")
 const TOP_HEIGHT_TOLERANCE := 0.10
 
-@export var beam_length: float = 8.0
-@export var beam_radius: float = 0.14
-@export var show_default_mesh := true
+@export_range(1.0, 32.0, 0.25, "or_less", "or_greater") var beam_length: float = 8.0:
+	set(value):
+		beam_length = value
+		_update_editor_preview()
+
+@export_range(0.05, 1.0, 0.01, "or_less", "or_greater") var beam_radius: float = 0.14:
+	set(value):
+		beam_radius = value
+		_update_editor_preview()
+
+@export var show_default_mesh := true:
+	set(value):
+		show_default_mesh = value
+		_update_editor_preview()
 
 func _ready() -> void:
+	if Engine.is_editor_hint():
+		_update_editor_preview()
+		return
 	_build_beam()
+
+
+func _update_editor_preview() -> void:
+	if not Engine.is_editor_hint() or not is_inside_tree():
+		return
+
+	var preview := get_node_or_null("EditorPreview") as MeshInstance3D
+	if not show_default_mesh:
+		if preview != null:
+			preview.visible = false
+		return
+
+	if preview == null:
+		preview = _create_default_mesh()
+		preview.name = "EditorPreview"
+		add_child(preview)
+	preview.visible = true
+	_configure_default_mesh(preview)
 
 
 func foot_surface(at: Vector3) -> Transform3D:
@@ -33,20 +66,32 @@ func _build_beam() -> void:
 	body.add_child(col)
 
 	if show_default_mesh:
-		var mesh := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = beam_radius
-		cyl.bottom_radius = beam_radius
-		cyl.height = beam_length
-		mesh.mesh = cyl
-		mesh.position = Vector3(0.0, 0.0, -beam_length * 0.5)
-		mesh.rotation.x = PI * 0.5
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = PALETTE.LAVENDER
-		mat.roughness = 0.72
-		mesh.material_override = mat
-		body.add_child(mesh)
+		body.add_child(_create_default_mesh())
 	add_child(body)
+
+
+func _create_default_mesh() -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	_configure_default_mesh(mesh)
+	return mesh
+
+
+func _configure_default_mesh(mesh: MeshInstance3D) -> void:
+	var cylinder := mesh.mesh as CylinderMesh
+	if cylinder == null:
+		cylinder = CylinderMesh.new()
+		mesh.mesh = cylinder
+	cylinder.top_radius = beam_radius
+	cylinder.bottom_radius = beam_radius
+	cylinder.height = beam_length
+	mesh.position = Vector3(0.0, 0.0, -beam_length * 0.5)
+	mesh.rotation.x = PI * 0.5
+	var material := mesh.material_override as StandardMaterial3D
+	if material == null:
+		material = StandardMaterial3D.new()
+		mesh.material_override = material
+	material.albedo_color = PALETTE.LAVENDER
+	material.roughness = 0.72
 
 
 func land_on_top(player: ParkourController, impact_velocity: float, was_on_floor: bool) -> bool:

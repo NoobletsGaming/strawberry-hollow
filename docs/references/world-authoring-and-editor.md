@@ -32,7 +32,7 @@ Use a `journal_map.json` in the level folder for optional `area_name`, `bounds_x
 
 The checked-in [Scene Builder collection guide](../../Data/scene_builder/README.md) documents the First Steps palette. The [database](../../Data/scene_builder/scene_builder_database.tres) describes editor items and the [collection names](../../Data/scene_builder/collection_names.tres) group them for the dock. Catalog membership is an authoring choice. It does not grant a player permission or unlock.
 
-The Gameplay collection currently uses an editor proxy for the existing balance beam. Its [item scene](../../Data/scene_builder/items/first_steps_balance_beam_item.tscn) supplies an editor-visible preview while the existing gameplay scene creates its beam at runtime. This is a useful pattern when a playable scene cannot show a practical editor preview. Prefer the actual playable feature scene for Rooftop Gym checks when it can be placed directly.
+Scene Builder entries point directly to their shared placeable feature scenes. The [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) provides a tunable editor preview that follows its length, radius, and `show_default_mesh` setting. In play, the shared scene continues to build the same collision and default mesh and keeps the same balance interaction. An authored beam can hide the default visual and add its own dressing. The **Still Water** entry also points directly to the shared [water scene](../../features/water/water_body_3d.tscn).
 
 After changing the checked-in collections, use **Reload all items** in the Scene Builder dock. Placement depends on collision surfaces. Rebuild Terrain3D collision after sculpting before placing terrain props.
 

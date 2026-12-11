@@ -2,15 +2,15 @@ extends SceneTree
 
 const COLLECTION_NAMES_PATH := "res://Data/scene_builder/collection_names.tres"
 const DATABASE_PATH := "res://Data/scene_builder/scene_builder_database.tres"
-const BALANCE_BEAM_ITEM_PATH := "res://Data/scene_builder/items/first_steps_balance_beam_item.tscn"
-const BALANCE_BEAM_ITEM_UID := "uid://v6q3k2m4n5j0a"
+const BALANCE_BEAM_SCENE_PATH := "res://features/stations/balance_beam/parkour_balance_beam.tscn"
+const BALANCE_BEAM_SCENE_UID := "uid://v6q3k2m4n5j0a"
 const RUNNER_SCENE_PATH := "res://features/runner/chibi_runner.tscn"
 const PLACEMENT_ACTION := preload("res://addons/scene_builder/scene_builder_placement.gd")
 const WOODLAND_PATH := "res://assets/environment/woodland/"
 const STONES_AND_MOSS := "Stones & Moss"
 const EXPECTED_COLLECTIONS := [STONES_AND_MOSS, "Flowers", "Plants & Leaves", "Strawberries", "Gameplay"]
 const WATER_ITEMS := {
-	"Still Water": ["Still Water", "res://Data/scene_builder/items/still_water.tscn"],
+	"Still Water": ["Still Water", "res://features/water/water_body_3d.tscn"],
 	"Rooftop Pool": ["Rooftop Pool Fixture - Open Area", "res://levels/rooftop_gym/stations/chibi_pool.tscn"],
 }
 const RETIRED_UIDS := ["uid://rihffoda2jl4", "uid://cq4b5fuymwnaq", "uid://cpfeltk6m3jnn"]
@@ -88,8 +88,11 @@ func _run() -> void:
 		_assert(ResourceUID.has_id(uid_id) and ResourceUID.get_id_path(uid_id) == expected_path,
 			"%s points to its own imported scene" % item_name)
 	_assert(database.has_item("Gameplay", "Balance Beam"), "existing balance beam is in the collection")
-	_assert(database.get_item("Gameplay", "Balance Beam").get("uid", "") == BALANCE_BEAM_ITEM_UID,
-		"beam preview UID matches its scene")
+	var beam_uid: String = database.get_item("Gameplay", "Balance Beam").get("uid", "")
+	var beam_uid_id := ResourceUID.text_to_id(beam_uid)
+	_assert(beam_uid == BALANCE_BEAM_SCENE_UID and ResourceUID.has_id(beam_uid_id)
+		and ResourceUID.get_id_path(beam_uid_id) == BALANCE_BEAM_SCENE_PATH,
+		"balance beam points directly to the shared feature scene")
 
 	var seen_uids := {}
 	for collection_name in database.get_collection_names():
@@ -114,8 +117,27 @@ func _run() -> void:
 					_assert(instance.find_children("*", "CollisionObject3D", true, false).is_empty(),
 						"%s is decorative scenery" % item_name)
 				if collection_name == "Still Water":
-					_assert(instance is WaterBody3D and instance.river_placement_path.is_empty(),
-						"Still Water instances the shared flat water body")
+					var water := instance as WaterBody3D
+					_assert(water != null and water.river_placement_path.is_empty(),
+						"Still Water instances the shared water body without a river path")
+					if water != null:
+						root.add_child(water)
+						await process_frame
+						var surface_y := water.global_position.y
+						var sample_points: Array[Vector3] = [
+							Vector3(-0.5, surface_y, -0.5),
+							Vector3(0.0, surface_y, 0.0),
+							Vector3(0.5, surface_y, 0.5),
+						]
+						for point: Vector3 in sample_points:
+							_assert(is_equal_approx(water.get_surface_height_at(point), surface_y)
+								and water.get_current_at(point).is_equal_approx(Vector3.ZERO),
+								"Still Water keeps a flat surface with no current at %s" % point)
+				if collection_name == "Gameplay" and item_name == "Balance Beam":
+					var beam := instance as ParkourBalanceBeam
+					_assert(beam != null and is_equal_approx(beam.beam_length, 8.0)
+						and is_equal_approx(beam.beam_radius, 0.14),
+						"Balance Beam is the shared feature scene with its authored defaults")
 				if collection_name == "Rooftop Pool":
 					_assert(instance is ChibiPool and not instance.fit_existing_deck and not instance.underwater_east_opening,
 						"The standalone rooftop pool has sealed sides and leaves host decks intact")
@@ -129,9 +151,10 @@ func _run() -> void:
 		_assert(not seen_uids.has(retired_uid), "retired scene %s stays out of First Steps" % retired_uid)
 
 	_verify_mound_placement_reopens(database)
-	await _verify_tuning_survives_reopen(load(BALANCE_BEAM_ITEM_PATH) as PackedScene)
+	await _verify_tuning_survives_reopen(load(BALANCE_BEAM_SCENE_PATH) as PackedScene)
 	_verify_placement_undo_redo()
 	await _exercise_placed_balance_beam()
+	await _verify_hidden_default_mesh_keeps_collision()
 
 	quit(0 if _failure_count == 0 else 1)
 
@@ -191,35 +214,41 @@ func _verify_mound_placement_reopens(database: SceneBuilderDatabase) -> void:
 func _exercise_placed_balance_beam() -> void:
 	var world := Node3D.new()
 	root.add_child(world)
-	var item_scene := load(BALANCE_BEAM_ITEM_PATH) as PackedScene
-	var placed_item := item_scene.instantiate() as Node3D
-	world.add_child(placed_item)
+	var beam_scene := load(BALANCE_BEAM_SCENE_PATH) as PackedScene
+	var beam := beam_scene.instantiate() as ParkourBalanceBeam
+	beam.name = "BalanceBeam"
+	var manager := UndoRedo.new()
+	PLACEMENT_ACTION.commit_item_placement(manager, world, world, beam, Transform3D.IDENTITY)
 	await process_frame
 
-	var beam := placed_item.get_node_or_null("ParkourBalanceBeam") as ParkourBalanceBeam
-	_assert(beam != null, "runtime item instantiates the existing balance-beam gameplay scene")
-	if beam == null:
+	if not is_instance_valid(beam):
+		_assert(false, "Scene Builder instantiates the shared balance-beam scene directly")
+		manager.clear_history()
+		manager.free()
 		world.queue_free()
 		await process_frame
 		return
+	_assert(beam.get_parent() == world, "Scene Builder places the shared balance-beam scene directly")
 
 	var runner_scene := load(RUNNER_SCENE_PATH) as PackedScene
 	var runner := runner_scene.instantiate() as ParkourController
 	world.add_child(runner)
 	runner.reset_for_respawn(beam.to_global(Vector3(0.0, 0.24, -3.2)))
 	await _wait_physics_frames(8)
-	_assert(runner.has_balance_footing(), "Chibi lands on the beam placed through the First Steps item")
+	_assert(runner.has_balance_footing(), "Chibi lands on the directly placed shared beam")
 
 	var starting_z := runner.global_position.z
 	runner.chibi_input.set_touch_move(Vector2.UP)
 	await _wait_physics_frames(52)
 	runner.chibi_input.set_touch_move(Vector2.ZERO)
 	_assert(runner.current_state == "BalanceBeam" and runner.global_position.z < starting_z - 0.75,
-		"Chibi walks along the placed balance beam")
+		"Chibi walks along the directly placed shared beam")
 
 	for audio_player in runner.find_children("*", "AudioStreamPlayer3D", true, false):
 		audio_player.stop()
 		audio_player.stream = null
+	manager.clear_history()
+	manager.free()
 	world.free()
 	await process_frame
 
@@ -227,7 +256,7 @@ func _exercise_placed_balance_beam() -> void:
 func _verify_tuning_survives_reopen(item_scene: PackedScene) -> void:
 	var save_path := "user://scene_builder_tuning_reopen_check.tscn"
 	var temporary_root := Node3D.new()
-	var tuned_item := item_scene.instantiate() as Node3D
+	var tuned_item := item_scene.instantiate() as ParkourBalanceBeam
 	tuned_item.name = "BalanceBeamItem"
 	tuned_item.set("beam_length", 9.5)
 	tuned_item.set("beam_radius", 0.19)
@@ -241,26 +270,35 @@ func _verify_tuning_survives_reopen(item_scene: PackedScene) -> void:
 
 	var reopened_scene := load(save_path) as PackedScene
 	var reopened_root := reopened_scene.instantiate() as Node3D
-	var reopened_item := reopened_root.get_node("BalanceBeamItem") as Node3D
+	var reopened_item := reopened_root.get_node("BalanceBeamItem") as ParkourBalanceBeam
 	_assert(is_equal_approx(float(reopened_item.get("beam_length")), 9.5)
 		and is_equal_approx(float(reopened_item.get("beam_radius")), 0.19),
 		"beam length and radius survive reopening the saved scene")
-	reopened_item.call("_update_editor_preview")
-	var preview_mesh := reopened_item.get_node("EditorPreview/BeamMesh") as MeshInstance3D
-	var preview_cylinder := preview_mesh.mesh as CylinderMesh
-	_assert(is_equal_approx(preview_cylinder.height, 9.5)
-		and is_equal_approx(preview_cylinder.top_radius, 0.19),
-		"editor beam preview matches saved length and radius")
-
 	root.add_child(reopened_root)
 	await process_frame
-	var reopened_beam := reopened_item.get_node_or_null("ParkourBalanceBeam") as ParkourBalanceBeam
-	_assert(reopened_beam != null and is_equal_approx(reopened_beam.beam_length, 9.5)
-		and is_equal_approx(reopened_beam.beam_radius, 0.19),
-		"reopened inspector values reach the runtime gameplay beam")
+	var beam_meshes := reopened_item.find_children("*", "MeshInstance3D", true, false)
+	var runtime_mesh: MeshInstance3D = beam_meshes[0] as MeshInstance3D if not beam_meshes.is_empty() else null
+	var runtime_cylinder: CylinderMesh = runtime_mesh.mesh as CylinderMesh if runtime_mesh != null else null
+	_assert(runtime_cylinder != null and is_equal_approx(runtime_cylinder.height, 9.5)
+		and is_equal_approx(runtime_cylinder.top_radius, 0.19),
+		"saved beam dimensions reach the shared scene's runtime mesh")
 	reopened_root.free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+
+
+func _verify_hidden_default_mesh_keeps_collision() -> void:
+	var scene := load(BALANCE_BEAM_SCENE_PATH) as PackedScene
+	var beam := scene.instantiate() as ParkourBalanceBeam
+	beam.show_default_mesh = false
+	root.add_child(beam)
+	await process_frame
+	var colliders := beam.find_children("*", "CollisionShape3D", true, false)
+	var meshes := beam.find_children("*", "MeshInstance3D", true, false)
+	_assert(colliders.size() == 1 and meshes.is_empty(),
+		"show_default_mesh=false preserves the beam collision and hides its default visual")
+	beam.queue_free()
+	await process_frame
 
 
 func _verify_placement_undo_redo() -> void:
