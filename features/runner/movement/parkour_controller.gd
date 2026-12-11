@@ -257,6 +257,7 @@ var _air_wall_approach := Vector3.ZERO
 var _wall_jump_buffer := 0.0
 var _wall_jump_direction := Vector2.ZERO
 var _wall_upward_leap := false
+var _wall_lateral_gap_intent_pending := false
 var _wall_mantle_active := false
 var _pool_surface_y: float = 0.0
 var _pool_underwater_weight: float = 0.0
@@ -3740,6 +3741,11 @@ func _update_wall_climb(delta: float) -> void:
 	var wall_normal_before: Vector3 = _wall_climb.frame.z
 	var previous_contacts := _wall_climb.contacts
 	var result := _wall_climb.tick(move, delta, _wall_jump_buffer <= 0.0)
+	if _wall_climb.phase != WallClimbMotion.Phase.HOLD \
+			or absf(move.y) > WallClimbMotion.MIN_DIRECTION:
+		_wall_lateral_gap_intent_pending = false
+	elif absf(move.x) > WallClimbMotion.MIN_DIRECTION:
+		_wall_lateral_gap_intent_pending = _wall_climb.has_route_profile()
 	if result == WallClimbMotion.Result.FALL:
 		if _wall_climb.did_lateral_gap_miss():
 			_arm_auto_traversal_regrab_suppression()
@@ -3794,10 +3800,14 @@ func _request_wall_climb_jump() -> void:
 	var direction := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
 	if _wall_climb.is_lateral_gap_flight():
 		_wall_climb.try_catch_lateral_gap()
+		_wall_lateral_gap_intent_pending = false
 		return
 	var upward_request := _has_upward_climb_input(direction)
-	if not upward_request and _wall_climb.has_pending_lateral_gap():
-		if _wall_climb.try_start_pending_lateral_gap():
+	if not upward_request and (_wall_climb.has_pending_lateral_gap() \
+			or _wall_lateral_gap_intent_pending):
+		if _wall_climb.has_pending_lateral_gap() \
+				and _wall_climb.try_start_pending_lateral_gap():
+			_wall_lateral_gap_intent_pending = false
 			_wall_upward_leap = false
 			_play_wall_climb_jump_pose()
 		return
@@ -3813,6 +3823,8 @@ func _begin_wall_climb_jump(direction: Vector2) -> void:
 	if direction.length() <= WallClimbMotion.MIN_DIRECTION:
 		return
 	var climbing_up := _has_upward_climb_input(direction)
+	if climbing_up:
+		_wall_lateral_gap_intent_pending = false
 	if climbing_up and _try_start_wall_mantle():
 		return
 	if _wall_climb.try_jump(direction):
@@ -3844,6 +3856,7 @@ func _play_wall_climb_jump_pose() -> void:
 
 func _clear_wall_climb(keep_camera: bool) -> void:
 	_wall_climb.reset()
+	_wall_lateral_gap_intent_pending = false
 	_wall_jump_buffer = 0.0
 	_wall_upward_leap = false
 	if pose_mod != null:

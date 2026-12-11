@@ -63,6 +63,7 @@ func _run() -> void:
 	await _check_vertical_and_lateral_leaps()
 	await _check_directional_input_hops()
 	await _check_tower_gap_without_catch()
+	await _check_tower_gap_with_unavailable_grip()
 	await _check_reach_motion_profile()
 	await _check_untagged_lateral_no_hop()
 	await _check_up_jump_topouts()
@@ -645,6 +646,40 @@ func _check_tower_gap_without_catch() -> void:
 	_runner.chibi_input.set_touch_jump(false)
 	_check(pending and flew and not hung_after_jump and _runner.current_state == "Locomotion",
 		"Holding the launch press misses the tower grip and Chibi falls")
+
+
+func _check_tower_gap_with_unavailable_grip() -> void:
+	_reset_runner()
+	await _frames(4)
+	var mounted := _runner._try_mount_wall(Vector3.BACK, true)
+	await _frames(18)
+	var wall := _runner._wall_climb
+	if not mounted or wall.phase != MOTION.Phase.HOLD:
+		_check(false, "Tower mounts for the unavailable gap")
+		return
+	_runner.chibi_input.set_touch_move(Vector2.RIGHT)
+	for _frame in LEAP_INPUT_LIMIT:
+		if wall.has_pending_lateral_gap():
+			break
+		await _frames(1)
+	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	if not wall.has_pending_lateral_gap():
+		_check(false, "An available target is found before the obstacle appears")
+		return
+	var plan: Dictionary = wall._pending_lateral_gap["pick"]
+	var grip := plan["contacts"][plan["lead"]]["collider"] as StaticBody3D
+	var source := _runner.global_position
+	var collision_layer := grip.collision_layer
+	grip.collision_layer = 0
+	await _frames(3)
+	for _press in 2:
+		_runner.chibi_input.set_touch_jump(true)
+		await _frames(2)
+		_runner.chibi_input.set_touch_jump(false)
+		await _frames(20)
+	_check(wall.phase == MOTION.Phase.HOLD and _runner.global_position.distance_to(source) < 0.01,
+		"Repeated Jump presses keep the same tower grip after the destination is blocked")
+	grip.collision_layer = collision_layer
 
 
 func _pulse_gap_jump() -> void:
