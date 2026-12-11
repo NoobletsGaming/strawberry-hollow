@@ -28,6 +28,9 @@ const WALL_CLIMB_BODY_INSET := 0.16
 # Preserve the original hand-and-foot grip plane while clearing the cable with her head.
 const SLOTH_HEAD_CLEARANCE := 0.017
 const WALL_CLIMB_POSE_BLEND_RATE := 16.0
+const TRAVERSAL_ONE_HAND_CATCH_IN_RATE := 24.0
+const TRAVERSAL_ONE_HAND_CATCH_RELEASE_RATE := 7.0
+const TRAVERSAL_ONE_HAND_CATCH_TWO_HAND_RATE := 24.0
 const SWIM_POSE_BLEND_RATE := 15.0
 const SWIM_SCULL_RATE := 1.8
 const TOWER_HANGING_IDLE_RESET_BLEND := 0.04
@@ -245,6 +248,8 @@ var _traversal_lead_hand_side := -1
 var _traversal_lead_start_world := Vector3.ZERO
 var _traversal_lead_start_valid := false
 var _traversal_catch_settle_weight := 0.0
+var _traversal_one_hand_catch_weight := 0.0
+var _traversal_one_hand_catch_side := -1
 var _tower_hanging_idle_requested: bool = false
 var _tower_hanging_idle_blend: float = 0.0
 var _tower_hanging_idle_elapsed: float = 0.0
@@ -661,6 +666,8 @@ func clear_wall_climb_pose(immediate: bool = false) -> void:
 		_traversal_lead_start_world = Vector3.ZERO
 		_traversal_lead_start_valid = false
 		_traversal_catch_settle_weight = 0.0
+		_traversal_one_hand_catch_weight = 0.0
+		_traversal_one_hand_catch_side = -1
 		_tower_hanging_idle_blend = 0.0
 		_tower_hanging_idle_elapsed = 0.0
 		_tower_hanging_idle_peek_side = 1.0
@@ -1589,6 +1596,9 @@ func get_ground_press_contact(side: int) -> Dictionary:
 
 
 func get_hand_press_contact(side: int) -> Dictionary:
+	if _traversal_one_hand_catch_weight >= 0.5 \
+		and side == 1 - _traversal_one_hand_catch_side:
+		return {}
 	if _ledge_weight < 0.5 or side < 0 or side >= _arms.size():
 		return {}
 	var arm := _arms[side]
@@ -2761,10 +2771,10 @@ func _advance_wall_climb_pose(delta: float) -> void:
 			)
 
 	_wall_pose_blend = lerpf(_wall_pose_blend, 1.0 if _wall_pose_requested else 0.0, alpha)
-	_advance_traversal_snapshot(traversal_fraction, alpha)
+	_advance_traversal_snapshot(traversal_fraction, alpha, safe_delta)
 
 
-func _advance_traversal_snapshot(fraction: float, alpha: float) -> void:
+func _advance_traversal_snapshot(fraction: float, alpha: float, delta: float) -> void:
 	if not _traversal_snapshot_samples_valid:
 		return
 	var t := clampf(fraction, 0.0, 1.0)
@@ -2798,7 +2808,26 @@ func _advance_traversal_snapshot(fraction: float, alpha: float) -> void:
 	sample.progress = lerpf(previous.progress, target.progress, t)
 	sample.preload_progress = lerpf(previous.preload_progress, target.preload_progress, t)
 	sample.committed = previous.committed if t < 0.5 else target.committed
+	sample.catch_hand_count = previous.catch_hand_count if (t < 0.5 or keep_previous_phase) \
+		else target.catch_hand_count
 	sample.direction_world = previous.direction_world.lerp(target.direction_world, t).normalized()
+	if sample.catch_hand_count == 1 and sample.lead_limb >= 0 and sample.lead_limb < 2:
+		_traversal_one_hand_catch_side = sample.lead_limb
+	var single_hand_catch_requested := sample.active \
+		and sample.phase in [&"catch", &"hang"] \
+		and sample.catch_hand_count == 1 \
+		and _traversal_one_hand_catch_side >= 0
+	var catch_blend_rate := TRAVERSAL_ONE_HAND_CATCH_IN_RATE
+	if not single_hand_catch_requested:
+		catch_blend_rate = TRAVERSAL_ONE_HAND_CATCH_TWO_HAND_RATE \
+			if sample.catch_hand_count == 2 else TRAVERSAL_ONE_HAND_CATCH_RELEASE_RATE
+	_traversal_one_hand_catch_weight = move_toward(
+		_traversal_one_hand_catch_weight,
+		1.0 if single_hand_catch_requested else 0.0,
+		catch_blend_rate * maxf(delta, 0.0)
+	)
+	if _traversal_one_hand_catch_weight <= 0.001:
+		_traversal_one_hand_catch_side = -1
 	var catch_target := 0.0
 	if target.active and target.phase in [&"push", &"catch"]:
 		catch_target = smoothstep(0.78, 0.92, target.progress)
@@ -3115,7 +3144,12 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 	# Solve each limb independently so locked contacts, reaches, and airborne limbs can
 	# carry different weights. Contact bases orient palms and shoes to their real support.
 	for limb in 4:
+		var one_hand_free_arm := limb < 2 \
+			and _traversal_one_hand_catch_weight > 0.001 \
+			and limb != _traversal_one_hand_catch_side
 		var limb_weight := clampf(_wall_weights[limb] * wall_mix, 0.0, 1.0)
+		if one_hand_free_arm:
+			limb_weight = maxf(limb_weight, _traversal_one_hand_catch_weight)
 		var free_leg_pose := limb >= 2 and _wall_leg_motion_enabled and wall_mix > 0.001
 		if limb_weight <= 0.001 and not free_leg_pose:
 			continue
@@ -3126,6 +3160,11 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 		var tip := skel_world * skel.get_bone_global_pose(bones[2])
 		var target := tip.origin.lerp(_wall_targets[limb], limb_weight)
 		var side_sign := 1.0 if (limb % 2) == 1 else -1.0
+		if one_hand_free_arm:
+			var off_grip_start := _wall_targets[limb] if _wall_weights[limb] > 0.001 else tip.origin
+			var off_grip_target := upper.origin + wall_outward * 0.12 \
+				+ wall_right * (side_sign * 0.095) + wall_up * 0.015
+			target = off_grip_start.lerp(off_grip_target, _traversal_one_hand_catch_weight)
 		var pole_local := Vector3(side_sign, -1.0, 0.6) if limb < 2 else Vector3(side_sign * 0.72, 0.08, 1.0)
 		var free_idle_weight := 0.0
 		if limb >= 2 and free_leg_pose:
@@ -3144,8 +3183,11 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 
 		var contact_basis := _wall_contact_bases[limb].orthonormalized()
 		var desired_tip_basis: Basis
+		var tip_basis_weight := limb_weight
 		if limb < 2:
 			desired_tip_basis = contact_basis * _arms[limb].rest_basis.inverse()
+			if one_hand_free_arm:
+				tip_basis_weight *= 1.0 - _traversal_one_hand_catch_weight
 		else:
 			var foot_side := limb - 2
 			# Plant the toe into the lip, with the shoe top following the support's up axis.
@@ -3153,7 +3195,7 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 			desired_tip_basis = foot_frame * _foot_contact_rest_basis[foot_side].inverse()
 		var solved_tip: Transform3D = solved["tip"]
 		solved_tip.basis = Basis(tip.basis.get_rotation_quaternion().slerp(
-			desired_tip_basis.get_rotation_quaternion(), limb_weight
+			desired_tip_basis.get_rotation_quaternion(), tip_basis_weight
 		)).orthonormalized()
 		if limb >= 2 and free_idle_weight > 0.001:
 			# A loose shoe softly points and rolls at the ankle. Contact-weighted
@@ -3338,8 +3380,12 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 
 	var chains: Array = [[], []]
 	var arm_reach := [0.0, 0.0]
+	var one_hand_free_side := -1
+	if _traversal_one_hand_catch_weight > 0.001 \
+		and _traversal_one_hand_catch_side >= 0 and _traversal_one_hand_catch_side < 2:
+		one_hand_free_side = 1 - _traversal_one_hand_catch_side
 	for side in 2:
-		if not _arms[side].active:
+		if not _arms[side].active and side != one_hand_free_side:
 			continue
 		var c: Array[Transform3D] = []
 		for i in 3:
@@ -3362,7 +3408,7 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 		reach_order = [reaching_side, 1 - reaching_side]
 	for _pass in 3:
 		for side: int in reach_order:
-			if not _arms[side].active:
+			if not _arms[side].active or side == one_hand_free_side:
 				continue
 			var shoulder_pos: Vector3 = chains[side][0].origin
 			var reach_vec := _arms[side].wrist_world - shoulder_pos - body_shift
@@ -3370,7 +3416,11 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 			if dist > arm_reach[side] and dist > 1e-6:
 				body_shift += (reach_vec / dist) * (dist - arm_reach[side])
 
-	var max_shift := 3.5 * maxf(arm_reach[0], arm_reach[1])
+	var support_reach := 0.0
+	for side in 2:
+		if side != one_hand_free_side and _arms[side].active:
+			support_reach = maxf(support_reach, arm_reach[side])
+	var max_shift := 3.5 * support_reach
 	if body_shift.length() > max_shift and max_shift > 0.0:
 		body_shift = body_shift.normalized() * max_shift
 	body_shift *= _ledge_weight
@@ -3393,7 +3443,8 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 
 	var actor_basis := runner_body.get_global_transform_interpolated().basis if runner_body else skel_world.basis
 	for side: int in reach_order:
-		if not _arms[side].active:
+		var free_hand_catch := side == one_hand_free_side
+		if not _arms[side].active and not free_hand_catch:
 			continue
 		var c: Array = chains[side]
 		for i in 3:
@@ -3401,7 +3452,18 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 			t.origin += body_shift
 			c[i] = t
 
-		var wrist_target := (c[2] as Transform3D).origin.lerp(_arms[side].wrist_world, _ledge_weight)
+		var wrist_target := (c[2] as Transform3D).origin
+		if _arms[side].active:
+			wrist_target = wrist_target.lerp(_arms[side].wrist_world, _ledge_weight)
+		if free_hand_catch:
+			var outward := Vector3(ledge_wall_normal_world.x, 0.0, ledge_wall_normal_world.z).normalized()
+			if outward.length_squared() < 1e-6:
+				outward = actor_basis.z.normalized()
+			var side_sign := -1.0 if side == 0 else 1.0
+			var off_grip_target := (c[0] as Transform3D).origin \
+				+ actor_basis.x.normalized() * (side_sign * 0.12) \
+				+ actor_basis.y.normalized() * 0.015 + outward * 0.055
+			wrist_target = wrist_target.lerp(off_grip_target, _traversal_one_hand_catch_weight)
 		# Elbow pole points back (+Z), outward (+/-X), and slightly down (-Y) in Godot actor space
 		var pole_local := Vector3(0.13 if side == 1 else -0.13, -0.09, 0.10)
 		var pole_world := actor_basis * pole_local
@@ -3414,8 +3476,11 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 			c[0], c[1], c[2], wrist_target, pole_world,
 			rounded_ledge_active, LEDGE_MAX_SHOULDER_PROTRACTION * rounded_ledge_pose_weight
 		)
+		var hand_grip_weight := _ledge_weight if _arms[side].active else 0.0
+		if free_hand_catch:
+			hand_grip_weight *= 1.0 - _traversal_one_hand_catch_weight
 		var hand_q := (c[2] as Transform3D).basis.get_rotation_quaternion().slerp(
-			_arms[side].hand_basis_world.get_rotation_quaternion(), _ledge_weight
+			_arms[side].hand_basis_world.get_rotation_quaternion(), hand_grip_weight
 		)
 		var tip_t: Transform3D = solved["tip"]
 		tip_t.basis = Basis(hand_q).orthonormalized()

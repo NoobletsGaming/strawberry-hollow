@@ -12,6 +12,7 @@ var phase: StringName = &"none"
 var support_side: int = -1
 ## 0 left hand, 1 right hand, 2 left foot, 3 right foot, -1 none.
 var lead_limb: int = -1
+var catch_hand_count: int = 0 # 0 none, 1 lead hand, 2 both hands
 var source_support: Node3D
 var source_local_anchor: Vector3 = Vector3.ZERO
 var source_world_anchor: Vector3 = Vector3.ZERO

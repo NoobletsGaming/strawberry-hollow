@@ -21,6 +21,9 @@ const GAZE_CATCH_SETTLE_SECONDS := 0.34
 const LATERAL_REACH_COMMIT_PROGRESS := 0.55
 const LATERAL_REACH_REVERSAL_DOT := -0.70
 const LATERAL_GAP_CATCH_MIN_PROGRESS := 0.55
+const LATERAL_GAP_CATCH_SETTLE_SECONDS := 0.28
+const LATERAL_GAP_HAND_SEPARATION := 0.09
+const LATERAL_GAP_DIRECTION_MATCH_DOT := 0.84
 const BRACED_LEAP_MIN_DISTANCE := 0.56
 const BRACED_LEAP_CANCEL_DOT := -0.72
 const BRACED_LEAP_PRELOAD_SECONDS := 0.11
@@ -63,6 +66,8 @@ var _last_direction := Vector3.ZERO
 var _pending_lateral_gap: Dictionary = {}
 var _manual_lateral_gap_flight := false
 var _manual_lateral_gap_catch_confirmed := false
+var _manual_lateral_gap_catch_hand_count := 0
+var _manual_lateral_gap_catch_settle_time := 0.0
 var _manual_lateral_gap_missed := false
 
 
@@ -96,6 +101,8 @@ func reset() -> void:
 	_clear_pending_lateral_gap()
 	_manual_lateral_gap_flight = false
 	_manual_lateral_gap_catch_confirmed = false
+	_manual_lateral_gap_catch_hand_count = 0
+	_manual_lateral_gap_catch_settle_time = 0.0
 	_manual_lateral_gap_missed = false
 	outward_velocity = Vector3.ZERO
 	body_weight = 0.0
@@ -175,7 +182,28 @@ func is_lateral_gap_catch_ready() -> bool:
 	if _elapsed / maxf(_duration, 0.001) < LATERAL_GAP_CATCH_MIN_PROGRESS:
 		return false
 	var target := _planned[_lead]
-	return _contact_is_live(target) and _can_reach(target, _lead, _runner.global_position)
+	return _lateral_gap_hand_contact_is_valid(target, _lead)
+
+
+## Read-only availability for an explicit two-hand catch at the current flight point.
+func can_catch_lateral_gap_two_handed(input: Vector2) -> bool:
+	if not is_lateral_gap_catch_ready() or not _matches_lateral_gap_launch(input):
+		return false
+	return _lateral_gap_two_hand_contacts_are_valid()
+
+
+func get_lateral_gap_catch_hand_count() -> int:
+	if _manual_lateral_gap_catch_hand_count <= 0:
+		return 0
+	if is_lateral_gap_flight() and _manual_lateral_gap_catch_confirmed:
+		return _manual_lateral_gap_catch_hand_count
+	if phase == Phase.HOLD and _manual_lateral_gap_catch_settle_time > 0.0:
+		return _manual_lateral_gap_catch_hand_count
+	return 0
+
+
+func get_lateral_gap_catch_lead_limb() -> int:
+	return _lead if get_lateral_gap_catch_hand_count() > 0 else -1
 
 
 func did_lateral_gap_miss() -> bool:
@@ -206,11 +234,46 @@ func try_start_pending_lateral_gap() -> bool:
 	return true
 
 
-func try_catch_lateral_gap() -> bool:
+## A held-down request catches with the lead hand; false is an explicit two-hand request.
+func try_catch_lateral_gap(one_hand_requested: bool, input: Vector2) -> bool:
 	if not is_lateral_gap_catch_ready():
 		return false
+	if one_hand_requested:
+		if input.y <= MIN_DIRECTION:
+			return false
+		_manual_lateral_gap_catch_hand_count = 1
+	else:
+		if not can_catch_lateral_gap_two_handed(input):
+			return false
+		_manual_lateral_gap_catch_hand_count = 2
 	_manual_lateral_gap_catch_confirmed = true
 	return true
+
+
+func _matches_lateral_gap_launch(input: Vector2) -> bool:
+	if input.length() <= MIN_DIRECTION or not _is_lateral_gap_heading(_leap_heading):
+		return false
+	var requested_heading := _direction(input)
+	return _is_lateral_gap_heading(requested_heading) \
+		and requested_heading.dot(_leap_heading) >= LATERAL_GAP_DIRECTION_MATCH_DOT
+
+
+func _lateral_gap_hand_contact_is_valid(contact: Dictionary, limb: int) -> bool:
+	return limb >= 0 and limb < 2 and _contact_is_live(contact) \
+		and _can_reach(contact, limb, _runner.global_position)
+
+
+func _lateral_gap_two_hand_contacts_are_valid() -> bool:
+	if _lead < 0 or _lead >= 2:
+		return false
+	var other := 1 - _lead
+	var lead_contact := _planned[_lead]
+	var other_contact := _planned[other]
+	if not _lateral_gap_hand_contact_is_valid(lead_contact, _lead) \
+			or not _lateral_gap_hand_contact_is_valid(other_contact, other):
+		return false
+	return (lead_contact["point"] as Vector3).distance_to(other_contact["point"]) \
+		>= LATERAL_GAP_HAND_SEPARATION
 
 
 func _try_capability_leap(heading: Vector3, capability: WallClimbCapability) -> bool:
@@ -284,6 +347,8 @@ func _begin_leap(pick: Dictionary, origin: Vector3, heading: Vector3, manual_lat
 		and _stance_is_live(contacts)
 	_manual_lateral_gap_flight = manual_lateral_gap
 	_manual_lateral_gap_catch_confirmed = false
+	_manual_lateral_gap_catch_hand_count = 0
+	_manual_lateral_gap_catch_settle_time = 0.0
 	_manual_lateral_gap_missed = false
 	return true
 
@@ -358,12 +423,20 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 		_neutral_hold_time = 0.0
 	if phase == Phase.IDLE:
 		return Result.FALL
+	if phase == Phase.HOLD and _manual_lateral_gap_catch_settle_time > 0.0:
+		_manual_lateral_gap_catch_settle_time = maxf(
+			0.0, _manual_lateral_gap_catch_settle_time - delta
+		)
+		if _manual_lateral_gap_catch_settle_time <= 0.0:
+			_manual_lateral_gap_catch_hand_count = 0
 	var wall := _face.get("wall") as Node3D
 	if not is_instance_valid(wall) or not wall.is_in_group("climbable_wall"):
 		if _manual_lateral_gap_flight:
 			_manual_lateral_gap_missed = true
 			_manual_lateral_gap_flight = false
 			_manual_lateral_gap_catch_confirmed = false
+		_manual_lateral_gap_catch_hand_count = 0
+		_manual_lateral_gap_catch_settle_time = 0.0
 		return Result.FALL
 
 	if phase == Phase.HOLD:
@@ -472,7 +545,25 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 		return Result.CONTINUE
 	if t < 1.0:
 		return Result.CONTINUE
-	contacts = _planned
+	var completed_manual_gap := _manual_lateral_gap_flight
+	var gap_caught := _manual_lateral_gap_catch_confirmed
+	var catch_hand_count := _manual_lateral_gap_catch_hand_count
+	var catch_contacts_valid := false
+	if catch_hand_count == 1:
+		catch_contacts_valid = _lateral_gap_hand_contact_is_valid(_planned[_lead], _lead)
+	elif catch_hand_count == 2:
+		catch_contacts_valid = _lateral_gap_two_hand_contacts_are_valid()
+	if completed_manual_gap and (not gap_caught or not catch_contacts_valid):
+		_manual_lateral_gap_flight = false
+		_manual_lateral_gap_catch_confirmed = false
+		_manual_lateral_gap_missed = true
+		_manual_lateral_gap_catch_hand_count = 0
+		_manual_lateral_gap_catch_settle_time = 0.0
+		return Result.FALL
+	contacts = _planned.duplicate()
+	if completed_manual_gap and catch_hand_count == 1:
+		# The other planned destination stays private until a visible regrip.
+		contacts[1 - _lead] = {}
 	phase = Phase.HOLD
 	_clear_lateral_reach_state()
 	_braced_leap = false
@@ -480,13 +571,10 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 	_next_lead = 1 - _lead
 	_input_retry = 0.0
 	outward_velocity = Vector3.ZERO
-	if _manual_lateral_gap_flight:
-		var gap_caught := _manual_lateral_gap_catch_confirmed
+	if completed_manual_gap:
 		_manual_lateral_gap_flight = false
 		_manual_lateral_gap_catch_confirmed = false
-		if not gap_caught:
-			_manual_lateral_gap_missed = true
-			return Result.FALL
+		_manual_lateral_gap_catch_settle_time = LATERAL_GAP_CATCH_SETTLE_SECONDS
 	return Result.CAUGHT
 
 
@@ -712,6 +800,8 @@ func _begin(pick: Dictionary, next_phase: Phase, duration: float) -> void:
 	_clear_pending_lateral_gap()
 	_manual_lateral_gap_flight = false
 	_manual_lateral_gap_catch_confirmed = false
+	_manual_lateral_gap_catch_hand_count = 0
+	_manual_lateral_gap_catch_settle_time = 0.0
 	_manual_lateral_gap_missed = false
 	phase = next_phase
 	_start = _runner.global_position
@@ -736,6 +826,8 @@ func _cancel_transfer() -> Result:
 		_leap_heading = Vector3.ZERO
 		_manual_lateral_gap_flight = false
 		_manual_lateral_gap_catch_confirmed = false
+		_manual_lateral_gap_catch_hand_count = 0
+		_manual_lateral_gap_catch_settle_time = 0.0
 		return Result.CONTINUE
 	# If the supported stance is still available, return to it after a blocked reach.
 	if phase == Phase.REACH and _stance_is_live(contacts) and _clear_segment(_runner.global_position, _start):
@@ -752,9 +844,13 @@ func _mark_lateral_gap_failure(result: Result) -> Result:
 			_manual_lateral_gap_missed = true
 			_manual_lateral_gap_flight = false
 			_manual_lateral_gap_catch_confirmed = false
+			_manual_lateral_gap_catch_hand_count = 0
+			_manual_lateral_gap_catch_settle_time = 0.0
 		elif result == Result.CONTINUE and phase == Phase.HOLD:
 			_manual_lateral_gap_flight = false
 			_manual_lateral_gap_catch_confirmed = false
+			_manual_lateral_gap_catch_hand_count = 0
+			_manual_lateral_gap_catch_settle_time = 0.0
 	return result
 
 
@@ -1224,6 +1320,12 @@ func get_contact_snapshot() -> ParkourTraversalSnapshot:
 			snapshot.phase = &"shimmy"
 			snapshot.direction_world = (_finish - _start).normalized()
 			snapshot.committed = true
+	var catch_hand_count := get_lateral_gap_catch_hand_count()
+	snapshot.catch_hand_count = catch_hand_count
+	if catch_hand_count > 0:
+		snapshot.phase = &"catch"
+		snapshot.lead_limb = _lead
+		snapshot.committed = true
 
 	var support_hand := 1 - _lead
 	if is_supported_lateral_reach():

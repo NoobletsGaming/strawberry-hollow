@@ -18,6 +18,7 @@ const PATH_SECTIONS := 24
 const PUSH_RATIO := 0.30
 const MANUAL_CATCH_MIN_PROGRESS := 0.84
 const MANUAL_CATCH_MAX_DISTANCE := 0.70
+const LAUNCH_INPUT_DEADZONE := 0.35
 
 enum Phase { NONE, PRELOAD, PUSH, CATCH }
 
@@ -27,6 +28,9 @@ var preload_progress: float = 0.0
 var committed: bool = false
 var direction_world: Vector3 = Vector3.ZERO
 var lead_limb: int = -1
+var catch_hand_count := 0
+var _launch_input_sign := 0.0
+var _hand_separation := 0.28
 
 var _runner: CharacterBody3D
 var _elapsed: float = 0.0
@@ -48,7 +52,7 @@ var _last_velocity: Vector3 = Vector3.ZERO
 var _direction_buffer: Vector2 = Vector2.ZERO
 var _direction_buffer_time: float = 0.0
 var _last_blocked_shimmy_direction: Vector2 = Vector2.ZERO
-var _manual_catch_requested := false
+var _requested_catch_hand_count := 0
 
 
 func reset() -> void:
@@ -58,6 +62,9 @@ func reset() -> void:
 	committed = false
 	direction_world = Vector3.ZERO
 	lead_limb = -1
+	catch_hand_count = 0
+	_launch_input_sign = 0.0
+	_hand_separation = 0.28
 	_elapsed = 0.0
 	_preload_duration = 0.0
 	_flight_duration = 0.0
@@ -77,7 +84,7 @@ func reset() -> void:
 	_direction_buffer = Vector2.ZERO
 	_direction_buffer_time = 0.0
 	_last_blocked_shimmy_direction = Vector2.ZERO
-	_manual_catch_requested = false
+	_requested_catch_hand_count = 0
 
 
 func tick_direction_buffer(delta: float) -> void:
@@ -120,11 +127,20 @@ func clear_blocked_shimmy_direction() -> void:
 	_last_blocked_shimmy_direction = Vector2.ZERO
 
 
-func request_manual_catch() -> bool:
-	if _manual_catch_requested or not can_request_manual_catch():
+func request_manual_catch(hand_count: int = 2) -> bool:
+	if hand_count not in [1, 2] or _requested_catch_hand_count > 0 \
+			or not can_request_manual_catch():
 		return false
-	_manual_catch_requested = true
+	if hand_count == 2 and not _two_hand_contacts_are_live():
+		return false
+	_requested_catch_hand_count = hand_count
 	return true
+
+
+func launch_input_matches(input: Vector2) -> bool:
+	return not is_zero_approx(_launch_input_sign) \
+		and absf(input.x) > LAUNCH_INPUT_DEADZONE \
+		and signf(input.x) == _launch_input_sign
 
 
 func can_request_manual_catch() -> bool:
@@ -160,9 +176,11 @@ func find_best_target(
 	source_support: Node3D,
 	direction: Vector3,
 	feet_for_edge: Callable,
-	segment_clear: Callable
+	segment_clear: Callable,
+	hand_separation: float = 0.28
 ) -> Dictionary:
 	_runner = runner
+	_hand_separation = maxf(hand_separation, 0.10)
 	direction_world = direction.slide(Vector3.UP).normalized()
 	if direction_world.is_zero_approx():
 		return {}
@@ -176,7 +194,13 @@ func find_best_target(
 	)
 	if candidates.is_empty():
 		return {}
+	for candidate in candidates:
+		candidate["supports_both_hands"] = _candidate_supports_both_hands(candidate)
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_supports_both := bool(a.get("supports_both_hands", false))
+		var b_supports_both := bool(b.get("supports_both_hands", false))
+		if a_supports_both != b_supports_both:
+			return a_supports_both
 		if not is_equal_approx(float(a["score"]), float(b["score"])):
 			return float(a["score"]) < float(b["score"])
 		var a_edge: Vector3 = a["edge"]
@@ -207,7 +231,9 @@ func begin(
 	source_normal: Vector3,
 	source_feet: Vector3,
 	target: Dictionary,
-	direction: Vector3
+	direction: Vector3,
+	launch_input_sign: float = 0.0,
+	hand_separation: float = 0.28
 ) -> bool:
 	if runner == null or target.is_empty() or not is_instance_valid(source_support):
 		return false
@@ -227,6 +253,8 @@ func begin(
 		reset()
 		return false
 	lead_limb = 1 if direction_world.dot(runner.global_basis.x) >= 0.0 else 0
+	_launch_input_sign = signf(launch_input_sign)
+	_hand_separation = maxf(hand_separation, 0.10)
 
 	var target_edge := _resolve_target_edge()
 	var target_normal := _resolve_target_normal()
@@ -242,7 +270,8 @@ func begin(
 	phase = Phase.PRELOAD
 	_last_live_target_edge = target_edge
 	_last_velocity = direction_world * 3.2 + Vector3.UP * 1.5
-	_manual_catch_requested = false
+	_requested_catch_hand_count = 0
+	catch_hand_count = 0
 	return true
 
 
@@ -273,6 +302,7 @@ func make_contact_snapshot() -> ParkourContactSnapshot:
 	snapshot.preload_progress = preload_progress
 	snapshot.committed = committed
 	snapshot.direction_world = direction_world
+	snapshot.catch_hand_count = catch_hand_count
 	if phase != Phase.NONE and is_instance_valid(_runner):
 		snapshot.lead_limb = lead_limb
 		snapshot.support_side = 1 - lead_limb
@@ -346,8 +376,8 @@ func _advance_preload(
 
 
 func _advance_flight(delta: float, feet_for_edge: Callable, segment_clear: Callable) -> Dictionary:
-	var catch_requested := _manual_catch_requested
-	_manual_catch_requested = false
+	var requested_hand_count := _requested_catch_hand_count
+	_requested_catch_hand_count = 0
 	if not is_instance_valid(_target_support):
 		return {"kind": &"lost", "velocity": get_airborne_velocity()}
 	if not _support_is_live(_target_support, _resolve_target_edge(), _resolve_target_normal()):
@@ -371,7 +401,11 @@ func _advance_flight(delta: float, feet_for_edge: Callable, segment_clear: Calla
 		_last_velocity = _last_velocity.normalized() * 6.0
 	_last_live_target_edge = target_edge
 	var close_to_grip := next_position.distance_to(target_feet) <= MANUAL_CATCH_MAX_DISTANCE
-	if catch_requested and progress >= MANUAL_CATCH_MIN_PROGRESS and close_to_grip:
+	var hand_contacts_live := requested_hand_count == 1 \
+		or (requested_hand_count == 2 and _two_hand_contacts_are_live())
+	if requested_hand_count > 0 and hand_contacts_live \
+			and progress >= MANUAL_CATCH_MIN_PROGRESS and close_to_grip:
+		catch_hand_count = requested_hand_count
 		return {
 			"kind": &"caught",
 			"feet": target_feet,
@@ -380,8 +414,10 @@ func _advance_flight(delta: float, feet_for_edge: Callable, segment_clear: Calla
 			"support": _target_support,
 			"local_edge": _target_local_edge,
 			"local_normal": _target_local_normal,
+			"catch_hand_count": catch_hand_count,
 		}
 	if progress >= 1.0:
+		catch_hand_count = 0
 		return {"kind": &"missed", "velocity": _last_velocity}
 	return {"kind": &"move", "phase": _phase_name(), "feet": next_position, "progress": progress}
 
@@ -428,47 +464,48 @@ func _collect_collision_candidates(
 			continue
 		var sample := source_edge + direction * distance
 		for probe_normal in ray_normals:
-			var ray_start := sample + probe_normal * 0.46 + Vector3.UP * -0.12
-			var ray_end := sample - probe_normal * 0.46 + Vector3.UP * -0.12
-			var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-				ray_start, ray_end, WORLD_MASK, exclude
-			))
-			if wall_hit.is_empty():
-				continue
-			var collider := wall_hit["collider"] as Object
-			if collider == null or not collider is Node3D:
-				continue
-			if bool(_runner.call("_has_dedicated_traversal", collider)):
-				continue
-			var support := collider as Node3D
-			var hit_normal: Vector3 = wall_hit["normal"]
-			var normal := hit_normal.slide(Vector3.UP).normalized()
-			if absf(hit_normal.y) > 0.55 or normal.dot(probe_normal) < 0.72:
-				continue
-			var wall_point: Vector3 = wall_hit["position"]
-			var found_top := false
-			for inset in [0.08, 0.12, 0.18, 0.24]:
-				var top_point := wall_point - normal * float(inset)
-				var top_start := Vector3(top_point.x, source_edge.y + 1.55, top_point.z)
-				var top_end := Vector3(top_point.x, source_edge.y - 1.35, top_point.z)
-				var top_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-					top_start, top_end, WORLD_MASK, exclude
+			for depth: float in [0.12, 0.34, 0.72, 1.26]:
+				var ray_start := sample + probe_normal * 0.46 + Vector3.DOWN * depth
+				var ray_end := sample - probe_normal * 0.46 + Vector3.DOWN * depth
+				var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+					ray_start, ray_end, WORLD_MASK, exclude
 				))
-				if top_hit.is_empty() or top_hit["collider"] != support \
-						or (top_hit["normal"] as Vector3).y < 0.65:
+				if wall_hit.is_empty():
 					continue
-				var top_position: Vector3 = top_hit["position"]
-				var edge := Vector3(wall_point.x, top_position.y, wall_point.z)
-				var candidate := _make_candidate(
-					edge, normal, support, source_edge, source_normal, source_support,
-					direction
-				)
-				if not candidate.is_empty() and not _candidate_duplicate(candidates, candidate):
-					candidates.append(candidate)
-				found_top = true
-				break
-			if found_top:
-				continue
+				var collider := wall_hit["collider"] as Object
+				if collider == null or not collider is Node3D:
+					continue
+				if bool(_runner.call("_has_dedicated_traversal", collider)):
+					continue
+				var support := collider as Node3D
+				var hit_normal: Vector3 = wall_hit["normal"]
+				var normal := hit_normal.slide(Vector3.UP).normalized()
+				if absf(hit_normal.y) > 0.55 or normal.dot(probe_normal) < 0.72:
+					continue
+				var wall_point: Vector3 = wall_hit["position"]
+				var found_candidate := false
+				for inset in [0.08, 0.12, 0.18, 0.24]:
+					var top_point := wall_point - normal * float(inset)
+					var top_start := Vector3(top_point.x, source_edge.y + 1.55, top_point.z)
+					var top_end := Vector3(top_point.x, source_edge.y - 1.35, top_point.z)
+					var top_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+						top_start, top_end, WORLD_MASK, exclude
+					))
+					if top_hit.is_empty() or top_hit["collider"] != support \
+							or (top_hit["normal"] as Vector3).y < 0.65:
+						continue
+					var top_position: Vector3 = top_hit["position"]
+					var edge := Vector3(wall_point.x, top_position.y, wall_point.z)
+					var candidate := _make_candidate(
+						edge, normal, support, source_edge, source_normal, source_support,
+						direction
+					)
+					if not candidate.is_empty() and not _candidate_duplicate(candidates, candidate):
+						candidates.append(candidate)
+					found_candidate = not candidate.is_empty()
+					break
+				if found_candidate:
+					break
 
 
 func _make_candidate(
@@ -518,6 +555,57 @@ func _candidate_duplicate(candidates: Array[Dictionary], candidate: Dictionary) 
 				and (previous["edge"] as Vector3).distance_squared_to(edge) < 0.025:
 			return true
 	return false
+
+
+func _candidate_supports_both_hands(candidate: Dictionary) -> bool:
+	return _both_hand_contacts_live_for(
+		candidate["edge"], candidate["normal"], candidate["support"] as Node3D
+	)
+
+
+func _two_hand_contacts_are_live() -> bool:
+	return _both_hand_contacts_live_for(
+		_resolve_target_edge(), _resolve_target_normal(), _target_support
+	)
+
+
+func _both_hand_contacts_live_for(edge: Vector3, normal: Vector3, support: Node3D) -> bool:
+	var right := Vector3.UP.cross(normal.slide(Vector3.UP)).normalized()
+	if right.is_zero_approx():
+		return false
+	var half_separation := _hand_separation * 0.5
+	return _hand_contact_live_for(edge - right * half_separation, normal, support) \
+		and _hand_contact_live_for(edge + right * half_separation, normal, support)
+
+
+func _hand_contact_live_for(edge: Vector3, normal: Vector3, support: Node3D) -> bool:
+	if not is_instance_valid(_runner) or not is_instance_valid(support):
+		return false
+	var outward := normal.slide(Vector3.UP).normalized()
+	if outward.is_zero_approx():
+		return false
+	var space := _runner.get_world_3d().direct_space_state
+	var exclude: Array[RID] = [_runner.get_rid()]
+	var wall_y := edge.y - 0.12
+	var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+		Vector3(edge.x, wall_y, edge.z) + outward * 0.36,
+		Vector3(edge.x, wall_y, edge.z) - outward * 0.34,
+		WORLD_MASK, exclude
+	))
+	if wall_hit.is_empty() or wall_hit["collider"] != support:
+		return false
+	var wall_normal: Vector3 = (wall_hit["normal"] as Vector3).slide(Vector3.UP).normalized()
+	if wall_normal.dot(outward) < 0.60:
+		return false
+	var top_probe: Vector3 = (wall_hit["position"] as Vector3) - outward * 0.10
+	var top_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+		top_probe + Vector3.UP * 0.32,
+		top_probe - Vector3.UP * 0.26,
+		WORLD_MASK, exclude
+	))
+	return not top_hit.is_empty() and top_hit["collider"] == support \
+		and (top_hit["normal"] as Vector3).y >= 0.65 \
+		and absf((top_hit["position"] as Vector3).y - edge.y) <= 0.12
 
 
 func _validate_target_surface(edge: Vector3, normal: Vector3, support: Node3D) -> bool:
