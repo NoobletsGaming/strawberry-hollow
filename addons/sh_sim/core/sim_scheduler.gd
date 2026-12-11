@@ -51,11 +51,13 @@ func step() -> void:
 
 
 ## Run every tick due by `clock_minutes` on the world clock. Returns how many
-## ran. Time before the world's start, or already run, does nothing.
-func advance_to(clock_minutes: float) -> int:
+## ran. Time before the world's start, or already run, does nothing. A
+## non-negative `max_ticks` stops after that many; the rest stay due and run
+## on a later call, so one large jump in time is spread over several frames.
+func advance_to(clock_minutes: float, max_ticks := -1) -> int:
 	var due := floori((clock_minutes - world.start_minute) / SimWorld.TICK_MINUTES)
 	var ran := 0
-	while world.tick < due:
+	while world.tick < due and (max_ticks < 0 or ran < max_ticks):
 		step()
 		ran += 1
 	return ran
