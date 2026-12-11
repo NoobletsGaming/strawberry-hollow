@@ -1,5 +1,6 @@
 extends SceneTree
 ## Runs every test script in its own Godot process and reports one result.
+## Finds test_*.gd in res://tests/ and its subfolders (not fixtures/).
 ##
 ## godot --headless --path . --script res://tests/run_all.gd [-- options]
 ##
@@ -124,13 +125,23 @@ func _load_config() -> bool:
 
 func _discover_tests() -> PackedStringArray:
 	var found := PackedStringArray()
-	for file in DirAccess.get_files_at(TESTS_DIR):
-		var path := TESTS_DIR + file
-		var runnable := file.ends_with(".gd") and file.begins_with("test_")
-		if runnable and _is_scene_tree_script(path, 0) and (_filter == "" or path.contains(_filter)):
+	for path in _test_files(TESTS_DIR):
+		if _is_scene_tree_script(path, 0) and (_filter == "" or path.contains(_filter)):
 			found.append(path)
 	found.sort()
 	return _longest_first(found)
+
+
+## Every test_*.gd under <dir>, at any depth. Skips fixtures/ and dot-folders.
+func _test_files(dir: String) -> PackedStringArray:
+	var paths := PackedStringArray()
+	for file in DirAccess.get_files_at(dir):
+		if file.ends_with(".gd") and file.begins_with("test_"):
+			paths.append(dir + file)
+	for sub in DirAccess.get_directories_at(dir):
+		if sub != "fixtures" and not sub.begins_with("."):
+			paths.append_array(_test_files(dir + sub + "/"))
+	return paths
 
 
 ## Puts the tests listed under "slow" first, longest first. The rest keep their
