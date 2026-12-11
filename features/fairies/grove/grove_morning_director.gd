@@ -45,6 +45,10 @@ const CHILD_WAIT_POS := Vector3(-3.4, 3.0, -9.8)
 const CHILD_SEAT_INITIAL := Vector3(-4.65, 3.0, -12.2)
 const CHILD_SEAT_SCOOTED := Vector3(-3.82, 3.0, -12.58)
 const CARER_STATION := Vector3(0.45, 3.0, -13.25)
+const NEWBORN_REVEAL_START_OFFSET := Vector3(0.0, 0.45, 0.12)
+const NEWBORN_REVEAL_END_OFFSET := Vector3(0.0, 0.65, 0.48)
+const NEWBORN_MOSS_OFFSET := Vector3(0.0, 0.14, 0.0)
+const NEWBORN_SETTLE_DURATION := 0.65
 const BUD_OPENING_DURATION := 11.5
 const POLLEN_GRAIN_COUNT := 12
 const BIRTH_DUST_COUNT := 7
@@ -85,6 +89,8 @@ var _bud_lobe_nodes: Array[Node3D] = []
 var _bud_lobe_axes: Array[Vector3] = []
 var _bud_lobe_base_bases: Array[Basis] = []
 var _bud_lobe_max_deg: Array[float] = [62.0, 56.0, 56.0]
+var _bud_morph_meshes: Array[MeshInstance3D] = []
+var _bud_morph_shape_indices: Array[int] = []
 var _bud_velvet_core: Node3D
 var _acorn_cup_k_node: Node3D
 var _acorn_cup_k_base_pos: Vector3 = Vector3(-6.3, 3.0, -12.6)
@@ -211,6 +217,8 @@ func _cache_bud_lobes() -> void:
 	_bud_lobe_nodes.clear()
 	_bud_lobe_axes.clear()
 	_bud_lobe_base_bases.clear()
+	_bud_morph_meshes.clear()
+	_bud_morph_shape_indices.clear()
 	_bud_velvet_core = null
 	if _pocket_bud_l_node == null:
 		return
@@ -233,6 +241,29 @@ func _cache_bud_lobes() -> void:
 		_bud_lobe_axes.append(axis.normalized())
 		_bud_lobe_base_bases.append(lobe.transform.basis)
 	_bud_velvet_core = search_root.find_child("SM_PLANT11_BudVelvetCore", true, false) as Node3D
+	if not _bud_lobe_nodes.is_empty():
+		return
+	# The upgraded batch model is one connected mesh with a named glTF morph target.
+	# Keep the older independently named lobes above as a fallback for existing art.
+	for mesh_instance: MeshInstance3D in _collect_mesh_instances(search_root):
+		if mesh_instance.mesh == null:
+			continue
+		var shape_idx := mesh_instance.find_blend_shape_by_name(&"GroveBudOpen")
+		if shape_idx < 0:
+			continue
+		_bud_morph_meshes.append(mesh_instance)
+		_bud_morph_shape_indices.append(shape_idx)
+
+
+func _collect_mesh_instances(root: Node) -> Array[MeshInstance3D]:
+	var meshes: Array[MeshInstance3D] = []
+	if root is MeshInstance3D:
+		meshes.append(root as MeshInstance3D)
+	for candidate: Node in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance != null:
+			meshes.append(mesh_instance)
+	return meshes
 
 
 func _apply_leaf_shelter_transmission_fx() -> void:
@@ -242,16 +273,31 @@ func _apply_leaf_shelter_transmission_fx() -> void:
 	var leaf_visual := _blockout.get_node_or_null("GroveFlora/LeafShelterA/Visual") as Node3D
 	if leaf_visual == null:
 		return
-	var roof_mesh := leaf_visual.find_child("SM_PLANT01_ShelterRoofMain", true, false) as MeshInstance3D
-	if roof_mesh == null or roof_mesh.mesh == null:
+	var named_roof: MeshInstance3D
+	if leaf_visual is MeshInstance3D and leaf_visual.name == "SM_PLANT01_ShelterRoofMain":
+		named_roof = leaf_visual as MeshInstance3D
+	else:
+		named_roof = leaf_visual.find_child("SM_PLANT01_ShelterRoofMain", true, false) as MeshInstance3D
+	if named_roof != null:
+		_apply_leaf_shelter_backlight(named_roof)
 		return
-	for surf_idx in roof_mesh.mesh.get_surface_count():
-		var mat := roof_mesh.get_active_material(surf_idx)
+	# Upgraded imported flora may use one unnamed mesh instead of named roof parts.
+	# Apply the transmission cue to its imported mesh surfaces while keeping the
+	# source material resources shared and untouched.
+	for mesh_instance: MeshInstance3D in _collect_mesh_instances(leaf_visual):
+		_apply_leaf_shelter_backlight(mesh_instance)
+
+
+func _apply_leaf_shelter_backlight(mesh_instance: MeshInstance3D) -> void:
+	if mesh_instance.mesh == null:
+		return
+	for surf_idx in mesh_instance.mesh.get_surface_count():
+		var mat := mesh_instance.get_active_material(surf_idx)
 		if mat is StandardMaterial3D:
 			var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 			dup.backlight_enabled = true
 			dup.backlight = Color(0.28, 0.54, 0.22, 1.0)
-			roof_mesh.set_surface_override_material(surf_idx, dup)
+			mesh_instance.set_surface_override_material(surf_idx, dup)
 
 
 func _ground_y(pos: Vector3) -> float:
@@ -741,12 +787,16 @@ func _project_square_phase_visuals(delta: float, runner_pos: Vector3, child: Gro
 		return
 
 	if sq_phase == &"bud_opening":
-		# 0.0 -> 2.8s: Lobes part cleanly onto the moss around Newborn
+		# 0.0 -> 2.8s: The connected shell opens around Newborn
 		var open_u := clampf(t / 2.8, 0.0, 1.0)
-		_set_bud_open_amount(open_u * open_u * (3.0 - 2.0 * open_u))
+		var opening_ease := open_u * open_u * (3.0 - 2.0 * open_u)
+		_set_bud_open_amount(opening_ease)
 		if newborn != null:
 			newborn.visible = open_u > 0.18
-			newborn.global_position = Vector3(STATION_L_BUD.x, _ground_y(STATION_L_BUD) + 0.14, STATION_L_BUD.z)
+			var reveal_offset := NEWBORN_MOSS_OFFSET
+			if not _bud_morph_meshes.is_empty():
+				reveal_offset = NEWBORN_REVEAL_START_OFFSET.lerp(NEWBORN_REVEAL_END_OFFSET, opening_ease)
+			newborn.global_position = Vector3(STATION_L_BUD.x, _ground_y(STATION_L_BUD), STATION_L_BUD.z) + reveal_offset
 			newborn.face_toward(STATION_K, 10.0, 1.0)
 
 		if t < 2.8:
@@ -804,7 +854,11 @@ func _project_square_phase_visuals(delta: float, runner_pos: Vector3, child: Gro
 	_hide_birth_dust()
 	if newborn != null:
 		newborn.visible = true
-		newborn.global_position = Vector3(STATION_L_BUD.x, _ground_y(STATION_L_BUD) + 0.14, STATION_L_BUD.z)
+		var newborn_offset := NEWBORN_MOSS_OFFSET
+		if not _bud_morph_meshes.is_empty():
+			var settle_u := smoothstep(0.0, NEWBORN_SETTLE_DURATION, t)
+			newborn_offset = NEWBORN_REVEAL_END_OFFSET.lerp(NEWBORN_MOSS_OFFSET, settle_u)
+		newborn.global_position = Vector3(STATION_L_BUD.x, _ground_y(STATION_L_BUD), STATION_L_BUD.z) + newborn_offset
 		if newborn.get_current_clip() != &"QuietRepeat":
 			newborn.play_clip(&"QuietRepeat", true)
 	if carer != null and carer.get_current_clip() != &"SettleBreathing":
@@ -872,6 +926,8 @@ func _set_bud_open_amount(open_u: float) -> void:
 		var max_deg := _bud_lobe_max_deg[idx] if idx < _bud_lobe_max_deg.size() else 56.0
 		var rot := Basis(axis, deg_to_rad(max_deg * u))
 		lobe.transform = Transform3D(rot * base_b, Vector3.ZERO)
+	for idx in _bud_morph_meshes.size():
+		_bud_morph_meshes[idx].set_blend_shape_value(_bud_morph_shape_indices[idx], u)
 	if _bud_velvet_core != null:
 		_bud_velvet_core.scale = Vector3(1.0 + 0.14 * u, lerpf(1.0, 0.24, u), 1.0 + 0.14 * u)
 

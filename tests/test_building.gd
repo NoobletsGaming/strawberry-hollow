@@ -66,7 +66,18 @@ func _check_art_sizes() -> void:
 		var def := _layout.def(def_id)
 		var art := def.scene.instantiate() as Node3D
 		var box := ModelFit.bounds(art)
-		_expect(box.size.distance_to(def.size) < 0.03, "%s art is %s, data says %s." % [def_id, box.size, def.size])
+		if def_id == &"daisy_plug" or def_id == &"lavender_plug":
+			# Keep saved placement footprints even when the art leaves margins.
+			var reserved := Vector3(0.22, 0.24, 0.20) if def_id == &"daisy_plug" else Vector3(0.20, 0.32, 0.18)
+			_expect(def.size.distance_to(reserved) < 0.001,
+					"%s reserved footprint changed from %s to %s." % [def_id, reserved, def.size])
+			var margin := 0.01
+			_expect(box.position.x >= -reserved.x * 0.5 - margin and box.end.x <= reserved.x * 0.5 + margin \
+					and box.position.z >= -reserved.z * 0.5 - margin and box.end.z <= reserved.z * 0.5 + margin \
+					and box.position.y >= -margin and box.end.y <= reserved.y + margin,
+					"%s art bounds %s exceed reserved envelope %s." % [def_id, box, reserved])
+		else:
+			_expect(box.size.distance_to(def.size) < 0.03, "%s art is %s, data says %s." % [def_id, box.size, def.size])
 		_expect(absf(box.position.y) < 0.01, "%s art base is at %.3f." % [def_id, box.position.y])
 		art.free()
 

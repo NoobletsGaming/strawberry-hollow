@@ -4,7 +4,7 @@ extends RefCounted
 ## - Complete SND01-07 WAV bank + loop-forward canopy/runnel beds + FX01-09 runtime integrity
 ## - Full shared ceremony state machine: working_morning -> noticed -> gathering -> invitation_available -> bud_opening -> welcomed
 ## - Two viewing wedges (K-Low & K-High/Side), LocalChild Shuffle scoot clearing seat space, DoublePat caption
-## - PocketBirthBudL 3-lobe parting around Newborn, WingCatch -> WingRelease + bounded FX08 birth dust, OfferFinger/Reach, whispers
+## - PocketBirthBudL morph/legacy-lobe parting around Newborn, WingCatch -> WingRelease + bounded FX08 birth dust, OfferFinger/Reach, whispers
 ## - Repeatable D11 return greeting nudging AcornCupKChipped while D01-D09 & D12 persist
 ## - Rush straight to seat, pause/resume safety, leave midway during bud_opening, camera-assist-off, muted, no-bloom readability
 ## - Responsive captions/title across 1280x720, 844x390, and 5120x1440
@@ -56,13 +56,33 @@ func run(tree: SceneTree, check: Callable) -> void:
 	# FX01, FX02, FX03, FX08 structural bounds check
 	var hero_drop := director.get_node_or_null("HeroDropletB") as MeshInstance3D
 	var leaf_main := blockout.find_child("SM_PLANT01_ShelterRoofMain", true, false) as MeshInstance3D
+	var leaf_visual := blockout.get_node_or_null("GroveFlora/LeafShelterA/Visual") as Node3D
+	var shelter_meshes: Array[MeshInstance3D] = []
+	if leaf_main != null:
+		shelter_meshes.append(leaf_main)
+	elif leaf_visual != null:
+		if leaf_visual is MeshInstance3D:
+			shelter_meshes.append(leaf_visual as MeshInstance3D)
+		for candidate: Node in leaf_visual.find_children("*", "MeshInstance3D", true, false):
+			var mesh_instance := candidate as MeshInstance3D
+			if mesh_instance != null:
+				shelter_meshes.append(mesh_instance)
 	var leaf_fx_ok := false
-	if leaf_main != null and leaf_main.mesh != null and leaf_main.mesh.get_surface_count() > 0:
-		var mat := leaf_main.get_active_material(0) as StandardMaterial3D
-		leaf_fx_ok = mat != null and mat.backlight_enabled
+	for shelter_mesh: MeshInstance3D in shelter_meshes:
+		if shelter_mesh.mesh == null:
+			continue
+		for surf_idx in shelter_mesh.mesh.get_surface_count():
+			var mat := shelter_mesh.get_active_material(surf_idx) as StandardMaterial3D
+			leaf_fx_ok = leaf_fx_ok or (mat != null and mat.backlight_enabled)
 	check.call(hero_drop != null and hero_drop.visible and leaf_fx_ok \
 			and director._pollen_grains.size() == 12 and director._birth_dust_grains.size() <= 8,
 		"FX01-03 & FX08 runtime nodes verified (HeroDropletB, LeafShelter backlight, pollen=12, birth_dust<=8)")
+	var bud_morph_started_closed := not director._bud_morph_meshes.is_empty()
+	for idx in director._bud_morph_meshes.size():
+		var mesh_instance := director._bud_morph_meshes[idx]
+		var shape_idx := director._bud_morph_shape_indices[idx]
+		bud_morph_started_closed = bud_morph_started_closed \
+			and is_zero_approx(mesh_instance.get_blend_shape_value(shape_idx))
 
 	# Camera assist off + muted audio + no-bloom check at entrance B
 	framing.call("set_camera_assist_enabled", false)
@@ -164,6 +184,14 @@ func run(tree: SceneTree, check: Callable) -> void:
 		"Square state machine transitions noticed->gathering->invitation->bud_opening->welcomed & LocalChild scoots (%.2fm)" % scoot_dist)
 	check.call(director.get_bud_open_angle_deg() >= 45.0 and saw_wing_release_dust and saw_offer_reach and saw_whispers and hush_ducked,
 		"Bud lobes part (%.1f deg), WingRelease dust emits, Carer/Newborn reach, whispers fire, hush ducks square voices" % director.get_bud_open_angle_deg())
+	var bud_morph_revealed := not director._bud_morph_meshes.is_empty()
+	for idx in director._bud_morph_meshes.size():
+		var mesh_instance := director._bud_morph_meshes[idx]
+		var shape_idx := director._bud_morph_shape_indices[idx]
+		bud_morph_revealed = bud_morph_revealed \
+			and is_equal_approx(mesh_instance.get_blend_shape_value(shape_idx), 1.0)
+	check.call(bud_morph_started_closed and bud_morph_revealed,
+		"Imported GroveBudOpen blend shape moves from closed to fully open during the CP5 reveal")
 
 	# Confirm all birth dust hides after release & actors settle quietly
 	await _ticks(tree, 40)

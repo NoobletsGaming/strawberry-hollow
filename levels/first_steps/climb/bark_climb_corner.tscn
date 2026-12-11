@@ -1,4 +1,4 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=3 format=3 uid="uid://6h2iu3l7vll7"]
 
 [ext_resource type="Script" path="res://levels/first_steps/climb/bark_climb_corner.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/bark_climb_corner.glb" id="2_visual"]
@@ -9,4 +9,4 @@ script = ExtResource("1_script")
 [node name="Visual" parent="." instance=ExtResource("2_visual")]
 
 [node name="SummitMarker" type="Marker3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.7, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.8, 0)

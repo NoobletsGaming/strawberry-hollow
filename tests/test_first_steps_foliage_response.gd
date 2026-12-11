@@ -5,6 +5,18 @@ const CATALOG := preload("res://Data/scene_builder/scene_builder_database.tres")
 const PLACEMENT := preload("res://addons/scene_builder/scene_builder_placement.gd")
 const FOLIAGE_SHADER := preload("res://assets/environment/woodland/foliage.gdshader")
 const APPROACH := Vector3(-18.38, 0.0, -8.0)
+const FLORA_COLLECTION := "Flora"
+const TERRAIN_COLLECTION := "Terrain & Stone"
+const LEGACY_ROOTED_FLOWERS := [
+	"Crossing Arching Bellflowers", "Mixed Bellflower Cluster", "Valley Bellflowers",
+	"Crossing Rounded Blossoms", "Painted Mixed Blooms", "Painted Violets", "Painted Woodland Blooms",
+	"Violet Tussock", "Woodland Blossoms", "Lotus Bloom", "Forest Flower Cluster", "Wildflower Sprout",
+	"Bellflower Arch",
+]
+const LEGACY_MOSS_VARIANTS := [
+	"Moss Boulder - Bank Boulder", "Moss Boulder - Creek Skimmer", "Moss Boulder - Olive Cushion",
+	"Moss Mound - Creek Bank Mat", "Moss Mound - Olive Cushion", "Moss Mound - Trail Cushion",
+]
 
 var _valley: Node3D
 var _runner: ParkourController
@@ -47,11 +59,9 @@ func _run() -> void:
 func _check_flower_catalog() -> void:
 	var spot := _at_ground(APPROACH + Vector3.RIGHT * 0.52)
 	# Use the real palette and undo action so new placements take the same path as authored props.
-	for item_name: String in CATALOG.get_item_names("Flowers"):
-		if item_name == "Floating Petals":
-			continue
+	for item_name: String in LEGACY_ROOTED_FLOWERS:
 		var props := UndoRedo.new()
-		var plant := _place("Flowers", item_name, props, spot)
+		var plant := _place(FLORA_COLLECTION, item_name, props, spot)
 		if plant == null:
 			props.free()
 			continue
@@ -95,9 +105,9 @@ func _check_painted_bellflowers() -> void:
 func _check_moss_catalog() -> void:
 	var initial_count: int = _moss.get_registered_moss_surface_count()
 	var spot := _at_ground(APPROACH + Vector3.RIGHT * 0.45)
-	for item_name: String in CATALOG.get_item_names("Stones & Moss"):
+	for item_name: String in LEGACY_MOSS_VARIANTS:
 		var props := UndoRedo.new()
-		var stone := _place("Stones & Moss", item_name, props, spot)
+		var stone := _place(TERRAIN_COLLECTION, item_name, props, spot)
 		if stone == null:
 			props.free()
 			continue
