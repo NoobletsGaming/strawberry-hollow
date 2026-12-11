@@ -16,8 +16,10 @@ Use the support surface and resolved, support-relative motion as the source of p
 
 - [ ] **G1 — Ground sensing and step response.** Evaluate walking, running, and sprinting over starts/braking, 90° and 180° turns and reversals, diagonals, uphill/downhill/cross-slope travel, steps, and uneven support. Drive pose and stride from actual support-relative travel and planted-foot contacts, including on moving supports. The controller retains authority over speed and movement. Preserve the support foot while the body turns or changes height.
 - [ ] **G2 — Authored poses and readable load.** First use the existing 35-bone rig and improve animation/pose weights. Author the missing walk, start, brake, turn, step, and duck poses. Use hips, torso, and arm balance to show acceleration, braking, turning, slope, and load without hiding the face or foot contact. Consider new exported bones only if a specific visible failure remains after pose authoring and weight correction.
-- [ ] **G3 — Automatic step and duck.** Keep automatic step-up at the current 0.35 m maximum unless a separate approved tuning decision changes it. Duck automatically only when standing motion is blocked, the floor remains walkable, and the lowered body has a clear route. Permit the player to stop or reverse while ducking. Restore standing only when the full body has safe clearance. Jumps, vaults, and climbing remain deliberate actions.
+- [ ] **G3 — Automatic step and duck.** Keep automatic step-up at the current 0.35 m maximum unless a separate approved tuning decision changes it. Duck automatically only when standing motion is blocked, the floor remains walkable, and the lowered body has a clear route. Permit the player to stop or reverse while ducking. Cap speed at regular run while ducking and restore standing only with full-body clearance. Jumps, vaults, and climb entry remain deliberate.
 - [ ] **G4 — Clean state boundaries, presentation, and regression.** Keep the response scoped to grounded locomotion, clear state/contact history at reset and state changes, and make the response readable but restrained. Compare Baseline and Adaptive on the same fixtures, route, spawn, moving-fixture phase, inputs, renderer, and resolution. Recheck title-to-Atlas selection and ensure First Steps, Gym, building fixtures, climbing, water, carry, and existing station behavior retain their baseline behavior.
+
+- [ ] **G5 — Handle facing independently of travel.** Use the actual ground-travel vector in Chibi’s visual facing frame for forward, sideways, and backward steps. Blend diagonals and keep the support foot loaded when direction changes. Plant both feet during small stationary camera changes and use a visible turn step for a substantial facing change. Keep the visual pose separate from the collision body and traversal probes, and ease it out on jump, vault, or climb entry. Use the IWALS lab’s camera-facing hold, release into sprint, and approximately 55° turn-step entry and 15° settle tolerance as comparison references. For course verification, let a repeatable fixture input specify the facing target and movement direction independently in both comparison modes. The existing lab key bindings stay in the lab.
 
 ## Motion response cues
 
@@ -32,6 +34,10 @@ Use the support surface and resolved, support-relative motion as the source of p
 | Moving support | Body response follows actual travel relative to the support | Track the support motion and preserve planted contact until release or transfer. Reset clears contact history. |
 
 Keep motion variation readable at gameplay camera distance. Small irregularities can vary stride and balance. Use the measured contacts to keep the same inputs repeatable and the visible steps, grips, and landings aligned with collision.
+
+## Rig and authored motion
+
+The rig inspection found 35 deform bones and 36 clips in the runner export. Use the existing pelvis, spine, clavicles, feet and toes, and expressive face and secondary joints. Layer the start, stop, turn, step, and duck poses over the shared locomotion work. Add Blender-only controls if they help with authoring. If a named pose still visibly fails after skin-weight and joint checks, trial the smallest change in a source copy. Use a compatible Blender build and check Chibi, Jade, and Shaun, including wardrobe and existing clips, before changing the shared export. [Blender export workflow](../../references/blender-to-godot.md)
 
 ## Player-visible acceptance
 
