@@ -1,6 +1,6 @@
 # Nature Obstacle Course Adaptive comparison
 
-[Paired gameplay video](adaptive-comparison.mp4) · [Exact replay inputs and measured outcomes](adaptive-reference-inputs.json) · [Original production baseline](README.md)
+[Paired gameplay video](adaptive-comparison.mp4) · [Exact replay inputs and measured outcomes](adaptive-reference-inputs.json) · [Original production baseline](README.md) · [Ramp and uneven-ground playtest](als-grounded-playtest.md)
 
 Open Title → Play → Roaming Atlas → Nature Course to play Adaptive. Hold the right mouse button while grounded to face the camera heading while sidestepping or backing up. Release it to return to travel-facing. The Course journal still supplies checkpoint reset and return to Atlas. To replay Baseline through the same route, use the developer argument `godot --path . -- --nature-baseline`.
 
