@@ -481,16 +481,19 @@ func _build_rooftop_gym_scene() -> void:
 	_add_box(z1, "VaultBar_Med", Vector3(0.0, 0.44, -5.0), Vector3(4.5, 0.88, 0.60), mat_coral)
 	_add_box(z1, "VaultBar_High", Vector3(0.0, 0.52, -10.0), Vector3(4.5, 1.04, 0.65), mat_coral)
 	# Sequential Slide Gates (0.78 m bottom clearance — requires sliding!)
+	# The beam runs between the post centers and is clearly wider than the posts, so none of
+	# its faces sit near a post's plane (they z-fought where the beam met each post).
 	for i in 3:
 		var gz := -1.5 - float(i) * 4.5
 		_add_box(z1, "SlideGatePostL_%d" % i, Vector3(4.0, 1.2, gz), Vector3(0.45, 2.4, 0.45), mat_white)
 		_add_box(z1, "SlideGatePostR_%d" % i, Vector3(8.5, 1.2, gz), Vector3(0.45, 2.4, 0.45), mat_white)
-		_add_box(z1, "SlideGateBeam_%d" % i, Vector3(6.25, 1.38, gz), Vector3(4.9, 1.20, 0.50), mat_lavender)
+		_add_box(z1, "SlideGateBeam_%d" % i, Vector3(6.25, 1.38, gz), Vector3(4.5, 1.20, 0.60), mat_lavender)
 	# Downhill Slide Ramp + Roll Drop Platform (mantle steps <= 1.50 m for 16.17 m/s^2 gravity)
 	_add_ramp(z1, "SlideSlopeRamp", Vector3(-6.5, 1.2, -5.0), Vector3(4.0, 0.4, 9.0), 16.0, mat_white, mat_lavender)
 	_add_box(z1, "RollDropTower", Vector3(-6.5, 2.1, 2.5), Vector3(4.5, 4.2, 4.5), mat_white, mat_lavender, 0.13)
 	_add_box(z1, "RollDropStep1", Vector3(-6.5, 0.6, 6.2), Vector3(3.0, 1.2, 1.8), mat_white, mat_peach, 0.14)
-	_add_box(z1, "RollDropStep2", Vector3(-6.5, 1.35, 5.2), Vector3(3.0, 2.7, 1.5), mat_white, mat_peach, 0.14)
+	# Step 2 is slightly narrower than step 1 so their side faces are not coplanar.
+	_add_box(z1, "RollDropStep2", Vector3(-6.5, 1.35, 5.2), Vector3(2.9, 2.7, 1.5), mat_white, mat_peach, 0.14)
 
 	# =========================================================================
 	# ZONE 2: Wall-Run Corridor & Beveled/Corner Ledge Contact Tower
