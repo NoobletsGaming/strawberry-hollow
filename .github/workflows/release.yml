@@ -95,15 +95,29 @@ jobs:
             throw "Godot clean import failed with exit code $LASTEXITCODE."
           }
 
-      - name: Run gameplay test suite
+      - name: Run the full test set
         shell: pwsh
         env:
           GODOT_PATH: ${{ steps.godot.outputs.godot_path }}
+          # The runner writes its logs under the temp folder. Keep it inside
+          # RUNNER_TEMP so a failed run's logs can be uploaded.
+          TEMP: ${{ runner.temp }}\test-run
+          TMP: ${{ runner.temp }}\test-run
         run: |
-          & $env:GODOT_PATH --headless --path . --script res://tests/run_tests.gd
+          $null = New-Item -ItemType Directory -Force -Path $env:TEMP
+          & $env:GODOT_PATH --headless --path . --script res://tests/run_all.gd -- --jobs 4
           if ($LASTEXITCODE -ne 0) {
-            throw "Gameplay tests failed with exit code $LASTEXITCODE."
+            throw "Tests failed with exit code $LASTEXITCODE."
           }
+
+      - name: Upload test logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-run${{ github.run_number }}
+          path: ${{ runner.temp }}\test-run\**\*.log
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Export Windows release with clean build diagnostics
         shell: pwsh

@@ -73,7 +73,7 @@ overwrite it.
 godot --headless --path . --script res://tests/run_all.gd
 ```
 
-Run this from the Godot project root using the installed Godot executable if `godot` is unavailable on PATH. It runs every standalone `tests/test_*.gd`, each in its own process with a time limit and a temporary `user://` folder, several at once (CPU cores minus two, at most six), and exits non-zero on any failure, hang or script error. Add `-- --filter <text>` to run a subset, or `-- --jobs 1` to run one at a time. Record expected failures (with their issue), longer time limits, slow tests to start first, and host-plus-guest LAN tests in `tests/run_all.json`. Name new standalone tests `test_*.gd` so the runner finds them. `tests/run_tests.gd` is the release build's suite only.
+Run this from the Godot project root using the installed Godot executable if `godot` is unavailable on PATH. It runs every standalone `tests/test_*.gd`, each in its own process with a time limit and a temporary `user://` folder, several at once (CPU cores minus two, at most six), and exits non-zero on any failure, hang or script error. Add `-- --filter <text>` to run a subset, or `-- --jobs 1` to run one at a time. Record expected failures (with their issue), longer time limits, slow tests to start first, and host-plus-guest LAN tests in `tests/run_all.json`. Name new standalone tests `test_*.gd` so the runner finds them.
 
 ## Editable game content
 

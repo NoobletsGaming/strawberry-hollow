@@ -3,8 +3,7 @@ extends SceneTree
 ## Shared base for the parkour gym tests. It holds the checks and helpers that
 ## used to live in one long script. Each test that extends it overrides
 ## _run_checks() to run only its own part, so the full test run can spread
-## them across processes. run_tests.gd still runs every part in one process
-## for the release build.
+## them across processes.
 
 var _passed: int = 0
 var _failed: int = 0
@@ -524,6 +523,12 @@ func _test_full_gym_and_physics() -> void:
 	# AND never flips her head above the rope during grab, stop/start, or 180-deg direction reversals!
 	var sloth_line := gym.get_node_or_null("Zone4_AerialCircuit/SlothLine_01") as ParkourLine
 	_assert_true(sloth_line != null, "SlothLine_01 exists in Zone 4")
+	# The rope checks sample poses and clip phase as they are drawn. One physics
+	# step per frame means a slow frame cannot skip over what they look for.
+	var old_max_steps := Engine.max_physics_steps_per_frame
+	Engine.max_physics_steps_per_frame = 1
+	# A frame already under way keeps the steps it was given, so let it finish.
+	await process_frame
 	if sloth_line != null:
 		var resting_midpoint := sloth_line.to_global(sloth_line.end_offset * 0.5 - Vector3.UP * sloth_line.rest_sag)
 		for phase_offset in 2:
@@ -638,6 +643,7 @@ func _test_full_gym_and_physics() -> void:
 		await _wait_physics_frames(7)
 		_assert_true(chibi.current_state == "Locomotion" and chibi.anim_ctrl.current_state == "RopeDrop" and _get_clip_phase(chibi.anim_ctrl, "RopeDrop") > 0.2, "Rope dismount pose advances without being replaced by the airborne loop")
 
+	Engine.max_physics_steps_per_frame = old_max_steps
 	# Verify Unreal Gravity (16.17 m/s^2) jump arc & air braking
 	chibi.reset_for_respawn(Vector3(0.0, 0.02, 12.0))
 	chibi.velocity = Vector3(0.0, 0.0, -4.8)
