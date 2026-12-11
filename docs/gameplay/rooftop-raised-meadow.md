@@ -6,7 +6,7 @@ A soft moss patch and a moss-capped stone sit along one side of the field. The m
 
 A solid fungus step sits opposite the ramp. Jump toward the cap to grab its rim, then steer left or right to shimmy around it. Chibi keeps one hand planted while the other reaches. Release the movement input to settle into a two-hand hang.
 
-From a ledge hang, shimmy, or corner, press C or Ctrl to drop while carrying any current sideways motion. C or Ctrl also drops Chibi from a Climb Tower hold. On either kind of ledge, hold S or Down and press Space to make the same drop. Space alone still attempts a mantle from a ledge hang and keeps the usual wall-climb jump on the tower; S or Down alone keeps its existing release behavior from a ledge hang.
+From a ledge hang, shimmy, or corner, press C or Ctrl to drop while carrying any current sideways motion. C or Ctrl also drops Chibi from a Climb Tower hold. On either kind of ledge, hold S or Down to have Chibi look below while keeping her grip. The camera tilts down while you hold the direction. Press Space while holding Down to drop. Release Space, then press it again near a reachable lower hold to catch it. Space alone still attempts a mantle from a ledge hang or the usual wall-climb jump on the tower.
 
 The bellflowers sway with the breeze, and Chibi can brush through them and the small mushrooms beside them. They lean away and spring back after she passes. Growable stages below Chibi's standing height use the same proximity response. Scene Builder flowers and soft moss placed elsewhere in the gym respond too.
 

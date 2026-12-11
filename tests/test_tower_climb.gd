@@ -55,6 +55,8 @@ func _run() -> void:
 	await _check_climb_camera_orbit()
 	await _check_tower_hanging_idle()
 	await _check_down_jump_release()
+	await _check_look_below_tower_hold()
+	await _check_manual_lower_tower_catch()
 
 	await _check_corner_direction(1.0, "rightward")
 	await _check_corner_direction(-1.0, "leftward")
@@ -94,7 +96,8 @@ func _check_down_jump_release() -> void:
 	for release_action in [&"slide_roll", &"jump"]:
 		await _check_cardinal_mount(Vector3(0.0, 0.035, 3.06), Vector3.FORWARD, Vector3.BACK,
 			"north face for %s release" % release_action)
-		Input.action_press(&"move_back")
+		if release_action == &"jump":
+			Input.action_press(&"move_back")
 		Input.action_press(release_action)
 		await _frames(2)
 		Input.action_release(release_action)
@@ -104,6 +107,75 @@ func _check_down_jump_release() -> void:
 		release_velocities.append(_runner.velocity)
 	_check(release_velocities[0].is_equal_approx(release_velocities[1]),
 		"Down plus Jump has the same tower release velocity as C")
+
+
+func _check_look_below_tower_hold() -> void:
+	await _check_cardinal_mount(Vector3(0.0, 0.035, 3.06), Vector3.FORWARD, Vector3.BACK, "north face for looking down")
+	var head := {"facing_y": 0.0}
+	var sample_head := func() -> void:
+		head.facing_y = _head_facing_y()
+	_climb_skeleton.skeleton_updated.connect(sample_head)
+	await _frames(35)
+	var camera := _runner.camera_ctrl.active_camera
+	var initial_view_y := (-camera.global_basis.z).y
+	var initial_head_y: float = head.facing_y
+	var hold_position := _runner.global_position
+	Input.action_press(&"move_back")
+	await _frames(30)
+	_check(_runner._wall_climb.phase == MOTION.Phase.HOLD and _runner.global_position.distance_to(hold_position) < 0.01,
+		"Holding Down keeps Chibi planted on the tower hold")
+	var view_change := (-camera.global_basis.z).y - initial_view_y
+	var head_change: float = head.facing_y - initial_head_y
+	_climb_skeleton.skeleton_updated.disconnect(sample_head)
+	_check(view_change < -0.12 and head_change < -0.08,
+		"Chibi and the tower camera both look down while Down is held (head %.2f, view %.2f)" % [head_change, view_change])
+	Input.action_release(&"move_back")
+	await _frames(28)
+	_check(absf((-camera.global_basis.z).y - initial_view_y) < 0.06,
+		"Releasing Down restores the tower view")
+
+
+func _head_facing_y() -> float:
+	var pose := _climb_skeleton.get_bone_global_pose(_climb_head_bone)
+	return (_climb_skeleton.global_basis * pose.basis * _climb_face_axis).normalized().y
+
+
+func _check_manual_lower_tower_catch() -> void:
+	for catch_lower in [false, true]:
+		await _check_cardinal_mount(Vector3(0.0, 0.035, 3.06), Vector3.FORWARD, Vector3.BACK, "north face for lower catch")
+		_runner.chibi_input.set_touch_move(Vector2.UP)
+		for _frame in 480:
+			await _frames(1)
+			if _runner._wall_climb.phase == MOTION.Phase.HOLD and _runner.global_position.y >= 4.0:
+				break
+		_runner.chibi_input.set_touch_move(Vector2.ZERO)
+		_check(_runner._wall_climb.phase == MOTION.Phase.HOLD and _runner.global_position.y >= 4.0,
+			"Chibi climbs to an elevated north tower hold (%.2f m)" % _runner.global_position.y)
+		var starting_height := _runner.global_position.y
+		Input.action_press(&"move_back")
+		Input.action_press(&"jump")
+		await _frames(2)
+		if catch_lower:
+			Input.action_release(&"jump")
+		else:
+			Input.action_release(&"move_back")
+		for _frame in 60:
+			if _runner.current_state != "Locomotion" or _runner.global_position.y <= starting_height - 1.0:
+				break
+			await _frames(1)
+		_check(_runner.current_state == "Locomotion" and _runner.velocity.y < 0.0,
+			"The initial tower drop does not catch a lower hold")
+		if catch_lower:
+			Input.action_press(&"jump")
+			await _frames(19)
+			_check(_runner._wall_climb.phase == MOTION.Phase.HOLD and _runner.global_position.y < starting_height - 0.30,
+				"A fresh Space press catches a lower tower hold (%.2f m to %.2f m)" % [starting_height, _runner.global_position.y])
+		else:
+			await _frames(12)
+			_check(_runner.current_state == "Locomotion" and _runner.global_position.y < starting_height - 1.40,
+				"Holding Space through the tower drop lets Chibi fall past the lower hold")
+		Input.action_release(&"jump")
+		Input.action_release(&"move_back")
 
 
 func _check_climb_camera_orbit() -> void:

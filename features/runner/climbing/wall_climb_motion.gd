@@ -77,7 +77,10 @@ func reset() -> void:
 	body_weight = 0.0
 
 
-func try_attach(direction: Vector3, manual: bool, grounded_approach: bool = false) -> bool:
+func try_attach(
+	direction: Vector3, manual: bool, grounded_approach: bool = false,
+	maximum_hand_height: float = INF
+) -> bool:
 	if phase != Phase.IDLE or _collider == null or _offsets.size() != 4 or _lengths.size() != 4:
 		return false
 	var reach := 0.83 if manual else 0.59
@@ -92,11 +95,27 @@ func try_attach(direction: Vector3, manual: bool, grounded_approach: bool = fals
 	frame = Basis(_face["right"], _face["up"], _face["normal"]).orthonormalized()
 	var center := _runner.global_position + Vector3.UP * ((_offsets[0].y + _offsets[1].y) * 0.5 + 0.11)
 	var candidates := Geometry.find_contacts(_runner, _face, center, 0.56)
-	var pick := _select_stance(candidates, center, Vector3.ZERO, false)
+	var pick := _select_stance(candidates, center, Vector3.ZERO, false, false, false, null, maximum_hand_height)
 	if pick.is_empty():
 		return false
 	_begin(pick, Phase.ATTACH, 0.22)
 	return true
+
+
+func get_drop_source_hand_height() -> float:
+	var source_contacts := contacts
+	if source_contacts[0].is_empty() and source_contacts[1].is_empty():
+		source_contacts = _planned
+	var highest_hand_height := -INF
+	for hand in 2:
+		if source_contacts[hand].is_empty():
+			continue
+		highest_hand_height = maxf(highest_hand_height, (source_contacts[hand]["point"] as Vector3).y)
+	if highest_hand_height > -INF:
+		return highest_hand_height
+	if _runner != null and _offsets.size() >= 2:
+		return _runner.global_position.y + (_offsets[0].y + _offsets[1].y) * 0.5
+	return _runner.global_position.y if _runner != null else 0.0
 
 
 func try_jump(input: Vector2) -> bool:
@@ -578,7 +597,7 @@ func _legacy_jump_position(start: Vector3, finish: Vector3, t: float, height: fl
 func _select_stance(
 	candidates: Array[Dictionary], origin: Vector3, heading: Vector3,
 	jump: bool, require_pair: bool = false, short_side_hop: bool = false,
-	gap_profile: WallClimbCapability.LeapProfile = null
+	gap_profile: WallClimbCapability.LeapProfile = null, maximum_hand_height: float = INF
 ) -> Dictionary:
 	var ranked: Array[Dictionary] = []
 	var is_mount := phase == Phase.IDLE
@@ -596,6 +615,8 @@ func _select_stance(
 		if weighted_route_move and absf(heading.dot(frame.x)) > 0.45 and _is_profile_summit_contact(candidate):
 			continue
 		var point: Vector3 = candidate["point"]
+		if is_mount and point.y > maximum_hand_height:
+			continue
 		if (use_short_side_hop or (gap_profile != null and gap_profile.distinct_collider)) and _shares_hand_collider(candidate):
 			continue
 		var diff := point - origin
@@ -652,6 +673,15 @@ func _select_stance(
 			if not _clear_path(feet, jump, is_mount, candidate["point"], origin, use_short_side_hop):
 				continue
 			var hands := _make_hand_contacts(candidate, candidates, feet, side)
+			if is_mount and maximum_hand_height < INF:
+				var hand_too_high := false
+				for hand in 2:
+					if not hands[hand].is_empty() \
+						and (hands[hand]["point"] as Vector3).y > maximum_hand_height:
+						hand_too_high = true
+						break
+				if hand_too_high:
+					continue
 			var result := {"feet": feet, "contacts": hands, "lead": side}
 			var paired := not hands[1 - side].is_empty()
 			if not paired:

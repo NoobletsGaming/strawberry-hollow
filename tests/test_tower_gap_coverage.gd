@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Direction-only tower gap audit.
+## Tower input and authored gap audit.
 ## Runs with the project tests: godot --headless --path . --script res://tests/run_all.gd -- --filter tower_gap
 
 const TOWER_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_climb_tower.tscn")
@@ -135,23 +135,27 @@ func _check_full_descent(face: Dictionary) -> void:
 		_check(false, "High-grip setup mounts the %s face for descent" % face["label"])
 		return
 	var mode = _runner._wall_climb
-	var start_hand := mode._hand_center()
-	var start_y := start_hand.y
+	var start_y := mode._hand_center().y
+	var start_position := _runner.global_position
+	Input.action_press(&"move_back")
+	await _frames(30)
+	var looked_down := _runner.chibi_input.move_vec.is_equal_approx(Vector2.DOWN)
+	Input.action_release(&"move_back")
+	_check(looked_down and mode.phase == MOTION.Phase.HOLD
+		and _runner.global_position.distance_to(start_position) < 0.01,
+		"Down keeps Chibi on the same upper grip of the %s face" % face["label"])
+
+	# Sample the authored descent directly, independently of the player controls.
 	var visited_rows: Dictionary = {}
 	var handoffs := 0
 	var min_hand_y := start_y
-	var delivered_input := false
-	var no_jump := true
 	var dropped := false
 	var previous_phase: int = mode.phase
 	_record_rows(visited_rows, mode.contacts)
-	Input.action_press(&"move_back")
+	_runner.set_physics_process(false)
 	for _tick in ROUTE_FRAME_LIMIT:
 		await _frames(1)
-		var move: Vector2 = _runner.chibi_input.move_vec
-		delivered_input = delivered_input or move.is_equal_approx(Vector2.DOWN)
-		no_jump = no_jump and move.is_equal_approx(Vector2.DOWN) and not _jump_is_active()
-		if _runner.current_state != "Climbing" or mode.phase == MOTION.Phase.IDLE:
+		if mode.tick(Vector2.DOWN, 1.0 / Engine.physics_ticks_per_second) == MOTION.Result.FALL:
 			dropped = true
 			break
 		if mode.phase == MOTION.Phase.HOLD:
@@ -165,20 +169,16 @@ func _check_full_descent(face: Dictionary) -> void:
 		if previous_phase == MOTION.Phase.HOLD and mode.phase in [MOTION.Phase.REACH, MOTION.Phase.JUMP]:
 			handoffs += 1
 		previous_phase = mode.phase
-	Input.action_release(&"move_back")
-	_runner.chibi_input.set_touch_move(Vector2.ZERO)
-	await _frames(2)
-	var low_course_reached := min_hand_y <= 0.82
-	var passed: bool = start_y >= 7.55 and delivered_input and no_jump and not dropped \
-		and low_course_reached and handoffs >= 8 and visited_rows.has(11) and visited_rows.has(0) \
-		and _runner.current_state == "Climbing"
-	_check(passed, "Repeated Down alone descends the %s face from upper grip %.2f m to the base courses (min %.2f m, courses %d, handoffs %d)" % [
+	_runner.set_physics_process(true)
+	var passed: bool = start_y >= 7.55 and not dropped and min_hand_y <= 0.82 and handoffs >= 8 \
+		and visited_rows.has(11) and visited_rows.has(0)
+	_check(passed, "Authored holds connect the %s face from %.2f m to the base (min %.2f m, courses %d, handoffs %d)" % [
 		face["label"], start_y, min_hand_y, visited_rows.size(), handoffs,
 	])
 	if not passed:
-		print("GAP-DEBUG down face=%s start=%.3f min=%.3f dropped=%s rows=%s handoffs=%d state=%s phase=%s pos=%s hand=%s holds=%s" % [
+		print("GAP-DEBUG descent face=%s start=%.3f min=%.3f dropped=%s rows=%s handoffs=%d phase=%s pos=%s hand=%s holds=%s" % [
 			face["label"], start_y, min_hand_y, str(dropped), str(visited_rows.keys()), handoffs,
-			_runner.current_state, str(mode.phase), str(_runner.global_position), _current_hand_text(), str(_contact_names(mode.contacts)),
+			str(mode.phase), str(_runner.global_position), _current_hand_text(), str(_contact_names(mode.contacts)),
 		])
 
 

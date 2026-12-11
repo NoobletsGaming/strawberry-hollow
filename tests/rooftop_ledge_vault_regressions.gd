@@ -26,6 +26,7 @@ func run(tree: SceneTree, gym: Node3D, runner: ParkourController, check: Callabl
 	await _directional_ledge_drop(KEY_C, 0.0)
 	await _directional_ledge_drop(KEY_SPACE, 0.0, KEY_S)
 	await _directional_ledge_drop(KEY_SPACE, 1.0, KEY_DOWN)
+	await _look_down_and_catch_lower_ledge()
 	await _outside_corner()
 	await _drop_during_corner()
 	await _blocked_pool_mantle()
@@ -322,6 +323,69 @@ func _directional_ledge_drop(key: Key, direction: float, down_key: Key = KEY_NON
 		_check.call(_runner.current_state == "Locomotion" and not _runner.is_on_floor()
 			and _runner.chibi_input.move_vec.is_zero_approx() and drift > 0.26 and side_speed > 0.70,
 			"%s keeps the shimmy drop drifting after movement input ends (%.2f m at %.2f m/s)" % [release_input, drift, side_speed])
+
+
+func _look_down_and_catch_lower_ledge() -> void:
+	var upper := _box(Vector3(-24.0, 7.65, 2.0), Vector3(2.0, 0.70, 1.50))
+	var lower := _box(Vector3(-24.0, 5.88, 2.05), Vector3(2.0, 0.60, 1.50))
+	var lower_edge_y := 6.18
+	for catch_lower in [false, true]:
+		_reset(Vector3(-24.0, 7.40, 3.15))
+		await _ticks(2)
+		_check.call(_runner.current_state == "LedgeHang" and _runner.ledge_support == upper, "Stacked ledge fixture starts on the upper grip")
+		await _ticks(24)
+		var original_position := _runner.global_position
+		var camera := _runner.camera_ctrl.active_camera
+		var original_view_y := (-camera.global_basis.z).y
+		_set_key(KEY_S, true)
+		await _ticks(24)
+		_check.call(_runner.current_state == "LedgeHang" and _runner.global_position.distance_to(original_position) < 0.01
+			and (-camera.global_basis.z).y < original_view_y - 0.12, "S tilts the view down while Chibi keeps the upper grip")
+		_set_key(KEY_S, false)
+		await _ticks(24)
+		_check.call(_runner.current_state == "LedgeHang" and absf((-camera.global_basis.z).y - original_view_y) < 0.06,
+			"Releasing S restores the ledge view")
+		_set_key(KEY_S, true)
+		_set_key(KEY_SPACE, true)
+		await _ticks(2)
+		if not catch_lower:
+			_set_key(KEY_S, false)
+		var passed_lower := false
+		for _frame in 65:
+			if _runner.get_capsule_center().y <= lower_edge_y + 0.34:
+				passed_lower = true
+				break
+			await _ticks(1)
+		_check.call(passed_lower and _runner.current_state == "Locomotion" and _runner.velocity.y < 0.0,
+			"Holding the first Space press does not catch the lower ledge")
+		if catch_lower:
+			_set_key(KEY_SPACE, false)
+			await _ticks(2)
+			_set_key(KEY_SPACE, true)
+			await _ticks(2)
+			_check.call(_runner.current_state == "LedgeHang" and _runner.ledge_support == lower,
+				"A fresh Space press catches the reachable lower ledge")
+		else:
+			await _ticks(16)
+			_check.call(_runner.current_state == "Locomotion" and _runner.get_capsule_center().y < lower_edge_y - 0.50,
+				"Without a second press Chibi falls past the lower ledge")
+		_set_key(KEY_SPACE, false)
+		_set_key(KEY_S, false)
+		if not catch_lower:
+			for _frame in 100:
+				if _runner.current_state == "Locomotion" and _runner.is_on_floor():
+					break
+				await _ticks(1)
+			var landed := _runner.is_on_floor()
+			_set_key(KEY_SPACE, true)
+			await _ticks(2)
+			_set_key(KEY_SPACE, false)
+			_check.call(landed and _runner.velocity.y > 0.0, "Landing restores the next normal jump (landed %s, state %s, y %.2f, velocity %.2f)" % [
+					landed, _runner.current_state, _runner.global_position.y, _runner.velocity.y,
+				])
+	upper.queue_free()
+	lower.queue_free()
+	await _ticks(2)
 
 
 func _set_key(key: Key, pressed: bool) -> void:
