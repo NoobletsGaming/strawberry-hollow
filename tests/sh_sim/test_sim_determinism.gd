@@ -5,7 +5,7 @@ extends SceneTree
 ## an entity that already exists starts it growing while removing it stops it,
 ## with nothing else changed. Also prints a rough timing over 10,000 entities.
 
-const ToyGrowth := preload("res://tests/sim/support/toy_growth_system.gd")
+const ToyGrowth := preload("res://tests/sh_sim/support/toy_growth_system.gd")
 
 var _failures: Array[String] = []
 
