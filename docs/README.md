@@ -20,6 +20,8 @@ Change the owning page when a mechanic changes. Cross-link related rules and upd
 
 [Running and sprinting](gameplay/running.md) describes how Flow builds speed and how to sprint with Shift.
 
+[Climbing and ledge jumps](gameplay/climbing.md) describes shifting between grips, pulling back, and jumping to the next ledge.
+
 [Gameplay camera](gameplay/camera.md) describes mouse-wheel zoom during play.
 
 [First Steps Valley](gameplay/first-steps-valley.md) is the nature and movement test level. Its creek, meadows, roots, and fairy scale guide new nature assets.

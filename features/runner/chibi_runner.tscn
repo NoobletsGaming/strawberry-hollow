@@ -137,6 +137,9 @@ script = ExtResource("13_6tvh4")
 [node name="LedgeCorner" type="Node" parent="StateChart/ParkourRoot/Ledge" unique_id=40580123]
 script = ExtResource("13_6tvh4")
 
+[node name="LedgeTransfer" type="Node" parent="StateChart/ParkourRoot/Ledge" unique_id=26096304]
+script = ExtResource("13_6tvh4")
+
 [node name="MantleUp" type="Node" parent="StateChart/ParkourRoot/Ledge" unique_id=156994864]
 script = ExtResource("13_6tvh4")
 
@@ -224,6 +227,12 @@ delay_in_seconds = "0.0"
 script = ExtResource("14_wea2j")
 to = NodePath("../Ledge/LedgeCorner")
 event = &"to_ledge_corner"
+delay_in_seconds = "0.0"
+
+[node name="To_ledge_transfer" type="Node" parent="StateChart/ParkourRoot" unique_id=1875869330]
+script = ExtResource("14_wea2j")
+to = NodePath("../Ledge/LedgeTransfer")
+event = &"to_ledge_transfer"
 delay_in_seconds = "0.0"
 
 [node name="To_mantle_up" type="Node" parent="StateChart/ParkourRoot" unique_id=1743290808]

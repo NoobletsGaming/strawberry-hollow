@@ -1,6 +1,8 @@
 class_name ChibiPoseModifier
 extends SkeletonModifier3D
 
+const ParkourTraversalSnapshot := preload("res://features/runner/movement/parkour_contact_snapshot.gd")
+
 const GROUND_PELVIS_COMPRESSION_MAX := 0.025
 const GROUND_LEG_PROTRACTION_MAX := 0.018
 const SCARF_LANDING_CONTACT_START_WEIGHT := 0.40
@@ -224,7 +226,25 @@ var _wall_leg_motion: Vector4 = Vector4.ZERO
 var _wall_leg_lead_hand_target: float = 0.0
 var _wall_leg_lead_hand_previous: float = 0.0
 var _wall_leg_lead_hand: float = 0.0
+var _wall_pelvis_shift_target := Vector3.ZERO
+var _wall_pelvis_shift_previous := Vector3.ZERO
+var _wall_pelvis_shift := Vector3.ZERO
+var _wall_lateral_step_target := Vector4.ZERO # progress, direction, support hand, support foot
+var _wall_lateral_step_previous := Vector4.ZERO
+var _wall_lateral_step := Vector4.ZERO
+var _wall_lateral_step_weight_target := 0.0
+var _wall_lateral_step_weight_previous := 0.0
+var _wall_lateral_step_weight := 0.0
 var _wall_leg_motion_enabled: bool = false
+var _traversal_snapshot_target := ParkourTraversalSnapshot.new()
+var _traversal_snapshot_previous := ParkourTraversalSnapshot.new()
+var _traversal_snapshot_sample := ParkourTraversalSnapshot.new()
+var _traversal_snapshot_samples_valid := false
+var _traversal_pose_blend := 0.0
+var _traversal_lead_hand_side := -1
+var _traversal_lead_start_world := Vector3.ZERO
+var _traversal_lead_start_valid := false
+var _traversal_catch_settle_weight := 0.0
 var _tower_hanging_idle_requested: bool = false
 var _tower_hanging_idle_blend: float = 0.0
 var _tower_hanging_idle_elapsed: float = 0.0
@@ -409,6 +429,9 @@ func set_wall_climb_pose(
 		_wall_body_weight_previous = _wall_body_weight_target
 		_wall_leg_motion_previous = _wall_leg_motion_target
 		_wall_leg_lead_hand_previous = _wall_leg_lead_hand_target
+		_wall_pelvis_shift_previous = _wall_pelvis_shift_target
+		_wall_lateral_step_previous = _wall_lateral_step_target
+		_wall_lateral_step_weight_previous = _wall_lateral_step_weight_target
 		for limb in 4:
 			_wall_targets_previous[limb] = _wall_targets_target[limb]
 			_wall_contact_bases_previous[limb] = _wall_contact_bases_target[limb]
@@ -417,10 +440,13 @@ func set_wall_climb_pose(
 	_wall_lean_target = clampf(lean_deg, -55.0, 55.0)
 	_wall_look_target = look.normalized() if look.length_squared() > 1e-8 else Vector3.ZERO
 	_wall_body_weight_target = clampf(body_weight, 0.0, 1.0)
-	# The tower submits its leg envelopes immediately after this shared wall pose. Other
-	# climb routes get zeroed here so a prior tower leap cannot affect their legs.
+	# The movement owner submits leg and traversal envelopes after this pose so those cues
+	# stay paired with the contact targets sampled on the same physics tick.
 	_wall_leg_motion_target = Vector4.ZERO
 	_wall_leg_lead_hand_target = 0.0
+	_wall_pelvis_shift_target = Vector3.ZERO
+	_wall_lateral_step_target = Vector4.ZERO
+	_wall_lateral_step_weight_target = 0.0
 	_wall_leg_motion_enabled = false
 	for limb in 4:
 		_wall_targets_target[limb] = targets[limb]
@@ -442,6 +468,14 @@ func set_wall_climb_pose(
 		_wall_leg_motion = Vector4.ZERO
 		_wall_leg_lead_hand_previous = 0.0
 		_wall_leg_lead_hand = 0.0
+		_wall_pelvis_shift_previous = Vector3.ZERO
+		_wall_pelvis_shift = Vector3.ZERO
+		_wall_lateral_step_previous = Vector4.ZERO
+		_wall_lateral_step_target = Vector4.ZERO
+		_wall_lateral_step = Vector4.ZERO
+		_wall_lateral_step_weight_previous = 0.0
+		_wall_lateral_step_weight_target = 0.0
+		_wall_lateral_step_weight = 0.0
 		for limb in 4:
 			_wall_targets_previous[limb] = _wall_targets_target[limb]
 			_wall_contact_bases_previous[limb] = _wall_contact_bases_target[limb]
@@ -453,14 +487,15 @@ func set_wall_climb_pose(
 	_wall_pose_requested = true
 
 
-## Supplies tower-only push, tuck, catch-settle, and free-leg step envelopes. The call is
+## Supplies shared wall push, tuck, catch-settle, and free-leg step envelopes. The call is
 ## paired with set_wall_climb_pose on each physics tick and sampled with its render poses.
 func set_wall_climb_leg_motion(
 	push: float,
 	tuck: float,
 	settle: float,
 	step: float,
-	lead_hand: int
+	lead_hand: int,
+	pelvis_shift: Vector3 = Vector3.ZERO
 ) -> void:
 	_wall_leg_motion_target = Vector4(
 		clampf(push, 0.0, 1.0),
@@ -469,7 +504,133 @@ func set_wall_climb_leg_motion(
 		clampf(step, 0.0, 1.0)
 	)
 	_wall_leg_lead_hand_target = clampf(float(lead_hand), 0.0, 1.0)
+	_wall_pelvis_shift_target = Vector3(
+	clampf(pelvis_shift.x, -0.065, 0.065),
+	clampf(pelvis_shift.y, -0.045, 0.045),
+	clampf(pelvis_shift.z, 0.0, 0.025)
+	)
 	_wall_leg_motion_enabled = true
+
+
+## Supplies reversible support-side timing for a lateral wall reach. The progress tracks
+## the same path as the lead hand, so a pre-commit reversal retraces the hip load too.
+func set_wall_climb_lateral_step(
+	progress: float, direction: float, support_hand: int, support_foot: int, active: bool
+) -> void:
+	if not active:
+		_wall_lateral_step_target = Vector4.ZERO
+		_wall_lateral_step_weight_target = 0.0
+		return
+	_wall_lateral_step_target = Vector4(
+		clampf(progress, 0.0, 1.0),
+		signf(direction),
+		clampf(float(support_hand), 0.0, 1.0),
+		clampf(float(support_foot), -1.0, 3.0)
+	)
+	_wall_lateral_step_weight_target = 1.0
+
+
+## Copies the runner owner's live traversal state for ledge and wall presentation.
+## The snapshot contains actor-owned contacts; this modifier only samples it.
+func set_traversal_snapshot(snapshot: ParkourTraversalSnapshot) -> void:
+	var safe_snapshot := snapshot if snapshot != null else ParkourTraversalSnapshot.new()
+	if _traversal_snapshot_samples_valid:
+		_traversal_snapshot_previous = _traversal_snapshot_target
+	else:
+		_traversal_snapshot_previous = safe_snapshot
+	_traversal_snapshot_target = safe_snapshot
+	_traversal_snapshot_samples_valid = true
+	_update_traversal_lead_hand(safe_snapshot, _can_override_traversal_lead_hand())
+
+
+func _can_override_traversal_lead_hand() -> bool:
+	# Curved ledges and corner transfers have their own sampled GripFrames. Their
+	# solver must keep control of wrist targets and ordering for continuous contact.
+	return parkour_state != "LedgeCorner" and rounded_ledge_pose_weight <= 0.05
+
+
+func _update_traversal_lead_hand(snapshot: ParkourTraversalSnapshot, allow_override: bool) -> void:
+	var active_transfer := snapshot.active \
+		and snapshot.phase in [&"shimmy", &"push", &"catch"] \
+		and snapshot.lead_limb >= 0 and snapshot.lead_limb < 2 \
+		and is_instance_valid(snapshot.destination_support)
+	if not active_transfer or not allow_override:
+		if allow_override and snapshot.active and snapshot.phase == &"hang" and snapshot.committed \
+			and _traversal_lead_start_valid \
+			and is_instance_valid(snapshot.destination_support):
+			_promote_traversal_lead_hand(snapshot)
+		_traversal_lead_hand_side = -1
+		_traversal_lead_start_valid = false
+		return
+	var side := snapshot.lead_limb
+	var arm := _arms[side]
+	if not _traversal_lead_start_valid or _traversal_lead_hand_side != side:
+		if arm.active and arm.wrist_world.is_finite():
+			_traversal_lead_start_world = arm.wrist_world
+		else:
+			var skel := get_skeleton()
+			if skel == null:
+				return
+			var skel_world := skel.get_global_transform_interpolated()
+			_traversal_lead_start_world = (
+				skel_world * skel.get_bone_global_pose(arm.bones[2])
+			).origin
+		_traversal_lead_hand_side = side
+		_traversal_lead_start_valid = true
+	var progress := clampf(snapshot.progress, 0.0, 1.0)
+	var reach_weight := 0.0
+	match snapshot.phase:
+		&"shimmy":
+			reach_weight = smoothstep(0.18, ParkourTraversalSnapshot.SHIMMY_CATCH_PROGRESS, progress)
+		&"push":
+			reach_weight = smoothstep(0.44, 0.68, progress)
+		&"catch":
+			reach_weight = smoothstep(0.66, 0.82, progress)
+	var destination := snapshot.destination_world_anchor
+	if is_instance_valid(snapshot.destination_support):
+		destination = snapshot.destination_support.get_global_transform_interpolated() \
+			* snapshot.destination_local_anchor
+	# The controller reports the edge at hand height. Offset the mitten back to its
+	# wrist using the live grip frame so the lead arm has a real target before follow-up.
+	if arm.active:
+		var forward := (-arm.active_frame_world.basis.z).normalized()
+		var normal := arm.active_frame_world.basis.y.normalized()
+		if forward.length_squared() > 0.5 and normal.length_squared() > 0.5:
+			destination += normal * 0.0278 - forward * 0.0342
+	arm.active = true
+	arm.shimmy_reaching = reach_weight < 0.98
+	arm.wrist_world = _traversal_lead_start_world.lerp(destination, reach_weight)
+	_ledge_weight = maxf(_ledge_weight, 1.0)
+
+
+func _promote_traversal_lead_hand(snapshot: ParkourTraversalSnapshot) -> void:
+	var side := _traversal_lead_hand_side
+	if side < 0 or side >= 2:
+		return
+	var arm := _arms[side]
+	var support := snapshot.destination_support
+	var support_basis_inv := support.global_basis.orthonormalized().inverse()
+	var contact_frame := arm.active_frame_world
+	var normal_world := contact_frame.basis.y.normalized()
+	var inward_world := (-contact_frame.basis.z).normalized()
+	var grip := GripFrame.new()
+	grip.support = support
+	grip.local_point = snapshot.destination_local_anchor \
+		+ support_basis_inv * (normal_world * LEDGE_BEVEL_SURFACE_ALLOWANCE)
+	grip.local_inward = (support_basis_inv * inward_world).normalized()
+	grip.local_normal = (support_basis_inv * normal_world).normalized()
+	arm.grip.copy_from(grip)
+	arm.from_grip.clear()
+	arm.target_grip.clear()
+	arm.shimmy_path.clear()
+	arm.shimmy_reaching = false
+	arm.shimmy_curved = false
+	arm.rounded_grip_initialized = false
+	arm.active_frame_world = grip.world_transform()
+	arm.hand_basis_world = (arm.active_frame_world.basis * arm.rest_basis.inverse()).orthonormalized()
+	var forward := (-arm.active_frame_world.basis.z).normalized()
+	var normal := arm.active_frame_world.basis.y.normalized()
+	arm.wrist_world = arm.active_frame_world.origin + normal * 0.0278 - forward * 0.0342
 
 
 ## Enables the tower's subtle hanging idle while the controller is settled in HOLD.
@@ -491,6 +652,15 @@ func clear_wall_climb_pose(immediate: bool = false) -> void:
 	_tower_hanging_idle_requested = false
 	if immediate:
 		_wall_pose_blend = 0.0
+		_traversal_snapshot_target = ParkourTraversalSnapshot.new()
+		_traversal_snapshot_previous = _traversal_snapshot_target
+		_traversal_snapshot_sample = ParkourTraversalSnapshot.new()
+		_traversal_snapshot_samples_valid = false
+		_traversal_pose_blend = 0.0
+		_traversal_lead_hand_side = -1
+		_traversal_lead_start_world = Vector3.ZERO
+		_traversal_lead_start_valid = false
+		_traversal_catch_settle_weight = 0.0
 		_tower_hanging_idle_blend = 0.0
 		_tower_hanging_idle_elapsed = 0.0
 		_tower_hanging_idle_peek_side = 1.0
@@ -514,6 +684,15 @@ func clear_wall_climb_pose(immediate: bool = false) -> void:
 		_wall_leg_lead_hand_target = 0.0
 		_wall_leg_lead_hand_previous = 0.0
 		_wall_leg_motion_enabled = false
+		_wall_pelvis_shift = Vector3.ZERO
+		_wall_pelvis_shift_target = Vector3.ZERO
+		_wall_pelvis_shift_previous = Vector3.ZERO
+		_wall_lateral_step = Vector4.ZERO
+		_wall_lateral_step_target = Vector4.ZERO
+		_wall_lateral_step_previous = Vector4.ZERO
+		_wall_lateral_step_weight = 0.0
+		_wall_lateral_step_weight_target = 0.0
+		_wall_lateral_step_weight_previous = 0.0
 		for limb in 4:
 			_wall_targets[limb] = Vector3.ZERO
 			_wall_targets_target[limb] = Vector3.ZERO
@@ -525,6 +704,7 @@ func clear_wall_climb_pose(immediate: bool = false) -> void:
 			_wall_weights_target[limb] = 0.0
 			_wall_weights_previous[limb] = 0.0
 	else:
+		set_traversal_snapshot(ParkourTraversalSnapshot.new())
 		# After climbing stops there are no more physics submissions. Freeze the last
 		# rendered sample so the interpolation fraction cannot replay stale motion during
 		# the release blend. A quick reattach will advance from this exact pose.
@@ -540,6 +720,12 @@ func clear_wall_climb_pose(immediate: bool = false) -> void:
 		_wall_leg_motion_target = _wall_leg_motion
 		_wall_leg_lead_hand_previous = _wall_leg_lead_hand
 		_wall_leg_lead_hand_target = _wall_leg_lead_hand
+		_wall_pelvis_shift_previous = _wall_pelvis_shift
+		_wall_pelvis_shift_target = _wall_pelvis_shift
+		_wall_lateral_step_previous = _wall_lateral_step
+		_wall_lateral_step_target = _wall_lateral_step
+		_wall_lateral_step_weight_previous = _wall_lateral_step_weight
+		_wall_lateral_step_weight_target = _wall_lateral_step_weight
 		for limb in 4:
 			_wall_targets_previous[limb] = _wall_targets[limb]
 			_wall_targets_target[limb] = _wall_targets[limb]
@@ -1654,6 +1840,8 @@ func _process_modification_with_delta(_delta: float) -> void:
 		_apply_scarf_glide_pose(skel, _delta)
 		return
 
+	if _traversal_pose_blend > 0.001 and _traversal_snapshot_sample.active:
+		_apply_traversal_snapshot_pose(skel)
 	if _ledge_weight > 0.001 and (_arms[0].active or _arms[1].active):
 		_apply_ledge_ik(skel)
 	if absf(_ledge_gaze_direction_blend) > 0.001 \
@@ -2517,6 +2705,7 @@ func _advance_wall_climb_pose(delta: float) -> void:
 	# per physics tick. Sample the same previous/current interval Godot uses for the actor
 	# and skeleton transforms so planted world contacts do not acquire render-rate steps.
 	var safe_delta := maxf(delta, 0.0)
+	var traversal_fraction := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
 	if _tower_hanging_idle_requested or _tower_hanging_idle_blend > TOWER_HANGING_IDLE_RESET_BLEND:
 		_tower_hanging_idle_elapsed += safe_delta
 	else:
@@ -2548,6 +2737,17 @@ func _advance_wall_climb_pose(delta: float) -> void:
 			lerpf(_wall_leg_lead_hand_previous, _wall_leg_lead_hand_target, fraction),
 			alpha
 		)
+		_wall_pelvis_shift = _wall_pelvis_shift_previous.lerp(
+			_wall_pelvis_shift_target, fraction
+		)
+		_wall_lateral_step = _wall_lateral_step.lerp(
+			_wall_lateral_step_previous.lerp(_wall_lateral_step_target, fraction), alpha
+		)
+		_wall_lateral_step_weight = lerpf(
+			_wall_lateral_step_weight,
+			lerpf(_wall_lateral_step_weight_previous, _wall_lateral_step_weight_target, fraction),
+			alpha
+		)
 		for limb in 4:
 			_wall_targets[limb] = _wall_targets_previous[limb].lerp(
 				_wall_targets_target[limb], fraction
@@ -2561,6 +2761,56 @@ func _advance_wall_climb_pose(delta: float) -> void:
 			)
 
 	_wall_pose_blend = lerpf(_wall_pose_blend, 1.0 if _wall_pose_requested else 0.0, alpha)
+	_advance_traversal_snapshot(traversal_fraction, alpha)
+
+
+func _advance_traversal_snapshot(fraction: float, alpha: float) -> void:
+	if not _traversal_snapshot_samples_valid:
+		return
+	var t := clampf(fraction, 0.0, 1.0)
+	var previous := _traversal_snapshot_previous
+	var target := _traversal_snapshot_target
+	var sample := _traversal_snapshot_sample
+	var keep_previous_phase := not target.active and previous.active and _traversal_pose_blend > 0.005
+	sample.active = target.active or keep_previous_phase
+	sample.phase = previous.phase if (t < 0.5 or keep_previous_phase) else target.phase
+	sample.support_side = previous.support_side if t < 0.5 else target.support_side
+	sample.lead_limb = previous.lead_limb if t < 0.5 else target.lead_limb
+	var source_support: Node3D = target.source_support if is_instance_valid(target.source_support) else null
+	if source_support == null and is_instance_valid(previous.source_support):
+		source_support = previous.source_support
+	var destination_support: Node3D = target.destination_support \
+		if is_instance_valid(target.destination_support) else null
+	if destination_support == null and is_instance_valid(previous.destination_support):
+		destination_support = previous.destination_support
+	sample.source_support = source_support
+	sample.destination_support = destination_support
+	sample.source_local_anchor = previous.source_local_anchor.lerp(target.source_local_anchor, t)
+	sample.source_world_anchor = previous.source_world_anchor.lerp(target.source_world_anchor, t)
+	sample.destination_local_anchor = previous.destination_local_anchor.lerp(target.destination_local_anchor, t)
+	sample.destination_world_anchor = previous.destination_world_anchor.lerp(target.destination_world_anchor, t)
+	if is_instance_valid(sample.source_support):
+		sample.source_world_anchor = sample.source_support.get_global_transform_interpolated() \
+			* sample.source_local_anchor
+	if is_instance_valid(sample.destination_support):
+		sample.destination_world_anchor = sample.destination_support.get_global_transform_interpolated() \
+			* sample.destination_local_anchor
+	sample.progress = lerpf(previous.progress, target.progress, t)
+	sample.preload_progress = lerpf(previous.preload_progress, target.preload_progress, t)
+	sample.committed = previous.committed if t < 0.5 else target.committed
+	sample.direction_world = previous.direction_world.lerp(target.direction_world, t).normalized()
+	var catch_target := 0.0
+	if target.active and target.phase in [&"push", &"catch"]:
+		catch_target = smoothstep(0.78, 0.92, target.progress)
+	elif target.active and target.phase == &"hang" and previous.phase == &"catch":
+		# Preserve one loaded frame as the new hang arrives, then let the hips settle.
+		catch_target = 1.0
+	_traversal_catch_settle_weight = lerpf(
+		_traversal_catch_settle_weight, catch_target, alpha
+	)
+	_traversal_pose_blend = lerpf(
+		_traversal_pose_blend, 1.0 if target.active else 0.0, alpha
+	)
 
 
 func _apply_ground_foot_ik(skel: Skeleton3D) -> void:
@@ -2755,6 +3005,15 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 	var idle_shift := _wall_hanging_idle_weight_shift(idle_time)
 	var idle_breath := _wall_hanging_idle_breath(idle_time)
 	var idle_settle := _wall_hanging_idle_pulse(idle_time, 18.4, 0.025, 0.14, 0.52, 0.88)
+	var step_weight := _wall_lateral_step_weight
+	var step_progress := _wall_lateral_step.x
+	var support_hand := int(round(_wall_lateral_step.z))
+	var support_sign := -1.0 if support_hand == 0 else 1.0
+	var step_sign := signf(_wall_lateral_step.y)
+	var step_load := smoothstep(0.0, 0.18, step_progress) \
+		* (1.0 - smoothstep(0.31, 0.55, step_progress)) * step_weight
+	var step_follow := smoothstep(0.55, 0.74, step_progress) \
+		* (1.0 - smoothstep(0.86, 0.99, step_progress)) * step_weight
 
 	# Rest-like body pose prevents the locomotion clip from fighting the contacts. This
 	# inset moves only the visual skeleton toward the surface; CharacterBody3D stays put.
@@ -2780,7 +3039,12 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 	if _pelvis_bone >= 0 and body_weight > 0.001:
 		var pelvis_world := skel_world * skel.get_bone_global_pose(_pelvis_bone)
 		var idle_load := idle_weight * body_weight
-		pelvis_world.origin += wall_right * (-0.014 * lean_ratio * body_weight \
+		var fixed_hand := -1
+		if step_weight > 0.5:
+			fixed_hand = support_hand if step_progress < 0.55 else 1 - support_hand
+		var requested_shift := wall_frame * _wall_pelvis_shift * body_weight
+		var transfer_shift := _limit_wall_transfer_shift(skel, skel_world, requested_shift, fixed_hand)
+		pelvis_world.origin += transfer_shift + wall_right * (-0.014 * lean_ratio * body_weight \
 			+ 0.020 * idle_shift * idle_load + 0.008 * idle_settle * idle_load) \
 			- wall_up * (0.008 * body_weight) \
 			+ wall_up * (0.005 * idle_breath * idle_load) \
@@ -2790,7 +3054,10 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 			deg_to_rad(-lean_weighted * 0.14 - 1.8 * idle_shift * idle_weight
 				- 2.2 * idle_settle * idle_weight)
 		)
-		pelvis_world.basis = (Basis(pelvis_roll) * pelvis_world.basis).orthonormalized()
+		var pelvis_turn := Quaternion(
+			wall_up, deg_to_rad((support_sign * 2.0 * step_load + step_sign * 3.0 * step_follow) * body_weight)
+		)
+		pelvis_world.basis = (Basis(pelvis_turn * pelvis_roll) * pelvis_world.basis).orthonormalized()
 		skel.set_bone_global_pose(_pelvis_bone, skel_inv * pelvis_world)
 
 	# A softly lowered pelvis gives a supported shoe a little knee bend while the
@@ -2824,14 +3091,18 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 		pelvis_world.origin += wall_up * (push_rise - brace_drop * body_weight)
 		skel.set_bone_global_pose(_pelvis_bone, skel_inv * pelvis_world)
 
-	if _spine_bone >= 0 and (absf(lean_weighted) > 0.01 or idle_weight > 0.001):
+	if _spine_bone >= 0 and (absf(lean_weighted) > 0.01 or idle_weight > 0.001
+		or step_load > 0.001 or step_follow > 0.001):
 		var spine_world := skel_world * skel.get_bone_global_pose(_spine_bone)
 		var spine_roll := Quaternion(
 			wall_outward,
 			deg_to_rad(lean_weighted + 3.4 * idle_shift * idle_weight
 				+ 3.2 * idle_settle * idle_weight)
 		)
-		spine_world.basis = (Basis(spine_roll) * spine_world.basis).orthonormalized()
+		var spine_turn := Quaternion(
+			wall_up, deg_to_rad((-support_sign * 6.0 * step_load + step_sign * 5.0 * step_follow) * body_weight)
+		)
+		spine_world.basis = (Basis(spine_turn * spine_roll) * spine_world.basis).orthonormalized()
 		spine_world.origin += wall_right * (0.006 * lean_ratio * body_weight \
 			- 0.006 * idle_shift * idle_weight * body_weight - 0.008 * idle_settle * idle_weight * body_weight) \
 			+ wall_outward * (0.008 * idle_breath * idle_weight * body_weight) \
@@ -2902,6 +3173,37 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 		skel.set_bone_global_pose(bones[2], skel_inv * solved_tip)
 
 
+func _limit_wall_transfer_shift(
+	skel: Skeleton3D, skel_world: Transform3D, shift: Vector3, fixed_hand: int
+) -> Vector3:
+	if shift.length_squared() < 0.000001:
+		return shift
+	var scale := 1.0
+	for limb in 4:
+		if _wall_weights[limb] < 0.98 or (limb < 2 and fixed_hand >= 0 and limb != fixed_hand):
+			continue
+		var bones: PackedInt32Array = _arms[limb].bones if limb < 2 else _leg_bones[limb - 2]
+		var upper := skel_world * skel.get_bone_global_pose(bones[0]).origin
+		var lower := skel_world * skel.get_bone_global_pose(bones[1]).origin
+		var tip := skel_world * skel.get_bone_global_pose(bones[2]).origin
+		var target := _wall_targets[limb]
+		var reach := upper.distance_to(lower) + lower.distance_to(tip)
+		var extension := 0.04 if limb < 2 else 0.015
+		var distance_limit := maxf(reach + extension, upper.distance_to(target))
+		if (upper + shift * scale).distance_to(target) <= distance_limit:
+			continue
+		var low := 0.0
+		var high := scale
+		for iteration in 6:
+			var middle := (low + high) * 0.5
+			if (upper + shift * middle).distance_to(target) <= distance_limit:
+				low = middle
+			else:
+				high = middle
+		scale = low
+	return shift * scale
+
+
 func _wall_climb_free_foot_target(
 	hip: Vector3, reach: float, side: int,
 	wall_right: Vector3, wall_up: Vector3, wall_outward: Vector3,
@@ -2926,8 +3228,21 @@ func _wall_climb_free_foot_target(
 
 	var step_direction := (-wall_up * 0.80 + wall_outward * 0.48 + wall_right * side_sign * 0.36).normalized()
 	var stepping := hip + step_direction * (reach * 0.945)
-	hanging = hanging.lerp(stepping, _wall_leg_motion.w * lead_match)
+	hanging = hanging.lerp(stepping, _wall_leg_motion.w * lead_match * (1.0 - _wall_lateral_step_weight))
 	hanging = hanging.lerp(hip + hang_direction * (reach * hang_ratio), _wall_leg_motion.z)
+	if _wall_lateral_step_weight > 0.001 and absf(_wall_lateral_step.y) > 0.5:
+		var direction := signf(_wall_lateral_step.y)
+		var support_foot := int(round(_wall_lateral_step.w))
+		var trailing := support_foot - 2
+		if trailing < 0:
+			trailing = 0 if direction > 0.0 else 1
+		var swing_start := 0.69 if side == trailing else 0.52
+		var swing_end := 0.99 if side == trailing else 0.81
+		var swing_progress := smoothstep(swing_start, swing_end, _wall_lateral_step.x)
+		var swing := sin(PI * swing_progress) * _wall_lateral_step_weight
+		var swing_direction := (-wall_up * 0.85 + wall_outward * 0.36
+			+ wall_right * (direction * 0.33 + side_sign * 0.10)).normalized()
+		hanging = hanging.lerp(hip + swing_direction * (reach * 0.94), swing)
 	if idle_weight > 0.001:
 		# Let each loose shoe search on a different lazy rhythm. The supported shoe is
 		# excluded by the contact-weighted blend above and keeps its world-space anchor.
@@ -3036,7 +3351,13 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 	# 3-pass chest reach projection so rounded corners never leave a hand hovering
 	var body_shift := Vector3.ZERO
 	var reach_order: Array[int] = [0, 1]
-	if _arms[0].shimmy_reaching != _arms[1].shimmy_reaching:
+	if _can_override_traversal_lead_hand() \
+		and _traversal_pose_blend > 0.005 and _traversal_snapshot_sample.active \
+		and _traversal_snapshot_sample.lead_limb >= 0 \
+		and _traversal_snapshot_sample.lead_limb < 2:
+		var traversal_lead := _traversal_snapshot_sample.lead_limb
+		reach_order = [traversal_lead, 1 - traversal_lead]
+	elif _arms[0].shimmy_reaching != _arms[1].shimmy_reaching:
 		var reaching_side := 0 if _arms[0].shimmy_reaching else 1
 		reach_order = [reaching_side, 1 - reaching_side]
 	for _pass in 3:
@@ -3071,7 +3392,7 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 		skel.set_bone_global_pose(_root_bone, root_pose)
 
 	var actor_basis := runner_body.get_global_transform_interpolated().basis if runner_body else skel_world.basis
-	for side in 2:
+	for side: int in reach_order:
 		if not _arms[side].active:
 			continue
 		var c: Array = chains[side]
@@ -3131,6 +3452,134 @@ func _apply_ledge_gaze_pose(skel: Skeleton3D) -> void:
 		var head_goal := gaze_basis * _wall_head_bind_offset
 		head_world.basis = head_world.basis.orthonormalized().slerp(head_goal, gaze_weight)
 		skel.set_bone_global_pose(_head_bone, skel_inv * head_world)
+
+
+func _apply_traversal_snapshot_pose(skel: Skeleton3D) -> void:
+	var snapshot := _traversal_snapshot_sample
+	if runner_body == null or not snapshot.active \
+		or snapshot.phase not in [&"shimmy", &"preload", &"push", &"catch", &"hang"]:
+		return
+	var pose_weight := clampf(_traversal_pose_blend, 0.0, 1.0)
+	var actor_basis := runner_body.get_global_transform_interpolated().basis.orthonormalized()
+	var direction := snapshot.direction_world
+	if direction.length_squared() < 0.0001:
+		direction = snapshot.destination_world_anchor - snapshot.source_world_anchor
+	direction = direction.normalized() if direction.length_squared() > 0.0001 else -actor_basis.z
+	var local_direction := actor_basis.inverse() * direction
+	var travel_sign := signf(local_direction.x)
+	if is_zero_approx(travel_sign):
+		travel_sign = -1.0 if snapshot.support_side == 0 else 1.0
+	var support_sign := -1.0 if snapshot.support_side == 0 else 1.0
+	var progress := clampf(snapshot.progress, 0.0, 1.0)
+	var load := 0.0
+	var followthrough := 0.0
+	var push := 0.0
+	var catch := 0.0
+	match snapshot.phase:
+		&"shimmy":
+			load = smoothstep(0.0, 0.18, progress) * (1.0 - smoothstep(0.31, 0.55, progress))
+			followthrough = smoothstep(ParkourTraversalSnapshot.SHIMMY_CATCH_PROGRESS, 0.88, progress) \
+				* (1.0 - smoothstep(0.93, 1.0, progress))
+			if not snapshot.committed:
+				followthrough = 0.0
+			catch = smoothstep(0.86, 0.99, progress)
+		&"preload":
+			load = smoothstep(0.0, 1.0, clampf(snapshot.preload_progress, 0.0, 1.0))
+		&"push":
+			load = 1.0 - smoothstep(0.0, 0.24, progress)
+			push = sin(PI * smoothstep(0.0, 0.90, progress))
+			catch = smoothstep(0.78, 0.92, progress)
+		&"catch":
+			catch = maxf(smoothstep(0.78, 0.92, progress), _traversal_catch_settle_weight)
+		&"hang":
+			catch = _traversal_catch_settle_weight
+	if snapshot.support_side < 0:
+		load = 0.0
+		followthrough = 0.0
+	var shift := actor_basis.x * (support_sign * 0.052 * load) \
+		+ direction * (0.025 * followthrough + 0.012 * push) \
+		- actor_basis.y * (0.012 * load + 0.030 * catch)
+	if shift.length() > 0.060:
+		shift = shift.normalized() * 0.060
+	shift = _limit_traversal_shift_by_support_arm(skel, shift, snapshot.support_side)
+	if _pelvis_bone >= 0 and shift.length_squared() > 0.000001:
+		var skel_world := skel.get_global_transform_interpolated()
+		var skel_inv := skel_world.affine_inverse()
+		var pelvis_world := skel_world * skel.get_bone_global_pose(_pelvis_bone)
+		pelvis_world.origin += shift * pose_weight
+		var pelvis_yaw := Quaternion(
+			actor_basis.y,
+			deg_to_rad(support_sign * 2.0 * load + travel_sign * 3.0 * followthrough) * pose_weight
+		)
+		pelvis_world.basis = (Basis(pelvis_yaw) * pelvis_world.basis).orthonormalized()
+		skel.set_bone_global_pose(_pelvis_bone, skel_inv * pelvis_world)
+	if _spine_bone >= 0 and (load > 0.001 or followthrough > 0.001 or push > 0.001):
+		var skel_world := skel.get_global_transform_interpolated()
+		var skel_inv := skel_world.affine_inverse()
+		var spine_world := skel_world * skel.get_bone_global_pose(_spine_bone)
+		var counterturn := Quaternion(
+			actor_basis.y,
+			deg_to_rad(-support_sign * 5.0 * load - travel_sign * 3.0 * followthrough) * pose_weight
+		)
+		spine_world.basis = (Basis(counterturn) * spine_world.basis).orthonormalized()
+		skel.set_bone_global_pose(_spine_bone, skel_inv * spine_world)
+	_apply_traversal_trailing_shoe(skel, actor_basis, direction, maxf(load, maxf(push, catch)) * pose_weight, snapshot.lead_limb, travel_sign)
+
+
+func _limit_traversal_shift_by_support_arm(skel: Skeleton3D, shift: Vector3, support_side: int) -> Vector3:
+	if shift.length_squared() < 0.000001 or support_side < 0 or support_side >= 2 \
+		or not _arms[support_side].active:
+		return shift
+	var arm := _arms[support_side]
+	var skel_world := skel.get_global_transform_interpolated()
+	var upper := skel_world * skel.get_bone_global_pose(arm.bones[0])
+	var elbow := skel_world * skel.get_bone_global_pose(arm.bones[1])
+	var hand := skel_world * skel.get_bone_global_pose(arm.bones[2])
+	var reach := upper.origin.distance_to(elbow.origin) + elbow.origin.distance_to(hand.origin)
+	if reach < 0.001:
+		return Vector3.ZERO
+	var target := arm.wrist_world
+	if target.length_squared() < 0.0001:
+		target = _traversal_snapshot_sample.source_world_anchor
+	var max_shift := shift.length()
+	var direction := shift / max_shift
+	var low := 0.0
+	var high := max_shift
+	for _iteration in 7:
+		var probe := (low + high) * 0.5
+		if target.distance_to(upper.origin + direction * probe) <= reach * 0.96:
+			low = probe
+		else:
+			high = probe
+	return direction * low
+
+
+func _apply_traversal_trailing_shoe(
+	skel: Skeleton3D, actor_basis: Basis, direction: Vector3,
+	weight: float, lead_limb: int, travel_sign: float
+) -> void:
+	if weight <= 0.001 or _leg_bones.size() != 2:
+		return
+	var side := 0 if travel_sign > 0.0 else 1
+	if absf((actor_basis.inverse() * direction).x) < 0.18:
+		side = 0 if _traversal_snapshot_sample.support_side == 1 else 1
+	if lead_limb >= 2 and lead_limb <= 3 and side == lead_limb - 2:
+		side = 1 - side
+	var bones := _leg_bones[side]
+	var skel_world := skel.get_global_transform_interpolated()
+	var skel_inv := skel_world.affine_inverse()
+	var upper := skel_world * skel.get_bone_global_pose(bones[0])
+	var lower := skel_world * skel.get_bone_global_pose(bones[1])
+	var ankle := skel_world * skel.get_bone_global_pose(bones[2])
+	var side_sign := -1.0 if side == 0 else 1.0
+	var trailing_target := ankle.origin - direction * (0.050 * weight) \
+		+ actor_basis.z * (0.018 * weight) + actor_basis.y * (0.012 * weight)
+	var pole := (actor_basis * Vector3(side_sign * 0.72, 0.08, 1.0)).normalized()
+	var solved := TwoBoneIK.solve_chain(upper, lower, ankle, trailing_target, pole, true, 0.02)
+	var blend := clampf(weight * 0.55, 0.0, 0.55)
+	skel.set_bone_global_pose(bones[0], skel_inv * _blend_world_pose(upper, solved["upper"] as Transform3D, blend))
+	skel.set_bone_global_pose(bones[1], skel_inv * _blend_world_pose(lower, solved["lower"] as Transform3D, blend))
+	skel.set_bone_global_pose(bones[2], skel_inv * _blend_world_pose(ankle, solved["tip"] as Transform3D, blend))
 
 
 func _apply_balance_rope_grip(skel: Skeleton3D) -> void:
