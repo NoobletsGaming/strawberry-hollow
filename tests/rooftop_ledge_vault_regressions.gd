@@ -20,6 +20,7 @@ func run(tree: SceneTree, gym: Node3D, runner: ParkourController, check: Callabl
 		for flow in [0.0, 1.0]:
 			await _vault_input(bar, flow)
 	await _interrupted_vault()
+	await _look_up_and_mantle()
 	await _blocked_dry_mantle()
 	await _directional_ledge_drop(KEY_C, 1.0)
 	await _directional_ledge_drop(KEY_CTRL, -1.0)
@@ -397,18 +398,67 @@ func _set_key(key: Key, pressed: bool) -> void:
 	Input.flush_buffered_events()
 
 
+func _look_up_and_mantle() -> void:
+	await _grab_flat_ledge()
+	var held_position := _runner.global_position
+	var skeleton := _runner.pose_mod.get_skeleton()
+	var head := skeleton.find_bone("head")
+	var rest_facing := skeleton.get_bone_global_rest(head).basis.inverse() * (
+		skeleton.global_basis.inverse() * (_runner.global_basis * Vector3.FORWARD)
+	)
+	var sample := {"facing": Vector3.ZERO}
+	var record := func() -> void:
+		sample.facing = (skeleton.global_basis * skeleton.get_bone_global_pose(head).basis * rest_facing).normalized()
+	skeleton.skeleton_updated.connect(record)
+	await _ticks(20)
+	var neutral_facing: Vector3 = sample.facing
+
+	_set_key(KEY_S, true)
+	await _ticks(30)
+	_set_key(KEY_S, false)
+	var down_facing: Vector3 = sample.facing
+	_check.call(absf(down_facing.dot(_runner.global_basis.x)) > 0.55 and down_facing.y < neutral_facing.y - 0.10
+		and _runner.global_position.distance_to(held_position) < 0.01, "S turns Chibi's head sideways and down on the ledge")
+
+	_set_key(KEY_W, true)
+	await _ticks(30)
+	_set_key(KEY_W, false)
+	var up_facing: Vector3 = sample.facing
+	_check.call(up_facing.y > neutral_facing.y + 0.12 and _runner.current_state == "LedgeHang"
+		and _runner.global_position.distance_to(held_position) < 0.01, "W makes Chibi look up without moving")
+	skeleton.skeleton_updated.disconnect(record)
+
+	await _jump()
+	await _ticks(10)
+	var held_after_space := _runner.current_state == "LedgeHang"
+	_check.call(held_after_space, "Space alone keeps the same ledge grip")
+	_set_key(KEY_W, true)
+	await _jump()
+	await _ticks(1)
+	_set_key(KEY_W, false)
+	await _ticks(3)
+	_check.call(held_after_space and _runner.current_state == "MantleUp", "W plus Space starts a ledge mantle")
+	await _ticks(60)
+
+
 func _blocked_dry_mantle() -> void:
 	await _grab_flat_ledge()
 	var hung_clear := _runner.current_state == "LedgeHang" and _clear_capsule()
 	var obstacle := _box(Vector3(-24.0, 2.35, 2.72), Vector3(1.5, 0.20, 0.72))
 	await _ticks(3)
+	_set_key(KEY_W, true)
 	await _jump()
+	await _ticks(1)
+	_set_key(KEY_W, false)
 	await _ticks(6)
 	_check.call(hung_clear and _runner.current_state == "LedgeHang" and _clear_capsule(),
 		"A low ceiling blocks a mantle while Chibi stays clear of the flat ledge")
 	obstacle.queue_free()
 	await _ticks(3)
+	_set_key(KEY_W, true)
 	await _jump()
+	await _ticks(1)
+	_set_key(KEY_W, false)
 	await _ticks(60)
 	_check.call(_runner.current_state == "Locomotion" and _runner.global_position.y > 1.6,
 		"The same ledge mantles onto its support after the ceiling is removed")

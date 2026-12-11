@@ -896,11 +896,15 @@ func _test_automatic_ledge(chibi: ParkourController) -> void:
 	var mantled := false
 	for _tick in 85:
 		await _wait_physics_frames(1)
-		caught = caught or chibi.current_state == "LedgeHang"
+		if not caught and chibi.current_state == "LedgeHang":
+			caught = true
+			chibi.chibi_input.set_touch_jump(true)
+			await _wait_physics_frames(2)
+			chibi.chibi_input.set_touch_jump(false)
 		mantled = mantled or chibi.current_state == "MantleUp"
 		if mantled and chibi.current_state == "Locomotion":
 			break
-	_assert_true(caught and mantled and chibi.global_position.y > 1.6, "Jump with forward movement catches and climbs the ledge")
+	_assert_true(caught and mantled and chibi.global_position.y > 1.6, "Forward plus a fresh Jump pulls Chibi up after the first jump catches the ledge")
 	chibi.chibi_input.clear_touch_input()
 	chibi.reset_for_respawn(Vector3(0, 0.1, 6))
 	await _wait_physics_frames(4)

@@ -14,6 +14,7 @@ const WORLD_MASK := 1 # Layer 1: World
 const TRAVERSAL_SOLID_MASK := WORLD_MASK | (1 << 2) # World and Climbable
 const TRAVERSAL_CONTACT_SLOP := 0.002
 const TRAVERSAL_PATH_SECTIONS := 24
+const UPWARD_CLIMB_INPUT_THRESHOLD := 0.42
 const TOP_STATION_META := &"parkour_top_station"
 const JUMP_POSE_DURATION := 0.27
 const GROUND_PIVOT_DURATION := 0.18
@@ -552,7 +553,7 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	current_anim_label = "Idle"
 	if pose_mod != null:
 		pose_mod.clear_wall_climb_pose(true)
-		pose_mod.set_ledge_look_down(false)
+		pose_mod.set_ledge_gaze(0.0)
 		pose_mod.slide_dive_active = false
 		pose_mod.reset_ground_contacts()
 		_sync_pose_modifier(0.0)
@@ -647,7 +648,7 @@ func _physics_process(delta: float) -> void:
 	_swim_controller.finish_physics(delta)
 	_update_swim_recovery(delta)
 	_sample_wind_field()
-	_update_ledge_look_down()
+	_update_ledge_gaze()
 	_sync_pose_modifier(delta)
 
 	var planar_speed := resolved_planar_speed if current_state == "Locomotion" else Vector2(velocity.x, velocity.z).length()
@@ -668,15 +669,22 @@ func _physics_process(delta: float) -> void:
 		)
 
 
-func _update_ledge_look_down() -> void:
+func _update_ledge_gaze() -> void:
 	var hanging := current_state in ["LedgeHang", "LedgeShimmy", "LedgeCorner"]
 	if current_state == "Climbing":
 		hanging = is_wall_climbing() and _wall_climb.phase == WallClimbMotion.Phase.HOLD
-	var look_down := hanging and chibi_input != null and chibi_input.move_vec.y > 0.65
+	var move_y := chibi_input.move_vec.y if chibi_input != null else 0.0
+	var look_down := hanging and move_y > 0.65
+	var gaze_direction := 0.0
+	if hanging:
+		if move_y > 0.65:
+			gaze_direction = -1.0
+		elif move_y < -UPWARD_CLIMB_INPUT_THRESHOLD:
+			gaze_direction = 1.0
 	if camera_ctrl != null:
 		camera_ctrl.set_ledge_look_down(look_down)
 	if pose_mod != null:
-		pose_mod.set_ledge_look_down(look_down)
+		pose_mod.set_ledge_gaze(gaze_direction)
 
 
 func _tick_cooldowns(delta: float) -> void:
@@ -972,7 +980,8 @@ func request_jump() -> void:
 		"WallRun":
 			_start_wall_kick()
 		"LedgeHang":
-			start_ledge_mantle()
+			if chibi_input != null and _has_upward_climb_input(chibi_input.move_vec):
+				start_ledge_mantle()
 		"PolePerch":
 			_jump_or_hop_off_pole()
 		"BalanceBeam", "BalanceRope":
@@ -985,7 +994,20 @@ func request_jump() -> void:
 			_jump_off_rope_swing()
 		"Climbing":
 			if is_wall_climbing():
-				_request_wall_climb_jump()
+				var move := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
+				if _has_upward_climb_input(move):
+					# A HOLD processes this chord through the regular summit/reach/leap
+					# planner in _update_wall_climb. Other phases keep jump buffering.
+					if _wall_climb.phase != WallClimbMotion.Phase.HOLD:
+						_request_wall_climb_jump()
+				elif absf(move.x) > WallClimbMotion.MIN_DIRECTION \
+					and absf(move.y) <= WallClimbMotion.MIN_DIRECTION:
+					# Preserve the existing lateral-only wall hop.
+					_request_wall_climb_jump()
+
+
+func _has_upward_climb_input(move: Vector2) -> bool:
+	return move.y < -UPWARD_CLIMB_INPUT_THRESHOLD
 
 
 func request_slide_or_roll() -> void:
@@ -1837,9 +1859,6 @@ func _update_ledge_hang(delta: float) -> void:
 	_play_anim("LedgeHang")
 
 	var move_in := chibi_input.move_vec if chibi_input else Vector2.ZERO
-	if ledge_hang_time > 0.14 and move_in.y < -0.55:
-		start_ledge_mantle()
-		return
 	if absf(move_in.x) > 0.35 and ledge_shimmy_cooldown <= 0.0:
 		var sign_x := 1.0 if move_in.x > 0.0 else -1.0
 		if not _try_start_shimmy(sign_x) and corner_turn_cooldown <= 0.0:
@@ -3416,13 +3435,15 @@ func _try_mount_wall(
 
 func _update_wall_climb(delta: float) -> void:
 	var move := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
-	if chibi_input != null and chibi_input.jump_just_pressed:
-		move = Vector2.ZERO
 	var before := _wall_climb.phase
-	if before == WallClimbMotion.Phase.HOLD and move.y > 0.65:
-		move.y = 0.0
-	var climbing_up := move.y < -WallClimbMotion.MIN_DIRECTION
-	if before == WallClimbMotion.Phase.HOLD and climbing_up and _try_start_wall_mantle(true):
+	var upward_jump_pressed := chibi_input != null and chibi_input.jump_just_pressed \
+		and _has_upward_climb_input(move)
+	if before == WallClimbMotion.Phase.HOLD:
+		if move.y > 0.65 or (move.y < -WallClimbMotion.MIN_DIRECTION and not upward_jump_pressed):
+			move.y = 0.0
+	var climbing_up := upward_jump_pressed
+	if before == WallClimbMotion.Phase.HOLD and climbing_up \
+		and _try_start_wall_mantle(_wall_climb.has_route_profile()):
 		return
 	var wall_normal_before: Vector3 = _wall_climb.frame.z
 	var previous_contacts := _wall_climb.contacts
@@ -3453,7 +3474,8 @@ func _update_wall_climb(delta: float) -> void:
 				juice.play_sfx("LedgeGrab", 0.03)
 		var caught_upward_leap := before == WallClimbMotion.Phase.JUMP and _wall_upward_leap
 		_wall_upward_leap = false
-		if (climbing_up or caught_upward_leap) and _try_start_wall_mantle(true):
+		if (climbing_up or caught_upward_leap) \
+			and _try_start_wall_mantle(_wall_climb.has_route_profile()):
 			return
 		if _wall_jump_buffer > 0.0:
 			_begin_wall_climb_jump(_wall_jump_direction)
@@ -3485,7 +3507,9 @@ func _request_wall_climb_jump() -> void:
 
 func _begin_wall_climb_jump(direction: Vector2) -> void:
 	_wall_jump_buffer = 0.0
-	var climbing_up := direction.length() <= 0.27 or direction.y < -0.42
+	if direction.length() <= WallClimbMotion.MIN_DIRECTION:
+		return
+	var climbing_up := _has_upward_climb_input(direction)
 	if climbing_up and _try_start_wall_mantle():
 		return
 	if _wall_climb.try_jump(direction):

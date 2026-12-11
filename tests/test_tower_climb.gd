@@ -55,7 +55,7 @@ func _run() -> void:
 	await _check_climb_camera_orbit()
 	await _check_tower_hanging_idle()
 	await _check_down_jump_release()
-	await _check_look_below_tower_hold()
+	await _check_gaze_at_tower_hold()
 	await _check_manual_lower_tower_catch()
 
 	await _check_corner_direction(1.0, "rightward")
@@ -64,7 +64,7 @@ func _run() -> void:
 	await _check_directional_input_hops()
 	await _check_reach_motion_profile()
 	await _check_untagged_lateral_no_hop()
-	await _check_up_only_topouts()
+	await _check_up_jump_topouts()
 	await _check_blocked_summit_retry()
 	await _check_released_upward_leap_topout()
 	_check_climb_pose_replay()
@@ -109,35 +109,59 @@ func _check_down_jump_release() -> void:
 		"Down plus Jump has the same tower release velocity as C")
 
 
-func _check_look_below_tower_hold() -> void:
+func _check_gaze_at_tower_hold() -> void:
 	await _check_cardinal_mount(Vector3(0.0, 0.035, 3.06), Vector3.FORWARD, Vector3.BACK, "north face for looking down")
-	var head := {"facing_y": 0.0}
+	var head := {"facing": Vector3.ZERO}
 	var sample_head := func() -> void:
-		head.facing_y = _head_facing_y()
+		head.facing = _head_facing()
 	_climb_skeleton.skeleton_updated.connect(sample_head)
 	await _frames(35)
 	var camera := _runner.camera_ctrl.active_camera
 	var initial_view_y := (-camera.global_basis.z).y
-	var initial_head_y: float = head.facing_y
+	var initial_head: Vector3 = head.facing
 	var hold_position := _runner.global_position
 	Input.action_press(&"move_back")
 	await _frames(30)
 	_check(_runner._wall_climb.phase == MOTION.Phase.HOLD and _runner.global_position.distance_to(hold_position) < 0.01,
 		"Holding Down keeps Chibi planted on the tower hold")
 	var view_change := (-camera.global_basis.z).y - initial_view_y
-	var head_change: float = head.facing_y - initial_head_y
-	_climb_skeleton.skeleton_updated.disconnect(sample_head)
-	_check(view_change < -0.12 and head_change < -0.08,
-		"Chibi and the tower camera both look down while Down is held (head %.2f, view %.2f)" % [head_change, view_change])
+	var down_head: Vector3 = head.facing
+	var head_change := down_head.y - initial_head.y
+	var side_angle := absf(down_head.dot(_runner._wall_climb.frame.x))
+	_check(view_change < -0.12 and head_change < -0.08 and side_angle > 0.55,
+		"The tower camera looks down and Chibi looks past her shoulder (head %.2f, side %.2f, view %.2f)" % [
+			head_change, side_angle, view_change,
+		])
 	Input.action_release(&"move_back")
 	await _frames(28)
 	_check(absf((-camera.global_basis.z).y - initial_view_y) < 0.06,
 		"Releasing Down restores the tower view")
 
+	Input.action_press(&"move_forward")
+	await _frames(30)
+	var up_head: Vector3 = head.facing
+	_check(up_head.y > initial_head.y + 0.10 and _runner._wall_climb.phase == MOTION.Phase.HOLD
+		and _runner.global_position.distance_to(hold_position) < 0.01, "W turns Chibi's head up without moving on the tower")
+	Input.action_release(&"move_forward")
+	_climb_skeleton.skeleton_updated.disconnect(sample_head)
+	Input.action_press(&"jump")
+	await _frames(2)
+	Input.action_release(&"jump")
+	await _frames(15)
+	_check(_runner._wall_climb.phase == MOTION.Phase.HOLD and _runner.global_position.distance_to(hold_position) < 0.01,
+		"Space alone keeps the same tower grip")
+	Input.action_press(&"move_forward")
+	Input.action_press(&"jump")
+	await _frames(2)
+	Input.action_release(&"jump")
+	Input.action_release(&"move_forward")
+	await _frames(30)
+	_check(_runner.global_position.y > hold_position.y + 0.12, "W plus Space moves up from a tower grip")
 
-func _head_facing_y() -> float:
+
+func _head_facing() -> Vector3:
 	var pose := _climb_skeleton.get_bone_global_pose(_climb_head_bone)
-	return (_climb_skeleton.global_basis * pose.basis * _climb_face_axis).normalized().y
+	return (_climb_skeleton.global_basis * pose.basis * _climb_face_axis).normalized()
 
 
 func _check_manual_lower_tower_catch() -> void:
@@ -145,10 +169,12 @@ func _check_manual_lower_tower_catch() -> void:
 		await _check_cardinal_mount(Vector3(0.0, 0.035, 3.06), Vector3.FORWARD, Vector3.BACK, "north face for lower catch")
 		_runner.chibi_input.set_touch_move(Vector2.UP)
 		for _frame in 480:
+			_pulse_upward_jump()
 			await _frames(1)
 			if _runner._wall_climb.phase == MOTION.Phase.HOLD and _runner.global_position.y >= 4.0:
 				break
 		_runner.chibi_input.set_touch_move(Vector2.ZERO)
+		_runner.chibi_input.set_touch_jump(false)
 		_check(_runner._wall_climb.phase == MOTION.Phase.HOLD and _runner.global_position.y >= 4.0,
 			"Chibi climbs to an elevated north tower hold (%.2f m)" % _runner.global_position.y)
 		var starting_height := _runner.global_position.y
@@ -239,11 +265,14 @@ func _check_tower_hanging_idle() -> void:
 		_runner.chibi_input.set_touch_move(Vector2.UP)
 		var has_foothold := false
 		for frame in 400:
+			if braced:
+				_pulse_upward_jump()
 			await _frames(1)
 			has_foothold = not mode.contacts[2].is_empty() or not mode.contacts[3].is_empty()
 			if mode.phase == MOTION.Phase.HOLD and has_foothold == braced:
 				break
 		_runner.chibi_input.set_touch_move(Vector2.ZERO)
+		_runner.chibi_input.set_touch_jump(false)
 		var label := "braced" if braced else "unbraced"
 		if mode.phase != MOTION.Phase.HOLD or has_foothold != braced:
 			_check(false, "Chibi reaches the %s hang for idle verification" % label)
@@ -433,6 +462,8 @@ func _check_real_leap(direction: Vector2, label: String) -> void:
 	var finish_position := start_position
 	_runner.chibi_input.set_touch_move(direction)
 	for _frame in LEAP_INPUT_LIMIT:
+		if direction.y < -0.5:
+			_pulse_upward_jump()
 		await _frames(1)
 		if mode.phase == MOTION.Phase.JUMP:
 			saw_jump = true
@@ -445,6 +476,7 @@ func _check_real_leap(direction: Vector2, label: String) -> void:
 		if mode.phase == MOTION.Phase.IDLE or _runner.current_state != "Climbing":
 			break
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	_runner.chibi_input.set_touch_jump(false)
 	await _frames(2)
 	var displacement := finish_position - start_position
 	var requested_world_direction: Vector3 = Vector3.UP if direction.y < -0.5 else mode.frame.x * signf(direction.x)
@@ -584,6 +616,7 @@ func _check_reach_motion_profile() -> void:
 		return
 
 	_runner.chibi_input.set_touch_move(Vector2.UP)
+	_pulse_upward_jump()
 	var saw_reach := false
 	var reach_start := Vector3.ZERO
 	var reach_finish := Vector3.ZERO
@@ -610,6 +643,7 @@ func _check_reach_motion_profile() -> void:
 				reach_completed = true
 				break
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	_runner.chibi_input.set_touch_jump(false)
 	await _frames(2)
 
 	var net_progress: float = (reach_finish - reach_start).dot(reach_axis) if saw_reach else 0.0
@@ -678,7 +712,7 @@ func _release_movement_actions() -> void:
 		Input.action_release(action)
 
 
-func _check_up_only_topouts() -> void:
+func _check_up_jump_topouts() -> void:
 	for face in _faces():
 		_runner.chibi_input.clear_touch_input()
 		_runner.reset_for_respawn(face["spawn"])
@@ -687,13 +721,13 @@ func _check_up_only_topouts() -> void:
 		_runner.velocity = Vector3.ZERO
 		await _frames(5)
 		_start_climb_pose_capture("up")
-		var result: Dictionary = await _hold_up_to_roof(SUMMIT_INPUT_LIMIT)
+		var result: Dictionary = await _climb_with_up_jump_to_roof(SUMMIT_INPUT_LIMIT)
 		_stop_climb_pose_capture()
 		_check(result["mounted"], "Grounded Up input attaches to the %s face" % face["label"])
 		_check(result["saw_reach"] and result["saw_jump"] and result["minimum_reach_weight"] > 0.98,
-			"Held Up keeps full support weight during real REACHes and enters JUMPs on the %s face" % face["label"])
-		_check(result["mantled"] and result["landed"] and result["no_jump"],
-			"Holding Up alone tops out from the %s face onto the roof" % face["label"])
+			"Up plus Jump keeps full support weight during reaches and enters leaps on the %s face" % face["label"])
+		_check(result["mantled"] and result["landed"] and result["jump_released"],
+			"Up plus Jump tops out from the %s face onto the roof" % face["label"])
 		if not result["mounted"] or not result["mantled"] or not result["landed"]:
 			print("DEBUG: %s topout result=%s state=%s phase=%s position=%s hand=%s" % [
 				face["label"], str(result), _runner.current_state, str(_runner._wall_climb.phase),
@@ -718,6 +752,7 @@ func _check_blocked_summit_retry() -> void:
 	var unexpected_mantle := false
 	var unexpected_fall := false
 	for _frame in SUMMIT_INPUT_LIMIT:
+		_pulse_upward_jump()
 		await _frames(1)
 		if _runner.current_state == "Climbing":
 			saw_mount = true
@@ -731,12 +766,11 @@ func _check_blocked_summit_retry() -> void:
 		elif saw_mount and _runner.current_state == "Locomotion":
 			unexpected_fall = true
 			break
+	_runner.chibi_input.set_touch_jump(false)
 	var mode = _runner._wall_climb
 	var was_blocked: bool = reached_summit_hold and not unexpected_mantle and not unexpected_fall \
 		and _runner.current_state == "Climbing" and mode.phase == MOTION.Phase.HOLD
-	_check(was_blocked and not _runner.chibi_input.jump_held and not _runner.chibi_input.jump_just_pressed
-		and not Input.is_action_pressed("jump"),
-		"Grounded Up input reaches the obstruction and keeps Chibi attached without a jump press")
+	_check(was_blocked, "Up plus Jump reaches the obstruction and keeps Chibi attached")
 	if not was_blocked:
 		print("DEBUG: blocked summit attached_seen=%s summit_hold=%s mantle=%s fall=%s state=%s phase=%s position=%s hand=%s" % [
 			str(remained_attached), str(reached_summit_hold), str(unexpected_mantle), str(unexpected_fall),
@@ -747,9 +781,9 @@ func _check_blocked_summit_retry() -> void:
 	await _frames(3)
 	if not was_blocked:
 		return
-	var result: Dictionary = await _hold_up_to_roof(SUMMIT_INPUT_LIMIT)
-	_check(result["mantled"] and result["landed"] and result["no_jump"],
-		"Removing the summit obstruction lets held Up mantle onto the roof without pressing Jump")
+	var result: Dictionary = await _climb_with_up_jump_to_roof(SUMMIT_INPUT_LIMIT)
+	_check(result["mantled"] and result["landed"] and result["jump_released"],
+		"Removing the summit obstruction lets Up plus Jump mantle onto the roof")
 	if not result["mantled"] or not result["landed"]:
 		print("DEBUG: retry topout result=%s state=%s phase=%s position=%s" % [
 			str(result), _runner.current_state, str(_runner._wall_climb.phase), str(_runner.global_position),
@@ -770,11 +804,14 @@ func _check_released_upward_leap_topout() -> void:
 	var mantled_after_release := false
 	_runner.chibi_input.set_touch_move(Vector2.UP)
 	for _frame in SUMMIT_INPUT_LIMIT:
+		if not saw_final_leap:
+			_pulse_upward_jump()
 		await _frames(1)
 		if _runner.current_state == "Climbing":
 			mounted = true
 		if mode.phase == MOTION.Phase.JUMP and mode._planned[mode._lead]["point"].y >= 7.67:
 			saw_final_leap = true
+			_runner.chibi_input.set_touch_jump(false)
 			_runner.chibi_input.set_touch_move(Vector2.ZERO)
 		if saw_final_leap and _runner.current_state == "MantleUp":
 			mantled_after_release = true
@@ -800,7 +837,7 @@ func _check_released_upward_leap_topout() -> void:
 		])
 
 
-func _hold_up_to_roof(limit: int) -> Dictionary:
+func _climb_with_up_jump_to_roof(limit: int) -> Dictionary:
 	var mounted := false
 	var saw_reach := false
 	var saw_jump := false
@@ -810,6 +847,7 @@ func _hold_up_to_roof(limit: int) -> Dictionary:
 	var locomotion_ticks := 0
 	_runner.chibi_input.set_touch_move(Vector2.UP)
 	for _frame in limit:
+		_pulse_upward_jump()
 		await _frames(1)
 		if _runner.current_state == "Climbing" and _runner._wall_climb.phase != MOTION.Phase.IDLE:
 			mounted = true
@@ -830,6 +868,7 @@ func _hold_up_to_roof(limit: int) -> Dictionary:
 		if mounted and _runner.current_state == "Locomotion" and not saw_mantle:
 			break
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	_runner.chibi_input.set_touch_jump(false)
 	await _frames(2)
 	return {
 		"mounted": mounted,
@@ -838,9 +877,14 @@ func _hold_up_to_roof(limit: int) -> Dictionary:
 		"minimum_reach_weight": minimum_reach_weight,
 		"mantled": saw_mantle,
 		"landed": landed,
-		"no_jump": not _runner.chibi_input.jump_held and not _runner.chibi_input.jump_just_pressed
+		"jump_released": not _runner.chibi_input.jump_held and not _runner.chibi_input.jump_just_pressed
 			and not Input.is_action_pressed("jump"),
 	}
+
+
+func _pulse_upward_jump() -> void:
+	var held := _runner._wall_climb.phase == MOTION.Phase.HOLD and not _runner.chibi_input.jump_held
+	_runner.chibi_input.set_touch_jump(held)
 
 
 func _faces() -> Array[Dictionary]:
