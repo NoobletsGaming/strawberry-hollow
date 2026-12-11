@@ -1,13 +1,6 @@
 {
-  "known_failures": {
-    "res://tests/test_fairy_visual.gd": {
-      "reason": "Calls play_behavior_cue, which FairyVisual no longer has",
-      "issue": "#36"
-    }
-  },
-  "timeouts": {
-    "res://tests/test_fairy_visual.gd": 60
-  },
+  "known_failures": {},
+  "timeouts": {},
   "slow": {
     "res://tests/test_tower_gap_coverage.gd": 162,
     "res://tests/test_gym_parkour.gd": 158,
@@ -15,7 +8,6 @@
     "res://tests/test_tower_climb.gd": 133,
     "res://tests/test_shared_vegetation_response.gd": 66,
     "res://tests/test_intro_home.gd": 63,
-    "res://tests/test_fairy_visual.gd": 60,
     "res://tests/test_first_steps_grove_cp5.gd": 52
   },
   "two_process": {
