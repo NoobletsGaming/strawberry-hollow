@@ -1,0 +1,45 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://cvgmh18g6uko5"
+path.s3tc="res://.godot/imported/foxglove_sprig_2.webp-3f3a9d8f890489d5a5781aea7d782b00.s3tc.ctex"
+path.etc2="res://.godot/imported/foxglove_sprig_2.webp-3f3a9d8f890489d5a5781aea7d782b00.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "13c01f1ca3825d4f91ece3d5ea8809ab"
+}
+
+[deps]
+
+source_file="res://assets/environment/woodland/grove_flora/foxglove_sprig_2.webp"
+dest_files=["res://.godot/imported/foxglove_sprig_2.webp-3f3a9d8f890489d5a5781aea7d782b00.s3tc.ctex", "res://.godot/imported/foxglove_sprig_2.webp-3f3a9d8f890489d5a5781aea7d782b00.etc2.ctex"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=1
+roughness/src_normal="res://assets/environment/woodland/grove_flora/foxglove_sprig_2.webp"
+process/channel_remap/red=0
+process/channel_remap/green=1
+process/channel_remap/blue=2
+process/channel_remap/alpha=3
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=0

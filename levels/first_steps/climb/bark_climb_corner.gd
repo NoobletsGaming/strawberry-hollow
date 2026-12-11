@@ -8,12 +8,12 @@ extends Node3D
 
 const WallClimbCapability := preload("res://features/runner/climbing/wall_climb_capability.gd")
 
-const CORE_HALF_X := 2.30
-const CORE_HALF_Z := 2.30
-const OUTER_HALF_X := 2.38
-const OUTER_HALF_Z := 2.38
-const BODY_HEIGHT := 3.70
-const SUMMIT_DECK_THICKNESS := 0.10
+const CORE_HALF_X := 1.88
+const CORE_HALF_Z := 1.08
+const OUTER_HALF_X := 1.96
+const OUTER_HALF_Z := 1.16
+const BODY_HEIGHT := 3.80
+const SUMMIT_DECK_THICKNESS := 0.12
 const HOLD_THICKNESS := 0.14
 const HOLD_DEPTH := 0.16
 
@@ -23,12 +23,12 @@ const HOLD_SPECS := [
 	["ApproachHold_R0_Main", 0, 0.00, 0.78, 2.40, 0.16],
 	["ApproachHold_R1_Step", 0, -0.70, 1.14, 1.70, 0.16],
 	["ApproachHold_R2_Approach", 0, -1.05, 1.92, 0.64, 0.16],
-	["ApproachHold_R2_Corner", 0, -1.97, 1.92, 0.82, 0.16],
-	["SideFoot_R1", 1, 1.60, 1.14, 1.40, 0.14],
-	["SideHold_R2_Corner", 1, 1.94, 1.92, 0.88, 0.16],
-	["SideHold_R3_Offset", 1, 1.45, 2.70, 0.72, 0.16],
-	["SideHold_R3_Mid", 1, 0.58, 2.70, 0.76, 0.16],
-	["SideHold_R4_Top", 1, 0.95, 3.50, 1.50, 0.16],
+	["ApproachHold_R2_Corner", 0, -1.53, 1.92, 0.82, 0.16],
+	["SideFoot_R1", 1, 0.66, 1.14, 1.00, 0.14],
+	["SideHold_R2_Corner", 1, 0.80, 1.92, 0.72, 0.16],
+	["SideHold_R3_Offset", 1, 0.84, 2.70, 0.64, 0.16],
+	["SideHold_R3_Mid", 1, 0.34, 2.70, 0.68, 0.16],
+	["SideHold_R4_Top", 1, 0.55, 3.55, 1.00, 0.16],
 ]
 
 @export var corner_route_enabled: bool = true:
@@ -134,8 +134,8 @@ func ensure_collision_nodes(owner_root: Node) -> void:
 		col_root,
 		owner_root,
 		"SummitDeck",
-		Vector3(0.62, BODY_HEIGHT - SUMMIT_DECK_THICKNESS * 0.5, -0.42),
-		Vector3(6.00, SUMMIT_DECK_THICKNESS, 5.60)
+		Vector3(0.0, BODY_HEIGHT - SUMMIT_DECK_THICKNESS * 0.5, 0.0),
+		Vector3(3.90, SUMMIT_DECK_THICKNESS, 2.30)
 	)
 	summit.add_to_group("grove_climb_summit", true)
 

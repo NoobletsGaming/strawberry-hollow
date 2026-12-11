@@ -30,7 +30,7 @@ Use a `journal_map.json` in the level folder for optional `area_name`, `bounds_x
 
 ## Scene Builder catalog
 
-The checked-in [Scene Builder collection guide](../../Data/scene_builder/README.md) documents the First Steps palette. The [database](../../Data/scene_builder/scene_builder_database.tres) describes editor items and the [collection names](../../Data/scene_builder/collection_names.tres) group them for the dock. Catalog membership is an authoring choice. It does not grant a player permission or unlock.
+The checked-in [Scene Builder collection guide](../../Data/scene_builder/README.md) documents the shared Environment palette, the First Steps Gameplay collection, and the Water palette. The [database](../../Data/scene_builder/scene_builder_database.tres) describes editor items and the [collection names](../../Data/scene_builder/collection_names.tres) group them for the dock. Catalog membership is an authoring choice. It does not grant a player permission or unlock.
 
 The Gameplay collection currently uses an editor proxy for the existing balance beam. Its [item scene](../../Data/scene_builder/items/first_steps_balance_beam_item.tscn) supplies an editor-visible preview while the existing gameplay scene creates its beam at runtime. This is a useful pattern when a playable scene cannot show a practical editor preview. Prefer the actual playable feature scene for Rooftop Gym checks when it can be placed directly.
 

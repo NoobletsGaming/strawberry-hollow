@@ -227,7 +227,9 @@ func _run_attempt(tree: SceneTree, runner: ParkourController, climb_wall: Node3D
 
 		_release_all_inputs(runner)
 		await _ticks(tree, 28)
-		var retry_target := climb_wall.to_global(Vector3(-0.1, 0.0, 2.20))
+		# Aim just inside the rebuilt local approach face. The old proxy extended
+		# to z=2.38; the proportion-matched BarkClimbCorner front is at z=1.16.
+		var retry_target := climb_wall.to_global(Vector3(-0.1, 0.0, 0.98))
 		var re_caught := await _walk_toward_until_state(tree, runner, mode, retry_target, "Climbing", 180)
 		var retry_s := float(Time.get_ticks_msec() - t_drop_start) / 1000.0
 		_release_all_inputs(runner)
