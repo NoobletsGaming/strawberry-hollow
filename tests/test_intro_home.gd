@@ -38,6 +38,7 @@ func _run() -> void:
 	await _walk_to_sign()
 	await _check_arranging()
 	await _check_containment()
+	await _check_roof()
 	_level.free()
 	if _failures.is_empty():
 		print("PASS intro home")
@@ -294,7 +295,6 @@ func _check_containment() -> void:
 		_face(attempt[1])
 		Input.action_press(&"move_forward")
 		Input.action_press(&"sprint")
-		var highest := 0.0
 		var escaped := Vector3.ZERO
 		for frame in 240:
 			if frame % 30 == 5:
@@ -303,15 +303,66 @@ func _check_containment() -> void:
 				Input.action_release(&"jump")
 			await physics_frame
 			var at := _runner.global_position
-			highest = maxf(highest, at.y)
 			if escaped == Vector3.ZERO and not Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), HomeShell.OUTLINE):
 				escaped = at
 		for action: StringName in [&"move_forward", &"sprint", &"jump"]:
 			Input.action_release(action)
 		_expect(escaped == Vector3.ZERO, "Escaped from %s toward %s at %s." % [attempt[0], attempt[1], escaped])
-		_expect(highest < 2.4, "Climbed to %.2f from %s toward %s." % [highest, attempt[0], attempt[1]])
 		await _frames(20)
 	_level.set_physics_process(true)
+
+
+## The roof is a place to be: Chibi can climb onto it from the garden and hop
+## back down, and the boundary still holds from up there.
+func _check_roof() -> void:
+	_level.set_physics_process(false)
+	for x: float in [-2.6, 2.6]:
+		await _place(Vector3(x, 0, 1.8))
+		_face(Vector3(0, 0, -1))
+		var stood := await _run_and_jump(240, func() -> bool:
+			return _runner.is_on_floor() and _runner.global_position.y > HomeShell.WALL_HEIGHT)
+		_expect(stood, "Chibi did not get onto the roof from x %.1f; ended at %s." % [x, _runner.global_position])
+	for direction: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, -1),
+			Vector3(1, 0, -1), Vector3(-1, 0, -1)]:
+		await _place(Vector3(0, 3.4, -2.5))
+		_face(direction)
+		var escaped := await _run_and_jump(240, func() -> bool:
+			var at := _runner.global_position
+			return not Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), HomeShell.OUTLINE))
+		_expect(not escaped, "Escaped from the roof toward %s at %s." % [direction, _runner.global_position])
+	await _place(Vector3(0, 3.4, -2.5))
+	_face(Vector3(0, 0, 1))
+	var down := await _run_and_jump(240, func() -> bool:
+		var at := _runner.global_position
+		return _runner.is_on_floor() and at.y < 0.5 and at.z > 0.5)
+	_expect(down, "Chibi could not get from the roof back to the garden; ended at %s." % _runner.global_position)
+	_level.set_physics_process(true)
+
+
+func _place(point: Vector3) -> void:
+	_runner.transition_to("Locomotion")
+	_runner.global_position = point + Vector3.UP * 0.05
+	_runner.velocity = Vector3.ZERO
+	await _frames(20)
+
+
+## Sprints forward, jumping repeatedly, until done answers true or time runs out.
+func _run_and_jump(ticks: int, done: Callable) -> bool:
+	Input.action_press(&"move_forward")
+	Input.action_press(&"sprint")
+	var met := false
+	for tick in ticks:
+		if tick % 30 == 5:
+			Input.action_press(&"jump")
+		elif tick % 30 == 22:
+			Input.action_release(&"jump")
+		await physics_frame
+		if done.call():
+			met = true
+			break
+	for action: StringName in [&"move_forward", &"sprint", &"jump"]:
+		Input.action_release(action)
+	return met
 
 
 func _face(direction: Vector3) -> void:

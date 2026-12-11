@@ -69,7 +69,7 @@ func _box(parent: Node, centre: Vector3, size: Vector3, hex: String) -> MeshInst
 	return instance
 
 
-func _solid(parent: Node, centre: Vector3, size: Vector3, layer := 1, yaw := 0.0) -> void:
+func _solid(parent: Node, centre: Vector3, size: Vector3, layer := 1, yaw := 0.0) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = layer
 	body.collision_mask = 0
@@ -81,6 +81,7 @@ func _solid(parent: Node, centre: Vector3, size: Vector3, layer := 1, yaw := 0.0
 	body.position = centre
 	body.rotation.y = yaw
 	parent.add_child(body)
+	return body
 
 
 func _build_ground() -> void:
@@ -194,6 +195,13 @@ func _build_roof() -> void:
 		var slab := _box(roof, Vector3(0, WALL_HEIGHT + 0.05 + rise * 0.5, -2.5 + side * run * 0.5),
 			Vector3(6.6, 0.09, length + 0.06), "8a9a7e")
 		slab.rotation.x = side * slope
+		# Chibi can climb up here, so the slope that is seen is the one stood on.
+		# It rises out of the flat slab just inside the walls, leaving the edge
+		# that Chibi grabs as it was.
+		var reach := 2.5
+		var footing := _solid(roof, Vector3(0, slab.position.y + rise * (run - reach) * 0.5 / run,
+			-2.5 + side * reach * 0.5), Vector3(6.3, 0.09, reach / cos(slope)))
+		footing.rotation.x = slab.rotation.x
 	for x: float in [-3.07, 3.07]:
 		var gable := PrismMesh.new()
 		gable.size = Vector3(run * 2.0 - 0.5, rise, 0.14)
@@ -256,5 +264,3 @@ func _build_boundary() -> void:
 		var middle := (from + to) * 0.5 + outward * thickness * 0.5
 		_solid(boundary, Vector3(middle.x, 3.5, middle.y),
 			Vector3(from.distance_to(to) + thickness, 9.0, thickness), BOUNDARY_LAYER, atan2(-along.y, along.x))
-	# Above the south wall, so the garden gives no way up onto the roof.
-	_solid(boundary, Vector3(0, 5.2, 0.08), Vector3(6.3, 5.6, 0.16), BOUNDARY_LAYER)
