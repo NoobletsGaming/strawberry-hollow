@@ -823,16 +823,36 @@ func _wind_adjusted_flow_speed(
 func _handle_global_actions() -> void:
 	if chibi_input == null:
 		return
+	var hanging_drop_chord := chibi_input.jump_just_pressed and _can_drop_with_down_jump()
 	if chibi_input.pickup_just_pressed:
 		var pickup := _nearest_pickup()
 		if pickup != null:
 			pickup.take(self, get_capsule_center())
 	if chibi_input.jump_just_pressed:
-		request_jump()
-	if chibi_input.slide_just_pressed:
+		if hanging_drop_chord:
+			request_slide_or_roll()
+		else:
+			request_jump()
+	if chibi_input.slide_just_pressed and not hanging_drop_chord:
 		request_slide_or_roll()
 	if chibi_input.slide_just_released and current_state == "Slide" and not _wind_field_slide_latched:
 		_try_end_slide()
+
+
+func _can_drop_with_down_jump() -> bool:
+	if chibi_input == null or chibi_input.move_vec.y <= 0.65:
+		return false
+	match current_state:
+		"LedgeHang", "LedgeShimmy", "LedgeCorner":
+			return true
+		"Climbing":
+			return is_wall_climbing() and _wall_climb.phase in [
+				WallClimbMotion.Phase.ATTACH,
+				WallClimbMotion.Phase.HOLD,
+				WallClimbMotion.Phase.REACH,
+				WallClimbMotion.Phase.CORNER,
+			]
+	return false
 
 
 func _nearest_pickup() -> PickupItem:

@@ -24,6 +24,8 @@ func run(tree: SceneTree, gym: Node3D, runner: ParkourController, check: Callabl
 	await _directional_ledge_drop(KEY_C, 1.0)
 	await _directional_ledge_drop(KEY_CTRL, -1.0)
 	await _directional_ledge_drop(KEY_C, 0.0)
+	await _directional_ledge_drop(KEY_SPACE, 0.0, KEY_S)
+	await _directional_ledge_drop(KEY_SPACE, 1.0, KEY_DOWN)
 	await _outside_corner()
 	await _drop_during_corner()
 	await _blocked_pool_mantle()
@@ -282,7 +284,7 @@ func _rounded_cap_yaw_gap() -> float:
 	return _runner.global_basis.z.angle_to(normal)
 
 
-func _directional_ledge_drop(key: Key, direction: float) -> void:
+func _directional_ledge_drop(key: Key, direction: float, down_key: Key = KEY_NONE) -> void:
 	await _grab_flat_ledge()
 	var ready := _runner.current_state == "LedgeHang"
 	if direction != 0.0:
@@ -295,22 +297,31 @@ func _directional_ledge_drop(key: Key, direction: float) -> void:
 		ready = ready and _runner.current_state == "LedgeShimmy" and _runner.shimmy_phase >= 0.45
 		_set_key(move_key, false)
 	var start := _runner.global_position
+	if down_key != KEY_NONE:
+		_set_key(down_key, true)
 	_set_key(key, true)
-	await _ticks(4)
+	# physics_frame is emitted before the runner polls its inputs.
+	await _ticks(2)
+	if down_key != KEY_NONE:
+		_set_key(down_key, false)
+	await _ticks(2)
 	_set_key(key, false)
 	var displacement := _runner.global_position - start
 	var carried := absf(displacement.x) < 0.005 if direction == 0.0 else displacement.x * direction > 0.06
+	var release_input := OS.get_keycode_string(key)
+	if down_key != KEY_NONE:
+		release_input = OS.get_keycode_string(down_key) + " + " + release_input
 	var ledge_action := "hang" if direction == 0.0 else ("right shimmy" if direction > 0.0 else "left shimmy")
 	_check.call(ready and carried and displacement.y < -0.06 and displacement.z > 0.0
 		and _runner.current_state == "Locomotion" and _runner.velocity.y < 0.0 and _clear_capsule(),
-		"%s drops from a %s with the expected lateral carry (travel %s)" % [OS.get_keycode_string(key), ledge_action, displacement])
+		"%s drops from a %s with the expected lateral carry (travel %s)" % [release_input, ledge_action, displacement])
 	if direction != 0.0:
 		await _ticks(9)
 		var drift := (_runner.global_position.x - start.x) * direction
 		var side_speed := _runner.velocity.x * direction
 		_check.call(_runner.current_state == "Locomotion" and not _runner.is_on_floor()
 			and _runner.chibi_input.move_vec.is_zero_approx() and drift > 0.26 and side_speed > 0.70,
-			"Releasing A or D with %s keeps the shimmy drop drifting (%.2f m at %.2f m/s)" % [OS.get_keycode_string(key), drift, side_speed])
+			"%s keeps the shimmy drop drifting after movement input ends (%.2f m at %.2f m/s)" % [release_input, drift, side_speed])
 
 
 func _set_key(key: Key, pressed: bool) -> void:

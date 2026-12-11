@@ -54,6 +54,7 @@ func _run() -> void:
 	await _check_cardinal_mount(Vector3(-3.06, 0.035, 0.0), Vector3(1.0, 0.0, 0.0), Vector3.LEFT, "west")
 	await _check_climb_camera_orbit()
 	await _check_tower_hanging_idle()
+	await _check_down_jump_release()
 
 	await _check_corner_direction(1.0, "rightward")
 	await _check_corner_direction(-1.0, "leftward")
@@ -86,6 +87,23 @@ func _check_cardinal_mount(spawn: Vector3, approach: Vector3, expected_normal: V
 	var held_normal: Vector3 = _runner._wall_climb.frame.z
 	_check(mounted and _runner._wall_climb.phase == MOTION.Phase.HOLD and held_normal.dot(expected_normal) > 0.99,
 		"Tower mounts its %s face from a direct approach" % label)
+
+
+func _check_down_jump_release() -> void:
+	var release_velocities: Array[Vector3] = []
+	for release_action in [&"slide_roll", &"jump"]:
+		await _check_cardinal_mount(Vector3(0.0, 0.035, 3.06), Vector3.FORWARD, Vector3.BACK,
+			"north face for %s release" % release_action)
+		Input.action_press(&"move_back")
+		Input.action_press(release_action)
+		await _frames(2)
+		Input.action_release(release_action)
+		Input.action_release(&"move_back")
+		_check(_runner.current_state == "Locomotion" and _runner.velocity.z > 0.0
+			and _runner.velocity.y < 0.0, "%s releases downward and away from the tower" % release_action)
+		release_velocities.append(_runner.velocity)
+	_check(release_velocities[0].is_equal_approx(release_velocities[1]),
+		"Down plus Jump has the same tower release velocity as C")
 
 
 func _check_climb_camera_orbit() -> void:
