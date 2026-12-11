@@ -8,13 +8,13 @@ The checked-in Scene Builder palette lists First Steps scenery in these collecti
 - **Flowers** contains 14 imported bloom and petal scenes from Valley Flora, Valley Understory, Valley Lotus, and the woodland forest kit.
 - **Plants & Leaves** contains 9 groundcover, shrub, grass, and leaf scenes. Autumn Leaf Bridge and Lotus Step are larger scenery pieces; place and align them deliberately.
 - **Strawberries** contains four decorative strawberry models. These are scenery items, separate from the collectible strawberry.
-- **Gameplay** contains the balance-beam preview item, which instantiates the shared [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) at runtime, and the [raised meadow](../../features/vegetation/raised_meadow/raised_meadow.tscn) used in Rooftop Gym.
+- **Gameplay** points directly to the shared [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn), whose tunable editor preview follows its beam length, radius, and `show_default_mesh` setting. It also contains the [raised meadow](../../features/vegetation/raised_meadow/raised_meadow.tscn) used in Rooftop Gym.
 
 The same collection includes the shared [moving platform](../../features/stations/moving_platform/translating_platform.tscn) and [rotating grip](../../features/stations/rotating_grip/rotating_grip.tscn). Their motion timing and reset ownership belong to the level that places them.
 
 ## Water palette
 
-- **Still Water** contains the shared [WaterBody3D scene](../../features/water/water_body_3d.tscn), with a level outline and no directional current. Use the Water Placement dock to draw flowing rivers.
+- **Still Water** points directly to the shared [WaterBody3D scene](../../features/water/water_body_3d.tscn), with its flat level outline and no directional current. Use the Water Placement dock to draw flowing rivers.
 - **Rooftop Pool** contains the [Rooftop Pool Fixture](../../levels/rooftop_gym/stations/chibi_pool.tscn). Place it in an empty/open area: it builds its own basin and collision and does not cut or edit the host deck. Its `fit_existing_deck` option is off for standalone placement; the shipped Rooftop Gym pool keeps that option on for its authored deck opening.
 
 Vegetation and strawberries keep their authored scale and receive a random yaw from 0 to 360 degrees when placed. Vertical offsets and random scaling are disabled. The leaf bridge and lotus step keep their authored orientation so they can be positioned to fit the terrain.
