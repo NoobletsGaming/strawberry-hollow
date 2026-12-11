@@ -315,6 +315,17 @@ func align_ground_strike(side: int) -> void:
 	_ground_phase_previous = _ground_phase
 
 
+func advance_adaptive_turn_step(delta: float) -> void:
+	## Play one restrained half stride while the grounded Adaptive pose turns in place.
+	if current_state != "LocomotionGait" or anim_tree == null or delta <= 0.0:
+		return
+	_ground_weight = maxf(_ground_weight, 0.55)
+	_sprint_blend = move_toward(_sprint_blend, 0.0, delta * 5.0)
+	_ground_phase_previous = _ground_phase
+	_ground_phase = fposmod(_ground_phase + delta * 1.4, 1.0)
+	_apply_ground_gait()
+
+
 func get_interpolated_ground_phase() -> float:
 	var phase_delta := fposmod(_ground_phase - _ground_phase_previous, 1.0)
 	var fraction := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)

@@ -50,9 +50,10 @@ func _run() -> void:
 		and _course.get_checkpoint_id(0) == &"start"
 		and _course.get_checkpoint_id(CARRY_CHECKPOINT) == &"carry_lane",
 		"Stable start and carry-lane checkpoint IDs remain ordered")
-	_check(_course.get_active_movement_profile() == &"baseline"
+	_check(_course.get_active_movement_profile() == &"adaptive"
+		and _runner.adaptive_grounded_movement
 		and not _course.is_in_group(&"world_time_level"),
-		"A fresh course visit uses production baseline and does not register the global world clock")
+		"A fresh course visit opts its shared runner into Adaptive without registering the global world clock")
 	_check(is_instance_valid(_runner.wind_field)
 		and _runner.wind_field.get_parent() == _course,
 		"The runner receives this course's local wind provider explicitly")

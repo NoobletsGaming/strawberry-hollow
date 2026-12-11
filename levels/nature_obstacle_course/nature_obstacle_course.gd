@@ -10,6 +10,11 @@ const FALL_RECOVERY_GROUP: StringName = &"nature_course_fall_recovery"
 const COURSE_ITEM_ID: StringName = &"material.river_pebble"
 const DEFAULT_CAMERA_PITCH := -0.22
 
+## This visit is the only normal route that opts the production runner into
+## Adaptive grounded movement. Keep the developer Baseline route in the same
+## scene so both profiles use identical fixtures and reset behavior.
+@export var adaptive_grounded_movement_enabled := true
+
 @onready var runner: ParkourController = get_node_or_null("Runner") as ParkourController
 @onready var checkpoint_root: Node3D = get_node_or_null("Checkpoints") as Node3D
 
@@ -34,6 +39,10 @@ func _ready() -> void:
 	# the authored runner resource used by another instance.
 	if runner.collision_shape != null and runner.collision_shape.shape != null:
 		runner.collision_shape.shape = runner.collision_shape.shape.duplicate(true)
+	var developer_baseline := OS.get_cmdline_user_args().has("--nature-baseline")
+	runner.adaptive_grounded_movement = adaptive_grounded_movement_enabled and not developer_baseline
+	if runner.chibi_input != null:
+		runner.chibi_input.set_adaptive_facing_enabled(runner.adaptive_grounded_movement)
 
 	_course_controls = COURSE_CONTROLS_SCENE.instantiate() as CanvasLayer
 	_course_controls.name = "CourseControls"
@@ -90,8 +99,8 @@ func get_selected_checkpoint_index() -> int:
 
 
 func get_active_movement_profile() -> StringName:
-	# The production runner is the only profile in this checkpoint. Adaptive
-	# behavior remains a later, separately reviewed change.
+	if is_instance_valid(runner) and runner.adaptive_grounded_movement:
+		return &"adaptive"
 	return &"baseline"
 
 
@@ -129,6 +138,7 @@ func restart_from_checkpoint(index: int = -1) -> bool:
 		chibi_input.set_gameplay_input_suppressed(true)
 		chibi_input.clear_touch_input()
 		chibi_input.guard_current_look_until_released()
+		chibi_input.guard_adaptive_facing_until_released()
 
 	_reset_visit_inventory()
 	_reset_course_fixtures()

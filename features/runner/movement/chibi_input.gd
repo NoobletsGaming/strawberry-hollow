@@ -36,6 +36,10 @@ var _touch_pickup_queued: bool = false
 var _touch_active: bool = false
 var _menu_open: bool = false
 var _pointer_held := false
+var _adaptive_facing_enabled := false
+var _adaptive_facing_held := false
+var _adaptive_facing_release_guarded := false
+var _right_mouse_down := false
 var _held_at_resume: Array[StringName] = []
 var _guarded_movement_actions: Array[StringName] = []
 var _gameplay_input_suppressed := false
@@ -74,7 +78,44 @@ func set_menu_open(open: bool) -> void:
 	_menu_open = open
 	_pointer_held = false
 	_mouse_accum = Vector2.ZERO
+	if open:
+		guard_adaptive_facing_until_released()
+	else:
+		_reconcile_adaptive_facing_after_pause()
 	_update_mouse_mode()
+
+
+## Enables the course-only, presentation-only camera-facing request. A button
+## already held on entry must be released before it can request facing.
+func set_adaptive_facing_enabled(enabled: bool) -> void:
+	if _adaptive_facing_enabled == enabled:
+		if enabled and (_right_mouse_down or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)):
+			guard_adaptive_facing_until_released()
+		return
+	_adaptive_facing_enabled = enabled
+	_adaptive_facing_held = false
+	if _right_mouse_down or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		_adaptive_facing_release_guarded = true
+	elif not enabled:
+		_adaptive_facing_release_guarded = false
+
+
+## Clears the current facing request and blocks a button held across reset or
+## resume until its physical release is observed.
+func guard_adaptive_facing_until_released() -> void:
+	_adaptive_facing_held = false
+	_adaptive_facing_release_guarded = _right_mouse_down \
+		or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+
+
+func is_adaptive_facing_active() -> bool:
+	return _adaptive_facing_enabled and _adaptive_facing_held \
+		and not _adaptive_facing_release_guarded and not _menu_open \
+		and not _gameplay_input_suppressed
+
+
+func is_adaptive_facing_release_guarded() -> bool:
+	return _adaptive_facing_release_guarded
 
 
 ## Rooftop's covered Atlas load briefly blocks all gameplay input. On release,
@@ -85,6 +126,10 @@ func set_gameplay_input_suppressed(suppressed: bool) -> void:
 	_gameplay_input_suppressed = suppressed
 	clear_touch_input()
 	_mouse_accum = Vector2.ZERO
+	if suppressed:
+		guard_adaptive_facing_until_released()
+	else:
+		_reconcile_adaptive_facing_after_pause()
 	_held_at_resume.clear()
 	_guarded_movement_actions.clear()
 	if not suppressed:
@@ -190,13 +235,41 @@ func cancel_touch_pickup() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _pointer_held:
-		_pointer_held = false
-		_mouse_accum = Vector2.ZERO
-		_update_mouse_mode()
+	if what == NOTIFICATION_PAUSED:
+		guard_adaptive_facing_until_released()
+		return
+	if what == NOTIFICATION_UNPAUSED:
+		_reconcile_adaptive_facing_after_pause()
+		return
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		var facing_was_held := _adaptive_facing_held or _right_mouse_down \
+			or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		_adaptive_facing_held = false
+		_adaptive_facing_release_guarded = facing_was_held
+		_right_mouse_down = false
+		if _pointer_held:
+			_pointer_held = false
+			_mouse_accum = Vector2.ZERO
+			_update_mouse_mode()
+
+
+func _reconcile_adaptive_facing_after_pause() -> void:
+	# Input events can be missed while this node is paused. Read the device state
+	# on resume so a release during the pause does not leave stale RMB held.
+	_right_mouse_down = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	_adaptive_facing_held = false
+	_adaptive_facing_release_guarded = _right_mouse_down
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		_right_mouse_down = event.pressed
+		if not event.pressed:
+			_adaptive_facing_held = false
+			_adaptive_facing_release_guarded = false
+		elif _adaptive_facing_enabled and not _adaptive_facing_release_guarded \
+			and not _menu_open and not _gameplay_input_suppressed:
+			_adaptive_facing_held = true
 	if _gameplay_input_suppressed:
 		return
 	if event is InputEventKey and event.keycode == KEY_ALT and not event.echo and not _menu_open:
@@ -240,6 +313,9 @@ func _can_receive_gameplay_zoom() -> bool:
 
 
 func poll(delta: float) -> void:
+	if _adaptive_facing_release_guarded and not _right_mouse_down \
+		and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		_adaptive_facing_release_guarded = false
 	if _gameplay_input_suppressed:
 		clear_touch_input()
 		_mouse_accum = Vector2.ZERO
