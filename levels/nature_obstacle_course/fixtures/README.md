@@ -1,0 +1,11 @@
+# Course fixture helpers
+
+`measured_box.tscn` is a course-private box fixture. Its `fixture_size` drives both `BoxMesh` and `BoxShape3D` in metres. Use it for measured steps, vaults, pads, lips, and overhang tests.
+
+`root_ridge.tscn` is a course-private low bark cylinder. Its radius and length exports update both the visible cylinder and cylinder collision. Use it for irregular root crossings without changing shared movement rules.
+
+`stock_mesh_collision.gd` attaches static triangle collision to each `MeshInstance3D` under a fitted stock woodland prop. It keeps imported local transforms and mesh geometry, so large rock/arch collision follows the visible runtime asset. Use it only on static props.
+
+`course_wind_field.gd` and `current_water.gd` provide the local steady wind and water current. The course root owns wind binding. Neither provider reads the global clock, saves state, or needs phase reset.
+
+`placement_spot.gd` is an Area3D limited to the player's inventory in this visit. It exposes `bind_runner`, `can_place`, `try_place`, and `reset_fixture`. It does not call colony-building or world-save APIs.

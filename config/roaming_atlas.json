@@ -57,6 +57,22 @@
 	  "description": "Step out from beneath a damp leaf into a sunlit woodland grove. Climb roots, explore shaded hollows, and follow your curiosity.",
 	  "enabled": true,
 	  "scene": "res://levels/first_steps/first_steps_valley.tscn"
+	},
+	{
+	  "id": "nature_obstacle_course",
+	  "position": [1370, 335],
+	  "pin": {
+		"image": "res://ui/menu/art/atlas/pins/nature_obstacle_course.png",
+		"scale": 0.75,
+		"text": "Nature Course"
+	  },
+	  "sticker": "res://ui/menu/art/atlas/postcards/nature_obstacle_course_root_arch.png",
+	  "title": "Nature Obstacle Course",
+	  "tagline": "Find your footing in the woods.",
+	  "description": "Explore roots, ramps, branches, stone, water, and wind. Pause for Checkpoint, Reset, or Return to Atlas.",
+	  "enabled": true,
+	  "scene": "res://levels/nature_obstacle_course/nature_obstacle_course.tscn",
+	  "solo": true
 	}
   ]
 }

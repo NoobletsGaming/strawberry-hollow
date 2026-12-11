@@ -1,0 +1,11 @@
+{
+  "area_name": "Nature Obstacle Course",
+  "bounds_xz": [-15.0, -64.0, 30.0, 100.0],
+  "landmarks": [
+    {"id": "trailhead", "label": "Trailhead", "path": "Checkpoints/Start"},
+    {"id": "vaults", "label": "Turns and Vaults", "path": "Checkpoints/TurnAndVault"},
+    {"id": "branch_ledge", "label": "Branch Ledge", "path": "FixtureRoutes/BranchGripAssembly"},
+    {"id": "creek", "label": "Creek Crossing", "path": "Checkpoints/CurrentWater"},
+    {"id": "root_arch", "label": "Root Arch", "path": "FittedWoodlandProps/ArrivalRootArch"}
+  ]
+}

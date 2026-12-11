@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://levels/nature_obstacle_course/fixtures/root_ridge.gd" id="1_root"]
+
+[node name="RootRidge" type="StaticBody3D"]
+script = ExtResource("1_root")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+
+[node name="Visual" type="MeshInstance3D" parent="."]

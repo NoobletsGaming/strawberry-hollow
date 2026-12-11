@@ -48,6 +48,7 @@ var _menu_root: Control
 var _pause_backdrop: TextureRect
 var _pause_backdrop_scrim: ColorRect
 var _journal: Journal
+var _course_pause_page: Control
 var _expression_picker: EmojiPicker
 var _hotbar_hud: InventoryHotbarHUD
 var _pickup_feedback: PickupFeedback
@@ -155,6 +156,11 @@ func _exit_tree() -> void:
 	_menu_owner_tree = null
 	_lan_transfer_offer_opened_menu = false
 	_restore_quit_on_back()
+	# Before the first pause, the level-provided Course page is intentionally
+	# detached from the shared Journal. Release it with this HUD if the visit ends.
+	if is_instance_valid(_course_pause_page) and _course_pause_page.get_parent() == null:
+		_course_pause_page.queue_free()
+	_course_pause_page = null
 	_expression_picker = null
 
 
@@ -398,6 +404,8 @@ func _prepare_journal() -> void:
 		_journal.configure(_mobile)
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
 	_journal.bind_player_inventory(_hotbar_hud.inventory, _hotbar_hud.hotbar)
+	if is_instance_valid(_course_pause_page):
+		_journal.bind_course_pause_page(_course_pause_page)
 	_journal.set_companion_marker_provider(_level_map_companion_marker_provider)
 	_journal.set_colony_lan_status(_colony_lan_status_message)
 	_journal.set_colony_lan_details(_colony_lan_details)
@@ -409,6 +417,18 @@ func bind_journal_level_progress(provider: LevelProgressProvider) -> void:
 	journal_level_progress_provider = provider
 	if _journal != null:
 		_journal.bind_level_progress_provider(provider)
+
+
+## A loaded course may add one local page to the shared pause journal.
+func bind_course_pause_page(content: Control) -> void:
+	if _course_pause_page == content:
+		return
+	var previous_page := _course_pause_page
+	_course_pause_page = content
+	if _journal != null:
+		_journal.bind_course_pause_page(_course_pause_page)
+	elif is_instance_valid(previous_page) and previous_page.get_parent() == null:
+		previous_page.queue_free()
 
 
 ## A loaded level supplies its shared geometry, named pins, and optional travel action.
@@ -767,6 +787,8 @@ func set_menu_open(open_menu: bool) -> void:
 			_quit_policy_tree = tree
 		tree.quit_on_go_back = false
 		_prepare_journal()
+		if is_instance_valid(_course_pause_page):
+			_journal.select_page(Journal.Page.COURSE)
 		_pause_focus_after_capture = DisplayServer.get_name() != "headless"
 		_start_pause_capture()
 	else:

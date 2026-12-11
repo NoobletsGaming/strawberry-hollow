@@ -8,11 +8,11 @@ const LANDSCAPE_SIZES := {
 }
 const ATLAS_TOUCH_LANDSCAPE_SIZE := Vector2i(844, 390)
 const HOTBAR_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]
-const ROOFTOP_MAP_IDS: Array[StringName] = [&"flow", &"wall_run", &"dynamic_climb", &"aerial", &"swim"]
+const ROOFTOP_MAP_IDS: Array[StringName] = [&"flow", &"wall_run", &"climb_tower", &"aerial", &"swim"]
 const ROOFTOP_MAP_LABELS := {
 	&"flow": "Flow, Vaults & Slides",
 	&"wall_run": "Wall-Run & Beveled Ledges",
-	&"dynamic_climb": "Dynamic Climb",
+	&"climb_tower": "Climb Tower",
 	&"aerial": "Aerial Apparatus",
 	&"swim": "Swim Training Basin",
 }
@@ -98,7 +98,8 @@ func _run() -> void:
 	var intro_pin := world_map.get_node_or_null("IntroPin") as BaseButton
 	var lake_pin := world_map.get_node_or_null("LakePin") as BaseButton
 	var rooftop_pin := world_map.get_node_or_null("RooftopGymPin") as BaseButton
-	if not _check(first_steps_pin != null and intro_pin != null and lake_pin != null and rooftop_pin != null, "All four destination pins should be present."):
+	var nature_pin := world_map.get_node_or_null("NatureObstacleCoursePin") as BaseButton
+	if not _check(first_steps_pin != null and intro_pin != null and lake_pin != null and rooftop_pin != null and nature_pin != null, "All five destination pins should be present."):
 		return
 	if not _check(StringName(atlas.get("selected_destination_id")) == &"first_steps", "First Steps Valley should be selected when the atlas opens."):
 		return
@@ -119,9 +120,10 @@ func _run() -> void:
 	intro_pin = world_map.get_node_or_null("IntroPin") as BaseButton if world_map != null else null
 	lake_pin = world_map.get_node_or_null("LakePin") as BaseButton if world_map != null else null
 	rooftop_pin = world_map.get_node_or_null("RooftopGymPin") as BaseButton if world_map != null else null
+	nature_pin = world_map.get_node_or_null("NatureObstacleCoursePin") as BaseButton if world_map != null else null
 	if not _check(atlas != null and map_viewport != null and world_map != null and postcard != null
 			and launch_button != null and first_steps_pin != null and intro_pin != null
-			and lake_pin != null and rooftop_pin != null,
+			and lake_pin != null and rooftop_pin != null and nature_pin != null,
 		"The reopened Atlas should restore its map and destination controls."):
 		return
 	if review_layouts and not await _review_atlas_layouts(atlas, map_viewport, postcard, launch_button):
@@ -304,7 +306,8 @@ func _run() -> void:
 	intro_pin = world_map.get_node_or_null("IntroPin") as BaseButton if world_map != null else null
 	lake_pin = world_map.get_node_or_null("LakePin") as BaseButton if world_map != null else null
 	rooftop_pin = world_map.get_node_or_null("RooftopGymPin") as BaseButton if world_map != null else null
-	if not _check(map_viewport != null and launch_button != null and first_steps_pin != null and intro_pin != null and lake_pin != null and rooftop_pin != null, "The reopened atlas should restore its map and destination controls."):
+	nature_pin = world_map.get_node_or_null("NatureObstacleCoursePin") as BaseButton if world_map != null else null
+	if not _check(map_viewport != null and launch_button != null and first_steps_pin != null and intro_pin != null and lake_pin != null and rooftop_pin != null and nature_pin != null, "The reopened atlas should restore its map and all five destination controls."):
 		return
 
 	# Use only controller navigation to select Rooftop Gym, then move focus to
@@ -444,7 +447,7 @@ func _run() -> void:
 	var settle_until := Time.get_ticks_msec() + 350
 	while Time.get_ticks_msec() < settle_until:
 		await process_frame
-	print("PASS: Title, four atlas pins, Intro solo, Lake pending, First Steps and Rooftop launches, pause/resume, Gear and hotbar, quit to title and replay")
+	print("PASS: Title, five atlas pins, Intro solo, Lake pending, First Steps and Rooftop launches, pause/resume, Gear and hotbar, quit to title and replay")
 	quit(0)
 
 
@@ -878,6 +881,20 @@ func _verify_rooftop_map(
 				"Rooftop waypoint %d should preserve its stable name and original arrival point." % (index + 1)):
 			return false
 		waypoints_by_id[id] = waypoint
+	var climb_tower := gym.get_node_or_null("ClimbTower") as Node3D
+	var climb_waypoint: Dictionary = waypoints_by_id.get(&"climb_tower", {})
+	if not _check(climb_tower != null and not climb_waypoint.is_empty()
+			and String(climb_waypoint.get("label", "")) == "Climb Tower",
+		"The Climb Tower waypoint should target the existing rooftop tower."):
+		return false
+	var tower_approach_local: Vector3 = climb_tower.to_local(
+		gym.to_global(Vector3(climb_waypoint.get("position", Vector3.ZERO)))
+	)
+	if not _check(absf(tower_approach_local.x) < 0.5
+			and tower_approach_local.z > 3.0
+			and is_equal_approx(tower_approach_local.y, 0.1),
+		"Climb Tower travel should arrive on open roof south of the tower, clear of its masonry base."):
+		return false
 	var marker_screen_sizes: Dictionary = {}
 	for id in ROOFTOP_MAP_IDS:
 		var pin := world_map.find_child("MapWaypointPin_%s" % id, true, false) as BaseButton
@@ -1349,6 +1366,12 @@ func _verify_rooftop_map(
 				and runner.global_position.distance_to(expected_arrival) < 0.3,
 				"Travel to %s should resume play at its mapped Rooftop arrival." % waypoint["label"]):
 			return false
+		if id == &"climb_tower":
+			var approach_local := climb_tower.to_local(runner.global_position)
+			if not _check(runner.is_on_floor() and approach_local.z > 3.0
+					and absf(approach_local.x) < 0.5,
+				"Travel to Climb Tower should leave Chibi grounded on the clear south approach."):
+				return false
 		var camera_arm := runner.camera_ctrl.parkour_pcam.spring_length
 		if not _check(absf(camera_arm - expected_camera_arm) < 0.03,
 				"Travel to %s should restore the selected gameplay camera distance (got %.2f m, expected %.2f m)."

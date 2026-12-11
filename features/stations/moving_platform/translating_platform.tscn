@@ -1,0 +1,23 @@
+[gd_scene load_steps=5 format=3 uid="uid://qyt22zhqz74q6"]
+
+[ext_resource type="Script" path="res://features/stations/moving_platform/translating_platform.gd" id="1_motion"]
+
+[sub_resource type="BoxShape3D" id="PlatformShape"]
+size = Vector3(2, 0.2, 1.8)
+
+[sub_resource type="StandardMaterial3D" id="PlatformMaterial"]
+albedo_color = Color(0.37, 0.24, 0.14, 1)
+roughness = 0.92
+
+[sub_resource type="BoxMesh" id="PlatformMesh"]
+material = SubResource("PlatformMaterial")
+size = Vector3(2, 0.2, 1.8)
+
+[node name="ParkourMovingPlatform" type="AnimatableBody3D"]
+script = ExtResource("1_motion")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("PlatformShape")
+
+[node name="Visual" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlatformMesh")

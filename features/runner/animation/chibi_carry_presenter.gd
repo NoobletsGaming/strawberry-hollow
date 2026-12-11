@@ -50,6 +50,19 @@ func bind(
 	set_process(true)
 
 
+## Clear transient pickup lift and hand-pose history after a scene-local reset.
+## Inventory and the selected shortcut remain owned by the runner.
+func reset_transient_presentation() -> void:
+	_clear_acknowledgement()
+	_bob_elapsed = 0.0
+	_pose_weight = 0.0
+	_hand_targets_world.clear()
+	if carry_pose_modifier != null:
+		carry_pose_modifier.target_worlds = PackedVector3Array()
+		carry_pose_modifier.pose_weight = 0.0
+		carry_pose_modifier.pose_enabled = false
+
+
 func _bind_inventory() -> void:
 	inventory = runner.inventory
 	if inventory != null and inventory.has_signal("item_accepted"):

@@ -12,6 +12,8 @@ The gym has five always-available waypoints.
 
 - Flow, Vaults & Slides
 - Wall-Run & Beveled Ledges
-- Dynamic Climb
+- Climb Tower
 - Aerial Apparatus
 - Swim Training Basin
+
+**Climb Tower** arrives on the open roof just south of the existing tower. Walk straight toward the tower's south face to reach its holds.

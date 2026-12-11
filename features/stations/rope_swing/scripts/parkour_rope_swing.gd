@@ -35,16 +35,23 @@ var _connector_velocity := Vector3.ZERO
 func _ready() -> void:
 	# The runner finishes its traversal move before we sample the loaded handle.
 	process_physics_priority = 1
+	_build_visuals_and_trigger()
+	reset_fixture()
+	if DisplayServer.get_name() == "headless":
+		set_process(false)
+
+
+## Restore the authored rest pose when a level restarts a practice run.
+func reset_fixture() -> void:
+	is_ridden = false
 	var down := (global_basis.inverse() * Vector3.DOWN).normalized()
 	_cable = Cable.new(down * maxf(0.8, rope_length))
 	_last_tick_points = _cable.points.duplicate()
 	_ridden_end = _cable.points[Cable.LAST_POINT]
 	_plane_forward = -global_basis.z
-	_build_visuals_and_trigger()
+	_connector_velocity = Vector3.ZERO
 	_update_handle()
 	_handle.reset_physics_interpolation()
-	if DisplayServer.get_name() == "headless":
-		set_process(false)
 
 
 func _build_visuals_and_trigger() -> void:
