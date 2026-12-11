@@ -4,6 +4,6 @@ Approach a ledge within reach to grab it. While hanging, use the movement contro
 
 When Chibi reaches the end of a ledge, she keeps her grip. Shimmy left or right to the end, then press **Jump** to cross a reachable gap in that direction. Chibi stays on the source ledge if she can't reach the next grip or the path is blocked. On longer jumps, reversing during the wind-up returns her to the source grip.
 
-Release **Jump** after takeoff. Press it again when Chibi's hand is within reach of the next grip. She catches with the leading hand and settles onto the ledge. She falls if she passes the grip without a fresh press or the destination disappears.
+To catch with one hand, hold **S** or **Down** as Chibi comes within reach of the next ledge. To catch with both hands, keep holding the launch direction and press **Jump** again within reach. A two-hand catch needs both grips to be reachable. Chibi falls if she passes the ledge without a catch or the destination disappears.
 
 Use **A/D** and **Space** on keyboard, or the same movement and jump actions on controller and touch. You can practice on ordinary ledges and on the Rooftop Gym Climb Tower. [Runner movement and state ownership](../references/actor-state-machines.md#current-runner)
