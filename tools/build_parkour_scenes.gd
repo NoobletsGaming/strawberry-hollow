@@ -509,22 +509,6 @@ func _build_rooftop_gym_scene() -> void:
 	_add_beveled_ledge(z2, "LedgeBeveled_Trimesh", Vector3(-24.0, 0.0, 7.5), Vector3(4.2, 1.65, 2.2), 0.24, mat_white, mat_mint)
 
 	# =========================================================================
-	# ZONE 3: Dynamic Climbing Wall
-	# =========================================================================
-	var z3 := Node3D.new()
-	z3.name = "Zone3_ClimbingPlaza"
-	root.add_child(z3)
-	var wall_scene: PackedScene = load("res://levels/rooftop_gym/stations/dynamic_climbing_wall.tscn")
-	var wall := wall_scene.instantiate() as Node3D
-	wall.name = "Climb_HandholdWall"
-	wall.position = Vector3(14.5, 0.0, -4.0)
-	z3.add_child(wall)
-
-	# Top mantle-off deck behind the climbing wall
-	_add_box(z3, "ClimbTopDeck", Vector3(17.0, 1.38, -6.2), Vector3(10.5, 2.76, 4.2), mat_white, mat_mint, 0.12)
-	_add_ramp(z3, "ClimbReturnRamp", Vector3(23.5, 1.38, -6.2), Vector3(2.8, 0.3, 7.5), 22.0, mat_white, mat_mint)
-
-	# =========================================================================
 	# ZONE 4: Aerial Apparatus Circuit
 	# =========================================================================
 	var z4 := Node3D.new()
@@ -639,7 +623,6 @@ func _build_rooftop_gym_scene() -> void:
 	# 3D Zone Signposts for instant orientation
 	_add_zone_sign(root, "Zone 1: Flow, Vaults & Slides", Vector3(2.5, 3.2, 1.5))
 	_add_zone_sign(root, "Zone 2: Wall-Run & Beveled Ledges", Vector3(-18.0, 4.8, 0.0))
-	_add_zone_sign(root, "Zone 3: Dynamic Climb", Vector3(17.0, 3.6, -4.0))
 	_add_zone_sign(root, "Zone 4: Aerial Apparatus", Vector3(2.0, 4.8, -24.5))
 	_add_zone_sign(root, "Zone 5: Swim Training Basin", Vector3(24.0, 3.2, -22.0))
 	_add_zone_sign(root, "Climb Tower", CLIMB_TOWER_POSITION + Vector3(3.4, 2.1, 3.0))

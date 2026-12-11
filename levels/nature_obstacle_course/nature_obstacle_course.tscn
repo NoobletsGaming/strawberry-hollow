@@ -1,4 +1,4 @@
-[gd_scene load_steps=47 format=3]
+[gd_scene load_steps=46 format=3]
 
 [ext_resource type="Script" path="res://levels/nature_obstacle_course/nature_obstacle_course.gd" id="1_course"]
 [ext_resource type="PackedScene" path="res://levels/nature_obstacle_course/terrain/nature_course_terrain.tscn" id="2_terrain"]
@@ -14,7 +14,6 @@
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/forest/mushroom_cap_step.glb" id="12_mushroom"]
 [ext_resource type="PackedScene" path="res://features/stations/moving_platform/translating_platform.tscn" id="13_moving"]
 [ext_resource type="PackedScene" path="res://features/stations/rotating_grip/rotating_grip.tscn" id="14_rotating"]
-[ext_resource type="PackedScene" path="res://levels/rooftop_gym/stations/dynamic_climbing_wall.tscn" id="15_climb_wall"]
 [ext_resource type="PackedScene" path="res://features/stations/balance_beam/parkour_balance_beam.tscn" id="16_beam"]
 [ext_resource type="PackedScene" path="res://features/stations/pole/parkour_pole.tscn" id="17_pole"]
 [ext_resource type="PackedScene" path="res://features/stations/balance_rope/balance_rope_post.tscn" id="18_rope_post"]
@@ -158,10 +157,10 @@ metadata/checkpoint_id = "gaps_and_overhangs"
 metadata/display_name = "Gaps and Overhangs"
 metadata/camera_pitch = -0.18
 
-[node name="RootsAndClimb" type="Marker3D" parent="Checkpoints"]
+[node name="RootsAndBranches" type="Marker3D" parent="Checkpoints"]
 position = Vector3(0, 0.12, -27)
-metadata/checkpoint_id = "roots_and_climb"
-metadata/display_name = "Roots and Climb"
+metadata/checkpoint_id = "roots_and_branches"
+metadata/display_name = "Roots and Branches"
 metadata/camera_pitch = -0.18
 
 [node name="WindAndMotion" type="Marker3D" parent="Checkpoints"]
@@ -199,8 +198,6 @@ metadata/camera_pitch = -0.22
 [node name="GapTests" type="Node3D" parent="FixtureRoutes"]
 
 [node name="OverhangTests" type="Node3D" parent="FixtureRoutes"]
-
-[node name="Climbing" type="Node3D" parent="FixtureRoutes"]
 
 [node name="Moving" type="Node3D" parent="FixtureRoutes"]
 
@@ -548,30 +545,6 @@ fixture_material = SubResource("MaterialPath")
 position = Vector3(0, 0.1, -21.9)
 rotation = Vector3(0, 0, 0)
 fixture_size = Vector3(4, 0.2, 4.7)
-fixture_material = SubResource("MaterialPath")
-
-[node name="ClimbApproach" parent="FixtureRoutes/Climbing" instance=ExtResource("4_box")]
-position = Vector3(-5, 0.1, -25)
-rotation = Vector3(0, 0, 0)
-fixture_size = Vector3(4, 0.2, 3.8)
-fixture_material = SubResource("MaterialPath")
-
-[node name="ClimbBypass" parent="FixtureRoutes" instance=ExtResource("4_box")]
-position = Vector3(-8.6, 0.1, -27)
-rotation = Vector3(0, 0, 0)
-fixture_size = Vector3(2.4, 0.2, 5)
-fixture_material = SubResource("MaterialPath")
-
-[node name="ClimbSummitDeck" parent="FixtureRoutes/Climbing" instance=ExtResource("4_box")]
-position = Vector3(-5, 2.76, -29)
-rotation = Vector3(0, 0, 0)
-fixture_size = Vector3(4.2, 0.2, 2.2)
-fixture_material = SubResource("MaterialMoss")
-
-[node name="ClimbReturnRamp" parent="FixtureRoutes/Climbing" instance=ExtResource("4_box")]
-position = Vector3(-7.7, 1.46, -28.5)
-rotation = Vector3(0.698132, 0, 0)
-fixture_size = Vector3(1.2, 0.2, 4)
 fixture_material = SubResource("MaterialPath")
 
 [node name="BranchApproachConnector" parent="FixtureRoutes" instance=ExtResource("4_box")]
@@ -1053,12 +1026,6 @@ position = Vector3(9.2, 3.2, -36.0)
 rope_length = 2.4
 max_swing_angle_deg = 56.0
 
-[node name="RootClimbWall" parent="FixtureRoutes/Climbing" instance=ExtResource("15_climb_wall")]
-position = Vector3(-5.0, 0.1, -27.0)
-
-[node name="ClimbTopLanding" type="Marker3D" parent="FixtureRoutes/Climbing"]
-position = Vector3(-5.0, 2.9, -29.0)
-
 [node name="CurrentWater" parent="FixtureRoutes/Water" instance=ExtResource("21_water")]
 position = Vector3(0, 1.1, -46.0)
 script = ExtResource("22_current")
@@ -1097,4 +1064,4 @@ shape = SubResource("FallRecoveryShape")
 
 [node name="CourseBounds" type="Node3D" parent="."]
 metadata/playable_xz_bounds = "x: -12..12; z: -62..33"
-metadata/arrival_landmark_paths = PackedStringArray("FittedWoodlandProps/ArrivalRootArch", "TrailSigns/ArrivalSign", "FixtureRoutes/Climbing/RootClimbWall")
+metadata/arrival_landmark_paths = PackedStringArray("FittedWoodlandProps/ArrivalRootArch", "TrailSigns/ArrivalSign", "FixtureRoutes/BranchGripAssembly")

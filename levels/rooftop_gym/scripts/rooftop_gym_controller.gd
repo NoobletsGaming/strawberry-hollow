@@ -16,7 +16,7 @@ const LanRegionSessionScript := preload("res://features/network/session_lan/lan_
 const MAP_WAYPOINTS := {
 	&"flow": "Flow, Vaults & Slides",
 	&"wall_run": "Wall-Run & Beveled Ledges",
-	&"dynamic_climb": "Dynamic Climb",
+	&"climb_tower": "Climb Tower",
 	&"aerial": "Aerial Apparatus",
 	&"swim": "Swim Training Basin",
 }
@@ -27,7 +27,7 @@ const MAP_WAYPOINTS := {
 @export var zone_spawns: Array[Vector3] = [
 	Vector3(0.0, 0.1, 6.0),     # Zone 1: Flow, Vaults & Slide Gates
 	Vector3(-18.0, 0.1, 2.0),   # Zone 2: Wall-Run Corridor & Beveled Ledge Tower
-	Vector3(13.74, 0.1, 1.0),   # Zone 3: Approach to the first wall grip
+	Vector3(38.5, 0.1, -23.8),  # Climb Tower: clear approach from its south face
 	Vector3(0.0, 0.1, -22.0),   # Zone 4: Aerial Apparatus Circuit
 	Vector3(24.0, 0.35, -16.0), # Zone 5: Dry approach to the basin
 ]

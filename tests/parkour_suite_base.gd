@@ -700,13 +700,14 @@ func _test_full_gym_and_physics() -> void:
 		await _test_parkour_line_keyboard(chibi, sloth_line)
 		await _test_parkour_line_keyboard(chibi, zip_line)
 
-	# Verify the Zone 3 wall remains and the removed rooftop net is absent.
-	var cwall := gym.get_node_or_null("Zone3_ClimbingPlaza/Climb_HandholdWall") as Node3D
-	_assert_true(cwall != null and cwall.is_in_group("climbable_wall"), "Collision-based climbing wall active in Zone 3")
-	_assert_true(gym.get_node_or_null("Zone3_ClimbingPlaza/Climb_RopeNet") == null,
-		"Removed rope net station is absent from Zone 3")
-	if cwall != null:
-		await preload("res://tests/dynamic_wall_checks.gd").new().run(self, chibi, cwall, _assert_true)
+	# The standalone Zone 3 climbing route was retired. The production tower
+	# remains the authored climb course and has a dedicated movement regression.
+	_assert_true(gym.get_node_or_null("Zone3_ClimbingPlaza") == null,
+		"Retired standalone Zone 3 climbing wall and route are absent")
+	var climb_tower := gym.get_node_or_null("ClimbTower") as Node3D
+	_assert_true(climb_tower != null and climb_tower.is_in_group("climbable_wall")
+		and climb_tower.is_in_group("tower_corner_route"),
+		"Production Rooftop Climb Tower retains its four-face climb route")
 
 	# Exercise the reusable body inside the generated rooftop basin.
 	var pool := gym.get_node_or_null("Zone5_SlopedSwimPool") as ChibiPool

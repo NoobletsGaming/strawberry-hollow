@@ -52,54 +52,48 @@ func _initialize() -> void:
 	blocker.queue_free()
 	await physics_frame
 
-	var wall_scene: PackedScene = load("res://levels/rooftop_gym/stations/dynamic_climbing_wall.tscn")
-	if wall_scene != null:
-		var authored_wall := wall_scene.instantiate() as Node3D
-		authored_wall.position.x = 5.0
-		test_root.add_child(authored_wall)
-		runner.position = Vector3(5.0, 0.1, 1.2)
-		await physics_frame
-		var authored_face: Dictionary = WALL_GEOMETRY.find_face(runner, Vector3.FORWARD, 2.0)
-		_check(not authored_face.is_empty(), "authored climbing wall has a visible climb face")
-		var lip_specs := [
-			Vector3(-0.76, 0.68, 0.02),
-			Vector3(-0.50, 0.99, 0.02),
-			Vector3(-0.12, 1.30, 0.02),
-			Vector3(0.33, 1.90, 0.02),
-			Vector3(0.67, 2.22, 0.02),
-			Vector3(0.35, 2.54, 0.02),
-			Vector3(0.00, 2.76, -0.21),
-		]
-		for lip_spec: Vector3 in lip_specs:
-			var grip_center := authored_wall.to_global(lip_spec)
-			var lip_contacts: Array[Dictionary] = WALL_GEOMETRY.find_contacts(runner, authored_face, grip_center, 0.20)
-			var found_level := false
-			var front_z := 0.075 if not is_equal_approx(lip_spec.y, 2.76) else 0.015
-			for lip_contact in lip_contacts:
-				var local_contact: Vector3 = authored_wall.to_local(lip_contact["point"])
-				if absf(local_contact.x - lip_spec.x) <= 0.20 and absf(local_contact.y - lip_spec.y) <= 0.02:
-					found_level = true
-					_check(absf(local_contact.z - front_z) <= 0.012, "lip support at y=%.2f m stays near its front edge" % lip_spec.y)
-					break
-			_check(found_level, "authored wall exposes support near lip at y=%.2f m" % lip_spec.y)
+	# Keep this geometry regression independent of a level asset. The authored
+	# fixture exercises the generic collision contract used by climbable walls.
+	var lip_specs: Array[Dictionary] = [
+		{"name": "StartLip", "center": Vector3(-0.65, 0.36, 0.10), "size": Vector3(0.90, 0.12, 0.18), "grip": Vector3(-0.65, 0.42, 0.165)},
+		{"name": "OffsetLip", "center": Vector3(0.18, 0.74, 0.16), "size": Vector3(0.72, 0.18, 0.24), "grip": Vector3(0.18, 0.83, 0.255)},
+		{"name": "WideLip", "center": Vector3(0.55, 1.15, 0.08), "size": Vector3(1.15, 0.10, 0.14), "grip": Vector3(0.55, 1.20, 0.125)},
+		{"name": "BroadTop", "center": Vector3(0.0, 1.80, -0.24), "size": Vector3(3.6, 0.16, 0.58), "grip": Vector3(0.0, 1.88, 0.025)},
+	]
+	var authored_wall := _make_lip_fixture(test_root, lip_specs)
+	authored_wall.position.x = 5.0
+	runner.position = Vector3(5.0, 0.1, 1.2)
+	await physics_frame
+	var authored_face: Dictionary = WALL_GEOMETRY.find_face(runner, Vector3.FORWARD, 2.0)
+	_check(not authored_face.is_empty(), "test-authored climbing wall has a visible climb face")
+	for lip_spec: Dictionary in lip_specs:
+		var grip_center: Vector3 = authored_wall.to_global(lip_spec["grip"])
+		var lip_contacts: Array[Dictionary] = WALL_GEOMETRY.find_contacts(runner, authored_face, grip_center, 0.20)
+		var found_level := false
+		for lip_contact in lip_contacts:
+			var local_contact: Vector3 = authored_wall.to_local(lip_contact["point"])
+			if absf(local_contact.x - lip_spec["grip"].x) <= 0.20 and absf(local_contact.y - lip_spec["grip"].y) <= 0.02:
+				found_level = true
+				_check(absf(local_contact.z - lip_spec["grip"].z) <= 0.015,
+					"%s support stays near its front edge" % lip_spec["name"])
+				break
+		_check(found_level, "test-authored wall exposes support at %s" % lip_spec["name"])
 
-		var start := authored_wall.get_node("StartLip") as StaticBody3D
-		start.position += Vector3(-0.40, -0.22, 0.0)
-		await physics_frame
-		await physics_frame
-		var moved_center := authored_wall.to_global(Vector3(-1.16, 0.46, 0.075))
-		var rearranged := WALL_GEOMETRY.find_contacts(runner, authored_face, moved_center, 0.18)
-		var follows_masonry := rearranged.any(func(contact: Dictionary) -> bool:
-			return contact["collider"] == start and absf((contact["point"] as Vector3).y - moved_center.y) < 0.015
-		)
-		var original_center := authored_wall.to_global(Vector3(-0.76, 0.68, 0.075))
-		var original := WALL_GEOMETRY.find_contacts(runner, authored_face, original_center, 0.12)
-		var has_old_grip := original.any(func(contact: Dictionary) -> bool:
-			return contact["collider"] == start and absf((contact["point"] as Vector3).y - original_center.y) < 0.015
-		)
-		_check(follows_masonry and not has_old_grip, "Grip detection follows a rearranged lip")
-	else:
-		_check(false, "authored dynamic wall scene can be loaded for geometry checks")
+	var start_lip := authored_wall.get_node("StartLip") as StaticBody3D
+	start_lip.position += Vector3(-0.34, 0.22, 0.04)
+	await physics_frame
+	await physics_frame
+	var moved_center := authored_wall.to_global(Vector3(-0.99, 0.64, 0.205))
+	var rearranged := WALL_GEOMETRY.find_contacts(runner, authored_face, moved_center, 0.18)
+	var follows_masonry := rearranged.any(func(contact: Dictionary) -> bool:
+		return contact["collider"] == start_lip and absf((contact["point"] as Vector3).y - moved_center.y) < 0.015
+	)
+	var original_center := authored_wall.to_global(lip_specs[0]["grip"])
+	var original := WALL_GEOMETRY.find_contacts(runner, authored_face, original_center, 0.12)
+	var has_old_grip := original.any(func(contact: Dictionary) -> bool:
+		return contact["collider"] == start_lip and absf((contact["point"] as Vector3).y - original_center.y) < 0.015
+	)
+	_check(follows_masonry and not has_old_grip, "Grip detection follows a rearranged lip")
 
 	if _failures == 0:
 		print("PASS: wall climb geometry checks")
@@ -120,6 +114,18 @@ func _add_box(parent: Node3D, position: Vector3, size: Vector3) -> StaticBody3D:
 	body.add_child(collision)
 	parent.add_child(body)
 	return body
+
+
+func _make_lip_fixture(parent: Node3D, lip_data: Array[Dictionary]) -> Node3D:
+	var wall := Node3D.new()
+	wall.name = "TestAuthoredLipFixture"
+	wall.add_to_group("climbable_wall")
+	parent.add_child(wall)
+	_add_box(wall, Vector3(0.0, 0.85, -0.16), Vector3(3.0, 1.7, 0.28))
+	for lip: Dictionary in lip_data:
+		var body := _add_box(wall, lip["center"], lip["size"])
+		body.name = lip["name"]
+	return wall
 
 
 func _check(condition: bool, message: String) -> void:
