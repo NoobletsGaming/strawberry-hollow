@@ -12,6 +12,12 @@ Tune the production runner through an explicit course-only opt-in profile. The c
 
 Use the support surface and resolved, support-relative motion as the source of pose feedback. Walls, slopes, and moving platforms can change the travel produced by the same input. Use the resulting motion and contact state to drive the visible response. Keep climbing, swimming, carrying, and station behavior under their existing owners. [Parkour controller](../../../features/runner/movement/parkour_controller.gd) · [Animation controller](../../../features/runner/animation/chibi_anim_controller.gd) · [Pose modifier](../../../features/runner/animation/chibi_pose_modifier.gd)
 
+## ALS v4 reference
+
+For G1 and G2, study how the ALS v4 community implementation uses actual speed to set stride length and animation playback rate. Use smooth walk-to-run changes, braking, and reversals as visual references while keeping steering responsive. Chibi’s gait follows resolved support-relative travel. [Stride and playback](https://github.com/PanicPetal/ALS-Community/blob/d044fcd9da572212be8de76f4d248063695a38d2/Source/ALSV4_CPP/Private/Character/Animation/ALSCharacterAnimInstance.cpp#L730-L767)
+
+Study separate ground sampling and locking for each foot, with pelvis height adjusted to support both legs. Compare Chibi standing side-on on a ramp with one foot higher, then running across it at roughly constant elevation. On roots and rocks, watch whether each planted foot stays on its own contact point as the hips shift and the other foot swings. [Foot sampling, locking, and pelvis adjustment](https://github.com/PanicPetal/ALS-Community/blob/d044fcd9da572212be8de76f4d248063695a38d2/Source/ALSV4_CPP/Private/Character/Animation/ALSCharacterAnimInstance.cpp#L318-L520)
+
 ## Ordered implementation checklist
 
 - [ ] **G1 — Ground sensing and step response.** Evaluate walking, running, and sprinting over starts/braking, 90° and 180° turns and reversals, diagonals, uphill/downhill/cross-slope travel, steps, and uneven support. Drive pose and stride from actual support-relative travel and planted-foot contacts, including on moving supports. The controller retains authority over speed and movement. Preserve the support foot while the body turns or changes height.

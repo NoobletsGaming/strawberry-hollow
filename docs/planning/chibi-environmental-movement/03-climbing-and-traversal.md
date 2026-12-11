@@ -37,6 +37,10 @@ support validation.
 - See the existing [ParkourController](../../../features/runner/movement/parkour_controller.gd), [WallClimbGeometry](../../../features/runner/climbing/wall_climb_geometry.gd), [WallClimbMotion](../../../features/runner/climbing/wall_climb_motion.gd), and [WallClimbCapability](../../../features/runner/climbing/wall_climb_capability.gd).
 - The repeatable fixtures, comparison setup, and evidence are specified in the [verification plan](05-verification.md).
 
+## ALS v4 reference
+
+For T2 top-outs, study how the ALS v4 community implementation uses measured ledge height to choose the animation’s starting point and playback rate. It aligns the move to a ledge-relative target and uses correction curves to blend horizontal and vertical offsets. Compare Chibi’s hand plant, pull-up, and recovery on lower and higher ledges. Keep the existing grip, clearance, and swept-path checks authoritative as Chibi’s animation follows the accepted ledge. [Ledge alignment and timing](https://github.com/PanicPetal/ALS-Community/blob/d044fcd9da572212be8de76f4d248063695a38d2/Source/ALSV4_CPP/Private/Components/ALSMantleComponent.cpp#L94-L126) · [Position correction](https://github.com/PanicPetal/ALS-Community/blob/d044fcd9da572212be8de76f4d248063695a38d2/Source/ALSV4_CPP/Private/Components/ALSMantleComponent.cpp#L311-L363)
+
 ## Planned work
 
 - [ ] **T1 — Discover and validate supports from geometry.** Ordinary collision works without climb tags, fixed anchors, or route hints. Find reachable lips, footholds, and wrap grips across mesh and body seams, including inside and outside corners. Let geometry determine slope and risk. Rank candidates by input intent and support continuity, keep valid current support when safe, and validate local support identity, surface normal, hand/foot approach and reach, body and wall clearance, and the full swept path. Optional anchors, hints, and exclusions can guide selection but cannot bypass those checks. Keep the Runner controller authoritative over capsule motion and state changes.
