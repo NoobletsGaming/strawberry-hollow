@@ -31,6 +31,9 @@ const DEFAULT_CAMERA_PITCH := -0.22
 @export var relief_enabled: bool = true
 @export_range(1, 6, 1) var relief_tessellation_level: int = 6
 
+## This visit's world session, created in _ready() and freed with the level. Pass it down; never look it up.
+var world_session: WorldSession
+
 var _runner: ParkourController
 var _safe_spawn: Marker3D
 var _developer_starts: Dictionary[StringName, Node3D] = {}
@@ -57,6 +60,8 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	_runner = get_node_or_null(runner_path) as ParkourController
+	world_session = LivingWorld.open(self, &"first_steps", _runner, true)
 	# The playable valley uses physics for ground queries. Terrain3D's 2×2
 	# mouse-picking viewport cannot render the creek's screen-space refraction.
 	var creek_terrain := _get_terrain()
@@ -65,7 +70,6 @@ func _ready() -> void:
 	if mouse_viewport != null:
 		mouse_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_journal_progress_provider = LevelProgressProvider.new("First Steps Valley")
-	_runner = get_node_or_null(runner_path) as ParkourController
 	_safe_spawn = get_node_or_null(safe_spawn_path) as Marker3D
 	if _runner == null:
 		push_error("First Steps Valley could not find its ChibiRunner.")
@@ -323,6 +327,8 @@ func _setup_lan_session() -> void:
 	add_child(session)
 	if session.configure(_runner, &"first_steps", _safe_spawn.global_transform):
 		lan_session = session
+		if session.is_guest_session():
+			world_session.role = WorldSession.Role.GUEST
 		if _runner.touch_hud != null:
 			_runner.touch_hud.set_level_map_companion_marker_provider(
 				Callable(session, &"companion_marker_snapshot")

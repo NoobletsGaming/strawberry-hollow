@@ -33,6 +33,9 @@ const UNREADABLE := "Your saved room could not be read. It has been kept aside."
 ## Where the arrangement is kept. Empty keeps nothing. Set before entering the tree.
 var save_path := "user://homes/intro_home.json"
 
+## This visit's world session, created in _ready() and freed with the level. Pass it down; never look it up.
+var world_session: WorldSession
+
 var layout := BuildLayout.new()
 var builder: Builder
 
@@ -43,6 +46,7 @@ var builder: Builder
 
 
 func _ready() -> void:
+	world_session = LivingWorld.open(self, &"intro", runner, true)
 	runner.collision_mask |= HomeShell.BOUNDARY_LAYER
 	arrange_sign.runner = runner
 	arrange_sign.activated.connect(build_view.enter)
