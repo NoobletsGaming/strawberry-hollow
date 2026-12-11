@@ -238,7 +238,7 @@ func _run_attempt(tree: SceneTree, runner: ParkourController, climb_wall: Node3D
 		return {"ok": retry_ok, "class": "pass" if retry_ok else "input_miss"}
 
 	# Step B: Climb full route -> lateral shimmy -> corner turn -> summit mantle -> G
-	# Sequence driven purely via climb directional stick (Up = (0,-1), Left = (-1,0), Right = (+1,0))
+	# Use the stick to traverse and fresh Jump presses to launch and catch at gaps.
 	var saw_corner := false
 	var saw_summit := false
 	var saw_side_face := false
@@ -284,6 +284,13 @@ func _run_attempt(tree: SceneTree, runner: ParkourController, climb_wall: Node3D
 				stick = Vector2(0.0, -1.0)
 
 		_set_climb_stick(runner, mode, stick)
+		var wall = runner._wall_climb
+		var gap_ready: bool = wall.has_pending_lateral_gap() or wall.is_lateral_gap_catch_ready()
+		var gap_pressed := gap_ready and not runner.chibi_input.jump_held
+		if mode == InputMode.TOUCH:
+			runner.chibi_input.set_touch_jump(gap_pressed)
+		else:
+			_set_action(&"jump", gap_pressed)
 		await tree.physics_frame
 
 	_release_all_inputs(runner)

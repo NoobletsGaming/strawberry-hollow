@@ -22,6 +22,8 @@ func _run() -> void:
 	_add_box("Floor", Vector3(0, -0.15, 0), Vector3(10, 0.30, 10))
 	_near = _add_box("Near", Vector3(-0.825, 0.825, 0), Vector3(1.65, 1.65, 1.6))
 	_far = _add_box("Far", Vector3(1.625, 0.90, 0), Vector3(1.45, 1.80, 1.6))
+	# Block the side return while leaving the two front ledges and flight path clear.
+	_add_box("Blocked side return", Vector3(0.16, 2.10, 0.27), Vector3(0.32, 4.20, 0.65))
 	_runner = RUNNER_SCENE.instantiate() as ParkourController
 	_fixture.add_child(_runner)
 	await _ticks(12)
@@ -29,7 +31,9 @@ func _run() -> void:
 	await _check_shimmy_pullback()
 	await _check_shimmy_commit()
 	await _check_plain_target()
-	await _check_touch_jump_from_shimmy()
+	await _check_held_jump_misses_gap()
+	await _check_unreachable_gap()
+	await _check_touch_gap_jump()
 	await _check_preload_cancel()
 	await _check_blocked_target()
 	await _check_neutral_mantle()
@@ -60,13 +64,49 @@ func _check_shimmy_pullback() -> void:
 func _check_plain_target() -> void:
 	if not await _hang():
 		return
+	var stopped := await _move_to_gap()
+	_check(stopped and _runner.ledge_edge_point.x > NEAR_EDGE.x + 0.04,
+		"Chibi stops at the unsupported gap while the stick remains held")
 	await _jump_right()
-	var caught := await _wait_for_grip(_far)
-	_check(caught, "single keyboard jump catches the unmarked target")
+	var caught := await _press_to_catch(_far)
+	_check(caught, "a fresh keyboard press near the target catches the ordinary ledge")
 	if caught:
 		var facing := _runner.global_basis.z.slide(Vector3.UP).normalized()
 		_check(facing.dot(_runner.ledge_wall_normal) > 0.98,
 			"the runner aligns to the new ledge before the catch becomes a hang")
+
+
+func _check_held_jump_misses_gap() -> void:
+	if not await _hang():
+		return
+	await _move_to_gap()
+	await process_frame
+	_send_key(KEY_SPACE, true)
+	var flew := false
+	var grabbed := false
+	for _tick in 95:
+		await _ticks(1)
+		flew = flew or _runner.get_contact_snapshot().committed
+		grabbed = grabbed or (_runner.current_state == "LedgeHang" and _runner.ledge_support == _far)
+	_send_key(KEY_SPACE, false)
+	_check(flew and not grabbed and _runner.current_state == "Locomotion",
+		"holding the first Space press lets Chibi fall without catching the target")
+
+
+func _check_unreachable_gap() -> void:
+	var far_position := _far.position
+	_far.position.x = 7.0
+	await _ticks(2)
+	if await _hang():
+		await _move_to_gap()
+		var last_grip := _runner.global_position
+		await _jump_right()
+		await _ticks(30)
+		_check(_runner.current_state == "LedgeHang" and _runner.ledge_support == _near
+			and _runner.global_position.distance_to(last_grip) < 0.025,
+			"an unreachable gap leaves Chibi at the last supported grip")
+	_far.position = far_position
+	await _ticks(2)
 
 
 func _check_shimmy_commit() -> void:
@@ -85,7 +125,7 @@ func _check_shimmy_commit() -> void:
 		"release after the shimmy catch completes the transfer")
 
 
-func _check_touch_jump_from_shimmy() -> void:
+func _check_touch_gap_jump() -> void:
 	if not await _hang(-0.68):
 		return
 	var input := _runner.chibi_input
@@ -93,11 +133,13 @@ func _check_touch_jump_from_shimmy() -> void:
 	input.set_touch_move(Vector2.RIGHT)
 	await _ticks(7)
 	_check(_runner.current_state == "LedgeShimmy", "touch stick starts a shimmy")
+	await _ticks(76)
+	input.set_touch_move(Vector2.ZERO)
+	await _ticks(3)
 	input.set_touch_jump(true)
 	await _ticks(2)
 	input.set_touch_jump(false)
-	input.set_touch_move(Vector2.ZERO)
-	_check(await _wait_for_grip(_far), "one touch jump from a shimmy catches the same target")
+	_check(await _press_to_catch(_far, true), "two fresh touch Jump taps cross and catch the target")
 	input.set_touch_mode(false)
 
 
@@ -106,6 +148,7 @@ func _check_preload_cancel() -> void:
 	_far.position += Vector3.RIGHT * 0.65
 	await _ticks(3)
 	if await _hang():
+		await _move_to_gap()
 		var source := _runner.global_position
 		await process_frame
 		_send_key(KEY_D, true)
@@ -130,6 +173,7 @@ func _check_blocked_target() -> void:
 	var blocker := _add_box("Blocked arc", Vector3(0.46, 2.10, 1.1), Vector3(0.16, 4.2, 2.3))
 	await _ticks(2)
 	if await _hang():
+		await _move_to_gap()
 		var source := _runner.ledge_edge_point
 		await _jump_right()
 		await _ticks(45)
@@ -164,6 +208,7 @@ func _check_moving_target() -> void:
 	_fixture.add_child(moving)
 	await _ticks(3)
 	if await _hang():
+		await _move_to_gap()
 		var source_x := _runner.global_position.x
 		await _jump_right()
 		for tick in 45:
@@ -173,7 +218,7 @@ func _check_moving_target() -> void:
 		for tick in 8:
 			moving.position.x += 0.015
 			await _ticks(1)
-		if await _wait_for_grip(moving):
+		if await _press_to_catch(moving):
 			var grip := _runner.ledge_edge_point
 			moving.position.x += 0.12
 			await _ticks(8)
@@ -190,6 +235,7 @@ func _check_moving_target() -> void:
 func _check_removed_target() -> void:
 	if not await _hang():
 		return
+	await _move_to_gap()
 	var launch_x := _runner.global_position.x
 	await _jump_right()
 	for tick in 45:
@@ -261,13 +307,40 @@ func _hang(x := NEAR_EDGE.x) -> bool:
 	return holding
 
 
+func _move_to_gap() -> bool:
+	_send_key(KEY_D, true)
+	await _ticks(65)
+	var end_position := _runner.global_position
+	await _ticks(20)
+	var stopped := _runner.current_state == "LedgeHang" and _runner.ledge_support == _near \
+		and _runner.global_position.distance_to(end_position) < 0.025
+	_send_key(KEY_D, false)
+	await _ticks(3)
+	return stopped
+
+
 func _jump_right() -> void:
 	await process_frame
-	_send_key(KEY_D, true)
 	_send_key(KEY_SPACE, true)
 	await _ticks(3)
 	_send_key(KEY_SPACE, false)
-	_send_key(KEY_D, false)
+
+
+func _press_to_catch(support: Node3D, touch: bool = false) -> bool:
+	for _tick in 65:
+		if _runner.current_state == "LedgeTransfer" and _runner._ledge_transfer.can_request_manual_catch():
+			if touch:
+				_runner.chibi_input.set_touch_jump(true)
+				await _ticks(2)
+				_runner.chibi_input.set_touch_jump(false)
+			else:
+				await process_frame
+				_send_key(KEY_SPACE, true)
+				await _ticks(2)
+				_send_key(KEY_SPACE, false)
+			return await _wait_for_grip(support)
+		await _ticks(1)
+	return false
 
 
 func _send_key(code: Key, pressed: bool) -> void:

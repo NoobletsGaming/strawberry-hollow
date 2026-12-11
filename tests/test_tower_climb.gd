@@ -59,6 +59,7 @@ func _run() -> void:
 	await _check_corner_direction(-1.0, "leftward")
 	await _check_vertical_and_lateral_leaps()
 	await _check_directional_input_hops()
+	await _check_tower_gap_without_catch()
 	await _check_reach_motion_profile()
 	await _check_untagged_lateral_no_hop()
 	await _check_up_only_topouts()
@@ -292,6 +293,7 @@ func _check_corner_direction(lateral: float, label: String) -> void:
 	var route_normals: Array[Vector3] = [initial_normal]
 	var turns := 0
 	for _frame in LAP_INPUT_LIMIT:
+		_pulse_gap_jump()
 		await _frames(1)
 		if mode.phase == MOTION.Phase.HOLD and route_normals.back().dot(mode.frame.z) < 0.20:
 			turns += 1
@@ -302,6 +304,7 @@ func _check_corner_direction(lateral: float, label: String) -> void:
 			break
 	_stop_climb_pose_capture()
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	_runner.chibi_input.set_touch_jump(false)
 	await _frames(2)
 	var valid_lap: bool = turns == 4 and mode.phase == MOTION.Phase.HOLD and _runner.get_collision_mask_value(1)
 	if route_normals.size() == 5:
@@ -311,7 +314,7 @@ func _check_corner_direction(lateral: float, label: String) -> void:
 		if route_normals[0].dot(route_normals[4]) < 0.99:
 			valid_lap = false
 	_check(valid_lap,
-		"Held %s input completes a four-corner lap and returns to the starting face" % label)
+		"The %s route uses manual gap jumps and completes a four-corner lap" % label)
 	if not valid_lap:
 		print("DEBUG: %s lap stopped after %d turns at state=%s phase=%s position=%s hand=%s normal=%s" % [
 			label, turns, _runner.current_state, str(mode.phase), str(_runner.global_position),
@@ -343,6 +346,7 @@ func _check_real_leap(direction: Vector2, label: String) -> void:
 	var finish_position := start_position
 	_runner.chibi_input.set_touch_move(direction)
 	for _frame in LEAP_INPUT_LIMIT:
+		_pulse_gap_jump()
 		await _frames(1)
 		if mode.phase == MOTION.Phase.JUMP:
 			saw_jump = true
@@ -355,6 +359,7 @@ func _check_real_leap(direction: Vector2, label: String) -> void:
 		if mode.phase == MOTION.Phase.IDLE or _runner.current_state != "Climbing":
 			break
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	_runner.chibi_input.set_touch_jump(false)
 	await _frames(2)
 	var displacement := finish_position - start_position
 	var requested_world_direction: Vector3 = Vector3.UP if direction.y < -0.5 else mode.frame.x * signf(direction.x)
@@ -382,7 +387,7 @@ func _check_directional_input_hop(action: StringName, lateral: float, label: Str
 	await _frames(18)
 	var mode = _runner._wall_climb
 	_check(mounted and mode.phase == MOTION.Phase.HOLD,
-		"Tower mounts before the native %s-only hop input" % label)
+		"Tower mounts before the %s gap jump" % label)
 	if not mounted or mode.phase != MOTION.Phase.HOLD:
 		return
 
@@ -390,6 +395,7 @@ func _check_directional_input_hop(action: StringName, lateral: float, label: Str
 	var saw_jump_phase := false
 	var caught := false
 	var jump_action_seen := false
+	var stopped_at_gap := false
 	var vertical_or_diagonal_seen := false
 	var jump_start := Vector3.ZERO
 	var jump_finish := Vector3.ZERO
@@ -406,6 +412,11 @@ func _check_directional_input_hop(action: StringName, lateral: float, label: Str
 
 	Input.action_press(action)
 	for _frame in LEAP_INPUT_LIMIT:
+		if not stopped_at_gap and mode.has_pending_lateral_gap():
+			var ending_grip := _runner.global_position
+			await _frames(10)
+			stopped_at_gap = mode.phase == MOTION.Phase.HOLD and _runner.global_position.distance_to(ending_grip) < 0.01
+		_pulse_gap_jump()
 		await _frames(1)
 		var move: Vector2 = _runner.chibi_input.move_vec
 		if move.x * lateral > 0.90 and absf(move.y) < 0.05:
@@ -442,6 +453,7 @@ func _check_directional_input_hop(action: StringName, lateral: float, label: Str
 			break
 
 	Input.action_release(action)
+	_runner.chibi_input.set_touch_jump(false)
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
 	await _frames(2)
 	if caught:
@@ -468,11 +480,11 @@ func _check_directional_input_hop(action: StringName, lateral: float, label: Str
 	var max_still_ticks: int = _max_still_motion_ticks(jump_positions, 0.002)
 	var arc_is_low: bool = peak_lift >= 0.055 and peak_lift <= 0.18
 	var hop_is_short: bool = lateral_travel >= 0.28 and lateral_travel <= 0.72
-	var passed: bool = saw_directional_input and saw_jump_phase and caught and not jump_action_seen \
+	var passed: bool = saw_directional_input and saw_jump_phase and caught and stopped_at_gap and jump_action_seen \
 		and not vertical_or_diagonal_seen and hop_is_short and arc_is_low and target_is_nearby \
 		and target_is_distinct and landed_on_goal and goal_is_collidable_tower_hold and max_still_ticks <= 5
 	_check(passed,
-		"Native %s alone makes a short low-arc hop to a nearby distinct masonry hold with no Jump input" % label)
+		"%s stops at the tower gap, then two Jump presses reach a distinct masonry hold" % label)
 	if not passed:
 		print("DEBUG: %s input-hop input=%s jump=%s caught=%s travel=%.3f arc=%.3f target_stride=%.3f target_side=%.3f distinct=%s landed=%s tower_hold=%s still=%d state=%s phase=%s start=%s finish=%s target=%s" % [
 			label, str(saw_directional_input), str(saw_jump_phase), str(caught), lateral_travel, peak_lift,
@@ -480,6 +492,43 @@ func _check_directional_input_hop(action: StringName, lateral: float, label: Str
 			str(goal_is_collidable_tower_hold), max_still_ticks, _runner.current_state, str(mode.phase),
 			str(jump_start), str(jump_finish), str(goal_point),
 		])
+
+
+func _check_tower_gap_without_catch() -> void:
+	_reset_runner()
+	await _frames(4)
+	var mounted := _runner._try_mount_wall(Vector3.BACK, true)
+	await _frames(18)
+	var wall := _runner._wall_climb
+	if not mounted or wall.phase != MOTION.Phase.HOLD:
+		_check(false, "Tower mounts for the missed gap catch")
+		return
+	_runner.chibi_input.set_touch_move(Vector2.RIGHT)
+	for _frame in LEAP_INPUT_LIMIT:
+		if wall.has_pending_lateral_gap():
+			break
+		await _frames(1)
+	var pending := wall.has_pending_lateral_gap()
+	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	await _frames(8)
+	_runner.chibi_input.set_touch_jump(true)
+	var flew := false
+	var hung_after_jump := false
+	for _frame in 95:
+		await _frames(1)
+		if wall.phase == MOTION.Phase.JUMP:
+			flew = true
+		elif flew and wall.phase == MOTION.Phase.HOLD:
+			hung_after_jump = true
+	_runner.chibi_input.set_touch_jump(false)
+	_check(pending and flew and not hung_after_jump and _runner.current_state == "Locomotion",
+		"Holding the launch press misses the tower grip and Chibi falls")
+
+
+func _pulse_gap_jump() -> void:
+	var mode = _runner._wall_climb
+	var gap_ready: bool = mode.has_pending_lateral_gap() or mode.is_lateral_gap_catch_ready()
+	_runner.chibi_input.set_touch_jump(gap_ready and not _runner.chibi_input.jump_held)
 
 
 func _check_reach_motion_profile() -> void:

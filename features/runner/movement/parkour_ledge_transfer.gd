@@ -16,6 +16,8 @@ const PRELOAD_MAX := 0.27
 const DIRECTION_BUFFER_DURATION := 0.18
 const PATH_SECTIONS := 24
 const PUSH_RATIO := 0.30
+const MANUAL_CATCH_MIN_PROGRESS := 0.84
+const MANUAL_CATCH_MAX_DISTANCE := 0.70
 
 enum Phase { NONE, PRELOAD, PUSH, CATCH }
 
@@ -45,6 +47,8 @@ var _last_live_target_edge: Vector3 = Vector3.ZERO
 var _last_velocity: Vector3 = Vector3.ZERO
 var _direction_buffer: Vector2 = Vector2.ZERO
 var _direction_buffer_time: float = 0.0
+var _last_blocked_shimmy_direction: Vector2 = Vector2.ZERO
+var _manual_catch_requested := false
 
 
 func reset() -> void:
@@ -72,6 +76,8 @@ func reset() -> void:
 	_last_velocity = Vector3.ZERO
 	_direction_buffer = Vector2.ZERO
 	_direction_buffer_time = 0.0
+	_last_blocked_shimmy_direction = Vector2.ZERO
+	_manual_catch_requested = false
 
 
 func tick_direction_buffer(delta: float) -> void:
@@ -98,6 +104,43 @@ func consume_direction(current: Vector2) -> Vector2:
 	_direction_buffer = Vector2.ZERO
 	_direction_buffer_time = 0.0
 	return buffered
+
+
+func remember_blocked_shimmy_direction(direction_sign: float) -> void:
+	if is_zero_approx(direction_sign):
+		return
+	_last_blocked_shimmy_direction = Vector2(signf(direction_sign), 0.0)
+
+
+func get_blocked_shimmy_direction() -> Vector2:
+	return _last_blocked_shimmy_direction
+
+
+func clear_blocked_shimmy_direction() -> void:
+	_last_blocked_shimmy_direction = Vector2.ZERO
+
+
+func request_manual_catch() -> bool:
+	if _manual_catch_requested or not can_request_manual_catch():
+		return false
+	_manual_catch_requested = true
+	return true
+
+
+func can_request_manual_catch() -> bool:
+	if phase not in [Phase.PUSH, Phase.CATCH] or not is_instance_valid(_runner) \
+			or not is_instance_valid(_target_support) or progress < MANUAL_CATCH_MIN_PROGRESS:
+		return false
+	var edge := _resolve_target_edge()
+	var normal := _resolve_target_normal()
+	if not _support_is_live(_target_support, edge, normal):
+		return false
+	var target_feet := _edge_feet(edge, normal)
+	return _runner.global_position.distance_to(target_feet) <= MANUAL_CATCH_MAX_DISTANCE
+
+
+func is_in_flight() -> bool:
+	return phase in [Phase.PUSH, Phase.CATCH]
 
 
 func should_return_shimmy(
@@ -199,6 +242,7 @@ func begin(
 	phase = Phase.PRELOAD
 	_last_live_target_edge = target_edge
 	_last_velocity = direction_world * 3.2 + Vector3.UP * 1.5
+	_manual_catch_requested = false
 	return true
 
 
@@ -302,6 +346,8 @@ func _advance_preload(
 
 
 func _advance_flight(delta: float, feet_for_edge: Callable, segment_clear: Callable) -> Dictionary:
+	var catch_requested := _manual_catch_requested
+	_manual_catch_requested = false
 	if not is_instance_valid(_target_support):
 		return {"kind": &"lost", "velocity": get_airborne_velocity()}
 	if not _support_is_live(_target_support, _resolve_target_edge(), _resolve_target_normal()):
@@ -324,7 +370,8 @@ func _advance_flight(delta: float, feet_for_edge: Callable, segment_clear: Calla
 	if _last_velocity.length() > 6.0:
 		_last_velocity = _last_velocity.normalized() * 6.0
 	_last_live_target_edge = target_edge
-	if progress >= 1.0:
+	var close_to_grip := next_position.distance_to(target_feet) <= MANUAL_CATCH_MAX_DISTANCE
+	if catch_requested and progress >= MANUAL_CATCH_MIN_PROGRESS and close_to_grip:
 		return {
 			"kind": &"caught",
 			"feet": target_feet,
@@ -334,6 +381,8 @@ func _advance_flight(delta: float, feet_for_edge: Callable, segment_clear: Calla
 			"local_edge": _target_local_edge,
 			"local_normal": _target_local_normal,
 		}
+	if progress >= 1.0:
+		return {"kind": &"missed", "velocity": _last_velocity}
 	return {"kind": &"move", "phase": _phase_name(), "feet": next_position, "progress": progress}
 
 
