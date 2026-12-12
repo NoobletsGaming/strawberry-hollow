@@ -255,7 +255,7 @@ func _make_ground_gait() -> AnimationNodeBlendTree:
 		strides.min_space = 0.0
 		strides.max_space = 2.0
 		strides.add_blend_point(_make_stride_animation(UAL_FORWARD_WALK), 0.0, -1, "Walk")
-		strides.add_blend_point(run, 1.0, -1, "Jog")
+		strides.add_blend_point(run, 1.0, -1, "Run")
 		strides.add_blend_point(sprint, 2.0, -1, "Sprint")
 	else:
 		strides.min_space = 0.0

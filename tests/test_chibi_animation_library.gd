@@ -154,6 +154,8 @@ func _run() -> void:
 		_check(stride_points.size() == 3, "the live grounded gait keeps Walk, Jog and Sprint points")
 		_check(_point_position(stride_points, "ual/Walk_Fwd") == 0.0, "low-speed walk stays at the first stride point")
 		_check(_point_position(stride_points, "ual/Jog_Fwd") == 1.0, "forward jog replaces only the run point")
+		_check(tree.get(ChibiAnimController.GAIT_PATH + "Strides/Run/current_position") is float,
+			"the existing Run stride seek position remains addressable")
 		_check(_point_position(stride_points, "Anim_Chibi_Sprint") == 2.0, "the original sprint remains at the top stride point")
 
 		var live_animations := PackedStringArray()
