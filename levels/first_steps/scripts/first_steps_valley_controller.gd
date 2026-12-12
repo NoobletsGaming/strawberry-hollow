@@ -408,15 +408,92 @@ func ensure_streamed_cell_ready(cell: Vector2i, max_frames: int = 240) -> bool:
 
 
 func _wait_for_streamed_cell_ready(cell: Vector2i, max_frames: int) -> bool:
-	if _chunk_streamer == null or not _chunk_paths.has(cell):
+	var cells: Array[Vector2i] = [cell]
+	return await _wait_for_streamed_cells_ready(cells, max_frames)
+
+
+## Retain the destination's full runner footprint while a console teleport loads and validates it.
+## The caller must finish the returned scope on every success and failure path.
+func begin_teleport_destination(position: Vector3, footprint_radius: float) -> Dictionary:
+	if not position.is_finite() or not is_finite(footprint_radius) or footprint_radius < 0.0:
+		return {"ok": false, "reason": "The destination coordinates are unavailable."}
+	var availability := is_teleport_destination_available(position, footprint_radius)
+	if not bool(availability.get("ok", false)):
+		return availability
+	if _chunk_streamer == null:
+		return {"ok": true, "cells": []}
+	var radius := maxf(footprint_radius, 0.0)
+	var minimum := _chunk_streamer.cell_for_position(position - Vector3(radius, 0.0, radius))
+	var maximum := _chunk_streamer.cell_for_position(position + Vector3(radius, 0.0, radius))
+	var cells: Array[Vector2i] = []
+	for x in range(minimum.x, maximum.x + 1):
+		for z in range(minimum.y, maximum.y + 1):
+			var cell := Vector2i(x, z)
+			# Gameplay chunks are sparse views over continuous Terrain3D collision. A missing
+			# chunk entry means there is no streamed scene to retain for that cell.
+			if _chunk_paths.has(cell):
+				cells.append(cell)
+	for cell in cells:
+		_chunk_streamer.retain_cell(cell)
+	_chunk_streamer.update_interest(_runner.global_position if _runner != null else global_position)
+	return {"ok": true, "cells": cells}
+
+
+## Check whether every corner of the standing footprint lies on resident Terrain3D regions.
+func is_teleport_destination_available(position: Vector3, footprint_radius: float) -> Dictionary:
+	if not position.is_finite() or not is_finite(footprint_radius) or footprint_radius < 0.0:
+		return {"ok": false, "reason": "The destination coordinates are unavailable."}
+	var terrain := _get_terrain()
+	if terrain == null or terrain.data == null:
+		return {"ok": false, "reason": "The Valley terrain is unavailable."}
+	var region_locations: Array[Vector2i] = terrain.data.get_region_locations()
+	var radius := maxf(footprint_radius, 0.0)
+	for x_offset in [-radius, 0.0, radius]:
+		for z_offset in [-radius, 0.0, radius]:
+			var point := Vector3(position.x + float(x_offset), 0.0, position.z + float(z_offset))
+			var region: Vector2i = terrain.data.get_region_location(point)
+			if not region_locations.has(region):
+				return {"ok": false, "reason": "That destination is outside the available Valley terrain."}
+	return {"ok": true, "reason": ""}
+
+
+## Wait for all retained destination cells to finish their physics readiness step.
+func wait_for_teleport_destination(cells: Array[Vector2i], max_frames: int = 240) -> bool:
+	if cells.is_empty():
+		return true
+	return await _wait_for_streamed_cells_ready(cells, max_frames)
+
+
+## Refresh position interest before releasing destination leases so the new runner cell remains loaded.
+func finish_teleport_destination(cells: Array[Vector2i], runner_position: Vector3) -> void:
+	if _chunk_streamer == null:
+		return
+	_chunk_streamer.update_interest(runner_position)
+	for cell in cells:
+		_chunk_streamer.release_cell(cell)
+	_chunk_streamer.update_interest(runner_position)
+
+
+func _wait_for_streamed_cells_ready(cells: Array[Vector2i], max_frames: int) -> bool:
+	if _chunk_streamer == null or max_frames <= 0:
 		return false
-	for _frame in range(max_frames):
-		if _chunk_streamer.is_chunk_ready(cell):
-			return true
-		if _chunk_streamer.has_chunk_failed(cell):
+	for cell in cells:
+		if not _chunk_paths.has(cell):
 			return false
+	for _frame in range(max_frames):
+		var all_ready := true
+		for cell in cells:
+			if _chunk_streamer.has_chunk_failed(cell):
+				return false
+			if not _chunk_streamer.is_chunk_ready(cell):
+				all_ready = false
+		if all_ready:
+			return true
 		await get_tree().process_frame
-	return _chunk_streamer.is_chunk_ready(cell)
+	for cell in cells:
+		if not _chunk_streamer.is_chunk_ready(cell):
+			return false
+	return true
 
 
 func get_streamed_chunk_cells() -> Array[Vector2i]:

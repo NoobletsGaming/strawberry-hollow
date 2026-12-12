@@ -1,0 +1,33 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/sh_console/sh_console_panel.gd" id="1_panel"]
+
+[node name="ShConsolePanel" type="PanelContainer"]
+custom_minimum_size = Vector2(420, 240)
+focus_mode = 2
+script = ExtResource("1_panel")
+
+[node name="Content" type="VBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="Log" type="RichTextLabel" parent="Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 180)
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = false
+scroll_following = true
+
+[node name="InputRow" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+
+[node name="CommandInput" type="LineEdit" parent="Content/InputRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Enter a command"
+
+[node name="RunButton" type="Button" parent="Content/InputRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Run"

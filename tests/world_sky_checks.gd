@@ -11,7 +11,11 @@ func run(tree: SceneTree, check: Callable) -> void:
 		return
 	var was_running: bool = clock.running
 	var was_time: float = clock.time_of_day
+	var was_moon: float = clock.moon_phase
+	var was_presentation_active: bool = clock._presentation_multiplayer_active
 	clock.running = false
+	clock.set_presentation_multiplayer_active(false)
+	clock.reset_presentation_overrides()
 
 	var sky := WorldSky.new()
 	check.call(sky.palette_span(18.0)[0].label == "Golden hour" and is_zero_approx(float(sky.palette_span(18.0)[2])),
@@ -41,6 +45,24 @@ func run(tree: SceneTree, check: Callable) -> void:
 	await tree.process_frame
 	check.call(is_equal_approx(sky.displayed_hour(), 12.0), "WorldSky follows the world clock")
 	var noon_energy := sun.light_energy
+	var presentation_time_set: bool = clock.set_presentation_time(2.0)
+	var presentation_phase_set: bool = clock.set_presentation_moon_phase(0.0)
+	await tree.process_frame
+	var new_moon_brightness := float(material.get_shader_parameter(&"sky_brightness"))
+	check.call(presentation_time_set and presentation_phase_set and is_equal_approx(sky.displayed_hour(), 2.0)
+		and is_zero_approx(float(material.get_shader_parameter(&"moon_phase")))
+		and new_moon_brightness < 0.5,
+		"Temporary clock presentation reaches the sky's hour, moon uniform and night brightness")
+	clock.set_presentation_moon_phase(0.5)
+	await tree.process_frame
+	check.call(is_equal_approx(float(material.get_shader_parameter(&"moon_phase")), 0.5)
+		and float(material.get_shader_parameter(&"sky_brightness")) > new_moon_brightness,
+		"The presentation moon override updates the brightness used by sky reflections")
+	var shader_source := FileAccess.get_file_as_string("res://features/sky/world_sky.gdshader")
+	check.call(shader_source.contains("if (AT_CUBEMAP_PASS)")
+		and shader_source.contains("COLOR = mix(sky_gradient(ray), average_cloud, cover) * sky_brightness;"),
+		"Sky radiance and reflection cubemaps consume the presentation moon brightness")
+	clock.reset_presentation_overrides()
 
 	sky.begin_preview(23.0, 0.5)
 	await tree.process_frame
@@ -61,6 +83,8 @@ func run(tree: SceneTree, check: Callable) -> void:
 
 	holder.queue_free()
 	clock.time_of_day = was_time
-	clock.moon_phase = 0.5
+	clock.moon_phase = was_moon
+	clock.reset_presentation_overrides()
+	clock.set_presentation_multiplayer_active(was_presentation_active)
 	clock.running = was_running
 	await tree.process_frame

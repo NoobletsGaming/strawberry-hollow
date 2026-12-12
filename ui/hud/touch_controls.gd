@@ -24,6 +24,8 @@ const HotbarHUD := preload("res://ui/hud/inventory_hotbar_hud.gd")
 const PaperStatusCard := preload("res://ui/hud/paper_status_card.gd")
 const PickupFeedbackScript := preload("res://ui/hud/pickup_feedback.gd")
 const EmojiPicker := preload("res://ui/emoji_picker.gd")
+const GameConsoleSessionScript := preload("res://features/console/game_console_session.gd")
+const GameConsoleHUDScript := preload("res://features/console/game_console_hud.gd")
 const COLONY_RECONNECT_DIALOG_PATH := "res://ui/hud/colony_reconnect_dialog.gd"
 const LAN_TRANSFER_OFFER_DIALOG_PATH := "res://ui/hud/lan_transfer_offer_dialog.gd"
 const MAIN_MENU_SCRIPT_PATH := "res://ui/menu/scripts/main_menu.gd"
@@ -50,6 +52,12 @@ var _pause_backdrop_scrim: ColorRect
 var _journal: Journal
 var _course_pause_page: Control
 var _expression_picker: EmojiPicker
+var _console_session: Node
+var _console_hud: Control
+var _console_open := false
+var _console_prior_focus: Control
+var _console_prior_mouse_mode := Input.MOUSE_MODE_CAPTURED
+var _console_prior_input_menu_open := false
 var _hotbar_hud: InventoryHotbarHUD
 var _pickup_feedback: PickupFeedback
 var _chunk_unavailable_alert: PaperStatusCard
@@ -79,6 +87,7 @@ var _pause_focus_after_capture := false
 var _gameplay_input_suppressed := false
 var _world_modal := false
 var _colony_network_waiting := false
+var _presentation_clock: Node
 var _colony_waiting_prior_input_menu_open := false
 var _colony_reconnect_dialog: Control
 var _colony_reconnect_destination_id: StringName = &"first_steps"
@@ -106,6 +115,8 @@ var _pickup_name := ""
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_presentation_clock = get_node_or_null(^"/root/WorldClock")
+	_notify_presentation_multiplayer_state()
 	_system_back_guard = Timer.new()
 	_system_back_guard.one_shot = true
 	_system_back_guard.ignore_time_scale = true
@@ -150,6 +161,11 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(_presentation_clock) \
+			and _presentation_clock.has_method("set_presentation_multiplayer_active"):
+		_presentation_clock.call("set_presentation_multiplayer_active", false)
+	_presentation_clock = null
+	_close_console_editor()
 	if menu_open and is_instance_valid(_menu_owner_tree):
 		_menu_owner_tree.paused = _previously_paused
 	menu_open = false
@@ -167,14 +183,43 @@ func _exit_tree() -> void:
 ## The runner initializes this only after its expression director exists.
 func setup_expression_picker(player: Node) -> void:
 	if is_instance_valid(_expression_picker):
+		setup_console(player)
 		return
 	_expression_picker = EmojiPicker.new()
 	_expression_picker.name = "EmojiPicker"
 	add_child(_expression_picker)
 	_expression_picker.setup(player, self)
+	setup_console(player)
 	try_bind_level_map_from_runner.call_deferred(player)
 	_sync_visibility()
 	_expression_picker.refresh_trigger_layout()
+
+
+## Binds the shared command registry and the game-owned presentation to this
+## playable HUD. The runner is supplied by the level's Chibi composition.
+func setup_console(runner: Node) -> void:
+	if is_instance_valid(_console_session):
+		return
+	_console_session = GameConsoleSessionScript.new()
+	_console_session.name = "GameConsoleSession"
+	add_child(_console_session)
+	_console_hud = GameConsoleHUDScript.new() as Control
+	_console_hud.name = "GameConsoleHUD"
+	_root.add_child(_console_hud)
+	_console_session.call("setup", self, runner)
+	_console_hud.call("bind_registry", _console_session.get("registry"))
+	_console_hud.call("set_touch_layout", _mobile or touch_visible)
+	_console_hud.connect("submitted", Callable(self, "_on_console_submitted"))
+
+
+func is_solo_console_session() -> bool:
+	return not _lan_multiplayer_active and not _colony_network_waiting
+
+
+func _notify_presentation_multiplayer_state() -> void:
+	if is_instance_valid(_presentation_clock) \
+			and _presentation_clock.has_method("set_presentation_multiplayer_active"):
+		_presentation_clock.call("set_presentation_multiplayer_active", not is_solo_console_session())
 
 
 func uses_expression_touch_button() -> bool:
@@ -188,7 +233,7 @@ func expression_touch_button_rect() -> Rect2:
 
 
 func is_gameplay_input_suppressed() -> bool:
-	return _gameplay_input_suppressed or _colony_network_waiting or _world_modal
+	return _gameplay_input_suppressed or _colony_network_waiting or _world_modal or _console_open
 
 
 func handle_expression_system_back() -> bool:
@@ -518,9 +563,11 @@ func set_colony_lan_details(details: Dictionary) -> void:
 
 ## Keep the connected peer alive while pausing only this local runner's input.
 func set_lan_multiplayer_active(active: bool) -> void:
-	if _lan_multiplayer_active == active:
-		return
+	var changed := _lan_multiplayer_active != active
 	_lan_multiplayer_active = active
+	_notify_presentation_multiplayer_state()
+	if not changed:
+		return
 	if menu_open and is_inside_tree():
 		var tree := get_tree()
 		if tree != null:
@@ -598,18 +645,20 @@ func _respond_to_lan_transfer_offer(follow: bool) -> void:
 ## Freeze the guest's local runner while the host snapshot is stale or reconnecting.
 ## Networking remains live, so this intentionally does not pause SceneTree.
 func set_colony_network_waiting(waiting: bool) -> void:
-	if _colony_network_waiting == waiting:
+	var changed := _colony_network_waiting != waiting
+	_colony_network_waiting = waiting
+	_notify_presentation_multiplayer_state()
+	if not changed:
 		return
+	if waiting and _console_open:
+		_close_console_editor()
 	if not is_inside_tree():
-		_colony_network_waiting = waiting
 		return
 	var tree := get_tree()
 	if tree == null:
-		_colony_network_waiting = waiting
 		return
 	if waiting and chibi_input != null:
 		_colony_waiting_prior_input_menu_open = chibi_input.is_menu_open()
-	_colony_network_waiting = waiting
 	_reset_touches()
 	if is_instance_valid(_expression_picker):
 		_expression_picker.close_picker()
@@ -756,6 +805,8 @@ func set_touch_visible(show_controls: bool) -> void:
 		chibi_input.set_touch_mode(touch_visible)
 	if _pickup_feedback != null:
 		_pickup_feedback.set_touch_controls_visible(touch_visible)
+	if is_instance_valid(_console_hud):
+		_console_hud.call("set_touch_layout", _mobile or touch_visible)
 	_sync_visibility()
 	_refresh_menu_labels()
 	if is_instance_valid(_expression_picker):
@@ -765,6 +816,8 @@ func set_touch_visible(show_controls: bool) -> void:
 func set_menu_open(open_menu: bool) -> void:
 	if menu_open == open_menu:
 		return
+	if open_menu and _console_open:
+		_close_console_editor()
 	if not is_inside_tree():
 		return
 	var tree := get_tree()
@@ -836,15 +889,15 @@ func _quit_to_main_menu() -> void:
 
 
 func _sync_visibility() -> void:
-	_touch_root.visible = touch_visible and not menu_open and not _colony_network_waiting
-	_circles[Role.GEAR].visible = (_mobile or touch_visible) and not menu_open and not _colony_network_waiting
+	_touch_root.visible = touch_visible and not menu_open and not _colony_network_waiting and not _console_open
+	_circles[Role.GEAR].visible = (_mobile or touch_visible) and not menu_open and not _colony_network_waiting and not _console_open
 	_circles[Role.EXPRESSIONS].visible = (_mobile or touch_visible) and not menu_open and not _colony_network_waiting \
-		and not _gameplay_input_suppressed and is_instance_valid(_expression_picker)
-	_hotbar_hud.visible = not menu_open and not _colony_network_waiting
+		and not _gameplay_input_suppressed and not _console_open and is_instance_valid(_expression_picker)
+	_hotbar_hud.visible = not menu_open and not _colony_network_waiting and not _console_open
 	if _pickup_feedback != null:
-		_pickup_feedback.set_enabled(not menu_open and not _colony_network_waiting)
+		_pickup_feedback.set_enabled(not menu_open and not _colony_network_waiting and not _console_open)
 	if _chunk_unavailable_alert != null:
-		_chunk_unavailable_alert.visible = not menu_open and not _colony_network_waiting and _chunk_alert_timer != null \
+		_chunk_unavailable_alert.visible = not menu_open and not _colony_network_waiting and not _console_open and _chunk_alert_timer != null \
 			and _chunk_alert_timer.time_left > 0.0
 	_menu_root.visible = menu_open
 
@@ -1014,6 +1067,8 @@ func _handle_menu_back() -> void:
 func set_world_modal(active: bool) -> void:
 	if _world_modal == active:
 		return
+	if active and _console_open:
+		_close_console_editor()
 	_world_modal = active
 	_reset_touches()
 	if active and is_instance_valid(_expression_picker):
@@ -1035,6 +1090,8 @@ func set_world_modal(active: bool) -> void:
 func set_gameplay_input_suppressed(suppressed: bool) -> void:
 	if _gameplay_input_suppressed == suppressed:
 		return
+	if suppressed and _console_open:
+		_close_console_editor()
 	_gameplay_input_suppressed = suppressed
 	_reset_touches()
 	if suppressed and is_instance_valid(_expression_picker):
@@ -1046,11 +1103,84 @@ func set_gameplay_input_suppressed(suppressed: bool) -> void:
 	_sync_visibility()
 
 
+func _console_open_text_for_key(event: InputEventKey) -> String:
+	if not event.pressed or event.echo or event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
+		return "__not_console_key__"
+	if event.unicode == "/".unicode_at(0) or (event.keycode == KEY_SLASH and not event.shift_pressed):
+		return "/"
+	if event.unicode == "`".unicode_at(0) \
+			or ((event.keycode == KEY_QUOTELEFT or event.physical_keycode == KEY_QUOTELEFT) and not event.shift_pressed):
+		return ""
+	return "__not_console_key__"
+
+
+func _can_open_console_editor() -> bool:
+	if not is_instance_valid(_console_hud) or not is_instance_valid(_console_session) \
+			or menu_open or get_tree() == null or get_tree().paused \
+			or _world_modal or _colony_network_waiting or _gameplay_input_suppressed \
+			or _lan_transfer_offer_is_visible():
+		return false
+	if is_instance_valid(_expression_picker) and _expression_picker.is_open():
+		return false
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	return not (focus_owner is LineEdit or focus_owner is TextEdit)
+
+
+func _open_console_editor(initial_text: String) -> void:
+	if _console_open or not _can_open_console_editor():
+		return
+	_console_open = true
+	_console_prior_focus = get_viewport().gui_get_focus_owner()
+	_console_prior_mouse_mode = Input.mouse_mode
+	_console_prior_input_menu_open = chibi_input != null and chibi_input.is_menu_open()
+	_reset_touches()
+	if chibi_input != null:
+		chibi_input.set_gameplay_input_suppressed(true)
+		chibi_input.set_menu_open(true)
+	_sync_visibility()
+	_console_hud.call("open_editor", initial_text)
+
+
+func _close_console_editor() -> void:
+	if not _console_open:
+		return
+	_console_open = false
+	if is_instance_valid(_console_hud):
+		_console_hud.call("close_editor")
+	_reset_touches()
+	if chibi_input != null:
+		chibi_input.set_menu_open(
+			_console_prior_input_menu_open or menu_open or _colony_network_waiting or _world_modal
+		)
+		chibi_input.set_gameplay_input_suppressed(
+			_gameplay_input_suppressed or _colony_network_waiting or _world_modal
+		)
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = _console_prior_mouse_mode
+	var restore_focus := _console_prior_focus
+	_console_prior_focus = null
+	if is_instance_valid(restore_focus) and restore_focus.is_visible_in_tree() \
+			and restore_focus.focus_mode != Control.FOCUS_NONE:
+		restore_focus.grab_focus.call_deferred()
+	_sync_visibility()
+
+
+func _on_console_submitted(line: String) -> void:
+	_close_console_editor()
+	if is_instance_valid(_console_session):
+		_console_session.call_deferred("execute_line", line)
+
+
 func _input(event: InputEvent) -> void:
 	if _world_modal:
 		return
 	var gamepad_pause: bool = event is InputEventJoypadButton \
 		and event.button_index == JOY_BUTTON_START and event.pressed
+	if _console_open:
+		if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+			_close_console_editor()
+			get_viewport().set_input_as_handled()
+		return
 	if _lan_transfer_offer_is_visible() and (event.is_action_pressed(&"ui_cancel") or gamepad_pause):
 		_respond_to_lan_transfer_offer(false)
 		get_viewport().set_input_as_handled()
@@ -1062,6 +1192,12 @@ func _input(event: InputEvent) -> void:
 	if _gameplay_input_suppressed:
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey and not menu_open and not get_tree().paused:
+		var initial_text := _console_open_text_for_key(event as InputEventKey)
+		if initial_text != "__not_console_key__" and _can_open_console_editor():
+			_open_console_editor(initial_text)
+			get_viewport().set_input_as_handled()
+			return
 	if not menu_open and not get_tree().paused and event is InputEventKey:
 		var requested_page := _page_for_menu_shortcut(event as InputEventKey)
 		if requested_page >= 0:

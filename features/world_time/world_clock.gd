@@ -15,6 +15,9 @@ extends Node
 signal time_changed(time_of_day: float)
 ## Fires once for each new day the count reaches, including several at once.
 signal day_started(day: int)
+## Shared display time and phase for the sky and other presentation-only systems.
+## World minutes and day_started remain the simulation authority.
+signal presentation_changed(time_of_day: float, moon_phase: float)
 
 const HOURS_PER_DAY := 24.0
 const MINUTES_PER_DAY := 1440.0
@@ -95,11 +98,36 @@ var day_length_minutes := 16.0
 var running := true
 ## Seconds of cloud drift; shared so clouds line up across level changes.
 var cloud_time := 0.0
+## The hour currently shown by the sky and other presentation consumers. A solo
+## developer override shifts this readout while world_minutes keeps advancing.
+var presentation_time_of_day: float:
+	get:
+		if not can_override_presentation():
+			return time_of_day
+		if _presentation_frozen:
+			return _frozen_presentation_hour
+		return fposmod(time_of_day + _presentation_offset_hours, HOURS_PER_DAY)
+## Phase currently shown by the sky and reflections. This override is never saved
+## or sent to LAN guests; the persisted moon_phase remains authoritative.
+var presentation_moon_phase: float:
+	get:
+		if not can_override_presentation() or not _has_presentation_moon_override:
+			return moon_phase
+		return _presentation_moon_override
 
 var _sync_elapsed := 0.0
 var _participant := ClockSave.new(self)
 ## True while this game shows a LAN host's clock instead of its own.
 var _following_host := false
+var _presentation_offset_hours := 0.0
+var _presentation_frozen := false
+var _frozen_presentation_hour := 0.0
+var _has_presentation_moon_override := false
+var _presentation_moon_override := 0.5
+## Mirrored from the active HUD's solo-session policy. The app-level LAN
+## listener can be hosting in the background during ordinary solo play, so
+## `ColonyLan.is_host()` is not an authority for gameplay multiplayer state.
+var _presentation_multiplayer_active := false
 
 
 func _ready() -> void:
@@ -122,6 +150,7 @@ func _process(delta: float) -> void:
 	if is_counting():
 		advance_minutes(delta * hours_per_second() * 60.0)
 	time_changed.emit(time_of_day)
+	presentation_changed.emit(presentation_time_of_day, presentation_moon_phase)
 	_sync_elapsed += delta
 	if _sync_elapsed >= SYNC_INTERVAL:
 		_sync_elapsed = 0.0
@@ -156,6 +185,101 @@ func advance_minutes(minutes: float) -> void:
 func advance_to_hour(hour: float) -> void:
 	var target := fposmod(hour, HOURS_PER_DAY) * 60.0
 	advance_minutes(fposmod(target - fposmod(world_minutes, MINUTES_PER_DAY), MINUTES_PER_DAY))
+
+
+# --- Presentation-only developer overrides ------------------------------------
+
+## True only in an editor-free solo session. The playable HUD forwards the
+## same multiplayer/waiting state it uses for console permissions, avoiding a
+## false denial while the app-level LAN host merely listens in the background.
+## These values never affect the simulation clock, its save record, or LAN clock
+## messages.
+func can_override_presentation() -> bool:
+	return not Engine.is_editor_hint() and is_inside_tree() \
+		and not _following_host and not _presentation_multiplayer_active
+
+
+## Mirrors the current playable HUD's `is_solo_console_session()` policy.
+## Called only on LAN/waiting state changes, so presentation getters do not
+## look up the LAN runtime or traverse the scene tree every frame.
+func set_presentation_multiplayer_active(active: bool) -> void:
+	if _presentation_multiplayer_active == active:
+		return
+	_presentation_multiplayer_active = active
+	_emit_presentation_changed()
+
+
+## Set the displayed hour without moving the authoritative world clock.
+## When running, the sky continues at the world's normal rate from this hour.
+func set_presentation_time(hour: float) -> bool:
+	if not can_override_presentation() or not is_finite(hour):
+		return false
+	var normalized := fposmod(hour, HOURS_PER_DAY)
+	if _presentation_frozen:
+		_frozen_presentation_hour = normalized
+	else:
+		_presentation_offset_hours = fposmod(normalized - time_of_day, HOURS_PER_DAY)
+	_emit_presentation_changed()
+	return true
+
+
+## Shift the displayed hour by minutes. Positive and negative changes wrap over midnight.
+func adjust_presentation_time_minutes(minutes: float) -> bool:
+	if not is_finite(minutes):
+		return false
+	return set_presentation_time(presentation_time_of_day + minutes / 60.0)
+
+
+## Hold the current displayed hour. Simulation minutes, day events and clouds continue.
+func freeze_presentation_time() -> bool:
+	if not can_override_presentation():
+		return false
+	if _presentation_frozen:
+		return true
+	_frozen_presentation_hour = presentation_time_of_day
+	_presentation_frozen = true
+	_emit_presentation_changed()
+	return true
+
+
+## Resume presentation progression from the held hour without changing simulation time.
+func resume_presentation_time() -> bool:
+	if not can_override_presentation():
+		return false
+	if not _presentation_frozen:
+		return true
+	_presentation_offset_hours = fposmod(_frozen_presentation_hour - time_of_day, HOURS_PER_DAY)
+	_presentation_frozen = false
+	_emit_presentation_changed()
+	return true
+
+
+func is_presentation_time_frozen() -> bool:
+	return can_override_presentation() and _presentation_frozen
+
+
+## Override the displayed phase in normalized [0, 1) form, without saving it.
+func set_presentation_moon_phase(phase: float) -> bool:
+	if not can_override_presentation() or not is_finite(phase):
+		return false
+	_presentation_moon_override = fposmod(phase, 1.0)
+	_has_presentation_moon_override = true
+	_emit_presentation_changed()
+	return true
+
+
+## Clear every transient display override. Used when a fresh solo presentation is needed.
+func reset_presentation_overrides() -> void:
+	_presentation_offset_hours = 0.0
+	_presentation_frozen = false
+	_frozen_presentation_hour = time_of_day
+	_has_presentation_moon_override = false
+	_presentation_moon_override = moon_phase
+	_emit_presentation_changed()
+
+
+func _emit_presentation_changed() -> void:
+	presentation_changed.emit(presentation_time_of_day, presentation_moon_phase)
 
 
 # --- Saving -------------------------------------------------------------------
