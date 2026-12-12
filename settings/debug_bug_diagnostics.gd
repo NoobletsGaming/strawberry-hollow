@@ -6,6 +6,8 @@ class_name DebugBugDiagnostics
 const ACTION_WINDOW_MSEC := 60_000
 const MAX_ACTION_EVENTS := 256
 const BUILD_INFO_FILENAME := "build_info.json"
+const LEVEL_CAMERA_CONTROLLER_PROPERTY: StringName = &"_camera_ctrl"
+const LEVEL_TOUCH_HUD_PROPERTY: StringName = &"_touch_hud"
 const ALLOWED_DETAIL_KEYS := [
 	"active", "amount", "area", "cell", "count", "direction", "from", "item",
 	"outcome", "result", "scene", "slot", "source", "stage", "state", "to",
@@ -396,7 +398,7 @@ func _scene_snapshot(scene: Node, menu_open: Variant) -> Dictionary:
 		else:
 			menu_page = "title"
 	elif menu_open == true:
-		var hud := _get_property(_observed_runner, &"touch_hud") as Node
+		var hud := _get_property(scene, LEVEL_TOUCH_HUD_PROPERTY) as Node
 		var pause_open := _as_bool(_get_property(hud, &"menu_open", false))
 		var expression_picker := _get_property(hud, &"_expression_picker") as Node
 		if pause_open or (get_tree() != null and get_tree().paused):
@@ -420,7 +422,7 @@ func _player_snapshot() -> Dictionary:
 		return {}
 	var runner := _observed_runner
 	var camera_data := {}
-	var camera_controller := _get_property(runner, &"camera_ctrl") as Node
+	var camera_controller := _get_property(_observed_scene, LEVEL_CAMERA_CONTROLLER_PROPERTY) as Node
 	if is_instance_valid(camera_controller):
 		var camera := _get_property(camera_controller, &"active_camera") as Camera3D
 		if not is_instance_valid(camera) and get_viewport() != null:
@@ -495,7 +497,7 @@ func _lan_snapshot() -> Dictionary:
 func _read_menu_open() -> Variant:
 	if is_instance_valid(_observed_input) and _observed_input.has_method("is_menu_open"):
 		return _as_bool(_observed_input.call("is_menu_open"))
-	var hud := _get_property(_observed_runner, &"touch_hud") as Node
+	var hud := _get_property(_observed_scene, LEVEL_TOUCH_HUD_PROPERTY) as Node
 	if is_instance_valid(hud):
 		return _as_bool(_get_property(hud, &"menu_open", false))
 	return null

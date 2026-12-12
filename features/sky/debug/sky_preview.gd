@@ -29,10 +29,10 @@ var _phase_label: Label
 var _touch_was_processing := true
 
 
-func setup(sky: WorldSky, player: ParkourController) -> void:
+func setup(sky: WorldSky, chibi_input: ChibiInput, touch_hud: TouchControlsHUD) -> void:
 	_sky = sky
-	_input_handler = player.chibi_input
-	_touch_hud = player.touch_hud
+	_input_handler = chibi_input
+	_touch_hud = touch_hud
 
 
 func _ready() -> void:

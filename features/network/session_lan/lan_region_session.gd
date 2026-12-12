@@ -18,6 +18,7 @@ const POSE_INTERVAL := 0.05
 
 var _lan: Node
 var _runner: ParkourController
+var _camera_ctrl: ChibiCameraController
 var _hud: TouchControlsHUD
 var _bridge: RefCounted
 var _region_id: StringName = &""
@@ -43,12 +44,14 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-func configure(runner: ParkourController, region_id: StringName,
+func configure(runner: ParkourController, camera_ctrl: ChibiCameraController,
+		touch_hud: TouchControlsHUD, region_id: StringName,
 		spawn_transform: Transform3D) -> bool:
 	if runner == null or region_id.is_empty() or not spawn_transform.is_finite():
 		return false
 	_runner = runner
-	_hud = runner.touch_hud
+	_camera_ctrl = camera_ctrl
+	_hud = touch_hud
 	_region_id = region_id
 	_lan = get_node_or_null("/root/ColonyLan")
 	if not is_instance_valid(_lan):
@@ -799,11 +802,11 @@ func _place_runner_at_spawn(spawn_transform: Transform3D) -> void:
 		spawn_transform.basis.orthonormalized(), spawn_transform.origin
 	)
 	_runner.reset_physics_interpolation()
-	if _runner.camera_ctrl != null:
-		var camera_pitch := _runner.camera_ctrl.pitch
-		_runner.camera_ctrl.yaw = spawn_transform.basis.orthonormalized().get_euler().y
-		_runner.camera_ctrl.pitch = camera_pitch
-		_runner.camera_ctrl.reset_after_teleport()
+	if is_instance_valid(_camera_ctrl):
+		var camera_pitch := _camera_ctrl.pitch
+		_camera_ctrl.yaw = spawn_transform.basis.orthonormalized().get_euler().y
+		_camera_ctrl.pitch = camera_pitch
+		_camera_ctrl.reset_after_teleport()
 
 
 func _update_lan_pause_mode() -> void:
