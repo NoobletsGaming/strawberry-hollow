@@ -1,14 +1,12 @@
 # Runner reader contract
 
-**Issue:** [#26](https://github.com/NoobletsGaming/strawberry-hollow/issues/26)
-**Checkpoint:** 1 — review this inventory and proposed interface before migrating readers.
-**Source snapshot:** `cda4c6c0286a6068181b6d2441a07abe8dbae69f`, the frozen #126 baseline.
+[Issue #26](https://github.com/NoobletsGaming/strawberry-hollow/issues/26) · Frozen source [cda4c6c](https://github.com/NoobletsGaming/strawberry-hollow/commit/cda4c6c0286a6068181b6d2441a07abe8dbae69f)
 
-This is a source inventory and contract proposal. It changes no runtime code and migrates no readers. The starting inventory is the `Consumers outside the runner` section of #126’s `docs/benchmarks/character-baseline/dependencies.md`; I checked it against the frozen source, then searched untyped and dynamically accessed player references as well. The list below covers production scripts outside `features/runner`. Tests and editor/replay tooling are excluded. Runner scene instances are recorded separately.
+The inventory covers 34 production scripts outside `features/runner` at the frozen revision. It expands the #126 dependency inventory with untyped and dynamic access, including debug diagnostics. Tests and editor or replay tools are excluded. The final list of permitted direct accesses lives in `tests/test_runner_read_boundary.gd`.
 
-## Proposed interface
+## Approved interface
 
-Expose one cached `ChibiRunnerReadView` from `ParkourController.get_read_view()`. Put the wrapper under `features/runner/movement/`; keep its constructor and actor binding internal to the runner. It holds a `WeakRef` to the controller and exposes only typed methods returning value types:
+`ParkourController.get_read_view()` exposes one cached `ChibiRunnerReadView`. The wrapper lives under `features/runner/movement/`; its constructor and actor binding stay internal to the runner. It holds a `WeakRef` to the controller and exposes only typed methods returning value types:
 
 ```gdscript
 class_name ChibiRunnerReadView
@@ -27,11 +25,11 @@ Each call reads the controller’s live state; the view stores no snapshot or ga
 
 **Water contract:** the current `get_active_water() -> WaterBody3D` returns a mutable node reference. The read view returns only `has_active_water()`. The other current readers use active water only for a null check. `valley_footsteps.gd` passes the active-water reference to `WaterBody3D.find_at()` and then checks only whether the result is null; omitting the `previous` argument preserves that condition because the argument only breaks ties between valid candidates. No water-system API change is needed.
 
-The proposed public entry point is only `ParkourController.get_read_view() -> ChibiRunnerReadView`; outside code then asks the view for one of the methods above. This view does not absorb existing typed requests such as `request_jump()`. Station entry and trampoline actions, reset/teleport commands, inventory operations, expression requests, camera/HUD operations, wind binding, detailed collision queries, animation/pose data and runner configuration remain separate contracts. Expression requests continue to go through `ExpressionDirector` as described in `docs/references/actor-state-machines.md`.
+The public entry point is only `ParkourController.get_read_view() -> ChibiRunnerReadView`; outside code then asks the view for one of the methods above. This view does not absorb existing typed requests such as `request_jump()`. Station entry and trampoline actions, reset/teleport commands, inventory operations, expression requests, camera/HUD operations, wind binding, detailed collision queries, animation/pose data and runner configuration remain separate contracts. Expression requests continue to go through `ExpressionDirector` as described in `docs/references/actor-state-machines.md`.
 
 ## External production use inventory
 
-Files are sorted by path. `Q` marks observations, `R` marks requests or writes, `P` marks camera/input/HUD or expression presentation, `H` marks hierarchy/child access, and `O` marks other owned components, signals, or typed binding. Entries under `Q` are candidates to move only when they match the proposed methods; their remaining details stay outside the view.
+Files are sorted by path. `Q` marks observations, `R` marks requests or writes, `P` marks camera/input/HUD or expression presentation, `H` marks hierarchy/child access, and `O` marks other owned components, signals, or typed binding. The migration status below records which matching observations now use the approved methods; other dependencies stay outside the view.
 
 | File | Q — observations | R — requests / writes | P — camera, input, HUD, expressions | H / O — hierarchy, owned components, other |
 | --- | --- | --- | --- | --- |
@@ -65,9 +63,12 @@ Files are sorted by path. `Q` marks observations, `R` marks requests or writes, 
 | `levels/nature_obstacle_course/nature_obstacle_course.gd` | `global_rotation`, `adaptive_grounded_movement` | changes `collision_shape`, profile flag, `global_rotation`, `reset_for_respawn()`, `wind_field`; consumes/removes `inventory` | `chibi_input`, `anim_ctrl`, `touch_hud`, `camera_ctrl`, `expression_director` | `get_node_or_null("ChibiRigBinder/ChibiCarryPresenter")`; `get_map_character_marker` is not used here; typed runner binding |
 | `levels/rooftop_gym/scripts/rooftop_gym_controller.gd` | `global_position`, `global_transform`, `get_rid()`, `get_map_character_marker()` | assigns `wind_field`, `reset_for_respawn()` | `chibi_input`, `camera_ctrl`, `touch_hud`, `juice`; connects runner footstep signals | `find_children()`, `get_children()` and `get_parent()` in this file walk rooftop geometry, not runner children; typed runner binding |
 | `levels/rooftop_gym/scripts/tower_fall_meter.gd` | `global_position`, `is_on_floor()`, `current_state` | — | `chibi_input.dive_held` | resolves a runner path and casts it |
+| `settings/debug_bug_diagnostics.gd` | `current_state` (state event and snapshot), `global_position` (player position and map cell), `is_on_floor()`, `velocity`, `current_anim_label`, `flow_level` | — | `camera_ctrl`, `touch_hud` | player-group lookup, runner state signal, carry-presenter child lookup |
 | `ui/emoji_picker.gd` | — | requests/releases expressions through `ExpressionDirector` | — | `setup(Node)` calls `get_node_or_null()` for `ExpressionDirector`, `ChibiInput`, and `TouchControlsHUD`; then uses their dynamic methods |
 | `ui/hud/touch_controls.gd` | `has_method("get_map_character_marker")` | — | — | `try_bind_level_map_from_runner(Node)` walks `get_parent()` and binds a dynamic marker callback |
 | `ui/menu/scripts/main_menu.gd` | — | — | expression warmup begin/end through `expression_director` | preloads/casts `ParkourController`; obtains it from the rooftop preview |
+
+**Diagnostics migration status:** `_find_runner()` resolves a `ParkourController`, and its state event, position, state, grounded and map-cell observations now use the approved view. A non-controller player-group member produces no player snapshot. Velocity, animation label, flow, camera/HUD and carry-presenter observations remain outside this value-only contract.
 
 ### Runner scene placement
 
@@ -75,13 +76,11 @@ Production/playable scene references to `features/runner/chibi_runner.tscn` are 
 
 The issue checklist’s example `levels/rooftop_gym/scripts/rooftop_reactions.gd` is stale: no such production script exists. Automatic reaction logic currently lives in `features/runner/expressions/scripts/runner_automatic_reactions.gd`, inside the runner boundary; it directly observes movement state and uses the runner-owned expression director.
 
-The camera/HUD follow-up #27 is in progress in parallel. Once it lands, limit direct `camera_ctrl` and `touch_hud` access to the four level binding sites it names: First Steps Valley, Intro Home, Rooftop Gym, and Nature Obstacle Course. This #26 checkpoint records those dependencies and does not implement #27.
+The parallel camera and HUD change in #27 limits direct `camera_ctrl` and `touch_hud` access to the four level binding sites it names: First Steps Valley, Intro Home, Rooftop Gym, and Nature Obstacle Course. This #26 checkpoint records those dependencies and does not implement #27.
 
 ## Boundary test design and exceptions
 
-Add a standalone source boundary check, following existing line-scanning tests under `tests/sh_*`. Scan production `.gd` and `.tscn` files outside `features/runner`. Check class names and preloads, runner scene paths, typed aliases, common runner/player/body aliases, direct member access, signal connections, dynamic `call/get/set` names, group lookups, and child paths used on a runner. Keep an explicit path-to-member allowlist for the remaining legacy direct calls; do not exempt whole files. Remove each read member from the allowlist as its reader migrates. Permit only `get_read_view()` as the controller entry point for the new view, then check its method names against the contract above.
-
-The test should include self-check source lines that prove it rejects a new `runner.get_capsule_center()` direct read, an unlisted direct property, a dynamic `call("...")`/`get("...")`, a runner child lookup such as `get_node_or_null("ChibiInput")`, and an untyped group-based `Node3D` position read. It should allow `runner.get_read_view().get_capsule_center_world()` and an unrelated object’s `global_position`. Report file, line, member, and which allowlist entry must be reviewed.
+Run `tests/test_runner_read_view.gd` to verify live values and the view’s lifetime. Run `tests/test_runner_read_boundary.gd` to check production scripts and scenes under `features/`, `levels/`, `settings/` and `ui/`. The scanner uses source patterns for typed references, aliases, player group queries, child lookups and dynamic reads. Computed names and arbitrary runtime dispatch still require review. Adding a scene instance of the preset is allowed.
 
 Temporary allowlist reasons, each kept narrow by file and member:
 
@@ -98,8 +97,8 @@ The source inventory listed `add_child()`, `set_meta()` and `collision_layer` as
 
 These are migration exceptions, not part of `ChibiRunnerReadView`. The boundary test’s self-check must fail against a deliberately added outside use and pass against the reviewed allowlist plus the wrapper entry point.
 
-## Review questions
+## Contract decisions
 
-1. Approve or revise `ChibiRunnerReadView` and the method names before reader migrations.
-2. Confirm that `has_active_water() -> bool` covers the current reader needs. The `WaterBody3D.find_at()` caller checks only whether a valid candidate exists, so it can omit the previous-water tie-break reference without changing that condition.
-3. Confirm the existing `String` state label is adequate for this no-behavior-change checkpoint; typed movement-state migration is separate.
+1. `ChibiRunnerReadView` and its method names are approved for reader migrations.
+2. `has_active_water() -> bool` covers the current reader needs. The `WaterBody3D.find_at()` caller checks only whether a valid candidate exists, so it can omit the previous-water tie-break reference without changing that condition.
+3. The existing `String` state label is adequate for this no-behavior-change checkpoint; typed movement-state migration is separate.

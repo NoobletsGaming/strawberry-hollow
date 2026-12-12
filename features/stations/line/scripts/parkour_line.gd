@@ -138,12 +138,14 @@ func _on_body_exited(body: Node3D) -> void:
 func _try_attach(player: ParkourController) -> void:
 	if _has_rider or not is_instance_valid(player):
 		return
-	if player.is_on_floor():
+	var read_view := player.get_read_view()
+	if not read_view.is_available() or read_view.is_grounded():
 		return
 	var line_len := end_offset.length()
 	if line_len < (1.20 if is_zip_line else 0.80):
 		return
-	var local_center := to_local(player.get_capsule_center())
+	var capsule_center := read_view.get_capsule_center_world()
+	var local_center := to_local(capsule_center)
 	var dir := end_offset / line_len
 	var raw_dist := local_center.dot(dir)
 	var dist := 0.0
@@ -162,7 +164,7 @@ func _try_attach(player: ParkourController) -> void:
 		var line_xz := Vector3(line_direction.x, 0.0, line_direction.z).normalized()
 		# The rider's hands meet the moving handle, below and slightly behind the cable.
 		connector_world -= line_xz * 0.29 + Vector3.UP * 0.76
-	if player.get_capsule_center().distance_to(connector_world) > CONNECTOR_REACH:
+	if capsule_center.distance_to(connector_world) > CONNECTOR_REACH:
 		return
 	player.try_enter_parkour_line(self, is_zip_line, t, line_len, zip_speed_min, zip_speed_max)
 

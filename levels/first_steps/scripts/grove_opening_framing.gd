@@ -125,7 +125,9 @@ func _physics_process(delta: float) -> void:
 		if _runner == null:
 			return
 
-	var dist := _runner.global_position.distance_to(STATION_B)
+	var runner_read_view := _runner.get_read_view()
+	var runner_position := runner_read_view.get_world_position()
+	var dist := runner_position.distance_to(STATION_B)
 	if not _triggered and dist <= TRIGGER_RADIUS:
 		_triggered = true
 		_assist_active = camera_assist_enabled
@@ -142,7 +144,7 @@ func _physics_process(delta: float) -> void:
 		if look_active or dist > ASSIST_EXIT_RADIUS or _assist_timer >= ASSIST_MAX_SECONDS:
 			release_framing_assist()
 		elif is_instance_valid(_camera_ctrl):
-			var to_tree := SKY_REVEAL_TARGET - _runner.global_position
+			var to_tree := SKY_REVEAL_TARGET - runner_position
 			var flat := Vector2(to_tree.x, to_tree.z)
 			if flat.length_squared() > 1.0:
 				var desired_yaw := atan2(-flat.x, -flat.y)

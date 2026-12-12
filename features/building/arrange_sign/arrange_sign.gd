@@ -77,11 +77,14 @@ func _physics_process(_delta: float) -> void:
 
 
 func _can_reach() -> bool:
-	var offset := runner.global_position - (global_position + pad_offset)
+	var actor := runner as ParkourController
+	var runner_position := actor.get_read_view().get_world_position() \
+		if actor != null else runner.global_position
+	var offset := runner_position - (global_position + pad_offset)
 	if absf(offset.y) > 0.8 or Vector2(offset.x, offset.z).length() > pad_radius:
 		return false
 	var height := Vector3.UP * 0.6
-	var query := PhysicsRayQueryParameters3D.create(runner.global_position + height, global_position + height, 1)
+	var query := PhysicsRayQueryParameters3D.create(runner_position + height, global_position + height, 1)
 	query.exclude = [_body.get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 

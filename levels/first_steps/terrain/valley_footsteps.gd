@@ -74,8 +74,11 @@ func _process(delta: float) -> void:
 func _physics_process(_delta: float) -> void:
 	if _trail == null or _runner.pose_mod == null or _terrain.tessellation_level == 0:
 		return
-	var grounded := _runner.current_state == "Locomotion" and _runner.is_on_floor()
-	var settling := grounded and _runner.resolved_planar_speed < _runner.config.run_anim_threshold
+	var runner_read_view := _runner.get_read_view()
+	var grounded := runner_read_view.get_movement_mode() == "Locomotion" \
+		and runner_read_view.is_grounded()
+	var settling := grounded \
+		and runner_read_view.get_planar_speed() < _runner.config.run_anim_threshold
 	for foot in FOOT_SIDES.size():
 		var contact := _moss_contacts[foot]
 		var anchor := _runner.pose_mod.get_ground_contact_target_world(foot, Vector3.INF)
@@ -92,7 +95,7 @@ func _physics_process(_delta: float) -> void:
 					sole + Vector3.UP * 0.05, sole - Vector3.UP * 0.05, 1, [_runner.get_rid()])
 				var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 				if not hit.is_empty() and hit.rid == _terrain.collision.get_rid() \
-						and WaterBody3D.find_at(_runner, hit.position, _runner.get_active_water()) == null:
+						and WaterBody3D.find_at(_runner, hit.position) == null:
 					_press_moss(foot, hit.position, -_runner.visual_pivot.global_basis.z)
 					continue
 		if contact.is_finite():

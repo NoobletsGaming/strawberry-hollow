@@ -171,7 +171,8 @@ func _exit_tree() -> void:
 
 
 func _jump_dust_warmup_position() -> Vector3:
-	var point := _player.global_position
+	var player_read_view := _player.get_read_view()
+	var point := player_read_view.get_world_position()
 	var viewport := get_viewport()
 	var camera := viewport.get_camera_3d()
 	if camera == null:
@@ -188,12 +189,12 @@ func _jump_dust_warmup_position() -> Vector3:
 	)
 	var ground_hit := get_world_3d().direct_space_state.intersect_ray(ground_query)
 	if ground_hit.is_empty():
-		point = _player.global_position
+		point = player_read_view.get_world_position()
 	else:
 		point.y = Vector3(ground_hit.position).y + 0.02
 	var visible_bounds := viewport.get_visible_rect().grow(-12.0)
 	if camera.is_position_behind(point) or not visible_bounds.has_point(camera.unproject_position(point)):
-		point = _player.global_position
+		point = player_read_view.get_world_position()
 	return point
 
 
@@ -308,7 +309,7 @@ func _clear_rooftop_footprints() -> void:
 func _physics_process(_delta: float) -> void:
 	if _player == null or _covered_load_input_suppressed:
 		return
-	if _pending_zone < 0 and _player.global_position.y < -10.0 and not zone_spawns.is_empty():
+	if _pending_zone < 0 and _player.get_read_view().get_world_position().y < -10.0 and not zone_spawns.is_empty():
 		_pending_zone = 0
 	if _pending_zone >= 0:
 		var index := _pending_zone

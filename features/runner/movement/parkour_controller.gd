@@ -73,6 +73,7 @@ const LEDGE_CATCH_SNAPSHOT_WINDOW := 0.12
 var current_state: String = "Locomotion"
 var current_anim_label: String = "Idle"
 var flow_level: float = 0.0
+var _read_view: ChibiRunnerReadView
 var external_walk_speed_cap: float = 99.0 # Used by ChibiPool wading slowdown
 ## Visit-local opt-in for the Nature Obstacle Course. Ordinary production routes
 ## leave this false and keep the shipped grounded movement unchanged.
@@ -334,6 +335,13 @@ func _ready() -> void:
 	if touch_hud != null:
 		touch_hud.bind_player_inventory(inventory, hotbar)
 		touch_hud.setup_expression_picker(self)
+
+
+## Returns this actor's cached, live read-only view for external systems.
+func get_read_view() -> ChibiRunnerReadView:
+	if _read_view == null or not is_instance_valid(_read_view):
+		_read_view = ChibiRunnerReadView.new(self)
+	return _read_view
 
 
 func get_map_character_marker(level_root: Node3D) -> Dictionary:

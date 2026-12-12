@@ -83,11 +83,14 @@ func _build_trampoline() -> void:
 
 
 func land_on_top(player: ParkourController, impact_velocity: float, was_on_floor: bool) -> bool:
-	if not is_instance_valid(player) or player.current_state != "Locomotion":
+	if not is_instance_valid(player):
+		return false
+	var read_view := player.get_read_view()
+	if not read_view.is_available() or read_view.get_movement_mode() != "Locomotion":
 		return false
 	if was_on_floor or impact_velocity >= -0.1:
 		return false
-	var local_feet := to_local(player.global_position)
+	var local_feet := to_local(read_view.get_world_position())
 	if absf(local_feet.y - PAD_TOP) > LANDING_HEIGHT_TOLERANCE:
 		return false
 	if Vector2(local_feet.x, local_feet.z).length() > PAD_RADIUS + player.config.capsule_radius + 0.025:

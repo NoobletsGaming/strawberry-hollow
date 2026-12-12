@@ -178,7 +178,7 @@ func _physics_process(delta: float) -> void:
 		return
 	for body in _grab_area.get_overlapping_bodies():
 		var player := body as ParkourController
-		if player != null and player.get_capsule_center().distance_to(get_connector_world()) <= CONNECTOR_REACH:
+		if player != null and player.get_read_view().get_capsule_center_world().distance_to(get_connector_world()) <= CONNECTOR_REACH:
 			if player.try_enter_rope_swing(self):
 				break
 
