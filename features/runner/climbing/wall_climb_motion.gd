@@ -67,6 +67,7 @@ var _gaze_carry_strength := 0.0
 var _input_retry := 0.0
 var _neutral_hold_time := 0.0
 var _last_direction := Vector3.ZERO
+var _last_successful_two_hand_gap_heading := Vector3.ZERO
 var _pending_lateral_gap: Dictionary = {}
 var _manual_lateral_gap_flight := false
 var _manual_lateral_gap_one_hand_armed := false
@@ -106,6 +107,7 @@ func reset() -> void:
 	_input_retry = 0.0
 	_neutral_hold_time = 0.0
 	_last_direction = Vector3.ZERO
+	_last_successful_two_hand_gap_heading = Vector3.ZERO
 	_clear_pending_lateral_gap()
 	_manual_lateral_gap_flight = false
 	_manual_lateral_gap_one_hand_armed = false
@@ -475,6 +477,7 @@ func _begin_leap(pick: Dictionary, origin: Vector3, heading: Vector3, manual_lat
 		else:
 			duration = clampf(0.43 + planar_distance * 0.12 + rise * 0.08, 0.50, 0.68)
 	_begin(pick, Phase.JUMP, duration)
+	_last_successful_two_hand_gap_heading = Vector3.ZERO
 	_leap_heading = heading.normalized() if heading.length_squared() > 0.0001 else frame.y
 	_braced_leap = not _short_side_hop \
 		and _start.distance_to(_finish) >= BRACED_LEAP_MIN_DISTANCE \
@@ -618,12 +621,12 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 					return Result.CONTINUE
 				_clear_pending_lateral_gap()
 			var started := _try_reach(heading)
+			if not started:
+				started = _try_corner_transfer(heading)
 			if not started and _is_lateral_gap_heading(heading):
 				started = _try_short_same_hold_lateral_lead_reach(heading)
 			if not started and _is_lateral_gap_heading(heading):
 				started = _try_regrip_lateral_destination_hold(heading)
-			if not started:
-				started = _try_corner_transfer(heading)
 			if not started:
 				var capability := _wall_capability()
 				if capability != null:
@@ -660,6 +663,7 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 		_corner_face = {}
 		_corner_controls.clear()
 		frame = _corner_frame
+		_last_successful_two_hand_gap_heading = Vector3.ZERO
 		phase = Phase.HOLD
 		_next_lead = 1 - _lead
 		_input_retry = 0.0
@@ -755,6 +759,8 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 		contacts[one_hand_limb] = _planned[one_hand_limb]
 		contacts[1 - one_hand_limb] = {}
 		_lead = one_hand_limb
+	if completed_manual_gap and catch_hand_count == 2:
+		_last_successful_two_hand_gap_heading = _leap_heading
 	phase = Phase.HOLD
 	_clear_lateral_reach_state()
 	_braced_leap = false
@@ -799,7 +805,11 @@ func _try_short_same_hold_lateral_lead_reach(heading: Vector3) -> bool:
 	if not _contact_is_live(source) or not _contact_is_live(support):
 		return false
 	var source_collider := source.get("collider") as StaticBody3D
-	if not is_instance_valid(source_collider):
+	var support_collider := support.get("collider") as StaticBody3D
+	if not is_instance_valid(source_collider) or not is_instance_valid(support_collider):
+		return false
+	if source_collider == support_collider \
+			and not _is_reverse_of_last_successful_two_hand_gap(heading):
 		return false
 	var source_point: Vector3 = source["point"]
 	var candidates := Geometry.find_contacts(
@@ -846,6 +856,13 @@ func _try_short_same_hold_lateral_lead_reach(heading: Vector3) -> bool:
 				_reach_heading = heading
 			return true
 	return false
+
+
+func _is_reverse_of_last_successful_two_hand_gap(heading: Vector3) -> bool:
+	return _last_successful_two_hand_gap_heading.length_squared() > 0.0001 \
+		and _is_lateral_gap_heading(heading) \
+		and _last_successful_two_hand_gap_heading.normalized().dot(heading.normalized()) \
+		<= LATERAL_GAP_OPPOSITE_DIRECTION_DOT
 
 
 func _try_regrip_lateral_destination_hold(heading: Vector3) -> bool:
