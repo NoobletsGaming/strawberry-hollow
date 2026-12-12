@@ -70,6 +70,80 @@ Where the people in the world are. `track(key, node)` follows a node. `set_posit
 
 The world's time in game minutes: `now_minutes()`. The game supplies a subclass that reads its own clock. Tests supply one they set by hand. The addon never looks a clock up itself.
 
+### SimWorld
+
+The living world as plain data, with no scene in it. It is the one owner and writer of everything it holds. `SimWorld.new(seed, clock_minute)`. In play, `SimService` creates it; tests create it directly.
+
+- **Entities** are integer IDs from a saved counter and are never reused.
+  - `spawn({component: row}) -> int` and `despawn(id) -> bool`
+  - `is_alive(id)`, `entity_count()`, `next_id()`
+  - `last_updated(id)`, the tick a rule last stepped it
+- **Components** are a name and a row of plain values. They can be added and removed at any time.
+  - `add_component(id, name, row)`, `remove_component(id, name)`, `has_component(id, name)`
+  - `get_component(id, name)` returns a copy.
+  - `get_field(id, name, field, fallback)` and `set_field(id, name, field, value)`
+  - `components_of(id)`
+  - `query([names]) -> PackedInt64Array` returns every entity with all of them, in ascending ID order.
+- **Commands:** `submit(command) -> String` checks a `SimCommand` now and queues it for the next tick. It returns the reason it was refused, or `""`. `pending_commands()` counts the queue.
+- **Changes:** `take_changes() -> SimChanges` returns what changed since the last call. `revision` rises by one for each non-empty set.
+- **Time and randomness:**
+  - `tick` counts the ticks run so far.
+  - `start_minute` is the clock minute at tick 0, and `minute_of(tick)` converts back.
+  - `TICK_MINUTES` is the length of a tick.
+  - `rng()` is the world's seeded generator. Rules use it, never the global one.
+- **Data:** `to_data()` returns the whole world as plain data in a fixed order, and `load_data(data) -> bool` replaces it, changing nothing if the data does not make sense. Queued commands and open changes are not included.
+
+### SimScheduler
+
+Advances a world in whole fixed ticks. `SimScheduler.new(world)`.
+
+- `add_system(system)` adds a rule, ordered by `Phase` and then by the order added.
+- `systems()` lists the rules in the order they run.
+- `step()` runs one tick: apply queued commands, then run every rule that is due.
+- `advance_to(clock_minutes, max_ticks := -1) -> int` runs every tick that has fallen due by that clock minute, optionally at most `max_ticks` of them now. The frame rate never changes the result.
+- `Phase`: `ENVIRONMENT`, `PLANTS`, `POLLINATION`, `NEEDS`, `TASKS`, `DECISIONS`, `TRAVEL`.
+
+### SimSystem, SimCommand, SimChanges
+
+A rule extends `SimSystem` and overrides:
+
+- `needs() -> Array[StringName]`: the components an entity must have.
+- `phase() -> int`
+- `every_ticks() -> int`
+- `step(world, elapsed_minutes, ids)`: advance those entities.
+
+A rule keeps no state of its own and never calls another rule.
+
+A request from outside (a player watering a plant) extends `SimCommand`:
+
+- `actor` is the stable ID of the player who asked.
+- `check(world) -> String` must change nothing.
+- `apply(world)` runs only after `check` passed in the same tick.
+- `describe()` names it for the change list.
+
+`SimChanges` is read as arrays: `spawned`, `despawned`, `changed` and `refused`, plus `from_revision`, `to_revision`, `is_empty()` and `components_changed(id)`. A view whose last applied revision is not `from_revision` has missed a set and should read the world afresh.
+
+### Example
+
+```gdscript
+class Drying extends SimSystem:
+	func needs() -> Array[StringName]:
+		return [&"moisture"]
+	func phase() -> int:
+		return SimScheduler.Phase.PLANTS
+	func step(world: SimWorld, minutes: float, ids: PackedInt64Array) -> void:
+		for id in ids:
+			var level: float = world.get_field(id, &"moisture", &"level", 0.0)
+			world.set_field(id, &"moisture", &"level", maxf(0.0, level - 0.01 * minutes))
+
+var world := SimWorld.new(42, 0.0)
+var scheduler := SimScheduler.new(world)
+scheduler.add_system(Drying.new())
+var flower := world.spawn({&"moisture": {&"level": 1.0}})
+scheduler.advance_to(30.0)          # 30 ticks of one game minute
+var changes := world.take_changes() # changes.changed has the flower
+```
+
 ### Packed columns
 
 A component that thousands of entities share, such as a plant's moisture, can be stored as packed columns instead of one dictionary per row:

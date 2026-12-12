@@ -25,9 +25,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_seed_global_clock_save()
-	var save_points := root.get_node_or_null("SavePoints")
+	var save_points := root.get_node_or_null("SaveHub")
 	if save_points != null:
-		save_points.save_point.connect(_on_save_point)
+		save_points.moment.connect(_on_save_point)
 
 	var packed := load(COURSE_SCENE) as PackedScene
 	_check(packed != null, "The normal Nature Obstacle Course scene loads")
@@ -393,7 +393,7 @@ func _check(condition: bool, description: String) -> void:
 
 
 func _finish(save_points: Node) -> void:
-	if save_points != null and save_points.save_point.is_connected(_on_save_point):
-		save_points.save_point.disconnect(_on_save_point)
+	if save_points != null and save_points.moment.is_connected(_on_save_point):
+		save_points.moment.disconnect(_on_save_point)
 	print("=== NATURE COURSE SESSION: %d checks, %d failures ===" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)

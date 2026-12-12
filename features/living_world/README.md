@@ -6,7 +6,7 @@ Chibi's composition of a loaded world. It decides which `addons/sh_sim` services
 
 - `living_world.gd`: `LivingWorld.open()` creates and starts a level's session.
 - `world_clock_time.gd`: a `WorldTime` that reads the `WorldClock` autoload.
-- `save_points_bridge.gd`: a service that forwards `SavePoints` moments to the session.
+- `world_save_service.gd`: the world's `sh_save` scope, fed by `SaveHub` moments.
 
 ## Opening a session
 
@@ -37,10 +37,16 @@ Each level root keeps a public `world_session` property. It passes the session t
 3. Give the service a static `of(session)` lookup.
 4. Do not add services in level scripts.
 
-Planned: the event bus (#29), the world save (#9, through #102) and the view binder (#10).
+Every session also gets a `WorldSaveService`, added last so it closes first. Planned: the event bus (#29), the simulation's save (#9) and the view binder (#10).
+
+## The world save
+
+`WorldSaveService` opens the world's `sh_save` scope at `user://worlds/<world_id>/` when the session is created, and closes it when the session closes. See [sh_save](../../addons/sh_save/README.md).
+
+- Register a world record in it: `WorldSaveService.of(session).scope.register(record)`. Services do this in `_start`, and a level does it after `LivingWorld.open()` returns. The intro room is the `building` record of the `intro` world (`BuildRecord`).
+- It passes the `SaveHub` moments `close`, `exit`, `background` and `interval` to `session.save()`, and writes the scope whenever the session saves. It does not pass on `scene_changed`: that arrives after the old level is gone, so the session saves itself with reason `level_exit` as it leaves the tree.
+- A guest session's scope has no authority, so host-only records are neither read nor written. The scope follows `role_changed`.
 
 ## Bridges
 
-`SavePointsBridge` forwards the `SavePoints` moments `close`, `exit`, `background` and `interval` to `session.save()`. It does not forward `scene_changed`. That arrives after the old level is gone, so the session saves itself with reason `level_exit` when it leaves the tree.
-
-The `sh_save` addon (#102) replaces this bridge. The world save becomes a world-scope participant there.
+`WorldClockTime` reads `WorldClock` for the session's time. `WorldSaveService` is the bridge to `SaveHub`.

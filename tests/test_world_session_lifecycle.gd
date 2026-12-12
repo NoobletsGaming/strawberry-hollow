@@ -1,6 +1,6 @@
 extends SceneTree
 ## WorldSession through real scene changes: one live session per level, torn
-## down on every exit, SavePoints routing, and no growth over repeated visits.
+## down on every exit, SaveHub moment routing, and no growth over repeated visits.
 
 const MENU := "res://ui/menu/main_menu.tscn"
 const SCENE_TIMEOUT_MSEC := 90000
@@ -142,7 +142,7 @@ func _case_level_to_level() -> void:
 
 
 func _case_save_points() -> void:
-	var points: Node = root.get_node("SavePoints")
+	var points: Node = root.get_node("SaveHub")
 	if not await _go(GYM):
 		return
 	var session := _session_of(current_scene)
@@ -150,11 +150,11 @@ func _case_save_points() -> void:
 		return
 	var saves: Array = []
 	session.saving.connect(func(reason: StringName) -> void: saves.append(reason))
-	points.call(&"request", &"background")
+	points.call(&"request_moment", &"background")
 	_check(saves == [&"background"], "background reaches session once: %s" % [saves])
 	await process_frame
 	await process_frame
-	points.call(&"request", &"scene_changed")
+	points.call(&"request_moment", &"scene_changed")
 	_check(saves == [&"background"], "scene_changed does not reach session: %s" % [saves])
 	session = null
 	await _go(MENU)
@@ -162,12 +162,14 @@ func _case_save_points() -> void:
 
 
 func _snapshot() -> Dictionary:
-	var points: Node = root.get_node("SavePoints")
+	var points: Node = root.get_node("SaveHub")
 	return {
 		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
 		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
 		"orphans": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)),
-		"connections": points.get_signal_connection_list(&"save_point").size(),
+		"connections": points.get_signal_connection_list(&"moment").size(),
+		"world_scopes": points.call(&"world_scopes").size(),
+		"participants": SaveScope.live_participants(),
 	}
 
 
@@ -195,6 +197,8 @@ func _case_leaks() -> void:
 	print("leak visit 10: ", visit10)
 	_check(int(visit10["nodes"]) <= int(visit2["nodes"]), "node count grew %s -> %s" % [visit2["nodes"], visit10["nodes"]])
 	_check(int(visit10["orphans"]) <= int(visit2["orphans"]), "orphans grew %s -> %s" % [visit2["orphans"], visit10["orphans"]])
-	_check(int(visit10["connections"]) <= int(visit2["connections"]), "save_point connections grew %s -> %s" % [visit2["connections"], visit10["connections"]])
+	_check(int(visit10["connections"]) <= int(visit2["connections"]), "SaveHub moment connections grew %s -> %s" % [visit2["connections"], visit10["connections"]])
+	_check(int(visit10["world_scopes"]) == 0, "world scopes left open in the menu: %s" % visit10["world_scopes"])
+	_check(int(visit10["participants"]) <= int(visit2["participants"]), "save participants grew %s -> %s" % [visit2["participants"], visit10["participants"]])
 	_check(int(visit10["objects"]) <= int(visit2["objects"]), "object count grew %s -> %s" % [visit2["objects"], visit10["objects"]])
 	print("case %s: leaks" % ["ok" if not _failed else "FAILED"])

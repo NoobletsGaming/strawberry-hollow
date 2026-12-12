@@ -128,7 +128,7 @@ func _damaged_saves() -> void:
 	await _close()
 	_store(SAVE, "{ not json")
 	await _open()
-	var backup: Array = JSON.parse_string(good)["items"]
+	var backup: Array = JSON.parse_string(good)["data"]["items"]
 	_expect(_ids() == backup.size(), "The backup is restored.")
 	for entry: Dictionary in backup:
 		var restored := _layout.item(int(entry.id))
@@ -163,8 +163,8 @@ func _damaged_saves() -> void:
 
 ## Readable JSON the game cannot load: a newer version, or an item it no longer has.
 func _rejected_saves() -> void:
-	var newer := JSON.stringify({"version": 99, "items": [], "next_id": 1})
-	var retired := JSON.stringify({"version": 1, "next_id": 2, "items": [{"id": 1,
+	var newer := _record(99, {"version": 99, "items": [], "next_id": 1})
+	var retired := _record(1, {"version": 1, "next_id": 2, "items": [{"id": 1,
 			"def": "retired_item", "owner": 0, "surface": "bedroom_floor", "at": [0, 0]}]})
 
 	# Neither file loads.
@@ -196,6 +196,11 @@ func _rejected_saves() -> void:
 	_expect(_kept(retired), "The rejected save is kept aside.")
 	_expect(_kept("an earlier casualty"), "An earlier set-aside file is not overwritten.")
 	await _close()
+
+
+## A room in the sh_save record envelope, as the scope writes it.
+func _record(version: int, data: Dictionary) -> String:
+	return JSON.stringify({"sh_save": 1, "key": "building", "version": version, "data": data, "set_aside": []})
 
 
 func _nudge() -> void:

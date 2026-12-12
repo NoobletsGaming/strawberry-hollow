@@ -1,10 +1,14 @@
 extends Node
 
 ## Persisted player settings applied to audio, input, and the active viewport.
+## They are the app-scope `sh_save` record `settings`: preferences under
+## `game` and the wardrobe under `wardrobe`. Keys this build does not know are
+## kept as they are.
 
 signal setting_changed(key: StringName, value: Variant)
 
-const SETTINGS_PATH := "user://settings.cfg"
+const SaveHubScript := preload("res://addons/sh_save/save_hub.gd")
+const SAVE_VERSION := 1
 const SETTINGS_SECTION := "game"
 const WARDROBE_SECTION := "wardrobe"
 const CUSTOM_CHIBIS_KEY := "custom_chibis"
@@ -39,7 +43,9 @@ var settings_path_override: String:
 		return _settings_path_override
 	set(value):
 		_settings_path_override = value.strip_edges()
+		_participant.path_override = _settings_path_override
 		if is_node_ready():
+			_register_record()
 			_reset_settings_values()
 			_load_settings()
 			_load_wardrobe_settings()
@@ -47,6 +53,26 @@ var settings_path_override: String:
 
 var _custom_chibis: Dictionary = {}
 var _selected_chibi := "chibi"
+
+## The settings record: the whole saved dictionary, unknown keys included.
+class SettingsSave extends SaveParticipant:
+	var settings: Node
+
+	func _init(owner: Node) -> void:
+		settings = owner
+		key = &"settings"
+		version = SAVE_VERSION
+
+	func _save_data() -> Dictionary:
+		return settings._record
+
+	func _load_data(data: Variant, _loaded: SaveLoad) -> void:
+		settings._record = (data as Dictionary).duplicate(true) if data is Dictionary else {}
+
+
+var _participant := SettingsSave.new(self)
+## The saved data as last loaded or written.
+var _record: Dictionary = {}
 
 var _light_shadow_defaults: Dictionary[int, bool] = {}
 var _directional_shadow_distance_defaults: Dictionary[int, float] = {}
@@ -56,6 +82,7 @@ var _positional_high_filter_quality: int = RenderingServer.SHADOW_QUALITY_SOFT_M
 
 func _ready() -> void:
 	_temporary_master_mute_active = _should_start_master_muted()
+	_register_record()
 	_load_settings()
 	_load_wardrobe_settings()
 	_directional_high_filter_quality = _get_project_shadow_filter_quality(DIRECTIONAL_SHADOW_FILTER_SETTING, _directional_high_filter_quality)
@@ -148,11 +175,9 @@ func save_custom_chibi(draft: Dictionary, select_after_save: bool = false) -> Di
 	updated_records[record_id] = record
 	var next_selection: String = record_id if select_after_save else _selected_chibi
 	var config := _load_config_for_update()
-	if config == null:
-		return {}
-	config.set_value(WARDROBE_SECTION, CUSTOM_CHIBIS_KEY, _records_as_array(updated_records))
+	_write_value(config, WARDROBE_SECTION, CUSTOM_CHIBIS_KEY, _records_as_array(updated_records))
 	if select_after_save:
-		config.set_value(WARDROBE_SECTION, SELECTED_CHIBI_KEY, next_selection)
+		_write_value(config, WARDROBE_SECTION, SELECTED_CHIBI_KEY, next_selection)
 	if not _save_config(config):
 		return {}
 	_custom_chibis = updated_records
@@ -167,9 +192,7 @@ func select_chibi(id: String) -> bool:
 	if id == _selected_chibi:
 		return true
 	var config := _load_config_for_update()
-	if config == null:
-		return false
-	config.set_value(WARDROBE_SECTION, SELECTED_CHIBI_KEY, id)
+	_write_value(config, WARDROBE_SECTION, SELECTED_CHIBI_KEY, id)
 	if not _save_config(config):
 		return false
 	_selected_chibi = id
@@ -183,37 +206,32 @@ func _same_setting_value(a: Variant, b: Variant) -> bool:
 
 
 func _load_settings() -> void:
-	var config := ConfigFile.new()
-	if config.load(_settings_path()) != OK:
-		return
-	_saved_master_volume = clampf(float(config.get_value(SETTINGS_SECTION, "master_volume", _saved_master_volume)), 0.0, 1.0)
-	music_volume = clampf(float(config.get_value(SETTINGS_SECTION, "music_volume", music_volume)), 0.0, 1.0)
-	sfx_volume = clampf(float(config.get_value(SETTINGS_SECTION, "sfx_volume", sfx_volume)), 0.0, 1.0)
-	sensitivity = clampf(float(config.get_value(SETTINGS_SECTION, "sensitivity", sensitivity)), 0.5, 2.0)
-	invert_y = bool(config.get_value(SETTINGS_SECTION, "invert_y", invert_y))
-	quality = clampi(int(config.get_value(SETTINGS_SECTION, "quality", quality)), 0, QUALITY_LABELS.size() - 1)
+	var config := _record
+	_saved_master_volume = clampf(_number(config, SETTINGS_SECTION, "master_volume", _saved_master_volume), 0.0, 1.0)
+	music_volume = clampf(_number(config, SETTINGS_SECTION, "music_volume", music_volume), 0.0, 1.0)
+	sfx_volume = clampf(_number(config, SETTINGS_SECTION, "sfx_volume", sfx_volume), 0.0, 1.0)
+	sensitivity = clampf(_number(config, SETTINGS_SECTION, "sensitivity", sensitivity), 0.5, 2.0)
+	var saved_invert: Variant = _read_value(config, SETTINGS_SECTION, "invert_y", invert_y)
+	invert_y = saved_invert if saved_invert is bool else invert_y
+	quality = clampi(int(_number(config, SETTINGS_SECTION, "quality", quality)), 0, QUALITY_LABELS.size() - 1)
 
 
 func _persist_settings() -> void:
 	var config := _load_config_for_update()
-	if config == null:
-		return
-	config.set_value(SETTINGS_SECTION, "master_volume", _saved_master_volume)
-	config.set_value(SETTINGS_SECTION, "music_volume", music_volume)
-	config.set_value(SETTINGS_SECTION, "sfx_volume", sfx_volume)
-	config.set_value(SETTINGS_SECTION, "sensitivity", sensitivity)
-	config.set_value(SETTINGS_SECTION, "invert_y", invert_y)
-	config.set_value(SETTINGS_SECTION, "quality", quality)
+	_write_value(config, SETTINGS_SECTION, "master_volume", _saved_master_volume)
+	_write_value(config, SETTINGS_SECTION, "music_volume", music_volume)
+	_write_value(config, SETTINGS_SECTION, "sfx_volume", sfx_volume)
+	_write_value(config, SETTINGS_SECTION, "sensitivity", sensitivity)
+	_write_value(config, SETTINGS_SECTION, "invert_y", invert_y)
+	_write_value(config, SETTINGS_SECTION, "quality", quality)
 	_save_config(config)
 
 
 func _load_wardrobe_settings() -> void:
 	_custom_chibis.clear()
 	_selected_chibi = "chibi"
-	var config := ConfigFile.new()
-	if config.load(_settings_path()) != OK:
-		return
-	var saved_records: Variant = config.get_value(WARDROBE_SECTION, CUSTOM_CHIBIS_KEY, [])
+	var config := _record
+	var saved_records: Variant = _read_value(config, WARDROBE_SECTION, CUSTOM_CHIBIS_KEY, [])
 	if saved_records is Array:
 		for value in saved_records:
 			if not value is Dictionary:
@@ -222,7 +240,7 @@ func _load_wardrobe_settings() -> void:
 			var id := String(record.get("id", ""))
 			if not record.is_empty() and not _is_stock_chibi_id(id):
 				_custom_chibis[id] = record
-	var saved_selection: Variant = config.get_value(WARDROBE_SECTION, SELECTED_CHIBI_KEY, "chibi")
+	var saved_selection: Variant = _read_value(config, WARDROBE_SECTION, SELECTED_CHIBI_KEY, "chibi")
 	if saved_selection is String and (_is_stock_chibi_id(saved_selection) or _custom_chibis.has(saved_selection)):
 		_selected_chibi = saved_selection
 
@@ -299,7 +317,14 @@ func _records_as_array(records: Dictionary) -> Array:
 	for id in ids:
 		var record: Variant = records[id]
 		if record is Dictionary:
-			result.append(record.duplicate(true))
+			var saved: Dictionary = record.duplicate(true)
+			# JSON has no colours: keep them as HTML strings, which load back.
+			var colors: Variant = saved.get("colors")
+			if colors is Dictionary:
+				for channel: Variant in colors:
+					if colors[channel] is Color:
+						colors[channel] = "#" + (colors[channel] as Color).to_html(true)
+			result.append(saved)
 	return result
 
 
@@ -317,32 +342,51 @@ func _is_stock_chibi_id(id: String) -> bool:
 	return id in STOCK_CHIBI_IDS
 
 
-func _settings_path() -> String:
-	return _settings_path_override if not _settings_path_override.is_empty() else SETTINGS_PATH
+## Register the record in the app scope (again, after the path changes), which
+## loads it into `_record`.
+func _register_record() -> void:
+	var scope := _participant.scope()
+	if scope != null:
+		scope.unregister(_participant, false)
+	else:
+		var hub := get_node_or_null(^"/root/SaveHub") as SaveHubScript if is_inside_tree() else null
+		scope = hub.app if hub != null and hub.app != null else SaveScope.new("user://app")
+	_record = {}
+	scope.register(_participant)
 
 
-func _load_config_for_update() -> ConfigFile:
-	var config := ConfigFile.new()
-	var error := config.load(_settings_path())
-	if error != OK and error != ERR_FILE_NOT_FOUND:
-		push_warning("Could not read game settings: %s" % error_string(error))
-		return null
-	return config
+## A copy of the saved data to change and pass to `_save_config`.
+func _load_config_for_update() -> Dictionary:
+	return _record.duplicate(true)
 
 
-func _save_config(config: ConfigFile) -> bool:
-	var target_path := _settings_path()
-	var temporary_path := target_path + ".tmp"
-	var error := config.save(temporary_path)
-	if error != OK:
-		push_warning("Could not save game settings: %s" % error_string(error))
-		return false
-	error = DirAccess.rename_absolute(temporary_path, target_path)
-	if error != OK:
-		DirAccess.remove_absolute(temporary_path)
-		push_warning("Could not replace game settings: %s" % error_string(error))
+## Write `config` as the new record. On failure the old record stays, in
+## memory and on disk.
+func _save_config(config: Dictionary) -> bool:
+	var previous := _record
+	_record = config
+	if _participant.scope() == null or not _participant.save_now():
+		_record = previous
+		push_warning("Could not save game settings")
 		return false
 	return true
+
+
+static func _read_value(config: Dictionary, section: String, key: String, fallback: Variant) -> Variant:
+	var values: Variant = config.get(section)
+	return (values as Dictionary).get(key, fallback) if values is Dictionary else fallback
+
+
+static func _write_value(config: Dictionary, section: String, key: String, value: Variant) -> void:
+	if not config.get(section) is Dictionary:
+		config[section] = {}
+	config[section][key] = value
+
+
+## A saved number, or `fallback` when it is missing or not a finite number.
+static func _number(config: Dictionary, section: String, key: String, fallback: float) -> float:
+	var value: Variant = _read_value(config, section, key, fallback)
+	return float(value) if (value is float or value is int) and is_finite(float(value)) else fallback
 
 
 func _reset_settings_values() -> void:

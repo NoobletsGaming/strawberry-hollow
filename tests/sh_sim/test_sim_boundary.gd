@@ -8,10 +8,11 @@ const SIM_DIR := "res://addons/sh_sim/core/"
 const GLOBAL_RANDOM := ["randf", "randi", "randf_range", "randi_range", "randomize"]
 const BANNED_TEXT := ["Node3D", "res://ui/", "res://levels/", "get_tree("]
 const ADDON_DIR := "res://addons/sh_sim/"
-## The game's own names. The addon receives these through its interfaces
-## (WorldTime, WorldSession.save) from features/living_world/ instead.
-const GAME_NAMES := ["ParkourController", "WorldClock", "SavePoints", "GameSettings", "ColonyLan",
-	"LanRegionSession", "JsonSaveFile", "TouchControlsHUD", "/root/"]
+## The game's own names, and sh_save's: the addon receives these through its
+## interfaces (WorldTime, WorldSession.save) from features/living_world/
+## instead, which is also where the world save scope is joined to a session.
+const GAME_NAMES := ["ParkourController", "WorldClock", "SaveHub", "GameSettings", "ColonyLan",
+	"LanRegionSession", "SaveScope", "SaveParticipant", "TouchControlsHUD", "/root/"]
 
 var _failures: Array[String] = []
 var _sim_classes: Dictionary = {}
@@ -122,7 +123,7 @@ func _addon_line_problems(line: String) -> PackedStringArray:
 
 func _self_check() -> void:
 	for line in ["var c := WorldClock.world_minutes", "load(\"res://features/x.gd\")",
-			"get_node(\"/root/SavePoints\")", "var r: ParkourController"]:
+			"get_node(\"/root/SaveHub\")", "var r: ParkourController"]:
 		if _addon_line_problems(line).is_empty():
 			_failures.append("self-check: addon should flag: " + line)
 	for line in ["preload(\"res://addons/sh_sim/core/sim_world.gd\")", "var t: WorldTime",
