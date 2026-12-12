@@ -123,6 +123,17 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 - First-party reusable mechanisms go in `addons/sh_<name>/` and stay generic: no Chibi code, no reads of the game's autoloads or classes, and no paths into `features/`, `levels/` or `ui/`. Chibi content and configuration go in `features/`. `features/living_world/` composes the world session. Each `sh_*` addon has a boundary test in `tests/<addon>/` that fails on a forbidden dependency.
 - Every addon we write (`addons/sh_*`, and our own editor plugins) has a `README.md` at its root. It covers what the addon is for, how to use it with a short example, and everything it exposes: public classes and their methods, signals, the callbacks or overrides a user implements, and any files it writes. Change the README in the same pull request as the code it describes.
 
+## Planning and verifying first-party addons
+
+When planning a new addon or changing an existing one, answer these questions on the issue before implementation.
+
+- What can another Godot project use independently? Keep related tools together unless a separate consumer or release cycle justifies a split.
+- What does the addon own, and what does Chibi supply? Keep game rules, assets and integration in the game. For visible tools, provide usable defaults and explain how callers replace or theme them.
+- Which dependencies are required and which are optional? Document them in the README with supported Godot and dependency versions. Version each addon independently and describe compatibility or migration steps for breaking API or data changes.
+- How will a developer exercise the public API outside Strawberry Hollow? Include a minimal standalone scene or runnable script and keep it aligned with the README.
+
+Before review, run the boundary test and exercise the example in a clean Godot project with only the addon and its declared dependencies. Record the versions, commands and results on the issue. See the [sh_fsm portability test](tests/sh_fsm/test_sh_fsm_portability.gd) for an automated example.
+
 ## Project structure
 
 | Location | What belongs here |
