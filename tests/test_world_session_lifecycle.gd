@@ -5,6 +5,10 @@ extends SceneTree
 const MENU := "res://ui/menu/main_menu.tscn"
 const SCENE_TIMEOUT_MSEC := 90000
 const SETTLE_FRAMES := 6
+## The title screen schedules a berry wiggle 3-5.5 s ahead, and the timer
+## outlives a menu left sooner. Wait it out before counting objects, so the
+## leak check can compare exactly.
+const TITLE_TIMER_WAIT_SEC := 6.0
 const LEVELS := [
 	{"path": "res://levels/intro_home/intro_home.tscn", "id": &"intro", "sim": true},
 	{"path": "res://levels/rooftop_gym/rooftop_parkour_gym.tscn", "id": &"rooftop_gym", "sim": true},
@@ -167,6 +171,13 @@ func _snapshot() -> Dictionary:
 	}
 
 
+## A snapshot taken once the menu's pending timers have fired.
+func _quiet_snapshot() -> Dictionary:
+	await create_timer(TITLE_TIMER_WAIT_SEC).timeout
+	await _settle()
+	return _snapshot()
+
+
 func _case_leaks() -> void:
 	var visit2: Dictionary = {}
 	var visit10: Dictionary = {}
@@ -177,13 +188,13 @@ func _case_leaks() -> void:
 			return
 		_check(WorldSession.live_count() == 0, "visit %d: live_count 0 in menu" % visit)
 		if visit == 2:
-			visit2 = _snapshot()
+			visit2 = await _quiet_snapshot()
 		elif visit == 10:
-			visit10 = _snapshot()
+			visit10 = await _quiet_snapshot()
 	print("leak visit 2:  ", visit2)
 	print("leak visit 10: ", visit10)
 	_check(int(visit10["nodes"]) <= int(visit2["nodes"]), "node count grew %s -> %s" % [visit2["nodes"], visit10["nodes"]])
 	_check(int(visit10["orphans"]) <= int(visit2["orphans"]), "orphans grew %s -> %s" % [visit2["orphans"], visit10["orphans"]])
 	_check(int(visit10["connections"]) <= int(visit2["connections"]), "save_point connections grew %s -> %s" % [visit2["connections"], visit10["connections"]])
-	_check(float(visit10["objects"]) <= float(visit2["objects"]) * 1.02, "object count grew over 2%%: %s -> %s" % [visit2["objects"], visit10["objects"]])
+	_check(int(visit10["objects"]) <= int(visit2["objects"]), "object count grew %s -> %s" % [visit2["objects"], visit10["objects"]])
 	print("case %s: leaks" % ["ok" if not _failed else "FAILED"])
