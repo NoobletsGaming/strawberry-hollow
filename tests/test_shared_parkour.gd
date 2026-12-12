@@ -36,6 +36,7 @@ func _run() -> void:
 	await _check_mirrored_gap_catches()
 	await _check_height_offset_catches()
 	await _check_two_hand_handoff()
+	await _check_early_second_press()
 	await _check_held_jump_misses_gap()
 	await _check_neutral_second_press_misses()
 	await _check_narrow_grip_does_not_downgrade()
@@ -238,6 +239,35 @@ func _check_two_hand_handoff() -> void:
 		"Two-hand landing follows the remaining arc instead of snapping or leaving the grip (max step %.3f m)" % largest_step)
 
 
+func _check_early_second_press() -> void:
+	for press_progress in [0.40, 0.76]:
+		if not await _hang():
+			return
+		await _move_to_gap()
+		await _jump_right()
+		_send_key(KEY_D, true)
+		for _tick in 60:
+			if _runner.get_contact_snapshot().progress >= press_progress:
+				break
+			await _ticks(1)
+		var pressed_before_window := _runner.current_state == "LedgeTransfer" \
+			and not _runner._ledge_transfer.can_request_manual_catch()
+		var actual_progress := _runner.get_contact_snapshot().progress
+		_send_key(KEY_SPACE, true)
+		await _ticks(2)
+		_send_key(KEY_SPACE, false)
+		_send_key(KEY_D, false)
+		var caught := await _wait_for_grip(_far)
+		var caught_with_both := caught and _runner.get_contact_snapshot().catch_hand_count == 2
+		await _ticks(20)
+		var should_catch: bool = press_progress > 0.70
+		_check(pressed_before_window and caught == should_catch \
+			and (not caught or (caught_with_both and _runner.current_state == "LedgeHang" and _runner.ledge_support == _far)),
+			"Fresh Space at %.2f flight progress %s" % [
+				actual_progress, "catches and keeps both grips" if should_catch else "is too early to catch",
+			])
+
+
 func _check_held_jump_misses_gap() -> void:
 	if not await _hang():
 		return
@@ -246,16 +276,25 @@ func _check_held_jump_misses_gap() -> void:
 	_send_key(KEY_SPACE, true)
 	var flew := false
 	var grabbed := false
+	var showed_unconfirmed_approach := false
+	var showed_false_grip := false
 	for _tick in 95:
 		await _ticks(1)
-		flew = flew or _runner.get_contact_snapshot().committed
+		var flight := _runner.get_contact_snapshot()
+		flew = flew or flight.committed
 		if flew and _runner.current_state == "LedgeTransfer":
 			_runner.chibi_input.set_touch_move(Vector2.DOWN)
+			if flight.progress >= 0.84:
+				showed_unconfirmed_approach = true
+				var hand := _runner.pose_mod.get_hand_press_contact(flight.lead_limb)
+				showed_false_grip = showed_false_grip or hand.get("support") == _far
 		grabbed = grabbed or (_runner.current_state == "LedgeHang" and _runner.ledge_support == _far)
 	_send_key(KEY_SPACE, false)
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
 	_check(flew and not grabbed and _runner.current_state == "Locomotion",
 		"Holding Down and the launch press misses the ordinary ledge and Chibi falls")
+	_check(showed_unconfirmed_approach and not showed_false_grip,
+		"An unconfirmed reach never reports a planted hand on the destination")
 
 
 func _check_neutral_second_press_misses() -> void:

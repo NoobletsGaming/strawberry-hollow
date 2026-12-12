@@ -19,6 +19,8 @@ const PUSH_RATIO := 0.30
 const MANUAL_CATCH_MIN_PROGRESS := 0.84
 const MANUAL_CATCH_MAX_DISTANCE := 0.70
 const MANUAL_CATCH_FINISH_DISTANCE := 0.12
+const TWO_HAND_CATCH_BUFFER_MIN_PROGRESS := 0.78
+const TWO_HAND_CATCH_BUFFER_SECONDS := 0.10
 const LAUNCH_INPUT_DEADZONE := 0.35
 
 enum Phase { NONE, PRELOAD, PUSH, CATCH }
@@ -54,6 +56,7 @@ var _direction_buffer: Vector2 = Vector2.ZERO
 var _direction_buffer_time: float = 0.0
 var _last_blocked_shimmy_direction: Vector2 = Vector2.ZERO
 var _requested_catch_hand_count := 0
+var _two_hand_catch_buffer_time := 0.0
 
 
 func reset() -> void:
@@ -86,6 +89,7 @@ func reset() -> void:
 	_direction_buffer_time = 0.0
 	_last_blocked_shimmy_direction = Vector2.ZERO
 	_requested_catch_hand_count = 0
+	_two_hand_catch_buffer_time = 0.0
 
 
 func tick_direction_buffer(delta: float) -> void:
@@ -129,22 +133,31 @@ func clear_blocked_shimmy_direction() -> void:
 
 
 func request_two_hand_catch() -> bool:
-	if _requested_catch_hand_count not in [0, 1] or not can_request_manual_catch():
+	if _requested_catch_hand_count not in [0, 1] or not is_in_flight():
 		return false
-	if not _two_hand_contacts_are_live():
+	if can_request_manual_catch():
+		if not _two_hand_contacts_are_live():
+			return false
+		# A fresh launch-direction + Space request deliberately replaces a pending
+		# opposite-direction one-hand catch while there is still time to choose.
+		_requested_catch_hand_count = 2
+		_two_hand_catch_buffer_time = 0.0
+		return true
+	if progress < TWO_HAND_CATCH_BUFFER_MIN_PROGRESS:
 		return false
-	# A fresh launch-direction + Space request deliberately replaces a pending
-	# opposite-direction one-hand catch while there is still time to choose.
-	_requested_catch_hand_count = 2
+	# Preserve a single early Space tap through the narrow lead-in to the normal
+	# catch window. The launch-direction gate is owned by ParkourController.
+	_two_hand_catch_buffer_time = TWO_HAND_CATCH_BUFFER_SECONDS
 	return true
 
 
 ## An opposite horizontal tap can arm a one-hand catch before the grip is close.
 ## The request survives release while the transfer finishes its approach.
 func arm_one_hand_catch() -> bool:
-	if not is_in_flight() or _requested_catch_hand_count > 0:
+	if not is_in_flight() or _requested_catch_hand_count == 2:
 		return false
 	_requested_catch_hand_count = 1
+	_two_hand_catch_buffer_time = 0.0
 	return true
 
 
@@ -289,6 +302,7 @@ func begin(
 	_last_velocity = direction_world * 3.2 + Vector3.UP * 1.5
 	_requested_catch_hand_count = 0
 	catch_hand_count = 0
+	_two_hand_catch_buffer_time = 0.0
 	return true
 
 
@@ -393,7 +407,6 @@ func _advance_preload(
 
 
 func _advance_flight(delta: float, feet_for_edge: Callable, segment_clear: Callable) -> Dictionary:
-	var requested_hand_count := _requested_catch_hand_count
 	if not is_instance_valid(_target_support):
 		return {"kind": &"lost", "velocity": get_airborne_velocity()}
 	if not _support_is_live(_target_support, _resolve_target_edge(), _resolve_target_normal()):
@@ -412,6 +425,14 @@ func _advance_flight(delta: float, feet_for_edge: Callable, segment_clear: Calla
 		return {"kind": &"lost", "velocity": get_airborne_velocity()}
 	if not segment_clear.call(_runner.global_position, next_position):
 		return {"kind": &"lost", "velocity": get_airborne_velocity()}
+	if _two_hand_catch_buffer_time > 0.0:
+		if _requested_catch_hand_count in [0, 1] \
+				and can_request_manual_catch() and _two_hand_contacts_are_live():
+			_requested_catch_hand_count = 2
+			_two_hand_catch_buffer_time = 0.0
+		else:
+			_two_hand_catch_buffer_time = maxf(0.0, _two_hand_catch_buffer_time - delta)
+	var requested_hand_count := _requested_catch_hand_count
 	_last_velocity = (next_position - _runner.global_position) / maxf(delta, 0.001)
 	if _last_velocity.length() > 6.0:
 		_last_velocity = _last_velocity.normalized() * 6.0
@@ -422,6 +443,7 @@ func _advance_flight(delta: float, feet_for_edge: Callable, segment_clear: Calla
 	if requested_hand_count > 0 and hand_contacts_live \
 			and progress >= MANUAL_CATCH_MIN_PROGRESS and close_to_grip:
 		_requested_catch_hand_count = 0
+		_two_hand_catch_buffer_time = 0.0
 		catch_hand_count = requested_hand_count
 		return {
 			"kind": &"caught",
@@ -440,6 +462,7 @@ func _advance_flight(delta: float, feet_for_edge: Callable, segment_clear: Calla
 				and _runner.global_position.distance_squared_to(target_feet) > 0.000001:
 			return {"kind": &"move", "phase": _phase_name(), "feet": target_feet, "progress": 1.0}
 		_requested_catch_hand_count = 0
+		_two_hand_catch_buffer_time = 0.0
 		catch_hand_count = 0
 		return {"kind": &"missed", "velocity": _last_velocity}
 	return {"kind": &"move", "phase": _phase_name(), "feet": next_position, "progress": progress}

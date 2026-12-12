@@ -62,6 +62,7 @@ func _run() -> void:
 	await _check_corner_direction(-1.0, "leftward")
 	await _check_vertical_and_lateral_leaps()
 	await _check_directional_input_hops()
+	await _check_tower_early_second_press()
 	await _check_one_hand_tower_catches()
 	await _check_tower_gap_without_catch()
 	await _check_tower_gap_with_unavailable_grip()
@@ -619,6 +620,41 @@ func _check_directional_input_hop(action: StringName, lateral: float, label: Str
 			str(goal_is_collidable_tower_hold), max_still_ticks, _runner.current_state, str(mode.phase),
 			str(jump_start), str(jump_finish), str(goal_point),
 		])
+
+
+func _check_tower_early_second_press() -> void:
+	_reset_runner()
+	await _frames(4)
+	var mounted := _runner._try_mount_wall(Vector3.BACK, true)
+	await _frames(18)
+	var wall := _runner._wall_climb
+	_runner.chibi_input.set_touch_move(Vector2.RIGHT)
+	for _frame in LEAP_INPUT_LIMIT:
+		if wall.has_pending_lateral_gap() or not mounted or wall.phase == MOTION.Phase.IDLE:
+			break
+		await _frames(1)
+	_runner.chibi_input.set_touch_jump(true)
+	await _frames(2)
+	_runner.chibi_input.set_touch_jump(false)
+	for _frame in 48:
+		if not wall.is_lateral_gap_flight() or wall._elapsed / wall._duration >= 0.45:
+			break
+		await _frames(1)
+	var press_progress := wall._elapsed / maxf(wall._duration, 0.001)
+	var early := wall.is_lateral_gap_flight() and not wall.can_catch_lateral_gap_two_handed(Vector2.RIGHT)
+	_runner.chibi_input.set_touch_jump(true)
+	await _frames(2)
+	_runner.chibi_input.set_touch_jump(false)
+	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	for _frame in 48:
+		if not wall.is_lateral_gap_flight():
+			break
+		await _frames(1)
+	var caught := wall.phase == MOTION.Phase.HOLD and wall.get_lateral_gap_catch_hand_count() == 2
+	await _frames(20)
+	_check(early and caught and wall.phase == MOTION.Phase.HOLD
+		and not wall.contacts[0].is_empty() and not wall.contacts[1].is_empty(),
+		"A fresh Space press at %.2f tower flight progress reaches and keeps both grips" % press_progress)
 
 
 func _check_one_hand_tower_catches() -> void:
