@@ -1196,7 +1196,8 @@ func _try_corner_transfer(heading: Vector3) -> bool:
 			var next_frame := Basis(
 				Vector3.UP.cross(next_normal).normalized(), Vector3.UP, next_normal
 			).orthonormalized()
-			var next_face_side := -wall_normal * corner_side if _adaptive_surface else corner_side * next_frame.x
+			# The next frame's X axis flips on left turns, so preserve side from the incoming wall normal.
+			var next_face_side := -wall_normal * corner_side
 			if not has_authored_corner and not _adaptive_corner_faces_intersect(
 				corner, wall_normal, tangent, next_normal, next_face_side, wall
 			):
