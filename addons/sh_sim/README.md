@@ -16,6 +16,7 @@ addons/sh_sim/
   core/       SimWorld, SimScheduler, SimTable, SimColumns, SimCommand, SimChanges, SimSystem
   session/    WorldSession, WorldService, WorldInterest, WorldTime
   services/   SimService (runs one SimWorld inside a session)
+  save/       SimSave (the world as a saved record: exact floats, keep-checks)
   events/     planned: scoped event bus (#29)
   views/      planned: view binder (#10)
   weather/    planned: weather model (#46, #91)
@@ -91,7 +92,8 @@ The living world as plain data, with no scene in it. It is the one owner and wri
   - `start_minute` is the clock minute at tick 0, and `minute_of(tick)` converts back.
   - `TICK_MINUTES` is the length of a tick.
   - `rng()` is the world's seeded generator. Rules use it, never the global one.
-- **Data:** `to_data()` returns the whole world as plain data in a fixed order, and `load_data(data) -> bool` replaces it, changing nothing if the data does not make sense. Queued commands and open changes are not included.
+- **One-time outcomes:** `once(key) -> bool` is true the first time only, and the keys are saved: `if world.once(&"seed_meadow"):` seeds a meadow once however often the level loads. `has_happened(key)` asks without marking.
+- **Data:** `to_data()` returns the whole world as plain data in a fixed order, and `load_data(data) -> bool` replaces it, changing nothing if the data does not make sense. Queued commands and open changes are not included. Format version 2: `seed` and `rng_state` are decimal strings, and `once` lists the one-time keys. To store a world in a file, use `SimSave`.
 
 ### SimScheduler
 
@@ -101,6 +103,9 @@ Advances a world in whole fixed ticks. `SimScheduler.new(world)`.
 - `systems()` lists the rules in the order they run.
 - `step()` runs one tick: apply queued commands, then run every rule that is due.
 - `advance_to(clock_minutes, max_ticks := -1) -> int` runs every tick that has fallen due by that clock minute, optionally at most `max_ticks` of them now. The frame rate never changes the result.
+- `catch_up(clock_minutes, max_ticks := -1) -> int` catches a loaded world up on time it did not see.
+  - It runs the same rules in the same order, stepping by `catch_up_stride()`: the smallest stride the rules allow, or 1 (exact) if a rule's rate does not divide it. The time left over after the last whole stride runs as normal ticks.
+  - Beyond `max_ticks`, time is skipped: `start_minute` moves forward, so the world resumes at the clock's minute as if it had waited.
 - `Phase`: `ENVIRONMENT`, `PLANTS`, `POLLINATION`, `NEEDS`, `TASKS`, `DECISIONS`, `TRAVEL`.
 
 ### SimSystem, SimCommand, SimChanges
@@ -110,6 +115,7 @@ A rule extends `SimSystem` and overrides:
 - `needs() -> Array[StringName]`: the components an entity must have.
 - `phase() -> int`
 - `every_ticks() -> int`
+- `catch_up_stride() -> int`: the most ticks one catch-up step may cover while still matching normal ticking. The default, `every_ticks()`, keeps catch-up exact. Return more only if the rule does not depend on step size.
 - `step(world, elapsed_minutes, ids)`: advance those entities.
 
 A rule keeps no state of its own and never calls another rule.
@@ -167,9 +173,25 @@ world.write_floats(&"moisture", &"level", levels)
 
 Rows are kept in ascending ID order. When `ids` is every row, `query` and `indices` skip their per-entity work. `write_floats` and `write_ints` list the entities whose values changed as one array, merged into `SimChanges.changed` when the set is taken. On an M1 (debug, headless), three plant rules over 10,000 flowers take about 8 ms a tick this way, against about 95 ms through `get_field` and `set_field`. `tests/ecology/bench_plant_rules.gd` measures it.
 
+### SimSave
+
+The world as a saved record. It is plain data and knows nothing about files: the game hands it to whatever stores the record.
+
+- `encode(world) -> Dictionary` returns `to_data()`, with each float that text would not read back exactly written as `"f64:<16 hex digits>"`.
+  - About one float64 in ten needs this, because Godot reads its own full-precision text back one unit off in the last place.
+  - Row strings starting with `f64:` are reserved.
+- `problem(data) -> String` returns why the data cannot be a world, or `""`. It is a cheap shape check, meant for every read and write.
+- `decode(world, data, previously_set_aside, set_aside, checks) -> bool` loads the data.
+  - It sets aside every entity a keep-check refuses: `set_aside.call(entry, why)`, with the entry as it was written.
+  - It offers earlier set-aside entries again, so a build that understands them takes them back.
+  - `next_id` stays above every set-aside ID, so none is ever reused.
+- `exact(float)` and `number(value)` are the float encoding, on its own.
+
+A keep-check is a Callable taking an entity entry (`{id, updated, components}`) and returning a reason to set it aside, or `""`.
+
 ### SimService
 
-Runs one `SimWorld` and its `SimScheduler` inside the session. Each physics frame it runs every tick that `session.time` has reached, up to `max_ticks_per_frame`. Add rules with `scheduler.add_system()` before the session starts. Find it with `SimService.of(session)`.
+Runs one `SimWorld` and its `SimScheduler` inside the session. Each physics frame it runs every tick that `session.time` has reached, up to `max_ticks_per_frame`. Add rules with `scheduler.add_system()` before the session starts. Find it with `SimService.of(session)`. `add_keep_check(check)` adds a keep-check for the saved world; the checks are in `keep_checks`.
 
 ## Dependency rule
 

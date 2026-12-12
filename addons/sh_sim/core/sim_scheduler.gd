@@ -61,3 +61,57 @@ func advance_to(clock_minutes: float, max_ticks := -1) -> int:
 		step()
 		ran += 1
 	return ran
+
+
+## Catch the world up to `clock_minutes` after time it did not see (the world
+## was saved and its clock moved on elsewhere). Runs the same rules in the same
+## order. It steps by the smallest `catch_up_stride()` among the rules, so a
+## rule that keeps the default makes catch-up exact, tick for tick; the rest of
+## the time after the last whole stride runs as normal ticks.
+##
+## At most `max_ticks` are caught up (negative: no limit). Time beyond that is
+## skipped: `start_minute` moves forward, so the world resumes at the clock's
+## time as if it had waited. Returns the ticks caught up.
+func catch_up(clock_minutes: float, max_ticks := -1) -> int:
+	var due := floori((clock_minutes - world.start_minute) / SimWorld.TICK_MINUTES)
+	var behind := due - world.tick
+	if behind <= 0:
+		return 0
+	if max_ticks >= 0 and behind > max_ticks:
+		world.start_minute += (behind - max_ticks) * SimWorld.TICK_MINUTES
+		behind = max_ticks
+	var stride := catch_up_stride()
+	if stride <= 1:
+		for _i in behind:
+			step()
+		return behind
+	for _i in behind / stride:
+		_stride_step(stride)
+	for _i in behind % stride:
+		step()
+	return behind
+
+
+## The ticks one catch-up step covers: the smallest stride among the rules, if
+## every rule's rate divides it; otherwise 1 (exact). With no rules, any.
+func catch_up_stride() -> int:
+	if _systems.is_empty():
+		return 1 << 30
+	var stride := 1 << 30
+	for system in _systems:
+		stride = mini(stride, maxi(1, system.catch_up_stride()))
+	for system in _systems:
+		if stride % system.every_ticks() != 0:
+			return 1
+	return stride
+
+
+## `stride` ticks as one step: commands, then each rule once with the minutes
+## of all its runs in that span (stride / every_ticks runs, whatever the start).
+func _stride_step(stride: int) -> void:
+	world.tick += stride
+	world.apply_commands()
+	for system in _systems:
+		var ids := world.query(system.needs())
+		system.step(world, stride * SimWorld.TICK_MINUTES, ids)
+		world.mark_updated(ids)
