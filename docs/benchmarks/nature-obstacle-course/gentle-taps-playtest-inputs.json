@@ -1,0 +1,556 @@
+{
+  "previous_commit": "8e32a79a58fc20f246d60aa6482e18453a5666e8",
+  "config": {
+    "width": 1280,
+    "height": 720,
+    "record_frames": true,
+    "ignore_physical_pointer": true
+  },
+  "physics_hz": 60,
+  "sample_hz": 30,
+  "cases": [
+    {
+      "input": {
+        "name": "tap-then-idle",
+        "position": [
+          0,
+          0.22,
+          22.75
+        ],
+        "settle": 30,
+        "steps": [
+          {
+            "ticks": 16,
+            "actions": []
+          },
+          {
+            "ticks": 4,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 50,
+            "actions": []
+          }
+        ],
+        "fixed_camera": {
+          "position": [
+            2.25,
+            1.12,
+            22.1
+          ],
+          "target": [
+            0,
+            0.6,
+            22.5
+          ]
+        }
+      },
+      "previous_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.0,
+          0.201,
+          22.656
+        ],
+        "moving_samples": 3,
+        "moving_samples_with_steady_shoe": 0,
+        "late_samples_with_two_steady_shoes": 10,
+        "last_sole_tilt_deg": [
+          3.49,
+          13.11
+        ],
+        "last_sole_error_m": [
+          0.0,
+          0.0
+        ]
+      },
+      "revised_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.0,
+          0.201,
+          22.656
+        ],
+        "moving_samples": 3,
+        "moving_samples_with_steady_shoe": 3,
+        "late_samples_with_two_steady_shoes": 10,
+        "last_sole_tilt_deg": [
+          0.0,
+          0.0
+        ],
+        "last_sole_error_m": [
+          0.001,
+          0.0051
+        ]
+      }
+    },
+    {
+      "input": {
+        "name": "spaced-taps",
+        "position": [
+          0,
+          0.22,
+          22.75
+        ],
+        "settle": 30,
+        "steps": [
+          {
+            "ticks": 6,
+            "actions": []
+          },
+          {
+            "ticks": 4,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 24,
+            "actions": []
+          },
+          {
+            "ticks": 4,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 24,
+            "actions": []
+          },
+          {
+            "ticks": 4,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 44,
+            "actions": []
+          }
+        ],
+        "fixed_camera": {
+          "position": [
+            2.25,
+            1.12,
+            22.1
+          ],
+          "target": [
+            0,
+            0.6,
+            22.5
+          ]
+        }
+      },
+      "previous_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.0,
+          0.201,
+          22.467
+        ],
+        "moving_samples": 9,
+        "moving_samples_with_steady_shoe": 0,
+        "late_samples_with_two_steady_shoes": 10,
+        "last_sole_tilt_deg": [
+          3.32,
+          15.65
+        ],
+        "last_sole_error_m": [
+          0.0,
+          0.0
+        ]
+      },
+      "revised_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.0,
+          0.201,
+          22.467
+        ],
+        "moving_samples": 9,
+        "moving_samples_with_steady_shoe": 8,
+        "late_samples_with_two_steady_shoes": 10,
+        "last_sole_tilt_deg": [
+          0.0,
+          0.0
+        ],
+        "last_sole_error_m": [
+          0.0014,
+          0.0051
+        ]
+      }
+    },
+    {
+      "input": {
+        "name": "quick-taps-and-turn",
+        "position": [
+          0,
+          0.22,
+          22.75
+        ],
+        "settle": 30,
+        "steps": [
+          {
+            "ticks": 6,
+            "actions": []
+          },
+          {
+            "ticks": 3,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 5,
+            "actions": []
+          },
+          {
+            "ticks": 4,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 4,
+            "actions": []
+          },
+          {
+            "ticks": 4,
+            "actions": [
+              "move_right"
+            ]
+          },
+          {
+            "ticks": 44,
+            "actions": []
+          }
+        ],
+        "fixed_camera": {
+          "position": [
+            2.25,
+            1.12,
+            22.1
+          ],
+          "target": [
+            0,
+            0.6,
+            22.5
+          ]
+        }
+      },
+      "previous_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.094,
+          0.201,
+          22.602
+        ],
+        "moving_samples": 8,
+        "moving_samples_with_steady_shoe": 0,
+        "late_samples_with_two_steady_shoes": 0,
+        "last_sole_tilt_deg": [
+          3.59,
+          16.79
+        ],
+        "last_sole_error_m": [
+          0.0395,
+          0.0
+        ]
+      },
+      "revised_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.094,
+          0.201,
+          22.602
+        ],
+        "moving_samples": 8,
+        "moving_samples_with_steady_shoe": 5,
+        "late_samples_with_two_steady_shoes": 10,
+        "last_sole_tilt_deg": [
+          0.0,
+          0.0
+        ],
+        "last_sole_error_m": [
+          0.0014,
+          0.0062
+        ]
+      }
+    },
+    {
+      "input": {
+        "name": "tap-into-run",
+        "position": [
+          0,
+          0.22,
+          22.75
+        ],
+        "settle": 30,
+        "steps": [
+          {
+            "ticks": 6,
+            "actions": []
+          },
+          {
+            "ticks": 4,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 6,
+            "actions": []
+          },
+          {
+            "ticks": 27,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 50,
+            "actions": []
+          }
+        ]
+      },
+      "previous_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.0,
+          0.201,
+          20.451
+        ],
+        "moving_samples": 22,
+        "moving_samples_with_steady_shoe": 4,
+        "late_samples_with_two_steady_shoes": 10,
+        "last_sole_tilt_deg": [
+          33.06,
+          16.4
+        ],
+        "last_sole_error_m": [
+          0.0,
+          0.0
+        ]
+      },
+      "revised_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.0,
+          0.201,
+          20.451
+        ],
+        "moving_samples": 22,
+        "moving_samples_with_steady_shoe": 9,
+        "late_samples_with_two_steady_shoes": 10,
+        "last_sole_tilt_deg": [
+          0.0,
+          0.0
+        ],
+        "last_sole_error_m": [
+          0.0124,
+          0.0068
+        ]
+      }
+    },
+    {
+      "input": {
+        "name": "tap-gameplay",
+        "position": [
+          0,
+          0.22,
+          22.75
+        ],
+        "settle": 30,
+        "steps": [
+          {
+            "ticks": 14,
+            "actions": []
+          },
+          {
+            "ticks": 4,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 36,
+            "actions": []
+          },
+          {
+            "ticks": 4,
+            "actions": [
+              "move_back"
+            ]
+          },
+          {
+            "ticks": 48,
+            "actions": []
+          }
+        ]
+      },
+      "previous_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "moving_samples": 6,
+        "moving_samples_with_steady_shoe": 0,
+        "late_samples_with_two_steady_shoes": 10,
+        "last_sole_tilt_deg": [
+          3.42,
+          14.2
+        ],
+        "last_sole_error_m": [
+          0.0,
+          0.0
+        ]
+      },
+      "revised_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "moving_samples": 6,
+        "moving_samples_with_steady_shoe": 6,
+        "late_samples_with_two_steady_shoes": 10,
+        "last_sole_tilt_deg": [
+          0.0,
+          0.0
+        ],
+        "last_sole_error_m": [
+          0.0014,
+          0.005
+        ]
+      }
+    },
+    {
+      "input": {
+        "name": "backward-tap-then-idle",
+        "position": [
+          0,
+          0.22,
+          22.75
+        ],
+        "fixed_camera": {
+          "position": [
+            2.25,
+            1.12,
+            22.1
+          ],
+          "target": [
+            0,
+            0.6,
+            22.5
+          ]
+        },
+        "settle": 12,
+        "steps": [
+          {
+            "ticks": 4,
+            "actions": [
+              "move_back"
+            ]
+          },
+          {
+            "ticks": 40,
+            "actions": []
+          }
+        ]
+      },
+      "previous_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.0,
+          0.201,
+          22.803
+        ],
+        "moving_samples": 3,
+        "moving_samples_with_steady_shoe": 0,
+        "late_samples_with_two_steady_shoes": 10,
+        "last_sole_tilt_deg": [
+          3.49,
+          7.19
+        ],
+        "last_sole_error_m": [
+          0.0,
+          0.0
+        ]
+      },
+      "revised_adaptive": {
+        "start_m": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end_m": [
+          0.0,
+          0.201,
+          22.803
+        ],
+        "moving_samples": 3,
+        "moving_samples_with_steady_shoe": 3,
+        "late_samples_with_two_steady_shoes": 10,
+        "last_sole_tilt_deg": [
+          0.0,
+          0.0
+        ],
+        "last_sole_error_m": [
+          0.0014,
+          0.0022
+        ]
+      }
+    }
+  ],
+  "revised_pose_sha256": "deec0459a18160d838daf9b8abfd75a45412182e91d986e30ff6acdb3e9f946d"
+}

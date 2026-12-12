@@ -10,6 +10,18 @@ const UAL_LIBRARY_PATH := "res://assets/characters/animations/chibi_ual_library.
 const UAL_LIBRARY_NAME: StringName = &"ual"
 const UAL_FORWARD_WALK: StringName = &"ual/Walk_Fwd"
 const UAL_FORWARD_JOG: StringName = &"ual/Jog_Fwd"
+const ADAPTIVE_RUN_ANIMATION: StringName = &"Anim_Chibi_Run"
+const ADAPTIVE_CROUCH_IDLE: StringName = &"ual/Crouch_Idle"
+const ADAPTIVE_CROUCH_DIRECTIONAL_CLIPS := {
+	Vector2(0.0, -1.0): &"ual/Crouch_Fwd",
+	Vector2(1.0, -1.0): &"ual/Crouch_Fwd_R",
+	Vector2(-1.0, -1.0): &"ual/Crouch_Fwd_L",
+	Vector2(0.0, 1.0): &"ual/Crouch_Bwd",
+	Vector2(1.0, 1.0): &"ual/Crouch_Bwd_R",
+	Vector2(-1.0, 1.0): &"ual/Crouch_Bwd_L",
+	Vector2(1.0, 0.0): &"ual/Crouch_Right",
+	Vector2(-1.0, 0.0): &"ual/Crouch_Left",
+}
 const TRAVERSAL_STATES := ["SpeedVault", "MantleUp", "ShimmyL", "ShimmyR"]
 const ROPE_CUT_STATES := ["RopeHang", "RopeClimb", "RopeDrop"]
 const LEFT_STRIKE_PHASE := 0.0
@@ -40,6 +52,9 @@ const WALK_TO_JOG_END_SPEED_RATIO := 0.55
 # At the run's reference speed its stance carries the body 0.63 m past a
 # planted foot, past what the leg IK can hold, and feet stop planting.
 const JOG_REFERENCE_SPEED := 2.75
+const ADAPTIVE_CROUCH_BLEND_RATE := 24.0
+const ADAPTIVE_CROUCH_ENTRY_BLEND_RATE := 96.0
+const ADAPTIVE_CROUCH_MOTION_BLEND_RATE := 18.0
 
 const LOOPING_ANIMS := [
 	"Anim_Chibi_Idle", "Anim_Chibi_Run", "Anim_Chibi_Sprint",
@@ -97,8 +112,16 @@ var _sprint_blend: float = 0.0
 var _run_clip_length: float = 1.0
 var _walk_clip_length: float = 1.0
 var _sprint_clip_length: float = 1.0
+var _adaptive_run_clip_length: float = 1.0
 var _run_animation_name: StringName = &"Anim_Chibi_Run"
 var _walk_animation_available: bool = false
+var _adaptive_crouch_animation_available := false
+var _adaptive_ground_profile_enabled := false
+var _adaptive_crouch_target_weight := 0.0
+var _adaptive_crouch_blend_weight := 0.0
+var _adaptive_crouch_motion_weight := 0.0
+var _adaptive_crouch_direction := Vector2(0.0, -1.0)
+var _adaptive_crouch_clip: StringName = ADAPTIVE_CROUCH_IDLE
 var _ground_phase_previous: float = 0.0
 var _ground_phase: float = 0.0
 var _running_landing_elapsed: float = RUNNING_LANDING_DURATION
@@ -147,11 +170,16 @@ func setup(player: AnimationPlayer, tree: AnimationTree) -> void:
 	_mount_ual_library()
 	_run_animation_name = _resolve_animation(UAL_FORWARD_JOG, &"Anim_Chibi_Run")
 	_walk_animation_available = anim_player.has_animation(UAL_FORWARD_WALK)
+	_adaptive_crouch_animation_available = anim_player.has_animation(ADAPTIVE_CROUCH_IDLE) \
+		and anim_player.has_animation(&"ual/Crouch_Fwd")
 	var run_clip := anim_player.get_animation(_run_animation_name)
+	var adaptive_run_clip := anim_player.get_animation(ADAPTIVE_RUN_ANIMATION)
 	var walk_clip := anim_player.get_animation(UAL_FORWARD_WALK) if _walk_animation_available else null
 	var sprint_clip := anim_player.get_animation(&"Anim_Chibi_Sprint")
 	if run_clip != null:
 		_run_clip_length = maxf(run_clip.length, 0.001)
+	if adaptive_run_clip != null:
+		_adaptive_run_clip_length = maxf(adaptive_run_clip.length, 0.001)
 	if walk_clip != null:
 		_walk_clip_length = maxf(walk_clip.length, 0.001)
 	if sprint_clip != null:
@@ -277,14 +305,87 @@ func _make_ground_gait() -> AnimationNodeBlendTree:
 	idle_blend.sync = true
 	var ground_phase := AnimationNodeTimeSeek.new()
 	ground_phase.explicit_elapse = false
+
+	# The course-only Adaptive profile keeps its accepted pre-Walk/Jog gait: the
+	# production Run and Sprint clips with their distance-driven phase. The merged
+	# Walk/Jog branch above remains active in every regular production route.
+	var adaptive_strides := AnimationNodeBlendSpace1D.new()
+	adaptive_strides.min_space = 0.0
+	adaptive_strides.max_space = 1.0
+	adaptive_strides.sync_mode = AnimationNodeBlendSpace1D.SYNC_MODE_CYCLIC_MUTABLE
+	adaptive_strides.add_blend_point(
+		_make_stride_animation(ADAPTIVE_RUN_ANIMATION), 0.0, -1, "Run"
+	)
+	adaptive_strides.add_blend_point(
+		_make_stride_animation(&"Anim_Chibi_Sprint"), 1.0, -1, "Sprint"
+	)
+	var adaptive_phase := AnimationNodeTimeSeek.new()
+	adaptive_phase.explicit_elapse = false
+	var adaptive_idle := AnimationNodeAnimation.new()
+	adaptive_idle.animation = &"Anim_Chibi_Idle"
+	var adaptive_idle_blend := AnimationNodeBlend2.new()
+	adaptive_idle_blend.sync = true
+	var adaptive_profile_blend := AnimationNodeBlend2.new()
+	adaptive_profile_blend.sync = true
+
+	var crouch_direction := AnimationNodeBlendSpace2D.new()
+	crouch_direction.min_space = Vector2(-1.0, -1.0)
+	crouch_direction.max_space = Vector2(1.0, 1.0)
+	crouch_direction.blend_mode = AnimationNodeBlendSpace2D.BLEND_MODE_INTERPOLATED
+	crouch_direction.sync = true
+	crouch_direction.sync_mode = AnimationNodeBlendSpace2D.SYNC_MODE_CYCLIC_MUTABLE
+	crouch_direction.cyclic_length = 1.0
+	var crouch_point_count := 0
+	for direction: Vector2 in ADAPTIVE_CROUCH_DIRECTIONAL_CLIPS:
+		var clip_name: StringName = ADAPTIVE_CROUCH_DIRECTIONAL_CLIPS[direction]
+		if anim_player.has_animation(clip_name):
+			crouch_direction.add_blend_point(
+				_make_stride_animation(clip_name), direction, -1,
+				String(clip_name).trim_prefix("ual/Crouch_")
+			)
+			crouch_point_count += 1
+	if crouch_point_count == 0:
+		crouch_direction.add_blend_point(
+			_make_stride_animation(_run_animation_name), Vector2(0.0, -1.0), -1, "Fallback"
+		)
+	var crouch_idle := AnimationNodeAnimation.new()
+	crouch_idle.animation = ADAPTIVE_CROUCH_IDLE if anim_player.has_animation(ADAPTIVE_CROUCH_IDLE) \
+		else &"Anim_Chibi_Idle"
+	var crouch_phase := AnimationNodeTimeSeek.new()
+	crouch_phase.explicit_elapse = false
+	var crouch_motion_blend := AnimationNodeBlend2.new()
+	crouch_motion_blend.sync = true
+	var crouch_profile_blend := AnimationNodeBlend2.new()
+	crouch_profile_blend.sync = true
+
 	tree.add_node("Idle", idle, Vector2(-420, -60))
 	tree.add_node("Strides", strides, Vector2(-420, 100))
 	tree.add_node("GroundPhase", ground_phase, Vector2(-230, 100))
 	tree.add_node("IdleBlend", idle_blend, Vector2(-50, 0))
+	tree.add_node("AdaptiveStrides", adaptive_strides, Vector2(-420, 240))
+	tree.add_node("AdaptiveGroundPhase", adaptive_phase, Vector2(-230, 240))
+	tree.add_node("AdaptiveIdle", adaptive_idle, Vector2(-420, 360))
+	tree.add_node("AdaptiveIdleBlend", adaptive_idle_blend, Vector2(-50, 160))
+	tree.add_node("AdaptiveProfileBlend", adaptive_profile_blend, Vector2(160, 40))
+	tree.add_node("CrouchIdle", crouch_idle, Vector2(-420, 440))
+	tree.add_node("CrouchDirection", crouch_direction, Vector2(-420, 560))
+	tree.add_node("CrouchPhase", crouch_phase, Vector2(-230, 560))
+	tree.add_node("CrouchMotionBlend", crouch_motion_blend, Vector2(-50, 430))
+	tree.add_node("CrouchBlend", crouch_profile_blend, Vector2(380, 180))
 	tree.connect_node("GroundPhase", 0, "Strides")
 	tree.connect_node("IdleBlend", 0, "Idle")
 	tree.connect_node("IdleBlend", 1, "GroundPhase")
-	tree.connect_node("output", 0, "IdleBlend")
+	tree.connect_node("AdaptiveGroundPhase", 0, "AdaptiveStrides")
+	tree.connect_node("AdaptiveIdleBlend", 0, "AdaptiveIdle")
+	tree.connect_node("AdaptiveIdleBlend", 1, "AdaptiveGroundPhase")
+	tree.connect_node("AdaptiveProfileBlend", 0, "IdleBlend")
+	tree.connect_node("AdaptiveProfileBlend", 1, "AdaptiveIdleBlend")
+	tree.connect_node("CrouchPhase", 0, "CrouchDirection")
+	tree.connect_node("CrouchMotionBlend", 0, "CrouchIdle")
+	tree.connect_node("CrouchMotionBlend", 1, "CrouchPhase")
+	tree.connect_node("CrouchBlend", 0, "AdaptiveProfileBlend")
+	tree.connect_node("CrouchBlend", 1, "CrouchMotionBlend")
+	tree.connect_node("output", 0, "CrouchBlend")
 	return tree
 
 
@@ -335,7 +436,11 @@ func _rectify_anim_quaternions(anim: Animation) -> void:
 			prev_q = q
 
 
-func set_locomotion_gait(planar_speed: float, config: ParkourConfig, delta: float, wade_weight: float = 0.0) -> String:
+func set_locomotion_gait(
+	planar_speed: float, config: ParkourConfig, delta: float,
+	wade_weight: float = 0.0, adaptive_profile: bool = false
+) -> String:
+	_adaptive_ground_profile_enabled = adaptive_profile
 	var response := 1.0 - exp(-15.0 * delta)
 	var move_weight := smoothstep(config.run_anim_threshold, config.base_run_speed * 0.55, planar_speed)
 	move_weight = lerpf(move_weight, 0.60 * smoothstep(0.08, 1.45, planar_speed), wade_weight)
@@ -356,8 +461,9 @@ func set_locomotion_gait(planar_speed: float, config: ParkourConfig, delta: floa
 		_walk_jog_blend = 0.0
 	# One shared phase follows traveled distance. Normalize each clip to a one-second
 	# timeline, while its authored length × reference speed defines its cycle distance.
-	var run_cycle_distance := _run_clip_length * _run_reference_speed(config)
-	if _walk_animation_available:
+	var run_cycle_distance := _adaptive_run_clip_length * config.base_run_speed \
+		if adaptive_profile else _run_clip_length * _run_reference_speed(config)
+	if _walk_animation_available and not adaptive_profile:
 		var walk_cycle_distance := _walk_clip_length * WALK_REFERENCE_SPEED
 		run_cycle_distance = lerpf(walk_cycle_distance, run_cycle_distance, _walk_jog_blend)
 	var sprint_cycle_distance := _sprint_clip_length * config.max_flow_speed
@@ -382,6 +488,72 @@ func _apply_ground_gait() -> void:
 	if _walk_animation_available:
 		stride_position += _walk_jog_blend
 	anim_tree.set(GAIT_PATH + "Strides/blend_position", stride_position)
+	anim_tree.set(
+		GAIT_PATH + "AdaptiveProfileBlend/blend_amount",
+		1.0 if _adaptive_ground_profile_enabled else 0.0
+	)
+	anim_tree.set(GAIT_PATH + "AdaptiveIdleBlend/blend_amount", _ground_weight)
+	anim_tree.set(GAIT_PATH + "AdaptiveStrides/blend_position", _sprint_blend)
+	anim_tree.set(GAIT_PATH + "CrouchBlend/blend_amount", _adaptive_crouch_blend_weight)
+	anim_tree.set(GAIT_PATH + "CrouchMotionBlend/blend_amount", _adaptive_crouch_motion_weight)
+	anim_tree.set(GAIT_PATH + "CrouchDirection/blend_position", _adaptive_crouch_direction)
+
+
+func set_adaptive_crouch_animation(
+	adaptive_profile: bool, ducking: bool, planar_speed: float,
+	local_travel_direction: Vector2, delta: float
+) -> void:
+	## Blend the course-only duck presentation from collision-resolved travel.
+	_adaptive_ground_profile_enabled = adaptive_profile
+	var should_duck := _adaptive_crouch_animation_available and adaptive_profile and ducking
+	_adaptive_crouch_target_weight = 1.0 if should_duck else 0.0
+	var blend_rate := ADAPTIVE_CROUCH_ENTRY_BLEND_RATE if should_duck \
+		else ADAPTIVE_CROUCH_BLEND_RATE
+	var blend_alpha := 1.0 - exp(-blend_rate * maxf(delta, 0.0))
+	_adaptive_crouch_blend_weight = lerpf(
+		_adaptive_crouch_blend_weight, _adaptive_crouch_target_weight, blend_alpha
+	)
+	var target_motion_weight := smoothstep(0.10, 0.65, planar_speed) if should_duck else 0.0
+	var motion_alpha := 1.0 - exp(-ADAPTIVE_CROUCH_MOTION_BLEND_RATE * maxf(delta, 0.0))
+	_adaptive_crouch_motion_weight = lerpf(
+		_adaptive_crouch_motion_weight, target_motion_weight, motion_alpha
+	)
+	if should_duck and local_travel_direction.length_squared() > 0.01:
+		var direction_alpha := 1.0 - exp(-20.0 * maxf(delta, 0.0))
+		_adaptive_crouch_direction = _adaptive_crouch_direction.lerp(
+			local_travel_direction.normalized(), direction_alpha
+		).limit_length(1.0)
+	_adaptive_crouch_clip = ADAPTIVE_CROUCH_IDLE if _adaptive_crouch_motion_weight <= 0.5 \
+		else _dominant_adaptive_crouch_clip(_adaptive_crouch_direction)
+	_apply_ground_gait()
+
+
+func _dominant_adaptive_crouch_clip(direction: Vector2) -> StringName:
+	var selected_clip := ADAPTIVE_CROUCH_IDLE
+	var selected_dot := -INF
+	var normalized_direction := direction.normalized()
+	for clip_direction: Vector2 in ADAPTIVE_CROUCH_DIRECTIONAL_CLIPS:
+		var score := normalized_direction.dot(clip_direction.normalized())
+		if score > selected_dot:
+			selected_dot = score
+			selected_clip = ADAPTIVE_CROUCH_DIRECTIONAL_CLIPS[clip_direction]
+	return selected_clip
+
+
+func get_adaptive_crouch_clip_state() -> Dictionary:
+	## Readable clip diagnostic for focused capture and runtime regression checks.
+	var state_is_locomotion := _playback != null \
+		and _playback.get_current_node() == &"LocomotionGait"
+	var branch_weight := _adaptive_crouch_blend_weight if _adaptive_crouch_animation_available \
+		and _adaptive_ground_profile_enabled and state_is_locomotion \
+		and anim_tree != null and anim_tree.active else 0.0
+	return {
+		"active": branch_weight > 0.05,
+		"clip": String(_adaptive_crouch_clip),
+		"blend_weight": branch_weight,
+		"motion_weight": _adaptive_crouch_motion_weight,
+		"direction": _adaptive_crouch_direction,
+	}
 
 
 func _run_reference_speed(config: ParkourConfig) -> float:
@@ -397,6 +569,17 @@ func align_ground_strike(side: int) -> void:
 	## Enter the stride at the shoe chosen on contact, with no interpolation from the old gait.
 	_ground_phase = LEFT_STRIKE_PHASE if side == 0 else RIGHT_STRIKE_PHASE
 	_ground_phase_previous = _ground_phase
+
+
+func advance_adaptive_turn_step(delta: float) -> void:
+	## Play one restrained half stride while the grounded Adaptive pose turns in place.
+	if current_state != "LocomotionGait" or anim_tree == null or delta <= 0.0:
+		return
+	_ground_weight = maxf(_ground_weight, 0.55)
+	_sprint_blend = move_toward(_sprint_blend, 0.0, delta * 5.0)
+	_ground_phase_previous = _ground_phase
+	_ground_phase = fposmod(_ground_phase + delta * 1.4, 1.0)
+	_apply_ground_gait()
 
 
 func get_interpolated_ground_phase() -> float:
@@ -561,6 +744,8 @@ func _process(delta: float) -> void:
 		# TimeSeek is downstream from a one-second normalized blend space, so this
 		# render sample interpolates the same physics phase exposed to the foot solver.
 		anim_tree.set(GAIT_PATH + "GroundPhase/seek_request", get_interpolated_ground_phase())
+		anim_tree.set(GAIT_PATH + "AdaptiveGroundPhase/seek_request", get_interpolated_ground_phase())
+		anim_tree.set(GAIT_PATH + "CrouchPhase/seek_request", get_interpolated_ground_phase())
 		if current_state == "BeamWalk" and _beam_clip_length > 0.0:
 			var advance := fposmod(_beam_phase - _previous_beam_phase, 1.0)
 			var phase := fposmod(_previous_beam_phase + advance * Engine.get_physics_interpolation_fraction(), 1.0)
@@ -581,6 +766,12 @@ func reset_for_respawn() -> void:
 	_sprint_blend = 0.0
 	_ground_phase_previous = 0.0
 	_ground_phase = 0.0
+	_adaptive_ground_profile_enabled = false
+	_adaptive_crouch_target_weight = 0.0
+	_adaptive_crouch_blend_weight = 0.0
+	_adaptive_crouch_motion_weight = 0.0
+	_adaptive_crouch_direction = Vector2(0.0, -1.0)
+	_adaptive_crouch_clip = ADAPTIVE_CROUCH_IDLE
 	_running_landing_elapsed = RUNNING_LANDING_DURATION
 	_running_landing_strength = 0.0
 	_running_landing_duration = RUNNING_LANDING_DURATION

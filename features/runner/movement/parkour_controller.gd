@@ -14,6 +14,9 @@ const WORLD_MASK := 1 # Layer 1: World
 const TRAVERSAL_SOLID_MASK := WORLD_MASK | (1 << 2) # World and Climbable
 const TRAVERSAL_CONTACT_SLOP := 0.002
 const TRAVERSAL_PATH_SECTIONS := 24
+const ADAPTIVE_SUPPORT_SAMPLE_SPACING := 0.10
+const ADAPTIVE_DUCK_PROBE_MIN := 0.32
+const ADAPTIVE_DUCK_PROBE_MAX := 0.75
 const UPWARD_CLIMB_INPUT_THRESHOLD := 0.42
 const TOP_STATION_META := &"parkour_top_station"
 const JUMP_POSE_DURATION := 0.27
@@ -69,6 +72,12 @@ var current_state: String = "Locomotion"
 var current_anim_label: String = "Idle"
 var flow_level: float = 0.0
 var external_walk_speed_cap: float = 99.0 # Used by ChibiPool wading slowdown
+## Visit-local opt-in for the Nature Obstacle Course. Ordinary production routes
+## leave this false and keep the shipped grounded movement unchanged.
+var adaptive_grounded_movement: bool = false
+var _adaptive_ducking: bool = false
+var _adaptive_reset_in_progress: bool = false
+var _adaptive_reset_check_pending: bool = false
 var resolved_planar_speed: float = 0.0
 # Read-only by convention: the active field sample and pose response shared with
 # ChibiPoseModifier. A scene or station supplies any RunnerWindField3D provider.
@@ -193,6 +202,8 @@ var _slide_dir: Vector3 = Vector3.FORWARD
 var _slide_speed: float = 0.0
 var _slide_dive_time: float = 0.0
 var _standing_clearance := CapsuleShape3D.new()
+var _adaptive_duck_clearance := CapsuleShape3D.new()
+var _adaptive_overhead_clearance := CapsuleShape3D.new()
 var _traversal_capsule := CapsuleShape3D.new()
 var _roll_timer: float = 0.0
 var _roll_dir: Vector3 = Vector3.FORWARD
@@ -287,6 +298,17 @@ func _ready() -> void:
 	var capsule := collision_shape.shape as CapsuleShape3D if collision_shape != null else null
 	_standing_clearance.radius = capsule.radius if capsule != null else config.capsule_radius
 	_standing_clearance.height = config.capsule_height
+	_adaptive_duck_clearance.radius = _standing_clearance.radius
+	_adaptive_duck_clearance.height = clampf(
+		config.adaptive_duck_capsule_height,
+		_standing_clearance.radius * 2.0,
+		config.capsule_height
+	)
+	_adaptive_overhead_clearance.radius = _standing_clearance.radius
+	_adaptive_overhead_clearance.height = maxf(
+		_standing_clearance.height - _adaptive_duck_clearance.height,
+		_adaptive_overhead_clearance.radius * 2.0
+	)
 	if visual_pivot != null:
 		_visual_rest_transform = visual_pivot.transform
 	if pose_mod != null:
@@ -349,10 +371,39 @@ func _current_half_height() -> float:
 func _set_capsule_slide(sliding: bool) -> void:
 	if collision_shape == null or not (collision_shape.shape is CapsuleShape3D):
 		return
+	if sliding:
+		_adaptive_ducking = false
+		_set_capsule_height(config.slide_capsule_height)
+		return
+	if _adaptive_reset_in_progress and adaptive_grounded_movement:
+		# Re-evaluate clearance at the destination on the next physics tick.
+		_adaptive_ducking = false
+		return
+	if adaptive_grounded_movement \
+		and not _adaptive_capsule_fits_at(global_position, _standing_clearance):
+		# A slide can hand off beneath a roof lower than the duck capsule.
+		# Keep its clearance until the grounded controller can safely expand.
+		_adaptive_ducking = true
+		var active_capsule := collision_shape.shape as CapsuleShape3D
+		_set_capsule_height(minf(active_capsule.height, _adaptive_duck_clearance.height))
+		return
+	_adaptive_ducking = false
+	_set_capsule_height(config.capsule_height)
+
+
+func _set_capsule_height(height: float) -> void:
+	if collision_shape == null or not (collision_shape.shape is CapsuleShape3D):
+		return
 	var cap := collision_shape.shape as CapsuleShape3D
-	var target_h := config.slide_capsule_height if sliding else config.capsule_height
+	var target_h := clampf(height, cap.radius * 2.0, config.capsule_height)
 	cap.height = target_h
-	collision_shape.position.y = target_h * 0.5
+	var shape_position := collision_shape.position
+	shape_position.y = target_h * 0.5
+	collision_shape.position = shape_position
+
+
+func is_adaptive_ducking() -> bool:
+	return _adaptive_ducking
 
 
 func _set_world_collision(enabled: bool) -> void:
@@ -520,9 +571,11 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	_active_line = null
 	_active_swing = null
 	_active_water_body = null
+	_adaptive_reset_in_progress = true
 	transition_to("Locomotion")
 	_set_world_collision(true)
 	_set_capsule_slide(false)
+	_adaptive_ducking = false
 	velocity = Vector3.ZERO
 	resolved_planar_speed = 0.0
 	_clear_ground_pivot()
@@ -595,6 +648,8 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	if anim_ctrl != null:
 		anim_ctrl.reset_for_respawn()
 	global_position = spawn_position
+	_adaptive_reset_in_progress = false
+	_adaptive_reset_check_pending = true
 	reset_physics_interpolation()
 	if touch_hud != null:
 		touch_hud.set_pickup_available(false)
@@ -612,6 +667,8 @@ func _physics_process(delta: float) -> void:
 	_tick_cooldowns(delta)
 	_handle_global_actions()
 	_advance_scarf_glide(delta)
+	if _adaptive_ducking and current_state != "Locomotion" and current_state != "Slide":
+		_update_adaptive_duck_state(Vector3.ZERO, Vector3.ZERO, 0.0, is_on_floor())
 
 	match current_state:
 		"Locomotion":
@@ -805,7 +862,13 @@ func _run_speed_limit(sprinting: bool) -> float:
 	var flow_speed := lerpf(config.base_run_speed, config.max_flow_speed, flow_level)
 	if sprinting:
 		flow_speed = config.max_flow_speed
+	if _adaptive_ducking:
+		flow_speed = minf(flow_speed, config.base_run_speed)
 	return minf(flow_speed, external_walk_speed_cap)
+
+
+func _adaptive_duck_speed_cap() -> float:
+	return maxf(0.0, minf(config.base_run_speed, external_walk_speed_cap))
 
 
 func _update_wind_pose_weights() -> void:
@@ -1269,6 +1332,10 @@ func _update_locomotion(delta: float) -> void:
 
 	var max_speed := _run_speed_limit(sprinting)
 	var prior_horizontal := Vector3(velocity.x, 0.0, velocity.z)
+	if adaptive_grounded_movement or _adaptive_ducking:
+		_update_adaptive_duck_state(wish, prior_horizontal, max_speed, on_floor)
+		if _adaptive_ducking:
+			max_speed = minf(max_speed, config.base_run_speed)
 	var horiz := prior_horizontal
 	var scarf_glide_control_velocity := Vector3.ZERO
 	var scarf_wind_carry_requested := Vector3.ZERO
@@ -1346,6 +1413,8 @@ func _update_locomotion(delta: float) -> void:
 				scarf_wind_carry_direction = direction
 				scarf_wind_carry_requested = direction * carried
 				scarf_glide_control_velocity = horiz - scarf_wind_carry_requested
+	if _adaptive_ducking:
+		horiz = horiz.limit_length(_adaptive_duck_speed_cap())
 
 	velocity.x = horiz.x
 	velocity.z = horiz.z
@@ -1531,7 +1600,32 @@ func _update_locomotion(delta: float) -> void:
 			_play_anim("FallLoop")
 	elif land_anim_timer <= 0.0 or ground_speed >= 2.2 or current_anim_label != "LandSoft":
 		if anim_ctrl != null:
-			current_anim_label = anim_ctrl.set_locomotion_gait(ground_speed, config, delta, _swim_controller.get_wade_pose_weight())
+			current_anim_label = anim_ctrl.set_locomotion_gait(
+				ground_speed, config, delta, _swim_controller.get_wade_pose_weight(),
+				adaptive_grounded_movement
+			)
+
+	if not now_falling and anim_ctrl != null:
+		var support_normal := get_floor_normal() if is_on_floor() else Vector3.UP
+		var visual_forward := (-global_basis.z).slide(support_normal).normalized()
+		if pose_mod != null:
+			visual_forward = pose_mod.get_adaptive_visual_forward()
+		var local_travel_direction := Vector2.ZERO
+		if adaptive_grounded_movement and _adaptive_ducking and ground_motion.length() > 0.05 \
+			and visual_forward.length_squared() > 0.001:
+			var tangent_travel := ground_motion.slide(support_normal).normalized()
+			var visual_right := visual_forward.cross(support_normal).normalized()
+			local_travel_direction = Vector2(
+				tangent_travel.dot(visual_right), -tangent_travel.dot(visual_forward)
+			).limit_length(1.0)
+		anim_ctrl.set_adaptive_crouch_animation(
+			adaptive_grounded_movement, _adaptive_ducking, ground_speed,
+			local_travel_direction, delta
+		)
+	elif anim_ctrl != null:
+		anim_ctrl.set_adaptive_crouch_animation(
+			adaptive_grounded_movement, false, 0.0, Vector2.ZERO, delta
+		)
 
 
 func _steer_ground(
@@ -1657,6 +1751,10 @@ func _should_flail() -> bool:
 
 
 func _try_step_up(motion: Vector3) -> void:
+	if _adaptive_ducking:
+		# Use the reduced capsule's actual lift and travel path under a roof.
+		_try_step_up_adaptive(motion)
+		return
 	var motion_xz := Vector3(motion.x, 0.0, motion.z)
 	if motion_xz.length_squared() < 1e-6:
 		return
@@ -1678,6 +1776,256 @@ func _try_step_up(motion: Vector3) -> void:
 		var step_h: float = (hit["position"] as Vector3).y - global_position.y
 		if step_h > 0.02 and step_h <= config.max_step_height:
 			try_move_traversal(global_position + Vector3.UP * step_h)
+
+
+func _try_step_up_adaptive(motion: Vector3) -> void:
+	var motion_xz := Vector3(motion.x, 0.0, motion.z)
+	if motion_xz.length_squared() < 1e-6 or not test_move(global_transform, motion_xz):
+		return
+	var max_step := maxf(config.max_step_height, 0.0)
+	if max_step <= 0.0:
+		return
+	var direction := motion_xz.normalized()
+	var active_capsule := collision_shape.shape as CapsuleShape3D if collision_shape != null else null
+	for candidate: Dictionary in _adaptive_step_candidates(
+		direction, max_step, motion_xz.length() + config.capsule_radius + 0.02
+	):
+		if not _adaptive_step_path_clear(
+			direction, candidate, motion_xz, active_capsule
+		):
+			continue
+		try_move_traversal(global_position + Vector3.UP * float(candidate["step_h"]))
+		return
+
+
+
+func _adaptive_step_candidates(
+	direction: Vector3, max_step: float, min_probe_distance: float = 0.0
+) -> Array[Dictionary]:
+	var candidates: Array[Dictionary] = []
+	var space := get_world_3d().direct_space_state
+	var max_walkable_y := cos(deg_to_rad(config.walkable_floor_angle_deg))
+	var probe_distances: Array[float] = [
+		config.capsule_radius + 0.04,
+		config.capsule_radius + 0.14,
+		config.capsule_radius + 0.24,
+	]
+	if min_probe_distance > config.capsule_radius + 0.24:
+		probe_distances.append(min_probe_distance)
+	for probe_distance: float in probe_distances:
+		var probe := global_position + direction * probe_distance
+		var ray := PhysicsRayQueryParameters3D.create(
+			probe + Vector3.UP * (max_step + 0.05),
+			probe - Vector3.UP * 0.08,
+			WORLD_MASK, [get_rid()]
+		)
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty():
+			continue
+		var normal: Vector3 = hit["normal"]
+		if normal.dot(Vector3.UP) + 0.001 < max_walkable_y:
+			continue
+		var support: Vector3 = hit["position"]
+		var step_h := support.y - global_position.y
+		if step_h <= 0.02 or step_h > max_step + 0.005:
+			continue
+		candidates.append({
+			"probe_distance": probe_distance,
+			"support": support,
+			"step_h": step_h,
+		})
+	return candidates
+
+
+func _adaptive_step_path_clear(
+	direction: Vector3, candidate: Dictionary, motion_xz: Vector3,
+	capsule: CapsuleShape3D = null
+) -> bool:
+	var active_capsule := capsule
+	if active_capsule == null and collision_shape != null:
+		active_capsule = collision_shape.shape as CapsuleShape3D
+	if active_capsule == null:
+		return false
+	var step_h := float(candidate["step_h"])
+	var probe_distance := float(candidate["probe_distance"])
+	var support: Vector3 = candidate["support"]
+	var lift_target := global_position + Vector3.UP * step_h
+	if not bool(_adaptive_capsule_sweep(active_capsule, global_position, lift_target - global_position).get("clear", false)):
+		return false
+	var travel_target := lift_target + motion_xz
+	if not bool(_adaptive_capsule_sweep(active_capsule, lift_target, motion_xz).get("clear", false)):
+		return false
+	var probe_xz := global_position + direction * probe_distance
+	var landing_target := Vector3(probe_xz.x, support.y, probe_xz.z)
+	return bool(_adaptive_capsule_sweep(
+		active_capsule, travel_target, landing_target - travel_target
+	).get("clear", false))
+
+
+func _update_adaptive_duck_state(
+	wish: Vector3, prior_horizontal: Vector3, max_speed: float, on_floor: bool
+) -> void:
+	var active_capsule := collision_shape.shape as CapsuleShape3D if collision_shape != null else null
+	var reduced_capsule_active := active_capsule != null \
+		and active_capsule.height < _standing_clearance.height - 0.001
+	if not adaptive_grounded_movement and not _adaptive_ducking and not reduced_capsule_active:
+		return
+	if not _adaptive_ducking and not reduced_capsule_active \
+		and (not on_floor or (wish.length_squared() <= 0.0001 and not _adaptive_reset_check_pending)):
+		return
+	var probe_motion := Vector3.ZERO
+	if on_floor and wish.length_squared() > 0.0001:
+		var input_strength := minf(wish.length(), 1.0)
+		var predicted_speed := maxf(prior_horizontal.length(), max_speed * input_strength)
+		var probe_distance := clampf(predicted_speed * 0.16, ADAPTIVE_DUCK_PROBE_MIN, ADAPTIVE_DUCK_PROBE_MAX)
+		probe_motion = wish.normalized() * probe_distance
+		var platform_motion := get_platform_velocity()
+		platform_motion.y = 0.0
+		probe_motion += platform_motion * 0.16
+		probe_motion = probe_motion.limit_length(ADAPTIVE_DUCK_PROBE_MAX)
+
+	var standing_result := _adaptive_capsule_sweep(
+		_standing_clearance, global_position, probe_motion
+	)
+	var obstruction_normal: Vector3 = standing_result.get("normal", Vector3.ZERO)
+	var overhead_blocked: bool = not bool(standing_result.get("clear", false)) \
+		and (obstruction_normal.dot(Vector3.DOWN) > 0.20 or _adaptive_overhead_obstructs(probe_motion))
+	var should_duck := adaptive_grounded_movement and on_floor and overhead_blocked \
+		and _adaptive_duck_route_clear(probe_motion)
+	_adaptive_reset_check_pending = false
+	if should_duck:
+		_adaptive_ducking = true
+		_set_capsule_height(_adaptive_duck_clearance.height)
+		return
+	if (_adaptive_ducking or reduced_capsule_active) \
+		and _adaptive_capsule_fits_at(global_position, _standing_clearance):
+		_adaptive_ducking = false
+		_set_capsule_height(config.capsule_height)
+
+
+func _adaptive_duck_route_clear(motion: Vector3) -> bool:
+	var direct_clear := bool(
+		_adaptive_capsule_sweep(_adaptive_duck_clearance, global_position, motion).get("clear", false)
+	)
+	if direct_clear:
+		return _adaptive_support_path_clear(motion)
+	var motion_xz := Vector3(motion.x, 0.0, motion.z)
+	if motion_xz.length_squared() < 0.0001:
+		return false
+	var direction := motion_xz.normalized()
+	var landing_probe_distance := motion_xz.length() + _adaptive_duck_clearance.radius + 0.02
+	for candidate: Dictionary in _adaptive_step_candidates(
+		direction, maxf(config.max_step_height, 0.0), landing_probe_distance
+	):
+		if not _adaptive_step_path_clear(
+			direction, candidate, motion_xz, _adaptive_duck_clearance
+		):
+			continue
+		var support_distance := float(candidate["probe_distance"])
+		if _adaptive_support_path_clear(direction * support_distance):
+			return true
+	return false
+
+
+func _adaptive_overhead_obstructs(motion: Vector3) -> bool:
+	if collision_shape == null or not collision_shape.shape is CapsuleShape3D:
+		return false
+	var active_capsule := collision_shape.shape as CapsuleShape3D
+	var query := PhysicsShapeQueryParameters3D.new()
+	_traversal_capsule.radius = maxf(
+		_adaptive_overhead_clearance.radius - TRAVERSAL_CONTACT_SLOP, 0.01
+	)
+	_traversal_capsule.height = maxf(
+		_adaptive_overhead_clearance.height - TRAVERSAL_CONTACT_SLOP * 2.0,
+		_traversal_capsule.radius * 2.0
+	)
+	query.shape = _traversal_capsule
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	var query_basis := collision_shape.global_basis
+	var center_offset := collision_shape.global_position - global_position
+	var clearance_center_y := (
+		_standing_clearance.height + _adaptive_duck_clearance.height
+	) * 0.5
+	center_offset += query_basis.y.normalized() * (clearance_center_y - active_capsule.height * 0.5)
+	var space := get_world_3d().direct_space_state
+	var sample_count := maxi(1, ceili(motion.length() / 0.06))
+	for sample_index in range(sample_count + 1):
+		var point := global_position + motion * (float(sample_index) / float(sample_count))
+		query.transform = Transform3D(query_basis, point + center_offset)
+		if not space.intersect_shape(query, 1).is_empty():
+			return true
+	return false
+
+
+func _adaptive_support_path_clear(motion: Vector3) -> bool:
+	var distance := motion.length()
+	var sample_count := maxi(1, ceili(distance / ADAPTIVE_SUPPORT_SAMPLE_SPACING))
+	var previous_support_y := global_position.y
+	var max_walkable_y := cos(deg_to_rad(config.walkable_floor_angle_deg))
+	var max_step := maxf(config.max_step_height, 0.0) + 0.02
+	for sample_index in range(sample_count + 1):
+		var point := global_position + motion * (float(sample_index) / float(sample_count))
+		var ray_from := point + Vector3.UP * (max_step + 0.06)
+		var ray_to := point - Vector3.UP * (max_step + 0.12)
+		var ray := PhysicsRayQueryParameters3D.create(ray_from, ray_to, WORLD_MASK, [get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit.is_empty():
+			return false
+		var normal: Vector3 = hit["normal"]
+		if normal.dot(Vector3.UP) + 0.001 < max_walkable_y:
+			return false
+		var support: Vector3 = hit["position"]
+		if sample_index > 0 and absf(support.y - previous_support_y) > max_step:
+			return false
+		previous_support_y = support.y
+	return true
+
+
+func _adaptive_capsule_fits_at(feet_position: Vector3, capsule: CapsuleShape3D) -> bool:
+	return bool(_adaptive_capsule_sweep(capsule, feet_position, Vector3.ZERO).get("clear", false))
+
+
+func _adaptive_capsule_sweep(
+	capsule: CapsuleShape3D, from_feet: Vector3, motion: Vector3
+) -> Dictionary:
+	if collision_shape == null or capsule == null:
+		return {"clear": false, "normal": Vector3.ZERO}
+	var query := PhysicsShapeQueryParameters3D.new()
+	_traversal_capsule.radius = maxf(capsule.radius - TRAVERSAL_CONTACT_SLOP, 0.01)
+	_traversal_capsule.height = maxf(
+		capsule.height - TRAVERSAL_CONTACT_SLOP * 2.0, _traversal_capsule.radius * 2.0
+	)
+	query.shape = _traversal_capsule
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	var active_capsule := collision_shape.shape as CapsuleShape3D
+	var center_offset := collision_shape.global_position - global_position
+	if active_capsule != null:
+		center_offset += collision_shape.global_basis.y.normalized() \
+			* (capsule.height - active_capsule.height) * 0.5
+	var query_basis := collision_shape.global_basis
+	query.transform = Transform3D(query_basis, from_feet + center_offset)
+	var space := get_world_3d().direct_space_state
+	if not space.intersect_shape(query, 1).is_empty():
+		var current_contact := space.get_rest_info(query)
+		return {"clear": false, "normal": current_contact.get("normal", Vector3.ZERO)}
+	if motion.length_squared() > 0.00000001:
+		query.motion = motion
+		var travel := space.cast_motion(query)
+		query.motion = Vector3.ZERO
+		if travel.size() != 2 or travel[0] < 0.999:
+			var collision_fraction := float(travel[1]) if travel.size() == 2 else 0.0
+			var contact_origin := from_feet + center_offset + motion * collision_fraction
+			var contact_transform := Transform3D(query_basis, contact_origin + motion.normalized() * 0.004)
+			query.transform = contact_transform
+			var contact := space.get_rest_info(query)
+			return {"clear": false, "normal": contact.get("normal", Vector3.ZERO)}
+	query.transform = Transform3D(query_basis, from_feet + motion + center_offset)
+	if not space.intersect_shape(query, 1).is_empty():
+		var end_contact := space.get_rest_info(query)
+		return {"clear": false, "normal": end_contact.get("normal", Vector3.ZERO)}
+	return {"clear": true, "normal": Vector3.ZERO}
 
 
 # ---------------------------------------------------------------------------
