@@ -105,8 +105,10 @@ func _test_save_and_reload() -> void:
 	clock.moon_phase = 0.25
 	_check(clock.save(), "The clock saves")
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(clock.save_path))
-	_check(saved.keys().size() == 4 and saved.has("world_minutes") and not saved.has("saved_at"),
-		"The save holds only version, count, moon phase and day length; no real-world time")
+	var record: Dictionary = saved.get("data", {})
+	_check(saved.get("key") == "world_clock" and int(saved.get("version", 0)) == ClockScript.SAVE_VERSION
+		and record.keys().size() == 3 and record.has("world_minutes") and not record.has("saved_at"),
+		"The record holds only count, moon phase and day length; no real-world time")
 	var expected: float = clock.world_minutes
 	clock.free()
 	OS.delay_msec(1200)

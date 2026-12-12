@@ -1,4 +1,4 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://v6q3k2m4n5j0a"]
 
 [ext_resource type="Script" path="res://features/stations/balance_beam/scripts/parkour_balance_beam.gd" id="1"]
 

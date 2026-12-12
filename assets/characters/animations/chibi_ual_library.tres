@@ -1,0 +1,232 @@
+[gd_resource type="AnimationLibrary" format=3]
+
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/ClimbLedge.res" id="1_dy60l"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/ClimbLedge_RM.res" id="2_y05lw"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Down.res" id="3_etu8k"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Enter.res" id="4_8vlef"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Exit.res" id="5_3dgeu"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Idle.res" id="6_hm1ih"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Left.res" id="7_piquj"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Left_RM.res" id="8_22jkb"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Right.res" id="9_p3k4c"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Right_RM.res" id="10_8shxd"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Up.res" id="11_pvkpl"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crawl_Bwd.res" id="12_erpds"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crawl_Enter.res" id="13_k3e4c"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crawl_Exit.res" id="14_c7ofa"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crawl_Fwd.res" id="15_6oxcx"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crawl_Idle.res" id="16_gsodw"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crawl_Left.res" id="17_fjcbb"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crawl_Right.res" id="18_sw723"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crouch_Bwd.res" id="19_w255s"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crouch_Bwd_L.res" id="20_r7tsk"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crouch_Bwd_R.res" id="21_e1he8"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crouch_Enter.res" id="22_6jv7o"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crouch_Exit.res" id="23_g4g43"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crouch_Fwd.res" id="24_d1f70"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crouch_Fwd_L.res" id="25_44osk"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crouch_Fwd_R.res" id="26_r2p6d"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crouch_Idle.res" id="27_r1130"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crouch_Left.res" id="28_l726q"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Crouch_Right.res" id="29_md6lr"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Dance.res" id="30_6iqnt"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Dodge_Left.res" id="31_c686w"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Dodge_Right.res" id="32_l5gar"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Drink.res" id="33_5j6g5"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Farm_Harvest.res" id="34_n13ix"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Farm_PickingTree.res" id="35_k5inv"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Farm_PlantSeed.res" id="36_6ypsy"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Farm_ScatteringSeeds.res" id="37_62g45"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Farm_Watering.res" id="38_2h6ed"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Fish_Cast.res" id="39_am81r"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Fish_Cast_Idle.res" id="40_itpkq"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Fish_OH_Idle.res" id="41_0gs6e"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Fish_Reel.res" id="42_dnkng"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Fish_Reel_Failed.res" id="43_hvukl"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Fixing_Kneeling.res" id="44_hoeu5"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/GetOffWall_2m_RM.res" id="45_jexks"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/GroundSit_Enter.res" id="46_yeq20"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/GroundSit_Exit.res" id="47_whg50"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/GroundSit_Idle.res" id="48_bfnsk"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Idle.res" id="49_t2yjj"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/IdleToLay.res" id="50_0ovtb"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Idle_FoldArms.res" id="51_qh3v5"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Idle_Lantern.res" id="52_c3udf"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Idle_LookAround.res" id="53_ilw65"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Idle_No.res" id="54_hrubr"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Idle_Torch.res" id="55_nod5s"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Interact.res" id="56_eq7ji"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/JogToFlip.res" id="57_spxib"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jog_Bwd.res" id="58_tg0tn"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jog_Bwd_L.res" id="59_ft6na"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jog_Bwd_R.res" id="60_v621p"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jog_Fwd.res" id="61_j1pxj"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jog_Fwd_L.res" id="62_mf6mq"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jog_Fwd_LeanL.res" id="63_no0f7"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jog_Fwd_LeanR.res" id="64_rbv82"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jog_Fwd_R.res" id="65_bbcd6"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jog_Left.res" id="66_gvojr"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jog_Right.res" id="67_kpjln"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jump.res" id="68_isc43"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jump_Land.res" id="69_djbmh"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Jump_Start.res" id="70_8k40m"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/KipUp.res" id="71_2mnq1"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/LayToIdle.res" id="72_ryk13"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/PickUp_Kneeling.res" id="73_dam2q"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/PickUp_Table.res" id="74_vxwn0"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Push.res" id="75_4hn6l"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Push_Enter.res" id="76_463px"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Push_Exit.res" id="77_dpybw"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Roll.res" id="78_tdjmy"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/SafetyVault_RM.res" id="79_sng8r"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Sitting_Enter.res" id="80_argr3"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Sitting_Exit.res" id="81_wd6sm"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Sitting_Idle.res" id="82_pvycj"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Sitting_Idle02.res" id="83_sdvhq"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Sitting_Nodding.res" id="84_ensqc"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Sitting_Talking.res" id="85_n0hta"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Slide.res" id="86_17ejn"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Slide_Enter.res" id="87_wn230"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Slide_Exit.res" id="88_1fy6j"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Sprint.res" id="89_4520k"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Sprint_Enter.res" id="90_73mvq"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Sprint_Exit.res" id="91_ch5w7"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Surprise.res" id="92_5ngfu"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Swim_Fwd.res" id="93_dmydq"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Swim_Idle.res" id="94_2ksus"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Turn180_L_RM.res" id="95_r0lbr"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Turn180_R_RM.res" id="96_iq8lt"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Turn90_L.res" id="97_7pkl2"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Turn90_R.res" id="98_d2e6a"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Walk.res" id="99_8bo1y"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Walk_Bwd.res" id="100_r8hgk"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Walk_Bwd_L.res" id="101_6lcqt"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Walk_Bwd_R.res" id="102_0ob6c"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Walk_Carry.res" id="103_1d0h4"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Walk_Fwd.res" id="104_wq021"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Walk_Fwd_L.res" id="105_1np2a"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Walk_Fwd_R.res" id="106_2fe62"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Walk_L.res" id="107_of287"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Walk_R.res" id="108_cy8eh"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/WallRun_Jump_L.res" id="109_lw1d3"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/WallRun_Jump_R.res" id="110_axhy1"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/WallRun_L.res" id="111_c0q6r"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/WallRun_R.res" id="112_yi1i7"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/Yes.res" id="113_7dcox"]
+
+[resource]
+_data = {
+&"ClimbLedge": ExtResource("1_dy60l"),
+&"ClimbLedge_RM": ExtResource("2_y05lw"),
+&"Climb_Down": ExtResource("3_etu8k"),
+&"Climb_Enter": ExtResource("4_8vlef"),
+&"Climb_Exit": ExtResource("5_3dgeu"),
+&"Climb_Idle": ExtResource("6_hm1ih"),
+&"Climb_Left": ExtResource("7_piquj"),
+&"Climb_Left_RM": ExtResource("8_22jkb"),
+&"Climb_Right": ExtResource("9_p3k4c"),
+&"Climb_Right_RM": ExtResource("10_8shxd"),
+&"Climb_Up": ExtResource("11_pvkpl"),
+&"Crawl_Bwd": ExtResource("12_erpds"),
+&"Crawl_Enter": ExtResource("13_k3e4c"),
+&"Crawl_Exit": ExtResource("14_c7ofa"),
+&"Crawl_Fwd": ExtResource("15_6oxcx"),
+&"Crawl_Idle": ExtResource("16_gsodw"),
+&"Crawl_Left": ExtResource("17_fjcbb"),
+&"Crawl_Right": ExtResource("18_sw723"),
+&"Crouch_Bwd": ExtResource("19_w255s"),
+&"Crouch_Bwd_L": ExtResource("20_r7tsk"),
+&"Crouch_Bwd_R": ExtResource("21_e1he8"),
+&"Crouch_Enter": ExtResource("22_6jv7o"),
+&"Crouch_Exit": ExtResource("23_g4g43"),
+&"Crouch_Fwd": ExtResource("24_d1f70"),
+&"Crouch_Fwd_L": ExtResource("25_44osk"),
+&"Crouch_Fwd_R": ExtResource("26_r2p6d"),
+&"Crouch_Idle": ExtResource("27_r1130"),
+&"Crouch_Left": ExtResource("28_l726q"),
+&"Crouch_Right": ExtResource("29_md6lr"),
+&"Dance": ExtResource("30_6iqnt"),
+&"Dodge_Left": ExtResource("31_c686w"),
+&"Dodge_Right": ExtResource("32_l5gar"),
+&"Drink": ExtResource("33_5j6g5"),
+&"Farm_Harvest": ExtResource("34_n13ix"),
+&"Farm_PickingTree": ExtResource("35_k5inv"),
+&"Farm_PlantSeed": ExtResource("36_6ypsy"),
+&"Farm_ScatteringSeeds": ExtResource("37_62g45"),
+&"Farm_Watering": ExtResource("38_2h6ed"),
+&"Fish_Cast": ExtResource("39_am81r"),
+&"Fish_Cast_Idle": ExtResource("40_itpkq"),
+&"Fish_OH_Idle": ExtResource("41_0gs6e"),
+&"Fish_Reel": ExtResource("42_dnkng"),
+&"Fish_Reel_Failed": ExtResource("43_hvukl"),
+&"Fixing_Kneeling": ExtResource("44_hoeu5"),
+&"GetOffWall_2m_RM": ExtResource("45_jexks"),
+&"GroundSit_Enter": ExtResource("46_yeq20"),
+&"GroundSit_Exit": ExtResource("47_whg50"),
+&"GroundSit_Idle": ExtResource("48_bfnsk"),
+&"Idle": ExtResource("49_t2yjj"),
+&"IdleToLay": ExtResource("50_0ovtb"),
+&"Idle_FoldArms": ExtResource("51_qh3v5"),
+&"Idle_Lantern": ExtResource("52_c3udf"),
+&"Idle_LookAround": ExtResource("53_ilw65"),
+&"Idle_No": ExtResource("54_hrubr"),
+&"Idle_Torch": ExtResource("55_nod5s"),
+&"Interact": ExtResource("56_eq7ji"),
+&"JogToFlip": ExtResource("57_spxib"),
+&"Jog_Bwd": ExtResource("58_tg0tn"),
+&"Jog_Bwd_L": ExtResource("59_ft6na"),
+&"Jog_Bwd_R": ExtResource("60_v621p"),
+&"Jog_Fwd": ExtResource("61_j1pxj"),
+&"Jog_Fwd_L": ExtResource("62_mf6mq"),
+&"Jog_Fwd_LeanL": ExtResource("63_no0f7"),
+&"Jog_Fwd_LeanR": ExtResource("64_rbv82"),
+&"Jog_Fwd_R": ExtResource("65_bbcd6"),
+&"Jog_Left": ExtResource("66_gvojr"),
+&"Jog_Right": ExtResource("67_kpjln"),
+&"Jump": ExtResource("68_isc43"),
+&"Jump_Land": ExtResource("69_djbmh"),
+&"Jump_Start": ExtResource("70_8k40m"),
+&"KipUp": ExtResource("71_2mnq1"),
+&"LayToIdle": ExtResource("72_ryk13"),
+&"PickUp_Kneeling": ExtResource("73_dam2q"),
+&"PickUp_Table": ExtResource("74_vxwn0"),
+&"Push": ExtResource("75_4hn6l"),
+&"Push_Enter": ExtResource("76_463px"),
+&"Push_Exit": ExtResource("77_dpybw"),
+&"Roll": ExtResource("78_tdjmy"),
+&"SafetyVault_RM": ExtResource("79_sng8r"),
+&"Sitting_Enter": ExtResource("80_argr3"),
+&"Sitting_Exit": ExtResource("81_wd6sm"),
+&"Sitting_Idle": ExtResource("82_pvycj"),
+&"Sitting_Idle02": ExtResource("83_sdvhq"),
+&"Sitting_Nodding": ExtResource("84_ensqc"),
+&"Sitting_Talking": ExtResource("85_n0hta"),
+&"Slide": ExtResource("86_17ejn"),
+&"Slide_Enter": ExtResource("87_wn230"),
+&"Slide_Exit": ExtResource("88_1fy6j"),
+&"Sprint": ExtResource("89_4520k"),
+&"Sprint_Enter": ExtResource("90_73mvq"),
+&"Sprint_Exit": ExtResource("91_ch5w7"),
+&"Surprise": ExtResource("92_5ngfu"),
+&"Swim_Fwd": ExtResource("93_dmydq"),
+&"Swim_Idle": ExtResource("94_2ksus"),
+&"Turn180_L_RM": ExtResource("95_r0lbr"),
+&"Turn180_R_RM": ExtResource("96_iq8lt"),
+&"Turn90_L": ExtResource("97_7pkl2"),
+&"Turn90_R": ExtResource("98_d2e6a"),
+&"Walk": ExtResource("99_8bo1y"),
+&"Walk_Bwd": ExtResource("100_r8hgk"),
+&"Walk_Bwd_L": ExtResource("101_6lcqt"),
+&"Walk_Bwd_R": ExtResource("102_0ob6c"),
+&"Walk_Carry": ExtResource("103_1d0h4"),
+&"Walk_Fwd": ExtResource("104_wq021"),
+&"Walk_Fwd_L": ExtResource("105_1np2a"),
+&"Walk_Fwd_R": ExtResource("106_2fe62"),
+&"Walk_L": ExtResource("107_of287"),
+&"Walk_R": ExtResource("108_cy8eh"),
+&"WallRun_Jump_L": ExtResource("109_lw1d3"),
+&"WallRun_Jump_R": ExtResource("110_axhy1"),
+&"WallRun_L": ExtResource("111_c0q6r"),
+&"WallRun_R": ExtResource("112_yi1i7"),
+&"Yes": ExtResource("113_7dcox")
+}

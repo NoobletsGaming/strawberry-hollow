@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="PlantDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://features/ecology/plants/plant_def.gd" id="1_plantdef"]
+
+[resource]
+script = ExtResource("1_plantdef")
+id = &"meadow_flower"
+stage_names = PackedStringArray("sprout", "bud", "bloom")
+stage_minutes = PackedFloat64Array(360, 720)
+start_moisture = 1.0
+dry_per_hour = 0.03125
+thirsty_below = 0.25
+nectar_capacity = 1.0
+nectar_per_hour = 0.25

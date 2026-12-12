@@ -82,10 +82,10 @@ Every task ends with: run the test runner, play the affected level, record resul
 | Rationale | There is no world-state owner today |
 | Depends | T01, T02 |
 | Existing files | Pattern from `build_layout.gd` |
-| New or changed | `features/sim/`, `tests/sim/` |
+| New or changed | `addons/sh_sim/`, `tests/sh_sim/` |
 | Instructions | `RefCounted` only. No autoload: the world session creates and owns it. Seeded generator held in the world |
 | Checklist | IDs · tables · spawn/despawn · commands with reasons · changed set · scheduler · import-boundary test |
-| Verify | Headless tests; a test fails if `features/sim` mentions `Node3D`, `res://ui` or `res://levels` |
+| Verify | Headless tests; a test fails if `addons/sh_sim/core` mentions `Node3D`, `res://ui` or `res://levels` |
 | Output | Empty but working world |
 | Accept | Same seed and steps give identical state twice |
 | Risks / rollback | Over-abstraction: build only what T05 needs / delete the folder |
@@ -116,7 +116,7 @@ Every task ends with: run the test runner, play the affected level, record resul
 | Rationale | Persistence before presentation, so views never become the truth |
 | Depends | T05 |
 | Existing files | `build_save.gd` (after T01) |
-| New or changed | `features/sim/sim_save.gd`, fixtures, tests |
+| New or changed | a world-scope participant of `sh_save` (#102), fixtures, tests |
 | Instructions | Load-check before rotating; quarantine unknown entries; cap catch-up |
 | Checklist | Write · load · migrate hook · quarantine · background/quit hooks |
 | Verify | Every case listed in 08 |
@@ -133,7 +133,7 @@ Every task ends with: run the test runner, play the affected level, record resul
 | Rationale | Proves scene sync and debugging |
 | Depends | T06 |
 | Existing files | `levels/rooftop_gym/`, `plant_proximity_response.gd`, `tools/build_parkour_scenes.gd` |
-| New or changed | `features/sim/view_binder.gd`, `plant_view.tscn`, `features/sim/debug/`, a placement in the gym |
+| New or changed | `addons/sh_sim/views/` (view binder, #10), `plant_view.tscn`, `addons/sh_sim/debug/`, a placement in the gym |
 | Instructions | The gym scene is generated: change the generator or add the patch as an instanced scene it preserves. Register in Scene Builder |
 | Checklist | Binder · view · water interaction · inspector · pause and step |
 | Verify | Free and recreate views mid-run; state unchanged |

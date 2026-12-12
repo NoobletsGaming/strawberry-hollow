@@ -1,7 +1,8 @@
 extends Node3D
 ## Owns the visit-local controls, checkpoint selection, and reset boundary for
 ## the solo Nature Obstacle Course. This scene intentionally has no save,
-## progression, LAN, or world-clock binding.
+## progression, LAN, or world-clock binding. It has a world session without
+## simulation.
 
 const COURSE_CONTROLS_SCENE := preload("res://levels/nature_obstacle_course/controls/course_controls.tscn")
 const RESETTABLE_GROUP: StringName = &"nature_course_resettable"
@@ -13,6 +14,9 @@ const DEFAULT_CAMERA_PITCH := -0.22
 @onready var runner: ParkourController = get_node_or_null("Runner") as ParkourController
 @onready var checkpoint_root: Node3D = get_node_or_null("Checkpoints") as Node3D
 
+## This visit's world session, created in _ready() and freed with the level. Pass it down; never look it up.
+var world_session: WorldSession
+
 var _checkpoints: Array[Marker3D] = []
 var _selected_checkpoint_index := 0
 var _course_controls: CanvasLayer
@@ -20,6 +24,7 @@ var _fall_recovery_queued := false
 
 
 func _ready() -> void:
+	world_session = LivingWorld.open(self, &"nature_obstacle_course", runner, false)
 	_collect_checkpoints()
 	if runner == null:
 		push_error("NatureObstacleCourse needs a direct child named Runner.")

@@ -14,10 +14,12 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var settings := root.get_node("GameSettings")
-	var test_path := "user://wardrobe-check-%d-%d.cfg" % [OS.get_process_id(), Time.get_ticks_usec()]
-	var config := ConfigFile.new()
-	config.set_value("test_metadata", "keep", "unchanged")
-	check(config.save(test_path) == OK, "Prepared an isolated wardrobe settings file")
+	var test_path := "user://wardrobe-check-%d-%d.json" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var prepared := FileAccess.open(test_path, FileAccess.WRITE)
+	check(prepared != null, "Prepared an isolated wardrobe settings file")
+	prepared.store_string(JSON.stringify({"sh_save": 1, "key": "settings", "version": 1,
+		"data": {"test_metadata": {"keep": "unchanged"}}, "set_aside": []}))
+	prepared.close()
 	settings.settings_path_override = test_path
 	Wardrobe.session_preset = "chibi"
 	await _check_title_launch()
@@ -28,10 +30,13 @@ func _run() -> void:
 		"bottoms": "shaun", "shoes": "shaun", "eyewear": "jade", "scarf": "chibi"})
 	Wardrobe.session_preset = "chibi"
 	await _exercise("mixed-chibi", {"hair": "shaun", "eyewear": "none", "top": "jade"})
-	check(config.load(test_path) == OK and config.get_value("test_metadata", "keep", "") == "unchanged",
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(test_path))
+	check(saved is Dictionary and saved.get("data", {}).get("test_metadata", {}).get("keep", "") == "unchanged"
+		and saved["data"].get("wardrobe", {}).get("custom_chibis", []).size() > 0,
 		"Saving custom characters preserves unrelated settings")
-	if FileAccess.file_exists(test_path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+	for suffix in ["", ".bak", ".tmp"]:
+		if FileAccess.file_exists(test_path + suffix):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path + suffix))
 	print("Wardrobe presets: %d failures" % failures)
 	quit(1 if failures else 0)
 
