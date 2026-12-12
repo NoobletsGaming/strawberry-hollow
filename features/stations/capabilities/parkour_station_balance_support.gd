@@ -5,6 +5,14 @@ extends ParkourStationCapability
 ## Typed support interface shared by beams and balance ropes.
 
 
+func requires_support_collision() -> bool:
+	return true
+
+
+func requires_upright_transform() -> bool:
+	return true
+
+
 func get_balance_length() -> float:
 	return 0.0
 

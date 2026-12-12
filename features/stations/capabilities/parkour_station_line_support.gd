@@ -5,6 +5,10 @@ extends ParkourStationCapability
 ## Typed support interface for crawl and zip line samples and rider lifecycle.
 
 
+func requires_upright_transform() -> bool:
+	return true
+
+
 func get_line_length() -> float:
 	return 0.0
 

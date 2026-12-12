@@ -17,6 +17,10 @@ const PAD_TOP := 0.32
 const LANDING_HEIGHT_TOLERANCE := 0.08
 
 
+func creates_support_collision_at_runtime() -> bool:
+	return true
+
+
 func _ready() -> void:
 	_build_trampoline()
 	super._ready()

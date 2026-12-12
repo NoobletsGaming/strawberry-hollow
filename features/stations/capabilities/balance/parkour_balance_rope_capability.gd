@@ -47,9 +47,15 @@ func get_station_mode() -> ParkourStationOffer.Mode:
 	return ParkourStationOffer.Mode.BALANCE_ROPE
 
 
+func _station_configuration_is_valid() -> bool:
+	if not _dimensions_are_valid() or not _ensure_geometry():
+		return false
+	var usable := _usable_range()
+	return usable.y > usable.x
+
+
 func accepts_contact(contact: ParkourStationContact) -> bool:
-	return contact != null and super.accepts_contact(contact) \
-		and refresh_support_collision() and has_valid_support_collision()
+	return contact != null and super.accepts_contact(contact)
 
 
 func get_balance_length() -> float:
@@ -199,20 +205,27 @@ func make_endpoint_offers(contact: ParkourStationContact) -> Array[ParkourStatio
 
 
 func _ensure_geometry() -> bool:
-	if not is_inside_tree() or ordered_post_paths.size() < 2:
+	if not is_inside_tree() or ordered_post_paths.size() < 2 \
+		or attachment_offsets.size() > ordered_post_paths.size() \
+		or grip_heights.size() > ordered_post_paths.size():
 		_clear_geometry()
 		return false
 	var anchors := PackedVector3Array()
 	var heights := PackedFloat32Array()
 	for index in ordered_post_paths.size():
 		var post := get_node_or_null(ordered_post_paths[index]) as Node3D
-		if post == null:
+		if post == null or post.is_queued_for_deletion() \
+			or not ParkourStationCapability.is_transform_supported(post.global_transform):
 			_clear_geometry()
 			return false
 		var offset := attachment_offsets[index] if index < attachment_offsets.size() else Vector3.ZERO
+		var height := grip_heights[index] if index < grip_heights.size() else DEFAULT_GRIP_HEIGHT
+		if not offset.is_finite() or not is_finite(height) or height < 0.0:
+			_clear_geometry()
+			return false
 		var world_anchor := post.to_global(offset)
 		anchors.append(to_local(world_anchor))
-		heights.append(grip_heights[index] if index < grip_heights.size() else DEFAULT_GRIP_HEIGHT)
+		heights.append(height)
 	if anchors != _cached_anchors or heights != _cached_grip_heights:
 		_cached_anchors = anchors
 		_cached_grip_heights = heights
@@ -234,7 +247,9 @@ func _clear_geometry() -> void:
 
 func _usable_range() -> Vector2:
 	var route_length: float = _geometry.length
-	if route_length <= 0.0 or usable_span.x < 0.0 or usable_span.y < 0.0 \
+	if not is_finite(route_length) or not is_finite(usable_span.x) \
+		or not is_finite(usable_span.y) or route_length <= 0.0 \
+		or usable_span.x < 0.0 or usable_span.y < 0.0 \
 		or usable_span.x >= route_length:
 		return Vector2.ZERO
 	if usable_span.y > 0.0 and (usable_span.y <= usable_span.x or usable_span.y > route_length):
@@ -242,6 +257,19 @@ func _usable_range() -> Vector2:
 	var start := usable_span.x
 	var end := route_length if is_zero_approx(usable_span.y) else usable_span.y
 	return Vector2(start, end)
+
+
+func _dimensions_are_valid() -> bool:
+	return is_finite(rope_radius) and rope_radius > 0.0 \
+		and is_finite(grip_reach) and grip_reach > 0.0 \
+		and is_finite(grip_radius) and grip_radius > 0.0 \
+		and is_finite(landing_extra_reach) and landing_extra_reach >= 0.0 \
+		and is_finite(landing_height_tolerance) and landing_height_tolerance >= 0.0 \
+		and is_finite(endpoint_extra_reach) and endpoint_extra_reach >= 0.0 \
+		and is_finite(endpoint_height_tolerance) and endpoint_height_tolerance >= 0.0 \
+		and is_finite(minimum_approach_dot) and minimum_approach_dot >= 0.0 \
+		and minimum_approach_dot <= 1.0 \
+		and is_finite(max_landing_impact_speed) and max_landing_impact_speed >= 0.0
 
 
 func _copy_contact(source: ParkourStationContact, target: Vector3) -> ParkourStationContact:
@@ -276,6 +304,9 @@ func _get_configuration_warnings() -> PackedStringArray:
 		if post == null:
 			warnings.append("Every ordered route anchor path must resolve to a Node3D.")
 			return warnings
+		if not ParkourStationCapability.is_transform_supported(post.global_transform):
+			warnings.append("Route anchors must use unit scale without reflection or shear.")
+			return warnings
 		var offset := attachment_offsets[index] if index < attachment_offsets.size() else Vector3.ZERO
 		anchors.append(to_local(post.to_global(offset)))
 	if attachment_offsets.size() > ordered_post_paths.size():
@@ -290,6 +321,30 @@ func _get_configuration_warnings() -> PackedStringArray:
 		or (usable_span.y > 0.0 and usable_span.y <= usable_span.x) \
 		or usable_span.x >= _geometry.length or usable_span.y > _geometry.length:
 		warnings.append("Usable Span must include a positive section of the route.")
-	if rope_radius <= 0.0 or grip_reach <= 0.0 or grip_radius <= 0.0:
-		warnings.append("Rope radius, grip reach, and grip radius must be greater than zero.")
+	if not is_finite(rope_radius) or rope_radius <= 0.0 \
+		or not is_finite(grip_reach) or grip_reach <= 0.0 \
+		or not is_finite(grip_radius) or grip_radius <= 0.0:
+		warnings.append("Rope radius, grip reach, and grip radius must be finite and greater than zero.")
+	if not is_finite(landing_extra_reach) or landing_extra_reach < 0.0 \
+		or not is_finite(endpoint_extra_reach) or endpoint_extra_reach < 0.0:
+		warnings.append("Landing and endpoint extra reach must be finite and nonnegative.")
+	if not is_finite(landing_height_tolerance) or landing_height_tolerance < 0.0 \
+		or not is_finite(endpoint_height_tolerance) or endpoint_height_tolerance < 0.0:
+		warnings.append("Landing and endpoint height tolerances must be finite and nonnegative.")
+	if not is_finite(minimum_approach_dot) or minimum_approach_dot < 0.0 \
+		or minimum_approach_dot > 1.0:
+		warnings.append("Minimum Approach Dot must be between zero and one.")
+	if not is_finite(max_landing_impact_speed) or max_landing_impact_speed < 0.0:
+		warnings.append("Maximum Landing Impact Speed must be finite and nonnegative.")
+	if attachment_offsets.size() > ordered_post_paths.size() \
+		or grip_heights.size() > ordered_post_paths.size():
+		warnings.append("Remove attachment offsets and grip heights beyond the route anchor list.")
+	for offset in attachment_offsets:
+		if not offset.is_finite():
+			warnings.append("Attachment offsets must contain finite coordinates.")
+			break
+	for height in grip_heights:
+		if not is_finite(height) or height < 0.0:
+			warnings.append("Grip heights must be finite and nonnegative.")
+			break
 	return warnings

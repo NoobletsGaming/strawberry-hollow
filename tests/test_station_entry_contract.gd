@@ -27,7 +27,12 @@ func _run() -> void:
 	runner.trampoline_cooldown = 0.0
 	var capability := FixtureTrampolineCapability.new()
 	capability.name = "EntryContractTrampoline"
-	gym.add_child(capability)
+	var support_body := StaticBody3D.new()
+	var support_shape := CollisionShape3D.new()
+	support_shape.shape = BoxShape3D.new()
+	support_body.add_child(support_shape)
+	support_body.add_child(capability)
+	gym.add_child(support_body)
 	await process_frame
 
 	var contact := runner.capture_station_contact(ParkourStationContact.Opportunity.LANDING, -2.0)

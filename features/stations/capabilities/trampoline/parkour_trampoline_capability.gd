@@ -49,9 +49,8 @@ func make_landing_offer(contact: ParkourStationContact) -> ParkourStationOffer:
 	return make_offer(contact, attachment, -contact.actor_position.distance_to(attachment))
 
 
-func is_available() -> bool:
-	return enabled and is_inside_tree() and _dimensions_are_valid() \
-		and has_valid_support_collision()
+func _station_configuration_is_valid() -> bool:
+	return _dimensions_are_valid()
 
 
 func _contact_can_bounce(contact: ParkourStationContact) -> bool:
@@ -92,21 +91,17 @@ func _approach_is_allowed(contact: ParkourStationContact, target: Vector3) -> bo
 
 
 func _dimensions_are_valid() -> bool:
-	return _vector_is_finite(attachment_offset) \
+	return attachment_offset.is_finite() \
 		and is_finite(base_bounce_velocity) and base_bounce_velocity > 0.0 \
 		and is_finite(super_bounce_multiplier) and super_bounce_multiplier > 0.0 \
 		and is_finite(usable_radius) and usable_radius > 0.0 \
 		and is_finite(height_tolerance) and height_tolerance >= 0.0 \
-		and allowed_approach_directions > 0
-
-
-func _vector_is_finite(value: Vector3) -> bool:
-	return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
+		and allowed_approach_directions > 0 and allowed_approach_directions <= 15
 
 
 func _get_configuration_warnings() -> PackedStringArray:
 	var warnings := super._get_configuration_warnings()
-	if not _vector_is_finite(attachment_offset):
+	if not attachment_offset.is_finite():
 		warnings.append("Attachment Offset must contain finite coordinates.")
 	if not is_finite(base_bounce_velocity) or base_bounce_velocity <= 0.0:
 		warnings.append("Base Bounce Velocity must be greater than zero.")

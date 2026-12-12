@@ -30,6 +30,23 @@ whether to accept an offer.
 The scene registers capabilities automatically when they enter the tree and
 removes them when they leave. No extra level setup is required.
 
+## Transform and support requirements
+
+Set capability and support-body transforms to unit scale with no reflection or
+shear. Size collision with the shape resource dimensions. Keep the body and
+its `CollisionShape3D` at unit scale. Perch, trampoline, balance, and line
+capabilities also require local **Y** to point up. Yaw rotation is supported.
+Swing capabilities support rigid rotation in any direction. Unsupported
+transforms disable offers and produce an Inspector warning. A balance-rope
+anchor may rotate, but must keep unit scale.
+
+Static support capabilities need an enabled collision shape. Leave **Support
+Body** empty to use the nearest ancestor `PhysicsBody3D`. Choose **Support
+Shape** when only one shape on a multi-shape body should count. Lines and swings
+own airborne trigger areas and do not need a support body. The stock pole and
+trampoline create their collision bodies at runtime, so they do not need an
+Inspector body assignment.
+
 ## Put more than one capability on a structure
 
 Add another capability as a sibling under the same physics body, with its own

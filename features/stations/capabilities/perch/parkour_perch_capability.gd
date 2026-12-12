@@ -61,9 +61,8 @@ func make_hop_offer(contact: ParkourStationContact, score_value: float) -> Parko
 	return make_offer(contact, anchor, score_value)
 
 
-func is_available() -> bool:
-	return enabled and is_inside_tree() and _dimensions_are_valid() \
-		and has_valid_support_collision()
+func _station_configuration_is_valid() -> bool:
+	return _dimensions_are_valid()
 
 
 func _contact_can_perch(contact: ParkourStationContact) -> bool:
@@ -106,19 +105,15 @@ func _approach_is_allowed(contact: ParkourStationContact, target: Vector3) -> bo
 
 
 func _dimensions_are_valid() -> bool:
-	return _vector_is_finite(attachment_offset) \
+	return attachment_offset.is_finite() \
 		and is_finite(usable_radius) and usable_radius > 0.0 \
 		and is_finite(height_tolerance) and height_tolerance >= 0.0 \
-		and allowed_approach_directions > 0
-
-
-func _vector_is_finite(value: Vector3) -> bool:
-	return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
+		and allowed_approach_directions > 0 and allowed_approach_directions <= 15
 
 
 func _get_configuration_warnings() -> PackedStringArray:
 	var warnings := super._get_configuration_warnings()
-	if not _vector_is_finite(attachment_offset):
+	if not attachment_offset.is_finite():
 		warnings.append("Attachment Offset must contain finite coordinates.")
 	if not is_finite(usable_radius) or usable_radius <= 0.0:
 		warnings.append("Usable Radius must be greater than zero.")

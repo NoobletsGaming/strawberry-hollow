@@ -6,6 +6,8 @@ extends ParkourStationSupport
 
 enum RegistryRole { NONE = 0, BALANCE_ENDPOINT = 1, PERCH_HOP_TARGET = 2 }
 
+const TRANSFORM_TOLERANCE := 0.001
+
 @export var priority: int = 0
 @export var enabled: bool = true
 @export var support_body: PhysicsBody3D
@@ -50,14 +52,61 @@ func get_station_support() -> ParkourStationSupport:
 	return self
 
 
+func requires_support_collision() -> bool:
+	return false
+
+
+func creates_support_collision_at_runtime() -> bool:
+	return false
+
+
+func requires_upright_transform() -> bool:
+	return false
+
+
+func _station_configuration_is_valid() -> bool:
+	return true
+
+
+func is_available() -> bool:
+	if not enabled or not is_inside_tree() or is_queued_for_deletion() \
+		or not has_supported_station_transform() or not _station_configuration_is_valid():
+		return false
+	if requires_support_collision():
+		return refresh_support_collision()
+	return true
+
+
+func has_supported_station_transform() -> bool:
+	var station_transform := global_transform if is_inside_tree() else transform
+	return is_transform_supported(station_transform) \
+		and (not requires_upright_transform() \
+			or station_transform.basis.y.normalized().dot(Vector3.UP) >= 1.0 - TRANSFORM_TOLERANCE)
+
+
+static func is_transform_supported(value: Transform3D) -> bool:
+	var basis := value.basis
+	var x := basis.x
+	var y := basis.y
+	var z := basis.z
+	return value.origin.is_finite() and x.is_finite() and y.is_finite() and z.is_finite() \
+		and absf(x.length_squared() - 1.0) <= TRANSFORM_TOLERANCE \
+		and absf(y.length_squared() - 1.0) <= TRANSFORM_TOLERANCE \
+		and absf(z.length_squared() - 1.0) <= TRANSFORM_TOLERANCE \
+		and absf(x.dot(y)) <= TRANSFORM_TOLERANCE \
+		and absf(x.dot(z)) <= TRANSFORM_TOLERANCE \
+		and absf(y.dot(z)) <= TRANSFORM_TOLERANCE \
+		and basis.determinant() > 1.0 - TRANSFORM_TOLERANCE
+
 func register_offer_for_actor(actor: Node, offer: ParkourStationOffer) -> bool:
-	if offer == null or offer.source != self or not is_instance_valid(_station_registry):
+	if not is_available() or offer == null or offer.source != self \
+		or not is_instance_valid(_station_registry):
 		return false
 	return _station_registry.register_offer(actor, offer)
 
 
 func accepts_contact(_contact: ParkourStationContact) -> bool:
-	return enabled and is_inside_tree()
+	return is_available()
 
 
 func make_landing_offer(_contact: ParkourStationContact) -> ParkourStationOffer:
@@ -65,7 +114,7 @@ func make_landing_offer(_contact: ParkourStationContact) -> ParkourStationOffer:
 
 
 func make_offer(contact: ParkourStationContact, target_value: Vector3 = Vector3.ZERO, score_value: float = 0.0) -> ParkourStationOffer:
-	if not enabled or not is_inside_tree():
+	if not is_available():
 		return null
 	var support := get_station_support()
 	if support == null or not support.is_available():
@@ -101,17 +150,21 @@ func resolved_support_body() -> PhysicsBody3D:
 
 
 func has_valid_support_collision() -> bool:
-	var body := resolved_support_body()
-	return _support_collision_available and is_instance_valid(body) and body.is_inside_tree()
+	return refresh_support_collision()
 
 
 func refresh_support_collision() -> bool:
 	_support_collision_available = false
 	var body := resolved_support_body()
-	if not is_instance_valid(body):
+	if not is_instance_valid(body) or not body.is_inside_tree() or body.is_queued_for_deletion() \
+		or not is_transform_supported(body.global_transform):
 		return false
 	for owner_id in body.get_shape_owners():
 		if is_instance_valid(support_shape) and body.shape_owner_get_owner(owner_id) != support_shape:
+			continue
+		var shape_owner := body.shape_owner_get_owner(owner_id)
+		if shape_owner is CollisionShape3D \
+			and not is_transform_supported((shape_owner as CollisionShape3D).global_transform):
 			continue
 		if body.is_shape_owner_disabled(owner_id):
 			continue
@@ -165,8 +218,15 @@ func _find_parent_physics_body() -> PhysicsBody3D:
 
 func _get_configuration_warnings() -> PackedStringArray:
 	var warnings := PackedStringArray()
-	if support_body == null and _find_parent_physics_body() == null:
-		warnings.append("Assign Support Body or parent this capability under a PhysicsBody3D.")
-	elif Engine.is_editor_hint() and not refresh_support_collision():
-		warnings.append("The Support Body needs an enabled CollisionShape3D.")
+	if not has_supported_station_transform():
+		var guidance := "unit scale with no reflection or shear"
+		if requires_upright_transform():
+			guidance += " and local Y aligned with world up"
+		warnings.append("This capability requires a transform with " + guidance + ".")
+	if requires_support_collision():
+		if support_body == null and _find_parent_physics_body() == null:
+			if not creates_support_collision_at_runtime():
+				warnings.append("Assign Support Body or parent this capability under a PhysicsBody3D.")
+		elif Engine.is_editor_hint() and not refresh_support_collision():
+			warnings.append("The Support Body needs an enabled, unscaled CollisionShape3D.")
 	return warnings

@@ -15,8 +15,11 @@ static func select_winner(offers: Array[ParkourStationOffer]) -> ParkourStationO
 
 
 static func _is_usable(offer: ParkourStationOffer) -> bool:
-	return offer != null and is_instance_valid(offer.source) and offer.source.is_inside_tree() \
-		and offer.support != null and offer.support.is_available()
+	return offer != null and offer.contact != null \
+		and is_instance_valid(offer.source) and not offer.source.is_queued_for_deletion() \
+		and offer.source.enabled and offer.source.is_available() \
+		and is_instance_valid(offer.support) and not offer.support.is_queued_for_deletion() \
+		and offer.support.is_available() and is_finite(offer.score) and offer.target.is_finite()
 
 
 static func _ranks_before(candidate: ParkourStationOffer, current: ParkourStationOffer) -> bool:

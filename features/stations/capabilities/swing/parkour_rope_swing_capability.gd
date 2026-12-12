@@ -50,6 +50,7 @@ var _connector_velocity := Vector3.ZERO
 
 
 func _ready() -> void:
+	super._ready()
 	if Engine.is_editor_hint():
 		set_process(false)
 		set_physics_process(false)
@@ -67,7 +68,8 @@ func _ready() -> void:
 func reset_fixture() -> void:
 	is_ridden = false
 	var down := (global_basis.inverse() * Vector3.DOWN).normalized()
-	_cable = Cable.new(down * maxf(0.8, rope_length))
+	var safe_length := rope_length if is_finite(rope_length) and rope_length >= 0.8 else 2.4
+	_cable = Cable.new(down * safe_length)
 	_last_tick_points = _cable.points.duplicate()
 	_ridden_end = _cable.points[Cable.LAST_POINT]
 	_plane_forward = -global_basis.z
@@ -217,7 +219,7 @@ func get_swing_hand_grip_world(side: int) -> Vector3:
 
 
 func make_swing_offer(contact: ParkourStationContact) -> ParkourStationOffer:
-	if contact == null:
+	if contact == null or not is_available():
 		return null
 	var connector := get_swing_connector_world()
 	var distance := contact.capsule_center.distance_to(connector)
@@ -247,6 +249,8 @@ func _update_handle() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not is_available():
+		return
 	_last_tick_points = _cable.points.duplicate()
 	var gravity := global_basis.inverse() * (Vector3.DOWN * 9.8)
 	_cable.advance(delta, gravity, is_ridden, _ridden_end)
@@ -317,10 +321,20 @@ func _add_tube_vertex(point_index: int, radial: Vector2) -> void:
 
 func _get_configuration_warnings() -> PackedStringArray:
 	var warnings := super._get_configuration_warnings()
-	if rope_length < 0.8:
-		warnings.append("Rope Length must be at least 0.8 m.")
-	if max_swing_angle_deg <= 0.0 or max_swing_angle_deg >= 90.0:
+	if not is_finite(rope_length) or rope_length < 0.8 or rope_length > 8.0:
+		warnings.append("Rope Length must be finite and between 0.8 m and 8.0 m.")
+	if not is_finite(max_swing_angle_deg) or max_swing_angle_deg <= 0.0 \
+		or max_swing_angle_deg >= 90.0:
 		warnings.append("Maximum Swing Angle must be between 0 and 90 degrees.")
-	if swing_pump_accel < 0.0 or launch_boost_up < 0.0:
-		warnings.append("Pump Acceleration and Launch Boost cannot be negative.")
+	if not is_finite(swing_pump_accel) or swing_pump_accel < 0.0 \
+		or not is_finite(launch_boost_up) or launch_boost_up < 0.0:
+		warnings.append("Pump Acceleration and Launch Boost must be finite and nonnegative.")
 	return warnings
+
+
+func _station_configuration_is_valid() -> bool:
+	return is_finite(rope_length) and rope_length >= 0.8 and rope_length <= 8.0 \
+		and is_finite(max_swing_angle_deg) and max_swing_angle_deg > 0.0 \
+		and max_swing_angle_deg < 90.0 \
+		and is_finite(swing_pump_accel) and swing_pump_accel >= 0.0 \
+		and is_finite(launch_boost_up) and launch_boost_up >= 0.0

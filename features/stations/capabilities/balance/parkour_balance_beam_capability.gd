@@ -49,9 +49,17 @@ func get_station_mode() -> ParkourStationOffer.Mode:
 	return ParkourStationOffer.Mode.BALANCE_BEAM
 
 
+func _station_configuration_is_valid() -> bool:
+	return route_start_offset.is_finite() and route_end_offset.is_finite() \
+		and _ensure_route() and _has_valid_usable_span() \
+		and is_finite(beam_radius) and beam_radius > 0.0 \
+		and is_finite(landing_height_tolerance) and landing_height_tolerance >= 0.0 \
+		and is_finite(landing_overhang) and landing_overhang >= 0.0 \
+		and is_finite(max_landing_impact_speed) and max_landing_impact_speed >= 0.0
+
+
 func accepts_contact(contact: ParkourStationContact) -> bool:
-	return contact != null and super.accepts_contact(contact) \
-		and refresh_support_collision() and has_valid_support_collision()
+	return contact != null and super.accepts_contact(contact)
 
 
 func get_balance_length() -> float:
@@ -132,9 +140,13 @@ func _ensure_route() -> bool:
 	if not _route_dirty:
 		return _route_valid
 	_route_dirty = false
+	if not route_start_offset.is_finite() or not route_end_offset.is_finite():
+		_route_valid = false
+		_route_length = 0.0
+		return false
 	var offset := route_end_offset - route_start_offset
 	_route_length = offset.length()
-	_route_valid = _route_length > 0.0001
+	_route_valid = is_finite(_route_length) and _route_length > 0.0001
 	if not _route_valid:
 		return false
 	_route_axis = offset / _route_length
@@ -158,16 +170,23 @@ func _usable_range() -> Vector2:
 
 
 func _has_valid_usable_span() -> bool:
-	return usable_span.x >= 0.0 and usable_span.y > usable_span.x \
+	return is_finite(usable_span.x) and is_finite(usable_span.y) \
+		and usable_span.x >= 0.0 and usable_span.y > usable_span.x \
 		and usable_span.y <= _route_length
 
 
 func _get_configuration_warnings() -> PackedStringArray:
 	var warnings := super._get_configuration_warnings()
-	if not _ensure_route():
+	if not route_start_offset.is_finite() or not route_end_offset.is_finite() or not _ensure_route():
 		warnings.append("Set nonzero, nonvertical route offsets to define the beam axis.")
 	if not _has_valid_usable_span():
 		warnings.append("Set Usable Span to an increasing range within the route length.")
-	if beam_radius <= 0.0:
-		warnings.append("Beam Radius must be greater than zero.")
+	if not is_finite(beam_radius) or beam_radius <= 0.0:
+		warnings.append("Beam Radius must be finite and greater than zero.")
+	if not is_finite(landing_height_tolerance) or landing_height_tolerance < 0.0:
+		warnings.append("Landing Height Tolerance must be finite and nonnegative.")
+	if not is_finite(landing_overhang) or landing_overhang < 0.0:
+		warnings.append("Landing Overhang must be finite and nonnegative.")
+	if not is_finite(max_landing_impact_speed) or max_landing_impact_speed < 0.0:
+		warnings.append("Maximum Landing Impact Speed must be finite and nonnegative.")
 	return warnings

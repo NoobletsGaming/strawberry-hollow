@@ -21,19 +21,22 @@ var _sag_vel: float = 0.0
 var _tracked_player: ParkourController
 
 
-func is_available() -> bool:
-	return enabled and is_inside_tree() and _configuration_is_valid()
+func _station_configuration_is_valid() -> bool:
+	return _configuration_is_valid()
 
 
 func _ready() -> void:
 	super._ready()
 	process_physics_priority = -1
-	_current_sag = 0.0 if is_zip_line else rest_sag
-	_build_capture_area()
+	_current_sag = 0.0 if is_zip_line else (rest_sag if is_finite(rest_sag) else 0.0)
+	if _configuration_is_valid():
+		_build_capture_area()
 	set_physics_process(true)
 
 
 func _physics_process(delta: float) -> void:
+	if not is_available():
+		return
 	if not is_zip_line:
 		# Preserve the original spring-damped sag response on the shared capability.
 		var dt := minf(delta, 0.033)
@@ -218,6 +221,7 @@ func _configuration_is_valid() -> bool:
 	var minimum_length := 1.20 if is_zip_line else 0.80
 	return is_finite(end_offset.x) and is_finite(end_offset.y) \
 		and is_finite(end_offset.z) and is_finite(line_len) \
+		and Vector2(end_offset.x, end_offset.z).length_squared() > 0.0001 \
 		and line_len >= minimum_length \
 		and is_finite(zip_speed_min) and zip_speed_min >= 0.0 \
 		and is_finite(zip_speed_max) and zip_speed_max >= zip_speed_min \
@@ -226,10 +230,14 @@ func _configuration_is_valid() -> bool:
 
 
 func _get_configuration_warnings() -> PackedStringArray:
-	var warnings := PackedStringArray()
+	var warnings := super._get_configuration_warnings()
 	var line_len := end_offset.length()
 	if not is_finite(line_len) or line_len < (1.20 if is_zip_line else 0.80):
 		warnings.append("Line length is too short for the selected line mode.")
+	if not is_finite(end_offset.x) or not is_finite(end_offset.y) \
+		or not is_finite(end_offset.z) \
+		or Vector2(end_offset.x, end_offset.z).length_squared() <= 0.0001:
+		warnings.append("Line End Offset must have finite coordinates and horizontal travel.")
 	if not is_finite(zip_speed_min) or zip_speed_min < 0.0 \
 		or not is_finite(zip_speed_max) or zip_speed_max < zip_speed_min:
 		warnings.append("Set a valid minimum and maximum line speed.")

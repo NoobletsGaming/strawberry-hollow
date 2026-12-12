@@ -3679,24 +3679,28 @@ func capture_station_contact(
 
 func choose_station_offer(offers: Array[ParkourStationOffer]) -> ParkourStationOffer:
 	var eligible: Array[ParkourStationOffer] = []
-	var seen_offers: Dictionary = {}
+	var seen_source_modes: Dictionary[int, int] = {}
 	for offer in offers:
-		if offer == null or offer.contact == null or not is_instance_valid(offer.source):
+		if offer == null or offer.contact == null or not is_instance_valid(offer.source) \
+			or offer.source.is_queued_for_deletion() or not offer.target.is_finite():
 			continue
-		var offer_key := "%s|%d|%s" % [offer.stable_key, int(offer.mode), offer.target]
-		if seen_offers.has(offer_key):
+		var source_id := offer.source.get_instance_id()
+		var mode_bit := 1 << int(offer.mode)
+		var seen_modes: int = int(seen_source_modes.get(source_id, 0))
+		if (seen_modes & mode_bit) != 0:
 			continue
-		seen_offers[offer_key] = true
 		if evaluate_station_offer(offer).accepted:
+			seen_source_modes[source_id] = seen_modes | mode_bit
 			eligible.append(offer)
 	return ParkourStationArbitrator.select_winner(eligible)
 
 
 func evaluate_station_offer(offer: ParkourStationOffer) -> ParkourStationEntryResult:
 	if offer == null or not is_instance_valid(offer.source) or offer.contact == null \
-		or not is_instance_valid(offer.support):
+		or offer.source.is_queued_for_deletion() or not is_instance_valid(offer.support) \
+		or offer.support.is_queued_for_deletion():
 		return ParkourStationEntryResult.reject(&"invalid_offer")
-	if not offer.source.enabled or not offer.source.is_inside_tree() \
+	if not offer.source.enabled or not offer.source.is_available() \
 		or not offer.support.is_available():
 		return ParkourStationEntryResult.reject(&"invalid_support")
 	if offer.contact.physics_frame != Engine.get_physics_frames() \

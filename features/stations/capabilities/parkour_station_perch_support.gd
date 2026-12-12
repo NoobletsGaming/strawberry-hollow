@@ -5,6 +5,14 @@ extends ParkourStationCapability
 ## Typed support interface for perch entry and hops.
 
 
+func requires_support_collision() -> bool:
+	return true
+
+
+func requires_upright_transform() -> bool:
+	return true
+
+
 func get_station_mode() -> ParkourStationOffer.Mode:
 	return ParkourStationOffer.Mode.PERCH
 

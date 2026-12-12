@@ -81,8 +81,12 @@ func get_capabilities_for_body(body: PhysicsBody3D) -> Array[Node]:
 
 
 func register_offer(actor: Node, offer: ParkourStationOffer) -> bool:
-	if not is_instance_valid(actor) or offer == null or offer.contact == null \
-		or not is_instance_valid(offer.source) or not is_instance_valid(offer.support):
+	if not is_instance_valid(actor) or actor.is_queued_for_deletion() \
+		or offer == null or offer.contact == null \
+		or not is_instance_valid(offer.source) or offer.source.is_queued_for_deletion() \
+		or not offer.source.enabled or not offer.source.is_available() \
+		or not is_instance_valid(offer.support) or offer.support.is_queued_for_deletion() \
+		or not offer.support.is_available():
 		return false
 	var physics_frame := Engine.get_physics_frames()
 	if offer.contact.physics_frame != physics_frame:
@@ -94,10 +98,11 @@ func register_offer(actor: Node, offer: ParkourStationOffer) -> bool:
 	if batch.is_empty():
 		batch = {"actor": weakref(actor), "physics_frame": physics_frame, "offers": []}
 	var offers: Array = batch["offers"]
-	var offer_key := "%d|%d" % [offer.source.get_instance_id(), int(offer.mode)]
 	for existing in offers:
 		var queued := existing as ParkourStationOffer
-		if queued != null and "%d|%d" % [queued.source.get_instance_id(), int(queued.mode)] == offer_key:
+		if queued != null and is_instance_valid(queued.source) \
+			and not queued.source.is_queued_for_deletion() \
+			and queued.source == offer.source and queued.mode == offer.mode:
 			return true
 	offers.append(offer)
 	batch["offers"] = offers
@@ -120,7 +125,9 @@ func take_offers_for_actor(actor: Node, physics_frame: int) -> Array[ParkourStat
 		return offers
 	for candidate in batch.get("offers", []):
 		var offer := candidate as ParkourStationOffer
-		if offer != null:
+		if offer != null and offer.contact != null \
+			and is_instance_valid(offer.source) and not offer.source.is_queued_for_deletion() \
+			and is_instance_valid(offer.support) and not offer.support.is_queued_for_deletion():
 			offers.append(offer)
 	return offers
 
