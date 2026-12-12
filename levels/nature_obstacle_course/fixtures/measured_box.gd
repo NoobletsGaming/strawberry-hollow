@@ -8,6 +8,11 @@ extends StaticBody3D
 		fixture_size = value
 		_apply_geometry()
 
+@export var fixture_collision_enabled := true:
+	set(value):
+		fixture_collision_enabled = value
+		_apply_geometry()
+
 @export var fixture_material: Material:
 	set(value):
 		fixture_material = value
@@ -18,8 +23,8 @@ var _visual: MeshInstance3D
 
 
 func _enter_tree() -> void:
-	collision_layer = 1
-	collision_mask = 1
+	collision_layer = 1 if fixture_collision_enabled else 0
+	collision_mask = 1 if fixture_collision_enabled else 0
 
 
 func _ready() -> void:
@@ -40,6 +45,7 @@ func _apply_geometry() -> void:
 		var shape := BoxShape3D.new()
 		shape.size = fixture_size
 		_collision.shape = shape
+		_collision.disabled = not fixture_collision_enabled
 	if _visual != null:
 		var mesh := BoxMesh.new()
 		mesh.size = fixture_size

@@ -22,8 +22,9 @@ func _run() -> void:
 	var adaptive_runner := default_course.get_node("Runner") as ParkourController
 	var adaptive_input := adaptive_runner.chibi_input
 	_check(default_course.get_active_movement_profile() == &"adaptive"
-		and adaptive_runner.adaptive_grounded_movement,
-		"The normal Nature Course visit opts its production runner into Adaptive")
+		and adaptive_runner.adaptive_grounded_movement
+		and adaptive_runner.anim_ctrl.is_adaptive_traversal_enabled(),
+		"The normal Nature Course visit opts its production runner and animation bindings into Adaptive")
 
 	await _send_right_mouse(adaptive_input, true)
 	_check(adaptive_input.is_adaptive_facing_active(),
@@ -94,8 +95,10 @@ func _run() -> void:
 		return
 	var baseline_runner := baseline_course.get_node("Runner") as ParkourController
 	_check(baseline_course.get_active_movement_profile() == &"baseline"
-		and not baseline_runner.adaptive_grounded_movement,
-		"The same Nature Course scene can run its explicit Baseline comparison profile")
+		and not baseline_runner.adaptive_grounded_movement
+		and not baseline_runner.anim_ctrl.is_adaptive_traversal_enabled()
+		and baseline_course.get_node_or_null("RunnerAutomaticReactions") == null,
+		"The same Nature Course scene retains its Baseline animation and reaction profile")
 	var baseline_start := baseline_course.get_node("Checkpoints/Start") as Marker3D
 	baseline_runner.velocity = Vector3(2.0, 0.0, -1.0)
 	baseline_course.restart_from_checkpoint()

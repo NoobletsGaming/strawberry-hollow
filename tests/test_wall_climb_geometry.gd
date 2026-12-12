@@ -95,6 +95,184 @@ func _initialize() -> void:
 	)
 	_check(follows_masonry and not has_old_grip, "Grip detection follows a rearranged lip")
 
+	# Adaptive queries discover collision lips without requiring the optional
+	# climbable_wall authoring group. Keep the vertical face and top cap separate
+	# to exercise the shared collision seam used by untagged course geometry.
+	var seam_fixture := Node3D.new()
+	seam_fixture.name = "UntaggedSplitLipFixture"
+	test_root.add_child(seam_fixture)
+	var seam_face := _add_box(seam_fixture, Vector3(20.0, 0.9325, 0.10), Vector3(3.0, 1.865, 0.02))
+	var seam_cap := _add_box(seam_fixture, Vector3(20.0, 1.84, 0.005), Vector3(3.0, 0.06, 0.18))
+	runner.position = Vector3(20.0, 0.1, 1.2)
+	await physics_frame
+	await physics_frame
+	var adaptive_face: Dictionary = WALL_GEOMETRY.find_adaptive_face(runner, Vector3.FORWARD, 2.0)
+	_check(not adaptive_face.is_empty() and adaptive_face["support"] == seam_face,
+		"Adaptive discovery finds an untagged collision face")
+	_check(adaptive_face.get("wall") == null,
+		"Untagged geometry does not need an authored climbable root")
+	var adaptive_contacts: Array[Dictionary] = WALL_GEOMETRY.find_adaptive_contacts(
+		runner, adaptive_face, Vector3(20.0, 1.87, 0.085), 0.20
+	)
+	var seam_contact: Dictionary = {}
+	for adaptive_contact in adaptive_contacts:
+		if adaptive_contact["collider"] == seam_cap:
+			seam_contact = adaptive_contact
+			break
+	_check(not seam_contact.is_empty(),
+		"Adaptive discovery accepts a real cap joined to a separate face collider")
+	if not seam_contact.is_empty():
+		_check(seam_contact.get("face_collider") == seam_face,
+			"The lip contact retains the adjacent face collider for revalidation")
+		_check((seam_contact["support_local_point"] as Vector3).distance_to(
+			seam_cap.to_local(seam_contact["point"])
+		) < 0.001, "The untagged lip stores its support-local anchor")
+		_check(WALL_GEOMETRY.validate_adaptive_contact(runner, seam_contact),
+			"A split-face lip contact validates against current collision")
+
+	# Query each side of an untagged outside corner independently. The caller
+	# chooses and sweeps the transition; geometry only supplies both real frames.
+	var corner_fixture := Node3D.new()
+	corner_fixture.name = "UntaggedCornerFixture"
+	test_root.add_child(corner_fixture)
+	_add_box(corner_fixture, Vector3(25.0, 0.85, -0.16), Vector3(2.0, 1.7, 0.28))
+	_add_box(corner_fixture, Vector3(26.1, 0.85, -0.80), Vector3(0.28, 1.7, 1.5))
+	runner.position = Vector3(25.0, 0.1, 1.2)
+	await physics_frame
+	await physics_frame
+	var front_corner_face: Dictionary = WALL_GEOMETRY.find_adaptive_face_from(
+		runner, Vector3(25.0, 1.0, 1.0), Vector3.FORWARD, 2.0
+	)
+	var side_corner_face: Dictionary = WALL_GEOMETRY.find_adaptive_face_from(
+		runner, Vector3(27.3, 1.0, -0.80), Vector3.LEFT, 2.0
+	)
+	var front_corner_contacts: Array[Dictionary] = WALL_GEOMETRY.find_adaptive_contacts(
+		runner, front_corner_face, Vector3(25.0, 1.7, 0.0), 0.20
+	)
+	var side_corner_contacts: Array[Dictionary] = WALL_GEOMETRY.find_adaptive_contacts(
+		runner, side_corner_face, Vector3(26.22, 1.7, -0.80), 0.20
+	)
+	_check(not front_corner_face.is_empty() and not side_corner_face.is_empty()
+		and not front_corner_contacts.is_empty() and not side_corner_contacts.is_empty(),
+		"Both real faces around an untagged outside corner expose collision contacts")
+	if not front_corner_face.is_empty() and not side_corner_face.is_empty():
+		_check((front_corner_face["normal"] as Vector3).dot(Vector3.BACK) > 0.98
+			and (side_corner_face["normal"] as Vector3).dot(Vector3.RIGHT) > 0.98,
+			"Corner queries return support-local approach frames for both faces")
+
+	var shoe_origin := Vector3(25.0, 1.0, 0.13)
+	var press := WALL_GEOMETRY.find_wall_press(runner, shoe_origin, Vector3.BACK, 0.21)
+	_check(not press.is_empty() and WALL_GEOMETRY.validate_adaptive_contact(runner, press)
+		and press["surface_normal"].dot(Vector3.BACK) > 0.99,
+		"A shoe press resolves against a real upright patch")
+	_check(WALL_GEOMETRY.find_wall_press(runner, shoe_origin, Vector3.BACK, 0.10).is_empty()
+		and WALL_GEOMETRY.find_wall_press(runner, shoe_origin + Vector3.UP, Vector3.BACK, 0.21).is_empty(),
+		"A distant wall or open space cannot supply a shoe press")
+	if not press.is_empty():
+		var press_wall := press["collider"] as StaticBody3D
+		press_wall.collision_layer = 0
+		await physics_frame
+		_check(not WALL_GEOMETRY.validate_adaptive_contact(runner, press),
+			"Disabling the wall collision releases a pressed shoe")
+		press_wall.collision_layer = 1
+
+	# Animatable supports retain a stable local point and surface frame as their
+	# world transform translates and rotates.
+	var moving_support := AnimatableBody3D.new()
+	moving_support.name = "MovingUntaggedLip"
+	moving_support.collision_layer = 1
+	moving_support.position = Vector3(30.0, 1.75, 0.0)
+	test_root.add_child(moving_support)
+	var moving_shape := CollisionShape3D.new()
+	var moving_box := BoxShape3D.new()
+	moving_box.size = Vector3(1.8, 0.14, 0.14)
+	moving_shape.shape = moving_box
+	moving_support.add_child(moving_shape)
+	runner.position = Vector3(30.0, 0.1, 1.2)
+	await physics_frame
+	await physics_frame
+	var moving_face: Dictionary = WALL_GEOMETRY.find_adaptive_face_from(
+		runner, Vector3(30.0, 1.75, 1.2), Vector3.FORWARD, 2.0
+	)
+	var moving_contacts: Array[Dictionary] = WALL_GEOMETRY.find_adaptive_contacts(
+		runner, moving_face, Vector3(30.0, 1.82, 0.07), 0.20
+	)
+	var moving_contact: Dictionary = {}
+	for candidate in moving_contacts:
+		if candidate["collider"] == moving_support:
+			moving_contact = candidate
+			break
+	_check(not moving_contact.is_empty(), "Adaptive contacts accept an AnimatableBody3D support")
+	if not moving_contact.is_empty():
+		moving_support.position += Vector3(0.25, 0.10, -0.15)
+		moving_support.rotation.y = 0.45
+		await physics_frame
+		await physics_frame
+		var resolved_moving: Dictionary = WALL_GEOMETRY.resolve_adaptive_contact(runner, moving_contact)
+		var expected_moving_point: Vector3 = moving_support.to_global(moving_contact["support_local_point"])
+		var expected_moving_normal := WALL_GEOMETRY._local_normal_to_world(
+			moving_support, moving_contact["support_local_top_normal"]
+		)
+		var resolved_moving_face: Dictionary = WALL_GEOMETRY.resolve_adaptive_face(runner, moving_face)
+		var expected_face_normal := WALL_GEOMETRY._local_normal_to_world(
+			moving_support, moving_face["support_local_normal"]
+		)
+		_check(not resolved_moving.is_empty()
+			and (resolved_moving["point"] as Vector3).distance_to(expected_moving_point) < 0.001
+			and (resolved_moving["surface_normal"] as Vector3).dot(expected_moving_normal) > 0.999,
+			"A moving and rotating support reprojects its local point and orientation")
+		_check(not resolved_moving_face.is_empty()
+			and (resolved_moving_face["normal"] as Vector3).dot(Vector3(expected_face_normal.x, 0.0, expected_face_normal.z).normalized()) > 0.999,
+			"The moving support face frame follows its rotated collision")
+		_check(WALL_GEOMETRY.validate_adaptive_contact(runner, moving_contact),
+			"A moving AnimatableBody3D contact remains collision-live after rotation")
+
+	# A narrow bar presents a real underside edge that can be wrapped; a broad
+	# smooth underside with no nearby edge is not treated as a handhold.
+	var underside_bar := _add_box(test_root, Vector3(35.0, 2.30, -5.0), Vector3(1.2, 0.16, 0.16))
+	var broad_underside := _add_box(test_root, Vector3(40.0, 2.30, -5.0), Vector3(2.0, 0.16, 2.0))
+	await physics_frame
+	var bar_contacts: Array[Dictionary] = WALL_GEOMETRY.find_adaptive_underside_contacts(
+		runner, Vector3(35.0, 2.22, -5.0), 0.16
+	)
+	var underside_contact: Dictionary = {}
+	for candidate in bar_contacts:
+		if candidate["collider"] == underside_bar:
+			underside_contact = candidate
+			break
+	var smooth_underside_contacts: Array[Dictionary] = WALL_GEOMETRY.find_adaptive_underside_contacts(
+		runner, Vector3(40.0, 2.22, -5.0), 0.16
+	)
+	_check(not underside_contact.is_empty(), "A reachable real bar underside exposes a collision contact")
+	_check(not smooth_underside_contacts.any(func(contact: Dictionary) -> bool:
+		return contact["collider"] == broad_underside
+	), "A broad smooth underside without a reachable edge is rejected")
+	if not underside_contact.is_empty():
+		_check(underside_contact["contact_kind"] == &"underside"
+			and WALL_GEOMETRY.validate_adaptive_contact(runner, underside_contact),
+			"Underside contact keeps its actual support normal and validates against collision")
+
+	# Requested long ranges are clipped before the first ray can acquire a remote
+	# collision surface.
+	var bounded_face: Dictionary = WALL_GEOMETRY.find_adaptive_face_from(
+		runner, Vector3(20.0, 1.0, 3.0), Vector3.FORWARD, 100.0
+	)
+	_check(bounded_face.is_empty(), "Adaptive face queries cap their maximum ray reach")
+
+	# Station collision remains owned by beam, pole, rope and trampoline entry.
+	var station_face := _add_box(test_root, Vector3(50.0, 1.0, 0.0), Vector3(2.0, 2.0, 0.2))
+	station_face.set_meta(&"parkour_top_station", test_root)
+	var station_bar := _add_box(test_root, Vector3(55.0, 2.30, -5.0), Vector3(1.2, 0.16, 0.16))
+	station_bar.set_meta(&"parkour_top_station", test_root)
+	runner.position = Vector3(50.0, 0.1, 1.2)
+	await physics_frame
+	var ignored_station_face := WALL_GEOMETRY.find_adaptive_face(runner, Vector3.FORWARD, 2.0)
+	_check(ignored_station_face.is_empty(), "Adaptive wall discovery leaves dedicated station collision to station entry")
+	var ignored_station_underside := WALL_GEOMETRY.find_adaptive_underside_contacts(
+		runner, Vector3(55.0, 2.22, -5.0), 0.16
+	)
+	_check(ignored_station_underside.is_empty(), "Adaptive underside discovery skips station-owned beam and rope collision")
+
 	if _failures == 0:
 		print("PASS: wall climb geometry checks")
 	else:
@@ -105,6 +283,19 @@ func _initialize() -> void:
 
 func _add_box(parent: Node3D, position: Vector3, size: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
+	body.position = position
+	body.collision_layer = 1
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	body.add_child(collision)
+	parent.add_child(body)
+	return body
+
+
+func _add_animatable_box(parent: Node3D, position: Vector3, size: Vector3) -> AnimatableBody3D:
+	var body := AnimatableBody3D.new()
 	body.position = position
 	body.collision_layer = 1
 	var shape := BoxShape3D.new()

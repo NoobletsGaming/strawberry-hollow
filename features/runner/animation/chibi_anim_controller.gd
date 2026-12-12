@@ -22,7 +22,11 @@ const ADAPTIVE_CROUCH_DIRECTIONAL_CLIPS := {
 	Vector2(1.0, 0.0): &"ual/Crouch_Right",
 	Vector2(-1.0, 0.0): &"ual/Crouch_Left",
 }
-const TRAVERSAL_STATES := ["SpeedVault", "MantleUp", "ShimmyL", "ShimmyR"]
+const TRAVERSAL_STATES := [
+	"SpeedVault", "MantleUp", "ShimmyL", "ShimmyR",
+	"AdaptiveClimbLeft", "AdaptiveClimbRight", "AdaptiveClimbUp", "AdaptiveClimbDown",
+	"AdaptiveMantle", "AdaptiveVault", "AdaptiveWallRunLeft", "AdaptiveWallRunRight",
+]
 const ROPE_CUT_STATES := ["RopeHang", "RopeClimb", "RopeDrop"]
 const LEFT_STRIKE_PHASE := 0.0
 const RIGHT_STRIKE_PHASE := 0.5
@@ -44,6 +48,73 @@ const WALK_TO_JOG_END_SPEED_RATIO := 0.55
 const ADAPTIVE_CROUCH_BLEND_RATE := 24.0
 const ADAPTIVE_CROUCH_ENTRY_BLEND_RATE := 96.0
 const ADAPTIVE_CROUCH_MOTION_BLEND_RATE := 18.0
+const ADAPTIVE_MANTLE_CLIP_SPLIT_RISE_M := 0.4105
+const ADAPTIVE_MANTLE_TALL_RISE_M := 0.619
+const ADAPTIVE_CARRY_BLEND_RATE := 9.0
+
+const ADAPTIVE_ROOTLESS_SOURCE_CLIPS := {
+	"ClimbLedge_RM": "ClimbLedge",
+	"Climb_Left_RM": "ClimbLeft",
+	"Climb_Right_RM": "ClimbRight",
+	"ClimbUp_1m_RM": "ClimbUp1m",
+	"ClimbUp_2m_RM": "ClimbUp2m",
+	"GetOffWall_2m_RM": "GetOffWall2m",
+	"SafetyVault_RM": "SafetyVault",
+}
+const ADAPTIVE_STATE_CLIPS := {
+	"JumpStart": "ual/Jump_Start",
+	"LandSoft": "ual/Jump_Land",
+	"LedgeHang": "ual/Climb_Idle",
+	"MantleUp": "",
+	"ShimmyL": "adaptive/ClimbLeft",
+	"ShimmyR": "adaptive/ClimbRight",
+	"SpeedVault": "adaptive/SafetyVault",
+	"WallRunL": "ual/WallRun_L",
+	"WallRunR": "ual/WallRun_R",
+}
+const ADAPTIVE_BEAT_STATES := {
+	&"climb_enter": "AdaptiveClimbEnter",
+	&"climb_idle": "AdaptiveClimbIdle",
+	&"climb_left": "AdaptiveClimbLeft",
+	&"climb_right": "AdaptiveClimbRight",
+	&"climb_up": "AdaptiveClimbUp",
+	&"climb_down": "AdaptiveClimbDown",
+	&"climb_exit": "AdaptiveClimbExit",
+	&"release": "AdaptiveRelease",
+	&"mantle": "AdaptiveMantle",
+	&"vault": "AdaptiveVault",
+	&"wall_run_left": "AdaptiveWallRunLeft",
+	&"wall_run_right": "AdaptiveWallRunRight",
+	&"wallrun_jump_l": "AdaptiveWallRunJumpL",
+	&"wallrun_jump_r": "AdaptiveWallRunJumpR",
+	&"jump_flight": "AdaptiveJumpFlight",
+	&"jump_start": "AdaptiveJumpStart",
+	&"landing": "AdaptiveLanding",
+}
+const ADAPTIVE_BEAT_CLIPS := {
+	&"climb_enter": "ual/Climb_Enter",
+	&"climb_idle": "ual/Climb_Idle",
+	&"climb_left": "adaptive/ClimbLeft",
+	&"climb_right": "adaptive/ClimbRight",
+	&"climb_up": "ual/Climb_Up",
+	&"climb_down": "ual/Climb_Down",
+	&"climb_exit": "ual/Climb_Exit",
+	&"release": "adaptive/GetOffWall2m",
+	&"mantle": "",
+	&"vault": "adaptive/SafetyVault",
+	&"wall_run_left": "ual/WallRun_L",
+	&"wall_run_right": "ual/WallRun_R",
+	&"wallrun_jump_l": "ual/WallRun_Jump_L",
+	&"wallrun_jump_r": "ual/WallRun_Jump_R",
+	&"jump_flight": "ual/Jump",
+	&"jump_start": "ual/Jump_Start",
+	&"landing": "ual/Jump_Land",
+}
+const ADAPTIVE_PHASE_BEATS := [
+	&"climb_left", &"climb_right", &"climb_up", &"climb_down",
+	&"mantle", &"vault", &"wall_run_left", &"wall_run_right",
+	&"jump_flight",
+]
 
 const LOOPING_ANIMS := [
 	"Anim_Chibi_Idle", "Anim_Chibi_Run", "Anim_Chibi_Sprint",
@@ -111,6 +182,11 @@ var _adaptive_crouch_blend_weight := 0.0
 var _adaptive_crouch_motion_weight := 0.0
 var _adaptive_crouch_direction := Vector2(0.0, -1.0)
 var _adaptive_crouch_clip: StringName = ADAPTIVE_CROUCH_IDLE
+var _adaptive_traversal_enabled := false
+var _adaptive_mantle_rise_m := 0.0
+var _adaptive_carry_requested := false
+var _adaptive_carry_weight := 0.0
+var _active_adaptive_beat: StringName = &""
 var _ground_phase_previous: float = 0.0
 var _ground_phase: float = 0.0
 var _running_landing_elapsed: float = RUNNING_LANDING_DURATION
@@ -126,6 +202,7 @@ var _previous_beam_phase := 0.0
 var _phase_length: float = 0.0
 var _previous_action_phase: float = 0.0
 var _action_phase: float = 0.0
+var _phase_wrap_enabled := false
 
 
 func setup(player: AnimationPlayer, tree: AnimationTree) -> void:
@@ -188,6 +265,10 @@ func setup(player: AnimationPlayer, tree: AnimationTree) -> void:
 	n_swim.animation = "Anim_Chibi_Swim"
 	var n_idle_swim := AnimationNodeAnimation.new()
 	n_idle_swim.animation = "Anim_Chibi_Swim"
+	var n_swim_ual := AnimationNodeAnimation.new()
+	n_swim_ual.animation = &"ual/Swim_Fwd"
+	var n_idle_ual := AnimationNodeAnimation.new()
+	n_idle_ual.animation = &"ual/Swim_Idle"
 	var n_surface := AnimationNodeAnimation.new()
 	n_surface.animation = "Anim_Chibi_SurfaceSwim"
 	var n_tread := AnimationNodeAnimation.new()
@@ -196,6 +277,10 @@ func setup(player: AnimationPlayer, tree: AnimationTree) -> void:
 	b_tread.sync = true
 	var b_deep_idle := AnimationNodeBlend2.new()
 	b_deep_idle.sync = true
+	var b_swim_clip := AnimationNodeBlend2.new()
+	b_swim_clip.sync = true
+	var b_idle_clip := AnimationNodeBlend2.new()
+	b_idle_clip.sync = true
 	var b_surface := AnimationNodeBlend2.new()
 	b_surface.sync = true
 	var t_idle := AnimationNodeTimeScale.new()
@@ -204,17 +289,25 @@ func setup(player: AnimationPlayer, tree: AnimationTree) -> void:
 
 	swim_tree.add_node("SwimClip", n_swim, Vector2(-420, -80))
 	swim_tree.add_node("DeepIdleClip", n_idle_swim, Vector2(-420, 0))
+	swim_tree.add_node("UALSwimForward", n_swim_ual, Vector2(-420, -180))
+	swim_tree.add_node("UALSwimIdle", n_idle_ual, Vector2(-420, 80))
 	swim_tree.add_node("SurfaceClip", n_surface, Vector2(-420, 60))
 	swim_tree.add_node("TreadClip", n_tread, Vector2(-420, 180))
 	swim_tree.add_node("DeepIdleSpeed", t_idle, Vector2(-220, -20))
 	swim_tree.add_node("TreadSpeed", t_tread, Vector2(-220, 210))
+	swim_tree.add_node("SwimClipBlend", b_swim_clip, Vector2(-220, -160))
+	swim_tree.add_node("DeepIdleClipBlend", b_idle_clip, Vector2(-220, 40))
 	swim_tree.add_node("DeepIdleBlend", b_deep_idle, Vector2(0, -100))
 	swim_tree.add_node("TreadBlend", b_tread, Vector2(0, 130))
 	swim_tree.add_node("SurfaceBlend", b_surface, Vector2(220, 0))
 	swim_tree.add_node("SwimSpeed", t_scale, Vector2(180, 0))
-	swim_tree.connect_node("DeepIdleSpeed", 0, "DeepIdleClip")
+	swim_tree.connect_node("SwimClipBlend", 0, "SwimClip")
+	swim_tree.connect_node("SwimClipBlend", 1, "UALSwimForward")
+	swim_tree.connect_node("DeepIdleClipBlend", 0, "DeepIdleClip")
+	swim_tree.connect_node("DeepIdleClipBlend", 1, "UALSwimIdle")
+	swim_tree.connect_node("DeepIdleSpeed", 0, "DeepIdleClipBlend")
 	swim_tree.connect_node("TreadSpeed", 0, "TreadClip")
-	swim_tree.connect_node("DeepIdleBlend", 0, "SwimClip")
+	swim_tree.connect_node("DeepIdleBlend", 0, "SwimClipBlend")
 	swim_tree.connect_node("DeepIdleBlend", 1, "DeepIdleSpeed")
 	swim_tree.connect_node("TreadBlend", 0, "SurfaceClip")
 	swim_tree.connect_node("TreadBlend", 1, "TreadSpeed")
@@ -227,24 +320,21 @@ func setup(player: AnimationPlayer, tree: AnimationTree) -> void:
 	# Single-clip states can be retimed without changing the imported animations.
 	var row := 0
 	for state_key in STATE_TO_ANIM:
-		var clip_name: String = STATE_TO_ANIM[state_key]
+		var clip_name := _animation_path_for_state(state_key)
 		if not anim_player.has_animation(clip_name):
 			continue
-		var sub := AnimationNodeBlendTree.new()
-		var clip := AnimationNodeAnimation.new()
-		clip.animation = clip_name
-		var ts := AnimationNodeTimeScale.new()
-		sub.add_node("Clip", clip, Vector2(-180, 0))
-		sub.add_node("Scale", ts, Vector2(0, 0))
-		sub.connect_node("Scale", 0, "Clip")
-		if state_key in TRAVERSAL_STATES or state_key == "BeamWalk":
-			var seek := AnimationNodeTimeSeek.new()
-			sub.add_node("Phase", seek, Vector2(160, 0))
-			sub.connect_node("Phase", 0, "Scale")
-			sub.connect_node("output", 0, "Phase")
-		else:
-			sub.connect_node("output", 0, "Scale")
+		var sub := _make_single_animation_state(
+			clip_name, state_key in TRAVERSAL_STATES or state_key == "BeamWalk"
+		)
 		root_sm.add_node(state_key, sub, Vector2(260 + (row % 4) * 180, (row / 4) * 90))
+		row += 1
+	for beat: StringName in ADAPTIVE_BEAT_STATES:
+		var state_key: String = ADAPTIVE_BEAT_STATES[beat]
+		var clip_path := _adaptive_clip_path_for_beat(beat)
+		if not anim_player.has_animation(clip_path):
+			continue
+		var sub := _make_single_animation_state(clip_path, true)
+		root_sm.add_node(state_key, sub, Vector2(1000 + (row % 4) * 180, (row / 4) * 90))
 		row += 1
 
 	# Default entry transition into LocomotionGait
@@ -258,6 +348,8 @@ func setup(player: AnimationPlayer, tree: AnimationTree) -> void:
 	_playback = anim_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
 	process_priority = anim_tree.process_priority - 1
 	anim_tree.mixer_applied.connect(_on_animation_applied)
+	_apply_adaptive_state_clips()
+	_apply_adaptive_swim_bindings()
 	for state_key: String in TRAVERSAL_STATES:
 		if root_sm.has_node(state_key):
 			anim_tree.set("parameters/%s/Scale/scale" % state_key, 0.0)
@@ -316,6 +408,11 @@ func _make_ground_gait() -> AnimationNodeBlendTree:
 	adaptive_idle_blend.sync = true
 	var adaptive_profile_blend := AnimationNodeBlend2.new()
 	adaptive_profile_blend.sync = true
+	var adaptive_carry_clip := _make_stride_animation(&"ual/Walk_Carry")
+	var adaptive_carry_phase := AnimationNodeTimeSeek.new()
+	adaptive_carry_phase.explicit_elapse = false
+	var adaptive_carry_blend := AnimationNodeBlend2.new()
+	adaptive_carry_blend.sync = true
 
 	var crouch_direction := AnimationNodeBlendSpace2D.new()
 	crouch_direction.min_space = Vector2(-1.0, -1.0)
@@ -356,6 +453,9 @@ func _make_ground_gait() -> AnimationNodeBlendTree:
 	tree.add_node("AdaptiveIdle", adaptive_idle, Vector2(-420, 360))
 	tree.add_node("AdaptiveIdleBlend", adaptive_idle_blend, Vector2(-50, 160))
 	tree.add_node("AdaptiveProfileBlend", adaptive_profile_blend, Vector2(160, 40))
+	tree.add_node("AdaptiveCarryClip", adaptive_carry_clip, Vector2(-420, 720))
+	tree.add_node("AdaptiveCarryPhase", adaptive_carry_phase, Vector2(-230, 720))
+	tree.add_node("AdaptiveCarryBlend", adaptive_carry_blend, Vector2(360, 40))
 	tree.add_node("CrouchIdle", crouch_idle, Vector2(-420, 440))
 	tree.add_node("CrouchDirection", crouch_direction, Vector2(-420, 560))
 	tree.add_node("CrouchPhase", crouch_phase, Vector2(-230, 560))
@@ -369,10 +469,13 @@ func _make_ground_gait() -> AnimationNodeBlendTree:
 	tree.connect_node("AdaptiveIdleBlend", 1, "AdaptiveGroundPhase")
 	tree.connect_node("AdaptiveProfileBlend", 0, "IdleBlend")
 	tree.connect_node("AdaptiveProfileBlend", 1, "AdaptiveIdleBlend")
+	tree.connect_node("AdaptiveCarryPhase", 0, "AdaptiveCarryClip")
+	tree.connect_node("AdaptiveCarryBlend", 0, "AdaptiveProfileBlend")
+	tree.connect_node("AdaptiveCarryBlend", 1, "AdaptiveCarryPhase")
 	tree.connect_node("CrouchPhase", 0, "CrouchDirection")
 	tree.connect_node("CrouchMotionBlend", 0, "CrouchIdle")
 	tree.connect_node("CrouchMotionBlend", 1, "CrouchPhase")
-	tree.connect_node("CrouchBlend", 0, "AdaptiveProfileBlend")
+	tree.connect_node("CrouchBlend", 0, "AdaptiveCarryBlend")
 	tree.connect_node("CrouchBlend", 1, "CrouchMotionBlend")
 	tree.connect_node("output", 0, "CrouchBlend")
 	return tree
@@ -389,23 +492,252 @@ func _make_stride_animation(animation_name: StringName) -> AnimationNodeAnimatio
 
 
 func _mount_ual_library() -> void:
-	if anim_player == null or anim_player.has_animation_library(UAL_LIBRARY_NAME):
+	if anim_player == null:
 		return
-	if not ResourceLoader.exists(UAL_LIBRARY_PATH):
-		return
-	var library := ResourceLoader.load(UAL_LIBRARY_PATH) as AnimationLibrary
+	var library: AnimationLibrary
+	if anim_player.has_animation_library(UAL_LIBRARY_NAME):
+		library = anim_player.get_animation_library(UAL_LIBRARY_NAME)
+	if library == null:
+		if not ResourceLoader.exists(UAL_LIBRARY_PATH):
+			return
+		library = ResourceLoader.load(UAL_LIBRARY_PATH) as AnimationLibrary
 	if library == null:
 		push_warning("Chibi animation controller could not load the UAL library")
 		return
-	var error := anim_player.add_animation_library(UAL_LIBRARY_NAME, library)
+	if not anim_player.has_animation_library(UAL_LIBRARY_NAME):
+		var error := anim_player.add_animation_library(UAL_LIBRARY_NAME, library)
+		if error != OK:
+			push_warning("Chibi animation controller could not mount the UAL library: %s" % error_string(error))
+			return
+	_mount_adaptive_rootless_library(library)
+
+
+func _mount_adaptive_rootless_library(source_library: AnimationLibrary) -> void:
+	if anim_player == null or source_library == null \
+		or anim_player.has_animation_library(&"adaptive"):
+		return
+	var adaptive_library := AnimationLibrary.new()
+	for source_name: String in ADAPTIVE_ROOTLESS_SOURCE_CLIPS:
+		var source_animation := source_library.get_animation(StringName(source_name))
+		if source_animation == null:
+			continue
+		var rootless_animation := source_animation.duplicate(true) as Animation
+		if rootless_animation == null:
+			continue
+		for track_index in range(rootless_animation.get_track_count() - 1, -1, -1):
+			var path := rootless_animation.track_get_path(track_index)
+			if path.get_subname_count() > 0 and StringName(path.get_subname(0)) == &"root":
+				rootless_animation.remove_track(track_index)
+		var alias_name := StringName(ADAPTIVE_ROOTLESS_SOURCE_CLIPS[source_name])
+		rootless_animation.resource_name = String(alias_name)
+		var error := adaptive_library.add_animation(alias_name, rootless_animation)
+		if error != OK:
+			push_warning("Could not register rootless Adaptive clip %s: %s" % [
+				source_name, error_string(error)
+			])
+	if adaptive_library.get_animation_list().is_empty():
+		return
+	var error := anim_player.add_animation_library(&"adaptive", adaptive_library)
 	if error != OK:
-		push_warning("Chibi animation controller could not mount the UAL library: %s" % error_string(error))
+		push_warning("Chibi animation controller could not mount Adaptive clips: %s" % error_string(error))
+
+
+func _make_single_animation_state(clip_path: StringName, with_phase: bool) -> AnimationNodeBlendTree:
+	var sub := AnimationNodeBlendTree.new()
+	var clip := AnimationNodeAnimation.new()
+	clip.animation = clip_path
+	var time_scale := AnimationNodeTimeScale.new()
+	sub.add_node("Clip", clip, Vector2(-180, 0))
+	sub.add_node("Scale", time_scale, Vector2(0, 0))
+	sub.connect_node("Scale", 0, "Clip")
+	if with_phase:
+		var seek := AnimationNodeTimeSeek.new()
+		seek.explicit_elapse = false
+		sub.add_node("Phase", seek, Vector2(160, 0))
+		sub.connect_node("Phase", 0, "Scale")
+		sub.connect_node("output", 0, "Phase")
+	else:
+		sub.connect_node("output", 0, "Scale")
+	return sub
 
 
 func _resolve_animation(preferred: StringName, fallback: StringName) -> StringName:
 	if anim_player != null and anim_player.has_animation(preferred):
 		return preferred
 	return fallback
+
+
+func _animation_path_for_state(state_key: String) -> StringName:
+	if _adaptive_traversal_enabled and ADAPTIVE_STATE_CLIPS.has(state_key):
+		var adaptive_path := _adaptive_mantle_clip_path() if state_key == "MantleUp" \
+			else StringName(ADAPTIVE_STATE_CLIPS[state_key])
+		if anim_player != null and anim_player.has_animation(adaptive_path):
+			return adaptive_path
+	return StringName(STATE_TO_ANIM.get(state_key, ""))
+
+
+func _adaptive_mantle_clip_path() -> StringName:
+	if _adaptive_mantle_rise_m <= ADAPTIVE_MANTLE_CLIP_SPLIT_RISE_M:
+		return &"adaptive/ClimbUp1m"
+	if _adaptive_mantle_rise_m <= ADAPTIVE_MANTLE_TALL_RISE_M:
+		return &"adaptive/ClimbUp2m"
+	return &"adaptive/ClimbLedge"
+
+
+func _adaptive_clip_path_for_beat(beat: StringName) -> StringName:
+	if beat == &"mantle":
+		return _adaptive_mantle_clip_path()
+	return StringName(ADAPTIVE_BEAT_CLIPS.get(beat, ""))
+
+
+func _set_state_clip(state_key: String, clip_path: StringName) -> bool:
+	if anim_tree == null:
+		return false
+	var root_sm := anim_tree.tree_root as AnimationNodeStateMachine
+	if root_sm == null or not root_sm.has_node(state_key):
+		return false
+	var state_tree := root_sm.get_node(state_key) as AnimationNodeBlendTree
+	if state_tree == null:
+		return false
+	var clip_node := state_tree.get_node("Clip") as AnimationNodeAnimation
+	if clip_node == null:
+		return false
+	clip_node.animation = clip_path
+	return true
+
+
+func _apply_adaptive_state_clips() -> void:
+	for state_key: String in ADAPTIVE_STATE_CLIPS:
+		var clip_path := _animation_path_for_state(state_key)
+		if not clip_path.is_empty() and anim_player.has_animation(clip_path):
+			_set_state_clip(state_key, clip_path)
+
+
+func _is_adaptive_only_state(state_key: String) -> bool:
+	for adaptive_state: String in ADAPTIVE_BEAT_STATES.values():
+		if state_key == adaptive_state:
+			return true
+	return false
+
+
+func set_adaptive_traversal_enabled(enabled: bool) -> void:
+	if _adaptive_traversal_enabled == enabled:
+		return
+	var state_uses_adaptive_clip := ADAPTIVE_STATE_CLIPS.has(current_state)
+	if not enabled and (_is_adaptive_only_state(current_state) or state_uses_adaptive_clip):
+		clear_adaptive_traversal("LocomotionGait", 0.12)
+	_adaptive_traversal_enabled = enabled
+	_apply_adaptive_state_clips()
+	_apply_adaptive_swim_bindings()
+	_apply_ground_gait()
+	if enabled and state_uses_adaptive_clip:
+		play_state(current_state, 0.12, true)
+
+
+func is_adaptive_traversal_enabled() -> bool:
+	return _adaptive_traversal_enabled
+
+
+func set_adaptive_mantle_rise(rise_m: float) -> void:
+	_adaptive_mantle_rise_m = maxf(rise_m, 0.0)
+	if _adaptive_traversal_enabled:
+		_apply_adaptive_state_clips()
+
+
+func get_adaptive_mantle_clip_for_rise(rise_m: float) -> StringName:
+	var safe_rise := maxf(rise_m, 0.0)
+	if safe_rise <= ADAPTIVE_MANTLE_CLIP_SPLIT_RISE_M:
+		return &"adaptive/ClimbUp1m"
+	if safe_rise <= ADAPTIVE_MANTLE_TALL_RISE_M:
+		return &"adaptive/ClimbUp2m"
+	return &"adaptive/ClimbLedge"
+
+
+func set_adaptive_carry_animation(eligible: bool) -> void:
+	_adaptive_carry_requested = eligible
+
+
+func play_adaptive_traversal(
+	beat: StringName, duration_s: float = 0.0, blend_s: float = 0.12,
+	start_phase: float = 0.0
+) -> bool:
+	if not _adaptive_traversal_enabled or not ADAPTIVE_BEAT_STATES.has(beat):
+		return false
+	var state_key: String = ADAPTIVE_BEAT_STATES[beat]
+	var clip_path := _adaptive_clip_path_for_beat(beat)
+	var clip := anim_player.get_animation(clip_path) if anim_player != null else null
+	if clip == null or anim_tree == null:
+		return false
+	var root_sm := anim_tree.tree_root as AnimationNodeStateMachine
+	if root_sm == null or not root_sm.has_node(state_key):
+		return false
+	if not _set_state_clip(state_key, clip_path):
+		return false
+	var normalized_start := clampf(start_phase, 0.0, 0.999)
+	var is_phase_driven := beat in ADAPTIVE_PHASE_BEATS
+	var playback_scale := 1.0
+	if duration_s > 0.0:
+		playback_scale = maxf(0.01, clip.length * (1.0 - normalized_start) / duration_s)
+	if is_phase_driven:
+		playback_scale = 0.0
+	anim_tree.set("parameters/%s/Scale/scale" % state_key, playback_scale)
+	# Use the state machine's cross-fade even if the previous beat is still fading.
+	# A repeated state keeps its current pose and receives the new phase request below.
+	play_state(state_key, blend_s)
+	anim_tree.set(
+		"parameters/%s/Phase/seek_request" % state_key,
+		clip.length * normalized_start
+	)
+	_active_adaptive_beat = beat
+	if is_phase_driven:
+		_phase_state = state_key
+		_phase_length = clip.length
+		_previous_action_phase = normalized_start
+		_action_phase = normalized_start
+		_phase_wrap_enabled = beat in [
+			&"climb_left", &"climb_right", &"climb_up", &"climb_down",
+			&"wall_run_left", &"wall_run_right",
+		]
+	else:
+		_clear_traversal_phase()
+	return true
+
+
+func set_adaptive_traversal_phase(beat: StringName, normalized_phase: float) -> void:
+	if not _adaptive_traversal_enabled or beat != _active_adaptive_beat \
+		or beat not in ADAPTIVE_PHASE_BEATS:
+		return
+	var state_key: String = ADAPTIVE_BEAT_STATES.get(beat, "")
+	if state_key.is_empty() or current_state != state_key or _phase_state != state_key:
+		return
+	set_traversal_phase(state_key, clampf(normalized_phase, 0.0, 1.0))
+
+
+func clear_adaptive_traversal(
+	fallback_state: String = "LocomotionGait", blend_s: float = 0.12
+) -> void:
+	var was_adaptive_state := _is_adaptive_only_state(current_state) \
+		or (_adaptive_traversal_enabled and ADAPTIVE_STATE_CLIPS.has(current_state))
+	_active_adaptive_beat = &""
+	_clear_traversal_phase()
+	if was_adaptive_state and current_state != fallback_state:
+		play_state(fallback_state, blend_s, true)
+
+
+func _clear_traversal_phase() -> void:
+	_phase_state = ""
+	_phase_length = 0.0
+	_previous_action_phase = 0.0
+	_action_phase = 0.0
+	_phase_wrap_enabled = false
+
+
+func _apply_adaptive_swim_bindings() -> void:
+	if anim_tree == null:
+		return
+	var weight := 1.0 if _adaptive_traversal_enabled else 0.0
+	anim_tree.set("parameters/Swim/SwimClipBlend/blend_amount", weight)
+	anim_tree.set("parameters/Swim/DeepIdleClipBlend/blend_amount", weight)
 
 
 func _rectify_anim_quaternions(anim: Animation) -> void:
@@ -482,6 +814,7 @@ func _apply_ground_gait() -> void:
 	)
 	anim_tree.set(GAIT_PATH + "AdaptiveIdleBlend/blend_amount", _ground_weight)
 	anim_tree.set(GAIT_PATH + "AdaptiveStrides/blend_position", _sprint_blend)
+	anim_tree.set(GAIT_PATH + "AdaptiveCarryBlend/blend_amount", _adaptive_carry_weight)
 	anim_tree.set(GAIT_PATH + "CrouchBlend/blend_amount", _adaptive_crouch_blend_weight)
 	anim_tree.set(GAIT_PATH + "CrouchMotionBlend/blend_amount", _adaptive_crouch_motion_weight)
 	anim_tree.set(GAIT_PATH + "CrouchDirection/blend_position", _adaptive_crouch_direction)
@@ -645,6 +978,7 @@ func set_swim_blend(surface_weight: float, tread_weight: float, speed_scale: flo
 	play_state("Swim", SWIM_GAIT_BLEND_TIME)
 	if anim_tree == null:
 		return
+	_apply_adaptive_swim_bindings()
 	var glide := clampf(glide_weight, 0.0, 1.0)
 	var playback_scale := maxf(0.01, lerpf(speed_scale, SWIM_GLIDE_CADENCE, glide))
 	var idle_scale := SWIM_IDLE_CADENCE / playback_scale
@@ -665,6 +999,8 @@ func play_state(state_key: String, xfade: float = 0.12, restart: bool = false) -
 	if sm == null or not sm.has_node(state_key):
 		return
 	var from_state := _playback.get_current_node()
+	if from_state != state_key and _is_adaptive_only_state(from_state):
+		_active_adaptive_beat = &""
 	current_state = state_key
 	# Blending inverted sloth poses can rotate the pelvis upright through the rope.
 	var rope_cut := state_key in ROPE_CUT_STATES or from_state in [&"RopeHang", &"RopeClimb"]
@@ -694,7 +1030,7 @@ func play_state(state_key: String, xfade: float = 0.12, restart: bool = false) -
 func play_action(state_key: String, duration: float, xfade: float = 0.06, clip_fraction: float = 1.0) -> void:
 	if anim_tree == null or not STATE_TO_ANIM.has(state_key):
 		return
-	var clip_name: String = STATE_TO_ANIM[state_key]
+	var clip_name := _animation_path_for_state(state_key)
 	if not anim_player.has_animation(clip_name):
 		return
 	var clip := anim_player.get_animation(clip_name)
@@ -703,6 +1039,7 @@ func play_action(state_key: String, duration: float, xfade: float = 0.06, clip_f
 		_phase_length = clip.length
 		_previous_action_phase = 0.0
 		_action_phase = 0.0
+		_phase_wrap_enabled = false
 	else:
 		anim_tree.set("parameters/%s/Scale/scale" % state_key, clip.length * clip_fraction / maxf(duration, 0.001))
 	play_state(state_key, xfade, true)
@@ -724,12 +1061,22 @@ func _process(delta: float) -> void:
 		_running_landing_elapsed = minf(
 			_running_landing_elapsed + delta, _running_landing_duration
 		)
+	# Walk_Carry is a stride pose; fade it out when the runner stops or enters
+	# the fast sprint band instead of treating it like a carry idle pose.
+	var carry_target := _ground_weight * (1.0 - _sprint_blend) \
+		if _adaptive_traversal_enabled and _adaptive_ground_profile_enabled \
+		and _adaptive_carry_requested else 0.0
+	_adaptive_carry_weight = lerpf(
+		_adaptive_carry_weight, carry_target, 1.0 - exp(-ADAPTIVE_CARRY_BLEND_RATE * delta)
+	)
 	if anim_tree != null:
 		# TimeSeek is downstream from a one-second normalized blend space, so this
 		# render sample interpolates the same physics phase exposed to the foot solver.
 		anim_tree.set(GAIT_PATH + "GroundPhase/seek_request", get_interpolated_ground_phase())
 		anim_tree.set(GAIT_PATH + "AdaptiveGroundPhase/seek_request", get_interpolated_ground_phase())
 		anim_tree.set(GAIT_PATH + "CrouchPhase/seek_request", get_interpolated_ground_phase())
+		anim_tree.set(GAIT_PATH + "AdaptiveCarryPhase/seek_request", get_interpolated_ground_phase())
+		anim_tree.set(GAIT_PATH + "AdaptiveCarryBlend/blend_amount", _adaptive_carry_weight)
 		if current_state == "BeamWalk" and _beam_clip_length > 0.0:
 			var advance := fposmod(_beam_phase - _previous_beam_phase, 1.0)
 			var phase := fposmod(_previous_beam_phase + advance * Engine.get_physics_interpolation_fraction(), 1.0)
@@ -738,10 +1085,19 @@ func _process(delta: float) -> void:
 		return
 	var phase := _action_phase
 	if current_state == _phase_state:
-		phase = lerpf(_previous_action_phase, _action_phase, Engine.get_physics_interpolation_fraction())
+		var fraction := Engine.get_physics_interpolation_fraction()
+		var phase_end := _action_phase
+		if _phase_wrap_enabled and _previous_action_phase > 0.75 and _action_phase < 0.25:
+			phase_end += 1.0
+		elif _phase_wrap_enabled and _previous_action_phase < 0.25 and _action_phase > 0.75:
+			phase_end -= 1.0
+		phase = lerpf(_previous_action_phase, phase_end, fraction)
+		if _phase_wrap_enabled:
+			phase = fposmod(phase, 1.0)
 	anim_tree.set("parameters/%s/Phase/seek_request" % _phase_state, phase * _phase_length)
 	if current_state != _phase_state:
-		_phase_state = ""
+		_active_adaptive_beat = &""
+		_clear_traversal_phase()
 
 
 func reset_for_respawn() -> void:
@@ -756,10 +1112,13 @@ func reset_for_respawn() -> void:
 	_adaptive_crouch_motion_weight = 0.0
 	_adaptive_crouch_direction = Vector2(0.0, -1.0)
 	_adaptive_crouch_clip = ADAPTIVE_CROUCH_IDLE
+	_adaptive_carry_requested = false
+	_adaptive_carry_weight = 0.0
+	_active_adaptive_beat = &""
 	_running_landing_elapsed = RUNNING_LANDING_DURATION
 	_running_landing_strength = 0.0
 	_running_landing_duration = RUNNING_LANDING_DURATION
-	_phase_state = ""
+	_clear_traversal_phase()
 	current_state = "LocomotionGait"
 	_apply_ground_gait()
 	if _playback != null:

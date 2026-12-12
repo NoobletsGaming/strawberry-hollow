@@ -1,3 +1,4 @@
+class_name RunnerAutomaticReactions
 extends Node
 
 ## Maps the runner's live gameplay state to the approved automatic expressions.
@@ -27,6 +28,7 @@ const SWING_SMILE_MIN_SPEED := 0.75
 
 var _runner: ParkourController
 var _juice: ChibiJuice
+var _use_traversal_contacts := false
 
 var _previous_state := ""
 var _previous_anim_label := ""
@@ -47,8 +49,9 @@ var _bright_smile_active := false
 var _swing_moving := false
 var _last_position := Vector3.ZERO
 
-func setup(player: ParkourController) -> void:
+func setup(player: ParkourController, use_traversal_contacts: bool = false) -> void:
 	_runner = player
+	_use_traversal_contacts = use_traversal_contacts
 	_juice = player.juice
 	player.expression_director.prepare_rooftop()
 	process_physics_priority = player.process_physics_priority + 1
@@ -173,14 +176,18 @@ func _advance_fall_reaction(
 		return
 
 	if _fall_sequence_active:
-		var real_rescue_catch := (
-			state == "LedgeHang" and _previous_state == "Locomotion" and not on_floor
-		)
+		var real_rescue_catch := not on_floor and ((
+			state == "LedgeHang" and _previous_state == "Locomotion"
+		) or _has_traversal_support(state))
+		if _use_traversal_contacts and state == "Climbing" and not real_rescue_catch:
+			return
 		_clear_fall_sequence()
 		if real_rescue_catch:
 			_rescue_remaining = RESCUE_HOLD_DURATION
 
-	if _rescue_remaining > 0.0 and state not in ["LedgeHang", "LedgeShimmy", "LedgeCorner", "MantleUp"]:
+	if _rescue_remaining > 0.0 \
+			and state not in ["LedgeHang", "LedgeShimmy", "LedgeCorner", "MantleUp"] \
+			and not _has_traversal_support(state):
 		_rescue_remaining = 0.0
 
 
@@ -226,8 +233,14 @@ func _select_automatic(
 			"WallRun":
 				if anim_label in ["WallRunL", "WallRunR"]:
 					return FACE_FOCUSED_DETERMINATION
-			"BalanceBeam", "BalanceRope", "Climbing":
+			"BalanceBeam", "BalanceRope":
 				return FACE_SOFT_DETERMINATION
+			"Climbing":
+				if not _use_traversal_contacts or _has_traversal_support(state):
+					return FACE_SOFT_DETERMINATION
+			"LedgeHang", "LedgeShimmy", "LedgeCorner", "LedgeTransfer":
+				if _has_traversal_support(state):
+					return FACE_SOFT_DETERMINATION
 
 	if _giggle_remaining > 0.0:
 		return FACE_DELIGHTED
@@ -248,6 +261,19 @@ func _select_automatic(
 		and (anim_label == "Idle" or planar_speed <= LOW_SPEED_NEUTRAL_LIMIT):
 		return FACE_NEUTRAL
 	return -1
+
+
+func _has_traversal_support(state: String) -> bool:
+	if not _use_traversal_contacts \
+			or state not in ["Climbing", "LedgeHang", "LedgeShimmy", "LedgeCorner", "LedgeTransfer"]:
+		return false
+	var contact := _runner.get_contact_snapshot()
+	if not contact.active:
+		return false
+	if contact.phase == &"catch":
+		return contact.catch_hand_count > 0 and is_instance_valid(contact.destination_support)
+	return is_instance_valid(contact.source_support) \
+		and contact.phase in [&"hang", &"shimmy", &"preload"]
 
 
 func _sync_idle_cue_edges() -> void:

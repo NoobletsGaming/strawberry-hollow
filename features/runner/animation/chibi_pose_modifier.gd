@@ -93,6 +93,10 @@ const ADAPTIVE_DUCK_SWING_GROUND_RAY_DEPTH := 0.45
 const ADAPTIVE_DUCK_SWING_MAX_KNEE_FLEXION_DEG := 75.0
 const ADAPTIVE_DUCK_SWING_KNEE_OUTWARD_MAX := 0.045
 const ADAPTIVE_DUCK_SWING_ANKLE_TILT_MAX_DEG := 20.0
+const MANTLE_HAND_RELEASE_START := 0.50
+const MANTLE_HAND_RELEASE_END := 0.83
+const WALL_HAND_PROTRACTION := 0.06
+const WALL_SHOE_PROTRACTION := 0.02
 
 ## Post-AnimationTree SkeletonModifier3D porting:
 ## 1. ChibiLedgeAnimInstance.cpp: per-hand 2-stage FindGrip raycast, LedgeShimmy alternating lift arc,
@@ -108,8 +112,8 @@ class GripFrame:
 	func is_valid() -> bool:
 		return is_instance_valid(support)
 
-	func world_transform() -> Transform3D:
-		var t := support.global_transform
+	func world_transform(interpolated: bool = false) -> Transform3D:
+		var t := support.get_global_transform_interpolated() if interpolated else support.global_transform
 		var forward := (t.basis * local_inward).normalized()
 		var normal := (t.basis * local_normal).normalized()
 		return Transform3D(TwoBoneIK.basis_from_forward_up(forward, normal), t * local_point)
@@ -261,6 +265,11 @@ var _wall_contact_bases: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY, Basis.I
 var _wall_weights_target: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _wall_weights_previous: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _wall_weights: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _wall_locked_supports: Array[Node3D] = [null, null, null, null]
+var _wall_locked_frames: Array[Transform3D] = [
+	Transform3D.IDENTITY, Transform3D.IDENTITY, Transform3D.IDENTITY, Transform3D.IDENTITY,
+]
+var _wall_limb_locked: Array[bool] = [false, false, false, false]
 var _wall_lean_target: float = 0.0
 var _wall_lean_previous: float = 0.0
 var _wall_lean: float = 0.0
@@ -508,7 +517,9 @@ func set_wall_climb_pose(
 	weights: Array[float],
 	lean_deg: float,
 	look: Vector3,
-	body_weight: float
+	body_weight: float,
+	locked_supports: Array[Node3D] = [],
+	locked_frames: Array[Transform3D] = []
 ) -> void:
 	if targets.size() != 4 or contact_bases.size() != 4 or weights.size() != 4:
 		return
@@ -541,7 +552,10 @@ func set_wall_climb_pose(
 	_wall_lateral_step_target = Vector4.ZERO
 	_wall_lateral_step_weight_target = 0.0
 	_wall_leg_motion_enabled = false
+	var has_locked_frames := locked_supports.size() == 4 and locked_frames.size() == 4
 	for limb in 4:
+		_wall_locked_supports[limb] = locked_supports[limb] if has_locked_frames else null
+		_wall_locked_frames[limb] = locked_frames[limb] if has_locked_frames else Transform3D.IDENTITY
 		_wall_targets_target[limb] = targets[limb]
 		_wall_contact_bases_target[limb] = contact_bases[limb].orthonormalized()
 		_wall_weights_target[limb] = clampf(weights[limb], 0.0, 1.0)
@@ -745,6 +759,8 @@ func set_tower_hanging_idle(active: bool) -> void:
 ## Smoothly blends the wall pose back to animation and ground-contact IK. `immediate`
 ## is reserved for hard resets such as respawn, where retaining world targets is unsafe.
 func clear_wall_climb_pose(immediate: bool = false) -> void:
+	_wall_locked_supports.fill(null)
+	_wall_limb_locked.fill(false)
 	_wall_pose_requested = false
 	_tower_hanging_idle_requested = false
 	if immediate:
@@ -1127,7 +1143,9 @@ func update_ledge_targets(delta: float) -> void:
 	else:
 		return
 
-	var target_w := 1.0 if on_edge else (1.0 - smoothstep(0.50, 0.83, mantle_alpha))
+	var target_w := 1.0 if on_edge else (
+		1.0 - smoothstep(MANTLE_HAND_RELEASE_START, MANTLE_HAND_RELEASE_END, mantle_alpha)
+	)
 	if is_vault:
 		target_w = smoothstep(0.05, 0.19, vault_alpha) * (1.0 - smoothstep(0.27, 0.40, vault_alpha))
 	if not _was_holding and acquiring:
@@ -4209,6 +4227,12 @@ func _advance_wall_climb_pose(delta: float) -> void:
 			_wall_weights[limb] = lerpf(
 				_wall_weights_previous[limb], _wall_weights_target[limb], fraction
 			)
+			var support := _wall_locked_supports[limb]
+			_wall_limb_locked[limb] = is_instance_valid(support) and support.is_inside_tree()
+			if _wall_limb_locked[limb]:
+				var target := support.get_global_transform_interpolated() * _wall_locked_frames[limb]
+				_wall_targets[limb] = target.origin
+				_wall_contact_bases[limb] = target.basis.orthonormalized()
 
 	_wall_pose_blend = lerpf(_wall_pose_blend, 1.0 if _wall_pose_requested else 0.0, alpha)
 	_advance_traversal_snapshot(traversal_fraction, alpha, safe_delta)
@@ -4610,15 +4634,19 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 	# Rest-like body pose prevents the locomotion clip from fighting the contacts. This
 	# inset moves only the visual skeleton toward the surface; CharacterBody3D stays put.
 	if body_weight > 0.001:
+		var rest_weight := body_weight
+		if runner_body != null and runner_body.adaptive_grounded_movement:
+			# Leave the authored posture visible beneath the contact solve.
+			rest_weight *= 0.55
 		for i in skel.get_bone_count():
 			var rest := skel.get_bone_rest(i)
 			var cur := skel.get_bone_pose(i)
-			if body_weight >= 0.999:
+			if rest_weight >= 0.999:
 				skel.set_bone_pose(i, rest)
 			else:
 				skel.set_bone_pose(i, Transform3D(
-					Basis(cur.basis.get_rotation_quaternion().slerp(rest.basis.get_rotation_quaternion(), body_weight)),
-					cur.origin.lerp(rest.origin, body_weight)
+					Basis(cur.basis.get_rotation_quaternion().slerp(rest.basis.get_rotation_quaternion(), rest_weight)),
+					cur.origin.lerp(rest.origin, rest_weight)
 				))
 
 		if _root_bone >= 0:
@@ -4702,6 +4730,7 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 				+ 0.002 * idle_settle * idle_weight * body_weight)
 		skel.set_bone_global_pose(_spine_bone, skel_inv * spine_world)
 
+	_fit_locked_wall_contacts(skel, skel_world, skel_inv, wall_outward)
 	_apply_wall_climb_gaze(skel, skel_world, skel_inv, wall_frame, wall_mix, body_weight, lean_weighted)
 
 	# Solve each limb independently so locked contacts, reaches, and airborne limbs can
@@ -4711,6 +4740,8 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 			and _traversal_one_hand_catch_weight > 0.001 \
 			and limb != _traversal_one_hand_catch_side
 		var limb_weight := clampf(_wall_weights[limb] * wall_mix, 0.0, 1.0)
+		if _wall_limb_locked[limb] and not one_hand_free_arm:
+			limb_weight = 1.0
 		if one_hand_free_arm:
 			limb_weight = maxf(limb_weight, _traversal_one_hand_catch_weight)
 		var free_leg_pose := limb >= 2 and _wall_leg_motion_enabled and wall_mix > 0.001
@@ -4741,7 +4772,7 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 			target = target.lerp(free_target, free_blend)
 		var pole_world := (wall_frame * pole_local).normalized()
 		var allow_protract := true
-		var max_protract := 0.06 if limb < 2 else 0.02
+		var max_protract := WALL_HAND_PROTRACTION if limb < 2 else WALL_SHOE_PROTRACTION
 		var solved := TwoBoneIK.solve_chain(upper, lower, tip, target, pole_world, allow_protract, max_protract)
 
 		var contact_basis := _wall_contact_bases[limb].orthonormalized()
@@ -4776,6 +4807,40 @@ func _apply_wall_climbing_ik(skel: Skeleton3D) -> void:
 		skel.set_bone_global_pose(bones[0], skel_inv * (solved["upper"] as Transform3D))
 		skel.set_bone_global_pose(bones[1], skel_inv * (solved["lower"] as Transform3D))
 		skel.set_bone_global_pose(bones[2], skel_inv * solved_tip)
+
+
+func _fit_locked_wall_contacts(
+	skel: Skeleton3D, skel_world: Transform3D, skel_inverse: Transform3D, outward: Vector3
+) -> void:
+	if _root_bone < 0 or not _wall_limb_locked.has(true):
+		return
+	var shift := Vector3.ZERO
+	# Bring the animated shoulder/hip back in reach before posing a loaded limb.
+	# Free limbs retain their authored motion. The correction is visual and bounded.
+	for _pass in 3:
+		for limb in 4:
+			if not _wall_limb_locked[limb]:
+				continue
+			if limb < 2 and _traversal_one_hand_catch_weight > 0.001 \
+					and limb != _traversal_one_hand_catch_side:
+				continue
+			var bones: PackedInt32Array = _arms[limb].bones if limb < 2 else _leg_bones[limb - 2]
+			var joint := skel_world * skel.get_bone_global_pose(bones[0]).origin
+			var middle := skel_world * skel.get_bone_global_pose(bones[1]).origin
+			var tip := skel_world * skel.get_bone_global_pose(bones[2]).origin
+			var protraction := WALL_HAND_PROTRACTION if limb < 2 else WALL_SHOE_PROTRACTION
+			var reach := joint.distance_to(middle) + middle.distance_to(tip) + protraction * 0.80
+			var to_target := _wall_targets[limb] - joint - shift
+			var distance := to_target.length()
+			if distance > reach:
+				shift += to_target * ((distance - reach) / distance)
+	# Keep the head and torso outside the wall while accommodating animated reach.
+	shift += outward * maxf(0.0, -shift.dot(outward) - 0.025)
+	shift = shift.limit_length(0.07)
+	if shift.length_squared() > 1e-8:
+		var root := skel.get_bone_global_pose(_root_bone)
+		root.origin += skel_inverse.basis * shift
+		skel.set_bone_global_pose(_root_bone, root)
 
 
 func _limit_wall_transfer_shift(
@@ -4940,6 +5005,20 @@ func _apply_wall_climb_gaze(
 func _apply_ledge_ik(skel: Skeleton3D) -> void:
 	var skel_world := skel.get_global_transform_interpolated()
 	var skel_inv := skel_world.affine_inverse()
+	if runner_body != null and runner_body.adaptive_grounded_movement:
+		# Landed hands follow the support seen at this render time. Reaching hands
+		# still use their sampled path and deliberate lift above the surface.
+		var scale := skel_world.basis.get_scale().abs()
+		var scale_val := scale[scale.max_axis_index()]
+		for arm in _arms:
+			if not arm.active or arm.shimmy_reaching or not arm.grip.is_valid():
+				continue
+			var grip_frame := arm.grip.world_transform(true)
+			var palm_height := 0.014 if parkour_state == "SpeedVault" else 0.0278
+			arm.wrist_world = grip_frame.origin + (
+				grip_frame.basis.y * palm_height + grip_frame.basis.z * 0.0342
+			) * scale_val
+			arm.hand_basis_world = (grip_frame.basis * arm.rest_basis.inverse()).orthonormalized()
 
 	var chains: Array = [[], []]
 	var arm_reach := [0.0, 0.0]
@@ -5018,6 +5097,11 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 		var wrist_target := (c[2] as Transform3D).origin
 		if _arms[side].active:
 			wrist_target = wrist_target.lerp(_arms[side].wrist_world, _ledge_weight)
+			if parkour_state == "MantleUp" and runner_body != null \
+					and runner_body.adaptive_grounded_movement and mantle_alpha > MANTLE_HAND_RELEASE_START:
+				# Lift away from the lip while the authored recovery takes over.
+				var release_lift := 0.035 * sin(PI * (1.0 - _ledge_weight))
+				wrist_target += _arms[side].active_frame_world.basis.y * release_lift
 		if free_hand_catch:
 			var outward := Vector3(ledge_wall_normal_world.x, 0.0, ledge_wall_normal_world.z).normalized()
 			if outward.length_squared() < 1e-6:

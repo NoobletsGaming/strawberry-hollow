@@ -2,6 +2,8 @@
 
 [ext_resource type="Animation" path="res://assets/characters/animations/clips/ClimbLedge.res" id="1_dy60l"]
 [ext_resource type="Animation" path="res://assets/characters/animations/clips/ClimbLedge_RM.res" id="2_y05lw"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/ClimbUp_1m_RM.res" id="114_71a3"]
+[ext_resource type="Animation" path="res://assets/characters/animations/clips/ClimbUp_2m_RM.res" id="115_e2a4"]
 [ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Down.res" id="3_etu8k"]
 [ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Enter.res" id="4_8vlef"]
 [ext_resource type="Animation" path="res://assets/characters/animations/clips/Climb_Exit.res" id="5_3dgeu"]
@@ -118,6 +120,8 @@
 _data = {
 &"ClimbLedge": ExtResource("1_dy60l"),
 &"ClimbLedge_RM": ExtResource("2_y05lw"),
+&"ClimbUp_1m_RM": ExtResource("114_71a3"),
+&"ClimbUp_2m_RM": ExtResource("115_e2a4"),
 &"Climb_Down": ExtResource("3_etu8k"),
 &"Climb_Enter": ExtResource("4_8vlef"),
 &"Climb_Exit": ExtResource("5_3dgeu"),

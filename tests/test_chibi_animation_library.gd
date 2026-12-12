@@ -5,12 +5,18 @@ const LIBRARY_PATH := "res://assets/characters/animations/chibi_ual_library.tres
 const SELECTION_PATH := "res://assets/characters/animations/ual_selection.json"
 const MANIFEST_PATH := "res://assets/characters/animations/ual_import_manifest.json"
 const LIBRARY_ID: StringName = &"ual"
+const ADAPTIVE_LIBRARY_ID: StringName = &"adaptive"
+const EXPECTED_ADAPTIVE_ROOTLESS_NAMES := [
+	"ClimbLedge", "ClimbLeft", "ClimbRight", "ClimbUp1m", "ClimbUp2m",
+	"GetOffWall2m", "SafetyVault",
+]
 const EXPECTED_RUNTIME_NAMES := [
 	"Crawl_Bwd", "Crawl_Enter", "Crawl_Exit", "Crawl_Fwd", "Crawl_Idle", "Crawl_Left", "Crawl_Right",
 	"Crouch_Bwd", "Crouch_Bwd_L", "Crouch_Bwd_R", "Crouch_Enter", "Crouch_Exit", "Crouch_Fwd",
 	"Crouch_Fwd_L", "Crouch_Fwd_R", "Crouch_Right", "Crouch_Left", "Crouch_Idle",
 	"ClimbLedge", "ClimbLedge_RM", "Climb_Down", "Climb_Enter", "Climb_Exit", "Climb_Idle",
 	"Climb_Left", "Climb_Left_RM", "Climb_Right", "Climb_Right_RM", "Climb_Up",
+	"ClimbUp_1m_RM", "ClimbUp_2m_RM",
 	"Dodge_Left", "Dodge_Right", "GroundSit_Enter", "GroundSit_Exit", "GroundSit_Idle",
 	"Jump", "Jump_Land", "Jump_Start", "Roll", "Sitting_Enter", "Sitting_Exit", "Sitting_Idle",
 	"PickUp_Kneeling", "PickUp_Table", "Swim_Fwd", "Swim_Idle", "Sprint", "Sprint_Enter", "Sprint_Exit",
@@ -35,7 +41,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var expected := PackedStringArray(EXPECTED_RUNTIME_NAMES)
 	expected.sort()
-	_check(expected.size() == 113, "test pins 113 selected runtime slots")
+	_check(expected.size() == 115, "test pins 115 selected runtime slots")
 	_check(_is_unique(expected), "the selected runtime slot list has no duplicates")
 
 	var selection: Variant = JSON.parse_string(FileAccess.get_file_as_string(SELECTION_PATH))
@@ -75,9 +81,9 @@ func _run() -> void:
 		if clip.get("motion_mode", "") == "root_motion":
 			root_motion_paths.append(str(clip.get("runtime_animation_path", "")))
 	imported_names.sort()
-	_check(imported_names.size() == 113 and imported_names == expected,
-		"import manifest inventories the exact 113 runtime clips")
-	_check(root_motion_paths.size() == 9, "manifest identifies all nine root-motion clips")
+	_check(imported_names.size() == 115 and imported_names == expected,
+		"import manifest inventories the exact 115 runtime clips")
+	_check(root_motion_paths.size() == 11, "manifest identifies all eleven root-motion clips")
 
 	var library := ResourceLoader.load(LIBRARY_PATH) as AnimationLibrary
 	_check(library != null, "the retargeted Chibi AnimationLibrary resource loads")
@@ -87,7 +93,7 @@ func _run() -> void:
 
 	var library_names := _library_names(library)
 	library_names.sort()
-	_check(library_names.size() == 113, "the runtime library contains exactly 113 entries")
+	_check(library_names.size() == 115, "the runtime library contains exactly 115 entries")
 	_check(library_names == expected, "the runtime library contains every selected slot and no extras")
 	var authored_loop_modes: Dictionary = {}
 	for clip_name in EXPECTED_RUNTIME_NAMES:
@@ -125,7 +131,7 @@ func _run() -> void:
 		var mounted_names := _library_names(mounted)
 		mounted_names.sort()
 		_check(mounted_names == library_names, "mounted library entries match the checked-in resource")
-		_check(mounted.get_animation_list().size() == 113, "the mounted ual namespace exposes all 113 entries")
+		_check(mounted.get_animation_list().size() == 115, "the mounted ual namespace exposes all 115 entries")
 		for clip_name in EXPECTED_RUNTIME_NAMES:
 			var mounted_clip := mounted.get_animation(StringName(clip_name))
 			if mounted_clip != null and authored_loop_modes.has(clip_name):
@@ -167,13 +173,33 @@ func _run() -> void:
 		_check(live_animations.has("Anim_Chibi_Swim"), "the established horizontal deep-swim pose remains active")
 		_check(live_animations.has("Anim_Chibi_SurfaceSwim"), "the established surface-swim pose remains active")
 		_check(live_animations.has("Anim_Chibi_TreadWater"), "the established tread-water pose remains active")
-		_check(not live_animations.has("ual/Swim_Idle"), "upright Swim_Idle stays library-only")
+		_check(live_animations.has("ual/Swim_Fwd"), "Adaptive can blend the fitted forward swim clip")
+		_check(live_animations.has("ual/Swim_Idle"), "Adaptive can blend the fitted upright swim idle")
+		_check(live_animations.has("ual/Walk_Carry"), "Adaptive can blend the fitted carry walk")
+		_check(float(tree.get("parameters/Swim/SwimClipBlend/blend_amount")) == 0.0,
+			"the UAL swim branch stays off until Adaptive is enabled")
 		_check(live_animations.has("Anim_Chibi_Slide"), "the existing slide state remains active")
 		_check(String(tree.root_motion_track).is_empty(), "the runner does not extract animation root motion into CharacterBody3D")
 		for root_motion_path in root_motion_paths:
 			_check(not live_animations.has(root_motion_path), "%s remains library-only" % root_motion_path)
 		for live_name in live_animations:
 			_check(not live_name.ends_with("_RM"), "%s stays out of the live animation tree" % live_name)
+
+		var adaptive_library := player.get_animation_library(ADAPTIVE_LIBRARY_ID)
+		_check(adaptive_library != null, "the controller mounts rootless Adaptive clip aliases")
+		if adaptive_library != null:
+			var adaptive_names := _library_names(adaptive_library)
+			adaptive_names.sort()
+			var expected_adaptive := PackedStringArray(EXPECTED_ADAPTIVE_ROOTLESS_NAMES)
+			expected_adaptive.sort()
+			_check(adaptive_names == expected_adaptive, "rootless aliases include the fitted RM clips only")
+			for clip_name: String in EXPECTED_ADAPTIVE_ROOTLESS_NAMES:
+				var rootless_clip := adaptive_library.get_animation(StringName(clip_name))
+				_check(rootless_clip != null, "%s rootless alias is mounted" % clip_name)
+				if rootless_clip != null:
+					_check(not _has_bone_track(rootless_clip, &"root"),
+						"%s removes only the root translation and rotation tracks" % clip_name)
+					_check_animation_tracks(rootless_clip, skeleton, animation_root, clip_name)
 
 	var playback := tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
 	_check(playback != null, "the production AnimationTree state machine is active")
@@ -191,6 +217,63 @@ func _run() -> void:
 				and transition.advance_mode == AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
 		_check(starts_in_gait, "the production state machine still starts in its grounded gait")
 	_check(gait_transition_is_automatic, "the grounded gait startup transition remains automatic")
+
+	if controller != null and tree != null:
+		controller.set_adaptive_traversal_enabled(true)
+		_check(controller.is_adaptive_traversal_enabled(), "Adaptive animation gate enables on request")
+		_check(float(tree.get("parameters/Swim/SwimClipBlend/blend_amount")) == 1.0,
+			"Adaptive enables the fitted UAL swim branch")
+		_check(float(tree.get(ChibiAnimController.GAIT_PATH + "AdaptiveCarryBlend/blend_amount")) == 0.0,
+			"the carry branch waits for an eligible carried item")
+		_check(controller.get_adaptive_mantle_clip_for_rise(0.25) == &"adaptive/ClimbUp1m",
+			"a 0.25 m rise selects the fitted 1 m mantle clip")
+		_check(controller.get_adaptive_mantle_clip_for_rise(0.50) == &"adaptive/ClimbUp2m",
+			"a 0.50 m rise selects the fitted 2 m mantle clip")
+		_check(controller.get_adaptive_mantle_clip_for_rise(0.70) == &"adaptive/ClimbLedge",
+			"a taller rise selects the fitted vertical ledge mantle clip")
+		controller.set_adaptive_mantle_rise(0.25)
+		controller.play_action("MantleUp", 0.40, 0.06)
+		var root_sm := tree.tree_root as AnimationNodeStateMachine
+		_check(root_sm.has_node("AdaptiveJumpFlight"),
+			"the phase-driven Adaptive jump-flight state is available")
+		var mantle_tree := root_sm.get_node("MantleUp") as AnimationNodeBlendTree
+		var mantle_clip := mantle_tree.get_node("Clip") as AnimationNodeAnimation
+		_check(mantle_clip.animation == &"adaptive/ClimbUp1m",
+			"the existing mantle action binds the height-matched Adaptive clip")
+		_check(controller.play_adaptive_traversal(&"climb_left", 0.40, 0.06, 0.1),
+			"the semantic climb-left beat starts on its fitted clip")
+		await process_frame
+		_check(controller.play_adaptive_traversal(&"climb_right", 0.40, 0.20, 0.1),
+			"a quick opposite climb input can replace a beat during its cross-fade")
+		await process_frame
+		var adaptive_playback := tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
+		_check(adaptive_playback.get_current_node() == &"AdaptiveClimbRight",
+			"the quick reversal reaches the requested Adaptive climb beat")
+		_check(not adaptive_playback.get_fading_from_node().is_empty(),
+			"the quick reversal keeps a cross-fade instead of restarting the state machine")
+		controller.set_adaptive_traversal_phase(&"climb_right", 0.37)
+		var phase_before_interrupt := controller._action_phase
+		controller.play_state("LocomotionGait", 0.08, true)
+		controller.set_adaptive_traversal_phase(&"climb_right", 0.9)
+		_check(is_equal_approx(controller._action_phase, phase_before_interrupt),
+			"an interrupted Adaptive phase ignores stale caller updates")
+		controller.reset_for_respawn()
+		_check(controller.is_adaptive_traversal_enabled(), "ordinary animation reset preserves the course gate")
+		_check(controller.current_state == "LocomotionGait", "animation reset returns to the regular gait")
+		_check(controller.play_adaptive_traversal(&"jump_flight", 0.0, 0.08, 0.70),
+			"the semantic jump-flight beat starts at a caller-selected midair phase")
+		_check(controller.current_state == "AdaptiveJumpFlight",
+			"jump flight uses the dedicated UAL airborne pose state")
+		controller.set_adaptive_traversal_phase(&"jump_flight", 0.82)
+		_check(is_equal_approx(controller._action_phase, 0.82),
+			"jump flight samples a caller-controlled normalized phase")
+		controller.clear_adaptive_traversal("LocomotionGait", 0.08)
+		_check(controller.current_state == "LocomotionGait",
+			"clearing jump flight returns through the regular gait state")
+		_check(controller._active_adaptive_beat.is_empty(),
+			"clearing jump flight discards active beat tracking")
+		controller.set_adaptive_traversal_enabled(false)
+		_check(not controller.is_adaptive_traversal_enabled(), "Adaptive animation gate disables explicitly")
 
 	runner.queue_free()
 	await process_frame
@@ -252,6 +335,14 @@ func _check_animation_tracks(animation: Animation, skeleton: Skeleton3D, animati
 			valid_bone_tracks += 1
 	_check(valid_bone_tracks > 0, "%s retargets at least one Chibi bone" % clip_name)
 	return valid_bone_tracks
+
+
+func _has_bone_track(animation: Animation, bone_name: StringName) -> bool:
+	for track_index in animation.get_track_count():
+		var path := animation.track_get_path(track_index)
+		if path.get_subname_count() > 0 and StringName(path.get_subname(0)) == bone_name:
+			return true
+	return false
 
 
 func _ground_stride_points(tree: AnimationTree) -> Dictionary:

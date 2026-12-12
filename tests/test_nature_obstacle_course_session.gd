@@ -6,7 +6,8 @@ extends SceneTree
 const COURSE_SCENE := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
 const RUNNER_SCENE := "res://features/runner/chibi_runner.tscn"
 const PEBBLE_ID: StringName = &"material.river_pebble"
-const CARRY_CHECKPOINT := 8
+const CARRY_CHECKPOINT_ID: StringName = &"carry_lane"
+const WORLD_ROUTE_CHECKPOINT_ID: StringName = &"mixed_world_route"
 const PauseJournalScript := preload("res://ui/menu/journal/pause_journal.gd")
 const WORLD_CLOCK_SEED := "user://test_nature_course_scope/world_clock.json"
 
@@ -46,14 +47,16 @@ func _run() -> void:
 		await _finish(save_points)
 		return
 
-	_check(_course.get_checkpoint_count() >= 9
+	_check(_course.get_checkpoint_count() >= 10
 		and _course.get_checkpoint_id(0) == &"start"
-		and _course.get_checkpoint_id(CARRY_CHECKPOINT) == &"carry_lane",
-		"Stable start and carry-lane checkpoint IDs remain ordered")
+		and _checkpoint_index(CARRY_CHECKPOINT_ID) >= 0
+		and _checkpoint_index(WORLD_ROUTE_CHECKPOINT_ID) >= 0,
+		"Stable start, environmental route, and carry-lane checkpoint IDs remain ordered")
 	_check(_course.get_active_movement_profile() == &"adaptive"
 		and _runner.adaptive_grounded_movement
+		and _runner.anim_ctrl.is_adaptive_traversal_enabled()
 		and not _course.is_in_group(&"world_time_level"),
-		"A fresh course visit opts its shared runner into Adaptive without registering the global world clock")
+		"A fresh course visit opts its shared runner and animation bindings into Adaptive without registering the global world clock")
 	_check(is_instance_valid(_runner.wind_field)
 		and _runner.wind_field.get_parent() == _course,
 		"The runner receives this course's local wind provider explicitly")
@@ -66,6 +69,7 @@ func _run() -> void:
 	await _test_hanging_reset()
 	await _test_swim_reset()
 	await _test_deterministic_fixtures()
+	await _test_environmental_route_contract()
 	await _test_held_inputs_and_camera()
 	await _test_carry_and_place_inputs()
 	await _test_course_pause_page()
@@ -211,6 +215,114 @@ func _test_deterministic_fixtures() -> void:
 	_check(not bool(swing.get("is_ridden")), "Reset returns the course rope swing to its rest state")
 
 
+func _test_environmental_route_contract() -> void:
+	var route_index := _checkpoint_index(WORLD_ROUTE_CHECKPOINT_ID)
+	var route_checkpoint := _course.get_node("Checkpoints/MixedWorldRoute") as Marker3D
+	var route_pad := _course.get_node("FixtureRoutes/Moving/WorldRouteApproachPad") as StaticBody3D
+	_check(route_index >= 0 and route_checkpoint != null and route_pad != null
+		and route_checkpoint.global_position.distance_to(route_pad.global_position) < 0.01,
+		"The mixed world route starts from a matched, fixed checkpoint approach")
+	if route_index >= 0:
+		_course.restart_from_checkpoint(route_index)
+		await _ticks(10)
+		var route_xz := Vector2(_runner.global_position.x, _runner.global_position.z)
+		var checkpoint_xz := Vector2(route_checkpoint.global_position.x, route_checkpoint.global_position.z)
+		_check(_runner.is_on_floor() and route_xz.distance_to(checkpoint_xz) < 0.03,
+			"Reset settles the mixed-route start on its fixed approach pad (on_floor=%s, offset=%.3f)"
+			% [str(_runner.is_on_floor()), route_xz.distance_to(checkpoint_xz)])
+
+	var moving := _course.get_node("FixtureRoutes/Moving/MovingPlatform") as AnimatableBody3D
+	var fixed := _course.get_node("FixtureRoutes/Moving/FixedPlatform") as StaticBody3D
+	var moving_shape := moving.get_node("CollisionShape3D").shape as BoxShape3D
+	var fixed_shape := fixed.get_node("CollisionShape3D").shape as BoxShape3D
+	moving.call("reset_fixture")
+	var moving_at_start := moving.global_position
+	var moving_phase_start := float(moving.call("fixture_phase_seconds"))
+	await _ticks(90)
+	_check(moving_at_start.distance_to(moving.global_position) > 0.9
+		and not is_equal_approx(moving_phase_start, float(moving.call("fixture_phase_seconds"))),
+		"The translating support moves under its authored course phase")
+	moving.call("reset_fixture")
+	await _ticks(1)
+	_check(moving_shape != null and fixed_shape != null
+		and moving_shape.size.is_equal_approx(fixed_shape.size)
+		and moving.global_position.distance_to(Vector3(
+			fixed.global_position.x, moving.global_position.y, fixed.global_position.z + 4.2
+		)) < 0.02
+		and moving.global_basis.x.distance_to(fixed.global_basis.x) < 0.02,
+		"The fixed platform matches the translating platform at its reset pose (phase=%.3f, moving=%s fixed=%s)"
+		% [float(moving.call("fixture_phase_seconds")), str(moving.global_position), str(fixed.global_position)])
+	var rotating := _course.get_node("FixtureRoutes/Moving/RotatingGrip") as AnimatableBody3D
+	var fixed_grip := _course.get_node(
+		"FixtureRoutes/Moving/FixedRotatingGripCounterpart"
+	) as StaticBody3D
+	var rotating_shape := rotating.get_node("CollisionShape3D").shape as BoxShape3D
+	var fixed_grip_shape := fixed_grip.get_node("CollisionShape3D").shape as BoxShape3D
+	rotating.call("reset_fixture")
+	await _ticks(1)
+	var grip_basis_start := rotating.global_basis
+	_check(rotating_shape != null and fixed_grip_shape != null
+		and rotating_shape.size.is_equal_approx(fixed_grip_shape.size)
+		and rotating.global_basis.x.distance_to(fixed_grip.global_basis.x) < 0.02,
+		"The fixed handhold matches the rotating grip at its reset pose (phase=%.3f, basis=%s/%s)"
+		% [float(rotating.call("fixture_phase_seconds")), str(rotating.global_basis), str(fixed_grip.global_basis)])
+	await _ticks(60)
+	_check(not grip_basis_start.is_equal_approx(rotating.global_basis),
+		"The rotating grip changes its live support frame")
+	rotating.call("reset_fixture")
+
+	var wind := _course.get_node("WindField") as Node3D
+	var wind_centre: Vector3 = wind.global_position
+	var wind_at_centre: Vector3 = wind.call("flow_velocity_at", wind_centre)
+	var wind_outside: Vector3 = wind.call("flow_velocity_at", wind_centre + Vector3(6.0, 0.0, 0.0))
+	_check(_runner.wind_field == wind
+		and wind_at_centre.distance_to(Vector3(2.4, 0.0, 0.0)) < 0.02
+		and wind_outside.is_zero_approx(),
+		"The mixed route samples its live bounded crosswind")
+
+	var water := _course.get_node("FixtureRoutes/Water/CurrentWater") as WaterBody3D
+	var current_at_centre: Vector3 = water.call("get_current_at", water.global_position)
+	var current_outside: Vector3 = water.call(
+		"get_current_at", water.global_position + Vector3(3.0, 0.0, 0.0)
+	)
+	_check(current_at_centre.distance_to(Vector3(0.0, 0.0, -1.1)) < 0.02
+		and current_outside.is_zero_approx(),
+		"The water route samples its live local current and edge boundary")
+
+	var branch := _course.get_node("FittedWoodlandProps/OverheadBirchBranch") as Node3D
+	var branch_collision := branch.get_node_or_null("GeneratedStockMeshCollision")
+	var arch := _course.get_node("FittedWoodlandProps/ArrivalRootArch") as Node3D
+	var arch_collision := arch.get_node_or_null("GeneratedStockMeshCollision")
+	var branch_bodies: Array[Node] = []
+	var arch_bodies: Array[Node] = []
+	if branch_collision != null:
+		branch_bodies = branch_collision.find_children("*", "StaticBody3D", true, false)
+	if arch_collision != null:
+		arch_bodies = arch_collision.find_children("*", "StaticBody3D", true, false)
+	_check(branch_collision != null and not branch_bodies.is_empty()
+		and arch_collision != null and not arch_bodies.is_empty()
+		and not arch.is_in_group(&"climbable_wall"),
+		"The branch and smooth arrival arch use visible-mesh collision, while the smooth underside stays untagged")
+
+	var beam := _course.get_node("FixtureRoutes/StationPractice/BalanceBeam") as ParkourBalanceBeam
+	var pole := _course.get_node("FixtureRoutes/StationPractice/PerchPole") as ParkourPole
+	var rope := _course.get_node("FixtureRoutes/StationPractice/BalanceRope") as BalanceRope
+	var swing := _course.get_node("FixtureRoutes/StationPractice/RopeSwing")
+	_check(beam != null and pole != null and rope != null and swing != null
+		and rope.post_paths.size() == 3,
+		"The world route retains production beam, pole, rope, and swing transfer fixtures")
+
+	var adaptive_reactions := _course.get_node_or_null("RunnerAutomaticReactions")
+	_check(adaptive_reactions != null,
+		"Adaptive course visits bind traversal-aware automatic reactions")
+	_course.restart_from_checkpoint(route_index)
+	if adaptive_reactions != null:
+		_check(is_zero_approx(float(adaptive_reactions.get("_state_elapsed")))
+			and is_zero_approx(float(adaptive_reactions.get("_context_elapsed"))),
+			"Resetting the mixed route clears transient automatic-reaction timing")
+	_course.restart_from_checkpoint(0)
+
+
 func _test_held_inputs_and_camera() -> void:
 	var input := _runner.chibi_input
 	var start := _course.get_node("Checkpoints/Start") as Marker3D
@@ -252,7 +364,7 @@ func _test_held_inputs_and_camera() -> void:
 
 func _test_carry_and_place_inputs() -> void:
 	for mode in [&"touch", &"keyboard", &"controller"]:
-		_course.restart_from_checkpoint(CARRY_CHECKPOINT)
+		_course.restart_from_checkpoint(_checkpoint_index(CARRY_CHECKPOINT_ID))
 		var pickup := _course.get_node("FixtureRoutes/Carry/RiverPebblePickup") as Node3D
 		var spot := _course.get_node("FixtureRoutes/Carry/PlacementSpot") as Area3D
 		var controls := _course.get_node("CourseControls")
@@ -273,6 +385,12 @@ func _test_carry_and_place_inputs() -> void:
 				"The production carry presenter starts a transient pickup acknowledgement")
 		_runner.global_position = spot.global_position
 		await _ticks(2)
+		var rejected_reason: String = spot.check_placement_at(spot.global_position + Vector3.RIGHT)
+		_check(rejected_reason == "Keep the whole pebble on the marked stand"
+			and spot.committed_placement_count() == 0
+			and _runner.inventory.get_quantity(PEBBLE_ID) == 1,
+			"Shared BuildLayout validation rejects an off-stand trial without committing or charging the carried pebble (reason='%s', commits=%d, item=%d)"
+			% [rejected_reason, spot.committed_placement_count(), _runner.inventory.get_quantity(PEBBLE_ID)])
 		_course.call("_refresh_controls")
 		_check(_course.can_place_carried_item()
 			and controls.place_touch_button.visible,
@@ -293,13 +411,15 @@ func _test_carry_and_place_inputs() -> void:
 				controls.call("_input", button)
 		await process_frame
 		var placed := spot.get_node("PlacedPebble") as Node3D
-		_check(_runner.inventory.get_quantity(PEBBLE_ID) == 0 and placed.visible,
-			"The %s Place action consumes the carried item into a visit-local fixture" % mode)
-		_course.restart_from_checkpoint(CARRY_CHECKPOINT)
+		_check(_runner.inventory.get_quantity(PEBBLE_ID) == 0 and placed.visible
+			and spot.committed_placement_count() == 1,
+			"The %s Place action validates and commits one visit-local pebble placement" % mode)
+		_course.restart_from_checkpoint(_checkpoint_index(CARRY_CHECKPOINT_ID))
 		_check(_runner.inventory.get_quantity(PEBBLE_ID) == 0
 			and not placed.visible and bool(pickup.get("visible"))
-			and int(pickup.get("quantity")) == 1,
-			"Reset after %s placement clears the carry and restores its dry fixtures" % mode)
+			and int(pickup.get("quantity")) == 1
+			and spot.committed_placement_count() == 0,
+			"Reset after %s placement clears its in-memory layout, carry, and dry fixtures" % mode)
 		if mode == &"touch":
 			var carry_pose: ChibiCarryPoseModifier
 			if presenter != null:
@@ -391,6 +511,15 @@ func _check(condition: bool, description: String) -> void:
 	else:
 		_failures += 1
 		printerr("[FAIL] ", description)
+
+
+func _checkpoint_index(checkpoint_id: StringName) -> int:
+	if not is_instance_valid(_course):
+		return -1
+	for index in _course.get_checkpoint_count():
+		if _course.get_checkpoint_id(index) == checkpoint_id:
+			return index
+	return -1
 
 
 func _finish(save_points: Node) -> void:
