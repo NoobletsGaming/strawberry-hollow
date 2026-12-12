@@ -1,7 +1,9 @@
-class_name RooftopFootprintReceiver
+class_name FootprintOverlayReceiver
 extends Node
+## Fading prints drawn on one mesh through a material overlay, in the mesh's own
+## space, so they stay put when the body moves. Used by `OverlayFootprintSurface`.
 
-const FOOTPRINT_SHADER := preload("res://levels/rooftop_gym/shaders/rooftop_footprints.gdshader")
+const FOOTPRINT_SHADER := preload("res://features/footprints/shaders/footprint_overlay.gdshader")
 const MAX_STAMPS := 16
 const HOLD_TIME := 0.35
 const LIFETIME := 2.0

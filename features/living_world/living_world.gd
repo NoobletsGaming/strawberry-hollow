@@ -12,7 +12,8 @@ extends RefCounted
 ## scripts still compile where autoload names are not registered yet.
 ##
 ## Every session gets a `WorldSaveService`: the world's `sh_save` scope, fed
-## by the `SaveHub` moments. Later services join here, not in the levels: the
+## by the `SaveHub` moments, and a `FootprintService`, which turns the steps
+## of the level's `FootprintMaker`s into prints on its `FootprintSurface`s. Later services join here, not in the levels: the
 ## event bus (#29) and the view binder (#10). A simulated level's world is
 ## the world record `sim` (`SimRecord`): it loads and catches up inside
 ## `open()`, before the level spawns anything.
@@ -38,6 +39,8 @@ static func open(level: Node, world_id: StringName, runner: Node3D = null,
 		var catalog := PlantCatalog.default()
 		PlantRules.install(sim.scheduler, catalog)
 		sim.add_keep_check(PlantRules.keep_check(catalog))
+	# Joins the level's footprint makers to its footprint surfaces.
+	session.add_service(FootprintService.new())
 	# Added last so it closes first, while the services whose records it
 	# writes still hold them.
 	var saves := WorldSaveService.new(root.get_node_or_null(^"SaveHub") as WorldSaveService.SaveHubScript)
