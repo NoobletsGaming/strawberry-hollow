@@ -39,6 +39,8 @@ The two shared motion fixtures are also registered in Scene Builder. Their entry
 
 ## Capture and verification
 
-The [production baseline](../../docs/benchmarks/nature-obstacle-course/README.md) includes the clips, playback conditions, and exact cameras for the course pin and postcard.
+The normal Atlas launch uses the course-only Adaptive grounded movement profile with the shared production runner. For a same-build developer Baseline comparison, launch the project with `--nature-baseline` after Godot's `--` separator (for example, `godot --path . -- --nature-baseline`). This changes only the Nature Course visit and is not saved. Both runs use this scene's fixtures, checkpoints, camera, and reset path. The [production baseline](../../docs/benchmarks/nature-obstacle-course/README.md) includes the original clips, playback conditions, and exact cameras for the course pin and postcard.
+
+For matched movement runs, use the pinned [reference inputs](../../docs/benchmarks/nature-obstacle-course/reference-inputs.json), restore the same checkpoint, runner position, velocity, Flow, fixture phase, and camera before each case, and repeat the input sequence at 60 physics ticks per second. Record the active profile and capture conditions with each result. The production baseline video records the pre-trial behavior. The [Adaptive comparison](../../docs/benchmarks/nature-obstacle-course/adaptive-comparison.md) pairs both profiles and records the replay inputs and measured outcomes.
 
 Physics raycasts hit the branch grip, broken lintel, and stone span on their visible surfaces. A standing 0.28 m radius, 1.2 m high capsule swept through the centers of both arches without blocking.

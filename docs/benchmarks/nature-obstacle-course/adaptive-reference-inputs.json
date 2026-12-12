@@ -1,0 +1,2199 @@
+{
+  "engine": "Godot 4.7.2",
+  "renderer": "Forward Mobile",
+  "driver": "Metal 4.0",
+  "gpu": "Apple M1",
+  "physics_hz": 60,
+  "run_viewport": [
+    1280,
+    720
+  ],
+  "video_size": [
+    1280,
+    416
+  ],
+  "video_fps": 30,
+  "case_start": "Reset to the supplied course checkpoint or feet position. Custom positions settle for 18 ticks.",
+  "cases": [
+    {
+      "input": {
+        "checkpoint": "FlatApproach",
+        "name": "flat-walk-run-brake",
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "strength": 0.38,
+            "ticks": 19.0
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 16.0
+          },
+          {
+            "actions": [],
+            "ticks": 24.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.199,
+          22.0
+        ],
+        "end": [
+          0.0,
+          0.199,
+          20.292
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          59
+        ],
+        "max_y_m": 0.19930362701416,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0014733721036464,
+        "steady_sole_samples": 2
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.199,
+          22.0
+        ],
+        "end": [
+          0.0,
+          0.199,
+          20.292
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          59
+        ],
+        "max_y_m": 0.19930362701416,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00146687834057957,
+        "steady_sole_samples": 2
+      }
+    },
+    {
+      "input": {
+        "checkpoint": "Start",
+        "name": "hub-sprint-reverse-turn",
+        "steps": [
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 23.0
+          },
+          {
+            "actions": [
+              "move_back"
+            ],
+            "ticks": 20.0
+          },
+          {
+            "actions": [
+              "move_left"
+            ],
+            "ticks": 16.0
+          },
+          {
+            "actions": [],
+            "ticks": 22.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "end": [
+          -1.664,
+          0.1,
+          26.952
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          81
+        ],
+        "max_y_m": 0.199999958276749,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00692328438162804,
+        "steady_sole_samples": 4
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "end": [
+          -1.664,
+          0.1,
+          26.952
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          81
+        ],
+        "max_y_m": 0.199999958276749,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00797899346798658,
+        "steady_sole_samples": 4
+      }
+    },
+    {
+      "input": {
+        "checkpoint": "Start",
+        "name": "hub-sprint-reverse-turn-repeat",
+        "steps": [
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 23.0
+          },
+          {
+            "actions": [
+              "move_back"
+            ],
+            "ticks": 20.0
+          },
+          {
+            "actions": [
+              "move_left"
+            ],
+            "ticks": 16.0
+          },
+          {
+            "actions": [],
+            "ticks": 22.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "end": [
+          -1.664,
+          0.1,
+          26.952
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          81
+        ],
+        "max_y_m": 0.199999958276749,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00692343898117542,
+        "steady_sole_samples": 4
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "end": [
+          -1.664,
+          0.1,
+          26.952
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          81
+        ],
+        "max_y_m": 0.199999958276749,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00797896739095449,
+        "steady_sole_samples": 4
+      }
+    },
+    {
+      "input": {
+        "name": "step-thresholds",
+        "position": [
+          0.0,
+          0.02,
+          14.7
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 74.0
+          },
+          {
+            "actions": [],
+            "ticks": 22.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.115,
+          14.605
+        ],
+        "end": [
+          0.0,
+          0.37,
+          11.56
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          96
+        ],
+        "max_y_m": 0.403982281684875,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0019033671123907,
+        "steady_sole_samples": 1
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.115,
+          14.605
+        ],
+        "end": [
+          0.0,
+          0.37,
+          11.56
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          96
+        ],
+        "max_y_m": 0.403982281684875,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00216578878462315,
+        "steady_sole_samples": 1
+      }
+    },
+    {
+      "input": {
+        "name": "slope-and-cross-slope",
+        "position": [
+          -4.5,
+          0.21,
+          8.7
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 27.0
+          },
+          {
+            "actions": [
+              "move_right"
+            ],
+            "strength": 0.5,
+            "ticks": 16.0
+          },
+          {
+            "actions": [
+              "move_back"
+            ],
+            "ticks": 22.0
+          },
+          {
+            "actions": [],
+            "ticks": 17.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -4.5,
+          0.2,
+          8.7
+        ],
+        "end": [
+          -3.864,
+          0.201,
+          8.68
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          82
+        ],
+        "max_y_m": 0.5200275182724,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0129962954670191,
+        "steady_sole_samples": 6
+      },
+      "adaptive": {
+        "start": [
+          -4.5,
+          0.2,
+          8.7
+        ],
+        "end": [
+          -3.864,
+          0.201,
+          8.68
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          82
+        ],
+        "max_y_m": 0.5200275182724,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0115551212802529,
+        "steady_sole_samples": 6
+      }
+    },
+    {
+      "input": {
+        "name": "low-obstacle-step-down",
+        "position": [
+          -2.1,
+          0.02,
+          -2.0
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 17.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint",
+              "jump"
+            ],
+            "ticks": 1.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 46.0
+          },
+          {
+            "actions": [],
+            "ticks": 25.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -2.1,
+          0.001,
+          -2.0
+        ],
+        "end": [
+          -2.1,
+          0.001,
+          -10.226
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          89
+        ],
+        "max_y_m": 0.953014254570007,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.017423989251256,
+        "steady_sole_samples": 3
+      },
+      "adaptive": {
+        "start": [
+          -2.1,
+          0.001,
+          -2.0
+        ],
+        "end": [
+          -2.1,
+          0.001,
+          -10.226
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          89
+        ],
+        "max_y_m": 0.953014254570007,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0188723132014275,
+        "steady_sole_samples": 3
+      }
+    },
+    {
+      "input": {
+        "name": "high-vault-turn-brake",
+        "position": [
+          2.1,
+          0.02,
+          -2.0
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 17.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint",
+              "jump"
+            ],
+            "ticks": 1.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 62.0
+          },
+          {
+            "actions": [
+              "move_left",
+              "sprint"
+            ],
+            "ticks": 15.0
+          },
+          {
+            "actions": [],
+            "ticks": 24.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          2.083,
+          0.0,
+          -2.001
+        ],
+        "end": [
+          -0.265,
+          0.001,
+          -8.391
+        ],
+        "states": [
+          "Locomotion",
+          "SpeedVault",
+          "Locomotion"
+        ],
+        "state_ticks": [
+          18,
+          48,
+          53
+        ],
+        "max_y_m": 0.724999964237213,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0100694568827748,
+        "steady_sole_samples": 4
+      },
+      "adaptive": {
+        "start": [
+          2.083,
+          0.0,
+          -2.001
+        ],
+        "end": [
+          -0.265,
+          0.001,
+          -8.391
+        ],
+        "states": [
+          "Locomotion",
+          "SpeedVault",
+          "Locomotion"
+        ],
+        "state_ticks": [
+          18,
+          48,
+          53
+        ],
+        "max_y_m": 0.724999964237213,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0102037871256471,
+        "steady_sole_samples": 4
+      }
+    },
+    {
+      "input": {
+        "name": "oblique-vault-cross-slope",
+        "position": [
+          5.052,
+          0.02,
+          -2.0
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 14.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint",
+              "jump"
+            ],
+            "ticks": 1.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "ticks": 58.0
+          },
+          {
+            "actions": [],
+            "ticks": 24.0
+          }
+        ],
+        "yaw": 0.263
+      },
+      "baseline": {
+        "start": [
+          5.052,
+          0.001,
+          -2.0
+        ],
+        "end": [
+          3.737,
+          0.001,
+          -8.636
+        ],
+        "states": [
+          "Locomotion",
+          "SpeedVault",
+          "Locomotion"
+        ],
+        "state_ticks": [
+          15,
+          48,
+          34
+        ],
+        "max_y_m": 0.725000023841858,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00395758915692568,
+        "steady_sole_samples": 2
+      },
+      "adaptive": {
+        "start": [
+          5.052,
+          0.001,
+          -2.0
+        ],
+        "end": [
+          3.737,
+          0.001,
+          -8.636
+        ],
+        "states": [
+          "Locomotion",
+          "SpeedVault",
+          "Locomotion"
+        ],
+        "state_ticks": [
+          15,
+          48,
+          34
+        ],
+        "max_y_m": 0.725000023841858,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0039478437975049,
+        "steady_sole_samples": 2
+      }
+    },
+    {
+      "input": {
+        "name": "uneven-root-crossing",
+        "position": [
+          0.0,
+          0.02,
+          -20.7
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 42.0
+          },
+          {
+            "actions": [
+              "move_left"
+            ],
+            "ticks": 12.0
+          },
+          {
+            "actions": [],
+            "ticks": 20.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.201,
+          -20.7
+        ],
+        "end": [
+          -1.361,
+          0.201,
+          -23.936
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          74
+        ],
+        "max_y_m": 0.486816883087158,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00438849302008748,
+        "steady_sole_samples": 2
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.201,
+          -20.7
+        ],
+        "end": [
+          -1.361,
+          0.201,
+          -23.936
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          74
+        ],
+        "max_y_m": 0.486816883087158,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0042035635560751,
+        "steady_sole_samples": 2
+      }
+    },
+    {
+      "input": {
+        "name": "branch-ledge-crossing",
+        "position": [
+          -7.8,
+          0.22,
+          -18.42
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 11.0
+          },
+          {
+            "actions": [
+              "move_forward",
+              "jump"
+            ],
+            "ticks": 1.0
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 55.0
+          },
+          {
+            "actions": [],
+            "ticks": 12.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -7.8,
+          0.201,
+          -18.42
+        ],
+        "end": [
+          -7.8,
+          0.001,
+          -24.623
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          79
+        ],
+        "max_y_m": 1.04142308235168,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00383689580485225,
+        "steady_sole_samples": 4
+      },
+      "adaptive": {
+        "start": [
+          -7.8,
+          0.201,
+          -18.42
+        ],
+        "end": [
+          -7.8,
+          0.001,
+          -24.623
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          79
+        ],
+        "max_y_m": 1.04142308235168,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00390824908390641,
+        "steady_sole_samples": 4
+      }
+    },
+    {
+      "input": {
+        "checkpoint": "WindAndMotion",
+        "name": "moving-platform-and-crosswind",
+        "steps": [
+          {
+            "actions": [],
+            "ticks": 102.0
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 22.0
+          },
+          {
+            "actions": [],
+            "ticks": 16.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          0.312,
+          0.751,
+          -35.0
+        ],
+        "end": [
+          0.868,
+          0.001,
+          -36.242
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          140
+        ],
+        "max_y_m": 0.750891983509064,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00334108341485262,
+        "steady_sole_samples": 2
+      },
+      "adaptive": {
+        "start": [
+          0.312,
+          0.751,
+          -35.0
+        ],
+        "end": [
+          0.868,
+          0.001,
+          -36.242
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          140
+        ],
+        "max_y_m": 0.750891983509064,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00332975620403886,
+        "steady_sole_samples": 2
+      }
+    },
+    {
+      "input": {
+        "name": "current-crossing",
+        "position": [
+          -1.7,
+          0.62,
+          -43.3
+        ],
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 15.0
+          },
+          {
+            "actions": [
+              "move_right"
+            ],
+            "ticks": 42.0
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 48.0
+          },
+          {
+            "actions": [],
+            "ticks": 16.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -1.7,
+          0.601,
+          -43.3
+        ],
+        "end": [
+          0.161,
+          0.46,
+          -47.329
+        ],
+        "states": [
+          "Locomotion",
+          "PoolSwim"
+        ],
+        "state_ticks": [
+          46,
+          75
+        ],
+        "max_y_m": 0.600624978542328,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      },
+      "adaptive": {
+        "start": [
+          -1.7,
+          0.601,
+          -43.3
+        ],
+        "end": [
+          0.161,
+          0.46,
+          -47.329
+        ],
+        "states": [
+          "Locomotion",
+          "PoolSwim"
+        ],
+        "state_ticks": [
+          46,
+          75
+        ],
+        "max_y_m": 0.600624978542328,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      }
+    },
+    {
+      "input": {
+        "name": "carry-to-marker",
+        "position": [
+          -0.85,
+          0.22,
+          -52.7
+        ],
+        "steps": [
+          {
+            "actions": [
+              "pick_up"
+            ],
+            "ticks": 1.0
+          },
+          {
+            "actions": [],
+            "ticks": 25.0
+          },
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 36.0
+          },
+          {
+            "actions": [
+              "move_right"
+            ],
+            "ticks": 19.0
+          },
+          {
+            "actions": [],
+            "ticks": 16.0
+          },
+          {
+            "actions": [],
+            "place": true,
+            "ticks": 20.0
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -0.85,
+          0.201,
+          -52.7
+        ],
+        "end": [
+          1.136,
+          0.201,
+          -55.692
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          117
+        ],
+        "max_y_m": 0.200629681348801,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00226997374556959,
+        "steady_sole_samples": 5
+      },
+      "adaptive": {
+        "start": [
+          -0.85,
+          0.201,
+          -52.7
+        ],
+        "end": [
+          1.136,
+          0.201,
+          -55.692
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          117
+        ],
+        "max_y_m": 0.200629681348801,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00223552365787327,
+        "steady_sole_samples": 5
+      }
+    },
+    {
+      "input": {
+        "name": "090-duck-stop-reverse",
+        "position": [
+          0,
+          0.2,
+          -14.25
+        ],
+        "steps": [
+          {
+            "ticks": 44,
+            "actions": [
+              "move_forward",
+              "sprint"
+            ]
+          },
+          {
+            "ticks": 14,
+            "actions": []
+          },
+          {
+            "ticks": 44,
+            "actions": [
+              "move_back"
+            ]
+          },
+          {
+            "ticks": 15,
+            "actions": []
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.2,
+          -14.25
+        ],
+        "end": [
+          0.0,
+          0.001,
+          -11.882
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          117
+        ],
+        "max_y_m": 0.205665782094002,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00550319347530603,
+        "steady_sole_samples": 4
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.2,
+          -14.25
+        ],
+        "end": [
+          0.0,
+          0.15,
+          -14.656
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          117
+        ],
+        "max_y_m": 0.204429790377617,
+        "duck_ticks": 91,
+        "max_duck_speed_mps": 4.82540082931519,
+        "minimum_duck_sole_y": 0.177960470318794,
+        "max_steady_sole_error_m": 0.019986080005765,
+        "steady_sole_samples": 7
+      }
+    },
+    {
+      "input": {
+        "name": "090-duck-through",
+        "position": [
+          0,
+          0.2,
+          -14.25
+        ],
+        "steps": [
+          {
+            "ticks": 80,
+            "actions": [
+              "move_forward",
+              "sprint"
+            ]
+          },
+          {
+            "ticks": 16,
+            "actions": []
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.2,
+          -14.25
+        ],
+        "end": [
+          0.0,
+          0.001,
+          -15.333
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          96
+        ],
+        "max_y_m": 0.200000002980232,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.2,
+          -14.25
+        ],
+        "end": [
+          0.002,
+          0.334,
+          -21.656
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          96
+        ],
+        "max_y_m": 0.355496615171432,
+        "duck_ticks": 43,
+        "max_duck_speed_mps": 4.80926465988159,
+        "minimum_duck_sole_y": 0.177960470318794,
+        "max_steady_sole_error_m": 0.0039736176840961,
+        "steady_sole_samples": 6
+      }
+    },
+    {
+      "input": {
+        "name": "050-overhang-block",
+        "position": [
+          -4,
+          0.02,
+          -14.25
+        ],
+        "steps": [
+          {
+            "ticks": 70,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 16,
+            "actions": []
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -4.0,
+          0.001,
+          -14.25
+        ],
+        "end": [
+          -4.0,
+          0.001,
+          -15.32
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          86
+        ],
+        "max_y_m": 0.000624999403953552,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      },
+      "adaptive": {
+        "start": [
+          -4.0,
+          0.001,
+          -14.25
+        ],
+        "end": [
+          -4.0,
+          0.001,
+          -15.32
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          86
+        ],
+        "max_y_m": 0.000624999403953552,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      }
+    },
+    {
+      "input": {
+        "name": "130-standing-clear",
+        "position": [
+          4,
+          0.02,
+          -14.25
+        ],
+        "steps": [
+          {
+            "ticks": 70,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 16,
+            "actions": []
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          4.0,
+          0.001,
+          -14.25
+        ],
+        "end": [
+          4.0,
+          0.0,
+          -20.419
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          86
+        ],
+        "max_y_m": 0.209291011095047,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00130084261763841,
+        "steady_sole_samples": 4
+      },
+      "adaptive": {
+        "start": [
+          4.0,
+          0.001,
+          -14.25
+        ],
+        "end": [
+          4.0,
+          0.0,
+          -20.419
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          86
+        ],
+        "max_y_m": 0.209291011095047,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00131450826302171,
+        "steady_sole_samples": 4
+      }
+    },
+    {
+      "input": {
+        "name": "facing-travel-and-release",
+        "checkpoint": "Start",
+        "facing": true,
+        "steps": [
+          {
+            "ticks": 11,
+            "actions": [],
+            "right_mouse": true
+          },
+          {
+            "ticks": 16,
+            "actions": [
+              "move_left"
+            ],
+            "strength": 0.5
+          },
+          {
+            "ticks": 16,
+            "actions": [
+              "move_back",
+              "move_right"
+            ],
+            "strength": 0.5
+          },
+          {
+            "ticks": 16,
+            "actions": [
+              "move_back"
+            ],
+            "strength": 0.5
+          },
+          {
+            "ticks": 19,
+            "actions": []
+          },
+          {
+            "ticks": 24,
+            "actions": [
+              "move_forward",
+              "sprint"
+            ],
+            "right_mouse": false
+          },
+          {
+            "ticks": 26,
+            "actions": []
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "end": [
+          0.019,
+          0.2,
+          25.607
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          128
+        ],
+        "max_y_m": 0.208404466509819,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00505965342745185,
+        "steady_sole_samples": 2
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "end": [
+          0.019,
+          0.2,
+          25.607
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          128
+        ],
+        "max_y_m": 0.208404466509819,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0200881566852331,
+        "steady_sole_samples": 28
+      }
+    },
+    {
+      "input": {
+        "name": "facing-idle-camera",
+        "checkpoint": "Start",
+        "facing": true,
+        "steps": [
+          {
+            "ticks": 12,
+            "actions": [],
+            "right_mouse": true
+          },
+          {
+            "ticks": 24,
+            "actions": [],
+            "camera_yaw_deg": 18
+          },
+          {
+            "ticks": 36,
+            "actions": [],
+            "camera_yaw_deg": 90
+          },
+          {
+            "ticks": 42,
+            "actions": [],
+            "camera_yaw_deg": -90
+          },
+          {
+            "ticks": 15,
+            "actions": [],
+            "right_mouse": false
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "end": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          129
+        ],
+        "max_y_m": 0.100000001490116,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "end": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          129
+        ],
+        "max_y_m": 0.100000001490116,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0130415856838226,
+        "steady_sole_samples": 86
+      }
+    },
+    {
+      "input": {
+        "name": "step20-side-approach",
+        "position": [
+          1.45,
+          0.02,
+          13.9
+        ],
+        "yaw": 1.5707963267948966,
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 45
+          },
+          {
+            "actions": [],
+            "ticks": 15
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          1.45,
+          0.001,
+          13.9
+        ],
+        "end": [
+          -2.361,
+          0.001,
+          13.9
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          60
+        ],
+        "max_y_m": 0.205459758639336,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00227258959785104,
+        "steady_sole_samples": 4
+      },
+      "adaptive": {
+        "start": [
+          1.45,
+          0.001,
+          13.9
+        ],
+        "end": [
+          -2.361,
+          0.001,
+          13.9
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          60
+        ],
+        "max_y_m": 0.205459758639336,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00223493133671582,
+        "steady_sole_samples": 4
+      }
+    },
+    {
+      "input": {
+        "name": "step35-side-approach",
+        "position": [
+          1.45,
+          0.02,
+          12.9
+        ],
+        "yaw": 1.5707963267948966,
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 45
+          },
+          {
+            "actions": [],
+            "ticks": 15
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          1.45,
+          0.001,
+          12.9
+        ],
+        "end": [
+          -2.413,
+          0.001,
+          12.9
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          60
+        ],
+        "max_y_m": 0.351393222808838,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.000279394851531833,
+        "steady_sole_samples": 1
+      },
+      "adaptive": {
+        "start": [
+          1.45,
+          0.001,
+          12.9
+        ],
+        "end": [
+          -2.413,
+          0.001,
+          12.9
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          60
+        ],
+        "max_y_m": 0.351393222808838,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.000288815412204713,
+        "steady_sole_samples": 1
+      }
+    },
+    {
+      "input": {
+        "name": "step40-side-approach",
+        "position": [
+          1.45,
+          0.02,
+          11.9
+        ],
+        "yaw": 1.5707963267948966,
+        "steps": [
+          {
+            "actions": [
+              "move_forward"
+            ],
+            "ticks": 45
+          },
+          {
+            "actions": [],
+            "ticks": 15
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          1.45,
+          0.001,
+          11.9
+        ],
+        "end": [
+          0.981,
+          0.001,
+          11.9
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          60
+        ],
+        "max_y_m": 0.000624999403953552,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      },
+      "adaptive": {
+        "start": [
+          1.45,
+          0.001,
+          11.9
+        ],
+        "end": [
+          0.981,
+          0.001,
+          11.9
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          60
+        ],
+        "max_y_m": 0.000624999403953552,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      }
+    },
+    {
+      "input": {
+        "name": "grade-30-up-and-down",
+        "position": [
+          -1.5,
+          0.21,
+          8.7
+        ],
+        "steps": [
+          {
+            "ticks": 44,
+            "actions": [
+              "move_forward"
+            ],
+            "strength": 0.72
+          },
+          {
+            "ticks": 8,
+            "actions": []
+          },
+          {
+            "ticks": 35,
+            "actions": [
+              "move_back"
+            ],
+            "strength": 0.72
+          },
+          {
+            "ticks": 16,
+            "actions": []
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          -1.5,
+          0.2,
+          8.7
+        ],
+        "end": [
+          -1.5,
+          0.2,
+          8.248
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          103
+        ],
+        "max_y_m": 1.02750742435455,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00412815622985363,
+        "steady_sole_samples": 2
+      },
+      "adaptive": {
+        "start": [
+          -1.5,
+          0.2,
+          8.7
+        ],
+        "end": [
+          -1.5,
+          0.2,
+          8.248
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          103
+        ],
+        "max_y_m": 1.02750742435455,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00534715270623565,
+        "steady_sole_samples": 2
+      }
+    },
+    {
+      "input": {
+        "name": "grade-45-up-and-down",
+        "position": [
+          1.5,
+          0.21,
+          8.7
+        ],
+        "steps": [
+          {
+            "ticks": 44,
+            "actions": [
+              "move_forward"
+            ],
+            "strength": 0.72
+          },
+          {
+            "ticks": 8,
+            "actions": []
+          },
+          {
+            "ticks": 35,
+            "actions": [
+              "move_back"
+            ],
+            "strength": 0.72
+          },
+          {
+            "ticks": 16,
+            "actions": []
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          1.5,
+          0.2,
+          8.7
+        ],
+        "end": [
+          1.5,
+          0.2,
+          8.935
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          103
+        ],
+        "max_y_m": 0.81417852640152,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00444272859022021,
+        "steady_sole_samples": 3
+      },
+      "adaptive": {
+        "start": [
+          1.5,
+          0.2,
+          8.7
+        ],
+        "end": [
+          1.5,
+          0.2,
+          8.935
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          103
+        ],
+        "max_y_m": 0.81417852640152,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.00427671847864985,
+        "steady_sole_samples": 3
+      }
+    },
+    {
+      "input": {
+        "name": "grade-50-up-and-down",
+        "position": [
+          4.5,
+          0.21,
+          8.7
+        ],
+        "steps": [
+          {
+            "ticks": 44,
+            "actions": [
+              "move_forward"
+            ],
+            "strength": 0.72
+          },
+          {
+            "ticks": 8,
+            "actions": []
+          },
+          {
+            "ticks": 35,
+            "actions": [
+              "move_back"
+            ],
+            "strength": 0.72
+          },
+          {
+            "ticks": 16,
+            "actions": []
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          4.5,
+          0.2,
+          8.7
+        ],
+        "end": [
+          4.5,
+          0.07,
+          7.867
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          103
+        ],
+        "max_y_m": 0.199999988079071,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      },
+      "adaptive": {
+        "start": [
+          4.5,
+          0.2,
+          8.7
+        ],
+        "end": [
+          4.5,
+          0.07,
+          7.867
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          103
+        ],
+        "max_y_m": 0.199999988079071,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      }
+    },
+    {
+      "input": {
+        "name": "facing-jump-landing",
+        "checkpoint": "Start",
+        "facing": true,
+        "steps": [
+          {
+            "ticks": 11,
+            "actions": [],
+            "right_mouse": true
+          },
+          {
+            "ticks": 16,
+            "actions": [
+              "move_left"
+            ],
+            "strength": 0.65
+          },
+          {
+            "ticks": 1,
+            "actions": [
+              "move_left",
+              "jump"
+            ]
+          },
+          {
+            "ticks": 20,
+            "actions": [
+              "move_left"
+            ],
+            "strength": 0.65
+          },
+          {
+            "ticks": 21,
+            "actions": [],
+            "right_mouse": false
+          },
+          {
+            "ticks": 20,
+            "actions": []
+          }
+        ]
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "end": [
+          -1.667,
+          0.1,
+          29.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          89
+        ],
+        "max_y_m": 0.8534255027771,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.1,
+          29.0
+        ],
+        "end": [
+          -1.667,
+          0.1,
+          29.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          89
+        ],
+        "max_y_m": 0.8534255027771,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 5.36493530489679e-07,
+        "steady_sole_samples": 10
+      }
+    },
+    {
+      "input": {
+        "name": "090-duck-side",
+        "position": [
+          0,
+          0.2,
+          -14.25
+        ],
+        "steps": [
+          {
+            "ticks": 80,
+            "actions": [
+              "move_forward",
+              "sprint"
+            ]
+          },
+          {
+            "ticks": 16,
+            "actions": []
+          }
+        ],
+        "fixed_camera": {
+          "position": [
+            2.5,
+            0.83,
+            -17
+          ],
+          "target": [
+            0,
+            0.68,
+            -17
+          ]
+        }
+      },
+      "baseline": {
+        "start": [
+          0.0,
+          0.2,
+          -14.25
+        ],
+        "end": [
+          0.0,
+          0.001,
+          -15.333
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          96
+        ],
+        "max_y_m": 0.200000002980232,
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "minimum_duck_sole_y": null,
+        "max_steady_sole_error_m": 0.0,
+        "steady_sole_samples": 0
+      },
+      "adaptive": {
+        "start": [
+          0.0,
+          0.2,
+          -14.25
+        ],
+        "end": [
+          0.001,
+          0.334,
+          -21.656
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          96
+        ],
+        "max_y_m": 0.355496615171432,
+        "duck_ticks": 43,
+        "max_duck_speed_mps": 4.80926465988159,
+        "minimum_duck_sole_y": 0.17639733850956,
+        "max_steady_sole_error_m": 0.00892945192754269,
+        "steady_sole_samples": 5
+      }
+    }
+  ]
+}
