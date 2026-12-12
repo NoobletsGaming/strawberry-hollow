@@ -14,6 +14,10 @@ var max_ticks_per_frame := 240
 
 var world: SimWorld
 var scheduler: SimScheduler
+## Which saved entities this build can run: Callables taking an entity entry
+## and returning a reason to set it aside (see `SimSave`). Features add theirs
+## before the world loads.
+var keep_checks: Array[Callable] = []
 
 var _seed := 0
 
@@ -30,6 +34,11 @@ func _attach(world_session: WorldSession) -> void:
 	var now := world_session.time.now_minutes() if world_session.time != null else 0.0
 	world = SimWorld.new(_seed, now)
 	scheduler = SimScheduler.new(world)
+
+
+## Add a keep-check for the world save. Before the session starts.
+func add_keep_check(check: Callable) -> void:
+	keep_checks.append(check)
 
 
 func _physics_step(_delta: float) -> void:

@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Direction-only tower gap audit.
+## Tower input and authored gap audit.
 ## Runs with the project tests: godot --headless --path . --script res://tests/run_all.gd -- --filter tower_gap
 
 const TOWER_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_climb_tower.tscn")
@@ -82,16 +82,17 @@ func _check_full_up(face: Dictionary) -> void:
 	var landed_ticks := 0
 	var delivered_input := false
 	var movement_consistent := true
-	var no_jump := true
+	var saw_jump_input := false
 	var previous_phase: int = mode.phase
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
 	Input.action_press(&"move_forward")
 	for _tick in ROUTE_FRAME_LIMIT:
+		_pulse_upward_jump()
 		await _frames(1)
 		var move: Vector2 = _runner.chibi_input.move_vec
 		delivered_input = delivered_input or move.is_equal_approx(Vector2.UP)
 		movement_consistent = movement_consistent and move.is_equal_approx(Vector2.UP)
-		no_jump = no_jump and not _jump_is_active()
+		saw_jump_input = saw_jump_input or _jump_is_active()
 		if _runner.current_state == "Climbing":
 			mode = _runner._wall_climb
 			_record_rows(visited_rows, mode.contacts)
@@ -113,19 +114,20 @@ func _check_full_up(face: Dictionary) -> void:
 			landed_ticks = 0
 
 	Input.action_release(&"move_forward")
+	_runner.chibi_input.set_touch_jump(false)
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
 	await _frames(2)
 	var reached_summit := max_hand_y >= 7.55 or _runner.global_position.y >= 7.98
 	var course_count := visited_rows.size()
-	var passed := delivered_input and movement_consistent and no_jump and handoffs >= 8 and reached_summit and saw_mantle \
+	var passed := delivered_input and movement_consistent and saw_jump_input and handoffs >= 8 and reached_summit and saw_mantle \
 		and landed_ticks >= 2 and course_count == 12
-	_check(passed, "Repeated Up alone crosses the %s face from the base through the summit (courses %d/12, handoffs %d, max hand %.2f m)" % [
+	_check(passed, "Repeated Up plus Jump crosses the %s face from the base through the summit (courses %d/12, handoffs %d, max hand %.2f m)" % [
 		face["label"], course_count, handoffs, max_hand_y,
 	])
 	if not passed:
-		print("GAP-DEBUG up face=%s rows=%s handoffs=%d mantle=%s landed=%d input=%s no_jump=%s state=%s phase=%s runner=%s hand=%s" % [
+		print("GAP-DEBUG up face=%s rows=%s handoffs=%d mantle=%s landed=%d input=%s jump=%s state=%s phase=%s runner=%s hand=%s" % [
 			face["label"], str(visited_rows.keys()), handoffs, str(saw_mantle), landed_ticks,
-			str(delivered_input and movement_consistent), str(no_jump), _runner.current_state, str(_runner._wall_climb.phase),
+			str(delivered_input and movement_consistent), str(saw_jump_input), _runner.current_state, str(_runner._wall_climb.phase),
 			str(_runner.global_position), _current_hand_text(),
 		])
 
@@ -135,23 +137,27 @@ func _check_full_descent(face: Dictionary) -> void:
 		_check(false, "High-grip setup mounts the %s face for descent" % face["label"])
 		return
 	var mode = _runner._wall_climb
-	var start_hand := mode._hand_center()
-	var start_y := start_hand.y
+	var start_y := mode._hand_center().y
+	var start_position := _runner.global_position
+	Input.action_press(&"move_back")
+	await _frames(30)
+	var looked_down := _runner.chibi_input.move_vec.is_equal_approx(Vector2.DOWN)
+	Input.action_release(&"move_back")
+	_check(looked_down and mode.phase == MOTION.Phase.HOLD
+		and _runner.global_position.distance_to(start_position) < 0.01,
+		"Down keeps Chibi on the same upper grip of the %s face" % face["label"])
+
+	# Sample the authored descent directly, independently of the player controls.
 	var visited_rows: Dictionary = {}
 	var handoffs := 0
 	var min_hand_y := start_y
-	var delivered_input := false
-	var no_jump := true
 	var dropped := false
 	var previous_phase: int = mode.phase
 	_record_rows(visited_rows, mode.contacts)
-	Input.action_press(&"move_back")
+	_runner.set_physics_process(false)
 	for _tick in ROUTE_FRAME_LIMIT:
 		await _frames(1)
-		var move: Vector2 = _runner.chibi_input.move_vec
-		delivered_input = delivered_input or move.is_equal_approx(Vector2.DOWN)
-		no_jump = no_jump and move.is_equal_approx(Vector2.DOWN) and not _jump_is_active()
-		if _runner.current_state != "Climbing" or mode.phase == MOTION.Phase.IDLE:
+		if mode.tick(Vector2.DOWN, 1.0 / Engine.physics_ticks_per_second) == MOTION.Result.FALL:
 			dropped = true
 			break
 		if mode.phase == MOTION.Phase.HOLD:
@@ -165,20 +171,16 @@ func _check_full_descent(face: Dictionary) -> void:
 		if previous_phase == MOTION.Phase.HOLD and mode.phase in [MOTION.Phase.REACH, MOTION.Phase.JUMP]:
 			handoffs += 1
 		previous_phase = mode.phase
-	Input.action_release(&"move_back")
-	_runner.chibi_input.set_touch_move(Vector2.ZERO)
-	await _frames(2)
-	var low_course_reached := min_hand_y <= 0.82
-	var passed: bool = start_y >= 7.55 and delivered_input and no_jump and not dropped \
-		and low_course_reached and handoffs >= 8 and visited_rows.has(11) and visited_rows.has(0) \
-		and _runner.current_state == "Climbing"
-	_check(passed, "Repeated Down alone descends the %s face from upper grip %.2f m to the base courses (min %.2f m, courses %d, handoffs %d)" % [
+	_runner.set_physics_process(true)
+	var passed: bool = start_y >= 7.55 and not dropped and min_hand_y <= 0.82 and handoffs >= 8 \
+		and visited_rows.has(11) and visited_rows.has(0)
+	_check(passed, "Authored holds connect the %s face from %.2f m to the base (min %.2f m, courses %d, handoffs %d)" % [
 		face["label"], start_y, min_hand_y, visited_rows.size(), handoffs,
 	])
 	if not passed:
-		print("GAP-DEBUG down face=%s start=%.3f min=%.3f dropped=%s rows=%s handoffs=%d state=%s phase=%s pos=%s hand=%s holds=%s" % [
+		print("GAP-DEBUG descent face=%s start=%.3f min=%.3f dropped=%s rows=%s handoffs=%d phase=%s pos=%s hand=%s holds=%s" % [
 			face["label"], start_y, min_hand_y, str(dropped), str(visited_rows.keys()), handoffs,
-			_runner.current_state, str(mode.phase), str(_runner.global_position), _current_hand_text(), str(_contact_names(mode.contacts)),
+			str(mode.phase), str(_runner.global_position), _current_hand_text(), str(_contact_names(mode.contacts)),
 		])
 
 
@@ -194,16 +196,17 @@ func _check_outward_and_return_lane(face: Dictionary, direction: int) -> void:
 	var outward_vector := Vector2.RIGHT if direction > 0 else Vector2.LEFT
 	var outward_action: StringName = &"move_right" if direction > 0 else &"move_left"
 	var delivered_outward := false
-	var no_jump := true
+	var movement_consistent := true
 	var corner_caught := false
 	var corner_name := ""
 	var previous_phase: int = mode.phase
 	Input.action_press(outward_action)
 	for _tick in SIDE_ROUTE_FRAME_LIMIT:
+		_pulse_gap_jump()
 		await _frames(1)
 		var move: Vector2 = _runner.chibi_input.move_vec
 		delivered_outward = delivered_outward or move.is_equal_approx(outward_vector)
-		no_jump = no_jump and move.is_equal_approx(outward_vector) and not _jump_is_active()
+		movement_consistent = movement_consistent and move.x * outward_vector.x > 0.60
 		if _runner.current_state != "Climbing" or mode.phase == MOTION.Phase.IDLE:
 			break
 		if mode.phase == MOTION.Phase.HOLD and previous_phase in [MOTION.Phase.REACH, MOTION.Phase.JUMP, MOTION.Phase.CORNER]:
@@ -213,6 +216,8 @@ func _check_outward_and_return_lane(face: Dictionary, direction: int) -> void:
 				break
 		previous_phase = mode.phase
 	Input.action_release(outward_action)
+	Input.action_release(&"move_back")
+	_runner.chibi_input.set_touch_jump(false)
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
 	await _frames(2)
 	var corner_hand := mode._hand_center() if mode.phase != MOTION.Phase.IDLE else Vector3.ZERO
@@ -230,10 +235,11 @@ func _check_outward_and_return_lane(face: Dictionary, direction: int) -> void:
 	var previous_return_phase: int = mode.phase
 	Input.action_press(return_action)
 	for _tick in SIDE_ROUTE_FRAME_LIMIT:
+		_pulse_gap_jump()
 		await _frames(1)
 		var move: Vector2 = _runner.chibi_input.move_vec
 		delivered_return = delivered_return or move.is_equal_approx(return_vector)
-		no_jump = no_jump and move.is_equal_approx(return_vector) and not _jump_is_active()
+		movement_consistent = movement_consistent and move.x * return_vector.x > 0.60
 		if _runner.current_state != "Climbing" or mode.phase == MOTION.Phase.IDLE:
 			break
 		if previous_return_phase in [MOTION.Phase.REACH, MOTION.Phase.JUMP, MOTION.Phase.CORNER] \
@@ -247,10 +253,12 @@ func _check_outward_and_return_lane(face: Dictionary, direction: int) -> void:
 				break
 		previous_return_phase = mode.phase
 	Input.action_release(return_action)
+	Input.action_release(&"move_back")
+	_runner.chibi_input.set_touch_jump(false)
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
 	await _frames(2)
 	var passed: bool = start_hand_y >= 4.50 and start_hand_y <= 4.90 and delivered_outward \
-		and delivered_return and no_jump and corner_stable and returned_to_inner \
+		and delivered_return and movement_consistent and corner_stable and returned_to_inner \
 		and _runner.current_state == "Climbing" and mode.phase == MOTION.Phase.HOLD
 	_check(passed, "%s outward and reverse input carries the %s mid-height route from a CornerHold back to an inner hold (%.2f m)" % [
 		label, face["label"], return_delta,
@@ -277,10 +285,9 @@ func _reach_mid_hold(face: Dictionary) -> bool:
 		return false
 	Input.action_press(&"move_forward")
 	var reached := false
-	var no_jump := true
 	for _tick in ROUTE_FRAME_LIMIT:
+		_pulse_upward_jump()
 		await _frames(1)
-		no_jump = no_jump and _runner.chibi_input.move_vec.is_equal_approx(Vector2.UP) and not _jump_is_active()
 		if _runner.current_state != "Climbing":
 			break
 		var mode = _runner._wall_climb
@@ -288,11 +295,17 @@ func _reach_mid_hold(face: Dictionary) -> bool:
 			reached = true
 			break
 	Input.action_release(&"move_forward")
+	_runner.chibi_input.set_touch_jump(false)
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
 	await _frames(2)
 	var mode = _runner._wall_climb
 	return reached and _runner.current_state == "Climbing" and mode.phase == MOTION.Phase.HOLD \
-		and mode._hand_center().y >= 4.50 and mode._hand_center().y <= 4.90 and no_jump and not _jump_is_active()
+		and mode._hand_center().y >= 4.50 and mode._hand_center().y <= 4.90 and not _jump_is_active()
+
+
+func _pulse_upward_jump() -> void:
+	var held := _runner._wall_climb.phase == MOTION.Phase.HOLD and not _runner.chibi_input.jump_held
+	_runner.chibi_input.set_touch_jump(held)
 
 
 func _contact_names(contacts: Array[Dictionary]) -> Array[String]:
@@ -340,18 +353,17 @@ func _check_upper_paired_course_laps() -> void:
 		var route_normals: Array[Vector3] = [mode.frame.z]
 		var start_hand_y := mode._hand_center().y
 		var handoffs := 0
-		var no_jump := true
 		var movement_consistent := true
 		var delivered_input := false
 		var previous_phase: int = mode.phase
 		var action: StringName = &"move_right" if direction > 0 else &"move_left"
 		Input.action_press(action)
 		for _tick in ROUTE_FRAME_LIMIT:
+			_pulse_gap_jump()
 			await _frames(1)
 			var move: Vector2 = _runner.chibi_input.move_vec
 			delivered_input = delivered_input or move.is_equal_approx(Vector2.RIGHT if direction > 0 else Vector2.LEFT)
-			movement_consistent = movement_consistent and move.is_equal_approx(Vector2.RIGHT if direction > 0 else Vector2.LEFT)
-			no_jump = no_jump and not _jump_is_active()
+			movement_consistent = movement_consistent and move.x * direction > 0.60
 			if _runner.current_state != "Climbing" or mode.phase == MOTION.Phase.IDLE:
 				break
 			if previous_phase == MOTION.Phase.HOLD and mode.phase in [MOTION.Phase.REACH, MOTION.Phase.JUMP, MOTION.Phase.CORNER]:
@@ -362,18 +374,31 @@ func _check_upper_paired_course_laps() -> void:
 			if route_normals.size() == 5 and mode.phase == MOTION.Phase.HOLD:
 				break
 		Input.action_release(action)
+		Input.action_release(&"move_back")
+		_runner.chibi_input.set_touch_jump(false)
 		_runner.chibi_input.set_touch_move(Vector2.ZERO)
 		await _frames(2)
 		var returned: bool = route_normals.size() == 5 and route_normals.front().dot(route_normals.back()) > 0.99
 		var passed: bool = start_hand_y >= 4.50 and start_hand_y <= 4.90 and delivered_input \
-			and movement_consistent and no_jump and returned and handoffs >= 4 \
+			and movement_consistent and returned and handoffs >= 4 \
 			and _runner.current_state == "Climbing" and mode.phase == MOTION.Phase.HOLD
-		_check(passed, "%s alone completes the upper paired-course lap from a natural %.2f m grip across all four faces (%d handoffs)" % [label, start_hand_y, handoffs])
+		_check(passed, "%s with manual gap jumps completes the upper paired-course lap from a natural %.2f m grip across all four faces (%d handoffs)" % [label, start_hand_y, handoffs])
 		if not passed:
-			print("GAP-DEBUG upper-lap dir=%s start_hand_y=%.3f turns=%d handoffs=%d input=%s no_jump=%s state=%s phase=%s position=%s hand=%s holds=%s" % [
-			label, start_hand_y, route_normals.size() - 1, handoffs, str(delivered_input), str(no_jump),
+			print("GAP-DEBUG upper-lap dir=%s start_hand_y=%.3f turns=%d handoffs=%d input=%s state=%s phase=%s position=%s hand=%s holds=%s" % [
+			label, start_hand_y, route_normals.size() - 1, handoffs, str(delivered_input),
 			_runner.current_state, str(mode.phase), str(_runner.global_position), _current_hand_text(), str(_contact_names(mode.contacts)),
 		])
+
+
+func _pulse_gap_jump() -> void:
+	var mode = _runner._wall_climb
+	var two_hands: bool = mode.can_catch_lateral_gap_two_handed(_runner.chibi_input.move_vec)
+	if mode.is_lateral_gap_catch_ready() and not two_hands:
+		Input.action_press(&"move_back")
+	else:
+		Input.action_release(&"move_back")
+	var jump_ready: bool = mode.has_pending_lateral_gap() or two_hands
+	_runner.chibi_input.set_touch_jump(jump_ready and not _runner.chibi_input.jump_held)
 
 
 func _mount_at_height(face: Dictionary, runner_y: float, lane_offset: float) -> bool:

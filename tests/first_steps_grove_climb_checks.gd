@@ -7,6 +7,7 @@ extends RefCounted
 
 const VALLEY_SCENE := "res://levels/first_steps/first_steps_valley.tscn"
 const NEUTRAL_SCENE := "res://levels/first_steps/grove_neutral_review.tscn"
+const WALL_CLIMB_MOTION := preload("res://features/runner/climbing/wall_climb_motion.gd")
 
 enum InputMode { KEYBOARD, TOUCH }
 
@@ -238,7 +239,7 @@ func _run_attempt(tree: SceneTree, runner: ParkourController, climb_wall: Node3D
 		return {"ok": retry_ok, "class": "pass" if retry_ok else "input_miss"}
 
 	# Step B: Climb full route -> lateral shimmy -> corner turn -> summit mantle -> G
-	# Sequence driven purely via climb directional stick (Up = (0,-1), Left = (-1,0), Right = (+1,0))
+	# Use a fresh Jump to ascend, and two fresh presses at lateral gaps.
 	var saw_corner := false
 	var saw_summit := false
 	var saw_side_face := false
@@ -283,7 +284,17 @@ func _run_attempt(tree: SceneTree, runner: ParkourController, climb_wall: Node3D
 			else:
 				stick = Vector2(0.0, -1.0)
 
+		var wall = runner._wall_climb
+		var climb_ready: bool = stick.y < -0.65 and wall.phase == WALL_CLIMB_MOTION.Phase.HOLD
+		var two_hands: bool = wall.can_catch_lateral_gap_two_handed(stick)
+		if wall.is_lateral_gap_catch_ready() and not two_hands:
+			stick = Vector2(stick.x, 1.0).normalized()
 		_set_climb_stick(runner, mode, stick)
+		var jump_pressed: bool = (climb_ready or wall.has_pending_lateral_gap() or two_hands) and not runner.chibi_input.jump_held
+		if mode == InputMode.TOUCH:
+			runner.chibi_input.set_touch_jump(jump_pressed)
+		else:
+			_set_action(&"jump", jump_pressed)
 		await tree.physics_frame
 
 	_release_all_inputs(runner)

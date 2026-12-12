@@ -29,6 +29,8 @@ const CLIMB_CAMERA_COLLISION_MARGIN := 0.02
 const CLIMB_CAMERA_PIVOT_CLEARANCE_STEP := 0.05
 const CLIMB_CAMERA_PIVOT_CLEARANCE_STEPS := 16
 const CLIMB_CAMERA_ARM_RELEASE_SPEED := 8.0
+const LEDGE_LOOK_DOWN_CAMERA_PITCH := 0.2094395102 # 12 degrees
+const LEDGE_LOOK_DOWN_CAMERA_BLEND_RATE := 7.0
 
 @export var config: ParkourConfig
 @export var parkour_pcam: PhantomCamera3D
@@ -53,6 +55,8 @@ var _climb_display_pitch: float = CLIMB_CAMERA_AUTHORED_PITCH
 var _climbing_camera_active: bool = false
 var _climb_user_aimed: bool = false
 var _climb_wall_normal: Vector3 = Vector3.ZERO
+var _ledge_look_down_requested: bool = false
+var _ledge_look_down_blend: float = 0.0
 var _climb_collision_sphere: SphereShape3D
 var _climb_collision_arm_length: float = -1.0
 var _climb_base_arm_length: float
@@ -113,6 +117,11 @@ func apply_look(look_delta: Vector2) -> void:
 		_climb_yaw -= look_delta.x
 		_climb_pitch = clampf(_climb_pitch - look_delta.y, CLIMB_CAMERA_MIN_PITCH, CLIMB_CAMERA_MAX_PITCH)
 		_climb_user_aimed = true
+
+
+## Eases an additional downward framing offset without changing the user's orbit.
+func set_ledge_look_down(active: bool) -> void:
+	_ledge_look_down_requested = active
 
 
 func apply_wheel_zoom(direction: float) -> void:
@@ -214,6 +223,8 @@ func reset_water_presentation() -> void:
 
 
 func _reset_view() -> void:
+	_ledge_look_down_requested = false
+	_ledge_look_down_blend = 0.0
 	_display_yaw = yaw
 	_display_pitch = pitch
 	_current_fov = config.base_fov
@@ -230,6 +241,12 @@ func _process(delta: float) -> void:
 	# Deferred calls run after regular process callbacks, including the
 	# PhantomCameraHost at priority 300. The headless runner also reaches this path.
 	call_deferred("_update_water_presentation_after_host", delta)
+	var look_down_target := 1.0 if _ledge_look_down_requested else 0.0
+	_ledge_look_down_blend = lerpf(
+		_ledge_look_down_blend,
+		look_down_target,
+		1.0 - exp(-LEDGE_LOOK_DOWN_CAMERA_BLEND_RATE * maxf(delta, 0.0))
+	)
 	if parkour_pcam == null or config == null:
 		return
 	var look_weight := 1.0 - exp(-32.0 * delta)
@@ -277,7 +294,11 @@ func _process(delta: float) -> void:
 
 func _apply_climbing_view() -> void:
 	climb_pcam.spring_length = _current_climb_arm
-	climb_pcam.set_third_person_rotation(Vector3(_climb_display_pitch, _climb_display_yaw, 0.0))
+	climb_pcam.set_third_person_rotation(Vector3(
+		_climb_display_pitch - LEDGE_LOOK_DOWN_CAMERA_PITCH * _ledge_look_down_blend,
+		_climb_display_yaw,
+		0.0
+	))
 
 
 func _zoomed_arm_length(authored_arm_length: float) -> float:
@@ -518,7 +539,11 @@ func _restore_camera_environment() -> void:
 func _apply_parkour_view() -> void:
 	parkour_pcam.spring_length = _current_arm
 	parkour_pcam.follow_offset = _current_offset
-	parkour_pcam.set_third_person_rotation(Vector3(_display_pitch, _display_yaw, deg_to_rad(current_roll_deg)))
+	parkour_pcam.set_third_person_rotation(Vector3(
+		_display_pitch - LEDGE_LOOK_DOWN_CAMERA_PITCH * _ledge_look_down_blend,
+		_display_yaw,
+		deg_to_rad(current_roll_deg)
+	))
 	if not is_equal_approx(parkour_pcam.fov, _current_fov):
 		parkour_pcam.fov = _current_fov
 

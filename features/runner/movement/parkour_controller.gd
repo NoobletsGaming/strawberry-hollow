@@ -17,12 +17,14 @@ const TRAVERSAL_PATH_SECTIONS := 24
 const ADAPTIVE_SUPPORT_SAMPLE_SPACING := 0.10
 const ADAPTIVE_DUCK_PROBE_MIN := 0.32
 const ADAPTIVE_DUCK_PROBE_MAX := 0.75
+const UPWARD_CLIMB_INPUT_THRESHOLD := 0.42
 const TOP_STATION_META := &"parkour_top_station"
 const JUMP_POSE_DURATION := 0.27
 const GROUND_PIVOT_DURATION := 0.18
 const MIN_SOFT_LAND_IMPACT_SPEED := 2.1
 const LEDGE_DROP_COAST_DURATION := 0.18
 const LEDGE_DROP_LATERAL_BRAKE_SCALE := 0.30
+const LEDGE_DROP_REGRAB_MIN_DROP := 0.25
 const ROPE_SWING_BACKFLIP_ARC_RATIO := 0.65
 const ROPE_SWING_BACKFLIP_ARC_MAX_RATIO := 0.90
 const ROPE_SWING_BACKFLIP_RISING_MIN_ANGULAR_SPEED := 0.55
@@ -34,6 +36,8 @@ const ROPE_SWING_FORWARD_INPUT_DEADZONE := 0.15
 const VAULT_PHASES := [0.0, 0.24, 0.42, 0.72, 1.0]
 const WallClimbMotion := preload("res://features/runner/climbing/wall_climb_motion.gd")
 const WallClimbGeometry := preload("res://features/runner/climbing/wall_climb_geometry.gd")
+const ParkourContactSnapshot := preload("res://features/runner/movement/parkour_contact_snapshot.gd")
+const ParkourLedgeTransfer := preload("res://features/runner/movement/parkour_ledge_transfer.gd")
 const RunnerWindField3D := preload("res://features/runner/movement/wind_field_3d.gd")
 const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 const PlayerInventory := preload("res://features/items/inventory/player_inventory.gd")
@@ -52,7 +56,7 @@ const WIND_SCARF_GLIDE_MAX_CARRY_SPEED := 3.0
 const WIND_SCARF_GLIDE_CARRY_ACCEL := 15.0
 const WIND_SCARF_GLIDE_RELEASE_ACCEL := 4.5
 const SCARF_RUNNING_LANDING_MIN_SPEED := 1.0
-
+const LEDGE_CATCH_SNAPSHOT_WINDOW := 0.12
 @export var config: ParkourConfig
 @export var state_chart: StateChart
 @export var chibi_input: ChibiInput
@@ -161,6 +165,20 @@ var shimmy_path_is_curved: bool = false
 var _ledge_travel_velocity := Vector3.ZERO
 var _ledge_drop_coast_axis := Vector3.ZERO
 var _ledge_drop_coast_time := 0.0
+var _ledge_local_edge := Vector3.ZERO
+var _ledge_local_normal := Vector3.FORWARD
+var _ledge_local_frame_valid := false
+var _shimmy_direction_sign := 0.0
+var _shimmy_returning := false
+var _ledge_transfer := ParkourLedgeTransfer.new()
+var _ledge_catch_snapshot: ParkourContactSnapshot
+var _ledge_catch_snapshot_time := 0.0
+var _manual_drop_recatch_active := false
+var _manual_drop_recatch_requested := false
+var _manual_drop_source_height := -INF
+var _manual_drop_approach := Vector3.ZERO
+var _ledge_one_hand_down_release_latched := false
+var _auto_traversal_regrab_suppressed := false
 var _corner_alpha: float = 0.0
 var _corner_start_pos: Vector3 = Vector3.ZERO
 var _corner_ctrl_pos: Vector3 = Vector3.ZERO
@@ -251,6 +269,8 @@ var _air_wall_approach := Vector3.ZERO
 var _wall_jump_buffer := 0.0
 var _wall_jump_direction := Vector2.ZERO
 var _wall_upward_leap := false
+var _wall_lateral_gap_intent_pending := false
+var _wall_one_hand_down_release_latched := false
 var _wall_mantle_active := false
 var _pool_surface_y: float = 0.0
 var _pool_underwater_weight: float = 0.0
@@ -447,6 +467,9 @@ func add_flow_boost(amount: float) -> void:
 func transition_to(new_state: String) -> void:
 	if current_state == new_state:
 		return
+	if new_state != "Locomotion":
+		_clear_manual_drop_recatch()
+		_auto_traversal_regrab_suppressed = false
 	if (_rope_swing_backflip_active or _rope_swing_backflip_landing_pending) \
 		and new_state != "Locomotion":
 		_clear_rope_swing_backflip()
@@ -496,6 +519,8 @@ func transition_to(new_state: String) -> void:
 		_wall_mantle_active = false
 		if camera_ctrl != null:
 			camera_ctrl.set_climbing_camera(false)
+	if current_state == "LedgeTransfer" and new_state != "LedgeTransfer":
+		_ledge_transfer.reset()
 
 	if _swim_recovery_time > 0.0 and new_state != "Locomotion":
 		_swim_recovery_time = 0.0
@@ -579,10 +604,18 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	_ledge_travel_velocity = Vector3.ZERO
 	ledge_support = null
 	ledge_capsule_pad = 0.0
+	_ledge_local_frame_valid = false
+	_shimmy_direction_sign = 0.0
+	_shimmy_returning = false
+	_ledge_transfer.reset()
+	_ledge_catch_snapshot = null
+	_ledge_catch_snapshot_time = 0.0
+	_auto_traversal_regrab_suppressed = false
 	shimmy_path_samples.clear()
 	shimmy_path_is_curved = false
 	shimmy_step_duration = 0.0
 	_ledge_drop_coast_time = 0.0
+	_clear_manual_drop_recatch()
 	_wall_climb_cooldown = 0.0
 	_wall_climb_probe_timer = 0.0
 	_air_wall_approach = Vector3.ZERO
@@ -597,9 +630,12 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	current_anim_label = "Idle"
 	if pose_mod != null:
 		pose_mod.clear_wall_climb_pose(true)
+		pose_mod.set_ledge_gaze(0.0)
 		pose_mod.slide_dive_active = false
 		pose_mod.reset_ground_contacts()
 		_sync_pose_modifier(0.0)
+	if camera_ctrl != null:
+		camera_ctrl.set_ledge_look_down(false)
 	if juice != null:
 		juice.trigger_squash(1.0, 1.0)
 		juice.clear_wind_trail()
@@ -641,6 +677,8 @@ func _physics_process(delta: float) -> void:
 			_update_ledge_shimmy(delta)
 		"LedgeCorner":
 			_update_ledge_corner(delta)
+		"LedgeTransfer":
+			_update_ledge_transfer(delta)
 		"MantleUp":
 			_update_mantle(delta)
 		"WallRun":
@@ -693,6 +731,7 @@ func _physics_process(delta: float) -> void:
 	_swim_controller.finish_physics(delta)
 	_update_swim_recovery(delta)
 	_sample_wind_field()
+	_update_ledge_gaze()
 	_sync_pose_modifier(delta)
 
 	var planar_speed := resolved_planar_speed if current_state == "Locomotion" else Vector2(velocity.x, velocity.z).length()
@@ -713,6 +752,24 @@ func _physics_process(delta: float) -> void:
 		)
 
 
+func _update_ledge_gaze() -> void:
+	var hanging := current_state in ["LedgeHang", "LedgeShimmy", "LedgeCorner"]
+	if current_state == "Climbing":
+		hanging = is_wall_climbing() and _wall_climb.phase == WallClimbMotion.Phase.HOLD
+	var move_y := chibi_input.move_vec.y if chibi_input != null else 0.0
+	var look_down := hanging and move_y > 0.65
+	var gaze_direction := 0.0
+	if hanging:
+		if move_y > 0.65:
+			gaze_direction = -1.0
+		elif move_y < -UPWARD_CLIMB_INPUT_THRESHOLD:
+			gaze_direction = 1.0
+	if camera_ctrl != null:
+		camera_ctrl.set_ledge_look_down(look_down)
+	if pose_mod != null:
+		pose_mod.set_ledge_gaze(gaze_direction)
+
+
 func _tick_cooldowns(delta: float) -> void:
 	ledge_grab_cooldown = maxf(0.0, ledge_grab_cooldown - delta)
 	_ledge_drop_coast_time = maxf(0.0, _ledge_drop_coast_time - delta)
@@ -722,6 +779,10 @@ func _tick_cooldowns(delta: float) -> void:
 	wall_run_cooldown = maxf(0.0, wall_run_cooldown - delta)
 	corner_turn_cooldown = maxf(0.0, corner_turn_cooldown - delta)
 	ledge_shimmy_cooldown = maxf(0.0, ledge_shimmy_cooldown - delta)
+	_ledge_transfer.tick_direction_buffer(delta)
+	_ledge_catch_snapshot_time = maxf(0.0, _ledge_catch_snapshot_time - delta)
+	if _ledge_catch_snapshot_time <= 0.0:
+		_ledge_catch_snapshot = null
 	_air_anim_timer = maxf(0.0, _air_anim_timer - delta)
 	roll_buffer_timer = maxf(0.0, roll_buffer_timer - delta)
 	trampoline_cooldown = maxf(0.0, trampoline_cooldown - delta)
@@ -886,16 +947,82 @@ func _wind_adjusted_flow_speed(
 func _handle_global_actions() -> void:
 	if chibi_input == null:
 		return
+	var hanging_drop_chord := chibi_input.jump_just_pressed and _can_drop_with_down_jump()
+	var manual_recatch_press := _manual_drop_recatch_active \
+		and current_state == "Locomotion" and chibi_input.jump_just_pressed and not is_on_floor()
 	if chibi_input.pickup_just_pressed:
 		var pickup := _nearest_pickup()
 		if pickup != null:
 			pickup.take(self, get_capsule_center())
 	if chibi_input.jump_just_pressed:
-		request_jump()
-	if chibi_input.slide_just_pressed:
+		if hanging_drop_chord:
+			_begin_manual_drop_recatch()
+			request_slide_or_roll()
+		elif manual_recatch_press:
+			_manual_drop_recatch_requested = true
+		else:
+			request_jump()
+	if chibi_input.slide_just_pressed and not hanging_drop_chord:
 		request_slide_or_roll()
 	if chibi_input.slide_just_released and current_state == "Slide" and not _wind_field_slide_latched:
 		_try_end_slide()
+
+
+func _can_drop_with_down_jump() -> bool:
+	if chibi_input == null or chibi_input.move_vec.y <= 0.65:
+		return false
+	match current_state:
+		"LedgeHang", "LedgeShimmy", "LedgeCorner":
+			return true
+		"Climbing":
+			return is_wall_climbing() and _wall_climb.phase in [
+				WallClimbMotion.Phase.ATTACH,
+				WallClimbMotion.Phase.HOLD,
+				WallClimbMotion.Phase.REACH,
+				WallClimbMotion.Phase.CORNER,
+			]
+	return false
+
+
+func _begin_manual_drop_recatch() -> void:
+	_manual_drop_recatch_active = true
+	_manual_drop_recatch_requested = false
+	_manual_drop_source_height = global_position.y
+	var outward := Vector3.ZERO
+	match current_state:
+		"LedgeHang", "LedgeShimmy":
+			_manual_drop_source_height = ledge_edge_point.y
+			outward = ledge_wall_normal
+		"LedgeCorner":
+			_manual_drop_source_height = ledge_edge_point.y
+			outward = global_basis.z
+		"Climbing":
+			if is_wall_climbing():
+				_manual_drop_source_height = _wall_climb.get_drop_source_hand_height()
+				outward = _wall_climb.frame.z
+	_manual_drop_approach = -outward.normalized() if not outward.is_zero_approx() else -global_basis.z.normalized()
+
+
+func _clear_manual_drop_recatch() -> void:
+	_manual_drop_recatch_active = false
+	_manual_drop_recatch_requested = false
+	_manual_drop_source_height = -INF
+	_manual_drop_approach = Vector3.ZERO
+
+
+func _manual_drop_max_target_height() -> float:
+	return _manual_drop_source_height - LEDGE_DROP_REGRAB_MIN_DROP
+
+
+func _try_manual_drop_recatch() -> bool:
+	var approach := _manual_drop_approach
+	if approach.length_squared() <= 0.25:
+		approach = _air_wall_approach if not _air_wall_approach.is_zero_approx() else -global_basis.z
+	if velocity.y < 2.6 and _try_mount_wall(approach, false, false, true):
+		return true
+	if velocity.y < 2.4 and try_grab_ledge(true):
+		return true
+	return false
 
 
 func _nearest_pickup() -> PickupItem:
@@ -945,8 +1072,11 @@ func request_jump() -> void:
 				_execute_ground_jump()
 		"WallRun":
 			_start_wall_kick()
-		"LedgeHang":
-			start_ledge_mantle()
+		"LedgeHang", "LedgeShimmy":
+			_request_ledge_traversal_jump()
+		"LedgeTransfer":
+			if _ledge_transfer.launch_input_matches(chibi_input.move_vec):
+				_ledge_transfer.request_manual_catch(2)
 		"PolePerch":
 			_jump_or_hop_off_pole()
 		"BalanceBeam", "BalanceRope":
@@ -959,7 +1089,17 @@ func request_jump() -> void:
 			_jump_off_rope_swing()
 		"Climbing":
 			if is_wall_climbing():
-				_request_wall_climb_jump()
+				var move := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
+				var upward_request := _has_upward_climb_input(move)
+				# A HOLD processes Up + Jump through the regular mantle/reach planner.
+				if _wall_climb.is_lateral_gap_flight() \
+						or (not upward_request and _wall_climb.has_pending_lateral_gap()) \
+						or (upward_request and _wall_climb.phase != WallClimbMotion.Phase.HOLD):
+					_request_wall_climb_jump()
+
+
+func _has_upward_climb_input(move: Vector2) -> bool:
+	return move.y < -UPWARD_CLIMB_INPUT_THRESHOLD
 
 
 func request_slide_or_roll() -> void:
@@ -1176,6 +1316,8 @@ func _update_locomotion(delta: float) -> void:
 	if on_floor:
 		_rope_swing_drop_air_control_locked = false
 	var move_in := chibi_input.move_vec if chibi_input else Vector2.ZERO
+	if _manual_drop_recatch_active and move_in.y > 0.0:
+		move_in.y = 0.0
 	if _rope_swing_drop_air_control_locked and not on_floor:
 		move_in = Vector2.ZERO
 	var cam_fwd := camera_ctrl.get_forward_xz() if camera_ctrl else -global_transform.basis.z
@@ -1286,8 +1428,11 @@ func _update_locomotion(delta: float) -> void:
 
 	var vertical_speed_before_slide := velocity.y
 	move_and_slide()
+	var auto_traversal_regrab_suppressed := _tick_auto_traversal_regrab_suppression()
 
 	var now_falling := not is_on_floor()
+	if not now_falling:
+		_clear_manual_drop_recatch()
 	if not now_falling and _rope_swing_backflip_active:
 		_clear_rope_swing_backflip(false)
 	var actual_velocity := get_real_velocity()
@@ -1319,7 +1464,8 @@ func _update_locomotion(delta: float) -> void:
 	var ground_speed := planar_speed
 	var ground_motion := Vector3.ZERO
 	if not now_falling:
-		if on_floor and wish.length_squared() > 0.18 and _try_mount_wall(wish, false, true):
+		if not auto_traversal_regrab_suppressed and on_floor \
+				and wish.length_squared() > 0.18 and _try_mount_wall(wish, false, true):
 			return
 		if not on_floor and _landed_on_climbing_lip():
 			var landing_heading := _air_wall_approach if not _air_wall_approach.is_zero_approx() else -global_basis.z
@@ -1399,20 +1545,27 @@ func _update_locomotion(delta: float) -> void:
 
 	# After checking a vault, give marked surfaces their wall catch before generic ledges.
 	if now_falling:
-		if planar_speed > 1.2 and air_time < 0.55 and velocity.y > -2.2:
-			if _try_start_speed_vault():
+		if _manual_drop_recatch_active:
+			if _manual_drop_recatch_requested:
+				_manual_drop_recatch_requested = false
+				if _try_manual_drop_recatch():
+					return
+		else:
+			if planar_speed > 1.2 and air_time < 0.55 and velocity.y > -2.2:
+				if _try_start_speed_vault():
+					return
+			if wish.length_squared() > 0.08:
+				_air_wall_approach = wish.normalized()
+			var approach := _air_wall_approach if air_time < 0.64 and not _air_wall_approach.is_zero_approx() else horiz
+			if not auto_traversal_regrab_suppressed and velocity.y < 2.6 \
+					and approach.length_squared() > 0.25 and _wall_climb_cooldown <= 0.0:
+				if _try_mount_wall(approach, false):
+					return
+			if not auto_traversal_regrab_suppressed and velocity.y < 2.4:
+				if try_grab_ledge():
+					return
+			if _wall_run_entry_armed and _try_start_wall_run(wish):
 				return
-		if wish.length_squared() > 0.08:
-			_air_wall_approach = wish.normalized()
-		var approach := _air_wall_approach if air_time < 0.64 and not _air_wall_approach.is_zero_approx() else horiz
-		if velocity.y < 2.6 and approach.length_squared() > 0.25 and _wall_climb_cooldown <= 0.0:
-			if _try_mount_wall(approach, false):
-				return
-		if velocity.y < 2.4:
-			if try_grab_ledge():
-				return
-		if _wall_run_entry_armed and _try_start_wall_run(wish):
-			return
 
 	# Buffered jump on touchdown
 	if jump_buffer_timer > 0.0:
@@ -1988,15 +2141,19 @@ func _update_speed_vault(delta: float) -> void:
 # ---------------------------------------------------------------------------
 # LEDGE GRAB, HANG, SHIMMY, CORNER TURN & MANTLE
 # ---------------------------------------------------------------------------
-func try_grab_ledge() -> bool:
-	if current_state != "Locomotion" or ledge_grab_cooldown > 0.0:
+func try_grab_ledge(manual_drop_recatch: bool = false) -> bool:
+	if current_state != "Locomotion" \
+			or (not manual_drop_recatch and (ledge_grab_cooldown > 0.0 or _auto_traversal_regrab_suppressed)):
 		return false
-	var ledge := _find_ledge()
+	var maximum_edge_y := _manual_drop_max_target_height() if manual_drop_recatch else INF
+	var ledge := _find_ledge(maximum_edge_y)
 	if ledge.is_empty() or not _try_move_to_ledge(ledge["edge"], ledge["normal"]):
 		return false
 	ledge_edge_point = ledge["edge"]
 	ledge_wall_normal = ledge["normal"]
 	ledge_support = ledge.get("support") as Node3D
+	_ledge_transfer.clear_blocked_shimmy_direction()
+	_capture_ledge_local_frame()
 	ledge_capsule_pad = 0.0
 	ledge_shimmy_cooldown = 0.0
 	shimmy_path_is_curved = false
@@ -2014,7 +2171,7 @@ func try_grab_ledge() -> bool:
 	return true
 
 
-func _find_ledge() -> Dictionary:
+func _find_ledge(maximum_edge_y: float = INF) -> Dictionary:
 	var space := get_world_3d().direct_space_state
 	var exc: Array[RID] = [get_rid()]
 	var center := get_capsule_center()
@@ -2050,6 +2207,8 @@ func _find_ledge() -> Dictionary:
 		var tp: Vector3 = hit_top["position"]
 		if tn.y <= 0.7:
 			continue
+		if tp.y > maximum_edge_y:
+			continue
 		var dy := tp.y - center.y
 		var in_band := (dy >= -0.18 and dy <= 0.44) or (dy >= -0.575 and dy < -0.18 and velocity.y <= 1.5)
 		if not in_band:
@@ -2074,27 +2233,203 @@ func _try_move_to_ledge(edge: Vector3, wn: Vector3, capsule_pad: float = 0.0) ->
 	return true
 
 
+func _capture_ledge_local_frame() -> void:
+	if not is_instance_valid(ledge_support):
+		_ledge_local_frame_valid = false
+		return
+	_ledge_local_edge = ledge_support.to_local(ledge_edge_point)
+	_ledge_local_normal = (ledge_support.global_basis.inverse() * ledge_wall_normal).normalized()
+	_ledge_local_frame_valid = true
+
+
+func _refresh_ledge_local_frame() -> bool:
+	if not _ledge_local_frame_valid:
+		if is_instance_valid(ledge_support):
+			_capture_ledge_local_frame()
+		return true
+	if not is_instance_valid(ledge_support):
+		return false
+	ledge_edge_point = ledge_support.to_global(_ledge_local_edge)
+	ledge_wall_normal = (ledge_support.global_basis * _ledge_local_normal).slide(Vector3.UP).normalized()
+	return not ledge_wall_normal.is_zero_approx()
+
+
+func _ledge_move_direction(move_input: Vector2) -> Vector3:
+	var camera_forward := camera_ctrl.get_forward_xz() if camera_ctrl != null else -global_transform.basis.z
+	var camera_right := camera_ctrl.get_right_xz() if camera_ctrl != null else global_transform.basis.x
+	return (camera_right * move_input.x - camera_forward * move_input.y).slide(Vector3.UP)
+
+
+func _ledge_transfer_hand_separation() -> float:
+	if pose_mod == null:
+		return 0.28
+	var offsets := pose_mod.get_wall_climb_limb_offsets()
+	if offsets.size() < 2:
+		return 0.28
+	return clampf(offsets[0].distance_to(offsets[1]), 0.18, 0.48)
+
+
+func _request_ledge_traversal_jump() -> void:
+	var raw_input := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
+	var upward_request := _has_upward_climb_input(raw_input)
+	if upward_request:
+		start_ledge_mantle()
+		return
+	if current_state != "LedgeHang":
+		return
+	if raw_input.length() >= 0.25 and absf(raw_input.x) < 0.35:
+		return
+	var blocked_direction := _ledge_transfer.get_blocked_shimmy_direction()
+	if blocked_direction.is_zero_approx():
+		return
+	var direction_sign := signf(blocked_direction.x)
+	if absf(raw_input.x) > 0.35 and raw_input.x * direction_sign < -0.28:
+		direction_sign = signf(raw_input.x)
+		if _try_start_shimmy(direction_sign):
+			return
+		if corner_turn_cooldown <= 0.0 and _try_start_ledge_corner(direction_sign):
+			return
+		_ledge_transfer.remember_blocked_shimmy_direction(direction_sign)
+		return
+	var samples := _sample_ledge_shimmy_path(
+		get_world_3d().direct_space_state, direction_sign,
+		config.ledge_shimmy_speed * config.ledge_shimmy_step_duration
+	)
+	if samples.size() >= 2:
+		_try_start_shimmy(direction_sign)
+		return
+	if corner_turn_cooldown <= 0.0 and _try_start_ledge_corner(direction_sign):
+		return
+	var direction := -ledge_wall_normal.cross(Vector3.UP).normalized() * direction_sign
+	if direction.is_zero_approx():
+		return
+	var hand_separation := _ledge_transfer_hand_separation()
+	var target := _ledge_transfer.find_best_target(
+		self, ledge_edge_point, ledge_wall_normal, ledge_support, direction,
+		Callable(self, "_ledge_feet"), Callable(self, "traversal_segment_clear"), hand_separation
+	)
+	if target.is_empty():
+		if current_state == "LedgeShimmy":
+			_hold_current_ledge()
+		return
+	if not _ledge_transfer.begin(
+		self, ledge_support, ledge_edge_point, ledge_wall_normal, global_position, target, direction,
+		direction_sign, hand_separation
+	):
+		return
+	_ledge_transfer.clear_blocked_shimmy_direction()
+	velocity = Vector3.ZERO
+	_play_anim("LedgeHang")
+	transition_to("LedgeTransfer")
+
+
+func _hold_current_ledge() -> void:
+	if not _try_move_to_ledge(ledge_edge_point, ledge_wall_normal, ledge_capsule_pad):
+		_drop_ledge_traversal()
+		return
+	shimmy_path_samples.clear()
+	shimmy_phase = 0.0
+	_shimmy_direction_sign = 0.0
+	_shimmy_returning = false
+	_play_anim("LedgeHang")
+	transition_to("LedgeHang")
+
+
+func _update_ledge_transfer(delta: float) -> void:
+	var move_input := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
+	if chibi_input != null and not chibi_input.jump_just_pressed and move_input.y > 0.65:
+		_ledge_transfer.request_manual_catch(1)
+	var result := _ledge_transfer.advance(
+		delta, _ledge_move_direction(move_input), Callable(self, "_ledge_feet"),
+		Callable(self, "traversal_segment_clear")
+	)
+	var kind: StringName = result.get("kind", &"lost")
+	if kind == &"lost" or kind == &"missed":
+		_arm_auto_traversal_regrab_suppression()
+		_drop_ledge_traversal(result.get("velocity", _ledge_transfer.get_airborne_velocity()))
+		return
+	if kind == &"hold" or kind == &"move":
+		var target_feet: Vector3 = result.get("feet", global_position)
+		if not try_move_traversal(target_feet):
+			_drop_ledge_traversal(_ledge_transfer.get_airborne_velocity())
+			return
+		if _ledge_transfer.committed:
+			velocity = _ledge_transfer.get_airborne_velocity()
+			rotation.y = _ledge_transfer.get_facing_yaw()
+		return
+	if kind == &"cancel":
+		ledge_edge_point = result["edge"]
+		ledge_wall_normal = result["normal"]
+		ledge_support = result["support"]
+		_capture_ledge_local_frame()
+		velocity = Vector3.ZERO
+		if not try_move_traversal(result["feet"]):
+			_drop_ledge_traversal()
+			return
+		shimmy_path_samples.clear()
+		_shimmy_returning = false
+		_play_anim("LedgeHang")
+		transition_to("LedgeHang")
+		return
+	if kind == &"caught":
+		ledge_edge_point = result["edge"]
+		ledge_wall_normal = result["normal"]
+		ledge_support = result["support"]
+		ledge_capsule_pad = 0.0
+		_capture_ledge_local_frame()
+		if not try_move_traversal(result["feet"]):
+			_drop_ledge_traversal(_ledge_transfer.get_airborne_velocity())
+			return
+		rotation.y = _ledge_transfer.get_facing_yaw()
+		velocity = Vector3.ZERO
+		ledge_hang_time = 0.0
+		shimmy_path_samples.clear()
+		_ledge_catch_snapshot = _ledge_transfer.make_contact_snapshot()
+		_ledge_catch_snapshot.phase = &"hang"
+		_ledge_catch_snapshot.active = true
+		_ledge_catch_snapshot.source_support = ledge_support
+		_ledge_catch_snapshot.source_local_anchor = _ledge_local_edge
+		_ledge_catch_snapshot.source_world_anchor = ledge_edge_point
+		_ledge_catch_snapshot.destination_support = ledge_support
+		_ledge_catch_snapshot.destination_local_anchor = _ledge_local_edge
+		_ledge_catch_snapshot.destination_world_anchor = ledge_edge_point
+		_ledge_catch_snapshot.progress = 1.0
+		_ledge_catch_snapshot.preload_progress = 1.0
+		_ledge_catch_snapshot.committed = true
+		_ledge_catch_snapshot.catch_hand_count = _ledge_transfer.catch_hand_count
+		_ledge_catch_snapshot_time = LEDGE_CATCH_SNAPSHOT_WINDOW
+		_ledge_one_hand_down_release_latched = _ledge_transfer.catch_hand_count == 1 \
+			and chibi_input != null and chibi_input.move_vec.y > 0.65
+		_play_anim("LedgeHang")
+		if juice != null:
+			juice.play_sfx("LedgeGrab", 0.03)
+		transition_to("LedgeHang")
+
+
 func _update_ledge_hang(delta: float) -> void:
 	ledge_hang_time += delta
 	_ledge_travel_velocity = Vector3.ZERO
+	if not _refresh_ledge_local_frame():
+		_drop_ledge_traversal()
+		return
 	if not _try_move_to_ledge(ledge_edge_point, ledge_wall_normal, ledge_capsule_pad):
 		_drop_ledge_traversal()
 		return
 	_play_anim("LedgeHang")
 
 	var move_in := chibi_input.move_vec if chibi_input else Vector2.ZERO
-	if ledge_hang_time > 0.14 and move_in.y < -0.55:
-		start_ledge_mantle()
-		return
-	if ledge_hang_time > 0.18 and move_in.y > 0.65:
-		ledge_grab_cooldown = 0.40
-		transition_to("Locomotion")
-		velocity = ledge_wall_normal * 1.4
-		return
+	if _ledge_one_hand_down_release_latched:
+		if move_in.y <= 0.65:
+			_ledge_one_hand_down_release_latched = false
+		elif chibi_input == null or not chibi_input.jump_just_pressed:
+			move_in.y = 0.0
 	if absf(move_in.x) > 0.35 and ledge_shimmy_cooldown <= 0.0:
 		var sign_x := 1.0 if move_in.x > 0.0 else -1.0
-		if not _try_start_shimmy(sign_x) and corner_turn_cooldown <= 0.0:
-			_try_start_ledge_corner(sign_x)
+		if not _try_start_shimmy(sign_x):
+			_ledge_transfer.remember_blocked_shimmy_direction(sign_x)
+			_ledge_transfer.remember_direction(move_in)
+			if corner_turn_cooldown <= 0.0 and _try_start_ledge_corner(sign_x):
+				return
 
 
 func _try_start_shimmy(dir_sign: float) -> bool:
@@ -2107,8 +2442,10 @@ func _try_start_shimmy(dir_sign: float) -> bool:
 	var end_normal: Vector3 = samples[samples.size() - 1]["normal"]
 	shimmy_path_is_curved = start_normal.dot(end_normal) < cos(deg_to_rad(5.0))
 	var step_duration := config.ledge_shimmy_step_duration
+	var full_path_distance := _ledge_shimmy_path_distance(samples)
+	if full_path_distance > 0.001 and full_path_distance < step_dist:
+		step_duration *= full_path_distance / step_dist
 	if shimmy_path_is_curved:
-		var full_path_distance := _ledge_shimmy_path_distance(samples)
 		var shorter_path := _trim_ledge_shimmy_path(samples, 0.21)
 		var shorter_path_distance := _ledge_shimmy_path_distance(shorter_path)
 		if shorter_path.size() >= 2 and full_path_distance > 0.001 and shorter_path_distance > 0.001:
@@ -2119,6 +2456,9 @@ func _try_start_shimmy(dir_sign: float) -> bool:
 	shimmy_start_edge = samples[0]["edge"]
 	shimmy_end_edge = samples[samples.size() - 1]["edge"]
 	shimmy_phase = 0.0
+	_shimmy_direction_sign = dir_sign
+	_shimmy_returning = false
+	_ledge_transfer.clear_blocked_shimmy_direction()
 	_ledge_travel_velocity = (shimmy_end_edge - shimmy_start_edge).slide(Vector3.UP).normalized() * config.ledge_shimmy_speed
 	if juice:
 		juice.play_sfx("Shimmy")
@@ -2162,12 +2502,10 @@ func _trim_ledge_shimmy_path(samples: Array[Dictionary], max_distance: float) ->
 func _sample_ledge_shimmy_path(
 	space: PhysicsDirectSpaceState3D, dir_sign: float, step_dist: float
 ) -> Array[Dictionary]:
-	var samples: Array[Dictionary] = [{
-		"edge": ledge_edge_point,
-		"normal": ledge_wall_normal,
-		"pad": ledge_capsule_pad,
-		"feet": global_position,
-	}]
+	var samples: Array[Dictionary] = [_make_ledge_shimmy_sample(
+		ledge_support, ledge_edge_point, ledge_wall_normal, ledge_wall_normal,
+		ledge_capsule_pad, global_position
+	)]
 	var exclude: Array[RID] = [get_rid()]
 	var previous_edge := ledge_edge_point
 	var previous_raw_normal := ledge_wall_normal
@@ -2193,10 +2531,8 @@ func _sample_ledge_shimmy_path(
 			if wall_hit.is_empty():
 				continue
 			var hit_support := wall_hit["collider"] as Node3D
-			if not is_instance_valid(hit_support) or (is_instance_valid(support) and hit_support != support):
+			if not is_instance_valid(hit_support):
 				continue
-			if support == null:
-				support = hit_support
 
 			var wall_normal: Vector3 = wall_hit["normal"]
 			var raw_normal := wall_normal.slide(Vector3.UP).normalized()
@@ -2217,12 +2553,16 @@ func _sample_ledge_shimmy_path(
 					WORLD_MASK,
 					exclude
 				))
-				if top_hit.is_empty() or top_hit["collider"] != support \
+				if top_hit.is_empty() or top_hit["collider"] != hit_support \
 						or (top_hit["normal"] as Vector3).y < 0.65:
 					continue
 				var edge := Vector3(wall_point.x, (top_hit["position"] as Vector3).y, wall_point.z)
 				var height_delta := absf(edge.y - previous_edge.y)
 				if height_delta > 0.10:
+					continue
+				if hit_support != support and not _ledge_support_transition_is_continuous(
+					space, support, hit_support, previous_edge, edge, previous_raw_normal
+				):
 					continue
 
 				var smooth_normal := previous_smooth_normal.slerp(raw_normal, 0.48).normalized()
@@ -2239,6 +2579,7 @@ func _sample_ledge_shimmy_path(
 					best_score = score
 					best = {
 						"edge": edge,
+						"support": hit_support,
 						"raw_normal": raw_normal,
 						"normal": smooth_normal,
 						"pad": pad,
@@ -2247,12 +2588,17 @@ func _sample_ledge_shimmy_path(
 					break
 
 		if best.is_empty():
+			if samples.size() >= 2:
+				return samples
 			return []
 		var edge: Vector3 = best["edge"]
+		support = best["support"] as Node3D
 		var raw_normal: Vector3 = best["raw_normal"]
 		var smooth_normal: Vector3 = best["normal"]
 		previous_feet = best["feet"]
-		samples.append({"edge": edge, "normal": smooth_normal, "pad": best["pad"], "feet": previous_feet})
+		samples.append(_make_ledge_shimmy_sample(
+		support, edge, raw_normal, smooth_normal, float(best["pad"]), previous_feet
+		))
 		previous_edge = edge
 		previous_raw_normal = raw_normal
 		previous_smooth_normal = smooth_normal
@@ -2260,9 +2606,134 @@ func _sample_ledge_shimmy_path(
 	return samples
 
 
+func _make_ledge_shimmy_sample(
+	support: Node3D, edge: Vector3, raw_normal: Vector3, normal: Vector3,
+	pad: float, feet: Vector3
+) -> Dictionary:
+	var sample := {
+		"support": support,
+		"edge": edge,
+		"raw_normal": raw_normal,
+		"normal": normal,
+		"pad": pad,
+		"feet": feet,
+	}
+	if is_instance_valid(support):
+		sample["local_edge"] = support.to_local(edge)
+		sample["local_raw_normal"] = (support.global_basis.inverse() * raw_normal).normalized()
+		sample["local_normal"] = (support.global_basis.inverse() * normal).normalized()
+	return sample
+
+
+func _resolve_ledge_shimmy_sample(sample: Dictionary) -> Dictionary:
+	var resolved := sample.duplicate()
+	var support_ref: Variant = sample.get("support")
+	if not is_instance_valid(support_ref):
+		return {}
+	var support := support_ref as Node3D
+	var edge: Vector3 = support.to_global(sample.get("local_edge", sample["edge"]))
+	var local_raw_normal: Vector3 = sample.get("local_raw_normal", sample["raw_normal"])
+	var local_normal: Vector3 = sample.get("local_normal", sample["normal"])
+	var raw_normal: Vector3 = (support.global_basis * local_raw_normal).slide(Vector3.UP).normalized()
+	var normal: Vector3 = (support.global_basis * local_normal).slide(Vector3.UP).normalized()
+	var pad := float(sample.get("pad", 0.0))
+	resolved["edge"] = edge
+	resolved["raw_normal"] = raw_normal
+	resolved["normal"] = normal
+	resolved["feet"] = _ledge_feet(edge + normal * pad, normal)
+	return resolved
+
+
+func _ledge_support_transition_is_continuous(
+	space: PhysicsDirectSpaceState3D,
+	from_support: Node3D,
+	to_support: Node3D,
+	from_edge: Vector3,
+	to_edge: Vector3,
+	expected_normal: Vector3
+) -> bool:
+	if from_support == to_support:
+		return true
+	if not is_instance_valid(from_support) or not is_instance_valid(to_support):
+		return false
+	var normal := expected_normal.slide(Vector3.UP).normalized()
+	var planar_delta := (to_edge - from_edge).slide(Vector3.UP)
+	if normal.is_zero_approx() or absf(to_edge.y - from_edge.y) > 0.10 \
+			or planar_delta.length() > 0.12:
+		return false
+	var direction := planar_delta.normalized()
+	var steps := maxi(2, ceili(planar_delta.length() / 0.005))
+	var previous_feet := _ledge_feet(from_edge, normal)
+	for step_index in range(1, steps + 1):
+		var amount := float(step_index) / float(steps)
+		var expected_edge := from_edge.lerp(to_edge, amount)
+		var lower := expected_edge - Vector3.UP * 0.12
+		var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			lower + normal * 0.40,
+			lower - normal * 0.40,
+			WORLD_MASK,
+			[get_rid()]
+		))
+		if wall_hit.is_empty() and not direction.is_zero_approx():
+			for nudge in [-0.002, 0.002]:
+				var nudged := expected_edge + direction * float(nudge)
+				var nudge_lower := nudged - Vector3.UP * 0.12
+				wall_hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(
+					nudge_lower + normal * 0.40,
+					nudge_lower - normal * 0.40,
+					WORLD_MASK,
+					[get_rid()]
+				))
+				if not wall_hit.is_empty():
+					break
+		if wall_hit.is_empty():
+			return false
+		var hit_support := wall_hit["collider"] as Node3D
+		if hit_support != from_support and hit_support != to_support:
+			return false
+		var wall_normal: Vector3 = wall_hit["normal"]
+		var raw_normal := wall_normal.slide(Vector3.UP).normalized()
+		if absf(wall_normal.y) > 0.65 or raw_normal.dot(normal) < 0.97:
+			return false
+		var wall_point: Vector3 = wall_hit["position"]
+		var top_hit: Dictionary = {}
+		for inset: float in [0.10, 0.14, 0.18, 0.07]:
+			var top_probe := Vector3(wall_point.x, expected_edge.y, wall_point.z) - raw_normal * inset
+			var candidate_top := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+				top_probe + Vector3.UP * 0.30,
+				top_probe - Vector3.UP * 0.30,
+				WORLD_MASK,
+				[get_rid()]
+			))
+			if not candidate_top.is_empty() and candidate_top["collider"] == hit_support \
+					and (candidate_top["normal"] as Vector3).y >= 0.65:
+				top_hit = candidate_top
+				break
+		if top_hit.is_empty() \
+				or absf((top_hit["position"] as Vector3).y - expected_edge.y) > 0.10:
+			return false
+		var sample_feet := _ledge_feet(
+			Vector3(wall_point.x, (top_hit["position"] as Vector3).y, wall_point.z), raw_normal
+		)
+		if not traversal_segment_clear(previous_feet, sample_feet):
+			return false
+		previous_feet = sample_feet
+	return true
+
+
 func _update_ledge_shimmy(delta: float) -> void:
 	var step_duration := maxf(shimmy_step_duration, 0.001)
-	shimmy_phase = minf(1.0, shimmy_phase + delta / step_duration)
+	var move_in := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
+	if shimmy_phase >= 0.76 and move_in.length() > 0.25:
+		_ledge_transfer.remember_direction(move_in)
+	if not _shimmy_returning and _ledge_transfer.should_return_shimmy(
+		shimmy_phase, move_in.x, _shimmy_direction_sign
+	):
+		_shimmy_returning = true
+	if _shimmy_returning:
+		shimmy_phase = maxf(0.0, shimmy_phase - delta / step_duration)
+	else:
+		shimmy_phase = minf(1.0, shimmy_phase + delta / step_duration)
 	if anim_ctrl != null:
 		anim_ctrl.set_traversal_phase(current_anim_label, minf(shimmy_phase, 0.999))
 	var body_phase := shimmy_phase
@@ -2272,29 +2743,72 @@ func _update_ledge_shimmy(delta: float) -> void:
 	var sample_position := s * float(shimmy_path_samples.size() - 1)
 	var sample_index := mini(floori(sample_position), shimmy_path_samples.size() - 2)
 	var sample_weight := clampf(sample_position - float(sample_index), 0.0, 1.0)
-	var from_sample: Dictionary = shimmy_path_samples[sample_index]
-	var to_sample: Dictionary = shimmy_path_samples[sample_index + 1]
+	var from_sample := _resolve_ledge_shimmy_sample(shimmy_path_samples[sample_index])
+	var to_sample := _resolve_ledge_shimmy_sample(shimmy_path_samples[sample_index + 1])
+	if from_sample.is_empty() or to_sample.is_empty():
+		_drop_ledge_traversal()
+		return
+	var from_support := from_sample["support"] as Node3D
+	var to_support := to_sample["support"] as Node3D
+	if from_support != to_support and not _ledge_support_transition_is_continuous(
+		get_world_3d().direct_space_state, from_support, to_support,
+		from_sample["edge"], to_sample["edge"], from_sample["raw_normal"]
+	):
+		var blocked_direction_sign := _shimmy_direction_sign
+		if _settle_ledge_shimmy_after_block():
+			_ledge_transfer.remember_blocked_shimmy_direction(blocked_direction_sign)
+			return
+		_drop_ledge_traversal()
+		return
 	var edge: Vector3 = (from_sample["edge"] as Vector3).lerp(to_sample["edge"], sample_weight)
 	var normal: Vector3 = (from_sample["normal"] as Vector3).slerp(to_sample["normal"], sample_weight).normalized()
 	var capsule_pad := lerpf(float(from_sample.get("pad", 0.0)), float(to_sample.get("pad", 0.0)), sample_weight)
 	var target_feet: Vector3 = (from_sample["feet"] as Vector3).lerp(to_sample["feet"] as Vector3, sample_weight)
 	var previous := global_position
 	if not try_move_traversal(target_feet):
+		var blocked_direction_sign := _shimmy_direction_sign
 		if _settle_ledge_shimmy_after_block():
+			_ledge_transfer.remember_blocked_shimmy_direction(blocked_direction_sign)
 			return
 		_drop_ledge_traversal()
 		return
 	var face := (-normal).normalized()
 	rotation.y = atan2(-face.x, -face.z)
-	_remember_ledge_travel(previous, delta)
+	if not _shimmy_returning or absf(move_in.x) >= 0.18:
+		_remember_ledge_travel(previous, delta)
+	ledge_support = from_support if sample_weight < 0.5 else to_support
 	ledge_edge_point = edge
 	ledge_wall_normal = normal
 	ledge_capsule_pad = capsule_pad
+	_capture_ledge_local_frame()
+	if _shimmy_returning and shimmy_phase <= 0.0:
+		var start_sample := _resolve_ledge_shimmy_sample(shimmy_path_samples[0])
+		if start_sample.is_empty():
+			_drop_ledge_traversal()
+			return
+		ledge_support = start_sample["support"]
+		ledge_edge_point = start_sample["edge"]
+		ledge_wall_normal = start_sample["normal"]
+		ledge_capsule_pad = float(start_sample.get("pad", 0.0))
+		_capture_ledge_local_frame()
+		_shimmy_returning = false
+		_shimmy_direction_sign = 0.0
+		shimmy_path_samples.clear()
+		_play_anim("LedgeHang")
+		transition_to("LedgeHang")
+		return
 	if shimmy_phase >= 1.0:
-		ledge_edge_point = shimmy_end_edge
-		var end_sample: Dictionary = shimmy_path_samples[shimmy_path_samples.size() - 1]
+		var end_sample := _resolve_ledge_shimmy_sample(
+			shimmy_path_samples[shimmy_path_samples.size() - 1]
+		)
+		if end_sample.is_empty():
+			_drop_ledge_traversal()
+			return
+		ledge_support = end_sample["support"]
+		ledge_edge_point = end_sample["edge"]
 		ledge_wall_normal = end_sample["normal"]
 		ledge_capsule_pad = float(end_sample.get("pad", 0.0))
+		_capture_ledge_local_frame()
 		_play_anim("LedgeHang")
 		transition_to("LedgeHang")
 
@@ -2398,6 +2912,7 @@ func _try_start_ledge_corner(dir_sign: float) -> bool:
 		return false
 
 	_ledge_travel_velocity = (_corner_ctrl_pos - _corner_start_pos).normalized() * config.ledge_shimmy_speed
+	_ledge_transfer.clear_blocked_shimmy_direction()
 	if juice:
 		juice.play_sfx("Shimmy")
 	_play_anim("CornerR" if dir_sign > 0.0 else "CornerL")
@@ -2419,9 +2934,12 @@ func _update_ledge_corner(delta: float) -> void:
 		ledge_wall_normal = _corner_new_normal
 		ledge_support = _corner_new_support
 		ledge_capsule_pad = 0.0
+		_capture_ledge_local_frame()
 		shimmy_path_is_curved = false
 		corner_turn_cooldown = 0.16
 		shimmy_phase = 0.0
+		_shimmy_direction_sign = 0.0
+		_shimmy_returning = false
 		transition_to("LedgeHang")
 
 
@@ -2440,10 +2958,68 @@ func _remember_ledge_travel(previous: Vector3, delta: float) -> void:
 func _drop_ledge_traversal(exit_velocity: Vector3 = Vector3.DOWN) -> void:
 	ledge_grab_cooldown = 0.42
 	ledge_capsule_pad = 0.0
+	_ledge_transfer.clear_blocked_shimmy_direction()
 	_finish_traversal(exit_velocity)
 
 
+func _arm_auto_traversal_regrab_suppression() -> void:
+	_auto_traversal_regrab_suppressed = true
+
+
+func _tick_auto_traversal_regrab_suppression() -> bool:
+	if _auto_traversal_regrab_suppressed and is_on_floor():
+		_auto_traversal_regrab_suppressed = false
+	return _auto_traversal_regrab_suppressed
+
+
+func get_contact_snapshot() -> ParkourContactSnapshot:
+	if current_state == "LedgeTransfer" and _ledge_transfer.phase != ParkourLedgeTransfer.Phase.NONE:
+		return _ledge_transfer.make_contact_snapshot()
+	if current_state == "LedgeHang" and _ledge_catch_snapshot_time > 0.0 \
+			and _ledge_catch_snapshot != null \
+			and is_instance_valid(_ledge_catch_snapshot.destination_support):
+		return _ledge_catch_snapshot
+	if is_wall_climbing() and _wall_climb.has_method("get_contact_snapshot"):
+		var wall_snapshot: Variant = _wall_climb.call("get_contact_snapshot")
+		if wall_snapshot is ParkourContactSnapshot:
+			return wall_snapshot as ParkourContactSnapshot
+	var snapshot := ParkourContactSnapshot.new()
+	if current_state not in ["LedgeHang", "LedgeShimmy", "LedgeCorner"]:
+		return snapshot
+	if not is_instance_valid(ledge_support):
+		return snapshot
+	snapshot.active = true
+	snapshot.phase = &"hang"
+	snapshot.source_support = ledge_support
+	snapshot.destination_support = ledge_support
+	snapshot.source_world_anchor = ledge_edge_point
+	snapshot.destination_world_anchor = ledge_edge_point
+	if _ledge_local_frame_valid:
+		snapshot.source_local_anchor = _ledge_local_edge
+		snapshot.destination_local_anchor = _ledge_local_edge
+	if current_state == "LedgeShimmy":
+		snapshot.phase = &"shimmy"
+		snapshot.progress = shimmy_phase
+		snapshot.destination_world_anchor = shimmy_end_edge
+		snapshot.destination_local_anchor = ledge_support.to_local(shimmy_end_edge)
+		snapshot.committed = not _shimmy_returning \
+			and shimmy_phase >= ParkourContactSnapshot.SHIMMY_CATCH_PROGRESS
+		snapshot.direction_world = -ledge_wall_normal.cross(Vector3.UP).normalized() * _shimmy_direction_sign
+		var lead_side := 1 if _shimmy_direction_sign > 0.0 else 0
+		snapshot.lead_limb = lead_side
+		snapshot.support_side = 1 - lead_side
+	elif current_state == "LedgeCorner":
+		snapshot.phase = &"shimmy"
+		snapshot.progress = _corner_alpha
+		if is_instance_valid(_corner_new_support):
+			snapshot.destination_support = _corner_new_support
+		snapshot.destination_local_anchor = snapshot.destination_support.to_local(_corner_new_edge)
+		snapshot.destination_world_anchor = _corner_new_edge
+	return snapshot
+
+
 func start_ledge_mantle() -> bool:
+	_ledge_transfer.clear_blocked_shimmy_direction()
 	return _try_ledge_mantle(ledge_edge_point, ledge_wall_normal)
 
 
@@ -3629,10 +4205,15 @@ func _landed_on_climbing_lip() -> bool:
 	return false
 
 
-func _try_mount_wall(direction: Vector3, manual: bool, grounded_approach: bool = false) -> bool:
-	if _wall_climb_cooldown > 0.0 or pose_mod == null:
+func _try_mount_wall(
+	direction: Vector3, manual: bool, grounded_approach: bool = false,
+	manual_drop_recatch: bool = false
+) -> bool:
+	if not manual and not manual_drop_recatch and _auto_traversal_regrab_suppressed:
 		return false
-	if not manual and _wall_climb_probe_timer > 0.0:
+	if (not manual_drop_recatch and _wall_climb_cooldown > 0.0) or pose_mod == null:
+		return false
+	if not manual_drop_recatch and not manual and _wall_climb_probe_timer > 0.0:
 		return false
 	_wall_climb_probe_timer = 0.05
 	if _wall_climb_rig != pose_mod:
@@ -3642,7 +4223,8 @@ func _try_mount_wall(direction: Vector3, manual: bool, grounded_approach: bool =
 			return false
 		_wall_climb.setup(self, collision_shape, offsets, lengths, ChibiPoseModifier.WALL_CLIMB_BODY_INSET)
 		_wall_climb_rig = pose_mod
-	if not _wall_climb.try_attach(direction, manual, grounded_approach):
+	var maximum_hand_height := _manual_drop_max_target_height() if manual_drop_recatch else INF
+	if not _wall_climb.try_attach(direction, manual, grounded_approach, maximum_hand_height):
 		return false
 	_set_world_collision(true)
 	velocity = Vector3.ZERO
@@ -3662,17 +4244,38 @@ func _try_mount_wall(direction: Vector3, manual: bool, grounded_approach: bool =
 
 
 func _update_wall_climb(delta: float) -> void:
-	var move := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
-	if chibi_input != null and chibi_input.jump_just_pressed:
-		move = Vector2.ZERO
+	var raw_move := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
+	var move := raw_move
+	var jump_pressed := chibi_input != null and chibi_input.jump_just_pressed
+	if _wall_one_hand_down_release_latched:
+		if raw_move.y <= WallClimbMotion.MIN_DIRECTION:
+			_wall_one_hand_down_release_latched = false
+		elif not jump_pressed:
+			move.y = 0.0
+	if _wall_climb.is_lateral_gap_flight() and not jump_pressed \
+			and raw_move.y > WallClimbMotion.MIN_DIRECTION:
+		_wall_climb.try_catch_lateral_gap(true, raw_move)
 	var before := _wall_climb.phase
-	var climbing_up := move.y < -WallClimbMotion.MIN_DIRECTION
-	if before == WallClimbMotion.Phase.HOLD and climbing_up and _try_start_wall_mantle(true):
+	var upward_jump_pressed := chibi_input != null and chibi_input.jump_just_pressed \
+		and _has_upward_climb_input(move)
+	if before == WallClimbMotion.Phase.HOLD:
+		if move.y > 0.65 or (move.y < -WallClimbMotion.MIN_DIRECTION and not upward_jump_pressed):
+			move.y = 0.0
+	var climbing_up := upward_jump_pressed
+	if before == WallClimbMotion.Phase.HOLD and climbing_up \
+		and _try_start_wall_mantle(_wall_climb.has_route_profile()):
 		return
 	var wall_normal_before: Vector3 = _wall_climb.frame.z
 	var previous_contacts := _wall_climb.contacts
-	var result := _wall_climb.tick(move, delta)
+	var result := _wall_climb.tick(move, delta, _wall_jump_buffer <= 0.0)
+	if _wall_climb.phase != WallClimbMotion.Phase.HOLD \
+			or absf(move.y) > WallClimbMotion.MIN_DIRECTION:
+		_wall_lateral_gap_intent_pending = false
+	elif absf(move.x) > WallClimbMotion.MIN_DIRECTION:
+		_wall_lateral_gap_intent_pending = _wall_climb.has_route_profile()
 	if result == WallClimbMotion.Result.FALL:
+		if _wall_climb.did_lateral_gap_miss():
+			_arm_auto_traversal_regrab_suppression()
 		_drop_from_wall(_wall_climb.outward_velocity)
 		return
 	if before != WallClimbMotion.Phase.JUMP and _wall_climb.phase == WallClimbMotion.Phase.JUMP:
@@ -3691,6 +4294,9 @@ func _update_wall_climb(delta: float) -> void:
 	if pose_mod != null:
 		_wall_climb.present(pose_mod)
 	if result == WallClimbMotion.Result.CAUGHT:
+		_wall_one_hand_down_release_latched = \
+			_wall_climb.get_lateral_gap_catch_hand_count() == 1 \
+			and raw_move.y > WallClimbMotion.MIN_DIRECTION
 		if juice != null:
 			if _wall_climb.has_route_profile():
 				_play_tower_catch_foley(before, previous_contacts)
@@ -3698,7 +4304,8 @@ func _update_wall_climb(delta: float) -> void:
 				juice.play_sfx("LedgeGrab", 0.03)
 		var caught_upward_leap := before == WallClimbMotion.Phase.JUMP and _wall_upward_leap
 		_wall_upward_leap = false
-		if (climbing_up or caught_upward_leap) and _try_start_wall_mantle(true):
+		if (climbing_up or caught_upward_leap) \
+			and _try_start_wall_mantle(_wall_climb.has_route_profile()):
 			return
 		if _wall_jump_buffer > 0.0:
 			_begin_wall_climb_jump(_wall_jump_direction)
@@ -3721,6 +4328,19 @@ func _play_tower_catch_foley(phase: int, previous_contacts: Array[Dictionary]) -
 
 func _request_wall_climb_jump() -> void:
 	var direction := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
+	if _wall_climb.is_lateral_gap_flight():
+		_wall_climb.try_catch_lateral_gap(false, direction)
+		_wall_lateral_gap_intent_pending = false
+		return
+	var upward_request := _has_upward_climb_input(direction)
+	if not upward_request and (_wall_climb.has_pending_lateral_gap() \
+			or _wall_lateral_gap_intent_pending):
+		if _wall_climb.has_pending_lateral_gap() \
+				and _wall_climb.try_start_pending_lateral_gap():
+			_wall_lateral_gap_intent_pending = false
+			_wall_upward_leap = false
+			_play_wall_climb_jump_pose()
+		return
 	if _wall_climb.phase == WallClimbMotion.Phase.ATTACH or _wall_climb.phase == WallClimbMotion.Phase.REACH or _wall_climb.phase == WallClimbMotion.Phase.CORNER:
 		_wall_jump_buffer = 0.20
 		_wall_jump_direction = direction
@@ -3730,7 +4350,11 @@ func _request_wall_climb_jump() -> void:
 
 func _begin_wall_climb_jump(direction: Vector2) -> void:
 	_wall_jump_buffer = 0.0
-	var climbing_up := direction.length() <= 0.27 or direction.y < -0.42
+	if direction.length() <= WallClimbMotion.MIN_DIRECTION:
+		return
+	var climbing_up := _has_upward_climb_input(direction)
+	if climbing_up:
+		_wall_lateral_gap_intent_pending = false
 	if climbing_up and _try_start_wall_mantle():
 		return
 	if _wall_climb.try_jump(direction):
@@ -3762,6 +4386,8 @@ func _play_wall_climb_jump_pose() -> void:
 
 func _clear_wall_climb(keep_camera: bool) -> void:
 	_wall_climb.reset()
+	_wall_lateral_gap_intent_pending = false
+	_wall_one_hand_down_release_latched = false
 	_wall_jump_buffer = 0.0
 	_wall_upward_leap = false
 	if pose_mod != null:
@@ -3882,6 +4508,8 @@ func _sync_pose_modifier(delta: float) -> void:
 		pose_mod.wade_surface_y = water.get_surface_height_at(global_position)
 	pose_mod.update_ledge_targets(delta)
 	pose_mod.update_ground_targets(delta)
+	if pose_mod.has_method("set_traversal_snapshot"):
+		pose_mod.call("set_traversal_snapshot", get_contact_snapshot())
 
 
 func _play_anim(key: String) -> void:

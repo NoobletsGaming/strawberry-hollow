@@ -13,7 +13,8 @@ extends RefCounted
 ##
 ## In play the world session owns it. Tests create it directly.
 
-const SAVE_VERSION := 1
+## 2: `seed` and `rng_state` are strings, and `once` keys are kept.
+const SAVE_VERSION := 2
 ## Game minutes per tick. At a 16-minute day one tick is 2/3 of a real second.
 const TICK_MINUTES := 1.0
 
@@ -36,6 +37,8 @@ var _tables: Dictionary[StringName, SimTable] = {}
 var _column_schemas: Dictionary[StringName, Dictionary] = {}
 var _queue: Array[SimCommand] = []
 var _changes := SimChanges.new()
+## Keys of one-time outcomes that have happened (`once`).
+var _once: Dictionary[StringName, bool] = {}
 
 
 func _init(seed_value := 0, clock_minute := 0.0) -> void:
@@ -271,6 +274,23 @@ func minute_of(at_tick: int) -> float:
 	return start_minute + at_tick * TICK_MINUTES
 
 
+# --- One-time outcomes --------------------------------------------------------
+
+## True the first time it is asked for `key`, false ever after, across saves:
+## `if world.once(&"seed_meadow"): spawn...` seeds a meadow once however often
+## the level is visited.
+func once(key: StringName) -> bool:
+	if _once.has(key):
+		return false
+	_once[key] = true
+	return true
+
+
+## Whether `once(key)` has already happened.
+func has_happened(key: StringName) -> bool:
+	return _once.has(key)
+
+
 # --- Commands -----------------------------------------------------------------
 
 ## Queue a command for the next tick. Returns why it was refused, or an empty
@@ -317,7 +337,9 @@ func take_changes() -> SimChanges:
 # --- Data ---------------------------------------------------------------------
 
 ## The whole world as plain data, in a fixed order. Queued commands and the
-## open change list are not included.
+## open change list are not included. `seed` and `rng_state` are strings: a
+## JSON number cannot hold a 64-bit integer exactly, and the generator must
+## come back bit for bit.
 func to_data() -> Dictionary:
 	var entities := []
 	var ids: Array[int] = []
@@ -330,15 +352,22 @@ func to_data() -> Dictionary:
 			if _tables[name].has(id):
 				parts[String(name)] = _tables[name].row(id).duplicate(true)
 		entities.append({"id": id, "updated": _alive[id], "components": parts})
-	return {"version": SAVE_VERSION, "seed": world_seed, "rng_state": _rng.state, "next_id": _next_id,
-			"tick": tick, "start_minute": start_minute, "revision": revision, "entities": entities}
+	var once_keys: Array[String] = []
+	for key: StringName in _once:
+		once_keys.append(String(key))
+	once_keys.sort()
+	return {"version": SAVE_VERSION, "seed": str(world_seed), "rng_state": str(_rng.state), "next_id": _next_id,
+			"tick": tick, "start_minute": start_minute, "revision": revision, "once": once_keys,
+			"entities": entities}
 
 
 ## Replace the world with data from `to_data`. Returns false, changing nothing,
 ## if it does not make sense. Clears queued commands and the change list.
 func load_data(data: Variant) -> bool:
 	if not data is Dictionary or int(data.get("version", 0)) != SAVE_VERSION \
-			or not data.get("entities") is Array:
+			or not data.get("entities") is Array or not data.get("once", []) is Array:
+		return false
+	if not is_finite(float(data.get("start_minute", 0.0))):
 		return false
 	var alive: Dictionary[int, int] = {}
 	var tables: Dictionary[StringName, SimTable] = {}
@@ -359,9 +388,13 @@ func load_data(data: Variant) -> bool:
 			if not tables.has(component_name):
 				tables[component_name] = _new_table(component_name)
 			tables[component_name].put(id, values.duplicate(true))
-	world_seed = int(data.get("seed", 0))
+	world_seed = _whole(data.get("seed", 0))
 	_rng.seed = world_seed
-	_rng.state = int(data.get("rng_state", _rng.state))
+	_rng.state = _whole(data.get("rng_state", _rng.state))
+	var once_keys: Dictionary[StringName, bool] = {}
+	for key: Variant in data.get("once", []):
+		once_keys[StringName(str(key))] = true
+	_once = once_keys
 	_next_id = maxi(int(data.get("next_id", 1)), highest + 1)
 	tick = int(data.get("tick", 0))
 	start_minute = float(data.get("start_minute", 0.0))
@@ -371,6 +404,11 @@ func load_data(data: Variant) -> bool:
 	_queue = []
 	_changes = SimChanges.new()
 	return true
+
+
+## A 64-bit integer saved as a string (or a small one saved as a number).
+static func _whole(value: Variant) -> int:
+	return (value as String).to_int() if value is String else int(value)
 
 
 func _table(component: StringName) -> SimTable:

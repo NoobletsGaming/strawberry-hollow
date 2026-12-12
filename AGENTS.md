@@ -120,14 +120,14 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 - Use one shared library of reusable assets and feature scenes across levels. Levels and chunks own placements and local tuning. Give each new placeable feature one entry scene at its folder root and group private supporting files underneath as needed.
 - Scene Builder is the editor placement catalog for shared scenes. Register Rooftop Gym test fixtures there as they are added. Reuse the playable feature scene when testing a mechanic in the gym. In-game build options can reference the same definitions and apply player unlocks and permissions.
 - Time-based world systems use one authoritative world clock across players and chunks. Derive growth, schedules, and environmental changes from that clock and saved timestamps. Editor time previews evaluate a chosen time without changing the live clock. See [world streaming and time](docs/references/world-streaming-and-time.md).
-- First-party reusable mechanisms go in `addons/sh_<name>/` and stay generic: no Chibi code, autoloads, `features/`, `levels/` or `ui/`. Chibi content and configuration go in `features/`. `features/living_world/` composes the world session.
+- First-party reusable mechanisms go in `addons/sh_<name>/` and stay generic: no Chibi code, no reads of the game's autoloads or classes, and no paths into `features/`, `levels/` or `ui/`. Chibi content and configuration go in `features/`. `features/living_world/` composes the world session. Each `sh_*` addon has a boundary test in `tests/<addon>/` that fails on a forbidden dependency.
+- Every addon we write (`addons/sh_*`, and our own editor plugins) has a `README.md` at its root. It covers what the addon is for, how to use it with a short example, and everything it exposes: public classes and their methods, signals, the callbacks or overrides a user implements, and any files it writes. Change the README in the same pull request as the code it describes.
 
 ## Project structure
 
 | Location | What belongs here |
 | --- | --- |
 | `features/sky/` and `features/world_time/` | Place a `WorldSky` node in each level and point it at the level's WorldEnvironment, sun and optional fill light. The sky material uses `world_sky.gdshader`. Shared time-of-day palettes live in `palettes/`. Give a level its own palettes or cloud tuning only when its look should differ. The `WorldClock` autoload owns the time of day and the saved day count; a level's root joins the `world_time_level` group to let time pass there. |
-| `features/persistence/` | The `SavePoints` autoload says when to save (scene change, quit, Android backgrounding, once a minute); durable features connect to `save_point` and write their own file through `JsonSaveFile`. |
 | `features/water/` | Place `water_body_3d.tscn` in a level and set its outline, depth, and profile. Shared scripts, profiles, river tools, shaders, and examples have their own subfolders. |
 | `features/runner/` | The playable `chibi_runner.tscn`, movement and climbing, camera, animation, gear, swimming, and runner effects. |
 | `features/stations/` | Placeable beam, pole, line, swing, and trampoline scenes, their behavior, and equipment paint defaults. Set station dimensions and line mode on each instance. |
@@ -139,7 +139,8 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 | `assets/` and sibling `source-art/` | Shared runtime models, audio, fonts, and the self-contained woodland kit live in `assets/`. Editable masters and regeneration inputs live under resources/ in the separate sibling source-art checkout. |
 | `addons/` | Vendored Godot integrations and editor plugins, and first-party `sh_*` addons. Keep upstream files, version information, and licenses together. First-party addons are generic: no game code. |
 | `addons/sh_sim/` | The simulation core, world session and services. See its [README](addons/sh_sim/README.md). Tests are in `tests/sh_sim/`. |
-| `features/living_world/` | Chibi's composition of a level's world session: which services a level gets and the bridges to `WorldClock` and `SavePoints`. See its [README](features/living_world/README.md). |
+| `addons/sh_save/` | How everything saves: the `SaveHub` autoload (save moments: scene change, quit, Android backgrounding, once a minute), app, world and player scopes, and participants with versions, migrations and quarantine. A durable feature registers a `SaveParticipant`; it never writes its own file. See its [README](addons/sh_save/README.md). Tests are in `tests/sh_save/`. |
+| `features/living_world/` | Chibi's composition of a level's world session: which services a level gets and the bridges to `WorldClock` and `SaveHub` (the world's save scope). See its [README](features/living_world/README.md). |
 
 - Compose levels from feature scenes. Keep the geometry and tuning unique to a course in its level folder. A reusable feature should load without the rooftop scene.
 - A level can assign a `RunnerWindField3D` to `runner.wind_field`. A climbable assembly can supply authored leap profiles, corners, and summit data through `get_climb_capability()`. Bind a level's `JournalLevelProgressProvider` with `runner.touch_hud.bind_journal_level_progress(provider)` to show its area in the journal.

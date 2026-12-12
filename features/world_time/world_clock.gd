@@ -7,9 +7,10 @@ extends Node
 ## The clock keeps one ever-increasing count, `world_minutes`. The hour and the
 ## day are derived from it, so time can only move forward. It advances only
 ## while the current scene is a playable level (its root is in the
-## `world_time_level` group) and the game is not paused. It is saved to its own
-## file at every `SavePoints` save point. The world waits while the game is
-## closed: loading restores the saved count with no catch-up for time away.
+## `world_time_level` group) and the game is not paused. It is an app-scope
+## `sh_save` record (`world_clock`), written at every `SaveHub` moment. The
+## world waits while the game is closed: loading restores the saved count with
+## no catch-up for time away.
 
 signal time_changed(time_of_day: float)
 ## Fires once for each new day the count reaches, including several at once.
@@ -28,8 +29,43 @@ const SYNC_INTERVAL := 2.0
 ## Guests snap to the host when they drift further than this many hours.
 const SNAP_THRESHOLD_HOURS := 0.02
 
-## Where the count is saved. Tests point a separate clock at their own file.
-var save_path := "user://world_clock.json"
+const SaveHubScript := preload("res://addons/sh_save/save_hub.gd")
+
+## The clock's record in the app scope: the count, the moon and the day length.
+class ClockSave extends SaveParticipant:
+	var clock: Node
+
+	func _init(owner: Node) -> void:
+		clock = owner
+		key = &"world_clock"
+		version = SAVE_VERSION
+
+	func _save_data() -> Dictionary:
+		return clock._to_data()
+
+	func _load_data(data: Variant, _loaded: SaveLoad) -> void:
+		clock._apply_data(data)
+
+	func _check(data: Dictionary) -> String:
+		return clock._problem(data)
+
+	func _should_write() -> bool:
+		return not clock._following_host and not clock._is_lan_guest()
+
+
+## A file to use instead of the app scope's `world_clock.json`. Tests point a
+## separate clock at their own file. Changing it while registered loads the
+## new file.
+var save_path := "":
+	set(value):
+		if value == save_path:
+			return
+		save_path = value
+		_participant.path_override = value
+		if _participant.scope() != null:
+			var scope := _participant.scope()
+			scope.unregister(_participant, false)
+			scope.register(_participant)
 ## The LAN runtime asked whether this game hosts. Tests that build their own
 ## peers clear it so the multiplayer peer alone decides.
 var lan_runtime_path := ^"/root/ColonyLan"
@@ -61,20 +97,19 @@ var running := true
 var cloud_time := 0.0
 
 var _sync_elapsed := 0.0
-var _saved_state := {}
+var _participant := ClockSave.new(self)
 ## True while this game shows a LAN host's clock instead of its own.
 var _following_host := false
 
 
 func _ready() -> void:
 	load_saved()
-	var save_points := get_node_or_null(^"/root/SavePoints")
-	if save_points != null:
-		save_points.save_point.connect(_on_save_point)
 
 
 func _exit_tree() -> void:
 	save()
+	if _participant.scope() != null:
+		_participant.scope().unregister(_participant, false)
 
 
 func _process(delta: float) -> void:
@@ -129,51 +164,45 @@ func advance_to_hour(hour: float) -> void:
 func save() -> bool:
 	if _following_host or _is_lan_guest():
 		return false
-	var state := _to_data()
-	if state == _saved_state:
-		return true
-	if not JsonSaveFile.write(save_path, state, _accepts):
-		push_warning("WorldClock: could not save %s" % save_path)
+	if _participant.scope() == null:
+		load_saved()
+	if not _participant.save_now():
+		push_warning("WorldClock: could not save %s" % _participant.scope().path_of(_participant))
 		return false
-	_saved_state = state
 	return true
 
 
-## Restores the saved count. With no save, the world starts fresh.
-func load_saved() -> JsonSaveFile.Loaded:
-	var result := JsonSaveFile.read(save_path, _accepts)
-	var data: Variant = result[1]
+## Restores the saved count (registering the record the first time). With no
+## usable save, the world starts fresh.
+func load_saved() -> SaveLoad.Result:
+	if _participant.scope() != null:
+		return _participant.scope().reload(_participant)
+	var hub := get_node_or_null(^"/root/SaveHub") as SaveHubScript if is_inside_tree() else null
+	var scope: SaveScope = hub.app if hub != null and hub.app != null else SaveScope.new("user://app")
+	scope.register(_participant)
+	return _participant.load_result
+
+
+func _apply_data(data: Variant) -> void:
 	if data == null:
 		world_minutes = START_MINUTES
 		moon_phase = 0.5
-		_saved_state = {}
 	else:
 		world_minutes = float(data.world_minutes)
 		moon_phase = float(data.moon_phase)
 		day_length_minutes = float(data.day_length_minutes)
-		_saved_state = _to_data()
-	return result[0]
 
 
 func _to_data() -> Dictionary:
-	return {
-		version = SAVE_VERSION, world_minutes = world_minutes,
-		moon_phase = moon_phase, day_length_minutes = day_length_minutes,
-	}
+	return {world_minutes = world_minutes, moon_phase = moon_phase, day_length_minutes = day_length_minutes}
 
 
-func _accepts(data: Dictionary) -> bool:
-	if int(data.get("version", -1)) != SAVE_VERSION:
-		return false
+func _problem(data: Dictionary) -> String:
 	for key in ["world_minutes", "moon_phase", "day_length_minutes"]:
 		var value: Variant = data.get(key)
 		if not (value is float or value is int) or not is_finite(float(value)) or float(value) < 0.0:
-			return false
-	return float(data.day_length_minutes) > 0.0
-
-
-func _on_save_point(_reason: StringName) -> void:
-	save()
+			return "%s is missing or invalid" % key
+	return "" if float(data.day_length_minutes) > 0.0 else "day_length_minutes must be positive"
 
 
 # --- LAN ------------------------------------------------------------------------

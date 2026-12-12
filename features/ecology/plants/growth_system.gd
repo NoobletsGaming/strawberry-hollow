@@ -33,6 +33,11 @@ func every_ticks() -> int:
 	return _every
 
 
+## Step-size independent (see `PlantRules`): catch-up may step a game hour.
+func catch_up_stride() -> int:
+	return PlantRules.stride_for(_every)
+
+
 func step(world: SimWorld, elapsed_minutes: float, ids: PackedInt64Array) -> void:
 	var identity := world.columns(PlantRules.IDENTITY)
 	var growth := world.columns(PlantRules.GROWTH)

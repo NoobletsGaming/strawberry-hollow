@@ -18,7 +18,7 @@ A plant that makes no nectar has no `nectar` component. There is no thirsty flag
 ## Files
 
 - `plant_def.gd`: `PlantDef`, the numbers for one kind. `defs/` holds the definitions, and `PlantCatalog.DEFAULT_DEFS` lists them.
-- `plant_catalog.gd`: definitions by id. A plant whose definition is missing is left untouched.
+- `plant_catalog.gd`: definitions by id. A plant whose definition is missing is left untouched by the rules, and the world save sets it aside (`PlantRules.keep_check`), keeping it as it was until a build has the definition.
 - `plant_spawn.gd`: the starting components for `SimWorld.spawn`.
 - `plant_rules.gd`: defines the columns and installs the three rules. `LivingWorld.open()` calls it.
 - `nectar_system.gd`, `growth_system.gd`, `moisture_system.gd`: the rules.
@@ -30,7 +30,7 @@ Add a `PlantDef` `.tres` under `defs/` and list it in `PlantCatalog.DEFAULT_DEFS
 
 ## Order and exactness
 
-The three rules run in `Phase.PLANTS` in this order: nectar, growth, moisture. They all run at `PlantRules.EVERY_TICKS`. Each reads its inputs as they were at the start of the step. Drying is linear, so `PlantDef.moist_minutes` gives the exact moist part of any step. As a result, one long step gives the same growth and moisture as many short ones, within float rounding. Nectar starts on the step after a plant first blooms, so it can trail by up to one step's worth there. Catch-up (#9) runs the same fixed ticks, so it matches exactly. Anything that steps plants at another rate (#31) must step all three rules for an entity together.
+The three rules run in `Phase.PLANTS` in this order: nectar, growth, moisture. They all run at `PlantRules.EVERY_TICKS`. Each reads its inputs as they were at the start of the step. Drying is linear, so `PlantDef.moist_minutes` gives the exact moist part of any step. As a result, one long step gives the same growth and moisture as many short ones, within float rounding. Nectar starts on the step after a plant first blooms, so it can trail by up to one step's worth there. Catch-up after time away (#9) steps all three rules together by `PlantRules.CATCH_UP_STRIDE` (a game hour), so growth and moisture match ticking within rounding, and nectar can trail by up to one stride at bloom. Anything that steps plants at another rate (#31) must step all three rules for an entity together.
 
 The rules use no random numbers.
 
@@ -40,4 +40,4 @@ The rules use no random numbers.
 
 ## Tests
 
-`tests/ecology/test_plant_rules.gd` covers the rules. `tests/sh_sim/test_sim_columns.gd` covers the storage. `tests/ecology/bench_plant_rules.gd` times them and is not part of the test run.
+`tests/ecology/test_plant_rules.gd` covers the rules, and `tests/ecology/test_plant_catch_up.gd` covers catch-up and the keep-check. `tests/sh_sim/test_sim_columns.gd` covers the storage. `tests/ecology/bench_plant_rules.gd` times them and is not part of the test run.
