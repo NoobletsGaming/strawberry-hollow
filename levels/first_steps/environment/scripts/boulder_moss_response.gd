@@ -303,7 +303,8 @@ func _physics_process(delta: float) -> void:
 	var runner_position := Vector3.INF
 	var pose: ChibiPoseModifier
 	if is_instance_valid(_runner):
-		runner_position = _runner.global_position
+		var runner_read_view := _runner.get_read_view()
+		runner_position = runner_read_view.get_world_position()
 		pose = _runner.pose_mod
 	var contacts: Array = []
 	if _contact_response_enabled and pose != null:
@@ -393,7 +394,7 @@ func _tick_contacts(receiver: MossSurface, contacts: Array, pose: ChibiPoseModif
 						desired = 0.72 * (1.0 - smoothstep(0.12, BRUSH_SWEEP, distance))
 		if desired <= 0.0 and side < 2 and _runner_is_brushing():
 			var lateral := _runner.global_basis.x * (-0.18 if side == 0 else 0.18)
-			var body_anchor := _runner.global_position + Vector3.UP * 0.32 + lateral
+			var body_anchor := _runner.get_read_view().get_world_position() + Vector3.UP * 0.32 + lateral
 			var target := receiver.mesh.global_transform * receiver.local_bounds.get_center()
 			var toward_surface := target - body_anchor
 			if toward_surface.length() <= BRUSH_BODY_RADIUS:
@@ -490,13 +491,16 @@ func _project_surface(receiver: MossSurface, point: Vector3, normal: Vector3, ha
 func _runner_is_brushing() -> bool:
 	if not is_instance_valid(_runner):
 		return false
-	return _runner.is_on_floor() or _runner.current_state in ["Climbing", "MantleUp", "LedgeShimmy"]
+	var runner_read_view := _runner.get_read_view()
+	return runner_read_view.is_grounded() \
+		or runner_read_view.get_movement_mode() in ["Climbing", "MantleUp", "LedgeShimmy"]
 
 
 func _foot_contact(pose: ChibiPoseModifier, side: int) -> Dictionary:
 	var planted := pose.get_ground_press_contact(side)
-	if not planted.is_empty() or _runner.current_state != "Locomotion" \
-			or not _runner.is_on_floor() or _runner.resolved_planar_speed < 0.65:
+	var runner_read_view := _runner.get_read_view()
+	if not planted.is_empty() or runner_read_view.get_movement_mode() != "Locomotion" \
+			or not runner_read_view.is_grounded() or runner_read_view.get_planar_speed() < 0.65:
 		return planted
 	# Keep the authored sole projection for support hulls. Each receiver caches its
 	# drawn triangles and only reprojects after the support point moves 2 cm.

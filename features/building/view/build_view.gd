@@ -407,7 +407,9 @@ func _apply_camera() -> void:
 	var basis := _basis_for(_shown_yaw, _shown_pitch)
 	# Blend by what is framed (focus, height, lens) so the lift ends without a pop.
 	var start := _return_camera.global_transform
-	var start_distance := maxf(start.origin.distance_to(_runner.global_position + Vector3.UP * 0.8), 0.5)
+	var start_distance := maxf(
+		start.origin.distance_to(_runner.get_read_view().get_world_position() + Vector3.UP * 0.8), 0.5
+	)
 	var start_focus := start.origin - start.basis.z * start_distance
 	var start_height := 2.0 * start_distance * tan(deg_to_rad(_return_camera.fov) * 0.5)
 	var fov := lerpf(_return_camera.fov, VIEW_FOV, eased)

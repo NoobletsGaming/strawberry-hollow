@@ -71,11 +71,14 @@ func _build_pole() -> void:
 
 
 func land_on_top(player: ParkourController, impact_velocity: float, was_on_floor: bool) -> bool:
-	if not is_instance_valid(player) or player.current_state != "Locomotion":
+	if not is_instance_valid(player):
+		return false
+	var read_view := player.get_read_view()
+	if not read_view.is_available() or read_view.get_movement_mode() != "Locomotion":
 		return false
 	if not was_on_floor and impact_velocity > 1.8:
 		return false
-	var local_feet := to_local(player.global_position)
+	var local_feet := to_local(read_view.get_world_position())
 	var lateral_distance := Vector2(local_feet.x, local_feet.z).length()
 	if absf(local_feet.y - pole_height) > TOP_HEIGHT_TOLERANCE:
 		return false

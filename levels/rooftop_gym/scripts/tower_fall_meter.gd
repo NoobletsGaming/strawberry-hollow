@@ -37,15 +37,16 @@ func reset_measurement() -> void:
 	_phase = Phase.WAITING
 	last_measurement.clear()
 	if is_instance_valid(_player):
-		_previous_feet = _player.global_position
+		_previous_feet = _player.get_read_view().get_world_position()
 	_show_readout("")
 
 
 func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(_player) or not is_instance_valid(_launch_marker) or not is_instance_valid(_drop_water):
 		return
-	var feet := _player.global_position
-	var grounded := _player.is_on_floor()
+	var runner_read_view := _player.get_read_view()
+	var feet := runner_read_view.get_world_position()
+	var grounded := runner_read_view.is_grounded()
 	match _phase:
 		Phase.WAITING, Phase.READY:
 			_check_launch(feet, grounded)
@@ -89,7 +90,8 @@ func _sample_fall(feet: Vector3, grounded: bool) -> void:
 
 
 func _sample_entry(feet: Vector3, grounded: bool) -> void:
-	var wants_dive := _player.current_state == "PoolSwim" and _player.chibi_input != null and _player.chibi_input.dive_held
+	var wants_dive := _player.get_read_view().get_movement_mode() == "PoolSwim" \
+		and _player.chibi_input != null and _player.chibi_input.dive_held
 	if wants_dive or not _drop_water.contains_horizontal(feet):
 		_publish_result()
 		return

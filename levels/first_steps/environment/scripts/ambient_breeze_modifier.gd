@@ -45,7 +45,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	applied_strength = lerpf(applied_strength, target_strength, response)
 	var scarf_target := 1.0 if runner_body.scarf_glide_phase == &"stowed" else 0.0
 	_scarf_transition_weight = lerpf(_scarf_transition_weight, scarf_target, response)
-	var gust := runner_body.wind_velocity if not runner_body.is_on_floor() else Vector3.ZERO
+	var gust := runner_body.wind_velocity if not runner_body.get_read_view().is_grounded() else Vector3.ZERO
 	if applied_strength <= 0.001 and gust.is_zero_approx():
 		return
 

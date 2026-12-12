@@ -119,7 +119,7 @@ func _set_up_building() -> void:
 	elif loaded == SaveLoad.Result.UNREADABLE:
 		builder.warning = UNREADABLE
 	layout.changed.connect(_save)
-	build_view.entered.connect(func() -> void: layout.set_visitor(runner.global_position))
+	build_view.entered.connect(func() -> void: layout.set_visitor(runner.get_read_view().get_world_position()))
 	build_view.leaving.connect(func() -> void: layout.set_visitor(null))
 	build_view.leaving.connect(func() -> void:
 		if builder.warning == SAVE_FAILED:
@@ -172,7 +172,7 @@ func _place_runner_at_spawn() -> void:
 
 ## The boundary should hold; this returns Chibi if a move ever slips past it.
 func _physics_process(_delta: float) -> void:
-	var at := runner.global_position
+	var at := runner.get_read_view().get_world_position()
 	var inside := Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), HomeShell.OUTLINE)
 	if at.y < -2.0 or not inside:
 		_place_runner_at_spawn()

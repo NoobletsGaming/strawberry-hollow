@@ -239,10 +239,12 @@ func _physics_process(_delta: float) -> void:
 			if Input.is_action_just_pressed(action, true):
 				start_at_developer_section(action)
 				break
-	if _runner.global_position.y <= fall_limit_y:
+	var runner_read_view := _runner.get_read_view()
+	var runner_position := runner_read_view.get_world_position()
+	if runner_position.y <= fall_limit_y:
 		_recover_from_fall()
 	if _chunk_streamer != null:
-		_chunk_streamer.update_interest(_runner.global_position)
+		_chunk_streamer.update_interest(runner_read_view.get_world_position())
 
 
 func _recover_from_fall() -> void:
@@ -327,7 +329,11 @@ func _setup_chunk_streaming() -> void:
 	_chunk_streamer.chunk_activated.connect(_on_chunk_activated)
 	_chunk_streamer.chunk_failed.connect(_on_chunk_failed)
 	add_child(_chunk_streamer)
-	_chunk_streamer.update_interest(_runner.global_position if _runner != null else global_position)
+	var runner_read_view: ChibiRunnerReadView
+	if _runner != null:
+		runner_read_view = _runner.get_read_view()
+	var interest_position := runner_read_view.get_world_position() if runner_read_view != null else global_position
+	_chunk_streamer.update_interest(interest_position)
 
 
 func _setup_lan_session() -> void:
@@ -389,11 +395,15 @@ func ensure_streamed_cell_ready(cell: Vector2i, max_frames: int = 240) -> bool:
 	if _chunk_streamer == null or not _chunk_paths.has(cell):
 		return false
 	_chunk_streamer.retain_cell(cell)
-	_chunk_streamer.update_interest(_runner.global_position if _runner != null else global_position)
+	var runner_read_view: ChibiRunnerReadView
+	if _runner != null:
+		runner_read_view = _runner.get_read_view()
+	var interest_position := runner_read_view.get_world_position() if runner_read_view != null else global_position
+	_chunk_streamer.update_interest(interest_position)
 	var ready := await _wait_for_streamed_cell_ready(cell, max_frames)
 	_chunk_streamer.release_cell(cell)
-	if _runner != null:
-		_chunk_streamer.update_interest(_runner.global_position)
+	if _runner != null and runner_read_view != null:
+		_chunk_streamer.update_interest(runner_read_view.get_world_position())
 	return ready
 
 

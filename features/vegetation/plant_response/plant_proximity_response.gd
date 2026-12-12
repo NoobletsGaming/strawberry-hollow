@@ -250,8 +250,9 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(runner):
 		set_physics_process(false)
 		return
-	var player := runner.global_position
-	var dry := runner.get_active_water() == null
+	var read_view := runner.get_read_view()
+	var player := read_view.get_world_position()
+	var dry := not read_view.has_active_water()
 	var nearby := _plant_ids_near(player)
 	for id in nearby:
 		_active_plants[id] = true

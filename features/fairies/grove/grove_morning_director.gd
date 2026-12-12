@@ -513,7 +513,7 @@ func _process(delta: float) -> void:
 		_runner = get_node_or_null(runner_path) as ParkourController
 		if _runner == null:
 			return
-	var runner_pos := _runner.global_position
+	var runner_pos := _runner.get_read_view().get_world_position()
 	var witnesses := _get_witness_positions(runner_pos)
 
 	# Station A slow drip cadence (D01)
@@ -934,7 +934,8 @@ func _project_square_phase_immediately() -> void:
 					_ceremony_beat_flags[&"hush_drip"] = true
 				if t_cur >= 9.9:
 					_ceremony_beat_flags[&"whisper_toes"] = true
-			var runner_pos := _runner.global_position if _runner != null else Vector3.ZERO
+			var runner_pos := _runner.get_read_view().get_world_position() \
+				if is_instance_valid(_runner) else Vector3.ZERO
 			_project_square_phase_visuals(0.0, runner_pos, child, carer, newborn)
 
 
@@ -1371,7 +1372,7 @@ func apply_session_snapshot(snap: Dictionary) -> void:
 		force_porters_settled_state(true)
 	var time_jumped := absf(_session.square_phase_elapsed - prev_elapsed) >= 1.2
 	if not _is_host_authority() and _session.square_phase != prev_phase and _runner != null:
-		_apply_phase_enter_cues(_session.square_phase, _runner.global_position)
+		_apply_phase_enter_cues(_session.square_phase, _runner.get_read_view().get_world_position())
 	if _session.square_phase != prev_phase or (_session.square_phase == &"welcomed" and prev_phase != &"welcomed") or time_jumped:
 		_project_square_phase_immediately()
 	if _session.cup_nudged_aside:
