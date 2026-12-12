@@ -5,6 +5,9 @@ extends Node3D
 ## simulation.
 
 const COURSE_CONTROLS_SCENE := preload("res://levels/nature_obstacle_course/controls/course_controls.tscn")
+const RUNNER_AUTOMATIC_REACTIONS_SCRIPT := preload(
+	"res://features/runner/expressions/scripts/runner_automatic_reactions.gd"
+)
 const RESETTABLE_GROUP: StringName = &"nature_course_resettable"
 const PLACEMENT_SPOT_GROUP: StringName = &"nature_course_place_spot"
 const FALL_RECOVERY_GROUP: StringName = &"nature_course_fall_recovery"
@@ -25,6 +28,7 @@ var world_session: WorldSession
 var _checkpoints: Array[Marker3D] = []
 var _selected_checkpoint_index := 0
 var _course_controls: CanvasLayer
+var _runner_automatic_reactions: Node
 var _fall_recovery_queued := false
 
 
@@ -48,6 +52,9 @@ func _ready() -> void:
 	runner.adaptive_grounded_movement = adaptive_grounded_movement_enabled and not developer_baseline
 	if runner.chibi_input != null:
 		runner.chibi_input.set_adaptive_facing_enabled(runner.adaptive_grounded_movement)
+	if runner.anim_ctrl != null:
+		runner.anim_ctrl.set_adaptive_traversal_enabled(runner.adaptive_grounded_movement)
+	_setup_runner_automatic_reactions()
 
 	_course_controls = COURSE_CONTROLS_SCENE.instantiate() as CanvasLayer
 	_course_controls.name = "CourseControls"
@@ -156,6 +163,8 @@ func restart_from_checkpoint(index: int = -1) -> bool:
 	actor_rotation.y = spawn_yaw
 	runner.global_rotation = actor_rotation
 	runner.reset_for_respawn(checkpoint.global_position)
+	if is_instance_valid(_runner_automatic_reactions):
+		_runner_automatic_reactions.call("reset")
 	if runner.camera_ctrl != null:
 		runner.camera_ctrl.yaw = float(checkpoint.get_meta(&"camera_yaw", spawn_yaw))
 		runner.camera_ctrl.pitch = float(checkpoint.get_meta(&"camera_pitch", DEFAULT_CAMERA_PITCH))
@@ -225,6 +234,16 @@ func _bind_course_fixtures() -> void:
 	for node in _course_nodes_in_group(FALL_RECOVERY_GROUP):
 		if node is Area3D and not node.body_entered.is_connected(_on_fall_recovery_body_entered):
 			node.body_entered.connect(_on_fall_recovery_body_entered)
+
+
+func _setup_runner_automatic_reactions() -> void:
+	if runner == null or not runner.adaptive_grounded_movement \
+			or not is_instance_valid(runner.expression_director):
+		return
+	_runner_automatic_reactions = RUNNER_AUTOMATIC_REACTIONS_SCRIPT.new() as Node
+	_runner_automatic_reactions.name = "RunnerAutomaticReactions"
+	add_child(_runner_automatic_reactions)
+	_runner_automatic_reactions.call("setup", runner, true)
 
 
 func _on_fall_recovery_body_entered(body: Node3D) -> void:

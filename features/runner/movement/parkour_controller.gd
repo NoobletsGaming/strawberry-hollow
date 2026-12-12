@@ -151,6 +151,7 @@ var ledge_wall_normal: Vector3 = Vector3.FORWARD
 var ledge_support: Node3D = null
 var ledge_capsule_pad: float = 0.0
 var ledge_hang_time: float = 0.0
+var _adaptive_ledge_entry_duration := 0.0
 var ledge_shimmy_cooldown: float = 0.0
 var mantle_alpha: float = 0.0
 var _mantle_duration: float = 0.88
@@ -158,6 +159,8 @@ var _mantle_start: Vector3 = Vector3.ZERO
 var _mantle_hang: Vector3 = Vector3.ZERO
 var _mantle_lift: Vector3 = Vector3.ZERO
 var _mantle_end: Vector3 = Vector3.ZERO
+var _mantle_anchors: MantleAnchors
+var _mantle_clip_start := 0.0
 var shimmy_phase: float = 0.0
 var shimmy_step_duration: float = 0.0
 var shimmy_start_edge: Vector3 = Vector3.ZERO
@@ -274,6 +277,7 @@ var _wall_jump_buffer := 0.0
 var _wall_jump_direction := Vector2.ZERO
 var _wall_upward_leap := false
 var _wall_lateral_gap_intent_pending := false
+var _adaptive_wall_beat: StringName = &""
 var _wall_lateral_gap_opposite_was_held := false
 var _wall_lateral_gap_one_hand_request_sign := 0.0
 var _wall_lateral_gap_one_hand_horizontal_release_sign := 0.0
@@ -521,10 +525,12 @@ func transition_to(new_state: String) -> void:
 		_rope_guide_bend = null
 	if current_state == "Climbing" and is_wall_climbing():
 		_clear_wall_climb(_wall_mantle_active)
-	if current_state == "MantleUp" and _wall_mantle_active:
-		_wall_mantle_active = false
-		if camera_ctrl != null:
-			camera_ctrl.set_climbing_camera(false)
+	if current_state == "MantleUp":
+		_mantle_anchors = null
+		if _wall_mantle_active:
+			_wall_mantle_active = false
+			if camera_ctrl != null:
+				camera_ctrl.set_climbing_camera(false)
 	if current_state == "LedgeTransfer" and new_state != "LedgeTransfer":
 		_ledge_transfer.reset()
 		_ledge_transfer_opposite_was_held = false
@@ -554,6 +560,7 @@ func transition_to(new_state: String) -> void:
 
 func reset_for_respawn(spawn_position: Vector3) -> void:
 	_clear_rope_swing_backflip()
+	_adaptive_ledge_entry_duration = 0.0
 	if expression_director != null:
 		expression_director.clear_requests()
 	wind_reset_serial += 1
@@ -1144,11 +1151,13 @@ func request_slide_or_roll() -> void:
 			_ledge_drop_coast_axis = carry.normalized()
 			_ledge_drop_coast_time = LEDGE_DROP_COAST_DURATION if not carry.is_zero_approx() else 0.0
 			_drop_ledge_traversal(carry + outward * 1.4 + Vector3.DOWN * 1.2)
+			_play_adaptive_air_beat(&"release", "FallLoop", 0.23, 0.35)
 		"RopeLine", "ZipLine":
 			_drop_from_parkour_line()
 		"Climbing":
 			if is_wall_climbing():
 				_drop_from_wall(_wall_climb.frame.z * 1.05 + Vector3.DOWN * 0.5)
+				_play_adaptive_air_beat(&"climb_exit", "FallLoop", 0.23, 0.70)
 
 
 func _execute_ground_jump() -> void:
@@ -2161,6 +2170,26 @@ func _update_speed_vault(delta: float) -> void:
 		anim_ctrl.set_traversal_phase("SpeedVault", _vault_alpha)
 	if _vault_alpha >= 1.0:
 		_finish_traversal(_vault_exit_velocity)
+		if adaptive_grounded_movement and anim_ctrl != null:
+			_begin_adaptive_vault_landing()
+
+
+func _begin_adaptive_vault_landing() -> void:
+	var floor := get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(
+			global_position + Vector3.UP * 0.06, global_position - Vector3.UP * 0.14,
+			WORLD_MASK, [get_rid()]
+		)
+	)
+	var normal: Vector3 = floor.get("normal", Vector3.ZERO)
+	if normal.y < cos(floor_max_angle):
+		return
+	var drop := maxf(0.0, _vault_points[-2].y - (floor["position"] as Vector3).y)
+	var descent_time := (1.0 - VAULT_PHASES[-2]) * _vault_duration
+	var arrival := _vault_exit_velocity - Vector3.UP * (drop / maxf(descent_time, 0.01))
+	var impact := maxf(0.0, -arrival.dot(normal))
+	if impact > 0.2 and jump_buffer_timer <= 0.0:
+		anim_ctrl.begin_running_landing(impact)
 
 
 # ---------------------------------------------------------------------------
@@ -2193,7 +2222,7 @@ func try_grab_ledge(manual_drop_recatch: bool = false) -> bool:
 	add_flow_boost(0.06)
 	if juice:
 		juice.play_sfx("LedgeGrab")
-	_play_anim("LedgeHang")
+	_play_ledge_catch_animation()
 	transition_to("LedgeHang")
 	return true
 
@@ -2364,6 +2393,8 @@ func _hold_current_ledge() -> void:
 
 func _update_ledge_transfer(delta: float) -> void:
 	var move_input := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
+	var previous_flight_progress := _ledge_transfer.progress
+	var was_committed := _ledge_transfer.committed
 	var opposite_held := _ledge_transfer.opposite_launch_input_matches(move_input)
 	var opposite_pressed := opposite_held and not _ledge_transfer_opposite_was_held
 	if _ledge_transfer.is_in_flight() and opposite_pressed:
@@ -2386,6 +2417,8 @@ func _update_ledge_transfer(delta: float) -> void:
 		if _ledge_transfer.committed:
 			velocity = _ledge_transfer.get_airborne_velocity()
 			rotation.y = _ledge_transfer.get_facing_yaw()
+			if adaptive_grounded_movement and anim_ctrl != null:
+				_update_adaptive_ledge_flight(was_committed, previous_flight_progress)
 		return
 	if kind == &"cancel":
 		ledge_edge_point = result["edge"]
@@ -2432,10 +2465,34 @@ func _update_ledge_transfer(delta: float) -> void:
 		_ledge_one_hand_horizontal_release_sign = signf(move_input.x) \
 			if catch_hand_count == 1 and _ledge_transfer.opposite_launch_input_matches(move_input) else 0.0
 		_ledge_catch_settle_time = 0.14 if catch_hand_count == 2 else 0.0
-		_play_anim("LedgeHang")
+		_play_ledge_catch_animation()
 		if juice != null:
 			juice.play_sfx("LedgeGrab", 0.03)
 		transition_to("LedgeHang")
+
+
+func _play_ledge_catch_animation() -> void:
+	_adaptive_ledge_entry_duration = 0.0
+	if adaptive_grounded_movement and anim_ctrl != null \
+			and anim_ctrl.play_adaptive_traversal(&"climb_enter", 0.18, 0.10, 0.74):
+		current_anim_label = "LedgeHang"
+		_adaptive_ledge_entry_duration = 0.18
+	else:
+		_play_anim("LedgeHang")
+
+
+func _update_adaptive_ledge_flight(was_committed: bool, previous_progress: float) -> void:
+	var push_end := 0.30
+	var progress := _ledge_transfer.progress
+	if not was_committed:
+		var push_duration := _ledge_transfer.get_flight_duration() * push_end
+		anim_ctrl.play_adaptive_traversal(&"jump_start", push_duration, 0.09, 0.72)
+	if progress < push_end:
+		return
+	if previous_progress < push_end:
+		anim_ctrl.play_adaptive_traversal(&"jump_flight", 0.0, 0.10, 0.10)
+	var flight_pose := lerpf(0.10, 0.72, inverse_lerp(push_end, 1.0, progress))
+	anim_ctrl.set_adaptive_traversal_phase(&"jump_flight", flight_pose)
 
 
 func _update_ledge_hang(delta: float) -> void:
@@ -2447,7 +2504,8 @@ func _update_ledge_hang(delta: float) -> void:
 	if not _try_move_to_ledge(ledge_edge_point, ledge_wall_normal, ledge_capsule_pad):
 		_drop_ledge_traversal()
 		return
-	_play_anim("LedgeHang")
+	if ledge_hang_time >= _adaptive_ledge_entry_duration:
+		_play_anim("LedgeHang")
 
 	var move_in := chibi_input.move_vec if chibi_input else Vector2.ZERO
 	if not is_zero_approx(_ledge_one_hand_horizontal_release_sign):
@@ -3096,10 +3154,10 @@ func get_contact_snapshot() -> ParkourContactSnapshot:
 
 func start_ledge_mantle() -> bool:
 	_ledge_transfer.clear_blocked_shimmy_direction()
-	return _try_ledge_mantle(ledge_edge_point, ledge_wall_normal)
+	return _try_ledge_mantle(ledge_edge_point, ledge_wall_normal, ledge_support)
 
 
-func _try_ledge_mantle(edge: Vector3, normal: Vector3) -> bool:
+func _try_ledge_mantle(edge: Vector3, normal: Vector3, grip_support: Node3D) -> bool:
 	var space := get_world_3d().direct_space_state
 	_mantle_start = global_position
 	var hang_edge := edge
@@ -3122,19 +3180,90 @@ func _try_ledge_mantle(edge: Vector3, normal: Vector3) -> bool:
 		ledge_capsule_pad = 0.0
 		var facing := -normal
 		rotation.y = atan2(-facing.x, -facing.z)
+		_capture_mantle_anchors(grip_support, floor.get("collider") as Node3D)
 		_begin_mantle()
 		return true
 	return false
 
 
+func _capture_mantle_anchors(grip_support: Node3D, landing_support: Node3D) -> void:
+	_mantle_anchors = null
+	if not adaptive_grounded_movement or not is_instance_valid(grip_support) \
+			or not is_instance_valid(landing_support):
+		return
+	_mantle_anchors = MantleAnchors.new()
+	_mantle_anchors.grip = grip_support
+	_mantle_anchors.landing = landing_support
+	_mantle_anchors.start_local = grip_support.to_local(_mantle_start)
+	_mantle_anchors.hang_local = grip_support.to_local(_mantle_hang)
+	_mantle_anchors.lift_local = grip_support.to_local(_mantle_lift)
+	_mantle_anchors.edge_local = grip_support.to_local(ledge_edge_point)
+	_mantle_anchors.normal_local = grip_support.global_basis.transposed() * ledge_wall_normal
+	_mantle_anchors.landing_local = landing_support.to_local(_mantle_end)
+
+
+class MantleAnchors:
+	var grip: Node3D
+	var landing: Node3D
+	var start_local: Vector3
+	var hang_local: Vector3
+	var lift_local: Vector3
+	var edge_local: Vector3
+	var normal_local: Vector3
+	var landing_local: Vector3
+
+
+func _refresh_mantle_anchors() -> bool:
+	if _mantle_anchors == null:
+		return true
+	var grip := _mantle_anchors.grip
+	var landing := _mantle_anchors.landing
+	if not is_instance_valid(grip) or not grip.is_inside_tree() \
+			or not is_instance_valid(landing) or not landing.is_inside_tree():
+		return false
+	_mantle_start = grip.to_global(_mantle_anchors.start_local)
+	_mantle_hang = grip.to_global(_mantle_anchors.hang_local)
+	_mantle_end = landing.to_global(_mantle_anchors.landing_local)
+	_mantle_lift = grip.to_global(_mantle_anchors.lift_local)
+	_mantle_lift.y = _mantle_end.y
+	ledge_edge_point = grip.to_global(_mantle_anchors.edge_local)
+	var normal := grip.global_basis.inverse().transposed() * _mantle_anchors.normal_local
+	ledge_wall_normal = normal.slide(Vector3.UP).normalized()
+	if ledge_wall_normal.length_squared() < 0.5:
+		return false
+	if grip is AnimatableBody3D or landing is AnimatableBody3D:
+		var query := PhysicsRayQueryParameters3D.create(
+			_mantle_end + Vector3.UP * 0.08, _mantle_end - Vector3.UP * 0.10,
+			WORLD_MASK, [get_rid()]
+		)
+		var floor := get_world_3d().direct_space_state.intersect_ray(query)
+		if floor.get("collider") != landing \
+				or (floor.get("normal", Vector3.ZERO) as Vector3).y < cos(floor_max_angle):
+			return false
+	rotation.y = atan2(ledge_wall_normal.x, ledge_wall_normal.z)
+	return true
+
+
 func _begin_mantle() -> void:
 	mantle_alpha = 0.0
 	_mantle_duration = clampf(lerpf(config.mantle_base_duration, config.mantle_base_duration * 0.85, flow_level), 0.25, 2.0)
+	_mantle_clip_start = 0.0
+	if adaptive_grounded_movement and anim_ctrl != null:
+		var rise := maxf(0.0, _mantle_end.y - _mantle_start.y)
+		var lift_amount := smoothstep(0.22, 0.72, rise)
+		_mantle_duration *= lerpf(0.86, 1.15, lift_amount)
+		_mantle_clip_start = lerpf(0.15, 0.02, lift_amount)
+		anim_ctrl.set_adaptive_mantle_rise(rise)
 	velocity = Vector3.ZERO
 	add_flow_boost(config.ledge_flow_boost)
 	if juice:
 		juice.play_sfx("Mantle")
-	_play_action("MantleUp", _mantle_duration)
+	if adaptive_grounded_movement and anim_ctrl != null and anim_ctrl.play_adaptive_traversal(
+		&"mantle", _mantle_duration, 0.12, _mantle_clip_start
+	):
+		current_anim_label = "MantleUp"
+	else:
+		_play_action("MantleUp", _mantle_duration)
 	transition_to("MantleUp")
 
 
@@ -3152,14 +3281,32 @@ func _mantle_position(phase: float) -> Vector3:
 
 func _update_mantle(delta: float) -> void:
 	var phase := minf(1.0, mantle_alpha + delta / _mantle_duration)
-	if not try_move_traversal(_mantle_position(phase)):
-		_drop_ledge_traversal()
+	if not _refresh_mantle_anchors() or not try_move_traversal(_mantle_position(phase)):
+		if not _try_recover_mantle_grip():
+			_drop_ledge_traversal()
 		return
 	mantle_alpha = phase
 	if anim_ctrl != null:
 		anim_ctrl.set_traversal_phase("MantleUp", mantle_alpha)
+		if adaptive_grounded_movement:
+			var clip_phase := lerpf(_mantle_clip_start, 1.0, mantle_alpha)
+			anim_ctrl.set_adaptive_traversal_phase(&"mantle", clip_phase)
 	if mantle_alpha >= 1.0:
 		_finish_traversal(Vector3.ZERO)
+
+
+func _try_recover_mantle_grip() -> bool:
+	if _mantle_anchors == null or mantle_alpha >= 0.20 or _wall_mantle_active \
+			or not _refresh_ledge_local_frame() or not _ledge_supports_current_edge():
+		return false
+	var hang_offset := _mantle_hang - _ledge_feet(ledge_edge_point, ledge_wall_normal)
+	var source_pad := maxf(0.0, hang_offset.dot(ledge_wall_normal))
+	if not _try_move_to_ledge(ledge_edge_point, ledge_wall_normal, source_pad):
+		return false
+	ledge_capsule_pad = source_pad
+	_play_anim("LedgeHang")
+	transition_to("LedgeHang")
+	return true
 
 
 func _finish_traversal(exit_velocity: Vector3) -> void:
@@ -3304,7 +3451,9 @@ func _start_wall_kick() -> void:
 		juice.spawn_flow_sparkle(get_capsule_center())
 	transition_to("Locomotion")
 	_wall_run_entry_armed = true
-	_start_air_animation("WallKick", 0.42)
+	var beat := &"wallrun_jump_r" if _wall_run_side > 0.0 else &"wallrun_jump_l"
+	if not _play_adaptive_air_beat(beat, "WallKick", 0.42):
+		_start_air_animation("WallKick", 0.42)
 
 
 # ---------------------------------------------------------------------------
@@ -4300,7 +4449,9 @@ func _try_mount_wall(
 		_wall_climb.setup(self, collision_shape, offsets, lengths, ChibiPoseModifier.WALL_CLIMB_BODY_INSET)
 		_wall_climb_rig = pose_mod
 	var maximum_hand_height := _manual_drop_max_target_height() if manual_drop_recatch else INF
-	if not _wall_climb.try_attach(direction, manual, grounded_approach, maximum_hand_height):
+	if not _wall_climb.try_attach(
+		direction, manual, grounded_approach, maximum_hand_height, adaptive_grounded_movement
+	):
 		return false
 	_set_world_collision(true)
 	velocity = Vector3.ZERO
@@ -4379,6 +4530,8 @@ func _update_wall_climb(delta: float) -> void:
 	velocity = _wall_climb.outward_velocity
 	if pose_mod != null:
 		_wall_climb.present(pose_mod)
+	if adaptive_grounded_movement and anim_ctrl != null:
+		_update_adaptive_wall_animation()
 	if result == WallClimbMotion.Result.CAUGHT:
 		if _wall_climb.get_lateral_gap_catch_hand_count() == 1 \
 				and not is_zero_approx(_wall_lateral_gap_one_hand_request_sign) \
@@ -4386,8 +4539,8 @@ func _update_wall_climb(delta: float) -> void:
 			_wall_lateral_gap_one_hand_horizontal_release_sign = _wall_lateral_gap_one_hand_request_sign
 		_wall_lateral_gap_one_hand_request_sign = 0.0
 		if juice != null:
-			if _wall_climb.has_route_profile():
-				_play_tower_catch_foley(before, previous_contacts)
+			if _wall_climb.has_route_profile() or adaptive_grounded_movement:
+				_play_climb_contact_foley(before, previous_contacts)
 			else:
 				juice.play_sfx("LedgeGrab", 0.03)
 		var caught_upward_leap := before == WallClimbMotion.Phase.JUMP and _wall_upward_leap
@@ -4399,7 +4552,34 @@ func _update_wall_climb(delta: float) -> void:
 			_begin_wall_climb_jump(_wall_jump_direction)
 
 
-func _play_tower_catch_foley(phase: int, previous_contacts: Array[Dictionary]) -> void:
+func _update_adaptive_wall_animation() -> void:
+	var beat: StringName
+	var duration := 0.0
+	var contact := _wall_climb.get_contact_snapshot()
+	match _wall_climb.phase:
+		WallClimbMotion.Phase.ATTACH:
+			beat = &"climb_enter"
+			duration = 0.22
+		WallClimbMotion.Phase.HOLD:
+			beat = &"climb_idle"
+		WallClimbMotion.Phase.REACH, WallClimbMotion.Phase.CORNER:
+			var direction := contact.direction_world
+			var lateral := direction.dot(_wall_climb.frame.x)
+			var vertical := direction.dot(_wall_climb.frame.y)
+			if absf(lateral) > absf(vertical):
+				beat = &"climb_right" if lateral > 0.0 else &"climb_left"
+			else:
+				beat = &"climb_up" if vertical >= 0.0 else &"climb_down"
+		_:
+			_adaptive_wall_beat = &""
+			return
+	var start_phase := 0.70 if beat == &"climb_enter" else 0.0
+	if beat != _adaptive_wall_beat and anim_ctrl.play_adaptive_traversal(beat, duration, 0.10, start_phase):
+		_adaptive_wall_beat = beat
+	anim_ctrl.set_adaptive_traversal_phase(beat, contact.progress)
+
+
+func _play_climb_contact_foley(phase: int, previous_contacts: Array[Dictionary]) -> void:
 	var light_catch := phase == WallClimbMotion.Phase.REACH or phase == WallClimbMotion.Phase.CORNER
 	juice.play_tower_foley("Shimmy" if light_catch else "LedgeGrab", _wall_climb._hand_center(), -7.0)
 	# The completed stance can keep an old shoe planted or leave it free.
@@ -4409,7 +4589,11 @@ func _play_tower_catch_foley(phase: int, previous_contacts: Array[Dictionary]) -
 			continue
 		var point: Vector3 = contact["point"]
 		var previous := previous_contacts[limb]
-		if previous.is_empty() or point.distance_squared_to(previous["point"]) > 0.0009:
+		var same_plant := not previous.is_empty() and point.distance_squared_to(previous["point"]) <= 0.0009
+		if adaptive_grounded_movement and not previous.is_empty() and contact.get("collider") == previous.get("collider"):
+			var local_point: Vector3 = contact["collider_local_point"]
+			same_plant = local_point.distance_squared_to(previous["collider_local_point"]) <= 0.0009
+		if not same_plant:
 			juice.play_tower_foley("Step2", point, -13.0)
 			break
 
@@ -4457,9 +4641,11 @@ func _try_start_wall_mantle(summit_only: bool = false) -> bool:
 	ledge_edge_point = lip["edge"]
 	ledge_wall_normal = _wall_climb.frame.z
 	_mantle_start = global_position
+	_mantle_hang = global_position
 	_mantle_lift = lip["lift"]
 	_mantle_end = lip["landing"]
 	_wall_mantle_active = true
+	_capture_mantle_anchors(lip.get("support") as Node3D, lip.get("landing_support") as Node3D)
 	_begin_mantle()
 	return true
 
@@ -4474,6 +4660,7 @@ func _play_wall_climb_jump_pose() -> void:
 
 func _clear_wall_climb(keep_camera: bool) -> void:
 	_wall_climb.reset()
+	_adaptive_wall_beat = &""
 	_wall_lateral_gap_intent_pending = false
 	_wall_lateral_gap_opposite_was_held = false
 	_wall_lateral_gap_one_hand_request_sign = 0.0
@@ -4566,7 +4753,7 @@ func try_climb_out_of_pool() -> bool:
 	if ledge_grab_cooldown > 0.0:
 		return false
 	var ledge := _find_ledge()
-	if ledge.is_empty() or not _try_ledge_mantle(ledge["edge"], ledge["normal"]):
+	if ledge.is_empty() or not _try_ledge_mantle(ledge["edge"], ledge["normal"], ledge.get("support") as Node3D):
 		return false
 	add_flow_boost(0.06)
 	set_active_water_body(null)
@@ -4618,6 +4805,18 @@ func _start_air_animation(key: String, duration: float, clip_fraction: float = 1
 	_air_anim_timer = duration
 	land_anim_timer = 0.0
 	_play_action(key, duration, 0.055, clip_fraction)
+
+
+func _play_adaptive_air_beat(
+	beat: StringName, label: String, duration: float, start_phase: float = 0.0
+) -> bool:
+	if not adaptive_grounded_movement or anim_ctrl == null \
+			or not anim_ctrl.play_adaptive_traversal(beat, duration, 0.09, start_phase):
+		return false
+	_air_anim_timer = duration
+	land_anim_timer = 0.0
+	current_anim_label = label
+	return true
 
 
 static func _quad_bezier(a: Vector3, b: Vector3, c: Vector3, t: float) -> Vector3:

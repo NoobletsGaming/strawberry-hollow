@@ -349,6 +349,10 @@ func get_airborne_velocity() -> Vector3:
 	return _last_velocity
 
 
+func get_flight_duration() -> float:
+	return _flight_duration
+
+
 func get_facing_yaw() -> float:
 	if not committed or progress <= 0.52:
 		return _source_yaw

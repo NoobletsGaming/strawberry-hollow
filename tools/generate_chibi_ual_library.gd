@@ -11,7 +11,7 @@ const LIBRARY_PATH := "res://assets/characters/animations/chibi_ual_library.tres
 const TARGET_SCENE := "res://assets/characters/chibi_runner.glb"
 const TARGET_SKELETON_PATH := "Armature/Skeleton3D"
 const TARGET_ANIMATION_ROOT := ".."
-const EXPECTED_CLIPS := 113
+const EXPECTED_CLIPS := 115
 const GENERATOR_VERSION := 1
 const SOURCE_LICENSE := "CC0-1.0"
 const SOURCE_PUBLISHER := "Quaternius"
@@ -107,6 +107,8 @@ func _fail(message: String) -> void:
 
 
 func _generate_library() -> void:
+	var existing_library_text := FileAccess.get_file_as_string(LIBRARY_PATH) \
+		if FileAccess.file_exists(LIBRARY_PATH) else ""
 	var selection_value: Variant = JSON.parse_string(FileAccess.get_file_as_string(SELECTION_PATH))
 	if not selection_value is Dictionary:
 		_fail("Could not read animation selection JSON: " + SELECTION_PATH)
@@ -223,6 +225,8 @@ func _generate_library() -> void:
 	if library_error != OK:
 		_fail("Could not save AnimationLibrary (error %d)." % library_error)
 		return
+	if not _preserve_animation_library_resource_ids(LIBRARY_PATH, existing_library_text):
+		return
 	var manifest := {
 		"schema_version": 1,
 		"generator_version": GENERATOR_VERSION,
@@ -258,6 +262,53 @@ func _generate_library() -> void:
 	_target_root.free()
 	print("Generated %d clips at %s (library ID: %s)." % [clip_metadata.size(), LIBRARY_PATH, manifest.runtime_library_id])
 	quit()
+
+
+func _preserve_animation_library_resource_ids(library_path: String, existing_text: String) -> bool:
+	if existing_text.is_empty():
+		return true
+	var generated_text := FileAccess.get_file_as_string(library_path)
+	if generated_text.is_empty():
+		_fail("Could not read generated AnimationLibrary: " + library_path)
+		return false
+	var external_resource_pattern := RegEx.new()
+	if external_resource_pattern.compile(
+		"\\[ext_resource type=\"Animation\" path=\"([^\"]+)\" id=\"([^\"]+)\"\\]"
+	) != OK:
+		_fail("Could not compile AnimationLibrary resource ID pattern.")
+		return false
+	var existing_ids: Dictionary = {}
+	var next_id := 0
+	for match_value in external_resource_pattern.search_all(existing_text):
+		var resource_path := match_value.get_string(1)
+		var resource_id := match_value.get_string(2)
+		existing_ids[resource_path] = resource_id
+		next_id = maxi(next_id, resource_id.get_slice("_", 0).to_int())
+	var replacements: Dictionary = {}
+	for match_value in external_resource_pattern.search_all(generated_text):
+		var resource_path := match_value.get_string(1)
+		var generated_id := match_value.get_string(2)
+		var preserved_id := String(existing_ids.get(resource_path, ""))
+		if preserved_id.is_empty():
+			next_id += 1
+			preserved_id = "%d_%04x" % [next_id, resource_path.hash() & 0xffff]
+		replacements[generated_id] = preserved_id
+	for generated_id: String in replacements:
+		var preserved_id := String(replacements[generated_id])
+		generated_text = generated_text.replace(
+			"id=\"%s\"" % generated_id, "id=\"%s\"" % preserved_id
+		)
+		generated_text = generated_text.replace(
+			"ExtResource(\"%s\")" % generated_id,
+			"ExtResource(\"%s\")" % preserved_id
+		)
+	var output := FileAccess.open(library_path, FileAccess.WRITE)
+	if output == null:
+		_fail("Could not preserve AnimationLibrary resource IDs: " + library_path)
+		return false
+	output.store_string(generated_text)
+	output.close()
+	return true
 
 
 func _load_target_rig(selection: Dictionary) -> bool:
@@ -488,7 +539,9 @@ func _verify_generated_library() -> void:
 		return
 	var clips: Array = selection.get("clips", [])
 	if clips.size() != EXPECTED_CLIPS or library.get_animation_list().size() != EXPECTED_CLIPS:
-		_fail("Expected 113 selected and registered animations; found %d/%d." % [clips.size(), library.get_animation_list().size()])
+		_fail("Expected %d selected and registered animations; found %d/%d." % [
+			EXPECTED_CLIPS, clips.size(), library.get_animation_list().size()
+		])
 		return
 	var packed := ResourceLoader.load(TARGET_SCENE) as PackedScene
 	if packed == null:
@@ -527,7 +580,7 @@ func _verify_generated_library() -> void:
 			errors.append("Resource name mismatch for " + name)
 	var manifest_clips: Array = manifest.get("clips", [])
 	if manifest_clips.size() != EXPECTED_CLIPS:
-		errors.append("Import manifest must enumerate exactly 113 clips.")
+		errors.append("Import manifest must enumerate exactly %d clips." % EXPECTED_CLIPS)
 	if not manifest.get("root_motion_policy", "").contains("never drive CharacterBody3D"):
 		errors.append("Import manifest does not state the root-motion authority boundary.")
 	rig.free()
@@ -536,5 +589,7 @@ func _verify_generated_library() -> void:
 			push_error(error)
 		quit(1)
 		return
-	print("Verified 113 Chibi animations, %d target bone tracks, stable `ual/<name>` names, and manifest root-motion policy." % total_tracks)
+	print("Verified %d Chibi animations, %d target bone tracks, stable `ual/<name>` names, and manifest root-motion policy." % [
+		EXPECTED_CLIPS, total_tracks
+	])
 	quit()

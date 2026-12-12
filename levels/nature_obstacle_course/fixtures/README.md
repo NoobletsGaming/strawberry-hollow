@@ -8,4 +8,4 @@
 
 `course_wind_field.gd` and `current_water.gd` provide the local steady wind and water current. The course root owns wind binding. Neither provider reads the global clock, saves state, or needs phase reset.
 
-`placement_spot.gd` is an Area3D limited to the player's inventory in this visit. It exposes `bind_runner`, `can_place`, `try_place`, and `reset_fixture`. It does not call colony-building or world-save APIs.
+`placement_spot.gd` is an Area3D limited to the player's inventory in this visit. It exposes `bind_runner`, `can_place`, `try_place`, and `reset_fixture`. It delegates placement geometry to `course_build_layout_adapter.gd`, which uses the shared in-memory `BuildLayout.check` and `BuildLayout.commit` rules, then resets by rebuilding that layout. Neither script registers a save participant, calls colony progression, or writes a world-save record.

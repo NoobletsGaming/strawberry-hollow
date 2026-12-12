@@ -145,6 +145,16 @@
       "source_clip": "Climb_Up"
     },
     {
+      "runtime_name": "ClimbUp_1m_RM",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "ClimbUp_1m_RM"
+    },
+    {
+      "runtime_name": "ClimbUp_2m_RM",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "ClimbUp_2m_RM"
+    },
+    {
       "runtime_name": "Dodge_Left",
       "source_bundle": "UAL1_Source",
       "source_clip": "Dodge_Left"

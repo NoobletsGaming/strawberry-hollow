@@ -61,7 +61,7 @@ func _ready() -> void:
 		if meadow != null:
 			meadow.bind_runner(_player, _plant_response)
 		_setup_rooftop_footprints()
-		var reactions := preload("res://levels/rooftop_gym/scripts/rooftop_reactions.gd").new()
+		var reactions := preload("res://features/runner/expressions/scripts/runner_automatic_reactions.gd").new()
 		reactions.name = "RooftopReactions"
 		add_child(reactions)
 		reactions.setup(_player)

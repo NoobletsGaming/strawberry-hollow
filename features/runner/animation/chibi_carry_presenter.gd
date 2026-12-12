@@ -57,6 +57,8 @@ func reset_transient_presentation() -> void:
 	_bob_elapsed = 0.0
 	_pose_weight = 0.0
 	_hand_targets_world.clear()
+	if is_instance_valid(runner) and runner.anim_ctrl != null:
+		runner.anim_ctrl.set_adaptive_carry_animation(false)
 	if carry_pose_modifier != null:
 		carry_pose_modifier.target_worlds = PackedVector3Array()
 		carry_pose_modifier.pose_weight = 0.0
@@ -94,6 +96,8 @@ func _process(delta: float) -> void:
 	if selected_root != null:
 		selected_root.visible = eligible and has_selected_item and acknowledgement_root == null
 	var has_carry_visual := has_selected_item or acknowledgement_root != null
+	if runner.anim_ctrl != null:
+		runner.anim_ctrl.set_adaptive_carry_animation(eligible and has_carry_visual)
 	var target_weight := 1.0 if eligible and has_carry_visual else 0.0
 	_pose_weight = move_toward(_pose_weight, target_weight, maxf(delta, 0.0) * 8.0)
 	if carry_pose_modifier != null:

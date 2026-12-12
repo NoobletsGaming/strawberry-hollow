@@ -1,4 +1,4 @@
-[gd_scene load_steps=46 format=3]
+[gd_scene load_steps=48 format=3]
 
 [ext_resource type="Script" path="res://levels/nature_obstacle_course/nature_obstacle_course.gd" id="1_course"]
 [ext_resource type="PackedScene" path="res://levels/nature_obstacle_course/terrain/nature_course_terrain.tscn" id="2_terrain"]
@@ -74,6 +74,14 @@ roughness = 0.92
 [sub_resource type="StandardMaterial3D" id="MaterialMarker"]
 albedo_color = Color(0.77, 0.67, 0.42, 1)
 roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MaterialMotionPlatform"]
+albedo_color = Color(0.37, 0.24, 0.14, 1)
+roughness = 0.92
+
+[sub_resource type="StandardMaterial3D" id="MaterialMotionGrip"]
+albedo_color = Color(0.69, 0.43, 0.23, 1)
+roughness = 0.86
 
 [sub_resource type="BoxShape3D" id="HubShape"]
 size = Vector3(8, 0.2, 6)
@@ -161,6 +169,12 @@ metadata/camera_pitch = -0.18
 position = Vector3(0, 0.12, -27)
 metadata/checkpoint_id = "roots_and_branches"
 metadata/display_name = "Roots and Branches"
+metadata/camera_pitch = -0.18
+
+[node name="MixedWorldRoute" type="Marker3D" parent="Checkpoints"]
+position = Vector3(-10.2, 0.1, -33.5)
+metadata/checkpoint_id = "mixed_world_route"
+metadata/display_name = "World Route Approach"
 metadata/camera_pitch = -0.18
 
 [node name="WindAndMotion" type="Marker3D" parent="Checkpoints"]
@@ -687,6 +701,41 @@ rotation = Vector3(0, 0, 0)
 fixture_size = Vector3(0.45, 0.2, 2)
 fixture_material = SubResource("MaterialStone")
 
+[node name="WorldRouteApproachPad" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(-10.2, 0.1, -33.5)
+fixture_size = Vector3(3, 0.2, 2.8)
+fixture_material = SubResource("MaterialPath")
+
+[node name="FixedPlatformStartPad" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(-3.6, 0.1, -39.2)
+fixture_size = Vector3(1.4, 0.2, 1.8)
+fixture_material = SubResource("MaterialPath")
+
+[node name="FixedPlatformSupportLeft" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(-2.4, 0.1, -39.2)
+fixture_size = Vector3(0.45, 0.2, 2)
+fixture_material = SubResource("MaterialStone")
+
+[node name="FixedPlatform" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(0, 0.65, -39.2)
+fixture_size = Vector3(2, 0.2, 1.8)
+fixture_material = SubResource("MaterialMotionPlatform")
+
+[node name="FixedPlatformSupportRight" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(1.2, 0.1, -39.2)
+fixture_size = Vector3(0.45, 0.2, 2)
+fixture_material = SubResource("MaterialStone")
+
+[node name="FixedPlatformFinishPad" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(2, 0.1, -39.2)
+fixture_size = Vector3(1.4, 0.2, 1.8)
+fixture_material = SubResource("MaterialPath")
+
+[node name="FixedGripApproachPad" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(9.6, 0.1, -39.2)
+fixture_size = Vector3(3, 0.2, 1.8)
+fixture_material = SubResource("MaterialPath")
+
 [node name="WaterApproach" parent="FixtureRoutes" instance=ExtResource("4_box")]
 position = Vector3(0, 0.1, -41)
 rotation = Vector3(0, 0, 0)
@@ -990,6 +1039,7 @@ travel_axis = Vector3(1, 0, 0)
 travel_distance = 2.4
 cycle_seconds = 6.0
 start_phase_seconds = 0.0
+platform_material = SubResource("MaterialMotionPlatform")
 
 [node name="RotatingGrip" parent="FixtureRoutes/Moving" groups=["nature_course_resettable"] instance=ExtResource("14_rotating")]
 position = Vector3(5.6, 1.45, -35)
@@ -997,6 +1047,12 @@ grip_length = 1.8
 grip_thickness = 0.14
 rotation_period_seconds = 8.0
 start_phase_seconds = 0.0
+grip_material = SubResource("MaterialMotionGrip")
+
+[node name="FixedRotatingGripCounterpart" parent="FixtureRoutes/Moving" instance=ExtResource("4_box")]
+position = Vector3(9.6, 1.45, -39.2)
+fixture_size = Vector3(1.8, 0.14, 0.14)
+fixture_material = SubResource("MaterialMotionGrip")
 
 [node name="BalanceBeam" parent="FixtureRoutes/StationPractice" instance=ExtResource("16_beam")]
 position = Vector3(-6.4, 0.23, -36.5)
