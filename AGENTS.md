@@ -140,6 +140,7 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 | `addons/` | Vendored Godot integrations and editor plugins, and first-party `sh_*` addons. Keep upstream files, version information, and licenses together. First-party addons are generic: no game code. |
 | `addons/sh_sim/` | The simulation core, world session and services. See its [README](addons/sh_sim/README.md). Tests are in `tests/sh_sim/`. |
 | `addons/sh_save/` | How everything saves: the `SaveHub` autoload (save moments: scene change, quit, Android backgrounding, once a minute), app, world and player scopes, and participants with versions, migrations and quarantine. A durable feature registers a `SaveParticipant`; it never writes its own file. See its [README](addons/sh_save/README.md). Tests are in `tests/sh_save/`. |
+| `addons/sh_events/` | Scoped buses of typed announcements (`EventBus`): past tense, after the owner commits, released when the scope ends. The world's bus is `WorldEvents` in `features/living_world/`; what does not belong on it is in that README. See its [README](addons/sh_events/README.md). Tests are in `tests/sh_events/`. |
 | `features/living_world/` | Chibi's composition of a level's world session: which services a level gets and the bridges to `WorldClock` and `SaveHub` (the world's save scope). See its [README](features/living_world/README.md). |
 
 - Compose levels from feature scenes. Keep the geometry and tuning unique to a course in its level folder. A reusable feature should load without the rooftop scene.

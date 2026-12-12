@@ -12,10 +12,12 @@ extends RefCounted
 ## scripts still compile where autoload names are not registered yet.
 ##
 ## Every session gets a `WorldSaveService`: the world's `sh_save` scope, fed
-## by the `SaveHub` moments. Later services join here, not in the levels: the
-## event bus (#29) and the view binder (#10). A simulated level's world is
-## the world record `sim` (`SimRecord`): it loads and catches up inside
-## `open()`, before the level spawns anything.
+## by the `SaveHub` moments, and a `WorldEventsService`: the world's event bus.
+## Later services join here, not in the levels, such as the view binder (#10).
+## A simulated level's world is the world record `sim` (`SimRecord`): it
+## loads and catches up inside `open()`, before the level spawns anything.
+
+const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 
 
 ## Create, attach and start the level's session. `simulated` adds the living
@@ -30,6 +32,8 @@ static func open(level: Node, world_id: StringName, runner: Node3D = null,
 	var session := WorldSession.new()
 	session.name = "WorldSession"
 	session.world_id = world_id
+	# First, so it closes last: every other service can announce until then.
+	session.add_service(WorldEventsService.new())
 	var sim: SimService = null
 	if simulated:
 		session.time = WorldClockTime.new(root.get_node_or_null(^"WorldClock") as WorldClockTime.WorldClockScript)
@@ -49,4 +53,14 @@ static func open(level: Node, world_id: StringName, runner: Node3D = null,
 		session.interest.track(&"runner", runner)
 	level.add_child(session)
 	session.start()
+	_bind_pickups(level, session)
 	return session
+
+
+## Hand the session to the level's world pickups so they can announce what is
+## picked up. They are the level's own children and are ready by now. A
+## pickup spawned later is bound by whatever spawns it.
+static func _bind_pickups(level: Node, session: WorldSession) -> void:
+	for node in level.get_tree().get_nodes_in_group(PickupItem.GROUP):
+		if level.is_ancestor_of(node) and node is PickupItem:
+			(node as PickupItem).bind_world_session(session)

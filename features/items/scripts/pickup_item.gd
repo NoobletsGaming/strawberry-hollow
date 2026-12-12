@@ -10,6 +10,9 @@ const BLOCKING_MASK := 1 | 4 # World and Climbable
 @export var item_definition: ItemDefinition
 @export_range(1, 999, 1) var quantity: int = 1
 var _taken := false
+## The loaded world, to announce pickups on its event bus. Handed down by the
+## level (`LivingWorld.open()` binds the level's own pickups).
+var _world_session: WorldSession
 
 var remaining_count: int:
 	get:
@@ -18,6 +21,10 @@ var remaining_count: int:
 
 func _enter_tree() -> void:
 	add_to_group(GROUP)
+
+
+func bind_world_session(world_session: WorldSession) -> void:
+	_world_session = world_session
 
 
 func is_reachable(picker: PhysicsBody3D, origin: Vector3) -> bool:
@@ -48,4 +55,16 @@ func take(picker: PhysicsBody3D, origin: Vector3) -> void:
 		queue_free()
 	else:
 		_taken = false
+	_report_pickup(picker, accepted_count)
+
+
+## After the actor's inventory accepted `accepted_count`: the local signal,
+## then the world's announcement.
+func _report_pickup(picker: PhysicsBody3D, accepted_count: int) -> void:
 	picked_up.emit(picker, item_definition.id, accepted_count)
+	if not is_instance_valid(_world_session):
+		return
+	var events := WorldEventsService.events_of(_world_session)
+	if events != null:
+		events.announce_item_picked_up(_world_session.interest.key_of(picker), item_definition.id,
+				accepted_count, global_position)
