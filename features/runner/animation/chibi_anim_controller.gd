@@ -6,6 +6,10 @@ extends Node
 signal ground_foot_contact(side: StringName)
 
 const GAIT_PATH := "parameters/LocomotionGait/"
+const UAL_LIBRARY_PATH := "res://assets/characters/animations/chibi_ual_library.tres"
+const UAL_LIBRARY_NAME: StringName = &"ual"
+const UAL_FORWARD_WALK: StringName = &"ual/Walk_Fwd"
+const UAL_FORWARD_JOG: StringName = &"ual/Jog_Fwd"
 const TRAVERSAL_STATES := ["SpeedVault", "MantleUp", "ShimmyL", "ShimmyR"]
 const ROPE_CUT_STATES := ["RopeHang", "RopeClimb", "RopeDrop"]
 const LEFT_STRIKE_PHASE := 0.0
@@ -20,6 +24,11 @@ const SWIM_IDLE_CADENCE := 0.32
 const SWIM_GLIDE_CADENCE := 0.16
 const WADE_CYCLE_DISTANCE := 1.24
 const WADE_MAX_CYCLES_PER_SECOND := 1.42
+# Walk_Fwd covers slow analog movement. Its reference pace follows the measured
+# partial-strength playtest rather than the normal full-input run speed.
+const WALK_REFERENCE_SPEED := 1.0
+const WALK_TO_JOG_START_SPEED_RATIO := 0.20
+const WALK_TO_JOG_END_SPEED_RATIO := 0.55
 
 const LOOPING_ANIMS := [
 	"Anim_Chibi_Idle", "Anim_Chibi_Run", "Anim_Chibi_Sprint",
@@ -72,9 +81,13 @@ var current_state: String = "LocomotionGait"
 var _playback: AnimationNodeStateMachinePlayback
 var _swim_gait_blend_curve: Curve
 var _ground_weight: float = 0.0
+var _walk_jog_blend: float = 0.0
 var _sprint_blend: float = 0.0
 var _run_clip_length: float = 1.0
+var _walk_clip_length: float = 1.0
 var _sprint_clip_length: float = 1.0
+var _run_animation_name: StringName = &"Anim_Chibi_Run"
+var _walk_animation_available: bool = false
 var _ground_phase_previous: float = 0.0
 var _ground_phase: float = 0.0
 var _running_landing_elapsed: float = RUNNING_LANDING_DURATION
@@ -112,14 +125,24 @@ func setup(player: AnimationPlayer, tree: AnimationTree) -> void:
 
 	# Ensure loop modes and continuous quaternion hemispheres on every imported clip
 	for anim_name in anim_player.get_animation_list():
+		# The UAL library carries its authored loop metadata. Avoid rewriting those
+		# shared resource values; the live gait nodes below explicitly loop their clips.
+		if String(anim_name).begins_with("ual/"):
+			continue
 		var anim := anim_player.get_animation(anim_name)
 		if anim != null:
 			anim.loop_mode = Animation.LOOP_LINEAR if (anim_name in LOOPING_ANIMS) else Animation.LOOP_NONE
 			_rectify_anim_quaternions(anim)
-	var run_clip := anim_player.get_animation(&"Anim_Chibi_Run")
+	_mount_ual_library()
+	_run_animation_name = _resolve_animation(UAL_FORWARD_JOG, &"Anim_Chibi_Run")
+	_walk_animation_available = anim_player.has_animation(UAL_FORWARD_WALK)
+	var run_clip := anim_player.get_animation(_run_animation_name)
+	var walk_clip := anim_player.get_animation(UAL_FORWARD_WALK) if _walk_animation_available else null
 	var sprint_clip := anim_player.get_animation(&"Anim_Chibi_Sprint")
 	if run_clip != null:
 		_run_clip_length = maxf(run_clip.length, 0.001)
+	if walk_clip != null:
+		_walk_clip_length = maxf(walk_clip.length, 0.001)
 	if sprint_clip != null:
 		_sprint_clip_length = maxf(sprint_clip.length, 0.001)
 
@@ -224,24 +247,21 @@ func _make_ground_gait() -> AnimationNodeBlendTree:
 	var tree := AnimationNodeBlendTree.new()
 	var idle := AnimationNodeAnimation.new()
 	idle.animation = &"Anim_Chibi_Idle"
-	var run := AnimationNodeAnimation.new()
-	run.animation = &"Anim_Chibi_Run"
-	run.use_custom_timeline = true
-	run.timeline_length = 1.0
-	run.stretch_time_scale = true
-	run.loop_mode = Animation.LOOP_LINEAR
-	var sprint := AnimationNodeAnimation.new()
-	sprint.animation = &"Anim_Chibi_Sprint"
-	sprint.use_custom_timeline = true
-	sprint.timeline_length = 1.0
-	sprint.stretch_time_scale = true
-	sprint.loop_mode = Animation.LOOP_LINEAR
+	var run := _make_stride_animation(_run_animation_name)
+	var sprint := _make_stride_animation(&"Anim_Chibi_Sprint")
 	var strides := AnimationNodeBlendSpace1D.new()
-	strides.min_space = 0.0
-	strides.max_space = 1.0
 	strides.sync_mode = AnimationNodeBlendSpace1D.SYNC_MODE_CYCLIC_MUTABLE
-	strides.add_blend_point(run, 0.0, -1, "Run")
-	strides.add_blend_point(sprint, 1.0, -1, "Sprint")
+	if _walk_animation_available:
+		strides.min_space = 0.0
+		strides.max_space = 2.0
+		strides.add_blend_point(_make_stride_animation(UAL_FORWARD_WALK), 0.0, -1, "Walk")
+		strides.add_blend_point(run, 1.0, -1, "Jog")
+		strides.add_blend_point(sprint, 2.0, -1, "Sprint")
+	else:
+		strides.min_space = 0.0
+		strides.max_space = 1.0
+		strides.add_blend_point(run, 0.0, -1, "Run")
+		strides.add_blend_point(sprint, 1.0, -1, "Sprint")
 	var idle_blend := AnimationNodeBlend2.new()
 	idle_blend.sync = true
 	var ground_phase := AnimationNodeTimeSeek.new()
@@ -255,6 +275,36 @@ func _make_ground_gait() -> AnimationNodeBlendTree:
 	tree.connect_node("IdleBlend", 1, "GroundPhase")
 	tree.connect_node("output", 0, "IdleBlend")
 	return tree
+
+
+func _make_stride_animation(animation_name: StringName) -> AnimationNodeAnimation:
+	var stride := AnimationNodeAnimation.new()
+	stride.animation = animation_name
+	stride.use_custom_timeline = true
+	stride.timeline_length = 1.0
+	stride.stretch_time_scale = true
+	stride.loop_mode = Animation.LOOP_LINEAR
+	return stride
+
+
+func _mount_ual_library() -> void:
+	if anim_player == null or anim_player.has_animation_library(UAL_LIBRARY_NAME):
+		return
+	if not ResourceLoader.exists(UAL_LIBRARY_PATH):
+		return
+	var library := ResourceLoader.load(UAL_LIBRARY_PATH) as AnimationLibrary
+	if library == null:
+		push_warning("Chibi animation controller could not load the UAL library")
+		return
+	var error := anim_player.add_animation_library(UAL_LIBRARY_NAME, library)
+	if error != OK:
+		push_warning("Chibi animation controller could not mount the UAL library: %s" % error_string(error))
+
+
+func _resolve_animation(preferred: StringName, fallback: StringName) -> StringName:
+	if anim_player != null and anim_player.has_animation(preferred):
+		return preferred
+	return fallback
 
 
 func _rectify_anim_quaternions(anim: Animation) -> void:
@@ -280,9 +330,24 @@ func set_locomotion_gait(planar_speed: float, config: ParkourConfig, delta: floa
 	_ground_weight = lerpf(_ground_weight, move_weight, response)
 	var sprint_weight := smoothstep(config.sprint_anim_threshold, config.max_flow_speed, planar_speed)
 	_sprint_blend = lerpf(_sprint_blend, sprint_weight, response)
+	# A low-speed walk and jog share one continuous phase. The Walk-to-Jog blend uses
+	# the existing idle-to-run speed band, so it adds presentation without a new input
+	# or movement mode.
+	if _walk_animation_available:
+		var walk_jog_target := smoothstep(
+			config.base_run_speed * WALK_TO_JOG_START_SPEED_RATIO,
+			config.base_run_speed * WALK_TO_JOG_END_SPEED_RATIO,
+			planar_speed
+		)
+		_walk_jog_blend = lerpf(_walk_jog_blend, walk_jog_target, response)
+	else:
+		_walk_jog_blend = 0.0
 	# One shared phase follows traveled distance. Normalize each clip to a one-second
 	# timeline, while its authored length × reference speed defines its cycle distance.
 	var run_cycle_distance := _run_clip_length * config.base_run_speed
+	if _walk_animation_available:
+		var walk_cycle_distance := _walk_clip_length * WALK_REFERENCE_SPEED
+		run_cycle_distance = lerpf(walk_cycle_distance, run_cycle_distance, _walk_jog_blend)
 	var sprint_cycle_distance := _sprint_clip_length * config.max_flow_speed
 	var cycle_distance := lerpf(run_cycle_distance, sprint_cycle_distance, _sprint_blend)
 	var wade_cycle_distance := maxf(WADE_CYCLE_DISTANCE, planar_speed / WADE_MAX_CYCLES_PER_SECOND)
@@ -301,7 +366,10 @@ func _apply_ground_gait() -> void:
 	if anim_tree == null:
 		return
 	anim_tree.set(GAIT_PATH + "IdleBlend/blend_amount", _ground_weight)
-	anim_tree.set(GAIT_PATH + "Strides/blend_position", _sprint_blend)
+	var stride_position := _sprint_blend
+	if _walk_animation_available:
+		stride_position += _walk_jog_blend
+	anim_tree.set(GAIT_PATH + "Strides/blend_position", stride_position)
 
 
 func get_ground_phase() -> float:
@@ -493,6 +561,7 @@ func _process(delta: float) -> void:
 
 func reset_for_respawn() -> void:
 	_ground_weight = 0.0
+	_walk_jog_blend = 0.0
 	_sprint_blend = 0.0
 	_ground_phase_previous = 0.0
 	_ground_phase = 0.0

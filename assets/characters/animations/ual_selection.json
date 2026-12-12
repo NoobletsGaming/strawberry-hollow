@@ -1,0 +1,583 @@
+{
+  "schema_version": 1,
+  "source_packs": {
+    "UAL1_Source": {
+      "t_pose": "A_Tpose.tres"
+    },
+    "UAL2_Source": {
+      "t_pose": "A_TPose.tres"
+    }
+  },
+  "runtime_library_path": "res://assets/characters/animations/chibi_ual_library.tres",
+  "runtime_library_id": "ual",
+  "target_scene": "res://assets/characters/chibi_runner.glb",
+  "target_skeleton_path": "Armature/Skeleton3D",
+  "target_animation_root": "..",
+  "clips": [
+    {
+      "runtime_name": "Crawl_Bwd",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crawl_Bwd"
+    },
+    {
+      "runtime_name": "Crawl_Enter",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crawl_Enter"
+    },
+    {
+      "runtime_name": "Crawl_Exit",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crawl_Exit"
+    },
+    {
+      "runtime_name": "Crawl_Fwd",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crawl_Fwd"
+    },
+    {
+      "runtime_name": "Crawl_Idle",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crawl_Idle"
+    },
+    {
+      "runtime_name": "Crawl_Left",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crawl_Left"
+    },
+    {
+      "runtime_name": "Crawl_Right",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crawl_Right"
+    },
+    {
+      "runtime_name": "Crouch_Bwd",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crouch_Bwd"
+    },
+    {
+      "runtime_name": "Crouch_Bwd_L",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crouch_Bwd_L"
+    },
+    {
+      "runtime_name": "Crouch_Bwd_R",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crouch_Bwd_R"
+    },
+    {
+      "runtime_name": "Crouch_Enter",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crouch_Enter"
+    },
+    {
+      "runtime_name": "Crouch_Exit",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crouch_Exit"
+    },
+    {
+      "runtime_name": "Crouch_Fwd",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crouch_Fwd"
+    },
+    {
+      "runtime_name": "Crouch_Fwd_L",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crouch_Fwd_L"
+    },
+    {
+      "runtime_name": "Crouch_Fwd_R",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crouch_Fwd_R"
+    },
+    {
+      "runtime_name": "ClimbLedge",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "ClimbLedge"
+    },
+    {
+      "runtime_name": "ClimbLedge_RM",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "ClimbLedge_RM"
+    },
+    {
+      "runtime_name": "Climb_Down",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Climb_Down"
+    },
+    {
+      "runtime_name": "Climb_Enter",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Climb_Enter"
+    },
+    {
+      "runtime_name": "Climb_Exit",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Climb_Exit"
+    },
+    {
+      "runtime_name": "Climb_Idle",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Climb_Idle"
+    },
+    {
+      "runtime_name": "Climb_Left",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Climb_Left"
+    },
+    {
+      "runtime_name": "Climb_Left_RM",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Climb_Left_RM"
+    },
+    {
+      "runtime_name": "Climb_Right",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Climb_Right"
+    },
+    {
+      "runtime_name": "Climb_Right_RM",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Climb_Right_RM"
+    },
+    {
+      "runtime_name": "Climb_Up",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Climb_Up"
+    },
+    {
+      "runtime_name": "Dodge_Left",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Dodge_Left"
+    },
+    {
+      "runtime_name": "Dodge_Right",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Dodge_Right"
+    },
+    {
+      "runtime_name": "GroundSit_Enter",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "GroundSit_Enter"
+    },
+    {
+      "runtime_name": "GroundSit_Exit",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "GroundSit_Exit"
+    },
+    {
+      "runtime_name": "GroundSit_Idle",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "GroundSit_Idle"
+    },
+    {
+      "runtime_name": "Jump",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jump"
+    },
+    {
+      "runtime_name": "Jump_Land",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jump_Land"
+    },
+    {
+      "runtime_name": "Jump_Start",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jump_Start"
+    },
+    {
+      "runtime_name": "Roll",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Roll"
+    },
+    {
+      "runtime_name": "Sitting_Enter",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Sitting_Enter"
+    },
+    {
+      "runtime_name": "Sitting_Exit",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Sitting_Exit"
+    },
+    {
+      "runtime_name": "Sitting_Idle",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Sitting_Idle"
+    },
+    {
+      "runtime_name": "PickUp_Kneeling",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "PickUp_Kneeling"
+    },
+    {
+      "runtime_name": "PickUp_Table",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "PickUp_Table"
+    },
+    {
+      "runtime_name": "Swim_Fwd",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Swim_Fwd"
+    },
+    {
+      "runtime_name": "Swim_Idle",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Swim_Idle"
+    },
+    {
+      "runtime_name": "Sprint",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Sprint"
+    },
+    {
+      "runtime_name": "Sprint_Enter",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Sprint_Enter"
+    },
+    {
+      "runtime_name": "Sprint_Exit",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Sprint_Exit"
+    },
+    {
+      "runtime_name": "Turn90_L",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Turn90_L"
+    },
+    {
+      "runtime_name": "Turn90_R",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Turn90_R"
+    },
+    {
+      "runtime_name": "Walk",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Walk"
+    },
+    {
+      "runtime_name": "Idle",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Idle"
+    },
+    {
+      "runtime_name": "Idle_LookAround",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Idle_LookAround"
+    },
+    {
+      "runtime_name": "Jog_Bwd",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jog_Bwd"
+    },
+    {
+      "runtime_name": "Jog_Bwd_L",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jog_Bwd_L"
+    },
+    {
+      "runtime_name": "Jog_Bwd_R",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jog_Bwd_R"
+    },
+    {
+      "runtime_name": "Jog_Fwd",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jog_Fwd"
+    },
+    {
+      "runtime_name": "Jog_Fwd_L",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jog_Fwd_L"
+    },
+    {
+      "runtime_name": "Jog_Fwd_R",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jog_Fwd_R"
+    },
+    {
+      "runtime_name": "Jog_Fwd_LeanL",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jog_Fwd_LeanL"
+    },
+    {
+      "runtime_name": "Jog_Fwd_LeanR",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jog_Fwd_LeanR"
+    },
+    {
+      "runtime_name": "Jog_Left",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jog_Left"
+    },
+    {
+      "runtime_name": "Jog_Right",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Jog_Right"
+    },
+    {
+      "runtime_name": "Crouch_Right",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crouch_Right"
+    },
+    {
+      "runtime_name": "Crouch_Left",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crouch_Left"
+    },
+    {
+      "runtime_name": "Crouch_Idle",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Crouch_Idle"
+    },
+    {
+      "runtime_name": "Sitting_Idle02",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Sitting_Idle02"
+    },
+    {
+      "runtime_name": "Sitting_Nodding",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Sitting_Nodding"
+    },
+    {
+      "runtime_name": "Sitting_Talking",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Sitting_Talking"
+    },
+    {
+      "runtime_name": "Idle_Torch",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Idle_Torch"
+    },
+    {
+      "runtime_name": "Interact",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Interact"
+    },
+    {
+      "runtime_name": "Drink",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Drink"
+    },
+    {
+      "runtime_name": "Dance",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Dance"
+    },
+    {
+      "runtime_name": "Fixing_Kneeling",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Fixing_Kneeling"
+    },
+    {
+      "runtime_name": "Push",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Push"
+    },
+    {
+      "runtime_name": "Push_Enter",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Push_Enter"
+    },
+    {
+      "runtime_name": "Push_Exit",
+      "source_bundle": "UAL1_Source",
+      "source_clip": "Push_Exit"
+    },
+    {
+      "runtime_name": "Walk_Bwd",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Walk_Bwd"
+    },
+    {
+      "runtime_name": "Walk_Bwd_L",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Walk_Bwd_L"
+    },
+    {
+      "runtime_name": "Walk_Bwd_R",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Walk_Bwd_R"
+    },
+    {
+      "runtime_name": "Walk_Carry",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Walk_Carry"
+    },
+    {
+      "runtime_name": "Walk_Fwd",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Walk_Fwd"
+    },
+    {
+      "runtime_name": "Walk_Fwd_L",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Walk_Fwd_L"
+    },
+    {
+      "runtime_name": "Walk_Fwd_R",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Walk_Fwd_R"
+    },
+    {
+      "runtime_name": "Walk_L",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Walk_L"
+    },
+    {
+      "runtime_name": "Walk_R",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Walk_R"
+    },
+    {
+      "runtime_name": "WallRun_Jump_L",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "WallRun_Jump_L"
+    },
+    {
+      "runtime_name": "WallRun_Jump_R",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "WallRun_Jump_R"
+    },
+    {
+      "runtime_name": "WallRun_L",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "WallRun_L"
+    },
+    {
+      "runtime_name": "WallRun_R",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "WallRun_R"
+    },
+    {
+      "runtime_name": "Turn180_R_RM",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Turn180_R_RM"
+    },
+    {
+      "runtime_name": "Turn180_L_RM",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Turn180_L_RM"
+    },
+    {
+      "runtime_name": "Surprise",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Surprise"
+    },
+    {
+      "runtime_name": "Slide",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Slide"
+    },
+    {
+      "runtime_name": "Slide_Exit",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Slide_Exit"
+    },
+    {
+      "runtime_name": "SafetyVault_RM",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "SafetyVault_RM"
+    },
+    {
+      "runtime_name": "LayToIdle",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "LayToIdle"
+    },
+    {
+      "runtime_name": "KipUp",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "KipUp"
+    },
+    {
+      "runtime_name": "JogToFlip",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "JogToFlip"
+    },
+    {
+      "runtime_name": "Idle_Lantern",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Idle_Lantern"
+    },
+    {
+      "runtime_name": "Idle_FoldArms",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Idle_FoldArms"
+    },
+    {
+      "runtime_name": "Idle_No",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Idle_No"
+    },
+    {
+      "runtime_name": "Yes",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Yes"
+    },
+    {
+      "runtime_name": "IdleToLay",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "IdleToLay"
+    },
+    {
+      "runtime_name": "GetOffWall_2m_RM",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "GetOffWall_2m_RM"
+    },
+    {
+      "runtime_name": "Farm_Harvest",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Farm_Harvest"
+    },
+    {
+      "runtime_name": "Farm_PickingTree",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Farm_PickingTree"
+    },
+    {
+      "runtime_name": "Farm_PlantSeed",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Farm_PlantSeed"
+    },
+    {
+      "runtime_name": "Farm_ScatteringSeeds",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Farm_ScatteringSeeds"
+    },
+    {
+      "runtime_name": "Farm_Watering",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Farm_Watering"
+    },
+    {
+      "runtime_name": "Fish_Cast",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Fish_Cast"
+    },
+    {
+      "runtime_name": "Fish_Cast_Idle",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Fish_Cast_Idle"
+    },
+    {
+      "runtime_name": "Fish_OH_Idle",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Fish_OH_Idle"
+    },
+    {
+      "runtime_name": "Fish_Reel",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Fish_Reel"
+    },
+    {
+      "runtime_name": "Fish_Reel_Failed",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Fish_Reel_Failed"
+    },
+    {
+      "runtime_name": "Slide_Enter",
+      "source_bundle": "UAL2_Source",
+      "source_clip": "Slide_Start"
+    }
+  ]
+}
