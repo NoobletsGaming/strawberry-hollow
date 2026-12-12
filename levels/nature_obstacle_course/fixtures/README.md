@@ -10,7 +10,9 @@
 
 `course_moving_grip.gd` is a resettable course-only `AnimatableBody3D` with one visible box grip and a matching convex box shape. It moves along its exported `travel_axis`, returns over `cycle_seconds`, and adds a phase-aligned yaw. `reset_fixture()` restores `start_phase_seconds`; `fixture_phase_seconds()` and `set_fixture_phase_seconds(seconds)` support exact local replay. Its lane and blocker are course geometry and it reads no world-clock, save, or gameplay progression state.
 
-`seam_corner_route.gd` supplies one course-authored `WallClimbCapability.corner_point_query` for a measured inside or outside panel set. Each body remains independently collision-backed and the route's caps and foot braces use their own box shapes. The course owns the local corner point; the shared runner validates the live faces, contacts, reach, capsule path, and recovery.
+The seam wraps use untagged `measured_box.tscn` panels, caps and shoe rails. Keep the split joints flush and the rails shallow enough for the approach and capsule sweep. A short return rail covers the exposed end of the outside front panel. The runner measures the adjoining faces, shimmies to the edge, then transfers weight through overlapping hand grips. Releasing or reversing early brings Chibi back along the same curve.
+
+The grip-route test traverses each turn in both directions. It runs first with the full rails, then with bare panels for vertical shoe presses, and finally with only the caps for free legs. Each rendered turn pose must have a collision-valid loaded hand. The test checks each loaded palm and shoe against its support-local target after the pose stack. It also checks the capsule path and probes the pelvis, spine and head for obstruction.
 
 `course_wind_field.gd` and `current_water.gd` provide the local steady wind and water current. The course root owns wind binding. Neither provider reads the global clock, saves state, or needs phase reset.
 

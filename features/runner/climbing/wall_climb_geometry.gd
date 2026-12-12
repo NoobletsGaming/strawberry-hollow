@@ -451,6 +451,47 @@ static func find_adaptive_underside_contacts(
 	return contacts
 
 
+## A flat shoe needs a continuous patch facing the hip. Keep this out of
+## hand and mantle searches: a press is not an upward-facing grip.
+static func find_wall_press(
+	runner: CharacterBody3D, origin: Vector3, outward: Vector3, reach: float
+) -> Dictionary:
+	if reach <= 0.0 or not outward.is_normalized() or absf(outward.y) > FACE_MAX_VERTICAL_NORMAL:
+		return {}
+	var hit := _ray(runner, origin, origin - outward * reach)
+	var body := hit.get("collider") as Node3D
+	var normal: Vector3 = hit.get("normal", Vector3.ZERO)
+	if not _is_supported_body(body) or normal.dot(outward) < 0.95:
+		return {}
+	var point: Vector3 = hit["position"]
+	if not _press_patch_is_clear(runner, body, point, normal, point.distance_to(origin)):
+		return {}
+	var local_normal := _world_normal_to_local(body, normal)
+	return {
+		"collider": body, "point": point, "normal": normal,
+		"top_normal": normal, "surface_normal": normal, "contact_kind": &"wall_press",
+		"support_local_point": body.to_local(point), "collider_local_point": body.to_local(point),
+		"support_local_normal": local_normal,
+		"support_local_top_normal": local_normal,
+	}
+
+
+static func _press_patch_is_clear(
+	runner: CharacterBody3D, body: Node3D, point: Vector3, normal: Vector3, depth: float
+) -> bool:
+	if absf(normal.y) > FACE_MAX_VERTICAL_NORMAL or depth <= 0.0:
+		return false
+	var right := Vector3.UP.cross(normal).normalized()
+	var up := normal.cross(right)
+	for offset: Vector3 in [right * 0.03, -right * 0.03, up * 0.04, -up * 0.04]:
+		var target := point + offset
+		var sample := _ray(runner, target + normal * depth, target - normal * 0.015)
+		if sample.get("collider") != body or (sample.get("normal", Vector3.ZERO) as Vector3).dot(normal) < 0.95 \
+				or (sample["position"] as Vector3).distance_to(target) > 0.015:
+			return false
+	return true
+
+
 ## Reprojects a previously accepted adaptive anchor through its physics body's
 ## current transform. Invalid, removed or occluded supports return an empty dict.
 static func resolve_adaptive_contact(runner: CharacterBody3D, contact: Dictionary) -> Dictionary:
@@ -535,6 +576,8 @@ static func validate_adaptive_contact(runner: CharacterBody3D, contact: Dictiona
 	if hit_normal.dot(surface_normal) < 0.84 \
 		or (hit.get("position", point) as Vector3).distance_to(point) > CONTACT_SURFACE_TOLERANCE:
 		return false
+	if contact.get("contact_kind") == &"wall_press":
+		return _press_patch_is_clear(runner, collider, point, surface_normal, 0.06)
 	if contact.has("face_collider"):
 		var face_collider := contact.get("face_collider") as Node3D
 		if not _is_supported_body(face_collider) or not face_collider.is_inside_tree():

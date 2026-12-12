@@ -14,6 +14,10 @@ var _skeleton: Skeleton3D
 var _samples: Dictionary = {}
 var _failures := 0
 var _sample_root: Node
+var _corner_frames := 0
+var _corner_gaps := 0
+var _corner_overlaps: Dictionary = {}
+var _corner_shoes: Dictionary = {}
 
 
 func _initialize() -> void:
@@ -40,9 +44,148 @@ func _run() -> void:
 
 
 func _verify_traversal() -> void:
+	for footing in ["rail", "press", "free"]:
+		await _test_wrap(&"branch_seam_route", "Outside", Vector2.RIGHT, footing)
+		await _test_wrap(&"branch_inside_seam_route", "Inside", Vector2.LEFT, footing)
 	await _test_branch_underholds()
 	await _test_grip(&"fixed_grip_route", "FixedCourseGripControl", false)
 	await _test_grip(&"moving_grip_route", "CourseMovingGrip", true)
+
+
+func _test_wrap(checkpoint: StringName, side: String, direction: Vector2, footing: String) -> void:
+	if not _reset_to(checkpoint):
+		return
+	var fixture := course.get_node("FixtureRoutes/SeamRoutes/" + side + "Wrap")
+	var label := side + " " + footing
+	# Bare panels permit a vertical press. Leave only the caps to test free legs.
+	for body in fixture.get_children():
+		if ("Brace" in body.name and footing != "rail") or ("Cap" not in body.name and footing == "free"):
+			body.fixture_collision_enabled = false
+			body.visible = false
+	_check(not fixture.is_in_group(&"climbable_wall") and not fixture.has_method(&"get_climb_capability")
+		and fixture.get_children().all(func(body: Node) -> bool: return not WALL_GEOMETRY.owns_collider(body)),
+		"%s wrap uses untagged collision bodies without corner hints" % label)
+	_begin_sampling(course)
+	_corner_frames = 0
+	_corner_gaps = 0
+	_corner_overlaps.clear()
+	_corner_shoes.clear()
+	await _ticks(12)
+	if not _check(await _mount_with_input(Vector2.UP, false, 50),
+			"%s wrap catches from the approach without Jump" % label):
+		return
+	await _ticks(22)
+	var motion := runner._wall_climb
+	_check(motion.phase == WALL_MOTION.Phase.HOLD and motion._wall_capability() == null
+		and motion.frame.z.dot(Vector3.BACK) > 0.99,
+		"%s wrap settles on the front face without a capability" % label)
+	var crossed_seam := false
+	var cancelled := false
+	var arrived := false
+	var returning := false
+	var complete := false
+	var arrival := Vector3.ZERO
+	runner.chibi_input.set_touch_move(direction)
+	for tick in 520:
+		var previous := runner.global_position
+		await _ticks(1)
+		if not runner.is_wall_climbing() or not motion._point_clear(runner.global_position) \
+				or previous.distance_to(runner.global_position) > 0.06:
+			break
+		if motion.phase == WALL_MOTION.Phase.CORNER and footing == "rail" and not cancelled:
+			var source := motion._start
+			await _ticks(10)
+			runner.chibi_input.set_touch_move(-direction)
+			var reversing := false
+			for step in 18:
+				previous = runner.global_position
+				await _ticks(1)
+				if motion.phase == WALL_MOTION.Phase.HOLD:
+					break
+				reversing = motion._corner_reversing and motion._point_clear(runner.global_position) \
+					and previous.distance_to(runner.global_position) < 0.06
+				if not reversing:
+					break
+			cancelled = reversing and motion.phase == WALL_MOTION.Phase.HOLD \
+				and source.distance_to(runner.global_position) < 0.003 and motion.frame.z.dot(Vector3.BACK) > 0.99
+			_check(cancelled, "%s early reversal retraces the curve to the original stance" % label)
+			if not cancelled:
+				break
+			runner.chibi_input.set_touch_move(direction)
+			continue
+		if motion.phase != WALL_MOTION.Phase.HOLD:
+			continue
+		if not arrived and motion.frame.z.dot(Vector3.BACK) > 0.99:
+			if motion.contacts[0].get("collider") == fixture.get_node(side + "FrontCap") \
+					and motion.contacts[1].get("collider") == fixture.get_node(side + "FrontCapEast"):
+				crossed_seam = true
+		elif not arrived and motion.frame.z.dot(Vector3.RIGHT) > 0.99:
+			arrival = runner.global_position
+			arrived = true
+		elif arrived and not returning and (runner.global_position - arrival).dot(Vector3.FORWARD * direction.x) > 0.45:
+			returning = true
+			runner.chibi_input.set_touch_move(-direction)
+		elif returning and motion.frame.z.dot(Vector3.BACK) > 0.99:
+			complete = true
+			break
+	_release_inputs()
+	_check(complete and (direction == Vector2.LEFT or crossed_seam),
+		"%s traverses the seam, clears the swept turn, continues and returns" % label)
+	_check(_corner_frames > 0 and _corner_gaps == 0 and _corner_overlaps.size() == 2,
+		"%s has continuous live hand support, overlap in both directions and clear body probes (%d frames, %d misses)"
+		% [label, _corner_frames, _corner_gaps])
+	if footing == "free":
+		_check(_samples.keys().all(func(key: Array) -> bool: return key[2] < 2),
+			"%s keeps both shoes free without a surface" % label)
+	else:
+		_check(_corner_shoes.has(&"lip" if footing == "rail" else &"wall_press"),
+			"%s uses collision-backed shoe contacts during the turn" % label)
+	if complete and direction == Vector2.RIGHT and footing == "rail":
+		await _test_blocked_corner(false)
+		await _test_blocked_corner(true)
+		_check(_corner_gaps == 0, "Blocked turns retain a reachable hand until recovery or release")
+	_end_sampling(label + " wrap", 10, footing != "free")
+
+
+func _test_blocked_corner(after_catch: bool) -> void:
+	var motion := runner._wall_climb
+	runner.chibi_input.set_touch_move(Vector2.RIGHT)
+	for tick in 30:
+		await _ticks(1)
+		if motion.phase == WALL_MOTION.Phase.CORNER:
+			break
+	if not _check(motion.phase == WALL_MOTION.Phase.CORNER, "Enter the outside corner before adding a blocker"):
+		_release_inputs()
+		return
+	var source := motion._start
+	await _ticks(24 if after_catch else 5)
+	var blocker := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.04, 0.24, 0.04)
+	collision.shape = box
+	blocker.add_child(collision)
+	course.add_child(blocker)
+	var ahead := Vector3.FORWARD if after_catch else Vector3.RIGHT
+	blocker.global_position = runner.global_position + Vector3.UP * 0.7 + ahead * 0.35
+	var reversed := false
+	for tick in 26:
+		await _ticks(1)
+		reversed = reversed or motion._corner_reversing
+		if motion.phase != WALL_MOTION.Phase.CORNER:
+			break
+	_release_inputs()
+	if after_catch:
+		_check(not reversed and not runner.is_wall_climbing() and not runner.get_contact_snapshot().active,
+			"A blocked landing releases cleanly after the receiving hand takes weight")
+	else:
+		_check(reversed and motion.phase == WALL_MOTION.Phase.HOLD and runner.global_position.distance_to(source) < 0.003,
+			"A blocker before commitment returns Chibi to the planted source")
+	blocker.queue_free()
+	await _ticks(2)
+	if after_catch:
+		_check(runner.velocity.y < 0.0, "The released runner falls clear of the blocker")
+		await _ticks(30)
 
 
 func _test_branch_underholds() -> void:
@@ -184,14 +327,15 @@ func _end_sampling(case_name: String, min_samples: int, require_shoe: bool = fal
 	var hand_count := 0
 	var shoe_count := 0
 	var worst := 0.0
-	for key: String in _samples:
+	for key: Array in _samples:
 		var stat: Vector2 = _samples[key]
-		if key.ends_with("limb=0") or key.ends_with("limb=1"):
+		if key[2] < 2:
 			hand_count += int(stat.x)
 		else:
 			shoe_count += int(stat.x)
 		worst = maxf(worst, stat.y)
-		print("%s %s count=%d max=%.4f m" % [case_name, key, int(stat.x), stat.y])
+		print("%s %s %s limb=%d count=%d max=%.4f m"
+			% [case_name, WALL_MOTION.Phase.keys()[key[0]], key[1], key[2], int(stat.x), stat.y])
 	_check(hand_count >= min_samples and worst <= MAX_CONTACT_ERROR
 		and (not require_shoe or shoe_count > 0),
 		"%s stays within 3 cm on sampled loaded limbs (%d hands, %d shoes, %.4f m)"
@@ -235,6 +379,9 @@ func _sample_loaded_limbs() -> void:
 		return
 	var pose := runner.pose_mod
 	var drawn_transform := _skeleton.get_global_transform_interpolated()
+	var motion := runner._wall_climb
+	var turning := motion.phase == WALL_MOTION.Phase.CORNER
+	var live_hands := 0
 	for limb in 4:
 		var support: Node3D = pose._wall_locked_supports[limb]
 		if not pose._wall_limb_locked[limb] or not is_instance_valid(support):
@@ -245,9 +392,37 @@ func _sample_loaded_limbs() -> void:
 		var actual := drawn_transform * _skeleton.get_bone_global_pose(chain[2]).origin
 		var target: Transform3D = support.get_global_transform_interpolated() * pose._wall_locked_frames[limb]
 		var error := actual.distance_to(target.origin)
-		var key := "%s limb=%d" % [runner._wall_climb.phase, limb]
+		if turning:
+			var loaded := false
+			for contact: Dictionary in [motion.contacts[limb], motion._planned[limb]]:
+				if contact.get("collider") != support or motion._tip(contact, limb).distance_to(target.origin) > 0.001:
+					continue
+				if WALL_GEOMETRY.validate_adaptive_contact(runner, contact):
+					loaded = true
+					if limb < 2:
+						live_hands += 1
+					else:
+						_corner_shoes[contact["contact_kind"]] = true
+					break
+			if not loaded:
+				_corner_gaps += 1
+		var key := [motion.phase, String(support.name), limb]
 		var stats: Vector2 = _samples.get(key, Vector2.ZERO)
 		_samples[key] = Vector2(stats.x + 1.0, maxf(stats.y, error))
+
+	if turning:
+		_corner_frames += 1
+		if live_hands == 0:
+			_corner_gaps += 1
+		if live_hands == 2 and absf(motion.get_contact_snapshot().progress - 0.5) <= 0.05:
+			_corner_overlaps[motion.frame.z] = true
+		var probe := PhysicsPointQueryParameters3D.new()
+		probe.collision_mask = 1
+		probe.exclude = [runner.get_rid()]
+		for bone in [pose._pelvis_bone, pose._spine_bone, pose._head_bone]:
+			probe.position = drawn_transform * _skeleton.get_bone_global_pose(bone).origin
+			if not runner.get_world_3d().direct_space_state.intersect_point(probe, 1).is_empty():
+				_corner_gaps += 1
 
 
 func _release_inputs() -> void:

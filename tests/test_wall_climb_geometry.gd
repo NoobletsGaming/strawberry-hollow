@@ -160,6 +160,22 @@ func _initialize() -> void:
 			and (side_corner_face["normal"] as Vector3).dot(Vector3.RIGHT) > 0.98,
 			"Corner queries return support-local approach frames for both faces")
 
+	var shoe_origin := Vector3(25.0, 1.0, 0.13)
+	var press := WALL_GEOMETRY.find_wall_press(runner, shoe_origin, Vector3.BACK, 0.21)
+	_check(not press.is_empty() and WALL_GEOMETRY.validate_adaptive_contact(runner, press)
+		and press["surface_normal"].dot(Vector3.BACK) > 0.99,
+		"A shoe press resolves against a real upright patch")
+	_check(WALL_GEOMETRY.find_wall_press(runner, shoe_origin, Vector3.BACK, 0.10).is_empty()
+		and WALL_GEOMETRY.find_wall_press(runner, shoe_origin + Vector3.UP, Vector3.BACK, 0.21).is_empty(),
+		"A distant wall or open space cannot supply a shoe press")
+	if not press.is_empty():
+		var press_wall := press["collider"] as StaticBody3D
+		press_wall.collision_layer = 0
+		await physics_frame
+		_check(not WALL_GEOMETRY.validate_adaptive_contact(runner, press),
+			"Disabling the wall collision releases a pressed shoe")
+		press_wall.collision_layer = 1
+
 	# Animatable supports retain a stable local point and surface frame as their
 	# world transform translates and rotates.
 	var moving_support := AnimatableBody3D.new()

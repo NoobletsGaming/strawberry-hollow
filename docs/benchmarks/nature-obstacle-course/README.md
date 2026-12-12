@@ -18,3 +18,9 @@ The Atlas pin and postcard were captured from the playable course at the moss ar
 - [World interactions](adaptive-world-interactions-preview.mp4) shows the pole-to-beam transfer, rope crossing, swing catch and release, crosswind, shallow water into swimming and back to shore, and course-local carry and placement.
 
 Both previews used the Title and Atlas launch on the Checkpoint 3 development build based on `6a04509`, with Godot 4.7.2 Forward Mobile on Metal 4.0 and an Apple M1. The game ran at 1280 × 720 with 60 Hz physics. The videos play at normal speed at 960 × 540 and 30 fps. Use the [fixture record](../../../levels/nature_obstacle_course/fixture_record.md) for the world inputs and the [original route timings](reference-inputs.json) for the sprint vault and carry sequences.
+
+## Supported corner handoffs
+
+[Normal-speed corner handoffs](corner-handoff-preview.mp4) shows inside and outside turns against bare collision-backed walls, followed by closer views. One hand remains planted while the other reaches and accepts weight. Feet press against reachable wall patches.
+
+The capture used the working corner fix based on `a1ca5fb`, Godot 4.7.2 Forward Mobile / Metal 4.0 on Apple M1, 1280 × 720 with 60 Hz physics. The MP4 plays at normal speed at 960 × 540 and 30 fps. Each case enters through Title and Atlas and resets to its course checkpoint. The automated route also covers shoe rails, cap-only free-leg turns, reversal, and obstruction.
