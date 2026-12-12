@@ -33,9 +33,11 @@ static func read(path: String, check: Callable) -> Array:
 	return [Result.NOTHING, null]
 
 
-## Turn data into the text `write_text` stores. Floats keep full precision, so
-## a float64 comes back bit for bit. Integers above 2^53 do not survive any
-## JSON number; store those as strings.
+## Turn data into the text `write_text` stores, at full precision. Godot reads
+## about one float64 in ten back from that text one unit off in the last
+## place, and integers above 2^53 do not survive any JSON number; a record
+## that must come back bit for bit stores such values as strings (see
+## `SimSave.exact` in sh_sim for one way).
 static func encode(data: Dictionary, indent := "\t") -> String:
 	return JSON.stringify(data, indent, true, true)
 

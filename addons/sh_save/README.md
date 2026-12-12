@@ -144,7 +144,7 @@ Register `res://addons/sh_save/save_hub.gd` as the autoload `SaveHub`, first in 
 - **Writing:** `<file>.tmp` is written, read back and checked (envelope, migrations, `_check`), then renamed into place. The previous good file becomes `<file>.bak`.
 - **A file that fails the check** (garbled, truncated, another key, a newer version, or refused by a migration) is moved to `<file>.damaged`, numbered `-2`, `-3` and so on. It is never written over and never copied into the backup.
 - **Reading:** the file, then the backup, then a fresh start. Looking around writes nothing.
-- **Exact numbers:** floats are written at full precision and come back bit for bit. A JSON number holds integers exactly only up to 2^53, so store larger ones (a generator state, a 64-bit seed) as strings.
+- **Exact numbers:** floats are written at full precision, but Godot reads about one float64 in ten back from that text one unit off in the last place (`JSON`, `to_float` and `str_to_var` alike). Integers are exact only up to 2^53. A record that must come back bit for bit stores those values as strings: a 64-bit generator state as a decimal string, and floats the way `SimSave.exact` does (`"f64:<hex>"` for each one the text would not carry).
 - **Values:** only JSON values. Convert colours, vectors and the like to strings or arrays in `_save_data`.
 
 ## Not here

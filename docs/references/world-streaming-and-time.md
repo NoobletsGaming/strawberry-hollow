@@ -52,6 +52,8 @@ Time passes only while the current scene is a playable level. A level opts in by
 
 The clock is the app-scope record `world_clock` of the [`sh_save` addon](../../addons/sh_save/README.md) (`user://app/world_clock.json`). It is written at every `SaveHub` moment: changing scene, closing the window, quitting, Android backgrounding, and once a minute during play. Other durable features register their own records rather than adding their own hooks. Every record is written beside the old file, read back and checked, then swapped in, with a backup; a file that cannot be loaded is set aside, never overwritten. The world waits while the game is closed: the save holds no real-world time, and loading restores the saved count with no catch-up.
 
+Each simulated level's living world is the world record `sim` (`user://worlds/<world_id>/sim.json`, see [living world](../../features/living_world/README.md#the-simulations-save)). When a level loads, its world catches up on the clock time since it was saved, which is time the player spent in other levels, up to 7 game days. It runs through the same rules, so it matches having stayed.
+
 In LAN play the host sends its count to guests every two seconds, and a guest snaps to the host's time when it drifts. A guest shows the host's day and time but never saves it. When the session ends, the guest reloads its own saved count, so visiting cannot change a world's age. The clock message is part of LAN protocol version 4.
 
 ## Two-region prototype acceptance
