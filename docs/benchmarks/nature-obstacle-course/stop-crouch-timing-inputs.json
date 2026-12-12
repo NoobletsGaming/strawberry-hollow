@@ -1,0 +1,1250 @@
+{
+  "revised_pose_sha256": "17ffaebb02f89554174bb6db2e2fb713a66f82fbea96942504258447caffa4a4",
+  "previous_source_commit": "797807d0e93cc31a14026663d3b7383df16f15dc",
+  "conditions": {
+    "godot": "4.7.2-stable",
+    "renderer": "Forward Mobile / Metal 4.0",
+    "hardware": "Apple M1",
+    "viewport": [
+      1280,
+      720
+    ],
+    "physics_hz": 60,
+    "sample_interval_ticks": 2
+  },
+  "cases": [
+    {
+      "input": {
+        "name": "run-then-stop",
+        "position": [
+          0,
+          0.22,
+          22.75
+        ],
+        "fixed_camera": {
+          "position": [
+            2.6,
+            1.3,
+            21.3
+          ],
+          "target": [
+            0,
+            0.69,
+            21.2
+          ]
+        },
+        "steps": [
+          {
+            "ticks": 27,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 45,
+            "actions": []
+          }
+        ]
+      },
+      "previous_adaptive": {
+        "start": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end": [
+          0.0,
+          0.201,
+          20.633
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          72
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 5.024,
+        "braking_windows": [
+          {
+            "release_tick": 27,
+            "first_rest_sample_tick": 40,
+            "moving_contact_samples": [],
+            "rest_samples_with_two_steady_feet": [
+              40,
+              42,
+              44,
+              46,
+              48,
+              50,
+              52,
+              54,
+              56,
+              58,
+              60,
+              62,
+              64,
+              66,
+              68,
+              70,
+              72
+            ]
+          }
+        ]
+      },
+      "revised_adaptive": {
+        "start": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end": [
+          0.0,
+          0.201,
+          20.633
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          72
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 5.024,
+        "braking_windows": [
+          {
+            "release_tick": 27,
+            "first_rest_sample_tick": 40,
+            "moving_contact_samples": [
+              {
+                "tick": 34,
+                "side": 1,
+                "speed_mps": 2.238,
+                "target_ahead_m": 0.092,
+                "sole_error_m": 0.0153,
+                "steady": true,
+                "contact_weight": 0.926,
+                "brake_pose_weight": 0.339,
+                "backward_lean_blend": 0.312
+              },
+              {
+                "tick": 36,
+                "side": 1,
+                "speed_mps": 1.438,
+                "target_ahead_m": 0.038,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 1.0,
+                "brake_pose_weight": 0.377,
+                "backward_lean_blend": 0.415
+              },
+              {
+                "tick": 38,
+                "side": 1,
+                "speed_mps": 0.638,
+                "target_ahead_m": 0.01,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 1.0,
+                "brake_pose_weight": 0.194,
+                "backward_lean_blend": 0.297
+              }
+            ],
+            "rest_samples_with_two_steady_feet": [
+              40,
+              42,
+              44,
+              46,
+              48,
+              50,
+              52,
+              54,
+              56,
+              58,
+              60,
+              62,
+              64,
+              66,
+              68,
+              70,
+              72
+            ]
+          }
+        ]
+      },
+      "max_sampled_position_delta_m": 0.0,
+      "max_sampled_speed_delta_mps": 0.0
+    },
+    {
+      "input": {
+        "name": "sprint-then-stop",
+        "position": [
+          -3.55,
+          0.22,
+          29
+        ],
+        "yaw": -1.5707963267948966,
+        "fixed_camera": {
+          "position": [
+            -0.25,
+            1.6,
+            32.2
+          ],
+          "target": [
+            0,
+            0.67,
+            29
+          ]
+        },
+        "steps": [
+          {
+            "ticks": 32,
+            "actions": [
+              "move_forward",
+              "sprint"
+            ]
+          },
+          {
+            "ticks": 48,
+            "actions": []
+          }
+        ]
+      },
+      "previous_adaptive": {
+        "start": [
+          -3.55,
+          0.1,
+          29.0
+        ],
+        "end": [
+          1.683,
+          0.1,
+          29.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          80
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 7.8,
+        "braking_windows": [
+          {
+            "release_tick": 32,
+            "first_rest_sample_tick": 52,
+            "moving_contact_samples": [
+              {
+                "tick": 38,
+                "side": 1,
+                "speed_mps": 5.4,
+                "target_ahead_m": -0.087,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 0.0,
+                "brake_pose_weight": 0,
+                "backward_lean_blend": 0
+              },
+              {
+                "tick": 40,
+                "side": 1,
+                "speed_mps": 4.6,
+                "target_ahead_m": -0.247,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 0.0,
+                "brake_pose_weight": 0,
+                "backward_lean_blend": 0
+              }
+            ],
+            "rest_samples_with_two_steady_feet": [
+              52,
+              54,
+              56,
+              58,
+              60,
+              62,
+              64,
+              66,
+              68,
+              70,
+              72,
+              74,
+              76,
+              78,
+              80
+            ]
+          }
+        ]
+      },
+      "revised_adaptive": {
+        "start": [
+          -3.55,
+          0.1,
+          29.0
+        ],
+        "end": [
+          1.683,
+          0.1,
+          29.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          80
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 7.8,
+        "braking_windows": [
+          {
+            "release_tick": 32,
+            "first_rest_sample_tick": 52,
+            "moving_contact_samples": [
+              {
+                "tick": 38,
+                "side": 1,
+                "speed_mps": 5.4,
+                "target_ahead_m": -0.087,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 1.0,
+                "brake_pose_weight": 0.0,
+                "backward_lean_blend": 0.0
+              },
+              {
+                "tick": 40,
+                "side": 1,
+                "speed_mps": 4.6,
+                "target_ahead_m": -0.247,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 1.0,
+                "brake_pose_weight": 0.0,
+                "backward_lean_blend": 0.0
+              },
+              {
+                "tick": 46,
+                "side": 1,
+                "speed_mps": 2.2,
+                "target_ahead_m": 0.093,
+                "sole_error_m": 0.0095,
+                "steady": true,
+                "contact_weight": 0.926,
+                "brake_pose_weight": 0.339,
+                "backward_lean_blend": 0.312
+              },
+              {
+                "tick": 48,
+                "side": 1,
+                "speed_mps": 1.4,
+                "target_ahead_m": 0.04,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 1.0,
+                "brake_pose_weight": 0.377,
+                "backward_lean_blend": 0.415
+              },
+              {
+                "tick": 50,
+                "side": 1,
+                "speed_mps": 0.6,
+                "target_ahead_m": 0.013,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 1.0,
+                "brake_pose_weight": 0.194,
+                "backward_lean_blend": 0.297
+              }
+            ],
+            "rest_samples_with_two_steady_feet": [
+              52,
+              54,
+              56,
+              58,
+              60,
+              62,
+              64,
+              66,
+              68,
+              70,
+              72,
+              74,
+              76,
+              78,
+              80
+            ]
+          }
+        ]
+      },
+      "max_sampled_position_delta_m": 0.0,
+      "max_sampled_speed_delta_mps": 0.0
+    },
+    {
+      "input": {
+        "name": "stop-then-resume",
+        "position": [
+          -3.55,
+          0.22,
+          29
+        ],
+        "yaw": -1.5707963267948966,
+        "fixed_camera": {
+          "position": [
+            -0.25,
+            1.6,
+            32.2
+          ],
+          "target": [
+            0,
+            0.67,
+            29
+          ]
+        },
+        "steps": [
+          {
+            "ticks": 23,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 8,
+            "actions": []
+          },
+          {
+            "ticks": 19,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 38,
+            "actions": []
+          }
+        ]
+      },
+      "previous_adaptive": {
+        "start": [
+          -3.55,
+          0.1,
+          29.0
+        ],
+        "end": [
+          0.112,
+          0.1,
+          29.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          88
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 5.262,
+        "braking_windows": [
+          {
+            "release_tick": 23,
+            "first_rest_sample_tick": null,
+            "moving_contact_samples": [
+              {
+                "tick": 24,
+                "side": 1,
+                "speed_mps": 4.582,
+                "target_ahead_m": -0.051,
+                "sole_error_m": 0.001,
+                "steady": true,
+                "contact_weight": 0.0,
+                "brake_pose_weight": 0,
+                "backward_lean_blend": 0
+              },
+              {
+                "tick": 26,
+                "side": 1,
+                "speed_mps": 3.782,
+                "target_ahead_m": -0.184,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 0.0,
+                "brake_pose_weight": 0,
+                "backward_lean_blend": 0
+              }
+            ],
+            "rest_samples_with_two_steady_feet": []
+          },
+          {
+            "release_tick": 50,
+            "first_rest_sample_tick": 64,
+            "moving_contact_samples": [],
+            "rest_samples_with_two_steady_feet": [
+              64,
+              66,
+              68,
+              70,
+              72,
+              74,
+              76,
+              78,
+              80,
+              82,
+              84,
+              86,
+              88
+            ]
+          }
+        ]
+      },
+      "revised_adaptive": {
+        "start": [
+          -3.55,
+          0.1,
+          29.0
+        ],
+        "end": [
+          0.112,
+          0.1,
+          29.0
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          88
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 5.262,
+        "braking_windows": [
+          {
+            "release_tick": 23,
+            "first_rest_sample_tick": null,
+            "moving_contact_samples": [
+              {
+                "tick": 24,
+                "side": 1,
+                "speed_mps": 4.582,
+                "target_ahead_m": -0.051,
+                "sole_error_m": 0.001,
+                "steady": true,
+                "contact_weight": 0.992,
+                "brake_pose_weight": 0.0,
+                "backward_lean_blend": 0.0
+              },
+              {
+                "tick": 26,
+                "side": 1,
+                "speed_mps": 3.782,
+                "target_ahead_m": -0.184,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 0.995,
+                "brake_pose_weight": 0.0,
+                "backward_lean_blend": 0.0
+              },
+              {
+                "tick": 30,
+                "side": 1,
+                "speed_mps": 2.182,
+                "target_ahead_m": 0.093,
+                "sole_error_m": 0.0033,
+                "steady": true,
+                "contact_weight": 0.926,
+                "brake_pose_weight": 0.339,
+                "backward_lean_blend": 0.312
+              }
+            ],
+            "rest_samples_with_two_steady_feet": []
+          },
+          {
+            "release_tick": 50,
+            "first_rest_sample_tick": 64,
+            "moving_contact_samples": [
+              {
+                "tick": 58,
+                "side": 0,
+                "speed_mps": 2.062,
+                "target_ahead_m": 0.094,
+                "sole_error_m": 0.0091,
+                "steady": true,
+                "contact_weight": 0.926,
+                "brake_pose_weight": 0.339,
+                "backward_lean_blend": 0.316
+              },
+              {
+                "tick": 60,
+                "side": 0,
+                "speed_mps": 1.262,
+                "target_ahead_m": 0.046,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 1.0,
+                "brake_pose_weight": 0.377,
+                "backward_lean_blend": 0.418
+              },
+              {
+                "tick": 62,
+                "side": 0,
+                "speed_mps": 0.462,
+                "target_ahead_m": 0.024,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 1.0,
+                "brake_pose_weight": 0.194,
+                "backward_lean_blend": 0.299
+              }
+            ],
+            "rest_samples_with_two_steady_feet": [
+              64,
+              66,
+              68,
+              70,
+              72,
+              74,
+              76,
+              78,
+              80,
+              82,
+              84,
+              86,
+              88
+            ]
+          }
+        ]
+      },
+      "max_sampled_position_delta_m": 0.0,
+      "max_sampled_speed_delta_mps": 0.0
+    },
+    {
+      "input": {
+        "name": "090-duck-side",
+        "position": [
+          0,
+          0.2,
+          -14.25
+        ],
+        "steps": [
+          {
+            "ticks": 80,
+            "actions": [
+              "move_forward",
+              "sprint"
+            ]
+          },
+          {
+            "ticks": 16,
+            "actions": []
+          }
+        ],
+        "fixed_camera": {
+          "position": [
+            2.5,
+            0.83,
+            -17
+          ],
+          "target": [
+            0,
+            0.68,
+            -17
+          ]
+        }
+      },
+      "previous_adaptive": {
+        "start": [
+          0.0,
+          0.2,
+          -14.25
+        ],
+        "end": [
+          0.001,
+          0.334,
+          -21.656
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          96
+        ],
+        "duck_ticks": 43,
+        "max_duck_speed_mps": 4.80926465988159,
+        "peak_sampled_speed_mps": 7.801,
+        "under_roof_contacts": [
+          {
+            "side": 0,
+            "steady_samples": 1,
+            "first_tick": 42,
+            "max_steady_sole_error_m": 0.0,
+            "max_target_motion_on_adjacent_steady_samples_m": null
+          },
+          {
+            "side": 1,
+            "steady_samples": 1,
+            "first_tick": 26,
+            "max_steady_sole_error_m": 0.003,
+            "max_target_motion_on_adjacent_steady_samples_m": null
+          }
+        ],
+        "loaded_shoe_transfer": []
+      },
+      "revised_adaptive": {
+        "start": [
+          0.0,
+          0.2,
+          -14.25
+        ],
+        "end": [
+          0.001,
+          0.334,
+          -21.656
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          96
+        ],
+        "duck_ticks": 43,
+        "max_duck_speed_mps": 4.80926465988159,
+        "peak_sampled_speed_mps": 7.801,
+        "under_roof_contacts": [
+          {
+            "side": 0,
+            "steady_samples": 1,
+            "first_tick": 42,
+            "max_steady_sole_error_m": 0.0,
+            "max_target_motion_on_adjacent_steady_samples_m": null
+          },
+          {
+            "side": 1,
+            "steady_samples": 1,
+            "first_tick": 26,
+            "max_steady_sole_error_m": 0.003,
+            "max_target_motion_on_adjacent_steady_samples_m": null
+          }
+        ],
+        "loaded_shoe_transfer": [
+          {
+            "tick": 26,
+            "support_offset_vector_m": [
+              0.04,
+              0.0,
+              0.042
+            ]
+          },
+          {
+            "tick": 42,
+            "support_offset_vector_m": [
+              -0.04,
+              0.0,
+              0.044
+            ]
+          }
+        ]
+      },
+      "max_sampled_position_delta_m": 0.0,
+      "max_sampled_speed_delta_mps": 0.0
+    },
+    {
+      "input": {
+        "name": "090-duck-stop-reverse",
+        "position": [
+          0,
+          0.2,
+          -14.25
+        ],
+        "steps": [
+          {
+            "ticks": 44,
+            "actions": [
+              "move_forward",
+              "sprint"
+            ]
+          },
+          {
+            "ticks": 14,
+            "actions": []
+          },
+          {
+            "ticks": 44,
+            "actions": [
+              "move_back"
+            ]
+          },
+          {
+            "ticks": 15,
+            "actions": []
+          }
+        ],
+        "fixed_camera": {
+          "position": [
+            2.5,
+            0.83,
+            -17
+          ],
+          "target": [
+            0,
+            0.68,
+            -17
+          ]
+        }
+      },
+      "previous_adaptive": {
+        "start": [
+          0.0,
+          0.2,
+          -14.25
+        ],
+        "end": [
+          0.0,
+          0.185,
+          -14.584
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          117
+        ],
+        "duck_ticks": 89,
+        "max_duck_speed_mps": 4.82540082931519,
+        "peak_sampled_speed_mps": 7.801,
+        "under_roof_contacts": [
+          {
+            "side": 0,
+            "steady_samples": 5,
+            "first_tick": 42,
+            "max_steady_sole_error_m": 0.0064,
+            "max_target_motion_on_adjacent_steady_samples_m": 0.0
+          },
+          {
+            "side": 1,
+            "steady_samples": 5,
+            "first_tick": 26,
+            "max_steady_sole_error_m": 0.0197,
+            "max_target_motion_on_adjacent_steady_samples_m": 0.0
+          }
+        ],
+        "loaded_shoe_transfer": []
+      },
+      "revised_adaptive": {
+        "start": [
+          0.0,
+          0.2,
+          -14.25
+        ],
+        "end": [
+          0.0,
+          0.185,
+          -14.584
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          117
+        ],
+        "duck_ticks": 89,
+        "max_duck_speed_mps": 4.82540082931519,
+        "peak_sampled_speed_mps": 7.801,
+        "under_roof_contacts": [
+          {
+            "side": 0,
+            "steady_samples": 8,
+            "first_tick": 42,
+            "max_steady_sole_error_m": 0.0081,
+            "max_target_motion_on_adjacent_steady_samples_m": 0.0
+          },
+          {
+            "side": 1,
+            "steady_samples": 5,
+            "first_tick": 26,
+            "max_steady_sole_error_m": 0.0191,
+            "max_target_motion_on_adjacent_steady_samples_m": 0.0
+          }
+        ],
+        "loaded_shoe_transfer": [
+          {
+            "tick": 26,
+            "support_offset_vector_m": [
+              0.04,
+              0.0,
+              0.042
+            ]
+          },
+          {
+            "tick": 42,
+            "support_offset_vector_m": [
+              -0.04,
+              0.0,
+              0.044
+            ]
+          },
+          {
+            "tick": 50,
+            "support_offset_vector_m": [
+              -0.048,
+              0.0,
+              -0.017
+            ]
+          },
+          {
+            "tick": 52,
+            "support_offset_vector_m": [
+              -0.086,
+              0.0,
+              -0.028
+            ]
+          },
+          {
+            "tick": 54,
+            "support_offset_vector_m": [
+              -0.088,
+              0.0,
+              -0.017
+            ]
+          },
+          {
+            "tick": 56,
+            "support_offset_vector_m": [
+              -0.05,
+              0.0,
+              -0.009
+            ]
+          },
+          {
+            "tick": 58,
+            "support_offset_vector_m": [
+              -0.028,
+              0.0,
+              -0.005
+            ]
+          },
+          {
+            "tick": 72,
+            "support_offset_vector_m": [
+              -0.011,
+              0.0,
+              -0.017
+            ]
+          },
+          {
+            "tick": 74,
+            "support_offset_vector_m": [
+              -0.017,
+              0.0,
+              -0.094
+            ]
+          },
+          {
+            "tick": 88,
+            "support_offset_vector_m": [
+              0.035,
+              0.0,
+              -0.007
+            ]
+          },
+          {
+            "tick": 90,
+            "support_offset_vector_m": [
+              0.054,
+              0.0,
+              -0.08
+            ]
+          }
+        ]
+      },
+      "max_sampled_position_delta_m": 0.0,
+      "max_sampled_speed_delta_mps": 0.0
+    },
+    {
+      "input": {
+        "name": "050-overhang-block",
+        "position": [
+          -4,
+          0.02,
+          -14.25
+        ],
+        "steps": [
+          {
+            "ticks": 70,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 16,
+            "actions": []
+          }
+        ]
+      },
+      "previous_adaptive": {
+        "start": [
+          -4.0,
+          0.001,
+          -14.25
+        ],
+        "end": [
+          -4.0,
+          0.001,
+          -15.32
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          86
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 4.926
+      },
+      "revised_adaptive": {
+        "start": [
+          -4.0,
+          0.001,
+          -14.25
+        ],
+        "end": [
+          -4.0,
+          0.001,
+          -15.32
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          86
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 4.926
+      },
+      "max_sampled_position_delta_m": 0.0,
+      "max_sampled_speed_delta_mps": 0.0
+    },
+    {
+      "input": {
+        "name": "130-standing-clear",
+        "position": [
+          4,
+          0.02,
+          -14.25
+        ],
+        "steps": [
+          {
+            "ticks": 70,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 16,
+            "actions": []
+          }
+        ]
+      },
+      "previous_adaptive": {
+        "start": [
+          4.0,
+          0.001,
+          -14.25
+        ],
+        "end": [
+          4.0,
+          0.0,
+          -20.419
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          86
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 5.654
+      },
+      "revised_adaptive": {
+        "start": [
+          4.0,
+          0.001,
+          -14.25
+        ],
+        "end": [
+          4.0,
+          0.0,
+          -20.419
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          86
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 5.654
+      },
+      "max_sampled_position_delta_m": 0.0,
+      "max_sampled_speed_delta_mps": 0.0
+    },
+    {
+      "input": {
+        "name": "run-stop-gameplay",
+        "position": [
+          0,
+          0.22,
+          22.75
+        ],
+        "steps": [
+          {
+            "ticks": 27,
+            "actions": [
+              "move_forward"
+            ]
+          },
+          {
+            "ticks": 45,
+            "actions": []
+          }
+        ]
+      },
+      "previous_adaptive": {
+        "start": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end": [
+          0.0,
+          0.201,
+          20.546
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          72
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 5.038,
+        "braking_windows": [
+          {
+            "release_tick": 27,
+            "first_rest_sample_tick": 40,
+            "moving_contact_samples": [],
+            "rest_samples_with_two_steady_feet": [
+              40,
+              42,
+              44,
+              46,
+              48,
+              50,
+              52,
+              54,
+              56,
+              58,
+              60,
+              62,
+              64,
+              66,
+              68,
+              70,
+              72
+            ]
+          }
+        ]
+      },
+      "revised_adaptive": {
+        "start": [
+          0.0,
+          0.201,
+          22.75
+        ],
+        "end": [
+          0.0,
+          0.201,
+          20.546
+        ],
+        "states": [
+          "Locomotion"
+        ],
+        "state_ticks": [
+          72
+        ],
+        "duck_ticks": 0,
+        "max_duck_speed_mps": 0.0,
+        "peak_sampled_speed_mps": 5.038,
+        "braking_windows": [
+          {
+            "release_tick": 27,
+            "first_rest_sample_tick": 40,
+            "moving_contact_samples": [
+              {
+                "tick": 34,
+                "side": 1,
+                "speed_mps": 2.252,
+                "target_ahead_m": 0.093,
+                "sole_error_m": 0.01,
+                "steady": true,
+                "contact_weight": 0.926,
+                "brake_pose_weight": 0.339,
+                "backward_lean_blend": 0.312
+              },
+              {
+                "tick": 36,
+                "side": 1,
+                "speed_mps": 1.452,
+                "target_ahead_m": 0.038,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 1.0,
+                "brake_pose_weight": 0.377,
+                "backward_lean_blend": 0.415
+              },
+              {
+                "tick": 38,
+                "side": 1,
+                "speed_mps": 0.652,
+                "target_ahead_m": 0.009,
+                "sole_error_m": 0.0,
+                "steady": true,
+                "contact_weight": 1.0,
+                "brake_pose_weight": 0.194,
+                "backward_lean_blend": 0.297
+              }
+            ],
+            "rest_samples_with_two_steady_feet": [
+              40,
+              42,
+              44,
+              46,
+              48,
+              50,
+              52,
+              54,
+              56,
+              58,
+              60,
+              62,
+              64,
+              66,
+              68,
+              70,
+              72
+            ]
+          }
+        ]
+      },
+      "max_sampled_position_delta_m": 0.0,
+      "max_sampled_speed_delta_mps": 0.0
+    }
+  ]
+}

@@ -7,6 +7,7 @@ extends Resource
 @export var capsule_radius: float = 0.28
 @export var capsule_height: float = 1.20
 @export var slide_capsule_height: float = 0.60
+@export var adaptive_duck_capsule_height: float = 0.80
 @export var gravity: float = 16.17 ## Unreal 9.8 * GravityScale 1.65
 @export var jump_velocity: float = 4.80
 @export var air_control: float = 0.65

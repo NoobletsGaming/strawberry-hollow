@@ -16,6 +16,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var touch_input := OS.get_cmdline_user_args().has("--mobile-menu")
+	var baseline_requested := OS.get_cmdline_user_args().has("--nature-baseline")
 	if DisplayServer.get_name() == "headless":
 		root.size = LANDSCAPE_TOUCH_SIZE if touch_input else DESKTOP_SIZE
 	ProjectSettings.set_setting("chibi/lan/port", 31000 + OS.get_process_id() % 20000)
@@ -148,8 +149,9 @@ func _run() -> void:
 	if not _check(runner != null and hud != null and course_controls != null,
 		"The course should provide its production runner, standard pause HUD, and course controls."):
 		return
-	if not _check(course.call("get_active_movement_profile") == &"baseline",
-		"The production course entry should start on the fixed Baseline movement profile."):
+	var expected_profile: StringName = &"baseline" if baseline_requested else &"adaptive"
+	if not _check(course.call("get_active_movement_profile") == expected_profile,
+		"The ordinary Atlas course entry should use Adaptive, with the developer Baseline argument selecting the comparison."):
 		return
 
 	if not await _open_pause(hud, touch_input):
@@ -225,6 +227,9 @@ func _run() -> void:
 	await _click(_center(return_button), touch_input)
 	if not await _wait_for_scene(TITLE_SCENE_PATH):
 		_fail("Return to Atlas should return through the normal Title and Atlas route.")
+		return
+	if not _check(not is_instance_valid(runner),
+		"Returning from the course frees its visit-local Adaptive runner and input owner."):
 		return
 	if not await _wait_until(func() -> bool: return current_scene.get_node_or_null("AtlasPreview") != null):
 		_fail("Return to Atlas should restore the course postcard.")
