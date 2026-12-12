@@ -19,6 +19,9 @@ const LEDGE_CURVED_HAND_ARC := 0.075
 const LEDGE_CURVE_PROBE_DISTANCE := 0.12
 const LEDGE_CURVE_MIN_NORMAL_TURN := 4.0
 const LEDGE_CURVE_MAX_NORMAL_TURN := 24.0
+const LEDGE_GAZE_PITCH := 0.4537856055 # 26 degrees up or down
+const LEDGE_GAZE_SIDE_TURN := 1.1344640138 # 65 degrees toward Chibi's right shoulder
+const LEDGE_GAZE_BLEND_RATE := 10.0
 const WALL_CLIMB_BODY_INSET := 0.16
 # Preserve the original hand-and-foot grip plane while clearing the cable with her head.
 const SLOTH_HEAD_CLEARANCE := 0.017
@@ -182,6 +185,8 @@ var shimmy_phase: float = 0.0
 var shimmy_path_samples: Array[Dictionary] = []
 var ledge_curve_weight: float = 0.0
 var rounded_ledge_pose_weight: float = 0.0
+var _ledge_gaze_direction_requested: float = 0.0
+var _ledge_gaze_direction_blend: float = 0.0
 
 # Slide dive arc state
 var slide_dive_phase: float = 1.0
@@ -282,6 +287,12 @@ func _ready() -> void:
 	_arms = [ArmIKState.new(), ArmIKState.new()]
 	_ground_feet = [GroundFootContact.new(), GroundFootContact.new()]
 	_init_bones()
+
+
+## Smoothly presents a gaze while the runner holds a ledge or grip:
+## -1 looks down past the right shoulder, +1 looks up, and 0 returns to idle.
+func set_ledge_gaze(direction: float) -> void:
+	_ledge_gaze_direction_requested = clampf(direction, -1.0, 1.0)
 
 
 func _init_bones() -> void:
@@ -1586,6 +1597,11 @@ func _clear_ground_foot(side: int) -> void:
 
 
 func _process_modification_with_delta(_delta: float) -> void:
+	_ledge_gaze_direction_blend = lerpf(
+		_ledge_gaze_direction_blend,
+		_ledge_gaze_direction_requested,
+		1.0 - exp(-LEDGE_GAZE_BLEND_RATE * maxf(_delta, 0.0))
+	)
 	if not _bones_ready:
 		_init_bones()
 	var skel := get_skeleton()
@@ -1640,6 +1656,9 @@ func _process_modification_with_delta(_delta: float) -> void:
 
 	if _ledge_weight > 0.001 and (_arms[0].active or _arms[1].active):
 		_apply_ledge_ik(skel)
+	if absf(_ledge_gaze_direction_blend) > 0.001 \
+		and parkour_state in ["LedgeHang", "LedgeShimmy", "LedgeCorner"]:
+		_apply_ledge_gaze_pose(skel)
 	if parkour_state == "RopeSwing" and runner_body != null:
 		_apply_rope_swing_pump_pose(skel)
 		_apply_rope_swing_grips(skel)
@@ -2962,7 +2981,13 @@ func _apply_wall_climb_gaze(
 		deg_to_rad(-22.0), deg_to_rad(43.0)
 	)
 	yaw = clampf(yaw + deg_to_rad(idle_yaw_offset), deg_to_rad(-52.0), deg_to_rad(52.0))
-	pitch = clampf(pitch + deg_to_rad(idle_pitch_offset), deg_to_rad(-22.0), deg_to_rad(43.0))
+	var down_gaze_weight := maxf(-_ledge_gaze_direction_blend, 0.0)
+	yaw = lerpf(yaw, LEDGE_GAZE_SIDE_TURN, down_gaze_weight)
+	var base_pitch := clampf(
+		pitch + deg_to_rad(idle_pitch_offset), deg_to_rad(-22.0), deg_to_rad(43.0)
+	)
+	var gaze_pitch := LEDGE_GAZE_PITCH * signf(_ledge_gaze_direction_blend)
+	pitch = lerpf(base_pitch, gaze_pitch, absf(_ledge_gaze_direction_blend))
 	var level := inward * cos(yaw) + wall_frame.x * sin(yaw)
 	var facing := level * cos(pitch) + wall_frame.y * sin(pitch)
 	var gaze_up := wall_frame.y.rotated(facing.normalized(), deg_to_rad(-lean * 0.22))
@@ -3077,6 +3102,35 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 		skel.set_bone_global_pose(_arms[side].bones[0], skel_inv * (solved["upper"] as Transform3D))
 		skel.set_bone_global_pose(_arms[side].bones[1], skel_inv * (solved["lower"] as Transform3D))
 		skel.set_bone_global_pose(_arms[side].bones[2], skel_inv * tip_t)
+
+
+func _apply_ledge_gaze_pose(skel: Skeleton3D) -> void:
+	var inward := Vector3(-ledge_wall_normal_world.x, 0.0, -ledge_wall_normal_world.z).normalized()
+	if inward.length_squared() <= 1e-8:
+		return
+	var gaze_direction := _ledge_gaze_direction_blend
+	var right := inward.cross(Vector3.UP).normalized()
+	if right.length_squared() <= 1e-8:
+		return
+	var side_turn := LEDGE_GAZE_SIDE_TURN if gaze_direction < 0.0 else 0.0
+	var pitch := LEDGE_GAZE_PITCH * signf(gaze_direction)
+	var level := inward * cos(side_turn) + right * sin(side_turn)
+	var facing := (level * cos(pitch) + Vector3.UP * sin(pitch)).normalized()
+	var gaze_weight := absf(gaze_direction)
+	var gaze_basis := TwoBoneIK.basis_from_forward_up(facing, Vector3.UP)
+	var skel_world := skel.get_global_transform_interpolated()
+	var skel_inv := skel_world.affine_inverse()
+	if _neck_bone >= 0:
+		var neck_world := skel_world * skel.get_bone_global_pose(_neck_bone)
+		var neck_goal := gaze_basis * _wall_neck_bind_offset
+		var neck_weight := gaze_weight * (0.38 if _head_bone >= 0 else 1.0)
+		neck_world.basis = neck_world.basis.orthonormalized().slerp(neck_goal, neck_weight)
+		skel.set_bone_global_pose(_neck_bone, skel_inv * neck_world)
+	if _head_bone >= 0:
+		var head_world := skel_world * skel.get_bone_global_pose(_head_bone)
+		var head_goal := gaze_basis * _wall_head_bind_offset
+		head_world.basis = head_world.basis.orthonormalized().slerp(head_goal, gaze_weight)
+		skel.set_bone_global_pose(_head_bone, skel_inv * head_world)
 
 
 func _apply_balance_rope_grip(skel: Skeleton3D) -> void:
