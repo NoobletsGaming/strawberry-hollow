@@ -171,7 +171,7 @@ func setup_expression_picker(player: Node) -> void:
 	_expression_picker = EmojiPicker.new()
 	_expression_picker.name = "EmojiPicker"
 	add_child(_expression_picker)
-	_expression_picker.setup(player)
+	_expression_picker.setup(player, self)
 	try_bind_level_map_from_runner.call_deferred(player)
 	_sync_visibility()
 	_expression_picker.refresh_trigger_layout()

@@ -36,6 +36,8 @@ const MAP_WAYPOINTS := {
 var world_session: WorldSession
 
 var _player: ParkourController
+var _camera_ctrl: ChibiCameraController
+var _touch_hud: TouchControlsHUD
 var lan_session: LanRegionSession
 var _plant_response: PlantProximityResponse
 var _pending_zone := -1
@@ -51,6 +53,12 @@ var _covered_load_input_suppressed := false
 
 func _ready() -> void:
 	_player = get_node_or_null(player_path) as ParkourController
+	if _player != null:
+		_camera_ctrl = _player.camera_ctrl
+		_touch_hud = _player.touch_hud
+		var world_sky := get_node_or_null("WorldSky") as WorldSky
+		if world_sky != null:
+			world_sky.bind_level(_camera_ctrl, _player.chibi_input, _touch_hud)
 	world_session = LivingWorld.open(self, &"rooftop_gym", _player, true)
 	_journal_progress_provider = LevelProgressProvider.new(journal_area_name)
 	if _player != null:
@@ -66,9 +74,9 @@ func _ready() -> void:
 		add_child(reactions)
 		reactions.setup(_player)
 		_player.expression_director.requests_cleared.connect(reactions.reset)
-		if _player.touch_hud != null:
-			_player.touch_hud.bind_journal_level_progress(_journal_progress_provider)
-			_player.touch_hud.bind_level_map(
+		if is_instance_valid(_touch_hud):
+			_touch_hud.bind_journal_level_progress(_journal_progress_provider)
+			_touch_hud.bind_level_map(
 				LevelMapGeometry.load_for_scene(scene_file_path), "Rooftop Gym", get_map_waypoints(),
 				request_map_travel, get_map_character_marker, true
 			)
@@ -88,12 +96,13 @@ func _setup_lan_session() -> void:
 	var session := LanRegionSessionScript.new() as LanRegionSession
 	session.name = "LanSession"
 	add_child(session)
-	if session.configure(_player, &"rooftop_gym", _player.global_transform):
+	if session.configure(_player, _camera_ctrl, _touch_hud,
+			&"rooftop_gym", _player.global_transform):
 		lan_session = session
 		if session.is_guest_session():
 			world_session.role = WorldSession.Role.GUEST
-		if _player.touch_hud != null:
-			_player.touch_hud.set_level_map_companion_marker_provider(
+		if is_instance_valid(_touch_hud):
+			_touch_hud.set_level_map_companion_marker_provider(
 				Callable(session, &"companion_marker_snapshot")
 			)
 	else:
@@ -131,8 +140,8 @@ func _arm_covered_load_input_guard() -> void:
 	if transition_layer == null or not bool(transition_layer.call("is_covered")):
 		return
 	_player.chibi_input.set_gameplay_input_suppressed(true)
-	if _player.touch_hud != null:
-		_player.touch_hud.set_gameplay_input_suppressed(true)
+	if is_instance_valid(_touch_hud):
+		_touch_hud.set_gameplay_input_suppressed(true)
 	_covered_load_input_suppressed = true
 
 
@@ -153,8 +162,8 @@ func finish_covered_load_preparation() -> void:
 		return
 	if _player.chibi_input != null:
 		_player.chibi_input.set_gameplay_input_suppressed(false)
-	if _player.touch_hud != null and _player.touch_hud.is_inside_tree():
-		_player.touch_hud.set_gameplay_input_suppressed(false)
+	if is_instance_valid(_touch_hud) and _touch_hud.is_inside_tree():
+		_touch_hud.set_gameplay_input_suppressed(false)
 
 
 func _exit_tree() -> void:
@@ -308,8 +317,8 @@ func _physics_process(_delta: float) -> void:
 		var fall_meter := get_node_or_null("TowerFallMeter")
 		if fall_meter != null:
 			fall_meter.call("reset_measurement")
-		if _player.camera_ctrl != null:
-			_player.camera_ctrl.reset_after_teleport()
+		if is_instance_valid(_camera_ctrl):
+			_camera_ctrl.reset_after_teleport()
 
 
 func get_map_waypoints() -> Array[Dictionary]:

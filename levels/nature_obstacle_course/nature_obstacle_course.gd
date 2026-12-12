@@ -28,6 +28,8 @@ var world_session: WorldSession
 var _checkpoints: Array[Marker3D] = []
 var _selected_checkpoint_index := 0
 var _course_controls: CanvasLayer
+var _camera_ctrl: ChibiCameraController
+var _touch_hud: TouchControlsHUD
 var _runner_automatic_reactions: Node
 var _fall_recovery_queued := false
 
@@ -38,6 +40,8 @@ func _ready() -> void:
 	if runner == null:
 		push_error("NatureObstacleCourse needs a direct child named Runner.")
 		return
+	_camera_ctrl = runner.camera_ctrl
+	_touch_hud = runner.touch_hud
 	if checkpoint_root == null or _checkpoints.is_empty():
 		push_error("NatureObstacleCourse needs ordered Marker3D children under Checkpoints.")
 		return
@@ -58,10 +62,10 @@ func _ready() -> void:
 
 	_course_controls = COURSE_CONTROLS_SCENE.instantiate() as CanvasLayer
 	_course_controls.name = "CourseControls"
-	_course_controls.call("bind", self, runner)
+	_course_controls.call("bind", self, _touch_hud)
 	add_child(_course_controls)
-	if is_instance_valid(runner.touch_hud) and _course_controls.has_method("take_pause_page"):
-		runner.touch_hud.bind_course_pause_page(
+	if is_instance_valid(_touch_hud) and _course_controls.has_method("take_pause_page"):
+		_touch_hud.bind_course_pause_page(
 			_course_controls.call("take_pause_page") as Control
 		)
 	_bind_course_fixtures()
@@ -141,7 +145,7 @@ func restart_from_checkpoint(index: int = -1) -> bool:
 		return false
 
 	var chibi_input := runner.chibi_input
-	var touch_hud := runner.touch_hud
+	var touch_hud := _touch_hud
 	var touch_was_suppressed := false
 	if is_instance_valid(touch_hud):
 		touch_was_suppressed = touch_hud.is_gameplay_input_suppressed()
@@ -165,10 +169,10 @@ func restart_from_checkpoint(index: int = -1) -> bool:
 	runner.reset_for_respawn(checkpoint.global_position)
 	if is_instance_valid(_runner_automatic_reactions):
 		_runner_automatic_reactions.call("reset")
-	if runner.camera_ctrl != null:
-		runner.camera_ctrl.yaw = float(checkpoint.get_meta(&"camera_yaw", spawn_yaw))
-		runner.camera_ctrl.pitch = float(checkpoint.get_meta(&"camera_pitch", DEFAULT_CAMERA_PITCH))
-		runner.camera_ctrl.reset_after_teleport(true)
+	if is_instance_valid(_camera_ctrl):
+		_camera_ctrl.yaw = float(checkpoint.get_meta(&"camera_yaw", spawn_yaw))
+		_camera_ctrl.pitch = float(checkpoint.get_meta(&"camera_pitch", DEFAULT_CAMERA_PITCH))
+		_camera_ctrl.reset_after_teleport(true)
 
 	if is_instance_valid(touch_hud):
 		touch_hud.set_gameplay_input_suppressed(touch_was_suppressed)
@@ -199,9 +203,9 @@ func can_place_carried_item() -> bool:
 
 
 func return_to_atlas() -> void:
-	if runner == null or runner.touch_hud == null:
+	if not is_instance_valid(_touch_hud):
 		return
-	runner.touch_hud.return_to_atlas(&"nature_obstacle_course")
+	_touch_hud.return_to_atlas(&"nature_obstacle_course")
 
 
 func _checkpoint_at(index: int) -> Marker3D:
