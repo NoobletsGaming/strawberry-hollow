@@ -239,7 +239,7 @@ func _run_attempt(tree: SceneTree, runner: ParkourController, climb_wall: Node3D
 		return {"ok": retry_ok, "class": "pass" if retry_ok else "input_miss"}
 
 	# Step B: Climb full route -> lateral shimmy -> corner turn -> summit mantle -> G
-	# Use Up plus a fresh Jump to ascend, and directional input to traverse sideways.
+	# Use a fresh Jump to ascend, and two fresh presses at lateral gaps.
 	var saw_corner := false
 	var saw_summit := false
 	var saw_side_face := false
@@ -284,12 +284,17 @@ func _run_attempt(tree: SceneTree, runner: ParkourController, climb_wall: Node3D
 			else:
 				stick = Vector2(0.0, -1.0)
 
+		var wall = runner._wall_climb
+		var climb_ready: bool = stick.y < -0.65 and wall.phase == WALL_CLIMB_MOTION.Phase.HOLD
+		var two_hands: bool = wall.can_catch_lateral_gap_two_handed(stick)
+		if wall.is_lateral_gap_catch_ready() and not two_hands:
+			stick = Vector2(stick.x, 1.0).normalized()
 		_set_climb_stick(runner, mode, stick)
-		var climb_pressed := stick.y < -0.65 and runner._wall_climb.phase == WALL_CLIMB_MOTION.Phase.HOLD and not runner.chibi_input.jump_held
+		var jump_pressed: bool = (climb_ready or wall.has_pending_lateral_gap() or two_hands) and not runner.chibi_input.jump_held
 		if mode == InputMode.TOUCH:
-			runner.chibi_input.set_touch_jump(climb_pressed)
+			runner.chibi_input.set_touch_jump(jump_pressed)
 		else:
-			_set_action(&"jump", climb_pressed)
+			_set_action(&"jump", jump_pressed)
 		await tree.physics_frame
 
 	_release_all_inputs(runner)

@@ -3,6 +3,7 @@ extends RefCounted
 ## Contact planning and capsule motion for an upright, static climbable wall.
 const Geometry := preload("res://features/runner/climbing/wall_climb_geometry.gd")
 const WallClimbCapability := preload("res://features/runner/climbing/wall_climb_capability.gd")
+const ParkourTraversalSnapshot := preload("res://features/runner/movement/parkour_contact_snapshot.gd")
 
 enum Phase { IDLE, ATTACH, HOLD, REACH, JUMP, CORNER }
 enum Result { CONTINUE, CAUGHT, FALL }
@@ -17,6 +18,15 @@ const LEGACY_WALL_PUSH_TIME := 0.10
 const CORNER_CLEARANCE_SAMPLES := 16
 const PATH_CLEARANCE_SAMPLES := 12
 const GAZE_CATCH_SETTLE_SECONDS := 0.34
+const LATERAL_REACH_COMMIT_PROGRESS := 0.55
+const LATERAL_REACH_REVERSAL_DOT := -0.70
+const LATERAL_GAP_CATCH_MIN_PROGRESS := 0.55
+const LATERAL_GAP_CATCH_SETTLE_SECONDS := 0.28
+const LATERAL_GAP_HAND_SEPARATION := 0.09
+const LATERAL_GAP_DIRECTION_MATCH_DOT := 0.84
+const BRACED_LEAP_MIN_DISTANCE := 0.56
+const BRACED_LEAP_CANCEL_DOT := -0.72
+const BRACED_LEAP_PRELOAD_SECONDS := 0.11
 
 var phase: Phase = Phase.IDLE
 var frame := Basis.IDENTITY
@@ -42,11 +52,23 @@ var _lead := 0
 var _next_lead := 0
 var _arc_height := 0.0
 var _short_side_hop := false
+var _braced_leap := false
+var _leap_heading := Vector3.ZERO
+var _reach_is_lateral := false
+var _reach_reversing := false
+var _reach_lateral_sign := 0.0
+var _reach_heading := Vector3.ZERO
 var _gaze_carry_direction := Vector3.ZERO
 var _gaze_carry_strength := 0.0
 var _input_retry := 0.0
 var _neutral_hold_time := 0.0
 var _last_direction := Vector3.ZERO
+var _pending_lateral_gap: Dictionary = {}
+var _manual_lateral_gap_flight := false
+var _manual_lateral_gap_catch_confirmed := false
+var _manual_lateral_gap_catch_hand_count := 0
+var _manual_lateral_gap_catch_settle_time := 0.0
+var _manual_lateral_gap_missed := false
 
 
 func setup(runner: CharacterBody3D, collider: CollisionShape3D, offsets: Array[Vector3], lengths: Array[float], inset: float) -> void:
@@ -68,11 +90,20 @@ func reset() -> void:
 	_elapsed = 0.0
 	_duration = 0.0
 	_short_side_hop = false
+	_braced_leap = false
+	_leap_heading = Vector3.ZERO
+	_clear_lateral_reach_state()
 	_gaze_carry_direction = Vector3.ZERO
 	_gaze_carry_strength = 0.0
 	_input_retry = 0.0
 	_neutral_hold_time = 0.0
 	_last_direction = Vector3.ZERO
+	_clear_pending_lateral_gap()
+	_manual_lateral_gap_flight = false
+	_manual_lateral_gap_catch_confirmed = false
+	_manual_lateral_gap_catch_hand_count = 0
+	_manual_lateral_gap_catch_settle_time = 0.0
+	_manual_lateral_gap_missed = false
 	outward_velocity = Vector3.ZERO
 	body_weight = 0.0
 
@@ -137,7 +168,122 @@ func try_jump(input: Vector2) -> bool:
 	return true
 
 
+func has_pending_lateral_gap() -> bool:
+	return phase == Phase.HOLD and not _pending_lateral_gap.is_empty()
+
+
+func is_lateral_gap_flight() -> bool:
+	return phase == Phase.JUMP and _manual_lateral_gap_flight
+
+
+func is_lateral_gap_catch_ready() -> bool:
+	if not is_lateral_gap_flight() or _manual_lateral_gap_catch_confirmed:
+		return false
+	if _elapsed / maxf(_duration, 0.001) < LATERAL_GAP_CATCH_MIN_PROGRESS:
+		return false
+	var target := _planned[_lead]
+	return _lateral_gap_hand_contact_is_valid(target, _lead)
+
+
+## Read-only availability for an explicit two-hand catch at the current flight point.
+func can_catch_lateral_gap_two_handed(input: Vector2) -> bool:
+	if not is_lateral_gap_catch_ready() or not _matches_lateral_gap_launch(input):
+		return false
+	return _lateral_gap_two_hand_contacts_are_valid()
+
+
+func get_lateral_gap_catch_hand_count() -> int:
+	if _manual_lateral_gap_catch_hand_count <= 0:
+		return 0
+	if is_lateral_gap_flight() and _manual_lateral_gap_catch_confirmed:
+		return _manual_lateral_gap_catch_hand_count
+	if phase == Phase.HOLD and _manual_lateral_gap_catch_settle_time > 0.0:
+		return _manual_lateral_gap_catch_hand_count
+	return 0
+
+
+func get_lateral_gap_catch_lead_limb() -> int:
+	return _lead if get_lateral_gap_catch_hand_count() > 0 else -1
+
+
+func did_lateral_gap_miss() -> bool:
+	return _manual_lateral_gap_missed
+
+
+func try_start_pending_lateral_gap() -> bool:
+	if not has_pending_lateral_gap():
+		return false
+	var plan := _pending_lateral_gap
+	var source_position: Vector3 = plan.get("runner_origin", _runner.global_position)
+	var pick: Dictionary = plan.get("pick", {})
+	var origin: Vector3 = plan.get("origin", Vector3.ZERO)
+	var heading: Vector3 = plan.get("heading", Vector3.ZERO)
+	_clear_pending_lateral_gap()
+	if _runner.global_position.distance_to(source_position) > 0.025 or not _stance_is_live(contacts):
+		return false
+	if pick.is_empty() or not pick.has("contacts") or not pick.has("lead"):
+		return false
+	var planned_contacts: Array[Dictionary] = pick["contacts"]
+	var lead := int(pick["lead"])
+	if planned_contacts.size() != 4 or lead < 0 or lead >= 2:
+		return false
+	if not _contact_is_live(planned_contacts[lead]):
+		return false
+	if not _begin_leap(pick, origin, heading, true):
+		return false
+	return true
+
+
+## A held-down request catches with the lead hand; false is an explicit two-hand request.
+func try_catch_lateral_gap(one_hand_requested: bool, input: Vector2) -> bool:
+	if not is_lateral_gap_catch_ready():
+		return false
+	if one_hand_requested:
+		if input.y <= MIN_DIRECTION:
+			return false
+		_manual_lateral_gap_catch_hand_count = 1
+	else:
+		if not can_catch_lateral_gap_two_handed(input):
+			return false
+		_manual_lateral_gap_catch_hand_count = 2
+	_manual_lateral_gap_catch_confirmed = true
+	return true
+
+
+func _matches_lateral_gap_launch(input: Vector2) -> bool:
+	if input.length() <= MIN_DIRECTION or not _is_lateral_gap_heading(_leap_heading):
+		return false
+	var requested_heading := _direction(input)
+	return _is_lateral_gap_heading(requested_heading) \
+		and requested_heading.dot(_leap_heading) >= LATERAL_GAP_DIRECTION_MATCH_DOT
+
+
+func _lateral_gap_hand_contact_is_valid(contact: Dictionary, limb: int) -> bool:
+	return limb >= 0 and limb < 2 and _contact_is_live(contact) \
+		and _can_reach(contact, limb, _runner.global_position)
+
+
+func _lateral_gap_two_hand_contacts_are_valid() -> bool:
+	if _lead < 0 or _lead >= 2:
+		return false
+	var other := 1 - _lead
+	var lead_contact := _planned[_lead]
+	var other_contact := _planned[other]
+	if not _lateral_gap_hand_contact_is_valid(lead_contact, _lead) \
+			or not _lateral_gap_hand_contact_is_valid(other_contact, other):
+		return false
+	return (lead_contact["point"] as Vector3).distance_to(other_contact["point"]) \
+		>= LATERAL_GAP_HAND_SEPARATION
+
+
 func _try_capability_leap(heading: Vector3, capability: WallClimbCapability) -> bool:
+	var plan := _plan_capability_leap(heading, capability)
+	if plan.is_empty():
+		return false
+	return _begin_leap(plan["pick"], plan["origin"], plan["heading"])
+
+
+func _plan_capability_leap(heading: Vector3, capability: WallClimbCapability) -> Dictionary:
 	var origin := _hand_center()
 	var short_side_hop := _is_short_side_hop_heading(heading)
 	if short_side_hop and capability.short_side_leap != null:
@@ -151,14 +297,13 @@ func _try_capability_leap(heading: Vector3, capability: WallClimbCapability) -> 
 		)
 		if not short_pick.is_empty():
 			short_pick["short_side_hop"] = true
-			_begin_leap(short_pick, origin, heading)
-			return true
+			return _make_capability_leap_plan(short_pick, origin, heading)
 	# If the close move is unavailable, search a measured wider window. The
 	# separate side allowance lets a cardinal input reach offset masonry lanes.
 	# One broad scan covers every measured fallback bound. Progressively relax the
 	# stance limits over that same real-contact set instead of repeating ray grids.
 	if capability.leap_profiles.is_empty():
-		return false
+		return {}
 	var scan_stride := 0.88
 	var scan_radius := capability.leap_profiles[0].search_radius
 	var candidates := Geometry.find_contacts(_runner, _face, origin + heading * scan_stride, scan_radius)
@@ -169,12 +314,20 @@ func _try_capability_leap(heading: Vector3, capability: WallClimbCapability) -> 
 		if pick.is_empty():
 			continue
 		pick["short_side_hop"] = profile.short_side_hop
-		_begin_leap(pick, origin, heading)
-		return true
-	return false
+		return _make_capability_leap_plan(pick, origin, heading)
+	return {}
 
 
-func _begin_leap(pick: Dictionary, origin: Vector3, heading: Vector3) -> void:
+func _make_capability_leap_plan(pick: Dictionary, origin: Vector3, heading: Vector3) -> Dictionary:
+	return {
+		"pick": pick,
+		"origin": origin,
+		"heading": heading,
+		"runner_origin": _runner.global_position,
+	}
+
+
+func _begin_leap(pick: Dictionary, origin: Vector3, heading: Vector3, manual_lateral_gap: bool = false) -> bool:
 	var grip: Vector3 = pick["contacts"][pick["lead"]]["point"]
 	var feet: Vector3 = pick["feet"]
 	_short_side_hop = bool(pick.get("short_side_hop", _is_short_side_hop_heading(heading)))
@@ -188,9 +341,16 @@ func _begin_leap(pick: Dictionary, origin: Vector3, heading: Vector3) -> void:
 		else:
 			duration = clampf(0.43 + planar_distance * 0.12 + rise * 0.08, 0.50, 0.68)
 	_begin(pick, Phase.JUMP, duration)
-	# Keep the chest loaded over the planted contacts during the brief push. The
-	# wall pose already locks their IK, while the gaze and shoulder roll show the
-	# intended direction before the capsule leaves the old stance.
+	_leap_heading = heading.normalized() if heading.length_squared() > 0.0001 else frame.y
+	_braced_leap = not _short_side_hop \
+		and _start.distance_to(_finish) >= BRACED_LEAP_MIN_DISTANCE \
+		and _stance_is_live(contacts)
+	_manual_lateral_gap_flight = manual_lateral_gap
+	_manual_lateral_gap_catch_confirmed = false
+	_manual_lateral_gap_catch_hand_count = 0
+	_manual_lateral_gap_catch_settle_time = 0.0
+	_manual_lateral_gap_missed = false
+	return true
 
 
 func _jump_arc_height(finish: Vector3, grip: Vector3, origin: Vector3, short_side_hop: bool = false) -> float:
@@ -206,6 +366,10 @@ func _jump_arc_height(finish: Vector3, grip: Vector3, origin: Vector3, short_sid
 func _is_short_side_hop_heading(heading: Vector3) -> bool:
 	return _wall_capability() != null and absf(heading.dot(frame.x)) > 0.84 \
 		and absf(heading.dot(frame.y)) < 0.42
+
+
+func _is_lateral_gap_heading(heading: Vector3) -> bool:
+	return absf(heading.dot(frame.x)) > 0.84 and absf(heading.dot(frame.y)) < 0.42
 
 
 func find_mantle_edge(summit_only: bool = false) -> Dictionary:
@@ -252,15 +416,27 @@ func find_mantle_edge(summit_only: bool = false) -> Dictionary:
 	return best
 
 
-func tick(input: Vector2, delta: float) -> Result:
+func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Result:
 	if phase == Phase.HOLD and input.length_squared() <= MIN_DIRECTION * MIN_DIRECTION:
 		_neutral_hold_time = minf(_neutral_hold_time + delta, HANG_IDLE_DELAY)
 	else:
 		_neutral_hold_time = 0.0
 	if phase == Phase.IDLE:
 		return Result.FALL
+	if phase == Phase.HOLD and _manual_lateral_gap_catch_settle_time > 0.0:
+		_manual_lateral_gap_catch_settle_time = maxf(
+			0.0, _manual_lateral_gap_catch_settle_time - delta
+		)
+		if _manual_lateral_gap_catch_settle_time <= 0.0:
+			_manual_lateral_gap_catch_hand_count = 0
 	var wall := _face.get("wall") as Node3D
 	if not is_instance_valid(wall) or not wall.is_in_group("climbable_wall"):
+		if _manual_lateral_gap_flight:
+			_manual_lateral_gap_missed = true
+			_manual_lateral_gap_flight = false
+			_manual_lateral_gap_catch_confirmed = false
+		_manual_lateral_gap_catch_hand_count = 0
+		_manual_lateral_gap_catch_settle_time = 0.0
 		return Result.FALL
 
 	if phase == Phase.HOLD:
@@ -269,17 +445,28 @@ func tick(input: Vector2, delta: float) -> Result:
 			if not contacts[limb].is_empty() and not _contact_is_live(contacts[limb]):
 				contacts[limb] = {}
 		if contacts[0].is_empty() and contacts[1].is_empty():
+			_clear_pending_lateral_gap()
 			return Result.FALL
 		var heading := _direction(input)
 		_input_retry = maxf(0.0, _input_retry - delta)
 		if input.length() > MIN_DIRECTION and (_input_retry <= 0.0 or heading.dot(_last_direction) < 0.78):
+			if has_pending_lateral_gap():
+				var pending_heading: Vector3 = _pending_lateral_gap.get("heading", Vector3.ZERO)
+				if heading.dot(pending_heading) > 0.84:
+					_input_retry = 0.13
+					_last_direction = heading
+					return Result.CONTINUE
+				_clear_pending_lateral_gap()
 			var started := _try_reach(heading)
 			if not started:
 				started = _try_corner_transfer(heading)
 			if not started:
 				var capability := _wall_capability()
 				if capability != null:
-					_try_capability_leap(heading, capability)
+					if _is_lateral_gap_heading(heading):
+						_pending_lateral_gap = _plan_capability_leap(heading, capability)
+					else:
+						_try_capability_leap(heading, capability)
 				elif input.y < -MIN_DIRECTION:
 					# Keep the established upward-only fallback on ordinary walls.
 					try_jump(input)
@@ -316,10 +503,28 @@ func tick(input: Vector2, delta: float) -> Result:
 		return Result.CAUGHT
 
 	if not _contact_is_live(_planned[_lead]):
-		return _cancel_transfer()
+		return _mark_lateral_gap_failure(_cancel_transfer())
 	if phase == Phase.REACH and _elapsed < _duration * 0.55 and not _contact_is_live(contacts[1 - _lead]):
-		return _cancel_transfer()
-	_elapsed = minf(_elapsed + delta, _duration)
+		return _mark_lateral_gap_failure(_cancel_transfer())
+	if allow_reach_cancel and _reach_is_lateral and not _reach_reversing \
+		and _elapsed / maxf(_duration, 0.001) < LATERAL_REACH_COMMIT_PROGRESS:
+		_reach_reversing = _lateral_reach_cancel_requested(input)
+	if phase == Phase.JUMP and _braced_leap and _elapsed <= _braced_leap_preload_duration() \
+		and _stance_is_live(contacts) and input.length() > MIN_DIRECTION \
+		and _direction(input).dot(_leap_heading) <= BRACED_LEAP_CANCEL_DOT:
+		phase = Phase.HOLD
+		_planned = contacts.duplicate()
+		_elapsed = 0.0
+		_duration = 0.0
+		_braced_leap = false
+		_leap_heading = Vector3.ZERO
+		_input_retry = 0.0
+		outward_velocity = Vector3.ZERO
+		return Result.CONTINUE
+	if _reach_reversing:
+		_elapsed = maxf(_elapsed - delta, 0.0)
+	else:
+		_elapsed = minf(_elapsed + delta, _duration)
 	var t := _elapsed / _duration
 	var destination := _path_position(t)
 	var before := _runner.global_position
@@ -328,14 +533,48 @@ func tick(input: Vector2, delta: float) -> Result:
 		_runner.move_and_collide(motion, false, 0.001)
 	outward_velocity = (_runner.global_position - before) / maxf(delta, 0.001)
 	if _runner.global_position.distance_to(destination) > 0.02:
-		return _cancel_transfer()
+		return _mark_lateral_gap_failure(_cancel_transfer())
+	if _reach_reversing and _elapsed <= 0.0:
+		phase = Phase.HOLD
+		_planned = contacts.duplicate()
+		_elapsed = 0.0
+		_duration = 0.0
+		_clear_lateral_reach_state()
+		_input_retry = 0.0
+		outward_velocity = Vector3.ZERO
+		return Result.CONTINUE
 	if t < 1.0:
 		return Result.CONTINUE
-	contacts = _planned
+	var completed_manual_gap := _manual_lateral_gap_flight
+	var gap_caught := _manual_lateral_gap_catch_confirmed
+	var catch_hand_count := _manual_lateral_gap_catch_hand_count
+	var catch_contacts_valid := false
+	if catch_hand_count == 1:
+		catch_contacts_valid = _lateral_gap_hand_contact_is_valid(_planned[_lead], _lead)
+	elif catch_hand_count == 2:
+		catch_contacts_valid = _lateral_gap_two_hand_contacts_are_valid()
+	if completed_manual_gap and (not gap_caught or not catch_contacts_valid):
+		_manual_lateral_gap_flight = false
+		_manual_lateral_gap_catch_confirmed = false
+		_manual_lateral_gap_missed = true
+		_manual_lateral_gap_catch_hand_count = 0
+		_manual_lateral_gap_catch_settle_time = 0.0
+		return Result.FALL
+	contacts = _planned.duplicate()
+	if completed_manual_gap and catch_hand_count == 1:
+		# The other planned destination stays private until a visible regrip.
+		contacts[1 - _lead] = {}
 	phase = Phase.HOLD
+	_clear_lateral_reach_state()
+	_braced_leap = false
+	_leap_heading = Vector3.ZERO
 	_next_lead = 1 - _lead
 	_input_retry = 0.0
 	outward_velocity = Vector3.ZERO
+	if completed_manual_gap:
+		_manual_lateral_gap_flight = false
+		_manual_lateral_gap_catch_confirmed = false
+		_manual_lateral_gap_catch_settle_time = LATERAL_GAP_CATCH_SETTLE_SECONDS
 	return Result.CAUGHT
 
 
@@ -347,7 +586,33 @@ func _try_reach(heading: Vector3) -> bool:
 		return false
 	var side_step := absf(heading.dot(frame.y)) < 0.25
 	_begin(pick, Phase.REACH, 0.32 if side_step else 0.41)
+	if _is_lateral_reach_eligible(heading):
+		_reach_is_lateral = true
+		_reach_lateral_sign = signf(heading.dot(frame.x))
+		_reach_heading = heading
 	return true
+
+
+func _is_lateral_reach_eligible(heading: Vector3) -> bool:
+	if absf(heading.dot(frame.x)) <= 0.84 or absf(heading.dot(frame.y)) >= 0.42:
+		return false
+	var support_hand := 1 - _lead
+	return support_hand >= 0 and support_hand < 2 \
+		and not contacts[support_hand].is_empty() \
+		and _contact_is_live(contacts[support_hand])
+
+
+func _lateral_reach_cancel_requested(input: Vector2) -> bool:
+	if input.length() <= MIN_DIRECTION:
+		return true
+	return _direction(input).dot(_reach_heading) <= LATERAL_REACH_REVERSAL_DOT
+
+
+func _clear_lateral_reach_state() -> void:
+	_reach_is_lateral = false
+	_reach_reversing = false
+	_reach_lateral_sign = 0.0
+	_reach_heading = Vector3.ZERO
 
 
 ## Only a wall that supplies a corner query may switch to an adjoining face.
@@ -532,6 +797,12 @@ func _cubic_bezier(start: Vector3, control_a: Vector3, control_b: Vector3, finis
 
 
 func _begin(pick: Dictionary, next_phase: Phase, duration: float) -> void:
+	_clear_pending_lateral_gap()
+	_manual_lateral_gap_flight = false
+	_manual_lateral_gap_catch_confirmed = false
+	_manual_lateral_gap_catch_hand_count = 0
+	_manual_lateral_gap_catch_settle_time = 0.0
+	_manual_lateral_gap_missed = false
 	phase = next_phase
 	_start = _runner.global_position
 	_finish = pick["feet"]
@@ -539,25 +810,63 @@ func _begin(pick: Dictionary, next_phase: Phase, duration: float) -> void:
 	_lead = pick["lead"]
 	_elapsed = 0.0
 	_duration = duration
+	_braced_leap = false
+	_leap_heading = Vector3.ZERO
+	_clear_lateral_reach_state()
 	outward_velocity = Vector3.ZERO
 
 
 func _cancel_transfer() -> Result:
-	var cancel_window := _duration * 0.12 if _wall_capability() != null else LEGACY_WALL_PUSH_TIME
+	var cancel_window := _braced_leap_preload_duration() if _braced_leap \
+		else (_duration * 0.12 if _wall_capability() != null else LEGACY_WALL_PUSH_TIME)
 	if phase == Phase.JUMP and _elapsed <= cancel_window and _stance_is_live(contacts):
 		phase = Phase.HOLD
 		_planned = contacts
+		_braced_leap = false
+		_leap_heading = Vector3.ZERO
+		_manual_lateral_gap_flight = false
+		_manual_lateral_gap_catch_confirmed = false
+		_manual_lateral_gap_catch_hand_count = 0
+		_manual_lateral_gap_catch_settle_time = 0.0
 		return Result.CONTINUE
 	# If the supported stance is still available, return to it after a blocked reach.
 	if phase == Phase.REACH and _stance_is_live(contacts) and _clear_segment(_runner.global_position, _start):
 		var fallback: Array[Dictionary] = contacts.duplicate()
+		_clear_lateral_reach_state()
 		_begin({"feet": _start, "contacts": fallback, "lead": 1 - _lead}, Phase.ATTACH, 0.16)
 		return Result.CONTINUE
 	return Result.FALL
 
 
+func _mark_lateral_gap_failure(result: Result) -> Result:
+	if _manual_lateral_gap_flight:
+		if result == Result.FALL:
+			_manual_lateral_gap_missed = true
+			_manual_lateral_gap_flight = false
+			_manual_lateral_gap_catch_confirmed = false
+			_manual_lateral_gap_catch_hand_count = 0
+			_manual_lateral_gap_catch_settle_time = 0.0
+		elif result == Result.CONTINUE and phase == Phase.HOLD:
+			_manual_lateral_gap_flight = false
+			_manual_lateral_gap_catch_confirmed = false
+			_manual_lateral_gap_catch_hand_count = 0
+			_manual_lateral_gap_catch_settle_time = 0.0
+	return result
+
+
+func _clear_pending_lateral_gap() -> void:
+	_pending_lateral_gap = {}
+
+
 func _path_position(t: float) -> Vector3:
 	if phase == Phase.JUMP:
+		if _braced_leap:
+			var preload_duration := _braced_leap_preload_duration()
+			if _elapsed <= preload_duration:
+				return _start
+			var travel_progress := (_elapsed - preload_duration) \
+				/ maxf(_duration - preload_duration, 0.001)
+			return _jump_position(_start, _finish, travel_progress, _arc_height, false)
 		if _wall_capability() != null:
 			return _jump_position(_start, _finish, t, _arc_height, _short_side_hop)
 		if _elapsed < LEGACY_WALL_PUSH_TIME:
@@ -568,6 +877,20 @@ func _path_position(t: float) -> Vector3:
 		# Shift enough to place the lead hand before bringing the second arm across.
 		return _reach_position(_start, _finish, t)
 	return _start.lerp(_finish, smoothstep(0.0, 1.0, t))
+
+
+func _braced_leap_preload_duration() -> float:
+	return minf(BRACED_LEAP_PRELOAD_SECONDS, _duration * 0.20)
+
+
+func _braced_leap_progress() -> float:
+	if not _braced_leap:
+		return clampf(_elapsed / maxf(_duration, 0.001), 0.0, 1.0)
+	var preload_duration := _braced_leap_preload_duration()
+	return clampf(
+		(_elapsed - preload_duration) / maxf(_duration - preload_duration, 0.001),
+		0.0, 1.0
+	)
 
 
 func _reach_position(start: Vector3, finish: Vector3, t: float) -> Vector3:
@@ -923,6 +1246,124 @@ func get_tower_leap_duration() -> float:
 	return 0.0
 
 
+func is_supported_lateral_reach() -> bool:
+	return phase == Phase.REACH and _reach_is_lateral
+
+
+func get_lateral_reach_progress() -> float:
+	if not is_supported_lateral_reach():
+		return 0.0
+	return clampf(_elapsed / maxf(_duration, 0.001), 0.0, 1.0)
+
+
+func get_lateral_reach_sign() -> float:
+	return _reach_lateral_sign if is_supported_lateral_reach() else 0.0
+
+
+func get_lateral_reach_support_hand() -> int:
+	return 1 - _lead if is_supported_lateral_reach() else -1
+
+
+func get_lateral_reach_support_foot() -> int:
+	if not is_supported_lateral_reach():
+		return -1
+	var trailing := 2 if _reach_lateral_sign > 0.0 else 3
+	var leading := 3 if trailing == 2 else 2
+	if _contact_is_live(contacts[trailing]):
+		return trailing
+	if _contact_is_live(contacts[leading]):
+		return leading
+	return -1
+
+
+func is_lateral_reach_committed() -> bool:
+	return is_supported_lateral_reach() \
+		and get_lateral_reach_progress() >= LATERAL_REACH_COMMIT_PROGRESS
+
+
+func get_contact_snapshot() -> ParkourTraversalSnapshot:
+	var snapshot := ParkourTraversalSnapshot.new()
+	snapshot.active = phase != Phase.IDLE
+	snapshot.phase = &"none"
+	snapshot.support_side = -1
+	snapshot.lead_limb = _lead if phase != Phase.IDLE else -1
+	snapshot.progress = clampf(_elapsed / maxf(_duration, 0.001), 0.0, 1.0)
+	snapshot.preload_progress = 0.0
+	snapshot.committed = false
+	snapshot.direction_world = Vector3.ZERO
+	match phase:
+		Phase.ATTACH:
+			snapshot.phase = &"preload"
+			snapshot.preload_progress = snapshot.progress
+		Phase.HOLD:
+			snapshot.phase = &"hang"
+		Phase.REACH:
+			snapshot.phase = &"shimmy"
+			snapshot.direction_world = (_finish - _start).normalized()
+			snapshot.preload_progress = 1.0 - smoothstep(0.0, 0.18, snapshot.progress)
+			snapshot.committed = is_lateral_reach_committed()
+		Phase.JUMP:
+			snapshot.phase = &"push"
+			snapshot.direction_world = _leap_heading
+			snapshot.committed = not _braced_leap
+			if _braced_leap:
+				if _elapsed <= _braced_leap_preload_duration():
+					snapshot.phase = &"preload"
+					snapshot.preload_progress = clampf(
+						_elapsed / maxf(_braced_leap_preload_duration(), 0.001), 0.0, 1.0
+					)
+					snapshot.committed = false
+				elif _braced_leap_progress() >= 0.76:
+					snapshot.phase = &"catch"
+					snapshot.committed = true
+		Phase.CORNER:
+			snapshot.phase = &"shimmy"
+			snapshot.direction_world = (_finish - _start).normalized()
+			snapshot.committed = true
+	var catch_hand_count := get_lateral_gap_catch_hand_count()
+	snapshot.catch_hand_count = catch_hand_count
+	if catch_hand_count > 0:
+		snapshot.phase = &"catch"
+		snapshot.lead_limb = _lead
+		snapshot.committed = true
+
+	var support_hand := 1 - _lead
+	if is_supported_lateral_reach():
+		support_hand = get_lateral_reach_support_hand()
+	if support_hand < 0 or support_hand >= 2 or contacts[support_hand].is_empty():
+		support_hand = 0 if not contacts[0].is_empty() else 1
+	if support_hand >= 0 and support_hand < 2 and not contacts[support_hand].is_empty():
+		snapshot.support_side = support_hand
+		_assign_snapshot_contact(snapshot, contacts[support_hand], true)
+	var destination_limb := _lead
+	if destination_limb >= 0 and destination_limb < 4 and not _planned[destination_limb].is_empty():
+		_assign_snapshot_contact(snapshot, _planned[destination_limb], false)
+	elif snapshot.source_support != null:
+		snapshot.destination_support = snapshot.source_support
+		snapshot.destination_local_anchor = snapshot.source_local_anchor
+		snapshot.destination_world_anchor = snapshot.source_world_anchor
+	return snapshot
+
+
+func _assign_snapshot_contact(snapshot: ParkourTraversalSnapshot, contact: Dictionary, source: bool) -> void:
+	var support := contact.get("collider") as Node3D
+	if not is_instance_valid(support):
+		support = null
+	var world_anchor: Vector3 = contact.get("point", Vector3.ZERO)
+	var local_anchor: Vector3 = contact.get(
+		"collider_local_point",
+		support.to_local(world_anchor) if is_instance_valid(support) else Vector3.ZERO
+	)
+	if source:
+		snapshot.source_support = support
+		snapshot.source_local_anchor = local_anchor
+		snapshot.source_world_anchor = world_anchor
+	else:
+		snapshot.destination_support = support
+		snapshot.destination_local_anchor = local_anchor
+		snapshot.destination_world_anchor = world_anchor
+
+
 func get_presentation_normal() -> Vector3:
 	if phase != Phase.CORNER:
 		return frame.z
@@ -945,14 +1386,29 @@ func present(modifier: Node) -> void:
 	var t := clampf(_elapsed / maxf(_duration, 0.001), 0.0, 1.0)
 	var pose_frame := frame
 	var leap_preload := 0.0
+	var braced_jump := phase == Phase.JUMP and _braced_leap
+	var leap_t := _braced_leap_progress() if braced_jump else t
 	var tower_jump := phase == Phase.JUMP and _wall_capability() != null
+	var lateral_step_active := is_supported_lateral_reach()
+	var lateral_step_progress := get_lateral_reach_progress()
+	var lateral_step_sign := get_lateral_reach_sign()
+	var lateral_support_hand := get_lateral_reach_support_hand()
+	var lateral_support_foot := get_lateral_reach_support_foot()
+	var lateral_step_committed := is_lateral_reach_committed()
 	body_weight = 1.0
 	if phase == Phase.ATTACH:
 		body_weight = smoothstep(0.0, 0.65, t)
 	elif phase == Phase.JUMP:
-		if tower_jump:
+		if braced_jump:
+			var leap_progress := _braced_leap_progress()
+			body_weight = 1.0 - smoothstep(0.20, 0.40, leap_progress) \
+				+ smoothstep(0.72, 0.90, leap_progress)
+			if _elapsed <= _braced_leap_preload_duration():
+				leap_preload = smoothstep(0.0, _braced_leap_preload_duration(), _elapsed)
+			else:
+				leap_preload = 1.0 - smoothstep(0.0, 0.24, leap_progress)
+		elif tower_jump:
 			body_weight = 1.0 - smoothstep(0.20, 0.40, t) + smoothstep(0.72, 0.86, t)
-			leap_preload = 1.0 - smoothstep(0.0, _duration * 0.18, _elapsed)
 		else:
 			# Preserve the existing pose weight curve for ordinary climb walls.
 			body_weight = 1.0 - smoothstep(0.13, 0.37, t) + smoothstep(0.78, 1.0, t)
@@ -965,20 +1421,28 @@ func present(modifier: Node) -> void:
 		if phase == Phase.ATTACH:
 			blend = smoothstep(0.15, 0.85, t)
 		elif phase == Phase.REACH:
-			if limb == _lead:
+			if lateral_step_active and limb == _lead:
+				blend = smoothstep(0.20, LATERAL_REACH_COMMIT_PROGRESS, lateral_step_progress)
+			elif lateral_step_active and limb == lateral_support_hand:
+				blend = smoothstep(LATERAL_REACH_COMMIT_PROGRESS, 0.92, lateral_step_progress)
+			elif lateral_step_active and limb == lateral_support_foot:
+				blend = smoothstep(0.75, 0.97, lateral_step_progress)
+			elif lateral_step_active and limb >= 2:
+				blend = smoothstep(0.56, 0.74, lateral_step_progress)
+			elif limb == _lead:
 				blend = smoothstep(0.05, 0.51, t)
 			elif limb < 2:
 				blend = smoothstep(0.53, 0.92, t)
 			else:
 				blend = smoothstep(0.30 + 0.12 * (limb % 2), 0.85 + 0.12 * (limb % 2), t)
 		elif phase == Phase.JUMP:
-			if tower_jump:
+			if braced_jump or tower_jump:
 				if limb == _lead:
-					blend = smoothstep(0.56, 0.74, t)
+					blend = smoothstep(0.56, 0.74, leap_t)
 				elif limb < 2:
-					blend = smoothstep(0.78, 0.93, t)
+					blend = smoothstep(0.78, 0.93, leap_t)
 				else:
-					blend = smoothstep(0.84, 0.99, t)
+					blend = smoothstep(0.84, 0.99, leap_t)
 			else:
 				blend = smoothstep(0.64, 0.96, t)
 		elif phase == Phase.CORNER:
@@ -1001,14 +1465,36 @@ func present(modifier: Node) -> void:
 		# Shift the shoulders toward the hand that remains planted for the push.
 		lean += (1.0 if _lead == 0 else -1.0) * 7.0 * leap_preload
 		lean = clampf(lean, -28.0, 28.0)
-	if weights[0] + weights[1] < 1.6:
+	if lateral_step_active:
+		var load := smoothstep(0.0, 0.18, lateral_step_progress) \
+			* (1.0 - smoothstep(0.31, LATERAL_REACH_COMMIT_PROGRESS, lateral_step_progress))
+		var followthrough := smoothstep(
+			LATERAL_REACH_COMMIT_PROGRESS, 0.74, lateral_step_progress
+		) * (1.0 - smoothstep(0.86, 0.99, lateral_step_progress))
+		if not lateral_step_committed:
+			followthrough = 0.0
+		var support_side := -1.0 if lateral_support_hand == 0 else 1.0
+		lean += support_side * 5.0 * load + lateral_step_sign * 6.0 * followthrough
+		lean = clampf(lean, -28.0, 28.0)
+	if weights[0] + weights[1] < 1.6 and not lateral_step_active:
 		lean = 0.0
 	var head_origin := _runner.global_position + pose_frame.y * 0.55 - pose_frame.z * _body_inset
 	var look_direction := _wall_climb_gaze_direction(head_origin, pose_frame)
 	modifier.set_wall_climb_pose(pose_frame, targets, orientations, weights, lean, look_direction, body_weight)
+	if modifier.has_method(&"set_wall_climb_lateral_step"):
+		modifier.call(
+			&"set_wall_climb_lateral_step", lateral_step_progress, lateral_step_sign,
+			lateral_support_hand, lateral_support_foot, lateral_step_active
+		)
+	if _wall_capability() != null or lateral_step_active or braced_jump:
+		_present_wall_legs(
+			modifier, t, lateral_step_active, lateral_step_progress, lateral_step_sign,
+			lateral_support_hand, lateral_support_foot, lateral_step_committed, leap_preload
+		)
 	if _wall_capability() != null:
-		_present_tower_legs(modifier, t)
 		modifier.set_tower_hanging_idle(phase == Phase.HOLD and _neutral_hold_time >= HANG_IDLE_DELAY)
+	if modifier.has_method(&"set_traversal_snapshot"):
+		modifier.call(&"set_traversal_snapshot", get_contact_snapshot())
 
 
 func _wall_climb_gaze_direction(head_origin: Vector3, pose_frame: Basis) -> Vector3:
@@ -1068,20 +1554,52 @@ func _wall_climb_traversal_intent(head_origin: Vector3, pose_frame: Basis) -> Ve
 	return input_intent.normalized() if input_intent.length_squared() > 0.0001 else Vector2.UP
 
 
-func _present_tower_legs(modifier: Node, progress: float) -> void:
+func _present_wall_legs(
+	modifier: Node, progress: float,
+	lateral_step_active: bool = false, lateral_step_progress: float = 0.0,
+	lateral_step_sign: float = 0.0, lateral_support_hand: int = -1,
+	lateral_support_foot: int = -1, lateral_step_committed: bool = false,
+	leap_preload: float = 0.0
+) -> void:
 	var push := 0.0
 	var tuck := 0.0
 	var settle := 0.0
 	var step := 0.0
+	var pelvis_shift := Vector3.ZERO
 	if phase == Phase.JUMP:
-		push = sin(PI * smoothstep(0.0, 0.29, progress))
-		tuck = smoothstep(0.16, 0.43, progress) * (1.0 - smoothstep(0.62, 0.90, progress))
+		var leap_progress := _braced_leap_progress() if _braced_leap else progress
+		push = sin(PI * smoothstep(0.0, 0.29, leap_progress))
+		if _braced_leap:
+			push = maxf(push, 0.38 * leap_preload)
+		tuck = smoothstep(0.16, 0.43, leap_progress) * (1.0 - smoothstep(0.62, 0.90, leap_progress))
 		if _short_side_hop:
 			tuck *= 0.72
-		settle = sin(PI * smoothstep(0.70, 1.0, progress))
+		settle = sin(PI * smoothstep(0.70, 1.0, leap_progress))
+		var support_hand := 1 - _lead
+		var support_side := -1.0 if support_hand == 0 else 1.0
+		pelvis_shift.x = support_side * (0.045 * leap_preload + 0.018 * push)
+		pelvis_shift.y = -0.012 * leap_preload + 0.010 * push - 0.010 * settle
+		pelvis_shift.z = 0.004 * leap_preload
+	elif phase == Phase.REACH and lateral_step_active:
+		var load := smoothstep(0.0, 0.18, lateral_step_progress) \
+			* (1.0 - smoothstep(0.31, LATERAL_REACH_COMMIT_PROGRESS, lateral_step_progress))
+		var followthrough := smoothstep(
+			LATERAL_REACH_COMMIT_PROGRESS, 0.74, lateral_step_progress
+		) * (1.0 - smoothstep(0.86, 0.99, lateral_step_progress))
+		if not lateral_step_committed:
+			followthrough = 0.0
+		var settle_catch := smoothstep(0.74, 0.98, lateral_step_progress)
+		push = load
+		settle = settle_catch
+		var support_side := -1.0 if lateral_support_hand == 0 else 1.0
+		pelvis_shift.x = support_side * 0.052 * load \
+			+ lateral_step_sign * 0.025 * followthrough
+		pelvis_shift.y = -0.012 * load + 0.006 * followthrough - 0.014 * settle_catch
+		pelvis_shift.z = 0.004 * load
+		step = sin(PI * smoothstep(0.10, 0.94, lateral_step_progress))
 	elif phase == Phase.REACH or phase == Phase.CORNER:
 		step = sin(PI * smoothstep(0.10, 0.94, progress))
-	modifier.set_wall_climb_leg_motion(push, tuck, settle, step, _lead)
+	modifier.set_wall_climb_leg_motion(push, tuck, settle, step, _lead, pelvis_shift)
 
 
 func _contact_basis(contact: Dictionary) -> Basis:
