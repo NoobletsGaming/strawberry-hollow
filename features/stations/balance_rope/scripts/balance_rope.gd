@@ -7,10 +7,12 @@ const ROPE_LIGHT := Color(0.85, 0.61, 0.37)
 const ROPE_SIDES := 12
 const COLLISION_WIDTH := 0.10
 const COLLISION_DEPTH := 0.085
+const BalanceRopeCapability := preload("res://features/stations/capabilities/balance/parkour_balance_rope_capability.gd")
 
 @export var post_paths: Array[NodePath] = []
 
 var geometry := BalanceRopePath.new()
+var _station_capability: ParkourBalanceRopeCapability
 var _anchors := PackedVector3Array()
 var _heights := PackedFloat32Array()
 var _support_materials: Array[Material] = []
@@ -71,22 +73,6 @@ func foot_surface(at: Vector3) -> Transform3D:
 	return global_transform * Transform3D(basis_at, center)
 
 
-func land_on_top(player: ParkourController, impact_velocity: float, was_on_floor: bool) -> bool:
-	if not is_instance_valid(player):
-		return false
-	var read_view := player.get_read_view()
-	if not read_view.is_available() or read_view.get_movement_mode() != "Locomotion" \
-			or (not was_on_floor and impact_velocity > 1.5):
-		return false
-	var local_feet := to_local(read_view.get_world_position())
-	var progress := geometry.nearest_distance(local_feet)
-	var offset := local_feet - geometry.at(progress)
-	var horizontal := Vector2(offset.x, offset.z).length()
-	if absf(offset.y) > 0.10 or horizontal > player.config.capsule_radius + 0.055:
-		return false
-	return player.try_enter_balance_rope(self, progress)
-
-
 func _refresh() -> void:
 	var anchors := PackedVector3Array()
 	var heights := PackedFloat32Array()
@@ -106,6 +92,8 @@ func _refresh() -> void:
 		_generated.queue_free()
 		_generated = null
 	if geometry.points.size() < 2:
+		if is_instance_valid(_station_capability):
+			_station_capability.bind_support_body(null)
 		return
 	_generated = Node3D.new()
 	_generated.name = "RopeGeometry"
@@ -148,7 +136,6 @@ static func make_rope_mesh(path: BalanceRopePath) -> ArrayMesh:
 func _add_rope_collision() -> void:
 	var body := StaticBody3D.new()
 	body.collision_mask = 0
-	body.set_meta(&"parkour_top_station", self)
 	_generated.add_child(body)
 	var pieces := ceili(geometry.length / 0.16)
 	for i in pieces:
@@ -162,6 +149,45 @@ func _add_rope_collision() -> void:
 		collision.shape = shape
 		collision.transform = Transform3D(basis_at, a.lerp(b, 0.5) - basis_at.y * (COLLISION_DEPTH * 0.5 + 0.008))
 		body.add_child(collision)
+	_configure_station_capability(body)
+
+
+func _configure_station_capability(body: StaticBody3D) -> void:
+	if not is_instance_valid(_station_capability):
+		_station_capability = BalanceRopeCapability.new()
+		_station_capability.name = "StationCapability"
+		_station_capability.ordered_post_paths = _capability_post_paths()
+		_station_capability.attachment_offsets = _capability_attachment_offsets()
+		_station_capability.grip_heights = _capability_grip_heights()
+		_station_capability.support_body = body
+		add_child(_station_capability, false, Node.INTERNAL_MODE_BACK)
+	else:
+		_station_capability.ordered_post_paths = _capability_post_paths()
+		_station_capability.attachment_offsets = _capability_attachment_offsets()
+		_station_capability.grip_heights = _capability_grip_heights()
+		_station_capability.support_body = body
+		_station_capability.bind_support_body(body)
+
+
+func _capability_post_paths() -> Array[NodePath]:
+	var paths: Array[NodePath] = []
+	for path in post_paths:
+		paths.append(NodePath("../" + str(path)))
+	return paths
+
+
+func _capability_attachment_offsets() -> PackedVector3Array:
+	var offsets := PackedVector3Array()
+	for _path in post_paths:
+		offsets.append(Vector3.UP * BalanceRopePost.ATTACH_HEIGHT)
+	return offsets
+
+
+func _capability_grip_heights() -> PackedFloat32Array:
+	var heights := PackedFloat32Array()
+	for post in posts():
+		heights.append(post.grip_height())
+	return heights
 
 
 func _add_supports() -> void:

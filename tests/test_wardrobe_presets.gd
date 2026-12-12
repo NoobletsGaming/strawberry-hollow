@@ -471,8 +471,10 @@ func _exercise(id: String, overrides := {}) -> void:
 	var line := level.get_node("Zone4_AerialCircuit/SlothLine_01") as ParkourLine
 	line.set_rider_progress(0.5)
 	runner.reset_for_respawn(line.get_rope_world_pos_at_t(0.5) - Vector3.UP * 0.616)
-	await _ticks(1)
-	check(runner.try_enter_parkour_line(line, false, 0.5, 9.0, 3.8, 7.4), "%s grabs the overhead line" % id)
+	var line_contact := runner.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB)
+	var line_offer := line.make_grab_offer(line_contact)
+	check(line_offer != null and runner.request_station_entry(line_offer).accepted,
+		"%s grabs the overhead line" % id)
 	await _ticks(10)
 
 	var pool := level.get_node("Zone5_SlopedSwimPool") as ChibiPool

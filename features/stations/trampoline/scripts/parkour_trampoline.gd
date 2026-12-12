@@ -1,12 +1,10 @@
 class_name ParkourTrampoline
-extends Node3D
+extends ParkourTrampolineCapability
 
 ## Spring trampoline pad with SuperBounce grace window and squish animation.
 
 const PALETTE := preload("res://features/stations/station_palette.gd")
 
-@export var base_bounce_velocity: float = 10.40
-@export var super_bounce_multiplier: float = 1.22
 @export_group("Appearance")
 @export var frame_material: Material
 @export var pad_material: Material
@@ -21,6 +19,7 @@ const LANDING_HEIGHT_TOLERANCE := 0.08
 
 func _ready() -> void:
 	_build_trampoline()
+	super._ready()
 
 
 func _build_trampoline() -> void:
@@ -55,7 +54,6 @@ func _build_trampoline() -> void:
 	var pad_body := StaticBody3D.new()
 	pad_body.name = "TrampolinePadTop"
 	pad_body.collision_layer = 1
-	pad_body.set_meta(&"parkour_top_station", self)
 	var pad_collision := CollisionShape3D.new()
 	var pad_shape := CylinderShape3D.new()
 	pad_shape.radius = PAD_RADIUS
@@ -64,6 +62,12 @@ func _build_trampoline() -> void:
 	pad_collision.position = Vector3(0.0, 0.27, 0.0)
 	pad_body.add_child(pad_collision)
 	add_child(pad_body)
+	attachment_offset = Vector3.UP * PAD_TOP
+	usable_radius = PAD_RADIUS + 0.025
+	height_tolerance = LANDING_HEIGHT_TOLERANCE
+	support_body = pad_body
+	support_shape = pad_collision
+	bind_support_body(pad_body)
 
 	_pad_mesh = MeshInstance3D.new()
 	var pm := CylinderMesh.new()
@@ -82,23 +86,9 @@ func _build_trampoline() -> void:
 	add_child(_pad_mesh)
 
 
-func land_on_top(player: ParkourController, impact_velocity: float, was_on_floor: bool) -> bool:
-	if not is_instance_valid(player):
-		return false
-	var read_view := player.get_read_view()
-	if not read_view.is_available() or read_view.get_movement_mode() != "Locomotion":
-		return false
-	if was_on_floor or impact_velocity >= -0.1:
-		return false
-	var local_feet := to_local(read_view.get_world_position())
-	if absf(local_feet.y - PAD_TOP) > LANDING_HEIGHT_TOLERANCE:
-		return false
-	if Vector2(local_feet.x, local_feet.z).length() > PAD_RADIUS + player.config.capsule_radius + 0.025:
-		return false
-	if player.trigger_trampoline_bounce(base_bounce_velocity, super_bounce_multiplier):
-		_squish_timer = 0.32
-		return true
-	return false
+func on_bounce_accepted() -> void:
+	super.on_bounce_accepted()
+	_squish_timer = 0.32
 
 
 func _process(delta: float) -> void:

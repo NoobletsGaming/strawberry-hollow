@@ -6,16 +6,21 @@ extends Node3D
 
 const PALETTE := preload("res://features/stations/station_palette.gd")
 const TOP_HEIGHT_TOLERANCE := 0.10
+const BalanceBeamCapability := preload("res://features/stations/capabilities/balance/parkour_balance_beam_capability.gd")
+
+var _station_capability: ParkourBalanceBeamCapability
 
 @export_range(1.0, 32.0, 0.25, "or_less", "or_greater") var beam_length: float = 8.0:
 	set(value):
 		beam_length = value
 		_update_editor_preview()
+		_sync_station_capability()
 
 @export_range(0.05, 1.0, 0.01, "or_less", "or_greater") var beam_radius: float = 0.14:
 	set(value):
 		beam_radius = value
 		_update_editor_preview()
+		_sync_station_capability()
 
 @export var show_default_mesh := true:
 	set(value):
@@ -48,6 +53,8 @@ func _update_editor_preview() -> void:
 
 
 func foot_surface(at: Vector3) -> Transform3D:
+	if is_instance_valid(_station_capability):
+		return _station_capability.get_balance_foot_surface(at)
 	var lateral := at.z * beam_radius
 	var height := sqrt(maxf(0.0, beam_radius * beam_radius - lateral * lateral))
 	var local := Transform3D(Basis(Vector3.BACK, atan2(-lateral, height)), Vector3(lateral, height + at.y, -at.x))
@@ -57,7 +64,6 @@ func foot_surface(at: Vector3) -> Transform3D:
 func _build_beam() -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
-	body.set_meta(&"parkour_top_station", self)
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(beam_radius * 2.0, beam_radius * 2.0, beam_length)
@@ -68,6 +74,14 @@ func _build_beam() -> void:
 	if show_default_mesh:
 		body.add_child(_create_default_mesh())
 	add_child(body)
+	if not is_instance_valid(_station_capability):
+		_station_capability = BalanceBeamCapability.new()
+		_station_capability.name = "StationCapability"
+		add_child(_station_capability)
+	_station_capability.support_body = body
+	_station_capability.support_shape = col
+	_station_capability.bind_support_body(body)
+	_sync_station_capability()
 
 
 func _create_default_mesh() -> MeshInstance3D:
@@ -94,22 +108,12 @@ func _configure_default_mesh(mesh: MeshInstance3D) -> void:
 	material.roughness = 0.72
 
 
-func land_on_top(player: ParkourController, impact_velocity: float, was_on_floor: bool) -> bool:
-	if not is_instance_valid(player):
-		return false
-	var read_view := player.get_read_view()
-	if not read_view.is_available() or read_view.get_movement_mode() != "Locomotion":
-		return false
-	if not was_on_floor and impact_velocity > 1.5:
-		return false
-	var local_feet := to_local(read_view.get_world_position())
-	var radius := player.config.capsule_radius
-	if absf(local_feet.y - beam_radius) > TOP_HEIGHT_TOLERANCE:
-		return false
-	if absf(local_feet.x) > beam_radius + radius + 0.025:
-		return false
-	if local_feet.z > radius + 0.025 or local_feet.z < -beam_length - radius - 0.025:
-		return false
-	# A floor-supported walk-on is valid too; the controller reports this only
-	# when the beam itself supplied the current floor contact.
-	return player.try_enter_balance_beam(self)
+func _sync_station_capability() -> void:
+	if not is_instance_valid(_station_capability):
+		return
+	_station_capability.route_start_offset = Vector3.ZERO
+	_station_capability.route_end_offset = Vector3(0.0, 0.0, -beam_length)
+	_station_capability.usable_span = Vector2(0.0, beam_length)
+	_station_capability.beam_radius = beam_radius
+	_station_capability.landing_height_tolerance = TOP_HEIGHT_TOLERANCE
+	_station_capability.update_configuration_warnings()

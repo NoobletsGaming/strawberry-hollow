@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Characterizes a refused station entry using state visible outside the swing guard.
+## Characterizes a refused swing entry without treating its guard as a commit.
 
 const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const OPEN_DECK := Vector3(4.0, 0.08, 21.0)
@@ -26,8 +26,18 @@ func _run() -> void:
 	var before_velocity := runner.velocity
 	var before_flow := runner.flow_level
 	var before_swing_position := swing.get_connector_world()
-	var accepted := runner.try_enter_rope_swing(swing)
-	_check(not accepted, "A distant rope swing refuses a direct entry request")
+	var before_swing_anchor: Vector3 = runner._swing_anchor
+	var before_swing_length: float = runner._swing_length
+	var before_swing_max_angle: float = runner._swing_max_angle
+	var before_swing_plane: Vector3 = runner._swing_plane_fwd
+	var before_swing_angle: float = runner._swing_angle
+	var contact := runner.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB)
+	var offer := swing.make_swing_offer(contact)
+	_check(offer != null and offer.mode == ParkourStationOffer.Mode.ROPE_SWING,
+		"A distant swing produces a typed rope-swing contact offer")
+	var result := runner.request_station_entry(offer)
+	_check(not result.accepted and result.reason != &"",
+		"A distant rope swing refuses the typed entry request with a reason")
 	_check(runner.current_state == "Locomotion"
 		and runner.global_position.is_equal_approx(before_position)
 		and runner.velocity.is_equal_approx(before_velocity)
@@ -36,6 +46,12 @@ func _run() -> void:
 	_check(not swing.is_ridden
 		and swing.get_connector_world().is_equal_approx(before_swing_position),
 		"A refused entry does not mark the swing ridden or reposition its connector")
+	_check(runner._swing_anchor.is_equal_approx(before_swing_anchor)
+		and is_equal_approx(runner._swing_length, before_swing_length)
+		and is_equal_approx(runner._swing_max_angle, before_swing_max_angle)
+		and runner._swing_plane_fwd.is_equal_approx(before_swing_plane)
+		and is_equal_approx(runner._swing_angle, before_swing_angle),
+		"A refused entry does not retain candidate values in swing runtime state")
 
 	gym.queue_free()
 	await process_frame

@@ -1,5 +1,5 @@
 class_name ParkourPole
-extends Node3D
+extends ParkourPerchCapability
 
 ## Perchable parkour pole with a collision-confirmed top mount and hop target group.
 
@@ -11,7 +11,7 @@ const CAP_HEIGHT := 0.06
 @export var pole_radius: float = 0.16
 
 func _ready() -> void:
-	add_to_group("parkour_poles")
+	usable_radius = pole_radius * 1.18 + 0.025
 	_build_pole()
 
 
@@ -19,10 +19,13 @@ func get_top_world_position() -> Vector3:
 	return global_position + Vector3(0.0, pole_height, 0.0)
 
 
+func get_perch_attachment_world() -> Vector3:
+	return get_top_world_position()
+
+
 func _build_pole() -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
-	body.set_meta(&"parkour_top_station", self)
 	var col := CollisionShape3D.new()
 	var cyl_shape := CylinderShape3D.new()
 	cyl_shape.radius = pole_radius
@@ -68,20 +71,4 @@ func _build_pole() -> void:
 	cap.material_override = cap_mat
 	body.add_child(cap)
 	add_child(body)
-
-
-func land_on_top(player: ParkourController, impact_velocity: float, was_on_floor: bool) -> bool:
-	if not is_instance_valid(player):
-		return false
-	var read_view := player.get_read_view()
-	if not read_view.is_available() or read_view.get_movement_mode() != "Locomotion":
-		return false
-	if not was_on_floor and impact_velocity > 1.8:
-		return false
-	var local_feet := to_local(read_view.get_world_position())
-	var lateral_distance := Vector2(local_feet.x, local_feet.z).length()
-	if absf(local_feet.y - pole_height) > TOP_HEIGHT_TOLERANCE:
-		return false
-	if lateral_distance > pole_radius * 1.18 + player.config.capsule_radius + 0.025:
-		return false
-	return player.try_enter_pole_perch(get_top_world_position())
+	bind_support_body(body)
