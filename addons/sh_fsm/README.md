@@ -2,8 +2,8 @@
 
 A standalone, typed finite state machine library for Godot. Definitions hold
 shared transition rules. Each `ShFsmMachine` owns its current state, elapsed
-time, revision, and hook provider. The addon has no scene-tree processing,
-autoloads, plugin registration, or filesystem writes.
+time, revision, and hook provider. Runtime code has no scene-tree processing,
+autoloads, plugin registration, or file I/O.
 
 ## Install
 
@@ -28,7 +28,7 @@ builder.add_transition(ShFsmTransition.new(
 
 var built := builder.build(closed)
 if built.definition == null:
-	push_error("Invalid state machine: %s" % "; ".join(built.errors))
+	push_error("Invalid state machine: %s" % ", ".join(built.errors))
 	return
 
 var machine := ShFsmMachine.new(built.definition, ShFsmHooks.new())
@@ -43,6 +43,34 @@ For guarded transitions, subclass `ShFsmHooks` and override `check`. Return
 `ShFsmDecision.allow()` to continue or
 `ShFsmDecision.reject(&"domain_reason")` to refuse. Return `null` for a guard
 the hook provider does not implement. The machine reports `MISSING_GUARD`.
+
+Events can carry typed payloads through subclasses. Guards cast to the event
+type they expect and validate its fields. The machine validates event IDs.
+Payload construction and validation belong to the caller and hooks.
+
+```gdscript
+class WorkOrderEvent extends ShFsmEvent:
+	var order_id: StringName
+
+	func _init(value: StringName) -> void:
+		super(ShFsmEventId.new(&"order_requested"))
+		order_id = value
+
+
+class WorkOrderHooks extends ShFsmHooks:
+	func check(guard: StringName, _before: ShFsmSnapshot, event: ShFsmEvent) -> ShFsmDecision:
+		if guard != &"valid_order":
+			return null
+		var order := event as WorkOrderEvent
+		if order == null or order.order_id == &"":
+			return ShFsmDecision.reject(&"invalid_order")
+		return ShFsmDecision.allow()
+
+# Send with WorkOrderEvent.new(&"tree_17").
+```
+
+The event object is passed to guards and lifecycle callbacks for that call.
+Results and history retain only the immutable event ID.
 
 ## Public types
 
@@ -103,9 +131,9 @@ The constructor's `history_capacity` defaults to zero. A zero or negative
 capacity disables history. A positive capacity stores recent results in a
 bounded ring. Results append until it reaches capacity. After that, each new
 result replaces the oldest record in constant time. `history()` returns a
-detached array in oldest-first order.
-Every entry is an immutable `ShFsmResult` with IDs and scalar result data.
-History holds no event payloads, hooks or nodes.
+detached array in oldest-first order. Entries are immutable `ShFsmResult`
+records with IDs and scalar data. History holds no event payloads, hooks or
+nodes. History is transient.
 
 After an outer `start()` or `send()` finishes lifecycle callbacks, the machine
 records the result and emits one signal. Accepted start and transition results
@@ -114,13 +142,17 @@ updated before signal delivery. The write lock remains held during synchronous
 signal delivery, so nested writes return `BUSY` without recording or emitting another
 result. `advance()` does not add history or emit either signal. Signals are
 live notifications only. A late observer reads the current state from
-`current_state()` or `snapshot()`. Deferred callbacks run after dispatch and may
-see a newer revision.
+`current_state()` or `snapshot()`. Deferred callbacks run after dispatch and
+may see a newer revision.
 
 The order for an accepted transition is guard checks, exit callback, state
 commit, entry callback, history append, then `transitioned`. A rejected
 request has no lifecycle callbacks. Its result is recorded before `rejected`
 is emitted.
+
+Replay is reproducible when callers use the same event order, deltas, typed
+event payloads and guard inputs. The library makes no cross-platform physics
+determinism guarantee.
 
 ## Examples and benchmark
 
@@ -147,6 +179,31 @@ The examples print ordered outcomes for repeatable comparison. To run them
 in a clean project, copy `tests/sh_fsm/examples/` alongside the addon and
 scan the project with `godot --headless --editor --import --path .`.
 
+## Verification and dependencies
+
+Run the focused checks from the project root.
+
+```sh
+godot --headless --path . --script res://tests/run_all.gd -- --filter sh_fsm
+```
+
+Run the standalone portability proof for a fresh import of the addon and
+examples plus a boundary scanner negative control.
+
+```sh
+godot --headless --path . --script res://tests/sh_fsm/test_sh_fsm_portability.gd
+```
+
+The core uses Godot built-ins and scripts under `addons/sh_fsm/`. It does not
+read the scene tree, autoloads, project settings or external assets. The
+boundary check scans for forbidden references. The portability proof also
+confirms the scanner rejects a seeded forbidden dependency.
+
+The runtime writes no files. Godot may create normal project scan metadata.
+Machine state and history are not saved. No plugin registration or autoload is
+required. The focused suite and examples were verified with Godot 4.7.2 stable
+(`ed1daf0bf`) on macOS 27.2.1 arm64.
+
 ## Result codes
 
 The following values belong to `ShFsmResult.Code`.
@@ -171,7 +228,7 @@ rejection.
 
 ## Scope and files
 
-The public scripts are under `addons/sh_fsm/`. There are no generated files,
-saved records, or plugin settings. The addon writes no files at runtime.
-Addon checks, examples, and the benchmark are maintained in `tests/sh_fsm/`
-and do not add runtime dependencies.
+The public scripts are under `addons/sh_fsm/`. There are no saved records or
+plugin settings. The addon writes no files at runtime. Godot scan metadata is
+maintained by the engine. Checks, examples, and the benchmark are under
+`tests/sh_fsm/` and add no runtime dependencies.
