@@ -39,6 +39,11 @@ var _queue: Array[SimCommand] = []
 var _changes := SimChanges.new()
 ## Keys of one-time outcomes that have happened (`once`).
 var _once: Dictionary[StringName, bool] = {}
+## Outcomes rules noted since the last `take_outcomes` (`note_outcome`).
+var _outcomes: Array[Dictionary] = []
+## False while time the player did not see is caught up: outcomes noted then
+## are dropped (`SimScheduler.catch_up`).
+var records_outcomes := true
 
 
 func _init(seed_value := 0, clock_minute := 0.0) -> void:
@@ -334,6 +339,28 @@ func take_changes() -> SimChanges:
 	return taken
 
 
+# --- Outcomes -----------------------------------------------------------------
+
+## Note something worth announcing that a rule just made happen, such as a
+## plant reaching its last stage: `kind`, the entity, and plain-data `detail`.
+## The owner of the world publishes them after the frame's ticks. Nothing in
+## the simulation reads them back, and they are not saved.
+func note_outcome(kind: StringName, id: int, detail: Dictionary = {}) -> void:
+	if records_outcomes:
+		_outcomes.append({"tick": tick, "kind": kind, "id": id, "detail": detail})
+
+
+## The outcomes noted since the last call, in the order noted, and clears them.
+func take_outcomes() -> Array[Dictionary]:
+	var taken := _outcomes
+	_outcomes = []
+	return taken
+
+
+func pending_outcomes() -> int:
+	return _outcomes.size()
+
+
 # --- Data ---------------------------------------------------------------------
 
 ## The whole world as plain data, in a fixed order. Queued commands and the
@@ -403,6 +430,7 @@ func load_data(data: Variant) -> bool:
 	_tables = tables
 	_queue = []
 	_changes = SimChanges.new()
+	_outcomes = []
 	return true
 
 

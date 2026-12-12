@@ -28,7 +28,7 @@ func take(picker: PhysicsBody3D, origin: Vector3) -> void:
 		hide()
 	else:
 		_taken = false
-	picked_up.emit(picker, item_definition.id, accepted_count)
+	_report_pickup(picker, accepted_count)
 
 
 func reset_fixture() -> void:

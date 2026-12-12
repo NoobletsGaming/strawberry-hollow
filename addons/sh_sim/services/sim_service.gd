@@ -9,6 +9,11 @@ extends WorldService
 ## Rules are added through `scheduler.add_system()` before the session starts.
 ## Find the service with `SimService.of(session)`.
 
+## The outcomes the rules noted during this frame's ticks, in the order noted
+## (`SimWorld.note_outcome`). Emitted once per frame, only when there are some,
+## after the ticks have run. Catch-up notes none.
+signal outcomes_noted(outcomes: Array[Dictionary])
+
 ## Ticks run in one frame at most; the rest wait for the next frames.
 var max_ticks_per_frame := 240
 
@@ -44,6 +49,8 @@ func add_keep_check(check: Callable) -> void:
 func _physics_step(_delta: float) -> void:
 	if session.time != null:
 		scheduler.advance_to(session.time.now_minutes(), max_ticks_per_frame)
+	if world.pending_outcomes() > 0:
+		outcomes_noted.emit(world.take_outcomes())
 
 
 func _close() -> void:

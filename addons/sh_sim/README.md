@@ -17,12 +17,11 @@ addons/sh_sim/
   session/    WorldSession, WorldService, WorldInterest, WorldTime
   services/   SimService (runs one SimWorld inside a session)
   save/       SimSave (the world as a saved record: exact floats, keep-checks)
-  events/     planned: scoped event bus (#29)
   views/      planned: view binder (#10)
   weather/    planned: weather model (#46, #91)
 ```
 
-Tests live in `tests/sh_sim/`.
+Tests live in `tests/sh_sim/`. The world's event bus is a separate addon, [sh_events](../sh_events/README.md); the simulation's outcomes reach it through `SimService.outcomes_noted`.
 
 ## Public interface
 
@@ -65,7 +64,7 @@ static func of(world_session: WorldSession) -> MyService:
 
 ### WorldInterest
 
-Where the people in the world are. `track(key, node)` follows a node. `set_position(key, pos)` takes a position someone keeps setting, such as a LAN peer. Read with `position_of`, `positions()`, `keys()`. Freed nodes drop out on the next read.
+Where the people in the world are. `track(key, node)` follows a node. `set_position(key, pos)` takes a position someone keeps setting, such as a LAN peer. Read with `position_of`, `positions()`, `keys()`, and `key_of(node)` for the key a tracked node is followed under. Freed nodes drop out on the next read.
 
 ### WorldTime
 
@@ -92,6 +91,7 @@ The living world as plain data, with no scene in it. It is the one owner and wri
   - `start_minute` is the clock minute at tick 0, and `minute_of(tick)` converts back.
   - `TICK_MINUTES` is the length of a tick.
   - `rng()` is the world's seeded generator. Rules use it, never the global one.
+- **Outcomes to announce:** `note_outcome(kind, id, detail := {})` is for a rule that has just made something worth announcing happen, such as a plant reaching its last stage. The owner takes them with `take_outcomes()` (each `{tick, kind, id, detail}`, in the order noted) and publishes them; `SimService` does this once per frame. Nothing in the simulation reads them back, they are not saved, and none are noted while `records_outcomes` is false (during catch-up). `pending_outcomes()` counts them.
 - **One-time outcomes:** `once(key) -> bool` is true the first time only, and the keys are saved: `if world.once(&"seed_meadow"):` seeds a meadow once however often the level loads. `has_happened(key)` asks without marking.
 - **Data:** `to_data()` returns the whole world as plain data in a fixed order, and `load_data(data) -> bool` replaces it, changing nothing if the data does not make sense. Queued commands and open changes are not included. Format version 2: `seed` and `rng_state` are decimal strings, and `once` lists the one-time keys. To store a world in a file, use `SimSave`.
 
@@ -105,6 +105,7 @@ Advances a world in whole fixed ticks. `SimScheduler.new(world)`.
 - `advance_to(clock_minutes, max_ticks := -1) -> int` runs every tick that has fallen due by that clock minute, optionally at most `max_ticks` of them now. The frame rate never changes the result.
 - `catch_up(clock_minutes, max_ticks := -1) -> int` catches a loaded world up on time it did not see.
   - It runs the same rules in the same order, stepping by `catch_up_stride()`: the smallest stride the rules allow, or 1 (exact) if a rule's rate does not divide it. The time left over after the last whole stride runs as normal ticks.
+  - It notes no outcomes: nobody saw that time, so nothing is announced for it.
   - Beyond `max_ticks`, time is skipped: `start_minute` moves forward, so the world resumes at the clock's minute as if it had waited.
 - `Phase`: `ENVIRONMENT`, `PLANTS`, `POLLINATION`, `NEEDS`, `TASKS`, `DECISIONS`, `TRAVEL`.
 
@@ -191,7 +192,7 @@ A keep-check is a Callable taking an entity entry (`{id, updated, components}`) 
 
 ### SimService
 
-Runs one `SimWorld` and its `SimScheduler` inside the session. Each physics frame it runs every tick that `session.time` has reached, up to `max_ticks_per_frame`. Add rules with `scheduler.add_system()` before the session starts. Find it with `SimService.of(session)`. `add_keep_check(check)` adds a keep-check for the saved world; the checks are in `keep_checks`.
+Runs one `SimWorld` and its `SimScheduler` inside the session. Each physics frame it runs every tick that `session.time` has reached, up to `max_ticks_per_frame`. Add rules with `scheduler.add_system()` before the session starts. Find it with `SimService.of(session)`. After the frame's ticks it emits `outcomes_noted(outcomes)` with the outcomes the rules noted, if there are any. `add_keep_check(check)` adds a keep-check for the saved world; the checks are in `keep_checks`.
 
 ## Dependency rule
 

@@ -18,6 +18,9 @@ const IDENTITY := &"identity"
 const MOISTURE := &"moisture"
 const GROWTH := &"growth"
 const NECTAR := &"nectar"
+## The outcome `GrowthSystem` notes when a plant reaches its last stage, with
+## detail `{def}`. Published as `WorldEvents.plant_bloomed`.
+const BLOOMED := &"bloomed"
 
 ## The components' fields and defaults.
 const COLUMNS := {

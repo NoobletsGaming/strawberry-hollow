@@ -12,7 +12,7 @@ const ADDON_DIR := "res://addons/sh_sim/"
 ## interfaces (WorldTime, WorldSession.save) from features/living_world/
 ## instead, which is also where the world save scope is joined to a session.
 const GAME_NAMES := ["ParkourController", "WorldClock", "SaveHub", "GameSettings", "ColonyLan",
-	"LanRegionSession", "SaveScope", "SaveParticipant", "TouchControlsHUD", "/root/"]
+	"LanRegionSession", "SaveScope", "SaveParticipant", "TouchControlsHUD", "EventBus", "WorldEvents", "/root/"]
 
 var _failures: Array[String] = []
 var _sim_classes: Dictionary = {}

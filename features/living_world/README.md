@@ -8,6 +8,8 @@ Chibi's composition of a loaded world. It decides which `addons/sh_sim` services
 - `world_clock_time.gd`: a `WorldTime` that reads the `WorldClock` autoload.
 - `world_save_service.gd`: the world's `sh_save` scope, fed by `SaveHub` moments.
 - `sim_record.gd`: the simulation as the world record `sim`.
+- `world_events.gd`: `WorldEvents`, the world's typed announcements.
+- `world_events_service.gd`: `WorldEventsService`, which owns the bus for the session.
 
 ## Opening a session
 
@@ -38,7 +40,7 @@ Each level root keeps a public `world_session` property. It passes the session t
 3. Give the service a static `of(session)` lookup.
 4. Do not add services in level scripts.
 
-Every session also gets a `WorldSaveService`, added last so it closes first. Planned: the event bus (#29), the simulation's save (#9) and the view binder (#10).
+Every session gets a `WorldEventsService`, added first so it closes last, and a `WorldSaveService`, added last so it closes first. Planned: the view binder (#10).
 
 ## The world save
 
@@ -65,6 +67,33 @@ if sim.world.once(&"seed_meadow"):
 	for at in meadow_spots:
 		sim.world.spawn(PlantSpawn.components(MEADOW_FLOWER))
 ```
+
+## The event bus
+
+Every session has a world event bus, `WorldEvents` (an [sh_events](../../addons/sh_events/README.md) `EventBus`). Get it with `WorldEventsService.events_of(session)`; it is null once the session has closed. When the level unloads, the bus releases every listener, so nothing listens after leaving a level, however often it is visited.
+
+| Event | Sent by | When |
+| --- | --- | --- |
+| `item_picked_up(actor, item_id, count, at)` | a world pickup (`features/items/scripts/pickup_item.gd`) | after the actor's inventory accepted `count`. `actor` is the actor's `WorldInterest` key (`runner`), or empty. |
+| `plant_bloomed(entity, def)` | `WorldEventsService`, from the plant rules' `bloomed` outcome | once per frame, after the ticks in which a plant reached its last stage. Never for time caught up on load. |
+
+- **Listening:** connect a named method while your view exists: `WorldEventsService.events_of(world_session).plant_bloomed.connect(_on_plant_bloomed)`. Not a capturing lambda: those are hard to inspect and release. Read the owner's state when you start; no earlier event is replayed.
+- **Pickups:** `open()` hands the session to the level's own pickups (`bind_world_session`). Code that spawns a pickup later binds it the same way.
+- **Simulation outcomes:** a rule notes one with `world.note_outcome(kind, id, detail)`. `WorldEventsService._on_outcomes_noted` maps each kind to its event.
+- **Adding an event:** one typed signal and one `announce_*()` method in `world_events.gd`, in the issue that first needs it (`plant_watered` for #12, `plant_pollinated` and `seed_set` for #11).
+
+### When to use the bus
+
+The bus is for announcements: past tense, sent after the owner committed the change. Only presentation and tools listen (sounds, sparkles, journal lines, the inspector); no rule or game logic may depend on hearing an event. Do not put these on it:
+
+- Requests (water this plant): a `SimCommand` or a direct call that can be refused.
+- Questions (where is the player): the owner's state, `WorldInterest`, #26.
+- Frequent data: per-frame contacts (the footprint service, #116) and per-tick changes for views (`SimChanges`, the view binder, #10).
+- A parent or sibling that listens: a local signal, such as an inventory's `changed` or a pickup's own `picked_up`.
+- App-lifetime facts: the autoload's own signals (`WorldClock`, `GameSettings`).
+- The session's lifecycle: `started`, `saving`, `closing`, `role_changed` stay on `WorldSession`.
+
+The bus is local. On a LAN visit each machine announces what its own owners committed or applied; a guest announces a durable change only after applying the host's accepted result.
 
 ## Bridges
 

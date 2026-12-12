@@ -9,7 +9,7 @@ const ADDON_DIR := "res://addons/sh_save/"
 ## session in features/living_world/, never inside this addon.
 const FOREIGN_NAMES := ["ParkourController", "WorldClock", "SavePoints", "GameSettings", "ColonyLan",
 	"LanRegionSession", "BuildLayout", "BuildRecord", "WorldSession", "WorldService", "SimWorld",
-	"SimService", "LivingWorld", "/root/"]
+	"SimService", "LivingWorld", "EventBus", "/root/"]
 
 var _failures: Array[String] = []
 
