@@ -89,6 +89,8 @@ func _run() -> void:
 		and absf(float(adaptive["max_speed"]) - reference_max_speed) <= MAX_SPEED_ERROR,
 		"Both profiles retain the pinned run speed within %.2f m/s (Baseline %.3f, Adaptive %.3f)"
 		% [MAX_SPEED_ERROR, float(baseline["max_speed"]), float(adaptive["max_speed"])])
+	_check(not bool(baseline["saw_crouch_branch"]) and not bool(adaptive["saw_crouch_branch"]),
+		"The UAL crouch branch stays inactive during ordinary grounded movement in both profiles")
 	_check(bool(adaptive["saw_grounded_release"]),
 		"Intentional travel releases a foot after observing its accepted planted stance")
 	_check(float(adaptive["max_brake_weight"]) >= 0.10
@@ -191,6 +193,7 @@ func _run_flat_reference(
 	var start_position := runner.global_position
 	var max_speed := 0.0
 	var saw_grounded_release := false
+	var saw_crouch_branch := false
 	var seen_planted_side: Array[bool] = [
 		runner.pose_mod.is_ground_foot_planted(0),
 		runner.pose_mod.is_ground_foot_planted(1),
@@ -235,6 +238,8 @@ func _run_flat_reference(
 			await physics_frame
 			var horizontal_velocity := Vector3(runner.get_real_velocity().x, 0.0, runner.get_real_velocity().z)
 			var planar_speed := horizontal_velocity.length()
+			var crouch_clip_state: Dictionary = runner.anim_ctrl.get_adaptive_crouch_clip_state()
+			saw_crouch_branch = saw_crouch_branch or bool(crouch_clip_state.get("active", false))
 			var speed_declining := previous_planar_speed >= 0.0 \
 				and planar_speed < previous_planar_speed - 0.0001
 			max_speed = maxf(max_speed, planar_speed)
@@ -300,6 +305,7 @@ func _run_flat_reference(
 		"start": start_position,
 		"end": runner.global_position,
 		"max_speed": max_speed,
+		"saw_crouch_branch": saw_crouch_branch,
 		"saw_grounded_release": saw_grounded_release,
 		"max_brake_weight": max_brake_weight,
 		"max_brake_contact_weight": max_brake_contact_weight,
@@ -342,6 +348,8 @@ func _test_real_overhang_crouch(runner: ParkourController) -> void:
 	var contact_weight_fall: Array[bool] = [false, false]
 	var target_jitter: Array[float] = [0.0, 0.0]
 	var max_sole_error: Array[float] = [0.0, 0.0]
+	var forward_crouch_clip_samples := 0
+	var forward_crouch_motion_weight := 0.0
 	var duck_pose_metrics := _new_duck_pose_metrics()
 	var duck_pose_callback := Callable(self, "_capture_duck_pose_sample").bind(runner, duck_pose_metrics)
 	runner.pose_mod.modification_processed.connect(duck_pose_callback)
@@ -358,6 +366,13 @@ func _test_real_overhang_crouch(runner: ParkourController) -> void:
 				smallest_duck_capsule = minf(smallest_duck_capsule, capsule.height)
 		if runner.is_adaptive_ducking() and root_in_overhang and runner.is_on_floor():
 			duck_samples_in_lane += 1
+			var crouch_clip_state: Dictionary = runner.anim_ctrl.get_adaptive_crouch_clip_state()
+			if bool(crouch_clip_state.get("active", false)) \
+				and str(crouch_clip_state.get("clip", "")) == "ual/Crouch_Fwd":
+				var motion_weight := float(crouch_clip_state.get("motion_weight", 0.0))
+				if motion_weight > 0.5:
+					forward_crouch_clip_samples += 1
+					forward_crouch_motion_weight = maxf(forward_crouch_motion_weight, motion_weight)
 			for side in 2:
 				var contact_weight := float(runner.pose_mod.call("get_ground_foot_contact_weight", side))
 				if contact_weight <= 0.001:
@@ -412,6 +427,9 @@ func _test_real_overhang_crouch(runner: ParkourController) -> void:
 	_check(duck_samples_in_lane >= 15 and smallest_duck_capsule <= 0.82,
 		"Adaptive sustains its reduced capsule under the actual 0.90 m roof (%d lane ticks of %d, %.3f m capsule)"
 		% [duck_samples_in_lane, duck_ticks, smallest_duck_capsule])
+	_check(forward_crouch_clip_samples >= 8,
+		"Straight travel under the actual roof uses the contributing UAL Crouch_Fwd clip (%d qualifying samples, motion weight %.3f)"
+		% [forward_crouch_clip_samples, forward_crouch_motion_weight])
 	for side in 2:
 		_check(target_sample_count[side] > 0 and longest_target_streak[side] >= MIN_STANCE_STREAK
 			and planted_sample_count[side] > 0,
@@ -425,9 +443,19 @@ func _test_real_overhang_crouch(runner: ParkourController) -> void:
 	_check(cleared_lane and duck_exit and not runner.is_adaptive_ducking()
 		and final_capsule != null and is_equal_approx(final_capsule.height, runner.config.capsule_height),
 		"After crossing the actual roof, controller clearance safely restores the standing capsule")
+	var crouch_branch_released := false
+	for _tick in 24:
+		await physics_frame
+		var crouch_clip_state: Dictionary = runner.anim_ctrl.get_adaptive_crouch_clip_state()
+		if not bool(crouch_clip_state.get("active", false)):
+			crouch_branch_released = true
+			break
+	_check(crouch_branch_released,
+		"After standing clearance returns, Adaptive releases its UAL crouch branch to the regular gait")
 	_check_duck_pose_bounds(duck_pose_metrics)
-	print("[NATURE DUCK] duck_ticks=%d lane_ticks=%d target_samples=%s planted_samples=%s stance_streak=%s rise=%s fall=%s sole_error=%s target_step=%s exit=%s cleared=%s z=%.3f" % [
-		duck_ticks, duck_samples_in_lane, str(target_sample_count), str(planted_sample_count),
+	print("[NATURE DUCK] duck_ticks=%d lane_ticks=%d crouch_forward_samples=%d crouch_motion_weight=%.3f branch_released=%s target_samples=%s planted_samples=%s stance_streak=%s rise=%s fall=%s sole_error=%s target_step=%s exit=%s cleared=%s z=%.3f" % [
+		duck_ticks, duck_samples_in_lane, forward_crouch_clip_samples, forward_crouch_motion_weight,
+		str(crouch_branch_released), str(target_sample_count), str(planted_sample_count),
 		str(longest_target_streak), str(contact_weight_rise), str(contact_weight_fall),
 		str(max_sole_error), str(target_jitter),
 		str(duck_exit), str(cleared_lane), runner.global_position.z,
@@ -601,6 +629,16 @@ func _test_stop_reverse_under_overhang(runner: ParkourController) -> void:
 			break
 	_check(reached_roof and stopped_under_roof,
 		"Adaptive stays ducked and supported when it stops beneath the real roof")
+	var stopped_crouch_idle_samples := 0
+	for _tick in 12:
+		await physics_frame
+		var crouch_clip_state: Dictionary = runner.anim_ctrl.get_adaptive_crouch_clip_state()
+		if bool(crouch_clip_state.get("active", false)) \
+			and str(crouch_clip_state.get("clip", "")) == "ual/Crouch_Idle":
+			stopped_crouch_idle_samples += 1
+	_check(stopped_under_roof and stopped_crouch_idle_samples >= 6,
+		"A supported stop beneath the roof selects the contributing UAL Crouch_Idle clip (%d samples)"
+		% stopped_crouch_idle_samples)
 	var reverse_start_z := runner.global_position.z
 	runner.chibi_input.set_touch_move(Vector2(0.0, 1.0))
 	var reversed_in_lane := false

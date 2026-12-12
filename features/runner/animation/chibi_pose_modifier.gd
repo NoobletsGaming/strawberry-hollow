@@ -76,6 +76,7 @@ const ADAPTIVE_FACING_BLEND_RATE := 12.0
 const ADAPTIVE_DUCK_PELVIS_DROP := 0.18
 const ADAPTIVE_DUCK_SPINE_PITCH_DEG := 26.0
 const ADAPTIVE_DUCK_KNEE_BEND_DEG := 24.0
+const ADAPTIVE_CROUCH_HEAD_TUCK := 0.018
 const ADAPTIVE_DUCK_SWING_REACH_BACK_MAX := 0.12
 const ADAPTIVE_DUCK_SWING_REACH_FORWARD_MAX := 0.10
 const ADAPTIVE_DUCK_SWING_CLEARANCE_MIN := 0.010
@@ -1643,6 +1644,16 @@ func _adaptive_support_normal() -> Vector3:
 	return Vector3.UP
 
 
+func get_adaptive_visual_forward() -> Vector3:
+	if runner_body == null:
+		return Vector3.ZERO
+	var normal := _adaptive_support_normal()
+	var actor_forward := (-runner_body.global_basis.z).slide(normal).normalized()
+	if actor_forward.length_squared() <= 1e-8:
+		return Vector3.ZERO
+	return actor_forward.rotated(normal, _adaptive_facing_offset).slide(normal).normalized()
+
+
 func _adaptive_relative_ground_velocity() -> Vector3:
 	if runner_body == null:
 		return Vector3.ZERO
@@ -2295,8 +2306,8 @@ func _apply_adaptive_ground_pose(skel: Skeleton3D) -> void:
 		_adaptive_support_velocity.dot(visual_right) / maxf(speed, 0.25), -1.0, 1.0
 	)
 	var grounded_weight := _adaptive_ground_weight
-	var duck_weight := _adaptive_duck_weight * grounded_weight
-	_adaptive_duck_targets_valid = duck_weight > 0.01
+	var duck_contact_weight := _adaptive_duck_weight * grounded_weight
+	_adaptive_duck_targets_valid = duck_contact_weight > 0.01
 	if _adaptive_duck_targets_valid:
 		var skel_world := skel.get_global_transform_interpolated()
 		for side in 2:
@@ -2308,16 +2319,23 @@ func _apply_adaptive_ground_pose(skel: Skeleton3D) -> void:
 	var roll := deg_to_rad(5.0) * side_load * grounded_weight
 	var travel_twist := deg_to_rad(9.0) * lateral_travel \
 		* smoothstep(0.15, 1.4, speed) * grounded_weight
-	var duck_motion_weight := duck_weight * smoothstep(0.20, 1.40, speed)
+	var crouch_clip_weight := 0.0
+	if runner_body.anim_ctrl != null:
+		var clip_state: Dictionary = runner_body.anim_ctrl.get_adaptive_crouch_clip_state()
+		crouch_clip_weight = clampf(float(clip_state.get("blend_weight", 0.0)), 0.0, 1.0)
+	# The authored crouch layer already supplies its pelvis and knee fold. Fade the
+	# corresponding procedural fold as it enters so the two poses do not stack.
+	var duck_pose_weight := duck_contact_weight * (1.0 - crouch_clip_weight)
+	var duck_motion_weight := duck_pose_weight * smoothstep(0.20, 1.40, speed)
 	var settle_weight := _adaptive_stop_settle_weight * grounded_weight
 	if _pelvis_bone >= 0:
 		var pelvis := skel.get_bone_pose(_pelvis_bone)
 		var pelvis_down := skel.global_basis.orthonormalized().inverse() * (-normal * ADAPTIVE_DUCK_PELVIS_DROP)
 		var settle_down := skel.global_basis.orthonormalized().inverse() * (-normal * 0.012)
-		pelvis.origin += pelvis_down * duck_weight + settle_down * settle_weight
+		pelvis.origin += pelvis_down * duck_pose_weight + settle_down * settle_weight
 		pelvis.basis = (
 			pelvis.basis
-			* Basis(Vector3.RIGHT, -pitch * 0.38 + deg_to_rad(10.0) * duck_weight)
+			* Basis(Vector3.RIGHT, -pitch * 0.38 + deg_to_rad(10.0) * duck_pose_weight)
 			* Basis(Vector3.FORWARD, roll * 0.45)
 		).orthonormalized()
 		skel.set_bone_pose(_pelvis_bone, pelvis)
@@ -2325,7 +2343,7 @@ func _apply_adaptive_ground_pose(skel: Skeleton3D) -> void:
 		var spine := skel.get_bone_pose(_spine_bone)
 		spine.basis = (
 			spine.basis
-			* Basis(Vector3.RIGHT, -pitch * 0.50 + deg_to_rad(ADAPTIVE_DUCK_SPINE_PITCH_DEG) * duck_weight)
+			* Basis(Vector3.RIGHT, -pitch * 0.50 + deg_to_rad(ADAPTIVE_DUCK_SPINE_PITCH_DEG) * duck_pose_weight)
 			* Basis(Vector3.UP, travel_twist)
 			* Basis(Vector3.FORWARD, roll * 0.70)
 		).orthonormalized()
@@ -2334,22 +2352,27 @@ func _apply_adaptive_ground_pose(skel: Skeleton3D) -> void:
 		var leg_bones := _leg_bones[side]
 		var thigh := skel.get_bone_pose(leg_bones[0])
 		thigh.basis = (
-			thigh.basis * Basis(Vector3.RIGHT, deg_to_rad(8.0) * duck_weight)
+			thigh.basis * Basis(Vector3.RIGHT, deg_to_rad(8.0) * duck_pose_weight)
 		).orthonormalized()
 		skel.set_bone_pose(leg_bones[0], thigh)
 		var calf := skel.get_bone_pose(leg_bones[1])
 		calf.basis = (
 			calf.basis * Basis(
 				Vector3.RIGHT,
-				-deg_to_rad(ADAPTIVE_DUCK_KNEE_BEND_DEG) * duck_weight
+				-deg_to_rad(ADAPTIVE_DUCK_KNEE_BEND_DEG) * duck_pose_weight
 				- deg_to_rad(4.0) * settle_weight
 			)
 		).orthonormalized()
 		skel.set_bone_pose(leg_bones[1], calf)
 	if _neck_bone >= 0:
 		var neck := skel.get_bone_pose(_neck_bone)
-		neck.basis = (neck.basis * Basis(Vector3.RIGHT, -deg_to_rad(5.0) * duck_weight)).orthonormalized()
+		neck.basis = (neck.basis * Basis(Vector3.RIGHT, -deg_to_rad(5.0) * duck_pose_weight)).orthonormalized()
 		skel.set_bone_pose(_neck_bone, neck)
+	if _head_bone >= 0 and crouch_clip_weight > 0.001:
+		var head := skel.get_bone_global_pose(_head_bone)
+		head.origin += skel.global_basis.orthonormalized().inverse() \
+			* (-normal * ADAPTIVE_CROUCH_HEAD_TUCK * crouch_clip_weight)
+		skel.set_bone_global_pose(_head_bone, head)
 	for side in 2:
 		var clavicle := _clavicle_bones[side]
 		if clavicle < 0:
@@ -2358,7 +2381,7 @@ func _apply_adaptive_ground_pose(skel: Skeleton3D) -> void:
 		var shoulder := skel.get_bone_pose(clavicle)
 		shoulder.basis = (
 			shoulder.basis
-			* Basis(Vector3.RIGHT, pitch * 0.18 + deg_to_rad(5.0) * duck_weight)
+			* Basis(Vector3.RIGHT, pitch * 0.18 + deg_to_rad(5.0) * duck_pose_weight)
 			* Basis(Vector3.FORWARD, -sign_side * side_load * deg_to_rad(3.5) * grounded_weight)
 		).orthonormalized()
 		skel.set_bone_pose(clavicle, shoulder)
@@ -3067,6 +3090,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 		_apply_adaptive_duck_leg_ik(skel)
 		_apply_adaptive_swing_direction(skel)
 		_apply_ground_foot_ik(skel)
+		_fit_authored_free_duck_sole(skel)
 	if wind_pose_brace_blend > 0.001 or wind_pose_recoil_blend > 0.001:
 		_apply_wind_recoil_leg_pose(skel)
 	if _wade_weight > 0.002 and runner_body != null:
@@ -4025,6 +4049,21 @@ func _apply_ground_foot_ik(skel: Skeleton3D) -> void:
 			chain.append(skel_world * skel.get_bone_global_pose(bone))
 		if foot.weight > 0.001:
 			var target_ankle := foot.sole_world() - foot.ankle_to_sole_world()
+			var target_foot_basis := foot.foot_basis_world()
+			var crouch_clip_weight := _adaptive_crouch_clip_weight()
+			if _adaptive_ducking() and crouch_clip_weight > 0.05:
+				var support_normal := foot.normal_world().normalized()
+				target_foot_basis = _adaptive_duck_flat_ankle_basis(
+					side, target_foot_basis, support_normal
+				)
+				if _ball_bones[side] >= 0:
+					var ball_world := skel_world * skel.get_bone_global_pose(_ball_bones[side])
+					var ankle_to_ball_local := chain[2].basis.orthonormalized().inverse() \
+						* (ball_world.origin - chain[2].origin)
+					var scale_vec := skel_world.basis.get_scale().abs()
+					var scale_value := scale_vec[scale_vec.max_axis_index()]
+					target_ankle = foot.sole_world() + Vector3.UP * (0.022 * scale_value) \
+						- target_foot_basis * ankle_to_ball_local
 			var side_sign := -1.0 if side == 0 else 1.0
 			var pole_world := (actor_basis * Vector3(side_sign * 0.36, -0.08, -1.0)).normalized()
 			var solved := TwoBoneIK.solve_chain(
@@ -4035,7 +4074,7 @@ func _apply_ground_foot_ik(skel: Skeleton3D) -> void:
 			var lower := _blend_world_pose(chain[1], solved["lower"] as Transform3D, blend)
 			var ankle := _blend_world_pose(chain[2], solved["tip"] as Transform3D, blend)
 			ankle.basis = Basis(chain[2].basis.get_rotation_quaternion().slerp(
-				foot.foot_basis_world().get_rotation_quaternion(), blend
+				target_foot_basis.get_rotation_quaternion(), blend
 			)).orthonormalized()
 			skel.set_bone_global_pose(bones[0], skel_inv * upper)
 			skel.set_bone_global_pose(bones[1], skel_inv * lower)
@@ -4067,6 +4106,68 @@ func _apply_ground_foot_ik(skel: Skeleton3D) -> void:
 					forward = (-actor_basis.z).slide(normal)
 				runner_body.report_ground_footstep(side_name, foot.sole_world() - normal * 0.004,
 					normal, forward.normalized(), foot.support, foot.support_rid)
+
+
+func _adaptive_crouch_clip_weight() -> float:
+	if runner_body == null or runner_body.anim_ctrl == null:
+		return 0.0
+	var clip_state: Dictionary = runner_body.anim_ctrl.get_adaptive_crouch_clip_state()
+	return clampf(float(clip_state.get("blend_weight", 0.0)), 0.0, 1.0)
+
+
+func _adaptive_duck_flat_ankle_basis(
+	side: int, cached_ankle_basis: Basis, support_normal: Vector3
+) -> Basis:
+	if side < 0 or side >= _balance_shoe_rest_basis.size():
+		return cached_ankle_basis
+	var normal := support_normal.normalized()
+	if normal.length_squared() < 0.5:
+		normal = Vector3.UP
+	var shoe_rest_basis := _balance_shoe_rest_basis[side].orthonormalized()
+	var cached_shoe_basis := (cached_ankle_basis * shoe_rest_basis).orthonormalized()
+	var toe_forward := (-cached_shoe_basis.z).slide(normal).normalized()
+	if toe_forward.length_squared() < 1e-8:
+		if runner_body != null:
+			toe_forward = (-runner_body.global_basis.z).slide(normal).normalized()
+	if toe_forward.length_squared() < 1e-8:
+		toe_forward = Vector3.BACK
+	var flat_shoe_basis := TwoBoneIK.basis_from_forward_up(toe_forward, normal)
+	return (flat_shoe_basis * shoe_rest_basis.inverse()).orthonormalized()
+
+
+func _fit_authored_free_duck_sole(skel: Skeleton3D) -> void:
+	if not _adaptive_ducking() or _adaptive_duck_weight < 0.65 \
+		or _adaptive_crouch_clip_weight() < 0.65:
+		return
+	var world := skel.get_global_transform_interpolated()
+	var inverse := world.affine_inverse()
+	for side in 2:
+		if _ground_feet[side].anchored:
+			continue
+		var chain := _leg_bones[side]
+		var upper := world * skel.get_bone_global_pose(chain[0])
+		var lower := world * skel.get_bone_global_pose(chain[1])
+		var ankle := world * skel.get_bone_global_pose(chain[2])
+		var sole := _raw_ground_sole_world(skel, side, ankle.origin, true)
+		var hit := _raycast_walkable_ground(sole)
+		if hit.is_empty():
+			continue
+		var normal: Vector3 = hit.normal
+		var floor_point: Vector3 = hit.position
+		var gap := (sole - floor_point).dot(normal)
+		var step := clampf(gap, 0.010, 0.097) - gap
+		if absf(step) < 0.001:
+			continue
+		var target := ankle.origin + normal * step
+		var bend := (lower.origin - upper.origin).slide((ankle.origin - upper.origin).normalized())
+		var solved := TwoBoneIK.solve_chain(
+			upper, lower, ankle, target, bend, true, GROUND_LEG_PROTRACTION_MAX
+		)
+		var fitted_foot: Transform3D = solved["tip"]
+		fitted_foot.basis = ankle.basis
+		skel.set_bone_global_pose(chain[0], inverse * (solved["upper"] as Transform3D))
+		skel.set_bone_global_pose(chain[1], inverse * (solved["lower"] as Transform3D))
+		skel.set_bone_global_pose(chain[2], inverse * fitted_foot)
 
 
 func _apply_balance_foot_ik(skel: Skeleton3D) -> void:

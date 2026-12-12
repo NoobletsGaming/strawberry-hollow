@@ -10,7 +10,7 @@ Wind, shallow water, and obstacles can affect how fast Chibi actually moves. [Ru
 
 ## Nature Course grounded movement
 
-Entering Nature Obstacle Course through the Atlas starts a course-only Adaptive grounded movement trial on the shared production runner. Grounded starts, speed changes, braking, and turns use this profile. Chibi automatically steps onto reachable rises and ducks only when standing clearance is blocked and the lower capsule has a clear path. Jump, vault, climb, swim, and station actions keep their existing entry rules.
+Entering Nature Obstacle Course through the Atlas starts a course-only Adaptive grounded movement trial on the shared production runner. Grounded starts, speed changes, braking, and turns use this profile. Chibi automatically steps onto reachable rises and ducks only when standing clearance is blocked and the lower capsule has a clear path. Under an opening, the crouch pose follows Chibi’s resolved travel direction and blends into a crouched idle when she stops. Jump, vault, climb, swim, and station actions keep their existing entry rules.
 
 While grounded in the course, hold the **right mouse button** to keep Chibi facing where the camera points while you sidestep or back up. Release it to return visual facing to movement. Resetting, pausing, or leaving the course clears the hold. Release a button that was held through one of those transitions before using it again.
 

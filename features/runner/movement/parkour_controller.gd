@@ -1443,7 +1443,32 @@ func _update_locomotion(delta: float) -> void:
 			_play_anim("FallLoop")
 	elif land_anim_timer <= 0.0 or ground_speed >= 2.2 or current_anim_label != "LandSoft":
 		if anim_ctrl != null:
-			current_anim_label = anim_ctrl.set_locomotion_gait(ground_speed, config, delta, _swim_controller.get_wade_pose_weight())
+			current_anim_label = anim_ctrl.set_locomotion_gait(
+				ground_speed, config, delta, _swim_controller.get_wade_pose_weight(),
+				adaptive_grounded_movement
+			)
+
+	if not now_falling and anim_ctrl != null:
+		var support_normal := get_floor_normal() if is_on_floor() else Vector3.UP
+		var visual_forward := (-global_basis.z).slide(support_normal).normalized()
+		if pose_mod != null:
+			visual_forward = pose_mod.get_adaptive_visual_forward()
+		var local_travel_direction := Vector2.ZERO
+		if adaptive_grounded_movement and _adaptive_ducking and ground_motion.length() > 0.05 \
+			and visual_forward.length_squared() > 0.001:
+			var tangent_travel := ground_motion.slide(support_normal).normalized()
+			var visual_right := visual_forward.cross(support_normal).normalized()
+			local_travel_direction = Vector2(
+				tangent_travel.dot(visual_right), -tangent_travel.dot(visual_forward)
+			).limit_length(1.0)
+		anim_ctrl.set_adaptive_crouch_animation(
+			adaptive_grounded_movement, _adaptive_ducking, ground_speed,
+			local_travel_direction, delta
+		)
+	elif anim_ctrl != null:
+		anim_ctrl.set_adaptive_crouch_animation(
+			adaptive_grounded_movement, false, 0.0, Vector2.ZERO, delta
+		)
 
 
 func _steer_ground(
