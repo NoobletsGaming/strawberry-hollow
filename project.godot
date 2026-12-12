@@ -21,6 +21,7 @@ config/icon="res://icon.svg"
 
 SaveHub="*res://addons/sh_save/save_hub.gd"
 GameSettings="*res://settings/game_settings.gd"
+DeveloperConsolePolicy="*res://features/console/developer_console_policy.gd"
 DebugBugReporter="*res://settings/debug_bug_reporter.gd"
 ColonyLan="*res://features/network/session_lan/lan_runtime.gd"
 WorldClock="*res://features/world_time/world_clock.gd"

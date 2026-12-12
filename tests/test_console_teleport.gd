@@ -1,0 +1,365 @@
+extends SceneTree
+
+const HANDLER := preload("res://features/console/teleport_handler.gd")
+const PARKOUR_CONFIG := preload("res://features/runner/movement/parkour_config.gd")
+const STREAMER_SCRIPT := preload("res://features/world_streaming/world_chunk_streamer.gd")
+const TERRAIN_FIXTURE := preload("res://tests/fixtures/chunk_streaming/terrain.tscn")
+const RUNNER_SCENE := preload("res://features/runner/chibi_runner.tscn")
+const WEST_CHUNK := "res://tests/fixtures/chunk_streaming/chunks/chunk_west.tscn"
+
+
+class TestFirstStepsController extends FirstStepsValleyController:
+	func _ready() -> void:
+		pass
+
+
+class FakeCamera extends RefCounted:
+	var reset_count := 0
+
+	func reset_after_teleport() -> void:
+		reset_count += 1
+
+
+class FakeContext extends RefCounted:
+	var enabled := true
+	var solo := true
+
+	func can_run_teleport() -> bool:
+		return enabled and solo
+
+	func teleport_denial_reason() -> String:
+		if not enabled:
+			return "Developer mode is off."
+		if not solo:
+			return "Teleport is only available in a solo session."
+		return ""
+
+
+class FakeRunner extends CharacterBody3D:
+	var collision_shape: CollisionShape3D
+	var config: Resource
+	var camera_ctrl: FakeCamera
+	var reset_count := 0
+
+	func reset_for_respawn(spawn_position: Vector3) -> void:
+		reset_count += 1
+		global_position = spawn_position
+		velocity = Vector3.ZERO
+
+
+class FakeLevel extends Node3D:
+	var ready_result := true
+	var finish_count := 0
+	var last_finish_position := Vector3.ZERO
+	var context_to_disable: Object
+	var replacement_scene: Node
+
+	func begin_teleport_destination(_position: Vector3, _footprint_radius: float) -> Dictionary:
+		var cells: Array[Vector2i] = [Vector2i(0, 0)]
+		return {"ok": true, "cells": cells}
+
+	func wait_for_teleport_destination(_cells: Array[Vector2i], _max_frames: int) -> bool:
+		await get_tree().process_frame
+		if is_instance_valid(context_to_disable):
+			context_to_disable.set("enabled", false)
+		if is_instance_valid(replacement_scene):
+			get_tree().current_scene = replacement_scene
+		return ready_result
+
+	func finish_teleport_destination(_cells: Array[Vector2i], position: Vector3) -> void:
+		finish_count += 1
+		last_finish_position = position
+
+
+var _passed := 0
+var _failed := 0
+var _level: FakeLevel
+var _streaming_level: TestFirstStepsController
+var _streamer: Node
+var _runner: FakeRunner
+var _streaming_runner: ParkourController
+var _context: FakeContext
+var _handler
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	_level = FakeLevel.new()
+	_level.name = "TeleportFixture"
+	root.add_child(_level)
+	current_scene = _level
+	_add_box("Ground", Vector3(0, -0.1, 0), Vector3(40, 0.2, 40))
+	_add_box("UpperPlatform", Vector3(0, 4.1, 0), Vector3(2, 0.2, 2))
+	_add_box("NarrowPlatform", Vector3(8, 3.1, 0), Vector3(0.2, 0.2, 0.2))
+	_add_box("BlockedDestination", Vector3(12, 1.0, 0), Vector3(1, 2, 1))
+	_runner = FakeRunner.new()
+	_runner.name = "Runner"
+	_runner.collision_layer = 2
+	_runner.collision_mask = 1
+	_runner.config = PARKOUR_CONFIG.new()
+	_runner.camera_ctrl = FakeCamera.new()
+	_runner.collision_shape = CollisionShape3D.new()
+	_runner.collision_shape.name = "CollisionShape3D"
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.28
+	capsule.height = 1.2
+	_runner.collision_shape.shape = capsule
+	_runner.collision_shape.position.y = 0.6
+	_runner.add_child(_runner.collision_shape)
+	_level.add_child(_runner)
+	_runner.global_position = Vector3(2, 8, 2)
+	_runner.global_rotation.y = 0.63
+	_context = FakeContext.new()
+	_handler = HANDLER.new()
+	_handler.bind(_level, _runner)
+	await physics_frame
+	await physics_frame
+
+	var result: Variant = await _handler.execute(_context, PackedStringArray(["0", "0"]))
+	_check(result.succeeded and _runner.reset_count == 1 and _runner.global_position.y > 4.0,
+		"X/Z teleport chooses the highest safe surface in a stacked column")
+	_check(is_equal_approx(_runner.global_rotation.y, 0.63)
+		and _runner.camera_ctrl.reset_count == 1 and _runner.velocity == Vector3.ZERO,
+		"successful teleport preserves heading and resets runner motion and camera")
+	_check(_level.finish_count == 1 and _level.last_finish_position == _runner.global_position,
+		"successful teleport refreshes the destination before releasing its stream scope")
+
+	var move_count := _runner.reset_count
+	result = await _handler.execute(_context, PackedStringArray(["8", "0"]))
+	_check(result.succeeded and _runner.global_position.y < 0.1 and _runner.reset_count == move_count + 1,
+		"X/Z teleport skips a too-narrow upper surface and finds supported ground below")
+
+	result = await _handler.execute(_context, PackedStringArray(["20", "10", "20"]))
+	_check(result.succeeded and _runner.global_position == Vector3(20, 10, 20),
+		"explicit X/Y/Z teleport preserves an exact clear airborne destination")
+	var before_failure := _runner.global_position
+	move_count = _runner.reset_count
+	var finish_count_before_failure := _level.finish_count
+	result = await _handler.execute(_context, PackedStringArray(["12", "1", "0"]))
+	_check(not result.succeeded and _runner.global_position == before_failure
+		and _runner.reset_count == move_count,
+		"blocked explicit coordinates report failure without moving or resetting Chibi")
+	_check(_level.finish_count == finish_count_before_failure + 1,
+		"blocked explicit coordinates release the destination stream scope")
+
+	result = await _handler.execute(_context, PackedStringArray(["60", "0"]))
+	_check(not result.succeeded and _runner.global_position == before_failure,
+		"X/Z coordinates without a floor leave Chibi in place")
+	result = await _handler.execute(_context, PackedStringArray(["NaN", "0"]))
+	_check(not result.succeeded and _runner.global_position == before_failure,
+		"malformed or non-finite coordinates leave Chibi in place")
+	result = await _handler.execute(_context, PackedStringArray(["1e50", "10", "2"]))
+	_check(not result.succeeded and _runner.global_position == before_failure,
+		"coordinates that overflow Vector3 are rejected before streaming")
+	result = await _handler.execute(_context, PackedStringArray(["1", "2", "3", "4"]))
+	_check(not result.succeeded and _runner.global_position == before_failure,
+		"commands with the wrong coordinate count leave Chibi in place")
+
+	_level.ready_result = false
+	var finish_count_before_load_failure := _level.finish_count
+	result = await _handler.execute(_context, PackedStringArray(["20", "10", "20"]))
+	_check(not result.succeeded and _runner.global_position == before_failure
+		and _level.finish_count == finish_count_before_load_failure + 1,
+		"stream readiness failure releases its scope without moving Chibi")
+	_level.ready_result = true
+
+	_context.enabled = true
+	_level.context_to_disable = _context
+	var finish_count_before_permission_change := _level.finish_count
+	result = await _handler.execute(_context, PackedStringArray(["20", "10", "20"]))
+	_check(not result.succeeded and _runner.global_position == before_failure
+		and _runner.reset_count == move_count,
+		"permission is checked again after streamed readiness and before commit")
+	_check(_level.finish_count == finish_count_before_permission_change + 1,
+		"a permission change while waiting still releases the retained stream scope")
+	_level.context_to_disable = null
+	_context.enabled = true
+	var replacement := Node3D.new()
+	replacement.name = "NextScene"
+	root.add_child(replacement)
+	_level.replacement_scene = replacement
+	var finish_count_before_scene_change := _level.finish_count
+	result = await _handler.execute(_context, PackedStringArray(["20", "10", "20"]))
+	_check(not result.succeeded and _runner.global_position == before_failure
+		and _runner.reset_count == move_count,
+		"a level change while waiting cancels the teleport before commit")
+	_check(_level.finish_count == finish_count_before_scene_change + 1,
+		"a cancelled level transition releases the retained stream scope")
+	current_scene = _level
+	_level.replacement_scene = null
+	replacement.queue_free()
+
+	_context.enabled = false
+	var denied: Variant = _handler.permission(_context, &"teleport", PackedStringArray(["0", "0"]))
+	_check(not denied.allowed and denied.reason == "Developer mode is off.",
+		"console permission callback returns the developer-mode denial")
+	result = await _handler.execute(_context, PackedStringArray(["0", "0"]))
+	_check(not result.succeeded and _runner.global_position == before_failure,
+		"direct command calls cannot bypass developer opt-in")
+	await _exercise_real_streaming()
+
+	print("CONSOLE_TELEPORT %s: %d passed, %d failed" % [
+		"PASS" if _failed == 0 else "FAIL", _passed, _failed])
+	var exit_code := 0 if _failed == 0 else 1
+	_handler = null
+	_context = null
+	_runner = null
+	_streaming_runner = null
+	current_scene = null
+	if is_instance_valid(_streaming_level):
+		_streaming_level.queue_free()
+	if is_instance_valid(_level):
+		_level.queue_free()
+	await process_frame
+	_streaming_level = null
+	_streamer = null
+	_level = null
+	call_deferred("_quit_after_cleanup", exit_code)
+
+
+func _quit_after_cleanup(exit_code: int) -> void:
+	quit(exit_code)
+
+
+func _add_box(label: String, position: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = label
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = position
+	var collider := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	collider.shape = box
+	body.add_child(collider)
+	_level.add_child(body)
+
+
+func _exercise_real_streaming() -> void:
+	var controller := TestFirstStepsController.new()
+	controller.name = "FirstStepsTeleportStreamingFixture"
+	controller.terrain_path = NodePath("GroveTerrain")
+	var clipmap_camera := Camera3D.new()
+	clipmap_camera.name = "ClipmapCamera"
+	clipmap_camera.current = true
+	controller.add_child(clipmap_camera)
+	var terrain := TERRAIN_FIXTURE.instantiate() as Terrain3D
+	terrain.name = "GroveTerrain"
+	terrain.clipmap_target = clipmap_camera
+	controller.add_child(terrain)
+	var base_ground := StaticBody3D.new()
+	base_ground.name = "ResidentTerrainCollision"
+	base_ground.collision_layer = 1
+	base_ground.position = Vector3(0.0, -0.1, 0.0)
+	var base_collider := CollisionShape3D.new()
+	var base_shape := BoxShape3D.new()
+	base_shape.size = Vector3(128.0, 0.2, 128.0)
+	base_collider.shape = base_shape
+	base_ground.add_child(base_collider)
+	controller.add_child(base_ground)
+	var chunk_root := Node3D.new()
+	chunk_root.name = "RuntimeChunks"
+	controller.add_child(chunk_root)
+	var destination_cell := Vector2i(-1, 0)
+	var source_cell := Vector2i(2, 2)
+	var paths: Dictionary[Vector2i, String] = {
+		destination_cell: WEST_CHUNK,
+		source_cell: WEST_CHUNK,
+	}
+	_streamer = STREAMER_SCRIPT.new()
+	_streamer.set("load_distance", 1.0)
+	_streamer.set("unload_distance", 2.0)
+	_streamer.name = "WorldChunkStreamer"
+	controller.add_child(_streamer)
+	root.add_child(controller)
+	_streaming_level = controller
+	current_scene = controller
+	await physics_frame
+	_streamer.call("configure", chunk_root, paths, 64.0)
+	controller.set("_chunk_streamer", _streamer)
+	controller.set("_chunk_paths", paths)
+	_level.remove_child(_runner)
+	_runner.queue_free()
+	_runner = null
+	_streaming_runner = RUNNER_SCENE.instantiate() as ParkourController
+	controller.add_child(_streaming_runner)
+	_streaming_runner.set_physics_process(false)
+	_streaming_runner.collision_mask = 3
+	_streaming_runner.global_position = Vector3(160.0, 8.0, 160.0)
+	controller.set("_runner", _streaming_runner)
+	_context.enabled = true
+	_level.queue_free()
+	_level = null
+	_handler.bind(controller, _streaming_runner)
+	await physics_frame
+
+	var lease_on_activation: Dictionary = {}
+	_streamer.connect(
+		"chunk_activated",
+		Callable(self, "_record_activation_lease").bind(_streamer, lease_on_activation)
+	)
+	_streamer.call("update_interest", _streaming_runner.global_position)
+	var source_ready := await _wait_for_streamer_cell_ready(source_cell, 240)
+	_check(source_ready, "the real streamer keeps the runner source cell ready before teleport begins")
+	var result: Variant = await _handler.execute(_context, PackedStringArray(["-32", "32"]))
+	_check(result.succeeded and _streaming_runner.global_position.y >= 4.0
+		and bool(_streamer.call("is_chunk_ready", destination_cell)),
+		"teleport waits for the real destination chunk collision and lands on its fixture platform")
+	_check(int(lease_on_activation.get("destination_lease", 0)) == 1,
+		"the destination lease remains active when physics readiness is published")
+	_check(bool(lease_on_activation.get("source_ready", false)),
+		"the source cell stays ready while the destination is loading")
+	var active_leases: Dictionary = _streamer.get("_cell_leases")
+	_check(not active_leases.has(destination_cell),
+		"successful teleport releases the real destination lease after committing runner interest")
+
+	result = await _handler.execute(_context, PackedStringArray(["10", "10"]))
+	_check(result.succeeded and _streaming_runner.global_position.x == 10.0
+		and _streaming_runner.global_position.z == 10.0
+		and not bool(_streamer.call("is_chunk_ready", Vector2i(0, 0))),
+		"a valid resident terrain cell with no authored gameplay chunk remains teleportable")
+	await _ticks(4)
+	_check(not bool(_streamer.call("is_chunk_ready", destination_cell))
+		and not bool(_streamer.call("is_chunk_ready", source_cell))
+		and chunk_root.get_child_count() == 0,
+		"source and destination chunks retire after interest moves to an unstreamed cell")
+
+	controller.queue_free()
+	await _ticks(2)
+	_streaming_level = null
+	_streamer = null
+
+
+func _record_activation_lease(cell: Vector2i, _chunk: Node3D, streamer: Node, observations: Dictionary) -> void:
+	if cell != Vector2i(-1, 0):
+		return
+	var leases: Dictionary = streamer.get("_cell_leases")
+	observations["destination_lease"] = int(leases.get(cell, 0))
+	observations["source_ready"] = bool(streamer.call("is_chunk_ready", Vector2i(2, 2)))
+
+
+func _wait_for_streamer_cell_ready(streamer_cell: Vector2i, max_frames: int) -> bool:
+	for _frame in range(max_frames):
+		if bool(_streamer.call("is_chunk_ready", streamer_cell)):
+			return true
+		if bool(_streamer.call("has_chunk_failed", streamer_cell)):
+			return false
+		await process_frame
+	return bool(_streamer.call("is_chunk_ready", streamer_cell))
+
+
+func _ticks(count: int) -> void:
+	for _tick in range(count):
+		await physics_frame
+
+
+func _check(condition: bool, description: String) -> void:
+	if condition:
+		_passed += 1
+		print("PASS: %s" % description)
+	else:
+		_failed += 1
+		push_error("FAIL: %s" % description)

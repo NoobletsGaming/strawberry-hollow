@@ -134,6 +134,13 @@ When planning a new addon or changing an existing one, answer these questions on
 
 Before review, run the boundary test and exercise the example in a clean Godot project with only the addon and its declared dependencies. Record the versions, commands and results on the issue. See the [sh_fsm portability test](tests/sh_fsm/test_sh_fsm_portability.gd) for an automated example.
 
+## Developer console commands
+
+When planning a feature, consider whether a developer-console command would
+make its behavior easier to inspect, reproduce, or verify. Suggest concrete
+commands for owner approval when they would help; keep command families within
+their approved issue scope and enforce game policy at execution time.
+
 ## Project structure
 
 | Location | What belongs here |
