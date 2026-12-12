@@ -293,6 +293,10 @@ func _ready() -> void:
 		pose_mod.runner_body = self
 	if anim_ctrl != null and juice != null:
 		anim_ctrl.ground_foot_contact.connect(juice.play_ground_footstep)
+	var footprints := RunnerFootprints.new()
+	footprints.name = "RunnerFootprints"
+	add_child(footprints)
+	footprints.setup(self)
 	if chibi_input != null and camera_ctrl != null:
 		if not chibi_input.camera_zoom_requested.is_connected(camera_ctrl.apply_wheel_zoom):
 			chibi_input.camera_zoom_requested.connect(camera_ctrl.apply_wheel_zoom)

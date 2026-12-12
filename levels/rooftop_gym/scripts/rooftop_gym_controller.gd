@@ -2,12 +2,9 @@ class_name RooftopGymController
 extends Node3D
 
 const RunnerWindField3D := preload("res://features/runner/movement/wind_field_3d.gd")
-const FootprintTrail := preload("res://features/runner/vfx/footprint_trail.gd")
-const RooftopFootprintReceiver := preload("res://levels/rooftop_gym/scripts/rooftop_footprint_receiver.gd")
 const PLANT_RESPONSE_SCRIPT := preload("res://features/vegetation/plant_response/plant_proximity_response.gd")
 const BOULDER_MOSS_RESPONSE_SCRIPT := preload("res://levels/first_steps/environment/scripts/boulder_moss_response.gd")
 const AMBIENT_BREEZE_SCRIPT := preload("res://levels/first_steps/environment/scripts/ambient_breeze.gd")
-const FOOTPRINT_SHADER_PATH := "res://levels/rooftop_gym/shaders/gym_grid.gdshader"
 
 ## Owns practice waypoint travel and fall recovery in the gym.
 
@@ -40,12 +37,6 @@ var lan_session: LanRegionSession
 var _plant_response: PlantProximityResponse
 var _pending_zone := -1
 var _journal_progress_provider: LevelProgressProvider
-var _footprint_trail: FootprintTrail
-var _footprint_deck_bodies: Array[StaticBody3D] = []
-var _footprint_deck_material: ShaderMaterial
-var _footprint_surface_meshes_by_rid: Dictionary = {}
-var _footprint_surface_receivers_by_mesh: Dictionary = {}
-var _footprint_surface_receivers: Array[RooftopFootprintReceiver] = []
 var _covered_load_input_suppressed := false
 
 
@@ -60,7 +51,6 @@ func _ready() -> void:
 		var meadow := get_node_or_null("RaisedMeadow") as RaisedMeadow
 		if meadow != null:
 			meadow.bind_runner(_player, _plant_response)
-		_setup_rooftop_footprints()
 		var reactions := preload("res://levels/rooftop_gym/scripts/rooftop_reactions.gd").new()
 		reactions.name = "RooftopReactions"
 		add_child(reactions)
@@ -73,13 +63,6 @@ func _ready() -> void:
 				request_map_travel, get_map_character_marker, true
 			)
 		_setup_lan_session()
-		if _footprint_deck_material != null:
-			_footprint_trail = FootprintTrail.new()
-			_footprint_trail.name = "FootprintTrail"
-			add_child(_footprint_trail)
-			_footprint_trail.setup(Callable(self, &"_publish_rooftop_footprints"))
-		_player.ground_footstep_planted.connect(_on_ground_footstep_planted)
-		_player.ground_footsteps_reset.connect(_clear_rooftop_footprints)
 
 
 func _setup_lan_session() -> void:
@@ -186,114 +169,6 @@ func _jump_dust_warmup_position() -> Vector3:
 	if camera.is_position_behind(point) or not visible_bounds.has_point(camera.unproject_position(point)):
 		point = _player.global_position
 	return point
-
-
-func _setup_rooftop_footprints() -> void:
-	var rooftop_deck := get_node_or_null("RooftopDeck")
-	if rooftop_deck != null:
-		for child in rooftop_deck.get_children():
-			if not child is StaticBody3D or not child.name.begins_with("MainDeck"):
-				continue
-			var deck_body := child as StaticBody3D
-			var has_grid_footprint_surface := false
-			for component in deck_body.get_children():
-				if not component is MeshInstance3D:
-					continue
-				var deck_mesh := component as MeshInstance3D
-				var source_material := deck_mesh.material_override as ShaderMaterial
-				if source_material == null or source_material.shader == null \
-					or source_material.shader.resource_path != FOOTPRINT_SHADER_PATH:
-					continue
-				if _footprint_deck_material == null:
-					_footprint_deck_material = source_material.duplicate() as ShaderMaterial
-				deck_mesh.material_override = _footprint_deck_material
-				has_grid_footprint_surface = true
-			if has_grid_footprint_surface:
-				_footprint_deck_bodies.append(deck_body)
-
-
-func _register_rooftop_surface_body(body: CollisionObject3D) -> void:
-	if body == null or not body.get_rid().is_valid() or _footprint_deck_bodies.has(body):
-		return
-	var surface_meshes: Array[MeshInstance3D] = []
-	for child in body.get_children():
-		if child is MeshInstance3D and (child.name == "Body" or child.name == "RouteCap"):
-			var mesh := child as MeshInstance3D
-			if mesh.visible and mesh.mesh != null:
-				surface_meshes.append(mesh)
-	if surface_meshes.is_empty():
-		for child in body.get_children():
-			if child is MeshInstance3D:
-				var mesh := child as MeshInstance3D
-				if mesh.visible and mesh.mesh != null:
-					surface_meshes.append(mesh)
-	if surface_meshes.is_empty():
-		for descendant in body.find_children("*", "MeshInstance3D", true, false):
-			if descendant is MeshInstance3D:
-				var mesh := descendant as MeshInstance3D
-				if mesh.visible and mesh.mesh != null:
-					surface_meshes.append(mesh)
-	if surface_meshes.is_empty():
-		var ancestor := body.get_parent()
-		while ancestor != null and ancestor != self:
-			if ancestor is MeshInstance3D:
-				var mesh := ancestor as MeshInstance3D
-				if mesh.visible and mesh.mesh != null:
-					surface_meshes.append(mesh)
-					break
-			ancestor = ancestor.get_parent()
-	if not surface_meshes.is_empty():
-		_footprint_surface_meshes_by_rid[body.get_rid()] = surface_meshes
-
-
-func _publish_rooftop_footprints(count: int, poses: PackedVector4Array, styles: PackedVector4Array) -> void:
-	if _footprint_deck_material == null:
-		return
-	_footprint_deck_material.set_shader_parameter(&"footprint_count", count)
-	if count == 0:
-		return
-	_footprint_deck_material.set_shader_parameter(&"footprint_pose", poses)
-	_footprint_deck_material.set_shader_parameter(&"footprint_style", styles)
-
-
-func _on_ground_footstep_planted(side: StringName, position: Vector3, normal: Vector3, forward: Vector3,
-		support: Node3D, support_rid: RID) -> void:
-	if not support is CollisionObject3D or not support_rid.is_valid():
-		return
-	var support_body := support as CollisionObject3D
-	if support_body.get_rid() != support_rid:
-		return
-	var contact_normal := normal.normalized()
-	if contact_normal.is_zero_approx() or contact_normal.dot(Vector3.UP) < 0.25:
-		return
-	if support is StaticBody3D and _footprint_deck_bodies.has(support):
-		if _footprint_trail != null:
-			_footprint_trail.stamp(position, forward, side)
-		return
-	if not _footprint_surface_meshes_by_rid.has(support_rid):
-		_register_rooftop_surface_body(support_body)
-	var surface_meshes: Array = _footprint_surface_meshes_by_rid.get(support_rid, [])
-	for surface_mesh in surface_meshes:
-		if not is_instance_valid(surface_mesh):
-			continue
-		var mesh_id: int = surface_mesh.get_instance_id()
-		var receiver := _footprint_surface_receivers_by_mesh.get(mesh_id) as RooftopFootprintReceiver
-		if not is_instance_valid(receiver):
-			receiver = RooftopFootprintReceiver.new()
-			receiver.name = "RooftopFootprintReceiver"
-			surface_mesh.add_child(receiver)
-			receiver.setup(surface_mesh)
-			_footprint_surface_receivers_by_mesh[mesh_id] = receiver
-			_footprint_surface_receivers.append(receiver)
-		receiver.stamp(position, contact_normal, forward, side)
-
-
-func _clear_rooftop_footprints() -> void:
-	if _footprint_trail != null:
-		_footprint_trail.clear()
-	for receiver in _footprint_surface_receivers:
-		if is_instance_valid(receiver):
-			receiver.clear()
 
 
 func _physics_process(_delta: float) -> void:

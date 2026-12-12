@@ -4,10 +4,15 @@ extends Node3D
 ## Sends Chibi back to the Valley entrance if they fall out.
 
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
+# Terrain paint slots, authored in woodland_terrain_assets.tres.
+const PAINT_MEADOW_GRASS := 0
+const PAINT_WARM_PATH := 1
+const PAINT_CREEK_EARTH := 2
+const PAINT_MOSSY_STONE := 3
+const PAINT_INTERACTIVE_MEADOW := 4
 const ReliefSurfaceShader := preload("res://levels/first_steps/terrain/materials/relief_surface_shader.gd")
 const WaterCausticSurfaceShader := preload("res://levels/first_steps/terrain/materials/water_caustic_surface_shader.gd")
 const FootprintSurfaceShader := preload("res://levels/first_steps/terrain/materials/footprint_surface_shader.gd")
-const ValleyFootsteps := preload("res://levels/first_steps/terrain/valley_footsteps.gd")
 const BoulderMossResponse := preload("res://levels/first_steps/environment/scripts/boulder_moss_response.gd")
 const WorldChunkStreamer := preload("res://features/world_streaming/world_chunk_streamer.gd")
 const LanRegionSessionScript := preload("res://features/network/session_lan/lan_region_session.gd")
@@ -109,13 +114,22 @@ func _ready() -> void:
 		boulder_moss.setup(self, _runner)
 	_configure_water_caustics(not use_stock_terrain_shader)
 	if footsteps_ready and (surface_impressions_enabled or use_stock_terrain_shader):
-		var footsteps := ValleyFootsteps.new()
-		footsteps.name = "ValleyFootsteps"
-		add_child(footsteps)
-		footsteps.setup(_runner, creek_terrain, surface_impressions_enabled)
+		_add_footprint_surface(creek_terrain, surface_impressions_enabled)
 	if _runner != null and _runner.touch_hud != null:
 		_runner.touch_hud.bind_journal_level_progress(_journal_progress_provider)
 		_bind_journal_map()
+
+
+## The valley's paint takes footprints: meadow grass, warm path and creek earth
+## print, and mossy stone presses. Slots are authored in woodland_terrain_assets.tres.
+func _add_footprint_surface(terrain: Terrain3D, impressions: bool) -> void:
+	var prints := TerrainFootprintSurface.new()
+	prints.name = "TerrainFootprintSurface"
+	prints.grass_slots = PackedInt32Array([PAINT_MEADOW_GRASS, PAINT_INTERACTIVE_MEADOW])
+	prints.dirt_slots = PackedInt32Array([PAINT_WARM_PATH, PAINT_CREEK_EARTH])
+	prints.moss_slot = PAINT_MOSSY_STONE
+	prints.impressions = impressions
+	terrain.add_child(prints)
 
 
 func _bind_journal_map() -> void:
