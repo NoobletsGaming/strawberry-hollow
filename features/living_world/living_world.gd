@@ -13,7 +13,9 @@ extends RefCounted
 ##
 ## Every session gets a `WorldSaveService`: the world's `sh_save` scope, fed
 ## by the `SaveHub` moments. Later services join here, not in the levels: the
-## event bus (#29), the simulation's save (#9) and the view binder (#10).
+## event bus (#29) and the view binder (#10). A simulated level's world is
+## the world record `sim` (`SimRecord`): it loads and catches up inside
+## `open()`, before the level spawns anything.
 
 
 ## Create, attach and start the level's session. `simulated` adds the living
@@ -28,15 +30,21 @@ static func open(level: Node, world_id: StringName, runner: Node3D = null,
 	var session := WorldSession.new()
 	session.name = "WorldSession"
 	session.world_id = world_id
+	var sim: SimService = null
 	if simulated:
 		session.time = WorldClockTime.new(root.get_node_or_null(^"WorldClock") as WorldClockTime.WorldClockScript)
-		var sim := SimService.new(String(world_id).hash())
+		sim = SimService.new(String(world_id).hash())
 		session.add_service(sim)
-		PlantRules.install(sim.scheduler)
+		var catalog := PlantCatalog.default()
+		PlantRules.install(sim.scheduler, catalog)
+		sim.add_keep_check(PlantRules.keep_check(catalog))
 	# Added last so it closes first, while the services whose records it
 	# writes still hold them.
-	session.add_service(WorldSaveService.new(
-			root.get_node_or_null(^"SaveHub") as WorldSaveService.SaveHubScript))
+	var saves := WorldSaveService.new(root.get_node_or_null(^"SaveHub") as WorldSaveService.SaveHubScript)
+	session.add_service(saves)
+	if sim != null:
+		# Loads the saved world and catches it up now, before the level spawns.
+		saves.scope.register(SimRecord.new(sim))
 	if runner != null:
 		session.interest.track(&"runner", runner)
 	level.add_child(session)
