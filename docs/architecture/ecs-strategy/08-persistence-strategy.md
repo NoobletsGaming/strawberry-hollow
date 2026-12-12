@@ -4,13 +4,18 @@
 
 ## Today (verified)
 
-| File | Holds | Safety |
-| --- | --- | --- |
-| `user://homes/intro_home.json` | Room arrangement, `version: 1` | Temporary file and backup; **defect R1**; no migration |
-| `user://settings.cfg` | Preferences, wardrobe | Temporary file and rename; no version. A corrupt file blocks later saves (by reading) |
-| `user://colony_lan_identity.bin` | Guest identity | Direct write |
+Everything that saves goes through the [`sh_save` addon](../../../addons/sh_save/README.md) (#102): one participant per record, one file per participant, written at the `SaveHub` moments with a temporary file, a load-check and a backup. A file that fails to load is set aside and never copied over a backup, which fixes R1.
 
-Inventory, picked-up items, position, time and encounter state are not saved.
+| Record | Scope and file | Holds |
+| --- | --- | --- |
+| `settings` | app, `user://app/settings.json` | Preferences and wardrobe; unknown keys kept |
+| `world_clock` | app, `user://app/world_clock.json` | Day count, moon, day length |
+| `building` | world `intro`, `user://worlds/intro/building.json` | Room arrangement (host-only) |
+| LAN identity | `user://colony_lan_identity.bin` | Guest identity; a device id, not a record, written directly |
+
+Inventory, picked-up items, position and encounter state are not saved. The simulation joins as the world record `sim` in #9.
+
+The earlier files (`user://homes/intro_home.json`, `user://world_clock.json`, `user://settings.cfg`) are no longer read: development saves were discarded, not migrated.
 
 ## What the simulation save needs
 
