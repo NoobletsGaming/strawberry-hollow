@@ -76,6 +76,14 @@ const ADAPTIVE_FACING_BLEND_RATE := 12.0
 const ADAPTIVE_DUCK_PELVIS_DROP := 0.18
 const ADAPTIVE_DUCK_SPINE_PITCH_DEG := 26.0
 const ADAPTIVE_DUCK_KNEE_BEND_DEG := 24.0
+const ADAPTIVE_DUCK_SWING_REACH_BACK_MAX := 0.12
+const ADAPTIVE_DUCK_SWING_REACH_FORWARD_MAX := 0.10
+const ADAPTIVE_DUCK_SWING_CLEARANCE_MIN := 0.010
+const ADAPTIVE_DUCK_SWING_CLEARANCE_MAX := 0.05
+const ADAPTIVE_DUCK_SWING_GROUND_RAY_DEPTH := 0.45
+const ADAPTIVE_DUCK_SWING_MAX_KNEE_FLEXION_DEG := 75.0
+const ADAPTIVE_DUCK_SWING_KNEE_OUTWARD_MAX := 0.045
+const ADAPTIVE_DUCK_SWING_ANKLE_TILT_MAX_DEG := 20.0
 
 ## Post-AnimationTree SkeletonModifier3D porting:
 ## 1. ChibiLedgeAnimInstance.cpp: per-hand 2-stage FindGrip raycast, LedgeShimmy alternating lift arc,
@@ -2450,11 +2458,15 @@ func _apply_adaptive_duck_leg_ik(skel: Skeleton3D) -> void:
 	var actor_basis := runner_body.get_global_transform_interpolated().basis.orthonormalized()
 	var support_normal := _adaptive_support_normal()
 	var duck_weight := clampf(_adaptive_duck_weight * _adaptive_ground_weight, 0.0, 1.0)
+	var swing_pose_weight := smoothstep(0.0, 0.85, _adaptive_duck_weight)
 	var travel := _adaptive_support_velocity.slide(support_normal)
 	var travel_speed := travel.length()
+	var travel_direction := travel.normalized() if travel_speed > 0.15 else Vector3.ZERO
+	if travel_direction.length_squared() < 1e-8:
+		travel_direction = (-actor_basis.z).slide(support_normal).normalized()
 	var swing_lead := Vector3.ZERO
 	if travel_speed > 0.15:
-		swing_lead = travel.normalized() * (
+		swing_lead = travel_direction * (
 			0.075 * smoothstep(0.20, 1.40, travel_speed)
 		)
 	for side in 2:
@@ -2469,37 +2481,246 @@ func _apply_adaptive_duck_leg_ik(skel: Skeleton3D) -> void:
 			chain.append(skel_world * skel.get_bone_global_pose(bone))
 		var target_ankle: Transform3D = _adaptive_duck_ankle_targets[side]
 		target_ankle.origin += swing_lead
-		var target_sole := _raw_ground_sole_world(
-			skel, side, target_ankle.origin, true
+		var first_hit := _raycast_adaptive_duck_swing_ground(
+			_adaptive_duck_target_sole_world(side, target_ankle)
 		)
-		var hit := _raycast_walkable_ground(target_sole)
-		if not hit.is_empty():
-			var hit_position: Vector3 = hit["position"]
-			var contact_normal := (hit["normal"] as Vector3).normalized()
-			var sole_clearance := (target_sole - hit_position).dot(contact_normal)
-			if sole_clearance < 0.006:
-				var lift := contact_normal * (0.006 - sole_clearance)
-				target_ankle.origin += lift
-		# Keep the free shoe at or above its pre-crouch height; accepted anchored shoes
-		# are solved against their own support-local target by the shared pass below.
-		target_ankle.origin.y = maxf(
-			target_ankle.origin.y, _adaptive_duck_ankle_targets[side].origin.y
+		var contact_normal := support_normal
+		if not first_hit.is_empty():
+			contact_normal = (first_hit["normal"] as Vector3).normalized()
+		target_ankle = _limit_adaptive_duck_swing_ankle_tilt(
+			side, target_ankle, contact_normal, travel_direction
+		)
+		# Apply position limits after rotation because the foot's ankle-to-sole
+		# offset changes when its pitch or roll changes.
+		var constrained_target := _limit_adaptive_duck_swing_position(
+			side, target_ankle, support_normal, travel_direction
+		)
+		target_ankle = constrained_target["ankle"] as Transform3D
+		contact_normal = constrained_target["normal"] as Vector3
+
+		target_ankle = _limit_adaptive_duck_swing_knee_flexion(
+			side, chain, target_ankle, contact_normal, travel_direction
 		)
 		var side_sign := -1.0 if side == 0 else 1.0
-		var pole_world := (actor_basis * Vector3(side_sign * 0.14, -0.04, -1.0)).normalized()
+		var pole_world := (-contact_normal + actor_basis.x * side_sign * 0.06).normalized()
 		var solved := TwoBoneIK.solve_chain(
 			chain[0], chain[1], chain[2], target_ankle.origin, pole_world,
 			true, GROUND_LEG_PROTRACTION_MAX
 		)
-		var upper := _blend_world_pose(chain[0], solved["upper"] as Transform3D, duck_weight)
-		var lower := _blend_world_pose(chain[1], solved["lower"] as Transform3D, duck_weight)
-		var ankle := _blend_world_pose(chain[2], solved["tip"] as Transform3D, duck_weight)
+		var solved_knee_height := ((solved["lower"] as Transform3D).origin \
+			- (solved["upper"] as Transform3D).origin).dot(contact_normal)
+		if solved_knee_height > -0.01:
+			for pole_depth in [0.15, -0.15, -0.45]:
+				var lower_knee_pole := (actor_basis \
+					* Vector3(side_sign * 0.14, -1.0, pole_depth)).normalized()
+				var lower_knee_solve := TwoBoneIK.solve_chain(
+					chain[0], chain[1], chain[2], target_ankle.origin, lower_knee_pole,
+					true, GROUND_LEG_PROTRACTION_MAX
+				)
+				var lower_knee_height := ((lower_knee_solve["lower"] as Transform3D).origin \
+					- (lower_knee_solve["upper"] as Transform3D).origin).dot(contact_normal)
+				if lower_knee_height < solved_knee_height:
+					solved = lower_knee_solve
+					solved_knee_height = lower_knee_height
+		var upper := _blend_world_pose(chain[0], solved["upper"] as Transform3D, swing_pose_weight)
+		var lower := _blend_world_pose(chain[1], solved["lower"] as Transform3D, swing_pose_weight)
+		var ankle := _blend_world_pose(chain[2], solved["tip"] as Transform3D, swing_pose_weight)
 		ankle.basis = Basis(chain[2].basis.get_rotation_quaternion().slerp(
-			target_ankle.basis.get_rotation_quaternion(), duck_weight
+			target_ankle.basis.get_rotation_quaternion(), swing_pose_weight
 		)).orthonormalized()
 		skel.set_bone_global_pose(bones[0], skel_inverse * upper)
 		skel.set_bone_global_pose(bones[1], skel_inverse * lower)
 		skel.set_bone_global_pose(bones[2], skel_inverse * ankle)
+
+
+func _adaptive_duck_target_sole_world(side: int, ankle_world: Transform3D) -> Vector3:
+	var captured_ankle := _adaptive_duck_ankle_targets[side]
+	var captured_basis := captured_ankle.basis.orthonormalized()
+	var sole_offset_local := captured_basis.inverse() \
+		* (_adaptive_duck_sole_targets[side] - captured_ankle.origin)
+	return ankle_world.origin + ankle_world.basis.orthonormalized() * sole_offset_local
+
+
+func _raycast_adaptive_duck_swing_ground(point: Vector3) -> Dictionary:
+	if runner_body == null:
+		return {}
+	var query := PhysicsRayQueryParameters3D.create(
+		point + Vector3.UP * 0.12,
+		point - Vector3.UP * ADAPTIVE_DUCK_SWING_GROUND_RAY_DEPTH,
+		1,
+		[runner_body.get_rid()]
+	)
+	query.collide_with_areas = false
+	var hit := runner_body.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return {}
+	var normal := (hit["normal"] as Vector3).normalized()
+	if normal.dot(Vector3.UP) < cos(runner_body.floor_max_angle):
+		return {}
+	return hit
+
+
+func _limit_adaptive_duck_swing_position(
+	side: int,
+	ankle_world: Transform3D,
+	fallback_normal: Vector3,
+	travel_direction: Vector3
+) -> Dictionary:
+	if runner_body == null:
+		return {"ankle": ankle_world, "normal": fallback_normal}
+	var normal := fallback_normal.normalized()
+	if normal.length_squared() < 0.5:
+		normal = Vector3.UP
+	var sole := _adaptive_duck_target_sole_world(side, ankle_world)
+	var rendered_runner_origin := runner_body.get_global_transform_interpolated().origin
+	var reach := (sole - rendered_runner_origin).slide(normal).dot(travel_direction)
+	var bounded_reach := clampf(
+		reach,
+		-ADAPTIVE_DUCK_SWING_REACH_BACK_MAX,
+		ADAPTIVE_DUCK_SWING_REACH_FORWARD_MAX
+	)
+	if not is_equal_approx(reach, bounded_reach):
+		ankle_world.origin += travel_direction * (bounded_reach - reach)
+	sole = _adaptive_duck_target_sole_world(side, ankle_world)
+	var hit := _raycast_adaptive_duck_swing_ground(sole)
+	if hit.is_empty():
+		return {"ankle": ankle_world, "normal": normal}
+	normal = (hit["normal"] as Vector3).normalized()
+	var clearance := (sole - (hit["position"] as Vector3)).dot(normal)
+	var bounded_clearance := clampf(
+		clearance,
+		ADAPTIVE_DUCK_SWING_CLEARANCE_MIN,
+		ADAPTIVE_DUCK_SWING_CLEARANCE_MAX
+	)
+	if not is_equal_approx(clearance, bounded_clearance):
+		ankle_world.origin += normal * (bounded_clearance - clearance)
+	return {"ankle": ankle_world, "normal": normal}
+
+
+func _limit_adaptive_duck_swing_ankle_tilt(
+	side: int,
+	ankle_world: Transform3D,
+	support_normal: Vector3,
+	travel_direction: Vector3
+) -> Transform3D:
+	if side < 0 or side >= _balance_shoe_rest_basis.size():
+		return ankle_world
+	var normal := support_normal.normalized()
+	if normal.length_squared() < 0.5:
+		normal = Vector3.UP
+	var shoe_rest_basis := _balance_shoe_rest_basis[side].orthonormalized()
+	var shoe_basis := (ankle_world.basis.orthonormalized() * shoe_rest_basis).orthonormalized()
+	var toe_forward := (-shoe_basis.z).slide(normal).normalized()
+	if toe_forward.length_squared() < 1e-8:
+		toe_forward = travel_direction.slide(normal).normalized()
+	if toe_forward.length_squared() < 1e-8 and runner_body != null:
+		toe_forward = (-runner_body.global_basis.z).slide(normal).normalized()
+	if toe_forward.length_squared() < 1e-8:
+		return ankle_world
+	var support_basis := TwoBoneIK.basis_from_forward_up(toe_forward, normal)
+	var max_tilt := deg_to_rad(ADAPTIVE_DUCK_SWING_ANKLE_TILT_MAX_DEG - 2.0)
+	var support_q := support_basis.get_rotation_quaternion()
+	for _attempt in 3:
+		var sole_up := shoe_basis.y.normalized()
+		var sole_forward := -shoe_basis.z.normalized()
+		var sole_right := shoe_basis.x.normalized()
+		var pitch := absf(atan2(sole_forward.dot(normal), sole_up.dot(normal)))
+		var roll := absf(atan2(sole_right.dot(normal), sole_up.dot(normal)))
+		var weight := 1.0
+		if pitch > max_tilt:
+			weight = minf(weight, max_tilt / pitch)
+		if roll > max_tilt:
+			weight = minf(weight, max_tilt / roll)
+		if weight >= 0.999:
+			break
+		var animated_q := shoe_basis.get_rotation_quaternion()
+		shoe_basis = Basis(support_q.slerp(animated_q, weight)).orthonormalized()
+	ankle_world.basis = (shoe_basis * shoe_rest_basis.inverse()).orthonormalized()
+	return ankle_world
+
+
+func _limit_adaptive_duck_swing_knee_flexion(
+	side: int,
+	chain: Array[Transform3D],
+	ankle_world: Transform3D,
+	support_normal: Vector3,
+	travel_direction: Vector3
+) -> Transform3D:
+	if side < 0 or side >= _leg_bones.size() or chain.size() < 3:
+		return ankle_world
+	var upper_length := chain[0].origin.distance_to(chain[1].origin)
+	var lower_length := chain[1].origin.distance_to(chain[2].origin)
+	if upper_length <= 0.001 or lower_length <= 0.001:
+		return ankle_world
+	var minimum_internal_angle := deg_to_rad(180.0 - ADAPTIVE_DUCK_SWING_MAX_KNEE_FLEXION_DEG)
+	var minimum_reach_squared := upper_length * upper_length + lower_length * lower_length \
+		- 2.0 * upper_length * lower_length * cos(minimum_internal_angle)
+	var minimum_reach := sqrt(maxf(0.0, minimum_reach_squared))
+	var hip := chain[0].origin
+	var hip_to_ankle := ankle_world.origin - hip
+	var current_reach := hip_to_ankle.length()
+	if current_reach >= minimum_reach or current_reach <= 0.001:
+		return ankle_world
+	var normal := support_normal.normalized()
+	if normal.length_squared() < 0.5:
+		normal = Vector3.UP
+	var vertical_delta := hip_to_ankle.dot(normal)
+	var horizontal_delta := hip_to_ankle - normal * vertical_delta
+	var required_horizontal_squared := minimum_reach_squared - vertical_delta * vertical_delta
+	if required_horizontal_squared <= horizontal_delta.length_squared():
+		return ankle_world
+	var direction := horizontal_delta.normalized()
+	if direction.length_squared() < 1e-8:
+		direction = travel_direction.slide(normal).normalized()
+	if direction.length_squared() < 1e-8:
+		return ankle_world
+	var candidate := ankle_world
+	candidate.origin += direction * (sqrt(required_horizontal_squared) - horizontal_delta.length())
+	if _adaptive_duck_swing_candidate_valid(side, candidate, normal, travel_direction):
+		return candidate
+
+	# A short, outward adjustment can reach a bent knee without extending the
+	# shoe farther along travel. Keep it small and accept it only over walkable floor.
+	var lateral_direction := travel_direction.cross(normal).normalized()
+	if lateral_direction.length_squared() < 1e-8:
+		return ankle_world
+	var forward_component := horizontal_delta.dot(travel_direction)
+	var outward_sign := -1.0 if side == 0 else 1.0
+	var outward_component := horizontal_delta.dot(lateral_direction) * outward_sign
+	var required_outward_squared := minimum_reach_squared \
+		- vertical_delta * vertical_delta - forward_component * forward_component
+	if required_outward_squared <= outward_component * outward_component:
+		return ankle_world
+	var outward_shift := sqrt(required_outward_squared) - outward_component
+	if outward_shift <= 0.0 or outward_shift > ADAPTIVE_DUCK_SWING_KNEE_OUTWARD_MAX:
+		return ankle_world
+	candidate = ankle_world
+	candidate.origin += lateral_direction * outward_sign * outward_shift
+	if _adaptive_duck_swing_candidate_valid(side, candidate, normal, travel_direction):
+		return candidate
+	return ankle_world
+
+
+func _adaptive_duck_swing_candidate_valid(
+	side: int,
+	ankle_world: Transform3D,
+	normal: Vector3,
+	travel_direction: Vector3
+) -> bool:
+	if runner_body == null:
+		return false
+	var sole := _adaptive_duck_target_sole_world(side, ankle_world)
+	var hit := _raycast_adaptive_duck_swing_ground(sole)
+	if hit.is_empty():
+		return false
+	var hit_normal := (hit["normal"] as Vector3).normalized()
+	var clearance := (sole - (hit["position"] as Vector3)).dot(hit_normal)
+	var rendered_runner_origin := runner_body.get_global_transform_interpolated().origin
+	var candidate_reach := (sole - rendered_runner_origin).slide(normal).dot(travel_direction)
+	return clearance >= ADAPTIVE_DUCK_SWING_CLEARANCE_MIN \
+		and clearance <= ADAPTIVE_DUCK_SWING_CLEARANCE_MAX \
+		and candidate_reach >= -ADAPTIVE_DUCK_SWING_REACH_BACK_MAX \
+		and candidate_reach <= ADAPTIVE_DUCK_SWING_REACH_FORWARD_MAX
 
 
 func _apply_adaptive_swing_direction(skel: Skeleton3D) -> void:

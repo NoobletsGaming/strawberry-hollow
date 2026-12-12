@@ -18,6 +18,16 @@ const MIN_FORWARD_SUPPORT_OFFSET := 0.02
 const OVERHANG_FLOOR_TOP := 0.20
 const OVERHANG_Z_MIN := -18.4
 const OVERHANG_Z_MAX := -15.6
+const MIN_DUCK_SWING_REACH := -0.12
+const MAX_DUCK_SWING_REACH := 0.11
+const MIN_DUCK_SWING_CLEARANCE := 0.006
+const MAX_DUCK_SWING_CLEARANCE := 0.10
+const MIN_DUCK_KNEE_ANGLE := 105.0
+const MAX_DUCK_KNEE_ABOVE_HIP_FALLBACK := 0.045
+const MAX_DUCK_ANKLE_ANGLE := 20.0
+const DUCK_REACH_TOLERANCE := 0.01
+const DUCK_CLEARANCE_TOLERANCE := 0.002
+const DUCK_ANKLE_ANGLE_TOLERANCE := 1.0
 
 var _checks := 0
 var _failures := 0
@@ -25,6 +35,7 @@ var _course: Node3D
 
 
 func _initialize() -> void:
+	Engine.physics_ticks_per_second = 60
 	call_deferred("_run")
 
 
@@ -222,7 +233,6 @@ func _run_flat_reference(
 		runner.chibi_input.set_touch_move(Vector2.ZERO)
 		for _tick in tick_count:
 			await physics_frame
-			await process_frame
 			var horizontal_velocity := Vector3(runner.get_real_velocity().x, 0.0, runner.get_real_velocity().z)
 			var planar_speed := horizontal_velocity.length()
 			var speed_declining := previous_planar_speed >= 0.0 \
@@ -332,11 +342,13 @@ func _test_real_overhang_crouch(runner: ParkourController) -> void:
 	var contact_weight_fall: Array[bool] = [false, false]
 	var target_jitter: Array[float] = [0.0, 0.0]
 	var max_sole_error: Array[float] = [0.0, 0.0]
+	var duck_pose_metrics := _new_duck_pose_metrics()
+	var duck_pose_callback := Callable(self, "_capture_duck_pose_sample").bind(runner, duck_pose_metrics)
+	runner.pose_mod.modification_processed.connect(duck_pose_callback)
 	var duck_exit := false
 	runner.chibi_input.set_touch_move(Vector2(0.0, -1.0))
 	for _tick in 70:
 		await physics_frame
-		await process_frame
 		var root_in_overhang := runner.global_position.z >= OVERHANG_Z_MIN - 0.25 \
 			and runner.global_position.z <= OVERHANG_Z_MAX + 0.25
 		if runner.is_adaptive_ducking():
@@ -386,10 +398,10 @@ func _test_real_overhang_crouch(runner: ParkourController) -> void:
 				previous_target[side] = target
 				previous_valid[side] = true
 				longest_target_streak[side] = maxi(longest_target_streak[side], target_streak[side])
+	runner.pose_mod.modification_processed.disconnect(duck_pose_callback)
 	runner.chibi_input.set_touch_move(Vector2.ZERO)
 	for _tick in 80:
 		await physics_frame
-		await process_frame
 		if not runner.is_adaptive_ducking() and runner.collision_shape.shape is CapsuleShape3D:
 			var standing := runner.collision_shape.shape as CapsuleShape3D
 			if is_equal_approx(standing.height, runner.config.capsule_height):
@@ -413,12 +425,214 @@ func _test_real_overhang_crouch(runner: ParkourController) -> void:
 	_check(cleared_lane and duck_exit and not runner.is_adaptive_ducking()
 		and final_capsule != null and is_equal_approx(final_capsule.height, runner.config.capsule_height),
 		"After crossing the actual roof, controller clearance safely restores the standing capsule")
+	_check_duck_pose_bounds(duck_pose_metrics)
 	print("[NATURE DUCK] duck_ticks=%d lane_ticks=%d target_samples=%s planted_samples=%s stance_streak=%s rise=%s fall=%s sole_error=%s target_step=%s exit=%s cleared=%s z=%.3f" % [
 		duck_ticks, duck_samples_in_lane, str(target_sample_count), str(planted_sample_count),
 		str(longest_target_streak), str(contact_weight_rise), str(contact_weight_fall),
 		str(max_sole_error), str(target_jitter),
 		str(duck_exit), str(cleared_lane), runner.global_position.z,
 	])
+	await _test_stop_reverse_under_overhang(runner)
+
+
+func _new_duck_pose_metrics() -> Dictionary:
+	return {
+		"samples": [0, 0],
+		"min_reach": INF,
+		"max_reach": -INF,
+		"min_clearance": INF,
+		"max_clearance": -INF,
+		"min_knee_angle": INF,
+		"max_knee_above_hip": -INF,
+		"knee_infeasible_samples": 0,
+		"knee_feasible_samples": 0,
+		"knee_feasible_deficit_samples": 0,
+		"min_feasible_knee_angle": INF,
+		"max_feasible_knee_deficit": 0.0,
+		"max_pitch": 0.0,
+		"max_roll": 0.0,
+	}
+
+
+func _capture_duck_pose_sample(runner: ParkourController, metrics: Dictionary) -> void:
+	if runner == null or not is_instance_valid(runner.pose_mod) \
+		or not runner.is_adaptive_ducking() or not runner.is_on_floor() \
+		or float(runner.pose_mod._adaptive_duck_weight) <= 0.85:
+		return
+	var root_in_overhang := runner.global_position.z >= OVERHANG_Z_MIN - 0.25 \
+		and runner.global_position.z <= OVERHANG_Z_MAX + 0.25
+	if not root_in_overhang:
+		return
+	var binder := runner.get_node_or_null("ChibiRigBinder") as ChibiRigBinder
+	if binder == null or binder.skeleton == null:
+		return
+	var skeleton := binder.skeleton
+	var bones := [
+		[skeleton.find_bone("thigh_l"), skeleton.find_bone("calf_l"), skeleton.find_bone("foot_l")],
+		[skeleton.find_bone("thigh_r"), skeleton.find_bone("calf_r"), skeleton.find_bone("foot_r")],
+	]
+	var skeleton_world := skeleton.get_global_transform_interpolated()
+	var sample_counts: Array = metrics["samples"]
+	for side in 2:
+		var foot_state: Variant = runner.pose_mod._ground_feet[side]
+		if bool(foot_state.anchored):
+			continue
+		var sole := runner.pose_mod.get_visible_sole_world(side)
+		if not sole.is_finite():
+			continue
+		var support_hit: Dictionary = runner.pose_mod.call("_raycast_walkable_ground", sole)
+		if support_hit.is_empty():
+			continue
+		var support_normal: Vector3 = (support_hit["normal"] as Vector3).normalized()
+		var travel: Vector3 = runner.pose_mod._adaptive_support_velocity.slide(support_normal)
+		if travel.length() < MIN_BRAKE_TRAVEL_SPEED:
+			continue
+		var runner_origin := runner.get_global_transform_interpolated().origin
+		var reach := (sole - runner_origin).slide(support_normal).dot(travel.normalized())
+		var clearance := (sole - (support_hit["position"] as Vector3)).dot(support_normal)
+		var hip := (skeleton_world * skeleton.get_bone_global_pose(int(bones[side][0]))).origin
+		var knee := (skeleton_world * skeleton.get_bone_global_pose(int(bones[side][1]))).origin
+		var ankle := (skeleton_world * skeleton.get_bone_global_pose(int(bones[side][2]))).origin
+		var upper_segment := hip - knee
+		var lower_segment := ankle - knee
+		if upper_segment.length_squared() < 1e-8 or lower_segment.length_squared() < 1e-8:
+			continue
+		var knee_angle := rad_to_deg(upper_segment.angle_to(lower_segment))
+		var knee_above_hip := (knee - hip).dot(support_normal)
+		var minimum_knee_reach_squared := upper_segment.length_squared() + lower_segment.length_squared() \
+			- 2.0 * upper_segment.length() * lower_segment.length() \
+			* cos(deg_to_rad(MIN_DUCK_KNEE_ANGLE))
+		var minimum_knee_reach := sqrt(maxf(minimum_knee_reach_squared, 0.0))
+		var actual_hip_ankle_reach := hip.distance_to(ankle)
+		# Law of cosines: a shorter hip-to-ankle span cannot meet the desired
+		# internal angle without changing the supported sole or the leg lengths.
+		if actual_hip_ankle_reach + 0.005 < minimum_knee_reach:
+			metrics["knee_infeasible_samples"] = int(metrics["knee_infeasible_samples"]) + 1
+		else:
+			metrics["knee_feasible_samples"] = int(metrics["knee_feasible_samples"]) + 1
+			metrics["min_feasible_knee_angle"] = minf(
+				float(metrics["min_feasible_knee_angle"]), knee_angle
+			)
+			if knee_angle < MIN_DUCK_KNEE_ANGLE:
+				metrics["knee_feasible_deficit_samples"] = int(metrics["knee_feasible_deficit_samples"]) + 1
+				metrics["max_feasible_knee_deficit"] = maxf(
+					float(metrics["max_feasible_knee_deficit"]),
+				MIN_DUCK_KNEE_ANGLE - knee_angle
+				)
+		var sole_basis := runner.pose_mod.get_visible_sole_basis_world(side).orthonormalized()
+		var sole_up := sole_basis.y.normalized()
+		var sole_forward := -sole_basis.z.normalized()
+		var sole_right := sole_basis.x.normalized()
+		var pitch := absf(rad_to_deg(atan2(sole_forward.dot(support_normal), sole_up.dot(support_normal))))
+		var roll := absf(rad_to_deg(atan2(sole_right.dot(support_normal), sole_up.dot(support_normal))))
+		sample_counts[side] = int(sample_counts[side]) + 1
+		metrics["min_reach"] = minf(float(metrics["min_reach"]), reach)
+		metrics["max_reach"] = maxf(float(metrics["max_reach"]), reach)
+		metrics["min_clearance"] = minf(float(metrics["min_clearance"]), clearance)
+		metrics["max_clearance"] = maxf(float(metrics["max_clearance"]), clearance)
+		metrics["min_knee_angle"] = minf(float(metrics["min_knee_angle"]), knee_angle)
+		metrics["max_knee_above_hip"] = maxf(float(metrics["max_knee_above_hip"]), knee_above_hip)
+		metrics["max_pitch"] = maxf(float(metrics["max_pitch"]), pitch)
+		metrics["max_roll"] = maxf(float(metrics["max_roll"]), roll)
+	metrics["samples"] = sample_counts
+
+
+func _check_duck_pose_bounds(metrics: Dictionary) -> void:
+	var samples: Array = metrics["samples"]
+	var have_both_sides := int(samples[0]) > 0 and int(samples[1]) > 0
+	var reach_in_bounds := float(metrics["min_reach"]) >= MIN_DUCK_SWING_REACH - DUCK_REACH_TOLERANCE \
+		and float(metrics["max_reach"]) <= MAX_DUCK_SWING_REACH + DUCK_REACH_TOLERANCE
+	var clearance_in_bounds := float(metrics["min_clearance"]) >= MIN_DUCK_SWING_CLEARANCE - DUCK_CLEARANCE_TOLERANCE \
+		and float(metrics["max_clearance"]) <= MAX_DUCK_SWING_CLEARANCE + DUCK_CLEARANCE_TOLERANCE
+	_check(have_both_sides,
+		"Post-modifier bounds sample both genuinely free feet above 0.85 duck weight (samples %s)" % [str(samples)])
+	_check(have_both_sides and reach_in_bounds,
+		"Free swing soles stay within %.2f..%.2f m along travel, allowing %.2f m sample tolerance (observed %.3f..%.3f m)"
+		% [MIN_DUCK_SWING_REACH, MAX_DUCK_SWING_REACH, DUCK_REACH_TOLERANCE,
+			float(metrics["min_reach"]), float(metrics["max_reach"])])
+	_check(have_both_sides and clearance_in_bounds,
+		"Free swing soles clear the floor by %.3f..%.2f m, allowing %.3f m sample tolerance (observed %.3f..%.3f m)"
+		% [MIN_DUCK_SWING_CLEARANCE, MAX_DUCK_SWING_CLEARANCE, DUCK_CLEARANCE_TOLERANCE,
+			float(metrics["min_clearance"]), float(metrics["max_clearance"])])
+	_check(have_both_sides and float(metrics["max_knee_above_hip"]) <= MAX_DUCK_KNEE_ABOVE_HIP_FALLBACK,
+		"Measured swing knee rise stays within the 4.5 cm fallback envelope (observed %.3f m; baseline capture peaked 10.2 cm above pelvis)"
+		% float(metrics["max_knee_above_hip"]))
+	_check(have_both_sides and float(metrics["max_pitch"]) <= MAX_DUCK_ANKLE_ANGLE + DUCK_ANKLE_ANGLE_TOLERANCE \
+		and float(metrics["max_roll"]) <= MAX_DUCK_ANKLE_ANGLE + DUCK_ANKLE_ANGLE_TOLERANCE,
+		"Free shoe pitch/roll stay within %.0f° of the local floor plus %.0f° sample tolerance (observed %.1f°/%.1f°)"
+		% [MAX_DUCK_ANKLE_ANGLE, DUCK_ANKLE_ANGLE_TOLERANCE,
+			float(metrics["max_pitch"]), float(metrics["max_roll"])])
+	print("[NATURE DUCK POSE] samples=%s reach=%.3f..%.3f clearance=%.3f..%.3f knee_internal_min=%.1f° knee_rise=%.3f m knee_target_feasibility=infeasible:%d feasible:%d feasible_below_105:%d min_feasible_angle=%.3f° max_deficit=%.3f° pitch=%.1f° roll=%.1f°" % [
+		str(samples), float(metrics["min_reach"]), float(metrics["max_reach"]),
+		float(metrics["min_clearance"]), float(metrics["max_clearance"]),
+		float(metrics["min_knee_angle"]), float(metrics["max_knee_above_hip"]),
+		int(metrics["knee_infeasible_samples"]), int(metrics["knee_feasible_samples"]),
+		int(metrics["knee_feasible_deficit_samples"]), float(metrics["min_feasible_knee_angle"]),
+		float(metrics["max_feasible_knee_deficit"]),
+		float(metrics["max_pitch"]), float(metrics["max_roll"]),
+	])
+
+
+func _test_stop_reverse_under_overhang(runner: ParkourController) -> void:
+	_clear_scripted_input(runner)
+	runner.flow_level = 0.0
+	runner.velocity = Vector3.ZERO
+	runner.reset_for_respawn(Vector3(0.0, OVERHANG_FLOOR_TOP, OVERHANG_Z_MAX + 0.75))
+	runner.camera_ctrl.yaw = 0.0
+	runner.camera_ctrl.reset_after_teleport(true)
+	await _ticks(12)
+	runner.chibi_input.set_touch_move(Vector2(0.0, -1.0))
+	var reached_roof := false
+	for _tick in 60:
+		await physics_frame
+		if runner.is_adaptive_ducking() \
+			and runner.global_position.z <= OVERHANG_Z_MAX - 0.85:
+			reached_roof = true
+			break
+	runner.chibi_input.set_touch_move(Vector2.ZERO)
+	var stopped_under_roof := false
+	for _tick in 60:
+		await physics_frame
+		if runner.is_adaptive_ducking() and runner.is_on_floor() \
+			and runner.global_position.z >= OVERHANG_Z_MIN + 0.25 \
+			and runner.global_position.z <= OVERHANG_Z_MAX - 0.85 \
+			and runner.get_real_velocity().length() <= 0.12:
+			stopped_under_roof = true
+			break
+	_check(reached_roof and stopped_under_roof,
+		"Adaptive stays ducked and supported when it stops beneath the real roof")
+	var reverse_start_z := runner.global_position.z
+	runner.chibi_input.set_touch_move(Vector2(0.0, 1.0))
+	var reversed_in_lane := false
+	for _tick in 24:
+		await physics_frame
+		if runner.global_position.z > reverse_start_z + 0.05:
+			reversed_in_lane = true
+			break
+	var stayed_ducked_after_reverse := runner.is_adaptive_ducking() and runner.is_on_floor() \
+		and runner.global_position.z >= OVERHANG_Z_MIN + 0.25 \
+		and runner.global_position.z <= OVERHANG_Z_MAX - 0.35
+	_check(reversed_in_lane and stayed_ducked_after_reverse,
+		"A brief reversal beneath the roof changes travel while Adaptive stays ducked and grounded")
+	var resumed_forward_from_z := runner.global_position.z
+	runner.chibi_input.set_touch_move(Vector2(0.0, -1.0))
+	var cleared_after_resume := false
+	for _tick in 100:
+		await physics_frame
+		var capsule := runner.collision_shape.shape as CapsuleShape3D
+		if runner.global_position.z < OVERHANG_Z_MIN - 0.25 \
+			and not runner.is_adaptive_ducking() and runner.is_on_floor() \
+			and capsule != null and is_equal_approx(capsule.height, runner.config.capsule_height):
+			cleared_after_resume = true
+			break
+	runner.chibi_input.set_touch_move(Vector2.ZERO)
+	print("[NATURE DUCK STOP/REVERSE] reached=%s stopped=%s reverse_z=%.3f resumed_z=%.3f cleared=%s final_z=%.3f duck=%s floor=%s" % [
+		str(reached_roof), str(stopped_under_roof), reverse_start_z, resumed_forward_from_z,
+		str(cleared_after_resume), runner.global_position.z, str(runner.is_adaptive_ducking()),
+		str(runner.is_on_floor()),
+	])
+	_check(cleared_after_resume and runner.global_position.z < resumed_forward_from_z,
+		"After the stop and reversal, forward travel exits and restores standing after clearance")
 
 
 func _test_stop_then_resume(runner: ParkourController, checkpoint_index: int) -> void:
@@ -434,7 +648,6 @@ func _test_stop_then_resume(runner: ParkourController, checkpoint_index: int) ->
 	var settled := false
 	for _tick in 36:
 		await physics_frame
-		await process_frame
 		if float(runner.pose_mod.call("get_adaptive_brake_pose_weight")) >= 0.10:
 			var candidate_side := int(runner.pose_mod.call("get_adaptive_brake_support_side"))
 			if candidate_side >= 0:
@@ -456,7 +669,6 @@ func _test_stop_then_resume(runner: ParkourController, checkpoint_index: int) ->
 	var brake_support_released := false
 	for _tick in 20:
 		await physics_frame
-		await process_frame
 		if runner.get_real_velocity().length() > 0.28:
 			resumed_speed = true
 			settle_cancelled = float(runner.pose_mod.call("get_adaptive_stop_settle_weight")) <= 0.001
@@ -499,7 +711,6 @@ func _clear_scripted_input(runner: ParkourController) -> void:
 func _ticks(count: int) -> void:
 	for _frame in count:
 		await physics_frame
-		await process_frame
 
 
 func _check(condition: bool, description: String) -> bool:
