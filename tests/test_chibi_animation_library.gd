@@ -158,6 +158,8 @@ func _run() -> void:
 			"the existing Run stride seek position remains addressable")
 		_check(_point_position(stride_points, "Anim_Chibi_Sprint") == 2.0, "the original sprint remains at the top stride point")
 
+		_check_stride_strikes(player, skeleton, stride_points, controller)
+
 		var live_animations := PackedStringArray()
 		_collect_animation_names(tree.tree_root, live_animations)
 		_check(live_animations.has("ual/Walk_Fwd"), "Walk_Fwd is bound to the existing low-speed gait")
@@ -252,6 +254,35 @@ func _check_animation_tracks(animation: Animation, skeleton: Skeleton3D, animati
 			valid_bone_tracks += 1
 	_check(valid_bone_tracks > 0, "%s retargets at least one Chibi bone" % clip_name)
 	return valid_bone_tracks
+
+
+## Foot contacts are timed by one shared gait phase measured on the run clip,
+## so every stride clip, once offset, must strike where the run does. A swapped
+## clip that strikes elsewhere stops feet planting (no prints, no step sounds).
+func _check_stride_strikes(player: AnimationPlayer, skeleton: Skeleton3D, stride_points: Dictionary,
+		_controller: ChibiAnimController) -> void:
+	var reference := GaitStrikes.measure(player.get_animation(ChibiAnimController.STRIDE_STRIKE_REFERENCE), skeleton)
+	_check(reference.size() == 2, "the stride reference clip has measurable foot strikes")
+	if reference.size() != 2:
+		return
+	for clip_name: String in stride_points:
+		var strikes := GaitStrikes.measure(player.get_animation(StringName(clip_name)), skeleton)
+		var offset: float = ChibiAnimController.STRIDE_STRIKE_OFFSETS.get(StringName(clip_name), 0.0)
+		_check(strikes.size() == 2, "%s has measurable foot strikes" % clip_name)
+		if strikes.size() != 2:
+			continue
+		for side in 2:
+			var drift := absf(wrapf(strikes[side] - offset - reference[side], -0.5, 0.5))
+			_check(drift <= 0.03, "%s %s strike lines up with the run (off by %.3f of a cycle)"
+				% [clip_name, ["left", "right"][side], drift])
+	# A stride's cycle distance sets how far the body travels over a planted foot.
+	var run_clip := player.get_animation(ChibiAnimController.STRIDE_STRIKE_REFERENCE)
+	var jog_clip := player.get_animation(ChibiAnimController.UAL_FORWARD_JOG)
+	if run_clip != null and jog_clip != null:
+		var run_distance := run_clip.length * ParkourConfig.new().base_run_speed
+		var jog_distance := jog_clip.length * ChibiAnimController.JOG_REFERENCE_SPEED
+		_check(absf(jog_distance / run_distance - 1.0) <= 0.10,
+			"the jog's cycle distance matches the run's stride (%.2f m vs %.2f m)" % [jog_distance, run_distance])
 
 
 func _ground_stride_points(tree: AnimationTree) -> Dictionary:
