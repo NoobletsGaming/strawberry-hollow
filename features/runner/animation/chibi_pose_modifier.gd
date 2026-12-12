@@ -690,8 +690,12 @@ func _update_traversal_lead_hand(snapshot: ParkourTraversalSnapshot, allow_overr
 		var normal := arm.active_frame_world.basis.y.normalized()
 		if forward.length_squared() > 0.5 and normal.length_squared() > 0.5:
 			destination += normal * 0.0278 - forward * 0.0342
+	# A gap approach can reach for the ledge, but the hang takes ownership of the grip.
+	var reaching_across_gap := parkour_state == "LedgeTransfer"
+	if reaching_across_gap:
+		destination = destination.move_toward(_traversal_lead_start_world, 0.065)
 	arm.active = true
-	arm.shimmy_reaching = reach_weight < 0.98
+	arm.shimmy_reaching = reaching_across_gap or reach_weight < 0.98
 	arm.wrist_world = _traversal_lead_start_world.lerp(destination, reach_weight)
 	_ledge_weight = maxf(_ledge_weight, 1.0)
 

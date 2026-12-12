@@ -288,7 +288,7 @@ func _run_attempt(tree: SceneTree, runner: ParkourController, climb_wall: Node3D
 		var climb_ready: bool = stick.y < -0.65 and wall.phase == WALL_CLIMB_MOTION.Phase.HOLD
 		var two_hands: bool = wall.can_catch_lateral_gap_two_handed(stick)
 		if wall.is_lateral_gap_catch_ready() and not two_hands:
-			stick = Vector2(stick.x, 1.0).normalized()
+			stick = Vector2(-wall.get_lateral_gap_launch_sign(), 0.0)
 		_set_climb_stick(runner, mode, stick)
 		var jump_pressed: bool = (climb_ready or wall.has_pending_lateral_gap() or two_hands) and not runner.chibi_input.jump_held
 		if mode == InputMode.TOUCH:

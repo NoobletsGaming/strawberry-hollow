@@ -202,11 +202,12 @@ func _check_outward_and_return_lane(face: Dictionary, direction: int) -> void:
 	var previous_phase: int = mode.phase
 	Input.action_press(outward_action)
 	for _tick in SIDE_ROUTE_FRAME_LIMIT:
-		_pulse_gap_jump()
+		var was_flying: bool = mode.is_lateral_gap_flight()
+		_pulse_gap_jump(direction)
 		await _frames(1)
 		var move: Vector2 = _runner.chibi_input.move_vec
 		delivered_outward = delivered_outward or move.is_equal_approx(outward_vector)
-		movement_consistent = movement_consistent and move.x * outward_vector.x > 0.60
+		movement_consistent = movement_consistent and (was_flying or move.x * outward_vector.x > 0.60)
 		if _runner.current_state != "Climbing" or mode.phase == MOTION.Phase.IDLE:
 			break
 		if mode.phase == MOTION.Phase.HOLD and previous_phase in [MOTION.Phase.REACH, MOTION.Phase.JUMP, MOTION.Phase.CORNER]:
@@ -216,6 +217,7 @@ func _check_outward_and_return_lane(face: Dictionary, direction: int) -> void:
 				break
 		previous_phase = mode.phase
 	Input.action_release(outward_action)
+	Input.action_release(&"move_left" if direction > 0 else &"move_right")
 	Input.action_release(&"move_back")
 	_runner.chibi_input.set_touch_jump(false)
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
@@ -235,11 +237,12 @@ func _check_outward_and_return_lane(face: Dictionary, direction: int) -> void:
 	var previous_return_phase: int = mode.phase
 	Input.action_press(return_action)
 	for _tick in SIDE_ROUTE_FRAME_LIMIT:
-		_pulse_gap_jump()
+		var was_flying: bool = mode.is_lateral_gap_flight()
+		_pulse_gap_jump(return_direction)
 		await _frames(1)
 		var move: Vector2 = _runner.chibi_input.move_vec
 		delivered_return = delivered_return or move.is_equal_approx(return_vector)
-		movement_consistent = movement_consistent and move.x * return_vector.x > 0.60
+		movement_consistent = movement_consistent and (was_flying or move.x * return_vector.x > 0.60)
 		if _runner.current_state != "Climbing" or mode.phase == MOTION.Phase.IDLE:
 			break
 		if previous_return_phase in [MOTION.Phase.REACH, MOTION.Phase.JUMP, MOTION.Phase.CORNER] \
@@ -253,6 +256,7 @@ func _check_outward_and_return_lane(face: Dictionary, direction: int) -> void:
 				break
 		previous_return_phase = mode.phase
 	Input.action_release(return_action)
+	Input.action_release(&"move_left" if return_direction > 0 else &"move_right")
 	Input.action_release(&"move_back")
 	_runner.chibi_input.set_touch_jump(false)
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
@@ -359,11 +363,12 @@ func _check_upper_paired_course_laps() -> void:
 		var action: StringName = &"move_right" if direction > 0 else &"move_left"
 		Input.action_press(action)
 		for _tick in ROUTE_FRAME_LIMIT:
-			_pulse_gap_jump()
+			var was_flying: bool = mode.is_lateral_gap_flight()
+			_pulse_gap_jump(direction)
 			await _frames(1)
 			var move: Vector2 = _runner.chibi_input.move_vec
 			delivered_input = delivered_input or move.is_equal_approx(Vector2.RIGHT if direction > 0 else Vector2.LEFT)
-			movement_consistent = movement_consistent and move.x * direction > 0.60
+			movement_consistent = movement_consistent and (was_flying or move.x * direction > 0.60)
 			if _runner.current_state != "Climbing" or mode.phase == MOTION.Phase.IDLE:
 				break
 			if previous_phase == MOTION.Phase.HOLD and mode.phase in [MOTION.Phase.REACH, MOTION.Phase.JUMP, MOTION.Phase.CORNER]:
@@ -374,6 +379,7 @@ func _check_upper_paired_course_laps() -> void:
 			if route_normals.size() == 5 and mode.phase == MOTION.Phase.HOLD:
 				break
 		Input.action_release(action)
+		Input.action_release(&"move_left" if direction > 0 else &"move_right")
 		Input.action_release(&"move_back")
 		_runner.chibi_input.set_touch_jump(false)
 		_runner.chibi_input.set_touch_move(Vector2.ZERO)
@@ -390,13 +396,17 @@ func _check_upper_paired_course_laps() -> void:
 		])
 
 
-func _pulse_gap_jump() -> void:
+func _pulse_gap_jump(travel_sign: float) -> void:
 	var mode = _runner._wall_climb
-	var two_hands: bool = mode.can_catch_lateral_gap_two_handed(_runner.chibi_input.move_vec)
+	var two_hands: bool = mode.can_catch_lateral_gap_two_handed(Vector2(travel_sign, 0.0))
+	var input_sign := travel_sign
 	if mode.is_lateral_gap_catch_ready() and not two_hands:
-		Input.action_press(&"move_back")
-	else:
-		Input.action_release(&"move_back")
+		input_sign = -mode.get_lateral_gap_launch_sign()
+	var active := &"move_right" if input_sign > 0.0 else &"move_left"
+	var inactive := &"move_left" if input_sign > 0.0 else &"move_right"
+	Input.action_release(inactive)
+	if not Input.is_action_pressed(active):
+		Input.action_press(active)
 	var jump_ready: bool = mode.has_pending_lateral_gap() or two_hands
 	_runner.chibi_input.set_touch_jump(jump_ready and not _runner.chibi_input.jump_held)
 
