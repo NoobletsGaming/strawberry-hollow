@@ -1,17 +1,17 @@
 extends SceneTree
 
-const VALLEY_SCENE_PATH := "res://levels/first_steps/first_steps_valley.tscn"
+const NATURE_SCENE_PATH := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
 const ROCK_SCENE_PATH := "res://assets/environment/woodland/boulder_variants/olive_cushion.glb"
 const PLACEMENT_ACTION := preload("res://addons/scene_builder/scene_builder_placement.gd")
 const TEST_SAVE_PATH := "user://codex_scene_builder_terrain_placement_check.tscn"
-const STARTER_SCENE_PATH := "res://levels/first_steps/terrain/woodland_terrain_starter.tscn"
+const STARTER_SCENE_PATH := "res://features/terrain/woodland/woodland_terrain_starter.tscn"
 
 const SLOPE_CANDIDATES: Array[Vector2] = [
-	Vector2(-10.0, 14.0),
-	Vector2(-9.0, 14.0),
-	Vector2(-11.0, 14.0),
-	Vector2(-10.0, 13.0),
-	Vector2(-10.0, 15.0),
+	Vector2(20.0, 14.0),
+	Vector2(21.0, 14.0),
+	Vector2(19.0, 14.0),
+	Vector2(20.0, 13.0),
+	Vector2(20.0, 15.0),
 ]
 
 var _failure_count := 0
@@ -24,23 +24,21 @@ func _initialize() -> void:
 func _run() -> void:
 	await _verify_disposable_starter_resculpt()
 
-	var valley_scene := load(VALLEY_SCENE_PATH) as PackedScene
-	_assert(valley_scene != null, "the playable First Steps Valley scene loads")
-	if valley_scene == null:
+	var nature_scene := load(NATURE_SCENE_PATH) as PackedScene
+	_assert(nature_scene != null, "the playable Nature Obstacle Course scene loads")
+	if nature_scene == null:
 		quit(1)
 		return
-	var valley := valley_scene.instantiate() as Node3D
-	root.add_child(valley)
+	var nature := nature_scene.instantiate() as Node3D
+	root.add_child(nature)
 	await _wait_physics_frames(8)
 
-	var terrain := valley.get_node_or_null(valley.terrain_path) as Node3D
-	if terrain == null:
-		terrain = valley.get_node_or_null("GroveTerrain") as Node3D
+	var terrain := nature.get_node_or_null("Terrain") as Node3D
 	var physics_space: PhysicsDirectSpaceState3D = terrain.get_world_3d().direct_space_state
 	var slope_hit := _find_slope_hit(physics_space)
 	_assert(not slope_hit.is_empty(), "Terrain3D collision raycast finds a resculpted slope")
 	if slope_hit.is_empty():
-		valley.free()
+		nature.free()
 		await process_frame
 		quit(1)
 		return
@@ -58,8 +56,8 @@ func _run() -> void:
 	var rock_basis := Basis(surface_alignment * local_yaw).scaled(Vector3.ONE * 1.08)
 	var placed_transform := Transform3D(rock_basis, slope_hit.position)
 	var manager := UndoRedo.new()
-	PLACEMENT_ACTION.commit_item_placement(manager, valley, valley, rock, placed_transform)
-	_assert(rock.get_parent() == valley and rock.owner == valley
+	PLACEMENT_ACTION.commit_item_placement(manager, nature, nature, rock, placed_transform)
+	_assert(rock.get_parent() == nature and rock.owner == nature
 		and rock.global_transform.is_equal_approx(placed_transform),
 		"Scene Builder placement records the rock parent, owner, rotation and scale")
 	var rock_support_offset := _support_distance_from_surface(rock, normal)
@@ -69,50 +67,48 @@ func _run() -> void:
 
 	var undo_succeeded := manager.undo()
 	_assert(undo_succeeded and rock.get_parent() == null and rock.owner == null,
-		"undo removes the rock from the valley scene")
+		"undo removes the rock from the Nature scene")
 	var redo_succeeded := manager.redo()
-	_assert(redo_succeeded and rock.get_parent() == valley and rock.owner == valley
+	_assert(redo_succeeded and rock.get_parent() == nature and rock.owner == nature
 		and rock.global_transform.is_equal_approx(placed_transform),
 		"redo restores the rock to the same slope and transform")
 
-	# The valley binds its live runner in _ready. Save the placement as authored
+	# The level binds its live runner in _ready. Save the placement as authored
 	# in the editor, before that transient runtime binding exists.
 	terrain.set("clipmap_target", null)
-	var packed_valley := PackedScene.new()
-	var pack_error := packed_valley.pack(valley)
+	var packed_nature := PackedScene.new()
+	var pack_error := packed_nature.pack(nature)
 	_assert(pack_error == OK, "slope placement scene packs for persistence")
 	if pack_error == OK:
-		var save_error := ResourceSaver.save(packed_valley, TEST_SAVE_PATH)
-		_assert(save_error == OK, "placed valley scene saves")
+		var save_error := ResourceSaver.save(packed_nature, TEST_SAVE_PATH)
+		_assert(save_error == OK, "placed Nature scene saves")
 		manager.clear_history()
 		manager.free()
-		valley.free()
+		nature.free()
 		await process_frame
 		var reopened_scene := load(TEST_SAVE_PATH) as PackedScene
-		_assert(reopened_scene != null, "placed valley scene reopens")
+		_assert(reopened_scene != null, "placed Nature scene reopens")
 		if reopened_scene:
-			var reopened_valley := reopened_scene.instantiate() as Node3D
-			root.add_child(reopened_valley)
+			var reopened_nature := reopened_scene.instantiate() as Node3D
+			root.add_child(reopened_nature)
 			await _wait_physics_frames(8)
-			var reopened_rock := reopened_valley.get_node_or_null("MossBoulder") as Node3D
-			_assert(reopened_rock != null, "placed moss boulder remains in the reopened valley")
+			var reopened_rock := reopened_nature.get_node_or_null("MossBoulder") as Node3D
+			_assert(reopened_rock != null, "placed moss boulder remains in the reopened Nature scene")
 			if reopened_rock:
-				_assert(reopened_rock.owner == reopened_valley
+				_assert(reopened_rock.owner == reopened_nature
 					and reopened_rock.global_transform.is_equal_approx(placed_transform),
 					"reopened rock preserves its terrain position, rotation and scale")
-			var reopened_t := reopened_valley.get_node_or_null(reopened_valley.terrain_path) as Node3D
-			if reopened_t == null:
-				reopened_t = reopened_valley.get_node_or_null("GroveTerrain") as Node3D
+			var reopened_t := reopened_nature.get_node_or_null("Terrain") as Node3D
 			var reopened_space: PhysicsDirectSpaceState3D = reopened_t.get_world_3d().direct_space_state
-			var reopened_hit := _raycast(reopened_space, Vector2(-10.0, 14.0))
+			var reopened_hit := _raycast(reopened_space, Vector2(20.0, 14.0))
 			_assert(not reopened_hit.is_empty(), "Terrain3D collision is available after reopening")
-			reopened_valley.free()
+			reopened_nature.free()
 			await process_frame
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
 	else:
 		manager.clear_history()
 		manager.free()
-		valley.free()
+		nature.free()
 		await process_frame
 
 	await process_frame

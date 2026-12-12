@@ -19,7 +19,7 @@ Call this once, at the start of the level root's `_ready()`:
 world_session = LivingWorld.open(self, &"rooftop_gym", runner, true)
 ```
 
-- `world_id` is the level's stable id: `intro`, `rooftop_gym`, `first_steps`, `nature_obstacle_course`.
+- `world_id` is the level's stable id: `intro`, `rooftop_gym`, `nature_obstacle_course`.
 - `runner` is tracked as the `runner` interest source.
 - `simulated` adds `SimService`, driven by `WorldClock` through `WorldClockTime`. Pass false for levels without the world clock. `nature_obstacle_course` does this: it has a session without `SimService`.
 

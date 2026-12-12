@@ -5,7 +5,7 @@ const TouchHUDScript := preload("res://ui/hud/touch_controls.gd")
 const TitleArtScene := preload("res://ui/menu/title/title_art.tscn")
 
 
-class BreezeInputFixture extends FirstStepsAmbientBreeze:
+class BreezeInputFixture extends WoodlandAmbientBreeze:
 	func _ready() -> void:
 		pass
 
@@ -208,7 +208,7 @@ func _test_console_focus_and_input() -> void:
 	_push_key(KEY_B, "b".unicode_at(0), true)
 	await process_frame
 	_assert(command_input.text == "b" and breeze.is_breeze_enabled(),
-		"Typing B in the console enters text without toggling the First Steps breeze shortcut")
+		"Typing B in the console enters text without toggling the woodland breeze shortcut")
 	_push_key(KEY_B, 0, false)
 	breeze.queue_free()
 	await process_frame

@@ -1,14 +1,14 @@
 extends SceneTree
 
-## Cross-level catalog fixture for the shared vegetation response checkpoint.
+## Rooftop runtime coverage plus a standalone Nature woodland load check.
 ## Run with: godot --headless --path . --script res://tests/test_shared_vegetation_response.gd
 
 const CATALOG := preload("res://Data/scene_builder/scene_builder_database.tres")
 const PLACEMENT := preload("res://addons/scene_builder/scene_builder_placement.gd")
 const LEVELS := [
-	"res://levels/first_steps/first_steps_valley.tscn",
 	"res://levels/rooftop_gym/rooftop_parkour_gym.tscn",
 ]
+const NATURE_SCENE := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
 const EXPECTED_FLOWER_VARIANTS := 14
 const EXPECTED_MOSS_VARIANTS := 6
 const PLANT_COLLECTIONS := ["Flowers", "Plants & Leaves"]
@@ -18,6 +18,9 @@ const STANDALONE_MOSS_ASSETS := [
 	"res://assets/environment/woodland/forest/moss_tuft.glb",
 	"res://assets/environment/woodland/valley_understory/moss_pillow.glb",
 ]
+const DYNAMIC_PLANT_FIXTURE := "res://assets/environment/woodland/forest/moss_tuft.glb"
+const DYNAMIC_MOSS_FIXTURE := "res://assets/environment/woodland/boulder_variants/bank_boulder.glb"
+const DYNAMIC_MOSS_COLLISION := "res://assets/environment/woodland/boulder_variants/collision/bank_boulder_collision.tres"
 
 var _checks := 0
 var _failures := 0
@@ -25,7 +28,6 @@ var _level: Node3D
 var _runner: ParkourController
 var _plants: Node
 var _moss: Node
-var _terrain: Terrain3D
 
 
 func _initialize() -> void:
@@ -43,6 +45,7 @@ func _run() -> void:
 		"Scene Builder catalog exposes soft foliage placements")
 	for level_path: String in LEVELS:
 		await _check_level(level_path)
+	await _check_nature_woodland_load()
 	print("Shared vegetation response: %d checks, %d failures" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
 
@@ -57,7 +60,6 @@ func _check_level(level_path: String) -> void:
 	_runner = _level.get_node_or_null("ChibiRunner") as ParkourController
 	_plants = _find_node_with_method(_level, "get_registered_plant_count")
 	_moss = _find_node_with_method(_level, "get_registered_moss_surface_count")
-	_terrain = _find_node_of_type(_level, "Terrain3D") as Terrain3D
 	_check(_runner != null, "%s has a real runner for response checks" % level_path.get_file())
 	_check(_plants != null,
 		"%s binds the shared path-aware plant response" % level_path.get_file())
@@ -73,6 +75,28 @@ func _check_level(level_path: String) -> void:
 	await _place_catalog_entries(level_path)
 	await _check_standalone_moss_assets(level_path)
 	await _check_authored_and_generated(level_path)
+	await _check_dynamic_chunk_fixture()
+	unload_current_scene()
+	await process_frame
+
+
+func _check_nature_woodland_load() -> void:
+	var result := change_scene_to_file(NATURE_SCENE)
+	await scene_changed
+	_check(result == OK and current_scene != null, "Nature Obstacle Course opens as a standalone woodland scene")
+	if current_scene == null:
+		return
+	await _ticks(6)
+	var runner := current_scene.find_child("Runner", true, false) as ParkourController
+	_check(runner != null, "Nature loads its shared Chibi runner")
+	var woodland_placements := _count_nodes_with_scene_path(current_scene, "res://assets/environment/woodland/")
+	_check(woodland_placements > 0,
+		"Nature loads shared woodland scenes without Rooftop vegetation managers")
+	var foliage_meshes := 0
+	for mesh: MeshInstance3D in _meshes(current_scene):
+		if _has_foliage_target(mesh):
+			foliage_meshes += 1
+	_check(foliage_meshes > 0, "Nature's standalone woodland assets load the shared foliage shader")
 	unload_current_scene()
 	await process_frame
 
@@ -105,8 +129,12 @@ func _place_catalog_entries(level_path: String) -> void:
 			if is_rooted:
 				_check(bool(_plants.call("is_plant_registered", prop)),
 					"%s/%s registers through Scene Builder's live placement action" % [level_path.get_file(), item_name])
-				_check(_has_foliage_target(prop),
-					"%s/%s resolves to a foliage target" % [level_path.get_file(), item_name])
+				if item_name == "Lotus Bloom":
+					_check(_has_standard_material_target(prop),
+						"%s/Lotus Bloom keeps its imported-material compatibility target" % level_path.get_file())
+				else:
+					_check(_has_foliage_target(prop),
+						"%s/%s resolves to a foliage target" % [level_path.get_file(), item_name])
 				await _check_live_plant_brush(prop, _catalog_spot(placement_index - 1), level_path.get_file(), item_name)
 			else:
 				_check(not bool(_plants.call("is_plant_registered", prop)),
@@ -140,42 +168,23 @@ func _place_catalog_entries(level_path: String) -> void:
 
 
 func _check_authored_and_generated(level_path: String) -> void:
-	if level_path.contains("first_steps"):
-		var creek_veg := _level.find_child("CreekVegetation", true, false)
-		_check(creek_veg != null, "Valley contains CreekVegetation for generated blooms")
-		var cover := _level.get_node_or_null("Dressing/Trailhead/TrailheadCoverEast")
-		_check(cover != null and _has_registered_moss(cover),
-			"TrailheadCoverEast authored moss surfaces are registered")
-		var streamed := _level.find_child("CreekLookout", true, false)
-		if streamed != null:
-			_check(_has_registered_moss(streamed), "loaded Creek Lookout exposes registered moss surfaces")
-		var painted := _level.find_child("InteractiveMeadow", true, false)
-		_check(painted != null and painted.has_method("flowers_near"),
-			"Valley painted meadow exposes its generated flower query")
-		if painted != null and painted.has_method("flowers_near"):
-			var blooms: Array = painted.call("flowers_near", painted.global_position, 100.0)
-			_check(not blooms.is_empty(), "Valley painted bellflowers have a discoverable generated response set")
-		_check(_terrain != null and _terrain.data != null,
-			"painted Mossy Stone remains within the Valley Terrain3D path")
-		await _check_streamed_creek_lookout()
-	else:
-		var meadow := _level.get_node_or_null("RaisedMeadow")
-		_check(meadow != null, "Rooftop Gym contains its shared raised meadow fixture")
-		if meadow != null:
-			for sample_name: String in ["SmallMushroomA", "SmallMushroomB", "SmallBellflowers"]:
-				var soft_sample := meadow.get_node_or_null(sample_name) as Node3D
-				_check(soft_sample != null and bool(_plants.call("is_plant_registered", soft_sample)),
-					"Raised Meadow's %s root registers in the shared manager" % sample_name)
-				if sample_name == "SmallBellflowers":
-					_check(_has_foliage_target(soft_sample),
-						"Raised Meadow's authored bellflowers use the shared foliage material")
-			_check(meadow != null and _has_registered_moss(meadow),
-				"Rooftop Raised Meadow's authored moss has a registered surface response")
-			var solid_stone := meadow.get_node_or_null("MossStoneCollision") if meadow != null else null
-			_check(solid_stone != null and _has_collision(solid_stone),
-				"Rooftop raised moss stone keeps its supporting collision")
-		var nested_scene_count := _count_nodes_with_scene_path(_level, "res://assets/environment/woodland/")
-		_check(nested_scene_count > 0, "Rooftop scene includes nested woodland placements for scan coverage")
+	var meadow := _level.get_node_or_null("RaisedMeadow")
+	_check(meadow != null, "Rooftop Gym contains its shared raised meadow fixture")
+	if meadow != null:
+		for sample_name: String in ["SmallMushroomA", "SmallMushroomB", "SmallBellflowers"]:
+			var soft_sample := meadow.get_node_or_null(sample_name) as Node3D
+			_check(soft_sample != null and bool(_plants.call("is_plant_registered", soft_sample)),
+				"Raised Meadow's %s root registers in the shared manager" % sample_name)
+			if sample_name == "SmallBellflowers":
+				_check(_has_foliage_target(soft_sample),
+					"Raised Meadow's authored bellflowers use the shared foliage material")
+		_check(_has_registered_moss(meadow),
+			"Rooftop Raised Meadow's authored moss has a registered surface response")
+		var solid_stone := meadow.get_node_or_null("MossStoneCollision")
+		_check(solid_stone != null and _has_collision(solid_stone),
+			"Rooftop raised moss stone keeps its supporting collision")
+	var nested_scene_count := _count_nodes_with_scene_path(_level, "res://assets/environment/woodland/")
+	_check(nested_scene_count > 0, "Rooftop scene includes nested woodland placements for scan coverage")
 
 
 func _check_standalone_moss_assets(level_path: String) -> void:
@@ -201,46 +210,52 @@ func _check_standalone_moss_assets(level_path: String) -> void:
 		await _ticks(3)
 
 
-func _check_streamed_creek_lookout() -> void:
-	# Instantiate the exact chunk scene the Valley streamer loads. This exercises
-	# the shared node_added path for plants and moss without depending on the
-	# player's route or the stream distance at test startup.
-	await _check_streamed_chunk("res://levels/first_steps/chunks/creek_lookout.tscn", 3, true)
-	await _check_streamed_chunk("res://levels/first_steps/chunks/colony_clearing.tscn", 5, false)
-
-
-func _check_streamed_chunk(path: String, minimum_rooted: int, expects_solid_moss: bool) -> void:
-	var packed := load(path) as PackedScene
-	_check(packed != null, "%s is loadable for streamed coverage" % path.get_file())
-	if packed == null:
-		return
+func _check_dynamic_chunk_fixture() -> void:
+	# Add a test-only chunk after Rooftop has connected its shared node_added
+	# listeners. Real woodland assets exercise the same discovery path as a
+	# streamed chunk while keeping First Steps out of production exports.
 	var before_plants := int(_plants.call("get_registered_plant_count"))
 	var before_moss := int(_moss.call("get_registered_moss_surface_count"))
-	var chunk := packed.instantiate() as Node3D
+	var chunk := Node3D.new()
+	chunk.name = "TestAddedWoodlandChunk"
+	var plant_packed := load(DYNAMIC_PLANT_FIXTURE) as PackedScene
+	var moss_packed := load(DYNAMIC_MOSS_FIXTURE) as PackedScene
+	var moss_shape := load(DYNAMIC_MOSS_COLLISION) as Shape3D
+	_check(plant_packed != null, "dynamic plant fixture asset loads from the shared woodland kit")
+	_check(moss_packed != null and moss_shape != null,
+		"dynamic moss fixture and its collision load from the shared woodland kit")
+	if plant_packed == null or moss_packed == null or moss_shape == null:
+		return
+	var plant := plant_packed.instantiate() as Node3D
+	var support := StaticBody3D.new()
+	support.name = "MossSupport"
+	var collision := CollisionShape3D.new()
+	collision.shape = moss_shape
+	support.add_child(collision)
+	var moss := moss_packed.instantiate() as Node3D
+	if plant == null or moss == null:
+		_check(false, "dynamic plant and moss fixture roots are Node3D instances")
+		return
+	chunk.add_child(plant)
+	chunk.add_child(support)
+	support.add_child(moss)
 	_level.add_child(chunk)
 	await _ticks(6)
-	var rooted_nodes: Array[Node3D] = []
-	_collect_rooted_response_roots(chunk, rooted_nodes)
-	_check(rooted_nodes.size() >= minimum_rooted,
-		"%s contains %d rooted flower placements" % [path.get_file(), rooted_nodes.size()])
-	for plant_root: Node3D in rooted_nodes:
-		_check(bool(_plants.call("is_plant_registered", plant_root)),
-			"streamed %s registers each %s instance" % [path.get_file(), plant_root.name])
-		_check(_has_foliage_target(plant_root),
-			"streamed %s gives %s foliage targets" % [path.get_file(), plant_root.name])
-	_check(int(_plants.call("get_registered_plant_count")) >= before_plants + rooted_nodes.size(),
-		"streamed %s increases the shared plant registration inventory" % path.get_file())
-	if expects_solid_moss:
-		_check(int(_moss.call("get_registered_moss_surface_count")) > before_moss,
-			"streamed %s moss stone surfaces register with the shared receiver" % path.get_file())
-	else:
-		var soft_mound := chunk.find_child("ApproachMossMound", true, false)
-		_check(soft_mound != null and _has_animated_material(soft_mound) and not _has_collision(soft_mound),
-			"streamed %s soft moss responds without blocking the trail" % path.get_file())
+	_check(bool(_plants.call("is_plant_registered", plant)),
+		"a dynamically added woodland chunk registers its rooted plant")
+	_check(_has_foliage_target(plant), "the dynamically added plant exposes foliage response targets")
+	_check(int(_plants.call("get_registered_plant_count")) == before_plants + 1,
+		"dynamic chunk increases the shared plant registration inventory")
+	_check(_registered_moss_surface_count(moss) > 0 and _has_moss_wind_response(moss),
+		"a dynamically added moss boulder registers its shared response material")
+	_check(int(_moss.call("get_registered_moss_surface_count")) > before_moss,
+		"dynamic chunk increases the shared moss surface inventory")
 	chunk.queue_free()
 	await _ticks(4)
+	_check(int(_plants.call("get_registered_plant_count")) == before_plants,
+		"dynamic chunk plants unregister when the chunk unloads")
 	_check(int(_moss.call("get_registered_moss_surface_count")) == before_moss,
-		"streamed %s moss surfaces unregister when the chunk unloads" % path.get_file())
+		"dynamic chunk moss surfaces unregister when the chunk unloads")
 
 
 func _check_authored_rooted_instances(level_path: String) -> void:
@@ -251,26 +266,10 @@ func _check_authored_rooted_instances(level_path: String) -> void:
 		if not _has_ancestor_named(root, "RaisedMeadow"):
 			filtered_roots.append(root)
 	roots = filtered_roots
-	var legacy_roots: Array[Node3D] = []
-	if level_path.contains("first_steps"):
-		var creek := _level.find_child("CreekVegetation", true, false)
-		if creek != null:
-			var bellflower := creek.get_node_or_null("Bellflower") as Node3D
-			var shrub := creek.get("leafy_plant") as Node3D
-			if bellflower != null:
-				legacy_roots.append(bellflower)
-			if shrub != null:
-				legacy_roots.append(shrub)
 	for root: Node3D in roots:
 		_check(_has_foliage_target(root), "%s authored %s has visible foliage response targets" % [level_path.get_file(), root.name])
-		if legacy_roots.has(root):
-			_check(not bool(_plants.call("is_plant_registered", root)),
-				"Valley legacy %s remains on CreekVegetation's local spring" % root.name)
-		else:
-			_check(bool(_plants.call("is_plant_registered", root)),
-				"%s authored %s registers in the shared manager" % [level_path.get_file(), root.name])
-	if not level_path.contains("rooftop"):
-		_check(not roots.is_empty(), "%s has authored rooted instances to audit" % level_path.get_file())
+		_check(bool(_plants.call("is_plant_registered", root)),
+			"%s authored %s registers in the shared manager" % [level_path.get_file(), root.name])
 	var moss_boulders := _nodes_in_group(_level, "compressible_moss_boulder")
 	for boulder: Node3D in moss_boulders:
 		_check(_registered_moss_surface_count(boulder) > 0,
@@ -340,18 +339,11 @@ func _place_item(collection: String, item_name: String, point: Vector3, source_p
 
 
 func _catalog_spot(index: int) -> Vector3:
-	var origin := _runner.global_position
-	if _level.scene_file_path.contains("first_steps"):
-		origin = Vector3(-17.86, 0.0, -8.0)
-	else:
-		origin = Vector3(-16.0, 0.0, 5.0)
+	var origin := Vector3(-16.0, 0.0, 5.0)
 	var col := index % 6
 	var row := index / 6
 	var point := origin + Vector3(float(col) * 1.05, 0.0, float(row) * 1.05)
-	if _terrain != null and _terrain.data != null:
-		point.y = _terrain.data.get_height(point)
-	else:
-		point.y = origin.y
+	point.y = origin.y
 	return point
 
 
@@ -424,6 +416,16 @@ func _has_foliage_target(root: Node) -> bool:
 	return false
 
 
+func _has_standard_material_target(root: Node) -> bool:
+	for mesh: MeshInstance3D in _meshes(root):
+		if mesh.mesh == null:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			if mesh.get_active_material(surface) is StandardMaterial3D:
+				return true
+	return false
+
+
 func _has_animated_material(root: Node) -> bool:
 	for mesh: MeshInstance3D in _meshes(root):
 		var surface_count := mesh.mesh.get_surface_count() if mesh.mesh != null else 0
@@ -452,16 +454,6 @@ func _find_node_with_method(root: Node, method: String) -> Node:
 		return root
 	for child: Node in root.get_children():
 		var found := _find_node_with_method(child, method)
-		if found != null:
-			return found
-	return null
-
-
-func _find_node_of_type(root: Node, type_name: String) -> Node:
-	if root.is_class(type_name):
-		return root
-	for child: Node in root.get_children():
-		var found := _find_node_of_type(child, type_name)
 		if found != null:
 			return found
 	return null

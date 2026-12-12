@@ -1,6 +1,7 @@
 extends RefCounted
 
 const DEFAULT_PATH := "res://config/roaming_atlas.json"
+const TEST_CATALOG_PATH_ENV := "CHIBI_ATLAS_CATALOG_PATH"
 
 ## Dictionary insertion order follows the designer's tab order in the JSON.
 var destinations: Dictionary[StringName, Dictionary] = {}
@@ -8,6 +9,8 @@ var default_id: StringName
 
 
 func read_catalog(path: String = DEFAULT_PATH) -> void:
+	if path == DEFAULT_PATH:
+		path = default_path()
 	destinations.clear()
 	default_id = &""
 	var file := FileAccess.open(path, FileAccess.READ)
@@ -44,9 +47,18 @@ func read_catalog(path: String = DEFAULT_PATH) -> void:
 		push_warning("Unknown default destination in %s. Opening %s." % [path, default_id])
 
 
+static func default_path() -> String:
+	if OS.has_feature("editor"):
+		var test_catalog_path := OS.get_environment(TEST_CATALOG_PATH_ENV).strip_edges()
+		if test_catalog_path.begins_with("res://tests/") \
+				or test_catalog_path.begins_with("user://tests/"):
+			return test_catalog_path
+	return DEFAULT_PATH
+
+
 static func launch_scene(record: Dictionary) -> String:
 	var path: String = record.get("scene", "")
-	if record.get("enabled", false) and not path.is_empty() and ResourceLoader.exists(path):
+	if record.get("enabled", false) and path.begins_with("res://") and ResourceLoader.exists(path):
 		if path.get_extension().to_lower() in ["tscn", "scn"]:
 			return path
 		if path.get_extension().to_lower() in ["tres", "res"] and load(path) is PackedScene:

@@ -18,9 +18,12 @@ func _run() -> void:
 	var postcard := atlas.get_node_or_null("DesignCanvas/Postcard") as Control
 	var join_button := postcard.get_node_or_null("JoinByIPButton") as BaseButton if postcard != null else null
 	var launch_label := postcard.get_node_or_null("LaunchButton/LaunchLabel") as Label if postcard != null else null
-	if not _check(join_button != null and launch_label != null, "First Steps should expose stable Join by IP and Play controls."):
+	if not _check(join_button != null and launch_label != null, "The default Rooftop postcard should expose stable Join by IP and Play controls."):
 		return
-	if not _check(join_button.visible and join_button.text == "Join by IP", "Only the selected First Steps postcard should offer Join by IP."):
+	if not _check(StringName(atlas.get("selected_destination_id")) == &"rooftop_gym"
+			and StringName(postcard.get("current_destination")) == &"rooftop_gym"
+			and join_button.visible and join_button.text == "Join by IP",
+		"A fresh Atlas should default to playable Rooftop Gym with Join by IP."):
 		return
 	if not _check(launch_label.text == "Play", "The existing postcard Play label should remain unchanged."):
 		return
@@ -95,13 +98,13 @@ func _run() -> void:
 	atlas.call("set_join_connection_state", &"failed", &"host_private", false)
 	if not _check(status_label.text.to_lower().contains("private")
 		and join_button.accessibility_description.to_lower().contains("private"),
-		"A Private Valley refusal should explain the host's access choice in both the dialog and Atlas action."):
+		"A Private Rooftop refusal should explain the host's access choice in both the dialog and Atlas action."):
 		return
 	atlas.call("set_join_connection_state", &"failed", &"valley_full", false)
 	if not _check((status_label.text.to_lower().contains("full") or status_label.text.to_lower().contains("guest"))
 		and (join_button.accessibility_description.to_lower().contains("full")
 			or join_button.accessibility_description.to_lower().contains("guest")),
-		"A full Valley should explain its one-guest limit in both the dialog and Atlas action."):
+		"A full shared region should explain its guest limit in both the dialog and Atlas action."):
 		return
 
 	var escape := InputEventAction.new()
@@ -112,7 +115,7 @@ func _run() -> void:
 	if not _check(cancelled[0] and atlas.get_node_or_null("JoinByIPDialog") == null,
 		"Cancel should close the dialog and return to the Atlas."):
 		return
-	if not _check(root.gui_get_focus_owner() == join_button, "Closing the dialog should return focus to the First Steps Join action."):
+	if not _check(root.gui_get_focus_owner() == join_button, "Closing the dialog should return focus to the Rooftop Join action."):
 		return
 
 	atlas.call("set_join_connection_state", &"reconnecting", &"host_closed", true)
@@ -124,10 +127,10 @@ func _run() -> void:
 		"A disconnected guest should be able to reopen Join by IP to reconnect."):
 		return
 	atlas.call("set_join_connection_state", &"connected", &"", true)
-	if not _check(join_button.text == "Continue", "A connected guest should be offered a direct return to the shared valley."):
+	if not _check(join_button.text == "Continue", "A connected guest should be offered a direct return to the shared Rooftop region."):
 		return
 	join_button.pressed.emit()
-	if not _check(continued[0], "Continuing a connected guest session should reuse the First Steps launch flow."):
+	if not _check(continued[0], "Continuing a connected guest session should reuse the shared region launch flow."):
 		return
 	if not _check(launch_label.text == "Play", "Connection status should not change the existing Play label."):
 		return
@@ -153,8 +156,14 @@ func _run() -> void:
 		"Join by IP should remain separate from Play in the desktop side postcard."):
 		return
 
-	# Every destination with a playable scene offers LAN unless its Atlas entry
-	# is marked solo (AtlasCatalog.supports_lan).
+	# Rooftop is the only remaining LAN destination. Valley has no launch scene,
+	# and Nature and Intro stay solo.
+	atlas.call("_set_selected_destination", &"first_steps")
+	if not _check(not join_button.visible, "The retired Valley postcard should not offer Join by IP."):
+		return
+	atlas.call("_set_selected_destination", &"nature_obstacle_course")
+	if not _check(not join_button.visible, "Solo Nature should not offer Join by IP."):
+		return
 	atlas.call("_set_selected_destination", &"rooftop_gym")
 	if not _check(join_button.visible, "The Rooftop Gym is not solo, so it offers Join by IP."):
 		return

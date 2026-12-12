@@ -89,7 +89,21 @@ func _run() -> void:
 func _check_production_nature_destination() -> bool:
 	var production_catalog = ATLAS_CATALOG.new()
 	production_catalog.read_catalog()
-	if not _check(production_catalog.default_id == &"first_steps", "First Steps Valley should remain the fresh Atlas default."):
+	if not _check(production_catalog.default_id == &"rooftop_gym", "Rooftop Gym should be the fresh Atlas default."):
+		return false
+	var first_steps: Dictionary = production_catalog.destinations.get(&"first_steps", {})
+	var first_steps_position: Array = first_steps.get("position", [])
+	if not _check(
+		first_steps.get("enabled") == false
+		and first_steps.get("scene") == ""
+		and first_steps.get("title") == "First Steps Valley"
+		and first_steps.get("sticker") == "res://ui/menu/art/atlas/postcards/first_steps_meadow.png"
+		and first_steps_position.size() == 2
+		and is_equal_approx(float(first_steps_position[0]), 1260.0)
+		and is_equal_approx(float(first_steps_position[1]), 584.0)
+		and ATLAS_CATALOG.launch_scene(first_steps).is_empty(),
+		"The retired Valley keeps its Atlas postcard and location but has no launch scene."
+	):
 		return false
 	var nature: Dictionary = production_catalog.destinations.get(&"nature_obstacle_course", {})
 	var position: Array = nature.get("position", [])

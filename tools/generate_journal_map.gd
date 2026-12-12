@@ -3,9 +3,9 @@ extends SceneTree
 ## Generates a small static map mesh from authored scene data.
 ##
 ##   godot --headless --path . --script res://tools/generate_journal_map.gd -- \
-##     --scene res://levels/first_steps/first_steps_valley.tscn
+##     --scene res://levels/nature_obstacle_course/nature_obstacle_course.tscn
 ##
-## Optional: --chunks res://config/first_steps_chunks.json, --config path.json,
+## Optional: --chunks res://path/to/chunk-index.json, --config path.json,
 ## and --output /tmp/map.res. By default it uses a sibling journal_map.json.
 
 const TERRAIN_LOD := 1

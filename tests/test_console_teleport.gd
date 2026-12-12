@@ -8,9 +8,85 @@ const RUNNER_SCENE := preload("res://features/runner/chibi_runner.tscn")
 const WEST_CHUNK := "res://tests/fixtures/chunk_streaming/chunks/chunk_west.tscn"
 
 
-class TestFirstStepsController extends FirstStepsValleyController:
-	func _ready() -> void:
-		pass
+class TestStreamingLevel extends Node3D:
+	## Test-only copy of the level boundary needed by the teleport handler.
+	## The real streamer and terrain fixture remain in the integration coverage.
+	var terrain_path: NodePath = NodePath("GroveTerrain")
+	var _runner: ParkourController
+	var _chunk_streamer: Node
+	var _chunk_paths: Dictionary[Vector2i, String] = {}
+
+	func _get_terrain() -> Terrain3D:
+		return get_node_or_null(terrain_path) as Terrain3D
+
+	func is_teleport_destination_available(position: Vector3, footprint_radius: float) -> Dictionary:
+		if not position.is_finite() or not is_finite(footprint_radius) or footprint_radius < 0.0:
+			return {"ok": false, "reason": "The destination coordinates are unavailable."}
+		var terrain := _get_terrain()
+		if terrain == null or terrain.data == null:
+			return {"ok": false, "reason": "The test terrain is unavailable."}
+		var region_locations: Array[Vector2i] = terrain.data.get_region_locations()
+		var radius := maxf(footprint_radius, 0.0)
+		for x_offset in [-radius, 0.0, radius]:
+			for z_offset in [-radius, 0.0, radius]:
+				var point := Vector3(position.x + float(x_offset), 0.0, position.z + float(z_offset))
+				var region: Vector2i = terrain.data.get_region_location(point)
+				if not region_locations.has(region):
+					return {"ok": false, "reason": "That destination is outside the available test terrain."}
+		return {"ok": true, "reason": ""}
+
+	func begin_teleport_destination(position: Vector3, footprint_radius: float) -> Dictionary:
+		if not position.is_finite() or not is_finite(footprint_radius) or footprint_radius < 0.0:
+			return {"ok": false, "reason": "The destination coordinates are unavailable."}
+		var availability := is_teleport_destination_available(position, footprint_radius)
+		if not bool(availability.get("ok", false)):
+			return availability
+		if _chunk_streamer == null:
+			return {"ok": true, "cells": []}
+		var radius := maxf(footprint_radius, 0.0)
+		var minimum: Vector2i = _chunk_streamer.call("cell_for_position", position - Vector3(radius, 0.0, radius))
+		var maximum: Vector2i = _chunk_streamer.call("cell_for_position", position + Vector3(radius, 0.0, radius))
+		var cells: Array[Vector2i] = []
+		for x in range(minimum.x, maximum.x + 1):
+			for z in range(minimum.y, maximum.y + 1):
+				var cell := Vector2i(x, z)
+				if _chunk_paths.has(cell):
+					cells.append(cell)
+		for cell in cells:
+			_chunk_streamer.call("retain_cell", cell)
+		_chunk_streamer.call("update_interest", _runner.global_position if _runner != null else global_position)
+		return {"ok": true, "cells": cells}
+
+	func wait_for_teleport_destination(cells: Array[Vector2i], max_frames: int = 240) -> bool:
+		if cells.is_empty():
+			return true
+		if _chunk_streamer == null or max_frames <= 0:
+			return false
+		for cell in cells:
+			if not _chunk_paths.has(cell):
+				return false
+		for _frame in range(max_frames):
+			var all_ready := true
+			for cell in cells:
+				if bool(_chunk_streamer.call("has_chunk_failed", cell)):
+					return false
+				if not bool(_chunk_streamer.call("is_chunk_ready", cell)):
+					all_ready = false
+			if all_ready:
+				return true
+			await get_tree().process_frame
+		for cell in cells:
+			if not bool(_chunk_streamer.call("is_chunk_ready", cell)):
+				return false
+		return true
+
+	func finish_teleport_destination(cells: Array[Vector2i], runner_position: Vector3) -> void:
+		if _chunk_streamer == null:
+			return
+		_chunk_streamer.call("update_interest", runner_position)
+		for cell in cells:
+			_chunk_streamer.call("release_cell", cell)
+		_chunk_streamer.call("update_interest", runner_position)
 
 
 class FakeCamera extends RefCounted:
@@ -74,7 +150,7 @@ class FakeLevel extends Node3D:
 var _passed := 0
 var _failed := 0
 var _level: FakeLevel
-var _streaming_level: TestFirstStepsController
+var _streaming_level: TestStreamingLevel
 var _streamer: Node
 var _runner: FakeRunner
 var _streaming_runner: ParkourController
@@ -239,8 +315,8 @@ func _add_box(label: String, position: Vector3, size: Vector3) -> void:
 
 
 func _exercise_real_streaming() -> void:
-	var controller := TestFirstStepsController.new()
-	controller.name = "FirstStepsTeleportStreamingFixture"
+	var controller := TestStreamingLevel.new()
+	controller.name = "TeleportStreamingFixture"
 	controller.terrain_path = NodePath("GroveTerrain")
 	var clipmap_camera := Camera3D.new()
 	clipmap_camera.name = "ClipmapCamera"
@@ -279,8 +355,8 @@ func _exercise_real_streaming() -> void:
 	current_scene = controller
 	await physics_frame
 	_streamer.call("configure", chunk_root, paths, 64.0)
-	controller.set("_chunk_streamer", _streamer)
-	controller.set("_chunk_paths", paths)
+	controller._chunk_streamer = _streamer
+	controller._chunk_paths = paths
 	_level.remove_child(_runner)
 	_runner.queue_free()
 	_runner = null
@@ -289,7 +365,7 @@ func _exercise_real_streaming() -> void:
 	_streaming_runner.set_physics_process(false)
 	_streaming_runner.collision_mask = 3
 	_streaming_runner.global_position = Vector3(160.0, 8.0, 160.0)
-	controller.set("_runner", _streaming_runner)
+	controller._runner = _streaming_runner
 	_context.enabled = true
 	_level.queue_free()
 	_level = null

@@ -6,13 +6,13 @@ This reference sets ownership rules for shared world content and describes a bou
 
 Keep reusable feature scenes and assets in shared libraries. Each new placeable feature gets one entry scene at the root of its feature folder. Put helper scenes, shaders, and implementation details in folders beneath that entry scene. Levels and gameplay chunks own placements and local tuning such as dimensions, terrain data, lighting, and encounter layout.
 
-Use the same library in First Steps Valley and Rooftop Gym. A reusable feature should open without its containing level. The Rooftop Gym is also the fixture scene for checking reusable mechanics. Reuse the playable feature scene there when possible. Add gym fixtures to the editor placement catalog when they are introduced. A catalog entry grants editor placement and test access. Runtime build options still apply their own unlock and permission checks.
+Use the same library across levels. A reusable feature should open without its containing level. The Rooftop Gym is also the fixture scene for checking reusable mechanics. Reuse the playable feature scene there when possible. Add gym fixtures to the editor placement catalog when they are introduced. A catalog entry grants editor placement and test access. Runtime build options still apply their own unlock and permission checks.
 
 Current examples include [the shared water feature](../../features/water/water_body_3d.tscn), [the runner feature](../../features/runner/chibi_runner.tscn), [the station feature directory](../../features/stations/), and [the Rooftop Gym](../../levels/rooftop_gym/). Course geometry and instance settings remain with the level.
 
 ## Terrain authoring
 
-[First Steps terrain](../../levels/first_steps/terrain/README.md) documents the playable `creek_terrain.tscn`, a separate `woodland_terrain_starter.tscn`, and their distinct Terrain3D data directories. Start another level by copying the starter scene and the complete starter data directory into that level. Point the copied scene at the copied directory before opening it for painting. Keep the woodland texture palette shared until a level needs its own textures or shader tuning.
+[Woodland terrain](../../features/terrain/woodland/README.md) documents the woodland starter and its Terrain3D data directory. Start another level by copying the starter scene and the complete starter data directory into that level. Point the copied scene at the copied directory before opening it for painting. Keep the woodland texture palette shared until a level needs its own textures or shader tuning.
 
 Terrain edits belong to the level that uses them. Do not let a new level paint into the shared starter data or another level’s saved regions. Designer terrain edits in the playable level remain in its Terrain3D region resources. The current Terrain3D 1.1 package is recorded in [the vendor note](../../addons/terrain_3d/VENDOR.md).
 
@@ -21,12 +21,12 @@ Terrain edits belong to the level that uses them. Do not let a new level paint i
 Run the shared [map generator](../../tools/generate_journal_map.gd) after authoring or updating a playable scene, then keep the generated `*.journal_map.res` beside its `.tscn`.
 
 ```sh
-godot --headless --path . --script res://tools/generate_journal_map.gd -- --scene res://levels/first_steps/first_steps_valley.tscn
+godot --headless --path . --script res://tools/generate_journal_map.gd -- --scene res://levels/rooftop_gym/rooftop_parkour_gym.tscn
 ```
 
 The standard Chibi runner’s HUD discovers the adjacent resource. The mesh and the marker projection share the level’s X/Z frame, with −Z at the top. The generator reads the playable scene and any authored chunks listed for the map. The journal renders that mesh when the level loads and positions Chibi’s portrait and pins above the cached result. A level controller can supply its own `bind_level_map()` data for actions such as Rooftop **Travel** or a return point that comes from the level’s actual respawn logic.
 
-Use a `journal_map.json` in the level folder for optional `area_name`, `bounds_xz` (minimum X, minimum Z, width, and depth in metres), `chunks_index`, and `landmarks`. Each landmark has an `id`, `label`, and node `path` relative to the level root. Include `chunk_cell` when the node path is relative to a chunk root. Verify the generated view through the normal Atlas route at opening scale and zoomed in, and compare the pin positions with their locations in play. [First Steps map settings](../../levels/first_steps/journal_map.json) · [Rooftop map settings](../../levels/rooftop_gym/journal_map.json)
+Use a `journal_map.json` in the level folder for optional `area_name`, `bounds_xz` (minimum X, minimum Z, width, and depth in metres), `chunks_index`, and `landmarks`. Each landmark has an `id`, `label`, and node `path` relative to the level root. Include `chunk_cell` when the node path is relative to a chunk root. Verify the generated view through the normal Atlas route at opening scale and zoomed in, and compare the pin positions with their locations in play. [Rooftop map settings](../../levels/rooftop_gym/journal_map.json)
 
 ## Scene Builder catalog
 
@@ -45,11 +45,11 @@ Open the **Chibi Water** dock to place or edit water. Both modes use the [shared
 
 To place a waterfall, give a Flowing river two adjacent sections with at least 35 cm of vertical drop and a small horizontal separation. Keep an ordinary river reach on each side. Select the upper section and choose **Add Waterfall**. Move either section to adjust the lip or landing. Select the waterfall to change **Fall width**, which changes the middle of the curtain while the ends meet the river banks. Both adjoining reaches use the river's normal swim volume. The falling sheet is visual. When authoring a drop on an existing linked body, enable **River Only** so that a flat water surface cannot cross the fall.
 
-Save the scene to keep authored water and placement settings. The translucent viewport meshes regenerate when you reopen it. First Steps Valley uses the Flowing controls for `CreekRiverPath`. Rooftop Gym uses the Still controls when you select `Zone5_SlopedSwimPool`.
+Save the scene to keep authored water and placement settings. The translucent viewport meshes regenerate when you reopen it. Rooftop Gym uses the Still controls when you select `Zone5_SlopedSwimPool`.
 
 ## Bounded editor previews
 
-The current Scene Builder dock handles object placement in the editor. [Interactive Meadow](../../levels/first_steps/terrain/interactive_meadow.gd) reads paint across the Valley’s Terrain3D regions. It samples grass and flowers on a deterministic world grid and groups them into small batches. Brush and height edits queue nearby batches, and moving a stone refreshes its old and new footprints. The [terrain guide](../../levels/first_steps/terrain/README.md#painting-interactive-meadow) explains the designer workflow.
+The current Scene Builder dock handles object placement in the editor. [Interactive Meadow](../../features/vegetation/interactive_meadow/interactive_meadow.gd) reads paint across Terrain3D regions. It samples grass and flowers on a deterministic world grid and groups them into small batches. Brush and height edits queue nearby batches, and moving a stone refreshes its old and new footprints. The [terrain guide](../../features/terrain/woodland/README.md#painting-interactive-meadow) explains the designer workflow.
 
 For a future world authoring preview, use lightweight map metadata for browsing and center the full-detail working set on the editor camera. Start with the two adjoining chunks in the [streaming prototype](world-streaming-and-time.md#two-region-prototype-acceptance). Let the author pin chunks for boundary work and count pinned chunks toward the preview budget. Prioritize the camera chunk and nearby or pinned work. Set larger working-set limits from measurements.
 
@@ -65,8 +65,8 @@ Verify the workflow with a stone near a two-chunk boundary. Move it, pan away un
 
 - [Scene Builder collection guide](../../Data/scene_builder/README.md) for catalog changes and terrain placement setup.
 - [Scene Builder database](../../Data/scene_builder/scene_builder_database.tres) and [collection names](../../Data/scene_builder/collection_names.tres) for the checked-in editor catalog.
-- [First Steps terrain guide](../../levels/first_steps/terrain/README.md) for terrain copies, paint slots, local preview behavior, and regeneration tools.
-- [Interactive Meadow script](../../levels/first_steps/terrain/interactive_meadow.gd) for local dirty refresh and stable procedural previews.
+- [Woodland terrain guide](../../features/terrain/woodland/README.md) for terrain copies, paint slots, local preview behavior, and regeneration tools.
+- [Interactive Meadow script](../../features/vegetation/interactive_meadow/interactive_meadow.gd) for local dirty refresh and stable procedural previews.
 - [Rooftop Gym](../../levels/rooftop_gym/) for reusable mechanics and test fixtures.
 
 ## Further reading

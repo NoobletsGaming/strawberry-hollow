@@ -16,14 +16,10 @@ const ROOFTOP_MAP_LABELS := {
 	&"aerial": "Aerial Apparatus",
 	&"swim": "Swim Training Basin",
 }
-const VALLEY_MAP_LABELS := {
-	&"trailhead": "Trailhead",
-	&"leaf_walk": "Leaf Walk",
-	&"root_rise": "Root Rise",
-	&"meadow_square": "Clearing",
-}
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
+const NATURE_SCENE_PATH := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
+const ROOFTOP_SCENE_PATH := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 const SCENE_LOAD_TIMEOUT_MSEC := 60000
 const SettingsStore := preload("res://settings/game_settings.gd")
 const MAP_TEST_CHARACTER_NAME := "Juniper"
@@ -101,11 +97,14 @@ func _run() -> void:
 	var nature_pin := world_map.get_node_or_null("NatureObstacleCoursePin") as BaseButton
 	if not _check(first_steps_pin != null and intro_pin != null and lake_pin != null and rooftop_pin != null and nature_pin != null, "All five destination pins should be present."):
 		return
-	if not _check(StringName(atlas.get("selected_destination_id")) == &"first_steps", "First Steps Valley should be selected when the atlas opens."):
+	if not _check(StringName(atlas.get("selected_destination_id")) == &"rooftop_gym", "Rooftop Gym should be selected when the atlas opens."):
 		return
-	if not _check(StringName(postcard.get("current_destination")) == &"first_steps" and not launch_button.disabled, "First Steps should open with a playable postcard."):
+	var default_join := postcard.get_node_or_null("JoinByIPButton") as BaseButton
+	if not _check(StringName(postcard.get("current_destination")) == &"rooftop_gym"
+			and not launch_button.disabled and default_join != null and default_join.visible,
+		"Rooftop Gym should open with playable Play and Join by IP actions."):
 		return
-	if not _check_first_steps_ribbon(map_viewport, "On first Atlas open"):
+	if not _check_rooftop_ribbon(map_viewport, "On first Atlas open"):
 		return
 	if review_layouts and not await _capture_layout("tab-s11-ultra", "atlas-first-open"):
 		return
@@ -133,7 +132,7 @@ func _run() -> void:
 	_gamepad_axis(JOY_AXIS_LEFT_X, 1.0)
 	await process_frame
 	var initial_pin_focus := root.gui_get_focus_owner()
-	if not _check(initial_pin_focus == first_steps_pin, "Controller stick right should focus the selected First Steps pin (focus: %s)." % (str(initial_pin_focus.get_path()) if initial_pin_focus != null else "<none>")):
+	if not _check(initial_pin_focus == rooftop_pin, "Controller stick right should focus the selected Rooftop pin (focus: %s)." % (str(initial_pin_focus.get_path()) if initial_pin_focus != null else "<none>")):
 		return
 	_gamepad_button(JOY_BUTTON_A)
 	await process_frame
@@ -143,7 +142,7 @@ func _run() -> void:
 	_action(&"ui_right", true)
 	_action(&"ui_right", false)
 	await process_frame
-	if not _check(root.gui_get_focus_owner() == launch_button, "First Steps should offer postcard Play from its focused pin."):
+	if not _check(root.gui_get_focus_owner() == launch_button, "Rooftop should offer postcard Play from its focused pin."):
 		return
 	if not await _check_focus_berry_interactions(atlas, postcard, launch_button, true):
 		return
@@ -156,7 +155,7 @@ func _run() -> void:
 	await _drag_pointer(rooftop_pin_center, Vector2(60.0, 0.0), touch_input)
 	if not _check(float(atlas.get("map_scroll_x")) < pin_drag_scroll, "Dragging from a pin should pan the map."):
 		return
-	if not _check(StringName(atlas.get("selected_destination_id")) == &"first_steps" and StringName(postcard.get("current_destination")) == &"first_steps", "Dragging from Rooftop Gym should not select it or change the postcard."):
+	if not _check(StringName(atlas.get("selected_destination_id")) == &"rooftop_gym" and StringName(postcard.get("current_destination")) == &"rooftop_gym", "Dragging from another pin should not select it or change the postcard."):
 		return
 	if not _check(current_scene == main_menu, "Dragging from a pin must not launch a destination."):
 		return
@@ -207,14 +206,26 @@ func _run() -> void:
 	var first_steps_selected := await _select_pin(atlas, map_viewport, postcard, launch_button, &"first_steps", first_steps_pin, main_menu, touch_input)
 	if not first_steps_selected:
 		return
+	if not _check_pending_cta(postcard, launch_button, &"first_steps"):
+		return
 	var rooftop_selected := await _select_pin(atlas, map_viewport, postcard, launch_button, &"rooftop_gym", rooftop_pin, main_menu, touch_input)
 	if not rooftop_selected:
 		return
 	if not _check(not launch_button.disabled and not str(postcard.get("availability_label")).is_empty(), "Rooftop Gym should be the available destination."):
 		return
+	var rooftop_join := postcard.get_node_or_null("JoinByIPButton") as BaseButton
+	if not _check(rooftop_join != null and rooftop_join.visible, "Rooftop Gym should offer Join by IP."):
+		return
+	var nature_selected := await _select_pin(atlas, map_viewport, postcard, launch_button, &"nature_obstacle_course", nature_pin, main_menu, touch_input)
+	if not nature_selected:
+		return
+	var nature_join := postcard.get_node_or_null("JoinByIPButton") as BaseButton
+	if not _check(not launch_button.disabled and nature_join != null and not nature_join.visible,
+		"Nature Obstacle Course should be playable solo with Join by IP hidden."):
+		return
 
-	# Launch the valley through its postcard and exercise a fresh title entry.
-	if not await _select_pin(atlas, map_viewport, postcard, launch_button, &"first_steps", first_steps_pin, main_menu, touch_input):
+	# Launch the solo Nature course through its postcard and exercise a fresh title entry.
+	if not await _select_pin(atlas, map_viewport, postcard, launch_button, &"nature_obstacle_course", nature_pin, main_menu, touch_input):
 		return
 	if not await _check_atlas_launch_failure_recovery(main_menu, atlas, postcard, launch_button):
 		return
@@ -234,11 +245,11 @@ func _run() -> void:
 			postcard_max_x = maxf(postcard_max_x, postcard.position.x)
 		cloud_cover_seen = cloud_cover_seen or root.get_node_or_null("AtlasCloudTransition") != null
 		if current_scene != null and current_scene != main_menu \
-				and current_scene.scene_file_path == "res://levels/first_steps/first_steps_valley.tscn":
+				and current_scene.scene_file_path == NATURE_SCENE_PATH:
 			break
-	if not await _wait_for_scene("res://levels/first_steps/first_steps_valley.tscn"):
+	if not await _wait_for_scene(NATURE_SCENE_PATH):
 		scene_changed.disconnect(on_launch_scene_changed)
-		_fail("First Steps Play should launch the creek bend.")
+		_fail("Nature Obstacle Course Play should launch the solo course.")
 		return
 	for _frame in range(180):
 		if root.get_node_or_null("AtlasCloudTransition") == null \
@@ -258,29 +269,37 @@ func _run() -> void:
 	if not _check(not is_instance_valid(main_menu) or not main_menu.is_inside_tree(),
 		"A successful launch should free the old title and atlas scene tree."):
 		return
-	var valley_runner := current_scene.get_node_or_null("ChibiRunner") as ParkourController
-	var trailhead := current_scene.get_node_or_null("SafeSpawn") as Marker3D
-	if not _check(valley_runner != null and trailhead != null, "The valley should load its runner and trailhead."):
+	var nature_course := current_scene
+	var nature_runner := nature_course.get_node_or_null("Runner") as ParkourController
+	var nature_spawn := nature_course.get_node_or_null("Checkpoints/Start") as Marker3D
+	if not _check(nature_runner != null and nature_spawn != null,
+		"Nature should load its shared runner and safe starting checkpoint."):
 		return
 	for frame in 45:
 		await physics_frame
-	if not _check(valley_runner.is_on_floor() and valley_runner.global_position.distance_to(trailhead.global_position) < 1.0, "Chibi should settle onto the terrain at the trailhead."):
+	if not _check(nature_runner.is_on_floor()
+			and nature_runner.global_position.distance_to(nature_spawn.global_position) < 1.0,
+		"Chibi should settle onto the course's safe starting checkpoint."):
 		return
-	valley_runner.global_position.y = -40.0
-	for frame in 30:
+	if not _check(bool(nature_course.call("restart_from_checkpoint")),
+		"Nature should expose its shared checkpoint restart action."):
+		return
+	for frame in 2:
 		await physics_frame
-	if not _check(valley_runner.is_on_floor() and valley_runner.global_position.distance_to(trailhead.global_position) < 1.0, "Falling out of the valley should return Chibi to safe ground."):
+	if not _check(nature_runner.is_on_floor()
+			and nature_runner.global_position.distance_to(nature_spawn.global_position) < 1.0,
+		"Checkpoint restart should return Chibi to the safe course start."):
 		return
-	if not await _verify_gameplay_wheel_zoom(valley_runner, touch_input, "First Steps Valley"):
+	if not await _verify_gameplay_wheel_zoom(nature_runner, touch_input, "Nature Obstacle Course"):
 		return
-	if not await _verify_expressions_access(valley_runner, touch_input, "First Steps Valley"):
+	if not await _verify_expressions_access(nature_runner, touch_input, "Nature Obstacle Course"):
 		return
-	if not await _verify_gameplay_menu_shortcuts(valley_runner.touch_hud, touch_input, "First Steps Valley"):
+	if not await _verify_gameplay_menu_shortcuts(nature_runner.touch_hud, touch_input, "Nature Obstacle Course"):
 		return
-	if review_layouts and not await _review_gameplay_layouts(valley_runner.touch_hud, "First Steps Valley"):
+	if review_layouts and not await _review_gameplay_layouts(nature_runner.touch_hud, "Nature Obstacle Course"):
 		return
 	if change_scene_to_file(TITLE_SCENE_PATH) != OK:
-		_fail("Could not reenter the title after the valley route.")
+		_fail("Could not reenter the title after the Nature route.")
 		return
 	await scene_changed
 	main_menu = current_scene
@@ -310,31 +329,47 @@ func _run() -> void:
 	if not _check(map_viewport != null and launch_button != null and first_steps_pin != null and intro_pin != null and lake_pin != null and rooftop_pin != null and nature_pin != null, "The reopened atlas should restore its map and all five destination controls."):
 		return
 
-	# Use only controller navigation to select Rooftop Gym, then move focus to
-	# postcard Play and confirm. Pin selection itself remains non-launching.
+	# Follow the Atlas neighbors through the disabled Valley, reach Nature, then
+	# select Rooftop Gym and use its postcard Play action.
 	_gamepad_axis(JOY_AXIS_LEFT_X, 1.0)
 	await process_frame
-	var first_steps_focus := root.gui_get_focus_owner()
-	if not _check(first_steps_focus == first_steps_pin, "Controller stick right should focus First Steps Valley from Back (focus: %s)." % (str(first_steps_focus.get_path()) if first_steps_focus != null else "<none>")):
+	var rooftop_focus := root.gui_get_focus_owner()
+	if not _check(rooftop_focus == rooftop_pin, "Controller stick right should focus default Rooftop Gym from Back."):
 		return
-	_gamepad_axis(JOY_AXIS_LEFT_X, -1.0)
+	_gamepad_axis(JOY_AXIS_LEFT_Y, 1.0)
 	await process_frame
 	var intro_focus := root.gui_get_focus_owner()
-	if not _check(intro_focus == intro_pin, "Controller stick left should navigate from First Steps Valley to Intro (focus: %s)." % (str(intro_focus.get_path()) if intro_focus != null else "<none>")):
+	if not _check(intro_focus == intro_pin, "Controller stick down should navigate from Rooftop to Intro."):
+		return
+	_gamepad_axis(JOY_AXIS_LEFT_Y, 1.0)
+	await process_frame
+	var valley_focus := root.gui_get_focus_owner()
+	if not _check(valley_focus == first_steps_pin
+			and StringName(atlas.get("selected_destination_id")) == &"first_steps"
+			and launch_button.disabled and launch_button.get_node("LaunchLabel").text == "Coming soon",
+		"Controller stick down should reach the retired Valley postcard without enabling Play."):
 		return
 	_gamepad_axis(JOY_AXIS_LEFT_Y, -1.0)
 	await process_frame
-	var rooftop_focus := root.gui_get_focus_owner()
-	if not _check(rooftop_focus == rooftop_pin and StringName(atlas.get("selected_destination_id")) == &"rooftop_gym" and not launch_button.disabled, "Controller stick up should select Rooftop Gym and enable its postcard Play (focus: %s)." % (str(rooftop_focus.get_path()) if rooftop_focus != null else "<none>")):
+	if not _check(root.gui_get_focus_owner() == nature_pin
+			and StringName(atlas.get("selected_destination_id")) == &"nature_obstacle_course"
+			and not launch_button.disabled,
+		"Controller stick up from Valley should reach playable Nature."):
 		return
 	if not _check(current_scene == main_menu, "Controller pin selection must not launch Rooftop Gym."):
+		return
+	rooftop_pin.grab_focus()
+	await process_frame
+	if not _check(StringName(atlas.get("selected_destination_id")) == &"rooftop_gym"
+			and not launch_button.disabled,
+		"Selecting the Rooftop pin should restore its playable postcard."):
 		return
 	_gamepad_axis(JOY_AXIS_LEFT_X, 1.0)
 	await process_frame
 	if not _check(root.gui_get_focus_owner() == launch_button, "Rooftop Gym focus navigation should reach postcard Play."):
 		return
 	_gamepad_button(JOY_BUTTON_A)
-	var rooftop_opened := await _wait_for_scene("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
+	var rooftop_opened := await _wait_for_scene(ROOFTOP_SCENE_PATH)
 	if not rooftop_opened:
 		_fail("Postcard Play should launch Rooftop Gym.")
 		return
@@ -437,7 +472,7 @@ func _run() -> void:
 		if not _check_controls_fit([launch_button], "Fold5 inner Atlas replay"):
 			return
 	_click(_center(launch_button), touch_input)
-	if not await _wait_for_scene("res://levels/first_steps/first_steps_valley.tscn"):
+	if not await _wait_for_scene(ROOFTOP_SCENE_PATH):
 		_fail("A level should be playable after quitting to the title.")
 		return
 
@@ -447,7 +482,7 @@ func _run() -> void:
 	var settle_until := Time.get_ticks_msec() + 350
 	while Time.get_ticks_msec() < settle_until:
 		await process_frame
-	print("PASS: Title, five atlas pins, Intro solo, Lake pending, First Steps and Rooftop launches, pause/resume, Gear and hotbar, quit to title and replay")
+	print("PASS: Title, Rooftop default, Valley Coming soon, Intro and Nature solo, Lake pending, Rooftop launch, pause/resume, Gear and hotbar, quit to title and replay")
 	quit(0)
 
 
@@ -612,88 +647,6 @@ func _check_map_surface(map: LevelMapView, scene_path: String) -> bool:
 			if pixel.a > 0.5:
 				colors[pixel.to_rgba32()] = true
 	return _check(colors.size() >= 4, "The cached viewport should contain shaded map faces in several colors.")
-
-
-func _verify_first_steps_map(map: LevelMapView, touch_input: bool) -> bool:
-	var valley := current_scene as FirstStepsValleyController
-	var runner := valley.get_node("ChibiRunner") as ParkourController
-	var safe_spawn := valley.get_node("SafeSpawn") as Marker3D
-	var heading := map.find_child("MapHeading", true, false) as Label
-	var map_viewport := map.find_child("MapViewport", true, false) as Control
-	var marker := map.find_child("MapCharacterMarker_local_player", true, false) as Button
-	var leader := map.find_child("MapCharacterMarkerLeader", true, false) as Line2D
-	var tooltip := map.find_child("MapWaypointTooltip", true, false) as Control
-	var tooltip_label := map.find_child("MapWaypointTooltipLabel", true, false) as Label
-	var travel := map.find_child("MapTravelButton", true, false) as BaseButton
-	var selected_label := map.find_child("MapSelectedWaypointLabel", true, false) as Label
-	var selection_note := map.find_child("MapSelectionNote", true, false) as Label
-	if not _check(heading != null and heading.text == "First Steps Valley" and map_viewport != null
-			and marker != null and tooltip != null and tooltip_label != null
-			and travel != null and selected_label != null and selection_note != null,
-			"First Steps should use the shared overhead map, portrait, and pin controls."):
-		return false
-	if not _check_map_surface(map, valley.scene_file_path):
-		return false
-	var spawn_map_position := map.world_position_to_map_position(valley.to_local(safe_spawn.global_position))
-	var runner_map_position := map.world_position_to_map_position(valley.to_local(runner.global_position))
-	var portrait := marker.get_node("Portrait") as TextureRect
-	if not _check(marker.is_visible_in_tree() and marker.accessibility_name == MAP_TEST_CHARACTER_NAME
-			and (DisplayServer.get_name() == "headless" or portrait.texture != null)
-			and map.get_local_marker_map_position(&"local_player").is_equal_approx(runner_map_position)
-			and map.get_waypoint_map_position(&"trailhead").is_equal_approx(spawn_map_position)
-			and leader != null and leader.is_visible_in_tree(),
-			"The customized portrait and Trailhead return pin should align after fall recovery and remain separate at the spawn."):
-		return false
-	if not await _capture_layout(_input_layout(touch_input), "valley-map-opening"):
-		return false
-	if touch_input:
-		_click(_center(marker), true)
-	else:
-		await _move_mouse_to(_center(marker))
-	await process_frame
-	if not _check(tooltip.is_visible_in_tree() and tooltip_label.text == MAP_TEST_CHARACTER_NAME,
-			"Hovering or tapping the Valley portrait should reveal Juniper's saved name."):
-		return false
-	if not await _capture_layout(_input_layout(touch_input), "valley-map-player-name"):
-		return false
-	var position_before := runner.global_position
-	for id: StringName in VALLEY_MAP_LABELS:
-		var pin := map.find_child("MapWaypointPin_%s" % id, true, false) as Button
-		var point := map.get_waypoint_map_position(id)
-		if not _check(pin != null and pin.is_visible_in_tree() and Rect2(Vector2.ZERO, Vector2.ONE).has_point(point)
-				and map.get_pin_tip_screen(id).distance_to(map.map_to_screen(point)) < 1.5,
-				"The Valley pin for %s should align with its authored point in the level." % VALLEY_MAP_LABELS[id]):
-			return false
-		pin.grab_focus()
-		await process_frame
-		_click(_center(pin), touch_input)
-		await process_frame
-		if not _check(map.get_selected_map_waypoint_id() == id and selected_label.is_visible_in_tree()
-				and selected_label.text == VALLEY_MAP_LABELS[id] and not travel.is_visible_in_tree()
-				and paused and runner.global_position.is_equal_approx(position_before),
-				"Selecting %s should give its name and keep Chibi at the paused position." % VALLEY_MAP_LABELS[id]):
-			return false
-		if not _check(selection_note.is_visible_in_tree() == (id == &"trailhead"),
-				"The map should explain fall recovery on the Trailhead card."):
-			return false
-		if id == &"trailhead" and not await _capture_layout(_input_layout(touch_input), "valley-map-trailhead"):
-			return false
-	var local_center := map_viewport.size * 0.5
-	if touch_input:
-		await _pinch_map(map_viewport, local_center, 20.0, 32.0, 90, 91)
-	else:
-		await _send_wheel_zoom(map_viewport.get_global_transform_with_canvas() * local_center, true)
-	if not _check(map.get_map_zoom() > 1.0, "Valley map should zoom using the same gesture as Rooftop Gym."):
-		return false
-	if not await _capture_layout(_input_layout(touch_input), "valley-map-zoomed"):
-		return false
-	runner.global_position += Vector3(9.0, 0.0, -8.0)
-	for _frame in range(4):
-		await process_frame
-	var updated_map_position := map.world_position_to_map_position(valley.to_local(runner.global_position))
-	var marker_followed := map.get_local_marker_map_position(&"local_player").is_equal_approx(updated_map_position)
-	runner.global_position = position_before
-	return _check(marker_followed, "The portrait should follow position updates while the Valley map is visible.")
 
 
 func _verify_rooftop_map(
@@ -1611,9 +1564,6 @@ func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, l
 			return false
 		if index == 0:
 			print("MAP_OPEN %s first_ms=%.2f" % [level_name, (Time.get_ticks_usec() - shortcut_started) / 1000.0])
-		if level_name == "First Steps Valley" and index == 0:
-			if not await _verify_first_steps_map(page as LevelMapView, touch_input):
-				return false
 		if index == 2:
 			var inventory_grid := hud.find_child("InventoryGrid", true, false) as Control
 			if not _check(inventory_grid != null and inventory_grid.is_visible_in_tree()
@@ -2290,10 +2240,10 @@ func _review_atlas_layouts(atlas: Control, map: Control, postcard: Control, laun
 		elif not _check(card_rect.get_center().x > map_rect.get_center().x and card_rect.size.y > card_rect.size.x,
 			profile + " should keep the Atlas postcard beside the map."):
 			return false
-		if not _check(StringName(atlas.get("selected_destination_id")) == &"first_steps" and launch.has_focus(),
+		if not _check(StringName(atlas.get("selected_destination_id")) == &"rooftop_gym" and launch.has_focus(),
 			profile + " Atlas resize should preserve the selected pin and Play focus."):
 			return false
-		if not _check_first_steps_ribbon(map, profile + " Atlas after resize"):
+		if not _check_rooftop_ribbon(map, profile + " Atlas after resize"):
 			return false
 		if not await _capture_layout(profile, "atlas"):
 			return false
@@ -2307,7 +2257,7 @@ func _review_atlas_layouts(atlas: Control, map: Control, postcard: Control, laun
 		return false
 	if not _check_atlas_zoom_layout(atlas, map, postcard, zoom_control, zoom_slider, touch_profile, true):
 		return false
-	if not await _capture_layout(touch_profile, "atlas-first_steps-default"):
+	if not await _capture_layout(touch_profile, "atlas-rooftop-default"):
 		return false
 	var touch_center := _center(map)
 	var touch_center_anchor := world_map.get_global_transform_with_canvas().affine_inverse() * touch_center
@@ -2336,7 +2286,7 @@ func _review_atlas_layouts(atlas: Control, map: Control, postcard: Control, laun
 	await _drag_map(map, 1.0 if original_scroll > map_midpoint else -1.0, true)
 	if not _check(not is_equal_approx(float(atlas.get("map_scroll_x")), original_scroll)
 			and _viewport_rect(postcard) == postcard_before_drag
-			and StringName(atlas.get("selected_destination_id")) == &"first_steps",
+			and StringName(atlas.get("selected_destination_id")) == &"rooftop_gym",
 		"The inner Fold5 map should pan without moving the postcard or changing the selected destination."):
 		return false
 	if not await _resize_for_review(LANDSCAPE_SIZES["reference"]):
@@ -3329,13 +3279,13 @@ func _resize_for_review(window_size: Vector2i) -> bool:
 	return _check(root.size == window_size, "Expected window size %s, got %s." % [window_size, root.size])
 
 
-func _check_first_steps_ribbon(map: Control, context: String) -> bool:
-	var ribbon := map.get_node("WorldMap/FirstStepsPin/Ribbon") as Control
+func _check_rooftop_ribbon(map: Control, context: String) -> bool:
+	var ribbon := map.get_node("WorldMap/RooftopGymPin/Ribbon") as Control
 	var title := ribbon.get_node("TitleLabel") as Label
 	var map_rect := _viewport_rect(map)
 	var ribbon_rect := _viewport_rect(ribbon)
-	return _check(title.text == "First Steps Valley" and map_rect.encloses(ribbon_rect),
-		"%s should show the entire First Steps ribbon (%s within %s)." % [context, ribbon_rect, map_rect])
+	return _check(title.text == "Rooftop Gym" and map_rect.encloses(ribbon_rect),
+		"%s should show the entire Rooftop ribbon (%s within %s)." % [context, ribbon_rect, map_rect])
 
 
 func _check_options_index_bounds(page: OptionsContent, controls: Array[Control], screen: String) -> bool:
@@ -3388,7 +3338,7 @@ func _select_pin(atlas: Control, map_viewport: Control, postcard: Control, launc
 		return false
 	if not _check(not str(postcard.get("availability_label")).is_empty(), "The %s postcard should show availability." % destination):
 		return false
-	if destination == &"lake":
+	if destination in [&"lake", &"first_steps"]:
 		if not _check_pending_cta(postcard, launch_button, destination):
 			return false
 		_click(_center(launch_button), touch_input)

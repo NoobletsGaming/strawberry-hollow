@@ -16,7 +16,6 @@ const ALLOWED_CONTROLLER_REFERENCES := {
 	"levels/rooftop_gym/rooftop_parkour_gym.tscn": [CONTROLLER_SCRIPT],
 }
 const LEVEL_BINDING_ALIASES := {
-	"levels/first_steps/scripts/first_steps_valley_controller.gd": "_runner",
 	"levels/intro_home/intro_home.gd": "runner",
 	"levels/nature_obstacle_course/nature_obstacle_course.gd": "runner",
 	"levels/rooftop_gym/scripts/rooftop_gym_controller.gd": "_player",
@@ -43,22 +42,9 @@ const LEGACY_ALLOWLIST := {
 	"features/stations/trampoline/scripts/parkour_trampoline.gd": ["config", "trigger_trampoline_bounce"],
 	"features/vegetation/plant_response/plant_proximity_response.gd": ["config", "global_basis", "wind_field"],
 	"features/vegetation/reactive_grass/reactive_grass_interaction.gd": ["add_child", "get_global_transform_interpolated"],
-	"levels/first_steps/course/scripts/wind_overlook_controller.gd": ["wind_field"],
-	"levels/first_steps/environment/scripts/ambient_breeze_modifier.gd": ["global_basis", "scarf_glide_phase", "wind_velocity"],
-	"levels/first_steps/environment/scripts/boulder_moss_response.gd": [
+	"features/environment/woodland/ambient_breeze_modifier.gd": ["global_basis", "scarf_glide_phase", "wind_velocity"],
+	"features/environment/woodland/boulder_moss_response.gd": [
 		"get_rid", "get_slide_collision", "get_slide_collision_count", "global_basis", "pose_mod",
-	],
-	"levels/first_steps/environment/scripts/creek_vegetation.gd": [
-		"get_real_velocity", "parent", "pose_mod", "wind_field",
-	],
-	"levels/first_steps/environment/scripts/root_bark_relief.gd": ["global_position", "group:player"],
-	"levels/first_steps/scripts/first_steps_valley_controller.gd": [
-		"camera_ctrl", "chibi_input", "expression_director", "get_map_character_marker", "global_rotation",
-		"reset_for_respawn", "reset_physics_interpolation", "touch_hud",
-	],
-	"levels/first_steps/scripts/grove_opening_framing.gd": ["camera_ctrl", "chibi_input"],
-	"levels/first_steps/terrain/valley_footsteps.gd": [
-		"config", "get_rid", "ground_footstep_planted", "ground_footsteps_reset", "pose_mod", "visual_pivot",
 	],
 	"levels/intro_home/intro_home.gd": [
 		"camera_ctrl", "chibi_input", "collision_mask", "global_position", "reset_physics_interpolation", "rotation", "velocity",
@@ -95,7 +81,7 @@ var _has_issue_27_bindings := false
 
 func _initialize() -> void:
 	_has_issue_27_bindings = FileAccess.get_file_as_string(WORLD_SKY_SCRIPT).contains("func bind_level(") \
-			and FileAccess.get_file_as_string("res://levels/first_steps/scripts/first_steps_valley_controller.gd") \
+			and FileAccess.get_file_as_string("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd") \
 			.contains("world_sky.bind_level(")
 	_self_check()
 	var files := _source_files()
@@ -257,9 +243,6 @@ func _runner_aliases(path: String, lines: PackedStringArray) -> Dictionary:
 				"\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*(?:Node3D|CharacterBody3D|PhysicsBody3D)\\b"):
 			if match.get_string(1) in ["runner", "_runner", "runner_body", "_tracked_player"]:
 				aliases[match.get_string(1)] = true
-			if path == "res://levels/first_steps/environment/scripts/root_bark_relief.gd" \
-					and match.get_string(1) == "player":
-				aliases["player"] = true
 		for match: RegExMatch in _regex_matches(code,
 				"(?:var\\s+|@export\\s+var\\s+|@onready\\s+var\\s+)([A-Za-z_][A-Za-z0-9_]*)\\s*(?::[^=]+)?(?::=|=).*get_(?:first_node|nodes)_in_group\\s*\\(\\s*&?[\\\"']player[\\\"']"):
 			aliases[match.get_string(1)] = true
@@ -325,17 +308,17 @@ func _is_allowlisted(path: String, member: String) -> bool:
 			if member.begins_with("dynamic:"):
 				return false
 			return _is_level_binding_assignment(relative_path, member, _current_line_code)
-		if member == "chibi_input" and relative_path in [
-				"levels/first_steps/scripts/first_steps_valley_controller.gd",
-				"levels/intro_home/intro_home.gd",
-		]:
-			return _is_world_sky_input_binding(relative_path, _current_line_code)
 		if member == "child:TouchControlsHUD":
 			return false
 		if relative_path == "features/sky/debug/sky_preview.gd" and member == "chibi_input":
 			return false
 		if relative_path == "features/sky/world_sky.gd" and member == "group:player":
 			return false
+	if member == "chibi_input" and relative_path == "levels/rooftop_gym/scripts/rooftop_gym_controller.gd":
+		return _is_world_sky_input_binding(relative_path, _current_line_code) \
+				or _is_rooftop_input_suppression(_current_line_code)
+	if member == "chibi_input" and relative_path == "levels/intro_home/intro_home.gd":
+		return _is_world_sky_input_binding(relative_path, _current_line_code)
 	if member.begins_with("controller:"):
 		var allowed_refs: Array = ALLOWED_CONTROLLER_REFERENCES.get(relative_path, [])
 		return member.trim_prefix("controller:") in allowed_refs
@@ -364,6 +347,15 @@ func _is_world_sky_input_binding(path: String, code: String) -> bool:
 	return _regex_matches(code,
 			"\\b" + _escape_regex(str(LEVEL_BINDING_ALIASES[path]))
 			+ "\\s*\\.\\s*chibi_input\\b").size() == 1
+
+
+func _is_rooftop_input_suppression(code: String) -> bool:
+	return code.strip_edges() in [
+		"if not is_inside_tree() or not is_instance_valid(_player) or _player.chibi_input == null:",
+		"if _player.chibi_input != null:",
+		"_player.chibi_input.set_gameplay_input_suppressed(true)",
+		"_player.chibi_input.set_gameplay_input_suppressed(false)",
+	]
 
 
 func _line_writes_runner_property(member: String, code: String) -> bool:
@@ -446,10 +438,6 @@ func _self_check() -> void:
 	if not _script_problems("res://features/building/arrange_sign/arrange_sign.gd",
 			ordinary_sign.split("\n"), true).is_empty():
 		_failures.append("self-check: ArrangeSign's documented ordinary Node3D fallback was flagged.")
-	var ordinary_bark := "var player := get_tree().get_first_node_in_group(&\"player\") as Node3D\nvar pos := player.global_position"
-	if not _script_problems("res://levels/first_steps/environment/scripts/root_bark_relief.gd",
-			ordinary_bark.split("\n"), true).is_empty():
-		_failures.append("self-check: root bark relief's documented ordinary Node3D fallback was flagged.")
 	var prior_27_signature := _has_issue_27_bindings
 	_has_issue_27_bindings = true
 	_current_line_code = "_camera_ctrl = runner.camera_ctrl"
@@ -458,6 +446,18 @@ func _self_check() -> void:
 	_current_line_code = "var camera := runner.camera_ctrl"
 	if _is_allowlisted("res://levels/intro_home/intro_home.gd", "camera_ctrl"):
 		_failures.append("self-check: an extra post-#27 runner camera hop was allowed.")
+	for source in [
+		"if not is_inside_tree() or not is_instance_valid(_player) or _player.chibi_input == null:",
+		"if _player.chibi_input != null:",
+		"_player.chibi_input.set_gameplay_input_suppressed(true)",
+		"_player.chibi_input.set_gameplay_input_suppressed(false)",
+	]:
+		_current_line_code = source
+		if not _is_allowlisted("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd", "chibi_input"):
+			_failures.append("self-check: covered-load input suppression line was not allowed: %s" % source)
+	_current_line_code = "var input := _player.chibi_input"
+	if _is_allowlisted("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd", "chibi_input"):
+		_failures.append("self-check: an unrelated Rooftop input access was allowed.")
 	if _is_allowlisted("res://levels/intro_home/intro_home.gd", "dynamic:touch_hud"):
 		_failures.append("self-check: a post-#27 dynamic HUD lookup was allowed.")
 	_has_issue_27_bindings = prior_27_signature

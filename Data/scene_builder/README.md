@@ -19,7 +19,7 @@ The same collection includes the shared [moving platform](../../features/station
 
 Vegetation and strawberries keep their authored scale and receive a random yaw from 0 to 360 degrees when placed. Vertical offsets and random scaling are disabled. The leaf bridge and lotus step keep their authored orientation so they can be positioned to fit the terrain.
 
-In First Steps Valley and Rooftop Gym, rooted flowers, soft groundcover, and moss mounds sway in the breeze and spring back after Chibi brushes through them. Floating Petals drift with the breeze. Moss on solid boulders moves at the surface and responds to supported feet and climbing grips where the placement permits climbing. Place stem bases and moss rims at the supporting surface so the motion reads as anchored. [Interactive Meadow authoring](../../levels/first_steps/terrain/README.md#painting-interactive-meadow)
+In Rooftop Gym, rooted flowers, soft groundcover, and moss mounds sway in the breeze and spring back after Chibi brushes through them. Floating Petals drift with the breeze. Moss on solid boulders moves at the surface and responds to supported feet and climbing grips where the placement permits climbing. Place stem bases and moss rims at the supporting surface so the motion reads as anchored. [Interactive Meadow authoring](../../features/terrain/woodland/README.md#painting-interactive-meadow)
 
 If the collection changes, use **Reload all items** in the Scene Builder dock. Placement uses generated collision surfaces; on Terrain3D, generate or rebuild terrain collision in the editor after sculpting before placing props.
 

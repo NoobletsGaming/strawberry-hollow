@@ -61,8 +61,16 @@ func _check_catalog() -> void:
 	_expect(intro.get("title") == "Change can be scary...", "Intro keeps its title.")
 	_expect(Catalog.launch_scene(intro) == LEVEL, "Intro launches the home level.")
 	_expect(not Catalog.supports_lan(intro), "Intro is solo.")
-	for id: StringName in [&"first_steps", &"rooftop_gym"]:
-		_expect(Catalog.supports_lan(catalog.destinations[id]), "%s keeps LAN." % id)
+	var retired_valley: Dictionary = catalog.destinations.get(&"first_steps", {})
+	_expect(not retired_valley.get("enabled", true)
+		and retired_valley.get("scene", "not empty") == ""
+		and Catalog.launch_scene(retired_valley).is_empty(),
+		"First Steps Valley keeps its pin but cannot launch.")
+	var rooftop: Dictionary = catalog.destinations.get(&"rooftop_gym", {})
+	_expect(Catalog.supports_lan(rooftop), "Rooftop Gym keeps LAN hosting and joining.")
+	var nature: Dictionary = catalog.destinations.get(&"nature_obstacle_course", {})
+	_expect(nature.get("enabled", false) and nature.get("solo", false)
+		and not Catalog.supports_lan(nature), "Nature Obstacle Course remains solo.")
 
 
 func _check_transfer_gate() -> void:

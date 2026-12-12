@@ -5,6 +5,7 @@ const NATURE_SCENE_PATH := "res://levels/nature_obstacle_course/nature_obstacle_
 const NATURE_ID: StringName = &"nature_obstacle_course"
 const FIRST_STEPS_ID: StringName = &"first_steps"
 const ATLAS_CATALOG = preload("res://ui/menu/atlas/atlas_catalog.gd")
+const MAIN_MENU_SCRIPT = preload("res://ui/menu/scripts/main_menu.gd")
 const DESKTOP_SIZE := Vector2i(1280, 720)
 const LANDSCAPE_TOUCH_SIZE := Vector2i(844, 390)
 const SCENE_LOAD_TIMEOUT_MSEC := 60000
@@ -53,16 +54,17 @@ func _run() -> void:
 	var launch_button := postcard.get_node_or_null("LaunchButton") as BaseButton if postcard != null else null
 	var nature_pin := world_map.get_node_or_null("NatureObstacleCoursePin") as BaseButton if world_map != null else null
 	var first_steps_pin := world_map.get_node_or_null("FirstStepsPin") as BaseButton if world_map != null else null
+	var rooftop_pin := world_map.get_node_or_null("RooftopGymPin") as BaseButton if world_map != null else null
 	var join_button := postcard.get_node_or_null("JoinByIPButton") as BaseButton if postcard != null else null
 	if not _check(atlas != null and world_map != null and postcard != null and launch_button != null
-			and nature_pin != null and first_steps_pin != null and join_button != null,
-		"The Atlas should show First Steps and the solo Nature Course pin and postcard controls."):
+			and nature_pin != null and first_steps_pin != null and rooftop_pin != null and join_button != null,
+		"The Atlas should show Rooftop, the retired Valley pin, and the solo Nature Course controls."):
 		return
 	if not _check(
-		StringName(atlas.get("selected_destination_id")) == FIRST_STEPS_ID
-		and StringName(postcard.get("current_destination")) == FIRST_STEPS_ID
-		and not launch_button.disabled,
-		"A fresh Title-to-Play Atlas should still select playable First Steps Valley by default."
+		StringName(atlas.get("selected_destination_id")) == &"rooftop_gym"
+		and StringName(postcard.get("current_destination")) == &"rooftop_gym"
+		and not launch_button.disabled and join_button.visible,
+		"A fresh Title-to-Play Atlas should select playable Rooftop Gym with Join by IP."
 	):
 		return
 
@@ -75,19 +77,43 @@ func _run() -> void:
 	):
 		return
 
-	# Keep the established Back → First Steps edge, then prove the new upward
-	# route from First Steps selects the course pin without launching it.
+	# An old explicit Valley selection still resolves to its disabled postcard.
+	atlas.call("_set_selected_destination", FIRST_STEPS_ID)
+	await process_frame
+	if not _check(StringName(atlas.get("selected_destination_id")) == FIRST_STEPS_ID
+			and StringName(postcard.get("current_destination")) == FIRST_STEPS_ID
+			and launch_button.disabled and launch_button.get_node("LaunchLabel").text == "Coming soon"
+			and not join_button.visible,
+		"A stale explicit Valley selection should show its Coming soon postcard without Play or Join."):
+		return
+	atlas.call("_set_selected_destination", &"rooftop_gym")
+	await process_frame
+
+	# The fresh default remains the Back neighbor. Nature stays reachable as a
+	# playable solo postcard through controller and keyboard focus.
 	atlas.call("focus_back")
 	await process_frame
 	_gamepad_axis(JOY_AXIS_LEFT_X, 1.0)
 	await process_frame
-	if not _check(root.gui_get_focus_owner() == first_steps_pin, "Controller Right from Atlas Back should still focus First Steps Valley."):
+	if not _check(root.gui_get_focus_owner() == rooftop_pin, "Controller Right from Atlas Back should focus default Rooftop Gym."):
+		return
+	_gamepad_axis(JOY_AXIS_LEFT_Y, 1.0)
+	await process_frame
+	if not _check(root.gui_get_focus_owner() == world_map.get_node_or_null("IntroPin"),
+		"Controller Down from Rooftop should move focus to the nearby Intro pin."):
+		return
+	_gamepad_axis(JOY_AXIS_LEFT_Y, 1.0)
+	await process_frame
+	if not _check(root.gui_get_focus_owner() == first_steps_pin
+			and StringName(atlas.get("selected_destination_id")) == FIRST_STEPS_ID
+			and launch_button.disabled and launch_button.get_node("LaunchLabel").text == "Coming soon",
+		"Controller Down from Intro should keep the old Valley pin unavailable."):
 		return
 	_gamepad_axis(JOY_AXIS_LEFT_Y, -1.0)
 	await process_frame
 	if not _check(root.gui_get_focus_owner() == nature_pin
 			and StringName(atlas.get("selected_destination_id")) == NATURE_ID,
-		"Controller Up from First Steps should select Nature Obstacle Course."):
+		"Controller Up from Valley should select Nature Obstacle Course."):
 		return
 	_gamepad_axis(JOY_AXIS_LEFT_X, 1.0)
 	await process_frame
@@ -97,8 +123,8 @@ func _run() -> void:
 	if not _check(current_scene == title, "Selecting the Nature Course pin should not launch the scene."):
 		return
 
-	# Keyboard focus follows the same neighboring pin. Touch and mouse use the
-	# real pin hit area after focus has revealed it in the map viewport.
+	# Keyboard can still focus the retired pin and move to Nature. Touch and
+	# mouse use the real Nature pin hit area after focus reveals it.
 	first_steps_pin.grab_focus()
 	await process_frame
 	_action(&"ui_up", true)
@@ -106,7 +132,7 @@ func _run() -> void:
 	await process_frame
 	if not _check(root.gui_get_focus_owner() == nature_pin
 			and StringName(postcard.get("current_destination")) == NATURE_ID,
-		"Keyboard Up from First Steps should select Nature Obstacle Course."):
+		"Keyboard Up from the old Valley pin should select Nature Obstacle Course."):
 		return
 	_action(&"ui_right", true)
 	_action(&"ui_right", false)
@@ -266,12 +292,50 @@ func _run() -> void:
 	if not await _wait_for_atlas_interaction(atlas):
 		_fail("The fresh Atlas should finish opening.")
 		return
-	if not _check(atlas != null and StringName(atlas.get("selected_destination_id")) == FIRST_STEPS_ID,
-		"A fresh Atlas should still select First Steps Valley after the course return flow."):
+	if not _check(atlas != null and StringName(atlas.get("selected_destination_id")) == &"rooftop_gym",
+		"A fresh Atlas should open on Rooftop Gym after the course return flow."):
 		return
 
-	print("PASS: Nature solo Atlas route, default, controller and keyboard navigation, touch or mouse Play, pause/resume, course return, and LAN exclusion")
+	back = atlas.get_node_or_null("DesignCanvas/BackButton") as BaseButton
+	await _click(_center(back), touch_input)
+	if not await _wait_until(func() -> bool: return current_scene.get_node_or_null("AtlasPreview") == null):
+		_fail("Atlas Back should close before stale region returns are checked.")
+		return
+	for requested_id: StringName in [FIRST_STEPS_ID, &"", &"removed_region"]:
+		var expected_id: StringName = FIRST_STEPS_ID if requested_id == FIRST_STEPS_ID else &"rooftop_gym"
+		if not await _verify_return_selection(requested_id, expected_id):
+			return
+
+	print("PASS: Rooftop Atlas default, retired Valley postcard and return, Nature solo route, controller and keyboard navigation, touch or mouse Play, pause/resume, and LAN exclusion")
 	quit(0)
+
+
+func _verify_return_selection(requested_id: StringName, expected_id: StringName) -> bool:
+	MAIN_MENU_SCRIPT.request_atlas_return(requested_id)
+	if not _check(change_scene_to_file(TITLE_SCENE_PATH) == OK, "A fresh Title scene should load for the Atlas return check."):
+		return false
+	await scene_changed
+	if not await _wait_for_scene(TITLE_SCENE_PATH):
+		return _check(false, "The Title should load after an Atlas return request.")
+	var title := current_scene
+	if not await _wait_until(func() -> bool: return title.get_node_or_null("AtlasPreview") != null):
+		return _check(false, "An Atlas return request should reopen the Atlas.")
+	var atlas := title.get_node_or_null("AtlasPreview") as Control
+	if not await _wait_for_atlas_interaction(atlas):
+		return _check(false, "The returned Atlas should finish opening.")
+	var postcard := atlas.get_node_or_null("DesignCanvas/Postcard") as Control
+	var play := postcard.get_node_or_null("LaunchButton") as BaseButton if postcard != null else null
+	var join := postcard.get_node_or_null("JoinByIPButton") as BaseButton if postcard != null else null
+	if expected_id == FIRST_STEPS_ID:
+		return _check(StringName(atlas.get("selected_destination_id")) == expected_id
+				and StringName(postcard.get("current_destination")) == expected_id
+				and play != null and play.disabled and play.get_node("LaunchLabel").text == "Coming soon"
+				and join != null and not join.visible,
+			"A known retired region should return to its disabled Valley postcard.")
+	return _check(StringName(atlas.get("selected_destination_id")) == expected_id
+			and StringName(postcard.get("current_destination")) == expected_id
+			and play != null and not play.disabled and join != null and join.visible,
+		"An empty or unknown return region should open default Rooftop Gym with LAN actions.")
 
 
 func _wait_for_transition_reveal() -> void:

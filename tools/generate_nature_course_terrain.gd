@@ -7,7 +7,7 @@ const REGION_SIZE := 64
 const GRID_SIZE := 128
 const WORLD_MIN := -64
 const COURSE_DATA_DIR := "res://levels/nature_obstacle_course/terrain/nature_course_data"
-const STARTER_DATA_DIR := "res://levels/first_steps/terrain/designer_starter_data"
+const STARTER_DATA_DIR := "res://features/terrain/woodland/designer_starter_data"
 const CONTROL_BLEND_STEPS := 255.0
 const MAIN_TRAIL: Array[Vector2] = [
 	Vector2(0.0, 33.0), Vector2(0.0, 26.0), Vector2(0.0, 20.0),

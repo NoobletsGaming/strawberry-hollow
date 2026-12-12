@@ -40,7 +40,7 @@ const MAX_PRESENCE_PER_SECOND := 24
 const MAX_CARRIED_ITEM_ID_LENGTH := 128
 const IDENTITY_TOKEN_BYTES := 32
 const IDENTITY_PATH := "user://colony_lan_identity.bin"
-const REGION_CATALOG_PATH := "res://config/roaming_atlas.json"
+const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
 const WARDROBE_CATALOG_PATH := "res://config/wardrobe.json"
 const DEFAULT_PROFILE := {"name": "Chibi", "appearance": {"base": "chibi", "styles": {}, "colors": {}}}
 const PROFILE_STYLE_SLOTS := ["face", "hair", "top", "bottoms", "shoes", "eyewear", "scarf"]
@@ -80,6 +80,8 @@ var _local_profile: Dictionary = DEFAULT_PROFILE.duplicate(true)
 var _host_profile: Dictionary = DEFAULT_PROFILE.duplicate(true)
 var _remote_host_profile: Dictionary = DEFAULT_PROFILE.duplicate(true)
 var _session_id := ""
+var _region_catalog_path := ""
+var _region_destinations: Dictionary[StringName, Dictionary] = {}
 var _region_epoch := 1
 var _pending_transfer_destination: StringName = &""
 var _pending_transfer_offer_id := 0
@@ -1398,17 +1400,19 @@ func _bridge_supports_transport(bridge: Object) -> bool:
 func _is_launchable_region(region_id: StringName) -> bool:
 	if region_id.is_empty() or not _wire_value_valid(region_id):
 		return false
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(REGION_CATALOG_PATH))
-	if not parsed is Dictionary or not parsed.get("destinations", []) is Array:
-		return false
-	for destination: Variant in parsed["destinations"]:
-		if not destination is Dictionary or not bool(destination.get("enabled", false)):
-			continue
-		if StringName(str(destination.get("id", ""))) != region_id:
-			continue
-		var scene_path := str(destination.get("scene", ""))
-		return scene_path.begins_with("res://") and ResourceLoader.exists(scene_path)
-	return false
+	_ensure_region_catalog()
+	var record: Variant = _region_destinations.get(region_id)
+	return record is Dictionary and AtlasCatalog.supports_lan(record)
+
+
+func _ensure_region_catalog() -> void:
+	var catalog_path := AtlasCatalog.default_path()
+	if catalog_path == _region_catalog_path:
+		return
+	var catalog := AtlasCatalog.new()
+	catalog.read_catalog(catalog_path)
+	_region_catalog_path = catalog_path
+	_region_destinations = catalog.destinations.duplicate(true)
 
 
 func _new_session_id() -> String:

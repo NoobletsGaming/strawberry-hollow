@@ -2,7 +2,7 @@
 
 Use Chibi’s gameplay camera and scale as the common reference. The ground establishes the route, flowers identify the place, and a creature’s silhouette and motion draw attention to it. At close range, use texture and lighting to show the material of each subject. Keep that hierarchy when the scene is viewed on a landscape phone.
 
-First Steps Valley uses the small-fairy scale. Place a few taller flower clusters at recognizable turns and keep the softer scatter low around the route. The fallen birch and root ledges provide recognizable obstacles at Chibi’s height. [Valley gameplay](../gameplay/first-steps-valley.md)
+The retired First Steps Valley illustrates the small-fairy scale. Place a few taller flower clusters at recognizable turns and keep the softer scatter low around the route. The fallen birch and root ledges provide recognizable obstacles at Chibi’s height. [Valley gameplay](../gameplay/first-steps-valley.md)
 
 | Category | What the player should read | Starting reference |
 | --- | --- | --- |

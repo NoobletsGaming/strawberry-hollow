@@ -6,7 +6,7 @@ extends Node
 
 signal region_state_received(state: Dictionary)
 
-const PresenceBridge := preload("res://features/network/session_lan/valley_lan_presence.gd")
+const PresenceBridge := preload("res://features/network/session_lan/lan_presence_bridge.gd")
 const AtlasPreviewScene := preload("res://ui/menu/atlas/atlas_preview.tscn")
 const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
 const AvatarScript := preload("res://features/network/session_lan/lan_avatar.gd")
@@ -38,6 +38,9 @@ var _status_label: Label
 var _status_time := 0.0
 var _final_guest_exit := false
 var _reconnect_visible := false
+var _atlas_catalog_path := ""
+var _atlas_destinations: Dictionary[StringName, Dictionary] = {}
+var _atlas_default_id: StringName = &""
 
 
 func _init() -> void:
@@ -322,7 +325,7 @@ func _on_connection_state_changed(state: StringName, reason: StringName) -> void
 			if _reconnect_visible and _hud.has_method("update_colony_reconnect_status"):
 				_hud.call("update_colony_reconnect_status", message)
 			else:
-				_hud.call("show_colony_reconnect", message)
+				_hud.call("show_colony_reconnect", message, _region_id)
 				_reconnect_visible = true
 		_show_status(message, 8.0)
 
@@ -330,7 +333,7 @@ func _on_connection_state_changed(state: StringName, reason: StringName) -> void
 func _guest_connection_message(state: StringName, reason: StringName) -> String:
 	if reason == &"host_private":
 		return "The host made this region private. Return to the Atlas to leave."
-	if reason == &"valley_full":
+	if reason in [&"session_occupied", &"valley_full"]:
 		return "This region already has a guest. Return to the Atlas to try another one."
 	if state == &"reconnecting":
 		return "The region connection was lost. Reconnecting to the host…"
@@ -420,8 +423,7 @@ func _on_region_transfer_started(destination_id: StringName) -> void:
 
 func _on_region_transfer_rollback(fallback_id: StringName) -> void:
 	if fallback_id.is_empty():
-		var safe_destination := _region_id if not _region_id.is_empty() else &"first_steps"
-		_return_to_atlas(safe_destination, "The region could not be opened. Choose another destination from the Atlas.")
+		_return_to_atlas(_region_id, "The region could not be opened. Choose another destination from the Atlas.")
 		return
 	if fallback_id != _region_id:
 		_transfer_started = true
@@ -470,7 +472,8 @@ func _on_colony_lan_access_mode_requested(mode: StringName) -> void:
 
 
 func _on_lan_change_region_requested() -> void:
-	if not _guest and is_instance_valid(_lan) and bool(_lan.call("is_host")):
+	if not _guest and is_instance_valid(_lan) and bool(_lan.call("is_host")) \
+			and _has_alternate_lan_region(_region_id):
 		_open_region_atlas()
 
 
@@ -492,7 +495,8 @@ func _on_region_atlas_back_requested() -> void:
 
 
 func _open_region_atlas() -> void:
-	if is_instance_valid(_region_atlas) or not is_instance_valid(_runner):
+	if is_instance_valid(_region_atlas) or not is_instance_valid(_runner) \
+			or not _has_alternate_lan_region(_region_id):
 		return
 	_region_atlas_layer = CanvasLayer.new()
 	_region_atlas_layer.name = "LanRegionAtlasLayer"
@@ -714,6 +718,7 @@ func _refresh_details() -> void:
 		"available": available,
 		"addresses": addresses,
 		"region_name": _region_name(_region_id),
+		"has_alternate_lan_region": _has_alternate_lan_region(_region_id),
 		"time_of_day": "Daytime",
 		"players": players,
 		"transfer_pending": bool(_lan.get("region_transfer_pending")),
@@ -851,19 +856,38 @@ func _region_is_playable(region_id: StringName) -> bool:
 
 
 func _scene_path_for_region(region_id: StringName) -> String:
-	var catalog := AtlasCatalog.new()
-	catalog.read_catalog()
-	var record: Variant = catalog.destinations.get(region_id)
+	_ensure_atlas_catalog()
+	var record: Variant = _atlas_destinations.get(region_id)
 	return AtlasCatalog.launch_scene(record) if record is Dictionary and AtlasCatalog.supports_lan(record) else ""
 
 
+func _has_alternate_lan_region(region_id: StringName) -> bool:
+	_ensure_atlas_catalog()
+	for destination_id: StringName in _atlas_destinations:
+		if destination_id == region_id:
+			continue
+		if AtlasCatalog.supports_lan(_atlas_destinations[destination_id]):
+			return true
+	return false
+
+
 func _region_name(region_id: StringName) -> String:
-	var catalog := AtlasCatalog.new()
-	catalog.read_catalog()
-	var record: Variant = catalog.destinations.get(region_id)
+	_ensure_atlas_catalog()
+	var record: Variant = _atlas_destinations.get(region_id)
 	if record is Dictionary:
 		return str(record.get("title", String(region_id).replace("_", " ").capitalize()))
 	return String(region_id).replace("_", " ").capitalize()
+
+
+func _ensure_atlas_catalog() -> void:
+	var catalog_path := AtlasCatalog.default_path()
+	if catalog_path == _atlas_catalog_path:
+		return
+	var catalog := AtlasCatalog.new()
+	catalog.read_catalog(catalog_path)
+	_atlas_catalog_path = catalog_path
+	_atlas_destinations = catalog.destinations.duplicate(true)
+	_atlas_default_id = catalog.default_id
 
 
 func _show_status(message: String, duration: float = DEFAULT_STATUS_DURATION) -> void:
