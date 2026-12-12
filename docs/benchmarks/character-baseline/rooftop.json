@@ -1,0 +1,1170 @@
+{
+  "revision": "cda4c6c0286a6068181b6d2441a07abe8dbae69f",
+  "physics_hz": 60,
+  "checks": {
+    "failed": 0,
+    "passed": 11,
+    "station_failed": 0,
+    "station_passed": 54,
+    "wind_failed": 0,
+    "wind_passed": 18
+  },
+  "cases": [
+    {
+      "name": "ground_run",
+      "physics_ticks": 107,
+      "state_animation_sequence": [
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 0
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 6
+        }
+      ],
+      "start": [
+        4.0,
+        0.0,
+        20.997
+      ],
+      "end": [
+        4.0,
+        0.0,
+        14.542
+      ],
+      "max_repeat_delta_m": 0.0,
+      "sequence_matches": true,
+      "second_end": [
+        4.0,
+        0.0,
+        14.542
+      ]
+    },
+    {
+      "name": "ground_jump",
+      "physics_ticks": 57,
+      "state_animation_sequence": [
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 0
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 18
+        },
+        {
+          "animation": "LandSoft",
+          "clip": "Anim_Chibi_LandSoft",
+          "state": "Locomotion",
+          "tick": 36
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 50
+        }
+      ],
+      "start": [
+        4.0,
+        0.081,
+        21.0
+      ],
+      "end": [
+        4.0,
+        0.0,
+        21.0
+      ],
+      "max_repeat_delta_m": 0.0,
+      "sequence_matches": true,
+      "second_end": [
+        4.0,
+        0.0,
+        21.0
+      ]
+    },
+    {
+      "name": "wall_run_and_kick",
+      "physics_ticks": 58,
+      "state_animation_sequence": [
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 0
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 3
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 11
+        },
+        {
+          "animation": "WallRunL",
+          "clip": "Anim_Chibi_WallRunL",
+          "state": "WallRun",
+          "tick": 14
+        },
+        {
+          "animation": "WallKick",
+          "clip": "Anim_Chibi_WallKick",
+          "state": "Locomotion",
+          "tick": 34
+        },
+        {
+          "animation": "WallRunR",
+          "clip": "Anim_Chibi_WallRunR",
+          "state": "WallRun",
+          "tick": 57
+        }
+      ],
+      "start": [
+        -18.81,
+        0.0,
+        -3.006
+      ],
+      "end": [
+        -17.2,
+        1.327,
+        -6.922
+      ],
+      "max_repeat_delta_m": 0.0,
+      "sequence_matches": true,
+      "second_end": [
+        -17.2,
+        1.327,
+        -6.922
+      ]
+    },
+    {
+      "name": "station_pole_cap",
+      "physics_ticks": 38,
+      "state_animation_sequence": [
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 0
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 3
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 11
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 29
+        },
+        {
+          "animation": "PolePerch",
+          "clip": "Anim_Chibi_PolePerch",
+          "state": "PolePerch",
+          "tick": 37
+        }
+      ],
+      "start": [
+        0.0,
+        0.601,
+        -22.406
+      ],
+      "end": [
+        0.0,
+        1.2,
+        -25.0
+      ],
+      "max_repeat_delta_m": 0.0,
+      "sequence_matches": true,
+      "second_end": [
+        0.0,
+        1.2,
+        -25.0
+      ]
+    },
+    {
+      "name": "station_regressions",
+      "physics_ticks": 2653,
+      "state_animation_sequence": [
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 0
+        },
+        {
+          "animation": "FallFlail",
+          "clip": "Anim_Chibi_FallFlail",
+          "state": "Locomotion",
+          "tick": 18
+        },
+        {
+          "animation": "BounceAir",
+          "clip": "Anim_Chibi_BounceAir",
+          "state": "Locomotion",
+          "tick": 30
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 31
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 49
+        },
+        {
+          "animation": "FallFlail",
+          "clip": "Anim_Chibi_FallFlail",
+          "state": "Locomotion",
+          "tick": 64
+        },
+        {
+          "animation": "BounceAir",
+          "clip": "Anim_Chibi_BounceAir",
+          "state": "Locomotion",
+          "tick": 84
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 85
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 88
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 92
+        },
+        {
+          "animation": "BeamIdle",
+          "clip": "Anim_Chibi_BeamIdle",
+          "state": "BalanceBeam",
+          "tick": 95
+        },
+        {
+          "animation": "BeamWalk",
+          "clip": "Anim_Chibi_BeamWalk",
+          "state": "BalanceBeam",
+          "tick": 96
+        },
+        {
+          "animation": "BeamWalk",
+          "clip": "Anim_Chibi_BeamWalk",
+          "state": "Locomotion",
+          "tick": 371
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 372
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 375
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 379
+        },
+        {
+          "animation": "BeamIdle",
+          "clip": "Anim_Chibi_BeamIdle",
+          "state": "BalanceBeam",
+          "tick": 382
+        },
+        {
+          "animation": "BeamWalk",
+          "clip": "Anim_Chibi_BeamWalk",
+          "state": "BalanceBeam",
+          "tick": 405
+        },
+        {
+          "animation": "BeamWalk",
+          "clip": "Anim_Chibi_BeamWalk",
+          "state": "Locomotion",
+          "tick": 680
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 681
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 685
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 686
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 689
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 698
+        },
+        {
+          "animation": "FallFlail",
+          "clip": "Anim_Chibi_FallFlail",
+          "state": "Locomotion",
+          "tick": 716
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 724
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 776
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 789
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 797
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 815
+        },
+        {
+          "animation": "PolePerch",
+          "clip": "Anim_Chibi_PolePerch",
+          "state": "PolePerch",
+          "tick": 823
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "PoleHop",
+          "tick": 824
+        },
+        {
+          "animation": "PolePerch",
+          "clip": "Anim_Chibi_PolePerch",
+          "state": "PolePerch",
+          "tick": 849
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 850
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 863
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 893
+        },
+        {
+          "animation": "RopeClimb",
+          "clip": "Anim_Chibi_SlothCrawl",
+          "state": "RopeLine",
+          "tick": 894
+        },
+        {
+          "animation": "RopeHang",
+          "clip": "Anim_Chibi_SlothHang",
+          "state": "RopeLine",
+          "tick": 895
+        },
+        {
+          "animation": "RopeDrop",
+          "clip": "Anim_Chibi_SlothDrop",
+          "state": "Locomotion",
+          "tick": 896
+        },
+        {
+          "animation": "RopeHang",
+          "clip": "Anim_Chibi_SlothHang",
+          "state": "RopeLine",
+          "tick": 903
+        },
+        {
+          "animation": "RopeDrop",
+          "clip": "Anim_Chibi_SlothDrop",
+          "state": "Locomotion",
+          "tick": 953
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 955
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 960
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 1168
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 1202
+        },
+        {
+          "animation": "ZipGlide",
+          "clip": "Anim_Chibi_ZipGlide",
+          "state": "ZipLine",
+          "tick": 1203
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 1216
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 1231
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 1233
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 1268
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 1286
+        },
+        {
+          "animation": "FallFlail",
+          "clip": "Anim_Chibi_FallFlail",
+          "state": "Locomotion",
+          "tick": 1301
+        },
+        {
+          "animation": "RopeSwingFwd",
+          "clip": "Anim_Chibi_RopeSwingFwd",
+          "state": "RopeSwing",
+          "tick": 1304
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 1326
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 1327
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 1332
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 1360
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 1396
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 1414
+        },
+        {
+          "animation": "RopeSwingFwd",
+          "clip": "Anim_Chibi_RopeSwingFwd",
+          "state": "RopeSwing",
+          "tick": 1425
+        },
+        {
+          "animation": "RopeSwingFwd",
+          "clip": "Anim_Chibi_RopeSwingFwd",
+          "state": "Locomotion",
+          "tick": 1449
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 1450
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 1456
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 1931
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 1946
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 1948
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 1984
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 2002
+        },
+        {
+          "animation": "FallFlail",
+          "clip": "Anim_Chibi_FallFlail",
+          "state": "Locomotion",
+          "tick": 2017
+        },
+        {
+          "animation": "RopeSwingFwd",
+          "clip": "Anim_Chibi_RopeSwingFwd",
+          "state": "RopeSwing",
+          "tick": 2019
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 2036
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 2053
+        },
+        {
+          "animation": "FallFlail",
+          "clip": "Anim_Chibi_FallFlail",
+          "state": "Locomotion",
+          "tick": 2054
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2075
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2076
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2079
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 2116
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 2134
+        },
+        {
+          "animation": "RopeSwingFwd",
+          "clip": "Anim_Chibi_RopeSwingFwd",
+          "state": "RopeSwing",
+          "tick": 2143
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 2154
+        },
+        {
+          "animation": "FallFlail",
+          "clip": "Anim_Chibi_FallFlail",
+          "state": "Locomotion",
+          "tick": 2171
+        },
+        {
+          "animation": "LandSoft",
+          "clip": "Anim_Chibi_LandSoft",
+          "state": "Locomotion",
+          "tick": 2194
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2195
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2198
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 2235
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 2253
+        },
+        {
+          "animation": "RopeSwingFwd",
+          "clip": "Anim_Chibi_RopeSwingFwd",
+          "state": "RopeSwing",
+          "tick": 2265
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 2281
+        },
+        {
+          "animation": "FallFlail",
+          "clip": "Anim_Chibi_FallFlail",
+          "state": "Locomotion",
+          "tick": 2298
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2308
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2310
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2313
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 2349
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 2367
+        },
+        {
+          "animation": "RopeSwingFwd",
+          "clip": "Anim_Chibi_RopeSwingFwd",
+          "state": "RopeSwing",
+          "tick": 2380
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 2420
+        },
+        {
+          "animation": "FallFlail",
+          "clip": "Anim_Chibi_FallFlail",
+          "state": "Locomotion",
+          "tick": 2427
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2449
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 2469
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 2478
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 2479
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2484
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2486
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 2521
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 2539
+        },
+        {
+          "animation": "RopeSwingFwd",
+          "clip": "Anim_Chibi_RopeSwingFwd",
+          "state": "RopeSwing",
+          "tick": 2551
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 2585
+        },
+        {
+          "animation": "FallFlail",
+          "clip": "Anim_Chibi_FallFlail",
+          "state": "Locomotion",
+          "tick": 2595
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 2632
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 2637
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 2642
+        }
+      ],
+      "start": [
+        -5.0,
+        2.35,
+        -25.0
+      ],
+      "end": [
+        4.0,
+        0.0,
+        21.0
+      ],
+      "max_repeat_delta_m": 0.0,
+      "sequence_matches": true,
+      "second_end": [
+        4.0,
+        0.0,
+        21.0
+      ]
+    },
+    {
+      "name": "zone5_pool_to_tunnel_swim",
+      "physics_ticks": 129,
+      "state_animation_sequence": [
+        {
+          "animation": "Swim",
+          "clip": "",
+          "state": "PoolSwim",
+          "tick": 0
+        }
+      ],
+      "start": [
+        25.35,
+        0.425,
+        -34.9
+      ],
+      "end": [
+        29.006,
+        -0.911,
+        -34.908
+      ],
+      "max_repeat_delta_m": 0.0,
+      "sequence_matches": true,
+      "second_end": [
+        29.006,
+        -0.911,
+        -34.908
+      ]
+    },
+    {
+      "name": "wind_tunnel_regressions",
+      "physics_ticks": 642,
+      "state_animation_sequence": [
+        {
+          "animation": "Swim",
+          "clip": "",
+          "state": "PoolSwim",
+          "tick": 0
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 3
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 16
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 57
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 70
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 93
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 105
+        },
+        {
+          "animation": "Sprint",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 122
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 140
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 143
+        },
+        {
+          "animation": "Sprint",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 165
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 187
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 190
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 248
+        },
+        {
+          "animation": "Slide",
+          "clip": "Anim_Chibi_Slide",
+          "state": "Slide",
+          "tick": 257
+        },
+        {
+          "animation": "Slide",
+          "clip": "Anim_Chibi_Slide",
+          "state": "Locomotion",
+          "tick": 456
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 457
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 458
+        },
+        {
+          "animation": "Slide",
+          "clip": "Anim_Chibi_Slide",
+          "state": "Slide",
+          "tick": 467
+        },
+        {
+          "animation": "Slide",
+          "clip": "Anim_Chibi_Slide",
+          "state": "Locomotion",
+          "tick": 499
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 500
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 501
+        },
+        {
+          "animation": "Slide",
+          "clip": "Anim_Chibi_Slide",
+          "state": "Slide",
+          "tick": 510
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 562
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 565
+        },
+        {
+          "animation": "Slide",
+          "clip": "Anim_Chibi_Slide",
+          "state": "Slide",
+          "tick": 571
+        },
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 585
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 603
+        },
+        {
+          "animation": "Run",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 621
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 633
+        }
+      ],
+      "start": [
+        29.042,
+        -0.913,
+        -34.908
+      ],
+      "end": [
+        8.0,
+        0.0,
+        15.0
+      ],
+      "max_repeat_delta_m": 0.0,
+      "sequence_matches": true,
+      "second_end": [
+        8.0,
+        0.0,
+        15.0
+      ]
+    },
+    {
+      "name": "jump_interrupted_by_reset",
+      "physics_ticks": 18,
+      "state_animation_sequence": [
+        {
+          "animation": "JumpStart",
+          "clip": "Anim_Chibi_JumpStart",
+          "state": "Locomotion",
+          "tick": 0
+        },
+        {
+          "animation": "FallLoop",
+          "clip": "Anim_Chibi_FallLoop",
+          "state": "Locomotion",
+          "tick": 10
+        },
+        {
+          "animation": "Idle",
+          "clip": "",
+          "state": "Locomotion",
+          "tick": 14
+        }
+      ],
+      "start": [
+        4.0,
+        0.081,
+        21.0
+      ],
+      "end": [
+        4.0,
+        0.001,
+        21.0
+      ],
+      "max_repeat_delta_m": 0.0,
+      "sequence_matches": true,
+      "second_end": [
+        4.0,
+        0.001,
+        21.0
+      ]
+    }
+  ]
+}
