@@ -17,7 +17,8 @@ extends RefCounted
 
 ## Create, attach and start the level's session. `simulated` adds the living
 ## world simulation, driven by `WorldClock`; levels without the world clock
-## pass false. `runner` is tracked as the `runner` interest source.
+## pass false. The simulation gets the shared plant rules (`PlantRules`).
+## `runner` is tracked as the `runner` interest source.
 static func open(level: Node, world_id: StringName, runner: Node3D = null,
 		simulated := true) -> WorldSession:
 	var root := level.get_tree().root
@@ -26,7 +27,9 @@ static func open(level: Node, world_id: StringName, runner: Node3D = null,
 	session.world_id = world_id
 	if simulated:
 		session.time = WorldClockTime.new(root.get_node_or_null(^"WorldClock") as WorldClockTime.WorldClockScript)
-		session.add_service(SimService.new(String(world_id).hash()))
+		var sim := SimService.new(String(world_id).hash())
+		session.add_service(sim)
+		PlantRules.install(sim.scheduler)
 	session.add_service(SavePointsBridge.new(
 			root.get_node_or_null(^"SavePoints") as SavePointsBridge.SavePointsScript))
 	if runner != null:

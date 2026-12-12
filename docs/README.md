@@ -18,6 +18,8 @@ Change the owning page when a mechanic changes. Cross-link related rules and upd
 
 [World time](gameplay/world-time.md) describes the shared time of day, when it passes, and how it is kept between sessions.
 
+[Living flowers](gameplay/living-flowers.md) describes how flowers dry out, grow and fill with nectar, and what watering does.
+
 [Running and sprinting](gameplay/running.md) describes how Flow builds speed and how to sprint with Shift.
 
 [Gameplay camera](gameplay/camera.md) describes mouse-wheel zoom during play.
