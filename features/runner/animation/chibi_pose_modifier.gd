@@ -49,6 +49,15 @@ const ADAPTIVE_TURN_STEP_DURATION := 0.38
 const ADAPTIVE_IDLE_FOOT_SPEED := 0.12
 const ADAPTIVE_IDLE_SUPPORT_PELVIS_REACH_MAX := 0.12
 const ADAPTIVE_IDLE_SUPPORT_PELVIS_BLEND_RATE := 18.0
+const ADAPTIVE_IDLE_RECENTER_DISTANCE := 0.17
+const ADAPTIVE_IDLE_RECENTER_GAIT_WEIGHT := 0.12
+const ADAPTIVE_IDLE_MIN_LATERAL_WIDTH := 0.10
+const ADAPTIVE_IDLE_REPOSITION_HALF_WIDTH := 0.095
+const ADAPTIVE_IDLE_REPOSITION_FORWARD := 0.037
+const ADAPTIVE_IDLE_REPOSITION_BLEND_DURATION := 0.12
+const ADAPTIVE_TAP_SUPPORT_MAX_DISTANCE := 0.28
+const ADAPTIVE_TAP_SUPPORT_MAX_DURATION := 0.36
+const ADAPTIVE_TAP_SUPPORT_MAX_SPEED := 3.2
 const ADAPTIVE_BRAKE_PREP_MIN_SPEED := 0.65
 const ADAPTIVE_BRAKE_PREP_MAX_SPEED := 3.2
 const ADAPTIVE_BRAKE_ACCEL_START := 1.5
@@ -314,6 +323,17 @@ var _adaptive_support_velocity := Vector3.ZERO
 var _adaptive_support_acceleration := Vector3.ZERO
 var _adaptive_previous_support_velocity := Vector3.ZERO
 var _adaptive_previous_support_velocity_valid := false
+var _adaptive_tap_support_side := -1
+var _adaptive_tap_support_elapsed := 0.0
+var _adaptive_tap_support_distance := 0.0
+var _adaptive_tap_other_swing_seen := false
+var _adaptive_tap_recenter_allowed := false
+var _adaptive_was_idle_support := false
+var _adaptive_idle_reposition_pending: Array[bool] = [false, false]
+var _adaptive_idle_reposition_target_valid: Array[bool] = [false, false]
+var _adaptive_idle_reposition_targets: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _adaptive_idle_reposition_arrival: Array[bool] = [false, false]
+var _adaptive_idle_reposition_elapsed: Array[float] = [0.0, 0.0]
 var _adaptive_braking_magnitude := 0.0
 var _adaptive_brake_pose_weight := 0.0
 var _adaptive_brake_lean_weight := 0.0
@@ -1236,9 +1256,35 @@ func update_ground_targets(delta: float) -> void:
 	var contact_duration := clampf(anim_ctrl.get_ground_contact_duration(), 0.0, 0.48)
 	var gait_weight := clampf(anim_ctrl.get_ground_gait_weight(), 0.0, 1.0)
 	var adaptive_idle_support := _is_adaptive_idle_support()
+	var adaptive_tap_support_side := _update_adaptive_tap_support(delta, adaptive_idle_support)
+	if adaptive_idle_support and _adaptive_ground_profile_enabled() and not _adaptive_ducking():
+		for side in 2:
+			var idle_foot := _ground_feet[side]
+			if idle_foot.anchored and idle_foot.releasing \
+				and not _adaptive_idle_reposition_pending[side]:
+				idle_foot.releasing = false
+				idle_foot.planted = false
+				idle_foot.release_elapsed = 0.0
 	var adaptive_idle_facing := _adaptive_facing_requested() and adaptive_idle_support
 	var adaptive_turn_step := _advance_adaptive_turn_step(delta, adaptive_idle_facing)
 	var adaptive_idle_contact := adaptive_idle_support and not adaptive_turn_step
+	if adaptive_idle_contact and not _adaptive_ducking():
+		_prepare_adaptive_idle_recenter()
+	else:
+		for side in 2:
+			if not _adaptive_idle_reposition_pending[side] \
+				and not _adaptive_idle_reposition_arrival[side]:
+				continue
+			_adaptive_idle_reposition_pending[side] = false
+			_adaptive_idle_reposition_target_valid[side] = false
+			_adaptive_idle_reposition_targets[side] = Vector3.ZERO
+			_adaptive_idle_reposition_arrival[side] = false
+			_adaptive_idle_reposition_elapsed[side] = 0.0
+			var recenter_foot := _ground_feet[side]
+			if recenter_foot.anchored and recenter_foot.releasing:
+				recenter_foot.releasing = false
+				recenter_foot.planted = false
+				recenter_foot.release_elapsed = 0.0
 	_update_adaptive_brake_contact(skel, delta, adaptive_idle_support)
 	var pivot_weight := clampf(runner_body.ground_pivot_weight, 0.0, 1.0)
 	var pivot_side := runner_body.ground_pivot_side
@@ -1265,6 +1311,7 @@ func update_ground_targets(delta: float) -> void:
 
 	for side in 2:
 		var foot := _ground_feet[side]
+		var adaptive_tap_support_contact := adaptive_tap_support_side == side
 		var adaptive_turn_pivot_contact := adaptive_turn_step \
 			and side == _adaptive_turn_step_pivot_side
 		if foot.anchored and foot.support != null and not is_instance_valid(foot.support):
@@ -1363,7 +1410,8 @@ func update_ground_targets(delta: float) -> void:
 			)
 		var wants_contact := pivot_active or stance_active or wind_support_active \
 			or landing_contact_active or backflip_landing_contact or adaptive_idle_contact \
-			or adaptive_turn_pivot_contact or foot.adaptive_brake_contact
+			or adaptive_turn_pivot_contact or adaptive_tap_support_contact \
+			or foot.adaptive_brake_contact
 		if not wants_contact:
 			if foot.anchored:
 				_clear_ground_foot(side)
@@ -1374,7 +1422,30 @@ func update_ground_targets(delta: float) -> void:
 			_capture_ground_foot(skel, side)
 			foot = _ground_feet[side]
 		if not foot.anchored and not foot.blocked_until_swing and not wind_support_active:
-			_capture_ground_foot(skel, side)
+			var idle_recenter_wait := _adaptive_idle_reposition_pending[side] \
+				and gait_weight > ADAPTIVE_IDLE_RECENTER_GAIT_WEIGHT
+			if not idle_recenter_wait:
+				var planted_reposition_target := false
+				if _adaptive_idle_reposition_pending[side] \
+					and _adaptive_idle_reposition_target_valid[side]:
+					_capture_ground_foot(
+						skel, side, false,
+						_adaptive_idle_reposition_targets[side], true
+					)
+					planted_reposition_target = foot.anchored \
+						and _ground_foot_reachable(skel, side, foot, 1.0)
+					if not planted_reposition_target:
+						_clear_ground_foot(side)
+						_capture_ground_foot(skel, side, false)
+				else:
+					_capture_ground_foot(skel, side)
+				if foot.anchored and _adaptive_idle_reposition_pending[side]:
+					_adaptive_idle_reposition_pending[side] = false
+					_adaptive_idle_reposition_target_valid[side] = false
+					_adaptive_idle_reposition_targets[side] = Vector3.ZERO
+					if planted_reposition_target:
+						_adaptive_idle_reposition_arrival[side] = true
+						_adaptive_idle_reposition_elapsed[side] = 0.0
 
 		if not foot.anchored:
 			continue
@@ -1398,6 +1469,22 @@ func update_ground_targets(delta: float) -> void:
 				)
 			)
 		)
+		if adaptive_tap_support_contact:
+			foot.weight = maxf(foot.weight, 1.0)
+		if _adaptive_idle_reposition_arrival[side]:
+			_adaptive_idle_reposition_elapsed[side] += maxf(delta, 0.0)
+			var reposition_progress := clampf(
+				_adaptive_idle_reposition_elapsed[side]
+				/ ADAPTIVE_IDLE_REPOSITION_BLEND_DURATION,
+				0.0, 1.0
+			)
+			foot.weight = smoothstep(0.0, 1.0, reposition_progress)
+			if reposition_progress >= 1.0:
+				_adaptive_idle_reposition_arrival[side] = false
+				_adaptive_idle_reposition_elapsed[side] = 0.0
+				foot.weight = 1.0
+		if adaptive_idle_contact and not _adaptive_ducking():
+			_align_adaptive_idle_foot(side)
 		if pivot_active and foot.weight >= 0.80 and not _ground_foot_reachable(skel, side, foot):
 			foot.blocked_until_swing = stance_active
 			_start_ground_foot_release(side)
@@ -1461,6 +1548,15 @@ func get_ground_contact_target_world(side: int, missing: Vector3 = Vector3.ZERO)
 	if not foot.anchored or (foot.support != null and not is_instance_valid(foot.support)):
 		return missing
 	return foot.sole_world()
+
+
+func get_ground_foot_contact_normal_world(side: int) -> Vector3:
+	if side < 0 or side >= _ground_feet.size():
+		return Vector3.ZERO
+	var foot := _ground_feet[side]
+	if not foot.anchored or (foot.support != null and not is_instance_valid(foot.support)):
+		return Vector3.ZERO
+	return foot.normal_world()
 
 
 ## The current support IK blend for an accepted foot contact, before fully planted.
@@ -1855,6 +1951,18 @@ func _reset_adaptive_ground_pose() -> void:
 	_adaptive_support_acceleration = Vector3.ZERO
 	_adaptive_previous_support_velocity = Vector3.ZERO
 	_adaptive_previous_support_velocity_valid = false
+	_adaptive_tap_support_side = -1
+	_adaptive_tap_support_elapsed = 0.0
+	_adaptive_tap_support_distance = 0.0
+	_adaptive_tap_other_swing_seen = false
+	_adaptive_tap_recenter_allowed = false
+	_adaptive_was_idle_support = false
+	for side in 2:
+		_adaptive_idle_reposition_pending[side] = false
+		_adaptive_idle_reposition_target_valid[side] = false
+		_adaptive_idle_reposition_targets[side] = Vector3.ZERO
+		_adaptive_idle_reposition_arrival[side] = false
+		_adaptive_idle_reposition_elapsed[side] = 0.0
 	_adaptive_braking_magnitude = 0.0
 	_adaptive_brake_pose_weight = 0.0
 	_adaptive_brake_lean_weight = 0.0
@@ -1876,6 +1984,195 @@ func _is_adaptive_idle_support() -> bool:
 		or parkour_state != "Locomotion" or runner_body == null or not runner_body.is_on_floor():
 		return false
 	return _adaptive_relative_ground_velocity().length() <= ADAPTIVE_IDLE_FOOT_SPEED
+
+
+func _update_adaptive_tap_support(delta: float, adaptive_idle_support: bool) -> int:
+	if not _adaptive_ground_profile_enabled() or parkour_state != "Locomotion" \
+		or runner_body == null or not runner_body.is_on_floor() or _adaptive_ducking():
+		_adaptive_tap_support_side = -1
+		_adaptive_tap_support_elapsed = 0.0
+		_adaptive_tap_support_distance = 0.0
+		_adaptive_tap_other_swing_seen = false
+		_adaptive_tap_recenter_allowed = false
+		_adaptive_was_idle_support = false
+		return -1
+	var travel := _adaptive_relative_ground_velocity()
+	var speed := travel.length()
+	if adaptive_idle_support:
+		# The regular two-foot idle contacts take ownership as soon as the actual
+		# support-relative motion settles. Do not let a departure release leak into
+		# that handoff.
+		if _adaptive_tap_support_side >= 0:
+			var prior_support := _ground_feet[_adaptive_tap_support_side]
+			if prior_support.anchored:
+				prior_support.releasing = false
+				prior_support.release_elapsed = 0.0
+		_adaptive_tap_support_side = -1
+		_adaptive_tap_support_elapsed = 0.0
+		_adaptive_tap_support_distance = 0.0
+		_adaptive_tap_other_swing_seen = false
+		_adaptive_was_idle_support = true
+		return -1
+
+	if _adaptive_was_idle_support:
+		_adaptive_was_idle_support = false
+		if speed > ADAPTIVE_IDLE_FOOT_SPEED:
+			var direction := travel.normalized()
+			var trailing_distance := INF
+			for side in 2:
+				var candidate := _ground_feet[side]
+				if not candidate.anchored or candidate.releasing or candidate.weight < 0.55 \
+					or (candidate.support != null and not is_instance_valid(candidate.support)):
+					continue
+				var lead := (candidate.sole_world() - runner_body.global_position) \
+					.slide(_adaptive_support_normal()).dot(direction)
+				if lead < trailing_distance:
+					trailing_distance = lead
+					_adaptive_tap_support_side = side
+			if _adaptive_tap_support_side >= 0:
+				_adaptive_tap_other_swing_seen = not _ground_feet[1 - _adaptive_tap_support_side].anchored
+				_adaptive_tap_recenter_allowed = true
+			_adaptive_tap_support_elapsed = 0.0
+			_adaptive_tap_support_distance = 0.0
+
+	if _adaptive_tap_support_side < 0:
+		return -1
+	var support := _ground_feet[_adaptive_tap_support_side]
+	if not support.anchored or support.releasing \
+		or (support.support != null and not is_instance_valid(support.support)):
+		_adaptive_tap_support_side = -1
+		_adaptive_tap_support_elapsed = 0.0
+		_adaptive_tap_support_distance = 0.0
+		_adaptive_tap_other_swing_seen = false
+		return -1
+	var other := _ground_feet[1 - _adaptive_tap_support_side]
+	if not other.anchored or other.releasing:
+		_adaptive_tap_other_swing_seen = true
+	var other_caught := _adaptive_tap_other_swing_seen and other.anchored \
+		and other.planted and not other.releasing \
+		and other.weight >= 0.85 \
+		and (other.support == null or is_instance_valid(other.support))
+	_adaptive_tap_support_elapsed += maxf(delta, 0.0)
+	_adaptive_tap_support_distance += speed * maxf(delta, 0.0)
+	if other_caught or speed >= ADAPTIVE_TAP_SUPPORT_MAX_SPEED \
+		or _adaptive_tap_support_distance >= ADAPTIVE_TAP_SUPPORT_MAX_DISTANCE \
+		or _adaptive_tap_support_elapsed >= ADAPTIVE_TAP_SUPPORT_MAX_DURATION:
+		if speed >= ADAPTIVE_TAP_SUPPORT_MAX_SPEED:
+			_adaptive_tap_recenter_allowed = false
+		_start_ground_foot_release(_adaptive_tap_support_side)
+		_adaptive_tap_support_side = -1
+		_adaptive_tap_support_elapsed = 0.0
+		_adaptive_tap_support_distance = 0.0
+		_adaptive_tap_other_swing_seen = false
+		return -1
+	return _adaptive_tap_support_side
+
+
+func _align_adaptive_idle_foot(side: int) -> void:
+	if side < 0 or side >= _ground_feet.size() or runner_body == null:
+		return
+	var foot := _ground_feet[side]
+	if not foot.anchored or foot.releasing \
+		or (foot.support != null and not is_instance_valid(foot.support)):
+		return
+	var normal := foot.normal_world().normalized()
+	if normal.length_squared() < 0.5:
+		return
+	var forward := (-runner_body.global_basis.z).slide(normal).normalized()
+	if forward.length_squared() < 1e-8:
+		forward = foot.foot_basis_world().z.slide(normal).normalized()
+	if forward.length_squared() < 1e-8:
+		return
+	# Preserve a small, mirrored toe-out angle while keeping each shoe aligned to
+	# its own support normal. The captured ankle-to-sole vector is expressed in
+	# the old ankle frame, then carried into the new flat shoe frame.
+	var side_sign := -1.0 if side == 0 else 1.0
+	var toe_forward := forward.rotated(normal, -side_sign * deg_to_rad(5.0)).normalized()
+	var shoe_basis := TwoBoneIK.basis_from_forward_up(toe_forward, normal)
+	var ankle_basis := (shoe_basis * _balance_shoe_rest_basis[side].inverse()).orthonormalized()
+	var old_ankle_basis := foot.foot_basis_world()
+	var old_ankle_to_sole := foot.ankle_to_sole_world()
+	var local_ankle_to_sole := old_ankle_basis.inverse() * old_ankle_to_sole
+	var aligned_ankle_to_sole := ankle_basis * local_ankle_to_sole
+	if is_instance_valid(foot.support):
+		var support_basis := foot.support.global_transform.basis
+		foot.local_foot_basis = (support_basis.inverse() * ankle_basis).orthonormalized()
+		foot.local_ankle_to_sole = support_basis.inverse() * aligned_ankle_to_sole
+	else:
+		foot.world_foot_basis = ankle_basis
+		foot.world_ankle_to_sole = aligned_ankle_to_sole
+
+
+func _prepare_adaptive_idle_recenter() -> void:
+	if runner_body == null or not _adaptive_tap_recenter_allowed \
+		or _adaptive_brake_pose_weight > 0.05 or _adaptive_brake_lean_weight > 0.05 \
+		or _adaptive_stop_settle_weight > 0.01:
+		return
+	for side in 2:
+		if _adaptive_idle_reposition_pending[side] or _adaptive_idle_reposition_arrival[side] \
+			or _ground_feet[side].adaptive_brake_contact:
+			return
+	var outlier_side := -1
+	var reposition_target := Vector3.ZERO
+	var reposition_target_valid := false
+	var outlier_distance := ADAPTIVE_IDLE_RECENTER_DISTANCE
+	for side in 2:
+		var foot := _ground_feet[side]
+		if not foot.anchored or foot.releasing or foot.weight < 0.85 \
+			or (foot.support != null and not is_instance_valid(foot.support)):
+			continue
+		var normal := foot.normal_world().normalized()
+		if normal.dot(Vector3.UP) < 0.995:
+			continue
+		var offset := (foot.sole_world() - runner_body.global_position).slide(normal)
+		var distance := offset.length()
+		if distance > outlier_distance:
+			outlier_distance = distance
+			outlier_side = side
+	if outlier_side < 0:
+		var left := _ground_feet[0]
+		var right := _ground_feet[1]
+		var both_flat_contacts := left.anchored and right.anchored \
+			and not left.releasing and not right.releasing \
+			and left.weight >= 0.85 and right.weight >= 0.85 \
+			and (left.support == null or is_instance_valid(left.support)) \
+			and (right.support == null or is_instance_valid(right.support))
+		if both_flat_contacts:
+			var left_normal := left.normal_world().normalized()
+			var right_normal := right.normal_world().normalized()
+			if left_normal.dot(Vector3.UP) >= 0.995 and right_normal.dot(Vector3.UP) >= 0.995:
+				var lateral := runner_body.global_basis.x.slide(left_normal).normalized()
+				var left_lateral := (left.sole_world() - runner_body.global_position).dot(lateral)
+				var right_lateral := (right.sole_world() - runner_body.global_position).dot(lateral)
+				var stance_width := right_lateral - left_lateral
+				if stance_width < ADAPTIVE_IDLE_MIN_LATERAL_WIDTH:
+					var left_error := absf(left_lateral + ADAPTIVE_IDLE_REPOSITION_HALF_WIDTH)
+					var right_error := absf(right_lateral - ADAPTIVE_IDLE_REPOSITION_HALF_WIDTH)
+					var left_move_score := left_error if right.planted else -INF
+					var right_move_score := right_error if left.planted else -INF
+					if left_move_score >= right_move_score and left_move_score >= 0.0:
+						outlier_side = 0
+					elif right_move_score >= 0.0:
+						outlier_side = 1
+					if outlier_side >= 0:
+						var normal := left_normal if outlier_side == 0 else right_normal
+						var actor_right := runner_body.global_basis.x.slide(normal).normalized()
+						var actor_forward := (-runner_body.global_basis.z).slide(normal).normalized()
+						var side_sign := -1.0 if outlier_side == 0 else 1.0
+						reposition_target = runner_body.global_position \
+							+ actor_right * side_sign * ADAPTIVE_IDLE_REPOSITION_HALF_WIDTH \
+							+ actor_forward * ADAPTIVE_IDLE_REPOSITION_FORWARD
+						reposition_target_valid = true
+	if outlier_side < 0:
+		return
+	var other := _ground_feet[1 - outlier_side]
+	if not other.anchored or other.releasing or not other.planted or other.weight < 0.85 \
+		or (other.support != null and not is_instance_valid(other.support)):
+		return
+	_adaptive_idle_reposition_pending[outlier_side] = true
+	_adaptive_idle_reposition_target_valid[outlier_side] = reposition_target_valid
+	_adaptive_idle_reposition_targets[outlier_side] = reposition_target
+	_start_ground_foot_release(outlier_side)
 
 
 func _advance_adaptive_turn_step(delta: float, idle_facing: bool) -> bool:
@@ -2209,6 +2506,15 @@ func get_visible_sole_world(side: int) -> Vector3:
 		return Vector3.INF
 	var ankle := (skel.get_global_transform_interpolated() * skel.get_bone_global_pose(_leg_bones[side][2])).origin
 	return _raw_ground_sole_world(skel, side, ankle, true)
+
+
+func get_visible_sole_basis_world(side: int) -> Basis:
+	var skel := get_skeleton()
+	if not _bones_ready or skel == null or side < 0 or side >= _leg_bones.size():
+		return Basis.IDENTITY
+	var ankle := skel.get_global_transform_interpolated() \
+		* skel.get_bone_global_pose(_leg_bones[side][2])
+	return (ankle.basis.orthonormalized() * _balance_shoe_rest_basis[side]).orthonormalized()
 
 
 func _can_use_ground_contacts() -> bool:
