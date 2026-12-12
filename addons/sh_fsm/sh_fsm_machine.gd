@@ -4,8 +4,14 @@ extends RefCounted
 ## Per-owner dispatcher over a shared, immutable ShFsmDefinition.
 ##
 ## A machine has no scene-tree or frame processing. Its owner explicitly calls
-## start(), send(), and advance(). Callbacks are synchronous; nested writes
+## start(), send(), and advance(). Callbacks are synchronous. Nested writes
 ## return BUSY while a write or callback is in progress.
+
+## Emitted for accepted outer start and send outcomes after recording history.
+signal transitioned(result: ShFsmResult)
+
+## Emitted for refused outer start and send outcomes after recording history.
+signal rejected(result: ShFsmResult)
 
 var _definition: ShFsmDefinition
 var _hooks: ShFsmHooks
@@ -14,11 +20,19 @@ var _state: ShFsmStateId
 var _elapsed_seconds: float = 0.0
 var _revision: int = 0
 var _busy: bool = false
+var _history_capacity: int = 0
+var _history: Array[ShFsmResult] = []
+var _history_next: int = 0
 
 
-func _init(definition: ShFsmDefinition, hooks: ShFsmHooks) -> void:
+func _init(
+	definition: ShFsmDefinition,
+	hooks: ShFsmHooks,
+	history_capacity: int = 0
+) -> void:
 	_definition = definition
 	_hooks = hooks
+	_history_capacity = maxi(0, history_capacity)
 
 
 ## Enter the definition's initial state once. Initial entry advances revision
@@ -130,6 +144,18 @@ func snapshot() -> ShFsmSnapshot:
 	return ShFsmSnapshot.new(_started, _state, _elapsed_seconds, _revision)
 
 
+## A detached, oldest-first copy of retained start/send outcomes.
+func history() -> Array[ShFsmResult]:
+	var records: Array[ShFsmResult] = []
+	var size := _history.size()
+	if _history_capacity <= 0 or size == 0:
+		return records
+	var oldest := _history_next if size == _history_capacity else 0
+	for offset in size:
+		records.append(_history[(oldest + offset) % size])
+	return records
+
+
 func _result(
 	code: ShFsmResult.Code,
 	reason: StringName,
@@ -149,5 +175,20 @@ func _result(
 
 
 func _finish(result: ShFsmResult) -> ShFsmResult:
+	_record(result)
+	if result.accepted:
+		transitioned.emit(result)
+	else:
+		rejected.emit(result)
 	_busy = false
 	return result
+
+
+func _record(result: ShFsmResult) -> void:
+	if _history_capacity <= 0:
+		return
+	if _history.size() < _history_capacity:
+		_history.append(result)
+	else:
+		_history[_history_next] = result
+	_history_next = (_history_next + 1) % _history_capacity

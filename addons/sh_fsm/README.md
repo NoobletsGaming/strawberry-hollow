@@ -59,7 +59,7 @@ the hook provider does not implement. The machine reports `MISSING_GUARD`.
 | `ShFsmSnapshot` | Read-only `started: bool`, `state: ShFsmStateId`, `elapsed_seconds: float`, and `revision: int`. A machine returns a point-in-time snapshot for inspection and guard checks. |
 | `ShFsmHooks` | Override `check(guard: StringName, before: ShFsmSnapshot, event: ShFsmEvent) -> ShFsmDecision` for guards. Override `exit_state(change: ShFsmResult, event: ShFsmEvent) -> void` and `enter_state(change: ShFsmResult, event: ShFsmEvent) -> void` for effects. Initial entry calls `enter_state` with a null event. |
 | `ShFsmResult` | Read-only `accepted: bool`, `code: Code`, `reason: StringName`, `guard: StringName`, `source: ShFsmStateId`, `event: ShFsmEventId`, `target: ShFsmStateId`, `transition: StringName`, `tag: StringName`, `elapsed_seconds: float`, and `revision: int`. |
-| `ShFsmMachine` | `new(definition: ShFsmDefinition, hooks: ShFsmHooks) -> ShFsmMachine`, `start() -> ShFsmResult`, `send(event: ShFsmEvent) -> ShFsmResult`, `advance(delta_seconds: float) -> ShFsmResult.Code`, `current_state() -> ShFsmStateId`, `elapsed_seconds() -> float`, and `snapshot() -> ShFsmSnapshot`. |
+| `ShFsmMachine` | `new(definition: ShFsmDefinition, hooks: ShFsmHooks, history_capacity: int = 0) -> ShFsmMachine`, `start() -> ShFsmResult`, `send(event: ShFsmEvent) -> ShFsmResult`, `advance(delta_seconds: float) -> ShFsmResult.Code`, `current_state() -> ShFsmStateId`, `elapsed_seconds() -> float`, `snapshot() -> ShFsmSnapshot`, and `history() -> Array[ShFsmResult]`. Signals are `transitioned(result: ShFsmResult)` and `rejected(result: ShFsmResult)`. |
 
 The builder rejects blank or duplicate state, event, and transition keys,
 missing or undeclared endpoints, undeclared events, duplicate source/event
@@ -99,6 +99,54 @@ ID. `snapshot()` reports the current `started`, `state`, `elapsed_seconds`,
 and `revision`. Revision starts at zero, advances for initial entry and each
 accepted transition, and stays fixed during time advancement.
 
+The constructor's `history_capacity` defaults to zero. A zero or negative
+capacity disables history. A positive capacity stores recent results in a
+bounded ring. Results append until it reaches capacity. After that, each new
+result replaces the oldest record in constant time. `history()` returns a
+detached array in oldest-first order.
+Every entry is an immutable `ShFsmResult` with IDs and scalar result data.
+History holds no event payloads, hooks or nodes.
+
+After an outer `start()` or `send()` finishes lifecycle callbacks, the machine
+records the result and emits one signal. Accepted start and transition results
+emit `transitioned`. Refused start and send calls emit `rejected`. History is
+updated before signal delivery. The write lock remains held during synchronous
+signal delivery, so nested writes return `BUSY` without recording or emitting another
+result. `advance()` does not add history or emit either signal. Signals are
+live notifications only. A late observer reads the current state from
+`current_state()` or `snapshot()`. Deferred callbacks run after dispatch and may
+see a newer revision.
+
+The order for an accepted transition is guard checks, exit callback, state
+commit, entry callback, history append, then `transitioned`. A rejected
+request has no lifecycle callbacks. Its result is recorded before `rejected`
+is emitted.
+
+## Examples and benchmark
+
+The timed gate shows a refused request and caller-controlled deadlines.
+
+```sh
+godot --headless --path . --script res://tests/sh_fsm/examples/timed_gate.gd
+```
+
+The two workers share a graph and handle typed orders independently.
+
+```sh
+godot --headless --path . --script res://tests/sh_fsm/examples/two_workers.gd
+```
+
+The benchmark compares dispatch and time advancement with history disabled
+and with a capacity of 64 records.
+
+```sh
+godot --headless --path . --script res://tests/sh_fsm/benchmark_fsm.gd
+```
+
+The examples print ordered outcomes for repeatable comparison. To run them
+in a clean project, copy `tests/sh_fsm/examples/` alongside the addon and
+scan the project with `godot --headless --editor --import --path .`.
+
 ## Result codes
 
 The following values belong to `ShFsmResult.Code`.
@@ -124,5 +172,6 @@ rejection.
 ## Scope and files
 
 The public scripts are under `addons/sh_fsm/`. There are no generated files,
-saved records, signals, or plugin settings. Addon checks are
-maintained in `tests/sh_fsm/` and do not add runtime dependencies.
+saved records, or plugin settings. The addon writes no files at runtime.
+Addon checks, examples, and the benchmark are maintained in `tests/sh_fsm/`
+and do not add runtime dependencies.
