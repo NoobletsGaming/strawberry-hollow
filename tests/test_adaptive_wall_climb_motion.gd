@@ -14,6 +14,14 @@ var _branch_hand_samples := 0
 var _branch_hand_worst_error := 0.0
 var _branch_hand_worst_context := ""
 var _support_local_body_worst_error := 0.0
+var _recovery_hand_sample_active := false
+var _recovery_hand_samples := 0
+var _recovery_hand_worst_error := 0.0
+var _recovery_hand_worst_context := ""
+var _recovery_pose: ChibiPoseModifier
+var _recovery_motion
+var _recovery_support: StaticBody3D
+var _recovery_limb := -1
 
 
 func _initialize() -> void:
@@ -152,6 +160,10 @@ func _run() -> void:
 			_check(_support_local_body_worst_error <= 0.005,
 				"The production capsule follows sustained support translation and rotation in the same body frame")
 
+	_support.collision_layer = 0
+	_support.collision_mask = 0
+	await _check_reachable_moving_destination(fixture)
+	await _check_unreachable_moving_destination(fixture)
 	await _check_directional_branch_catch(fixture)
 	fixture.queue_free()
 	await _frames(2)
@@ -168,6 +180,399 @@ func _accepted_support_contact(motion) -> Dictionary:
 			if not contact.is_empty() and contact.get("collider") == _support:
 				return contact
 	return {}
+
+
+func _check_reachable_moving_destination(fixture: Node3D) -> void:
+	var test_root := Node3D.new()
+	test_root.name = "ReachableMovingDestinationCase"
+	fixture.add_child(test_root)
+	var source := _add_transfer_source(test_root)
+	var destination := _add_transfer_destination(test_root)
+	var runner := RUNNER_SCENE.instantiate() as ParkourController
+	test_root.add_child(runner)
+	await _frames(12)
+	runner.reset_for_respawn(Vector3(-0.06, 0.66, 0.58))
+	runner.adaptive_grounded_movement = false
+	await _frames(1)
+	runner.adaptive_grounded_movement = true
+	runner.anim_ctrl.set_adaptive_traversal_enabled(true)
+	var mounted := runner._try_mount_wall(Vector3.FORWARD, true)
+	_check(mounted, "The transfer fixture mounts from its real source collision body")
+	if not mounted:
+		test_root.queue_free()
+		await _frames(2)
+		return
+	await _frames(24)
+	var motion = runner._wall_climb
+	_check(motion.phase == MOTION.Phase.HOLD,
+		"The source body settles into a valid production hold before the transfer control")
+	runner.chibi_input.set_touch_move(Vector2.RIGHT)
+	var accepted := false
+	for _tick in 16:
+		await _frames(1)
+		if motion.phase == MOTION.Phase.REACH \
+				and motion._planned[motion._lead].get("collider") == destination:
+			accepted = true
+			break
+	_check(accepted,
+		"Normal Right input accepts a distinct AnimatableBody destination during REACH")
+	if accepted:
+		_check(runner.anim_ctrl.is_adaptive_traversal_enabled()
+			and runner.anim_ctrl.current_state == "AdaptiveClimbRight"
+			and runner.anim_ctrl.anim_player.has_animation("adaptive/ClimbRight"),
+			"The production Adaptive climb-right animation beat plays during the transfer")
+		var source_hand: int = 1 - int(motion._lead)
+		var source_still_live: bool = not motion.contacts[source_hand].is_empty() \
+			and motion.contacts[source_hand].get("collider") == source \
+			and GEOMETRY.validate_adaptive_contact(runner, motion.contacts[source_hand])
+		_check(source_still_live,
+			"The accepted destination transfer retains its separate collision-backed source hand")
+		var target_shift := 0.02
+		var progress_at_start: float = motion._elapsed / maxf(motion._duration, 0.001)
+		for _tick in 8:
+			destination.position.x += target_shift / 8.0
+			await _frames(1)
+			if motion.phase != MOTION.Phase.REACH:
+				break
+			var plan: Dictionary = motion._planned[motion._lead]
+			_check(plan.get("collider") == destination
+				and GEOMETRY.validate_adaptive_contact(runner, plan),
+				"A small moving-target offset keeps the accepted destination collision-live")
+			_check(motion._can_reach(plan, motion._lead, motion._finish),
+				"The moving destination remains within planned rig reach")
+			_check(_runner_capsule_clear(runner, motion),
+				"The capsule stays clear while the reachable target moves")
+			if motion._elapsed / maxf(motion._duration, 0.001) >= 0.62:
+				runner.chibi_input.set_touch_move(Vector2.ZERO)
+		var completed := false
+		for _tick in 20:
+			if motion.phase == MOTION.Phase.HOLD:
+				completed = true
+				break
+			await _frames(1)
+			if motion.phase == MOTION.Phase.REACH \
+					and motion._elapsed / maxf(motion._duration, 0.001) >= 0.62:
+				runner.chibi_input.set_touch_move(Vector2.ZERO)
+		_check(completed and motion.phase == MOTION.Phase.HOLD,
+			"The reachable moving destination completes into HOLD")
+		var reached_destination := false
+		var retained_source := false
+		for limb in 2:
+			reached_destination = reached_destination or motion.contacts[limb].get("collider") == destination
+			retained_source = retained_source or motion.contacts[limb].get("collider") == source
+		_check(reached_destination and retained_source,
+			"The completed handoff retains one source hand while accepting the destination")
+		print("Reachable destination: start_progress=%.3f moved=%.3f final_phase=%s root=%s" % [
+			progress_at_start, destination.position.x - 0.9, motion.phase, runner.global_position
+		])
+	runner.chibi_input.set_touch_move(Vector2.ZERO)
+	test_root.queue_free()
+	await _frames(2)
+
+
+func _check_unreachable_moving_destination(fixture: Node3D) -> void:
+	var test_root := Node3D.new()
+	test_root.name = "UnreachableMovingDestinationCase"
+	fixture.add_child(test_root)
+	var source := _add_transfer_source(test_root)
+	var destination := _add_transfer_destination(test_root)
+	var runner := RUNNER_SCENE.instantiate() as ParkourController
+	test_root.add_child(runner)
+	await _frames(12)
+	runner.reset_for_respawn(Vector3(-0.06, 0.66, 0.58))
+	runner.adaptive_grounded_movement = false
+	await _frames(1)
+	runner.adaptive_grounded_movement = true
+	runner.anim_ctrl.set_adaptive_traversal_enabled(true)
+	var mounted := runner._try_mount_wall(Vector3.FORWARD, true)
+	_check(mounted, "The recovery fixture mounts from its real source collision body")
+	if not mounted:
+		test_root.queue_free()
+		await _frames(2)
+		return
+	await _frames(24)
+	var motion = runner._wall_climb
+	_check(motion.phase == MOTION.Phase.HOLD,
+		"The recovery fixture starts from a settled source hold")
+	runner.chibi_input.set_touch_move(Vector2.RIGHT)
+	var accepted := false
+	for _tick in 16:
+		await _frames(1)
+		if motion.phase == MOTION.Phase.REACH \
+				and motion._planned[motion._lead].get("collider") == destination:
+			accepted = true
+			break
+	_check(accepted,
+		"Normal Right input accepts the moving target before it leaves reach")
+	if accepted:
+		_check(runner.anim_ctrl.is_adaptive_traversal_enabled()
+			and runner.anim_ctrl.current_state == "AdaptiveClimbRight"
+			and runner.anim_ctrl.anim_player.has_animation("adaptive/ClimbRight"),
+			"The moving-target transfer plays its authored Adaptive climb-right beat")
+		var source_hand: int = 1 - int(motion._lead)
+		var source_contact: Dictionary = motion.contacts[source_hand]
+		_check(source_contact.get("collider") == source \
+			and GEOMETRY.validate_adaptive_contact(runner, source_contact),
+			"The destination begins as a distinct, collision-valid contact while source stays valid")
+		_recovery_motion = motion
+		_recovery_pose = runner.pose_mod
+		_recovery_support = source
+		_recovery_limb = source_hand
+		_recovery_hand_samples = 0
+		_recovery_hand_worst_error = 0.0
+		_recovery_hand_worst_context = ""
+		_recovery_hand_sample_active = true
+		var skeleton := runner.pose_mod.get_skeleton()
+		var recovery_sampler := _sample_recovery_support_hand
+		skeleton.skeleton_updated.connect(recovery_sampler)
+		var initial_root: Vector3 = motion._start
+		var target_shift := 0.0
+		var lost_reach := false
+		var lost_progress := 1.0
+		var reverse_started := false
+		var capsule_probes := 0
+		var safety_failures := 0
+		var largest_root_step := 0.0
+		var prior_root: Vector3 = runner.global_position
+		# Move only the accepted destination. The source remains a separate static
+		# support and the target's collision stays enabled throughout this replay.
+		for _tick in 18:
+			destination.position.x += 0.05
+			target_shift += 0.05
+			await _frames(1)
+			if motion.phase != MOTION.Phase.REACH:
+				break
+			var target_contact: Dictionary = motion._planned[motion._lead]
+			var target_is_live: bool = target_contact.get("collider") == destination \
+				and GEOMETRY.validate_adaptive_contact(runner, target_contact)
+			var destination_reachable_at_finish: bool = motion._can_reach(
+				target_contact, motion._lead, motion._finish
+			)
+			var progress: float = motion._elapsed / maxf(motion._duration, 0.001)
+			if target_is_live and not destination_reachable_at_finish:
+				lost_reach = true
+				lost_progress = progress
+				reverse_started = motion._reach_reversing
+				print("Moving destination left reach: moved=%.3f progress=%.3f root=%s finish=%s live=%s reversing=%s" % [
+					target_shift, progress, runner.global_position, motion._finish,
+					target_is_live, reverse_started
+				])
+				break
+			_check(target_is_live,
+				"The destination stays collision-valid while it moves away from the source")
+			_check(_runner_capsule_clear(runner, motion),
+				"The capsule stays clear as the destination moves during REACH")
+			capsule_probes += 1
+			var root_step := runner.global_position.distance_to(prior_root)
+			largest_root_step = maxf(largest_root_step, root_step)
+			prior_root = runner.global_position
+			_check(motion.contacts[source_hand].get("collider") == source \
+				and GEOMETRY.validate_adaptive_contact(runner, motion.contacts[source_hand]),
+				"The source contact remains collision-valid while the target leaves reach")
+			if progress >= 0.55:
+				runner.chibi_input.set_touch_move(Vector2.ZERO)
+		_check(lost_reach and lost_progress < 0.55,
+			"The live destination is detected outside planned reach before commitment")
+		_check(reverse_started,
+			"The supported reach reverses immediately through its existing contact path")
+		if reverse_started:
+			_check(runner.anim_ctrl.current_state == "AdaptiveClimbRight",
+				"The authored climb beat stays active while IK retraces to the source")
+		if lost_reach:
+			_check(GEOMETRY.validate_adaptive_contact(runner,
+				motion._planned[motion._lead]),
+				"The unreachable destination itself remains collision-valid after detection")
+			_check(GEOMETRY.validate_adaptive_contact(runner, motion.contacts[source_hand]),
+				"The last valid source hand remains collision-valid at reversal start")
+			var recovered := false
+			for _tick in 36:
+				await _frames(1)
+				var root_step := runner.global_position.distance_to(prior_root)
+				largest_root_step = maxf(largest_root_step, root_step)
+				prior_root = runner.global_position
+				if motion.phase == MOTION.Phase.REACH and motion._reach_reversing:
+					reverse_started = true
+					capsule_probes += 1
+					if not _runner_capsule_clear(runner, motion):
+						safety_failures += 1
+					if motion.contacts[source_hand].get("collider") != source \
+							or not GEOMETRY.validate_adaptive_contact(runner, motion.contacts[source_hand]):
+						safety_failures += 1
+				if motion.phase == MOTION.Phase.HOLD:
+					recovered = true
+					break
+			runner.chibi_input.set_touch_move(Vector2.ZERO)
+			_check(recovered and runner.current_state == "Climbing",
+				"The runner returns to a supported source HOLD without entering a fall")
+			_check(runner.global_position.distance_to(initial_root) <= 0.015,
+				"Recovery smoothly retraces to the original source stance")
+			_check(capsule_probes >= 4 and safety_failures == 0,
+				"The full capsule stays clear and the source support stays valid through reversal")
+			_check(largest_root_step < 0.06,
+				"The return follows small continuous root steps without snapping")
+			var stale_destination_anchor := false
+			var duplicate_hands := false
+			for limb in 4:
+				stale_destination_anchor = stale_destination_anchor \
+					or motion.contacts[limb].get("collider") == destination \
+					or motion._planned[limb].get("collider") == destination
+			for first in 2:
+				for second in range(first + 1, 2):
+					if not motion.contacts[first].is_empty() and not motion.contacts[second].is_empty():
+						duplicate_hands = duplicate_hands or (motion.contacts[first]["point"] as Vector3).distance_to(
+							motion.contacts[second]["point"] as Vector3
+						) < 0.09
+			_check(not stale_destination_anchor,
+				"Recovery clears all planned and accepted references to the unreachable target")
+			_check(not duplicate_hands,
+				"Recovery does not duplicate an accepted hand anchor")
+		skeleton.skeleton_updated.disconnect(recovery_sampler)
+		_recovery_hand_sample_active = false
+		print("Moving destination recovery: shift=%.3f loss_progress=%.3f reverse=%s root_step_max=%.4f safety_samples=%d source_hand_samples=%d max_error=%.4f m (%s)" % [
+			target_shift, lost_progress, reverse_started, largest_root_step,
+			capsule_probes, _recovery_hand_samples, _recovery_hand_worst_error,
+			_recovery_hand_worst_context
+		])
+		_check(_recovery_hand_samples >= 4 and _recovery_hand_worst_error <= 0.03,
+			"The source hand remains planted within 3 cm through the recovery blend")
+		_check(motion.phase == MOTION.Phase.HOLD,
+			"The completed recovery has no stale REACH state")
+		# Return the unheld destination to its starting location, then exercise
+		# late invalidation on a fresh accepted transfer with the same two bodies.
+		for _tick in 10:
+			destination.position.x -= 0.025
+			await _frames(1)
+		runner.chibi_input.set_touch_move(Vector2.RIGHT)
+		var late_accepted := false
+		for _tick in 16:
+			await _frames(1)
+			if motion.phase == MOTION.Phase.REACH \
+					and motion._planned[motion._lead].get("collider") == destination:
+				late_accepted = true
+				break
+		_check(late_accepted,
+			"The same real source and destination accept a second transfer")
+		if late_accepted:
+			var late_source_hand: int = 1 - int(motion._lead)
+			var late_progress := 0.0
+			var late_source_reachable := true
+			for _tick in 24:
+				await _frames(1)
+				if motion.phase != MOTION.Phase.REACH:
+					break
+				late_progress = motion._elapsed / maxf(motion._duration, 0.001)
+				if late_progress >= 0.62:
+					runner.chibi_input.set_touch_move(Vector2.ZERO)
+				late_source_reachable = motion._can_reach(
+					motion.contacts[late_source_hand], late_source_hand, runner.global_position
+				)
+				if late_progress >= 0.70 and not late_source_reachable:
+					break
+				if late_progress >= 0.97:
+					break
+			var late_destination_contact: Dictionary = motion._planned[motion._lead].duplicate(true)
+			_check(late_progress >= 0.55,
+				"The second transfer is committed before the destination moves")
+			_check(late_destination_contact.get("collider") == destination \
+				and GEOMETRY.validate_adaptive_contact(runner, late_destination_contact),
+				"The committed transfer still has a collision-live destination")
+			_check(not late_source_reachable,
+				"At committed progress, the retained source hand is already outside rig reach")
+			print("Committed destination setup: progress=%.3f root=%s source_reachable=%s" % [
+				late_progress, runner.global_position, late_source_reachable
+			])
+			var late_shift := 0.0
+			var late_destination_live := true
+			for _tick in 10:
+				destination.position.x += 0.14
+				late_shift += 0.14
+				await _frames(1)
+				late_destination_live = late_destination_live \
+					and GEOMETRY.validate_adaptive_contact(runner, late_destination_contact)
+				if motion.phase != MOTION.Phase.REACH:
+					break
+			_check(late_destination_live,
+				"Late destination movement preserves its actual collision support")
+			await _frames(1)
+			var airborne_release: bool = runner.current_state == "Locomotion" \
+				and motion.phase == MOTION.Phase.IDLE \
+				and not runner.is_wall_climbing() and runner.velocity.y < 0.0 \
+				and not runner.is_on_floor()
+			_check(airborne_release,
+				"Late target loss releases to air when the source is beyond rig reach")
+			_check(motion.contacts.all(func(contact: Dictionary) -> bool: return contact.is_empty()),
+				"The late unsupported release clears stale contact anchors")
+			_check(_runner_capsule_clear(runner, motion),
+				"The full capsule remains clear after committed source loss")
+			print("Committed destination outcome: progress=%.3f shift=%.3f source_reachable=%s state=%s phase=%s velocity=%s" % [
+				late_progress, late_shift, late_source_reachable, runner.current_state, motion.phase, runner.velocity
+			])
+	runner.chibi_input.set_touch_move(Vector2.ZERO)
+	test_root.queue_free()
+	await _frames(2)
+
+
+func _add_transfer_source(parent: Node3D) -> StaticBody3D:
+	var source := StaticBody3D.new()
+	source.name = "TransferSourceFace"
+	source.position = Vector3(-1.2, 0.8, -0.1)
+	source.collision_layer = 1
+	source.collision_mask = 1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.8, 1.6, 0.2)
+	shape.shape = box
+	source.add_child(shape)
+	parent.add_child(source)
+	return source
+
+
+func _add_transfer_destination(parent: Node3D) -> AnimatableBody3D:
+	var destination := AnimatableBody3D.new()
+	destination.name = "TransferDestinationFace"
+	destination.position = Vector3(0.9, 0.8, -0.1)
+	destination.collision_layer = 1
+	destination.collision_mask = 1
+	destination.sync_to_physics = true
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.4, 1.6, 0.2)
+	shape.shape = box
+	destination.add_child(shape)
+	parent.add_child(destination)
+	return destination
+
+
+func _runner_capsule_clear(runner: ParkourController, motion) -> bool:
+	return runner.get_world_3d().direct_space_state.intersect_shape(
+		motion._shape_at(runner.global_position), 2
+	).is_empty()
+
+
+func _sample_recovery_support_hand() -> void:
+	if not _recovery_hand_sample_active or _recovery_motion == null \
+			or _recovery_pose == null or _recovery_support == null:
+		return
+	if _recovery_motion.phase != MOTION.Phase.REACH or not _recovery_motion._reach_reversing:
+		return
+	var limb := _recovery_limb
+	if limb < 0 or _recovery_pose._wall_locked_supports[limb] != _recovery_support \
+			or _recovery_pose._wall_weights[limb] < 0.80:
+		return
+	var skeleton := _recovery_pose.get_skeleton()
+	if skeleton == null:
+		return
+	var bone := _recovery_pose._arms[limb].bones[2]
+	var actual := skeleton.get_global_transform_interpolated() * skeleton.get_bone_global_pose(bone)
+	var expected := _recovery_support.get_global_transform_interpolated() \
+		* _recovery_pose._wall_locked_frames[limb]
+	var error := actual.origin.distance_to(expected.origin)
+	_recovery_hand_samples += 1
+	if error > _recovery_hand_worst_error:
+		_recovery_hand_worst_error = error
+		_recovery_hand_worst_context = "limb=%d actual=%s expected=%s" % [
+			limb, actual.origin, expected.origin
+		]
 
 
 func _check_directional_branch_catch(fixture: Node3D) -> void:

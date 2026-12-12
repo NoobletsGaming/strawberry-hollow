@@ -861,14 +861,28 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 
 	if not _contact_is_live(_planned[_lead]):
 		return _mark_lateral_gap_failure(_cancel_transfer())
+	if _adaptive_surface and phase == Phase.REACH and _reach_is_lateral \
+			and not _reach_reversing \
+			and _elapsed / maxf(_duration, 0.001) < LATERAL_REACH_COMMIT_PROGRESS \
+			and not _can_reach(_planned[_lead], _lead, _finish):
+		# A separate moving destination may remain collision-live while moving
+		# beyond the accepted hand's reach. Cancel before commitment by retracing
+		# the existing path, keeping its source hand planted throughout recovery.
+		if _can_retrace_reach_to_source():
+			_reach_reversing = true
+		else:
+			return _mark_lateral_gap_failure(Result.FALL)
 	if _adaptive_surface and phase == Phase.REACH \
+			and not _reach_reversing \
 			and _elapsed / maxf(_duration, 0.001) >= LATERAL_REACH_COMMIT_PROGRESS:
 		# A moving target can stay collision-live while leaving the hand outside
-		# the rig's reach. Revalidate against the runner's current path position;
-		# cancel through the last accepted stance while it is still available.
+		# the rig's reach. Revalidate against the runner's current path position.
 		var projected_feet := _path_position(_elapsed / maxf(_duration, 0.001))
 		if not _can_reach(_planned[_lead], _lead, projected_feet):
-			return _mark_lateral_gap_failure(_cancel_transfer())
+			if _can_retrace_reach_to_source():
+				_reach_reversing = true
+			else:
+				return _mark_lateral_gap_failure(Result.FALL)
 	if phase == Phase.REACH and _elapsed < _duration * 0.55 and not _contact_is_live(contacts[1 - _lead]):
 		return _mark_lateral_gap_failure(_cancel_transfer())
 	if allow_reach_cancel and _reach_is_lateral and not _reach_reversing \
@@ -1575,6 +1589,15 @@ func _cancel_transfer() -> Result:
 		_begin({"feet": _start, "contacts": fallback, "lead": 1 - _lead}, Phase.ATTACH, 0.16)
 		return Result.CONTINUE
 	return Result.FALL
+
+
+func _can_retrace_reach_to_source() -> bool:
+	if phase != Phase.REACH or not _reach_is_lateral or _lead < 0 or _lead >= 2:
+		return false
+	var source_hand := 1 - _lead
+	return _contact_is_live(contacts[source_hand]) \
+		and _can_reach(contacts[source_hand], source_hand, _runner.global_position) \
+		and _clear_segment(_runner.global_position, _start)
 
 
 func _mark_lateral_gap_failure(result: Result) -> Result:
