@@ -30,14 +30,21 @@ const SAVE_FAILED := "Your room could not be saved. It will try again with your 
 const FROM_BACKUP := "Your last save was damaged, so the room before it was restored."
 const UNREADABLE := "Your saved room could not be read. It has been kept aside."
 
-## Where the arrangement is kept. Empty keeps nothing. Set before entering the tree.
-var save_path := "user://homes/intro_home.json"
+## The arrangement is the `building` record of the `intro` world scope.
+const IN_WORLD_SCOPE := "world"
+
+## Where the arrangement is kept: `IN_WORLD_SCOPE` for the world's own
+## record, a file path to keep it there instead (tests), or empty to keep
+## nothing. Set before entering the tree.
+var save_path := IN_WORLD_SCOPE
 
 ## This visit's world session, created in _ready() and freed with the level. Pass it down; never look it up.
 var world_session: WorldSession
 
 var layout := BuildLayout.new()
 var builder: Builder
+## The arrangement's save record, or null when nothing is kept.
+var record: BuildRecord
 
 @onready var runner: ParkourController = $ChibiRunner
 @onready var shell: Node3D = $HomeShell
@@ -76,11 +83,18 @@ func _set_up_building() -> void:
 	layout.add_protected(Rect2(-0.7, -0.2, 1.4, 0.2), "Keep the doorway sill clear")
 	for peg: Array in [[&"north_left", -0.4], [&"north_right", 1.6]]:
 		_add_peg(peg[0], peg[1])
-	var loaded := BuildSave.Loaded.NOTHING
-	if not save_path.is_empty():
-		loaded = BuildSave.read(save_path, layout)
+	var loaded := SaveLoad.Result.FRESH
+	var scope := WorldSaveService.of(world_session).scope if world_session != null else null
+	if not save_path.is_empty() and scope != null:
+		record = BuildRecord.new(layout)
+		if save_path != IN_WORLD_SCOPE:
+			record.path_override = save_path
+		if scope.register(record):
+			loaded = record.load_result
+		else:
+			record = null
 	# A saved room is kept as it is, even with the desk gone.
-	if loaded == BuildSave.Loaded.NOTHING or loaded == BuildSave.Loaded.UNREADABLE:
+	if loaded == SaveLoad.Result.FRESH or loaded == SaveLoad.Result.UNREADABLE:
 		layout.commit({"id": 0, "def": &"writing_desk", "owner": BuildLayout.LEVEL,
 				"surface": &"bedroom_floor", "at": DESK_AT, "yaw": 0.0})
 		layout.clear_history()
@@ -93,9 +107,9 @@ func _set_up_building() -> void:
 	builder.name = "Builder"
 	add_child(builder)
 	builder.setup(layout, world, build_view, offered)
-	if loaded == BuildSave.Loaded.BACKUP:
+	if loaded == SaveLoad.Result.BACKUP:
 		builder.warning = FROM_BACKUP
-	elif loaded == BuildSave.Loaded.UNREADABLE:
+	elif loaded == SaveLoad.Result.UNREADABLE:
 		builder.warning = UNREADABLE
 	layout.changed.connect(_save)
 	build_view.entered.connect(func() -> void: layout.set_visitor(runner.global_position))
@@ -106,8 +120,8 @@ func _set_up_building() -> void:
 
 
 func _save() -> void:
-	if not save_path.is_empty():
-		builder.warning = "" if BuildSave.write(save_path, layout) else SAVE_FAILED
+	if record != null:
+		builder.warning = "" if record.save_now() else SAVE_FAILED
 
 
 ## A picture hangs just below its peg, flat to the north wall, facing the room.

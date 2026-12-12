@@ -11,13 +11,16 @@ extends RefCounted
 ## They are looked up from the level's tree, not by global name, so level
 ## scripts still compile where autoload names are not registered yet.
 ##
-## Later services join here, not in the levels: the event bus (#29), the
-## world save (#9 through #102) and the view binder (#10).
+## Every session gets a `WorldSaveService`: the world's `sh_save` scope, fed
+## by the `SaveHub` moments. Later services join here, not in the levels: the
+## event bus (#29), the simulation's save (#9) and the view binder (#10).
 
 
 ## Create, attach and start the level's session. `simulated` adds the living
 ## world simulation, driven by `WorldClock`; levels without the world clock
 ## pass false. The simulation gets the shared plant rules (`PlantRules`).
+## The level registers its own records (a room) in
+## `WorldSaveService.of(session).scope` after this returns.
 ## `runner` is tracked as the `runner` interest source.
 static func open(level: Node, world_id: StringName, runner: Node3D = null,
 		simulated := true) -> WorldSession:
@@ -30,8 +33,10 @@ static func open(level: Node, world_id: StringName, runner: Node3D = null,
 		var sim := SimService.new(String(world_id).hash())
 		session.add_service(sim)
 		PlantRules.install(sim.scheduler)
-	session.add_service(SavePointsBridge.new(
-			root.get_node_or_null(^"SavePoints") as SavePointsBridge.SavePointsScript))
+	# Added last so it closes first, while the services whose records it
+	# writes still hold them.
+	session.add_service(WorldSaveService.new(
+			root.get_node_or_null(^"SaveHub") as WorldSaveService.SaveHubScript))
 	if runner != null:
 		session.interest.track(&"runner", runner)
 	level.add_child(session)
