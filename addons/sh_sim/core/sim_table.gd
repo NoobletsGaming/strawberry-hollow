@@ -4,6 +4,10 @@ extends RefCounted
 ## One component's rows, keyed by entity ID. A row is a small dictionary of
 ## plain values. Storage only: `SimWorld` is the one writer and keeps the change
 ## list, so rules and views go through the world, never through a table.
+## `SimColumns` stores a component as packed columns behind the same methods.
+
+## Results of `set_value`.
+enum { MISSING, SAME, SET }
 
 var component: StringName
 var _rows: Dictionary[int, Dictionary] = {}
@@ -36,6 +40,26 @@ func ids() -> Array[int]:
 	var found: Array[int] = []
 	found.assign(_rows.keys())
 	return found
+
+
+## One value, or `fallback` if the entity has no row or the row no such field.
+func get_value(id: int, field: StringName, fallback: Variant = null) -> Variant:
+	var found: Variant = _rows.get(id)
+	return found.get(field, fallback) if found != null else fallback
+
+
+## Set one value. Returns `MISSING` if the entity has no row (or, in
+## `SimColumns`, the field is not a column), `SAME` if it already held exactly
+## that value and `SET` if it changed.
+func set_value(id: int, field: StringName, value: Variant) -> int:
+	var found: Variant = _rows.get(id)
+	if found == null:
+		return MISSING
+	var old: Variant = found.get(field)
+	if found.has(field) and typeof(old) == typeof(value) and old == value:
+		return SAME
+	found[field] = value
+	return SET
 
 
 func put(id: int, values: Dictionary) -> void:
