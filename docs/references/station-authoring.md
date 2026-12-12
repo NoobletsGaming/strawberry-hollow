@@ -82,24 +82,25 @@ the same typed station offer contract.
 ## Playtest the example
 
 Open the fixture scene in Godot and use **Run Current Scene (F6)**. It instances
-the production `features/runner/chibi_runner.tscn` with its default movement profile.
+the production `features/runner/chibi_runner.tscn` and leaves its movement
+profile unchanged.
 
 On desktop, start on the step and face the brown branch. Hold **W** toward it,
 then release **W** to brake near the edge. Press **W** and **Space** together,
 release **Space** after the press registers, and keep **W** held for about a
 quarter-second while Chibi rises. Release **W** and let Chibi land on the
-perch. Tap **Space** again to jump away. Repeat from the marked rear step to
-confirm the front-only restriction. Use the same approach on the blue branch
-to see its higher-priority trampoline take the shared top contact. The front
-steps are joined. Walk to the second lane with **D**.
+perch. Tap **Space** again to jump away. Repeat from the rear step behind the
+brown branch to confirm the front-only restriction. Use the same approach on
+the blue branch to see its higher-priority trampoline take the shared top
+contact. The front steps are joined. Walk to the second lane with **D**.
 
 On a landscape touch layout, push the left movement stick toward the brown
 branch, then recenter it to brake. Push it forward while tapping the on-screen
 **Jump** button. Release **Jump** after the press registers, keep the stick
 forward for about a quarter-second while Chibi rises, then recenter it and let
-Chibi land. Tap **Jump** again to leave. Repeat from the marked rear step, then
-use the same sequence on the blue branch. The automated station authoring
-check exercises these valid and restricted routes, the multi-capability route,
+Chibi land. Tap **Jump** again to leave. Repeat from the rear step behind the
+brown branch, then use the same sequence on the blue branch. The automated
+station authoring check exercises both approaches, the multi-capability route
 and perch exit through Chibi's simulated touch input path.
 
 The following command checks authoring and persistence in an isolated test folder.
