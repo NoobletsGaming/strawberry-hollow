@@ -39,6 +39,19 @@ const TAP_CASES: Array[Dictionary] = [
 		"check_transfer": true,
 	},
 	{
+		"name": "relaxed repeated gentle taps",
+		"steps": [
+			{"actions": [&"move_forward"], "ticks": 4},
+			{"actions": [], "ticks": 14},
+			{"actions": [&"move_forward"], "ticks": 4},
+			{"actions": [], "ticks": 14},
+			{"actions": [&"move_forward"], "ticks": 4},
+			{"actions": [], "ticks": 66},
+		],
+		"check_transfer": true,
+		"check_relaxed_coast": true,
+	},
+	{
 		"name": "forward to backward tap",
 		"steps": [
 			{"actions": [&"move_forward"], "ticks": 4},
@@ -98,6 +111,10 @@ const MIN_NEUTRAL_STANCE_WIDTH := 0.10
 const MAX_NEUTRAL_STANCE_WIDTH := 0.55
 const MAX_NEUTRAL_FORE_AFT_SEPARATION := 0.45
 const MIN_REPOSITION_DISTANCE := 0.02
+const MAX_PLANTED_TARGET_DRIFT_AFTER_TAP := 0.08
+const MAX_LEFT_SOLE_DISPLACEMENT_AFTER_REST := 0.06
+const SECOND_TAP_COAST_TICKS := 14
+const COAST_SUPPORT_GRACE_TICKS := 2
 
 var _checks := 0
 var _failures := 0
@@ -106,10 +123,12 @@ var _latest_post_ik_feet: Array[Dictionary] = []
 
 
 func _initialize() -> void:
+	Engine.physics_ticks_per_second = 60
 	call_deferred("_run")
 
 
 func _run() -> void:
+	_check(Engine.physics_ticks_per_second == 60, "Gentle-tap replay uses deterministic 60 Hz physics ticks")
 	var baseline_course := await _open_course(false)
 	if baseline_course == null:
 		_finish()
@@ -141,6 +160,8 @@ func _run() -> void:
 		_check_settled_idle(case_name, adaptive_result)
 		if bool(case_value.get("check_transfer", false)):
 			_check_short_transfer(case_name, adaptive_result)
+		if bool(case_value.get("check_relaxed_coast", false)):
+			_check_relaxed_tap_coast(adaptive_result)
 		_print_case_summary(case_name, adaptive_result)
 	_check_repeated_tap_continues(adaptive_results)
 
@@ -190,19 +211,27 @@ func _play_case(course: Node3D, case_data: Dictionary, capture_pose: bool) -> Di
 	if capture_pose:
 		initial_feet = _copy_post_ik_feet(runner)
 	var samples: Array[Dictionary] = []
+	var phases: Array[Dictionary] = []
 	var active_actions: Array[StringName] = []
 	for step_value: Dictionary in case_data["steps"]:
 		var next_actions := _to_action_names(step_value.get("actions", []))
 		if not _same_action_set(active_actions, next_actions):
 			_apply_actions(next_actions)
 			active_actions = next_actions
+		var phase_start := samples.size()
 		for _tick in int(step_value.get("ticks", 0)):
 			await physics_frame
 			samples.append(_capture_sample(runner, capture_pose))
+		phases.append({
+			"actions": next_actions.duplicate(),
+			"start": phase_start,
+			"end": samples.size(),
+		})
 	_clear_actions(runner)
 	return {
 		"start": start_position,
 		"samples": samples,
+		"phases": phases,
 		"initial_feet": initial_feet,
 		"adaptive": capture_pose,
 	}
@@ -448,6 +477,73 @@ func _check_repeated_tap_continues(results: Dictionary) -> void:
 	_check(repeated_travel >= isolated_travel + MIN_REPOSITION_DISTANCE,
 		"The second gentle tap advances the step already underway (isolated %.3f m, repeated %.3f m)"
 		% [isolated_travel, repeated_travel])
+
+
+func _check_relaxed_tap_coast(result: Dictionary) -> void:
+	var phases: Array = result.get("phases", [])
+	var samples: Array = result.get("samples", [])
+	if not _check(phases.size() == 6 and samples.size() > 0,
+		"Repeated gentle-tap replay records all six scheduled press and coast phases"):
+		return
+	# Phase 3 is the 14-tick coast after tap two, where the previous capture
+	# lost firm support around tick 36 and moved a planted target 19 cm at tick 38.
+	var coast: Dictionary = phases[3]
+	var coast_start := int(coast["start"])
+	var coast_end := int(coast["end"])
+	var unsupported_coast_ticks := 0
+	var checked_coast_ticks := 0
+	var max_planted_target_drift := 0.0
+	var max_left_sole_displacement := 0.0
+	var target_anchors: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var anchor_valid: Array[bool] = [false, false]
+	var first_rest_feet: Array = samples[coast_start].get("feet", [])
+	var left_first_rest_sole := Vector3.ZERO
+	var can_measure_left_sole := first_rest_feet.size() == 2
+	if can_measure_left_sole:
+		left_first_rest_sole = Vector3(first_rest_feet[0]["visible_sole"])
+	for sample_index in range(coast_start, coast_end):
+		var sample_value: Dictionary = samples[sample_index]
+		var feet: Array = sample_value.get("feet", [])
+		if sample_index > coast_start and feet.size() == 2:
+			# Side zero is the left shoe; this checks the visible post-IK sole even
+			# when it leaves its target and is no longer marked planted.
+			var left_sole: Vector3 = feet[0]["visible_sole"]
+			max_left_sole_displacement = maxf(max_left_sole_displacement,
+				left_sole.distance_to(left_first_rest_sole))
+		var has_steady_support := false
+		if feet.size() == 2:
+			for side in 2:
+				var foot: Dictionary = feet[side]
+				var stable_contact := bool(foot["planted"]) and bool(foot["target_valid"]) \
+					and float(foot["weight"]) >= 0.85 and float(foot["sole_error"]) <= MAX_SOLE_ERROR
+				if stable_contact:
+					has_steady_support = true
+					var target: Vector3 = foot["target"]
+					if anchor_valid[side]:
+						max_planted_target_drift = maxf(max_planted_target_drift,
+							target.distance_to(target_anchors[side]))
+					else:
+						target_anchors[side] = target
+						anchor_valid[side] = true
+				else:
+					# A true swing/replant may choose a new contact. The regression
+					# constrains drift only while the same foot remains planted.
+					anchor_valid[side] = false
+		if sample_index - coast_start >= COAST_SUPPORT_GRACE_TICKS:
+			checked_coast_ticks += 1
+			if not has_steady_support:
+				unsupported_coast_ticks += 1
+	_check(coast_end - coast_start == SECOND_TAP_COAST_TICKS
+		and checked_coast_ticks == SECOND_TAP_COAST_TICKS - COAST_SUPPORT_GRACE_TICKS
+		and unsupported_coast_ticks == 0,
+		"The second-tap coast keeps a planted foot under Chibi (%d unsupported ticks of %d)"
+		% [unsupported_coast_ticks, checked_coast_ticks])
+	_check(max_planted_target_drift <= MAX_PLANTED_TARGET_DRIFT_AFTER_TAP,
+		"The second-tap stop does not pull a continuously planted foot into a catch-up step (%.3f m drift)"
+		% max_planted_target_drift)
+	_check(can_measure_left_sole and max_left_sole_displacement <= MAX_LEFT_SOLE_DISPLACEMENT_AFTER_REST,
+		"The left post-IK shoe stays within 6 cm of its first rest sample (%.3f m max displacement)"
+		% max_left_sole_displacement)
 
 
 func _result_planar_travel(result: Dictionary) -> float:

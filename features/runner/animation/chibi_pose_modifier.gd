@@ -58,6 +58,7 @@ const ADAPTIVE_IDLE_REPOSITION_BLEND_DURATION := 0.12
 const ADAPTIVE_TAP_SUPPORT_MAX_DISTANCE := 0.28
 const ADAPTIVE_TAP_SUPPORT_MAX_DURATION := 0.36
 const ADAPTIVE_TAP_SUPPORT_MAX_SPEED := 3.2
+const ADAPTIVE_TAP_STEP_HISTORY_DURATION := 0.72
 const ADAPTIVE_BRAKE_PREP_MIN_SPEED := 0.65
 const ADAPTIVE_BRAKE_PREP_MAX_SPEED := 3.2
 const ADAPTIVE_BRAKE_ACCEL_START := 1.5
@@ -328,6 +329,10 @@ var _adaptive_tap_support_elapsed := 0.0
 var _adaptive_tap_support_distance := 0.0
 var _adaptive_tap_other_swing_seen := false
 var _adaptive_tap_recenter_allowed := false
+var _adaptive_tap_previous_support_side := -1
+var _adaptive_tap_previous_direction := Vector3.ZERO
+var _adaptive_tap_history_elapsed := 0.0
+var _adaptive_tap_swing_release_side := -1
 var _adaptive_was_idle_support := false
 var _adaptive_idle_reposition_pending: Array[bool] = [false, false]
 var _adaptive_idle_reposition_target_valid: Array[bool] = [false, false]
@@ -1261,7 +1266,8 @@ func update_ground_targets(delta: float) -> void:
 		for side in 2:
 			var idle_foot := _ground_feet[side]
 			if idle_foot.anchored and idle_foot.releasing \
-				and not _adaptive_idle_reposition_pending[side]:
+				and not _adaptive_idle_reposition_pending[side] \
+				and side != _adaptive_tap_swing_release_side:
 				idle_foot.releasing = false
 				idle_foot.planted = false
 				idle_foot.release_elapsed = 0.0
@@ -1956,6 +1962,10 @@ func _reset_adaptive_ground_pose() -> void:
 	_adaptive_tap_support_distance = 0.0
 	_adaptive_tap_other_swing_seen = false
 	_adaptive_tap_recenter_allowed = false
+	_adaptive_tap_previous_support_side = -1
+	_adaptive_tap_previous_direction = Vector3.ZERO
+	_adaptive_tap_history_elapsed = 0.0
+	_adaptive_tap_swing_release_side = -1
 	_adaptive_was_idle_support = false
 	for side in 2:
 		_adaptive_idle_reposition_pending[side] = false
@@ -1994,14 +2004,23 @@ func _update_adaptive_tap_support(delta: float, adaptive_idle_support: bool) -> 
 		_adaptive_tap_support_distance = 0.0
 		_adaptive_tap_other_swing_seen = false
 		_adaptive_tap_recenter_allowed = false
+		_adaptive_tap_previous_support_side = -1
+		_adaptive_tap_previous_direction = Vector3.ZERO
+		_adaptive_tap_history_elapsed = 0.0
+		_adaptive_tap_swing_release_side = -1
 		_adaptive_was_idle_support = false
 		return -1
+	if _adaptive_tap_previous_support_side >= 0:
+		_adaptive_tap_history_elapsed += maxf(delta, 0.0)
+		if _adaptive_tap_history_elapsed >= ADAPTIVE_TAP_STEP_HISTORY_DURATION:
+			_adaptive_tap_previous_support_side = -1
+			_adaptive_tap_previous_direction = Vector3.ZERO
+			_adaptive_tap_history_elapsed = 0.0
 	var travel := _adaptive_relative_ground_velocity()
 	var speed := travel.length()
 	if adaptive_idle_support:
-		# The regular two-foot idle contacts take ownership as soon as the actual
-		# support-relative motion settles. Do not let a departure release leak into
-		# that handoff.
+		# Preserve the selected tap support through the handoff. The opposite shoe's
+		# short takeoff release is allowed to finish before it catches the ground again.
 		if _adaptive_tap_support_side >= 0:
 			var prior_support := _ground_feet[_adaptive_tap_support_side]
 			if prior_support.anchored:
@@ -2018,20 +2037,53 @@ func _update_adaptive_tap_support(delta: float, adaptive_idle_support: bool) -> 
 		_adaptive_was_idle_support = false
 		if speed > ADAPTIVE_IDLE_FOOT_SPEED:
 			var direction := travel.normalized()
-			var trailing_distance := INF
+			var candidate_leads := [INF, INF]
 			for side in 2:
 				var candidate := _ground_feet[side]
 				if not candidate.anchored or candidate.releasing or candidate.weight < 0.55 \
 					or (candidate.support != null and not is_instance_valid(candidate.support)):
 					continue
-				var lead := (candidate.sole_world() - runner_body.global_position) \
+				candidate_leads[side] = (candidate.sole_world() - runner_body.global_position) \
 					.slide(_adaptive_support_normal()).dot(direction)
-				if lead < trailing_distance:
-					trailing_distance = lead
-					_adaptive_tap_support_side = side
+			var has_recent_step := _adaptive_tap_previous_support_side >= 0 \
+				and _adaptive_tap_previous_direction.length_squared() > 0.5
+			var direction_similarity := direction.dot(_adaptive_tap_previous_direction) \
+				if has_recent_step else 0.0
+			if has_recent_step and direction_similarity >= 0.5:
+				# On a quick same-way tap, keep the shoe that just advanced planted so
+				# the rear shoe can make the next short step.
+				var advanced_side := 1 - _adaptive_tap_previous_support_side
+				if candidate_leads[advanced_side] != INF:
+					_adaptive_tap_support_side = advanced_side
+			elif has_recent_step and direction_similarity <= -0.5:
+				# After reversing, pivot from the stable shoe closest to the hips.
+				var centered_distance := INF
+				for side in 2:
+					if candidate_leads[side] == INF:
+						continue
+					var distance := absf(candidate_leads[side])
+					if distance < centered_distance:
+						centered_distance = distance
+						_adaptive_tap_support_side = side
+			if _adaptive_tap_support_side < 0:
+				var trailing_distance := INF
+				for side in 2:
+					if candidate_leads[side] < trailing_distance:
+						trailing_distance = candidate_leads[side]
+						_adaptive_tap_support_side = side
 			if _adaptive_tap_support_side >= 0:
 				_adaptive_tap_other_swing_seen = not _ground_feet[1 - _adaptive_tap_support_side].anchored
 				_adaptive_tap_recenter_allowed = true
+				_adaptive_tap_previous_support_side = _adaptive_tap_support_side
+				_adaptive_tap_previous_direction = direction
+				_adaptive_tap_history_elapsed = 0.0
+				var swing_side := 1 - _adaptive_tap_support_side
+				var swing_foot := _ground_feet[swing_side]
+				if swing_foot.anchored and swing_foot.weight >= 0.55 \
+					and (swing_foot.support == null or is_instance_valid(swing_foot.support)):
+					_adaptive_tap_swing_release_side = swing_side
+					if not swing_foot.releasing:
+						_start_ground_foot_release(swing_side)
 			_adaptive_tap_support_elapsed = 0.0
 			_adaptive_tap_support_distance = 0.0
 
@@ -3780,6 +3832,8 @@ func _apply_ground_foot_ik(skel: Skeleton3D) -> void:
 			foot.planted = false
 		if not foot.planted and foot.weight >= 0.85 and actual_error <= 0.025:
 			foot.planted = true
+			if _adaptive_tap_swing_release_side == side:
+				_adaptive_tap_swing_release_side = -1
 			if foot.gait_contact_active and not foot.step_emitted \
 				and runner_body != null and runner_body.anim_ctrl != null:
 				foot.step_emitted = true
