@@ -13,7 +13,7 @@ The same rule applies to every first-party `addons/sh_<name>/` addon.
 
 ```text
 addons/sh_sim/
-  core/       SimWorld, SimScheduler, SimTable, SimCommand, SimChanges, SimSystem
+  core/       SimWorld, SimScheduler, SimTable, SimColumns, SimCommand, SimChanges, SimSystem
   session/    WorldSession, WorldService, WorldInterest, WorldTime
   services/   SimService (runs one SimWorld inside a session)
   events/     planned: scoped event bus (#29)
@@ -69,6 +69,29 @@ Where the people in the world are. `track(key, node)` follows a node. `set_posit
 ### WorldTime
 
 The world's time in game minutes: `now_minutes()`. The game supplies a subclass that reads its own clock. Tests supply one they set by hand. The addon never looks a clock up itself.
+
+### Packed columns
+
+A component that thousands of entities share, such as a plant's moisture, can be stored as packed columns instead of one dictionary per row:
+
+```gdscript
+world.define_columns(&"moisture", {&"level": 0.0})
+```
+
+The default's type sets each column's type: `float`, `int` or `bool`, `String` or `StringName`. Call it before spawning or loading those entities; rows it already has move across, and the definition survives `load_data`. Every row method (`get_field`, `set_field`, `get_component`, `add_component`, `query`, `to_data`) works the same, and the save has the same shape, so views, the inspector and the save need not know.
+
+A rule reads each column once and writes it back once:
+
+```gdscript
+var cols := world.columns(&"moisture")
+var levels := cols.floats(&"level")      # a copy, in dense order
+var slots := cols.indices(ids)           # each id's dense slot
+for i in ids.size():
+	levels[slots[i]] -= 0.01
+world.write_floats(&"moisture", &"level", levels)
+```
+
+Rows are kept in ascending ID order. When `ids` is every row, `query` and `indices` skip their per-entity work. `write_floats` and `write_ints` list the entities whose values changed as one array, merged into `SimChanges.changed` when the set is taken. On an M1 (debug, headless), three plant rules over 10,000 flowers take about 8 ms a tick this way, against about 95 ms through `get_field` and `set_field`. `tests/ecology/bench_plant_rules.gd` measures it.
 
 ### SimService
 

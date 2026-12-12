@@ -26,6 +26,10 @@ One session exists per level visit. It is a child of the level and is freed with
 
 Each level root keeps a public `world_session` property. It passes the session to what needs it with `bind_world_session(session)`. Nothing finds the session with `get_parent()`, groups, fixed paths or an autoload.
 
+## Plant rules
+
+`open()` installs the shared plant rules (`PlantRules.install`) on every simulated level's scheduler, so a level only has to spawn plants. See [features/ecology/plants](../ecology/plants/README.md).
+
 ## Adding a service
 
 1. Write the generic mechanism in an `addons/sh_<name>/` addon, and the Chibi content in `features/`.

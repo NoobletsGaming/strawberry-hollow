@@ -31,6 +31,9 @@ var _next_id := 1
 ## Each living entity's last-updated tick.
 var _alive: Dictionary[int, int] = {}
 var _tables: Dictionary[StringName, SimTable] = {}
+## Components stored as packed columns: name -> {field: default}. Code sets
+## these, not the save, so they survive `load_data`.
+var _column_schemas: Dictionary[StringName, Dictionary] = {}
 var _queue: Array[SimCommand] = []
 var _changes := SimChanges.new()
 
@@ -124,21 +127,82 @@ func get_component(id: int, component_name: StringName) -> Dictionary:
 ## One value from a component, without copying the row.
 func get_field(id: int, component_name: StringName, field: StringName, fallback: Variant = null) -> Variant:
 	var table: SimTable = _tables.get(component_name)
-	var row: Variant = table.find(id) if table != null else null
-	return row.get(field, fallback) if row != null else fallback
+	return table.get_value(id, field, fallback) if table != null else fallback
 
 
-## Set one value on a component the entity has. Returns false if it has none.
+## Set one value on a component the entity has. Returns false if it has none,
+## or if the component is stored as columns and has no such field.
 func set_field(id: int, component_name: StringName, field: StringName, value: Variant) -> bool:
 	var table: SimTable = _tables.get(component_name)
-	var row: Variant = table.find(id) if table != null else null
-	if row == null:
+	if table == null:
 		return false
-	var old: Variant = row.get(field)
-	if typeof(old) == typeof(value) and old == value and row.has(field):
-		return true
-	row[field] = value
-	_changes._note_component(id, component_name)
+	var result := table.set_value(id, field, value)
+	if result == SimTable.SET:
+		_changes._note_component(id, component_name)
+	return result != SimTable.MISSING
+
+
+# --- Packed columns -----------------------------------------------------------
+
+## Store `component` as packed columns with `fields` ({field: default}; the
+## default's type sets the column's type: float, int or bool, String or
+## StringName). Rows it already has move into the columns. Every row method
+## works the same afterwards and the saved data has the same shape; only rules
+## that read whole columns need to know. Returns false if it is already
+## defined with other fields or a field has no column type.
+func define_columns(component: StringName, fields: Dictionary) -> bool:
+	var existing: Variant = _column_schemas.get(component)
+	if existing != null:
+		return (existing as Dictionary).recursive_equal(fields, 1)
+	for key: Variant in fields:
+		if not typeof(fields[key]) in [TYPE_FLOAT, TYPE_INT, TYPE_BOOL, TYPE_STRING, TYPE_STRING_NAME]:
+			return false
+	_column_schemas[component] = fields.duplicate()
+	var old: SimTable = _tables.get(component)
+	var columns := SimColumns.new(component, fields)
+	if old != null:
+		for id in old.ids():
+			columns.put(id, old.row(id))
+	_tables[component] = columns
+	return true
+
+
+## The packed columns of `component` for a rule to read in one call each, or
+## null if it is not stored as columns. Write back with `write_floats` or
+## `write_ints`; never change the columns any other way.
+func columns(component: StringName) -> SimColumns:
+	if not _column_schemas.has(component):
+		return null
+	return _table(component) as SimColumns
+
+
+## Replace a whole float column, in the dense order `columns()` gives, and
+## list every entity whose value changed. Returns false, changing nothing, if
+## the column is missing or `values` has the wrong length.
+func write_floats(component: StringName, field: StringName, values: PackedFloat64Array) -> bool:
+	var table := columns(component)
+	var slots: Variant = table._replace_floats(field, values) if table != null else null
+	return _note_slots(table, slots)
+
+
+## Replace a whole int column, as `write_floats`.
+func write_ints(component: StringName, field: StringName, values: PackedInt64Array) -> bool:
+	var table := columns(component)
+	var slots: Variant = table._replace_ints(field, values) if table != null else null
+	return _note_slots(table, slots)
+
+
+func _note_slots(table: SimColumns, slots: Variant) -> bool:
+	if slots == null:
+		return false
+	var dense: PackedInt64Array = table._dense_ids
+	var ids := PackedInt64Array()
+	ids.resize((slots as PackedInt64Array).size())
+	var i := 0
+	for at: int in slots:
+		ids[i] = dense[at]
+		i += 1
+	_changes._note_many(ids, table.component)
 	return true
 
 
@@ -165,6 +229,8 @@ func query(components: Array[StringName]) -> PackedInt64Array:
 		tables.append(table)
 	tables.sort_custom(func(a: SimTable, b: SimTable) -> bool: return a.size() < b.size())
 	var smallest: SimTable = tables.pop_front()
+	if smallest is SimColumns:
+		return _query_columns(smallest as SimColumns, tables)
 	for id in smallest.ids():
 		var everywhere := true
 		for table in tables:
@@ -174,6 +240,22 @@ func query(components: Array[StringName]) -> PackedInt64Array:
 		if everywhere:
 			found.append(id)
 	found.sort()
+	return found
+
+
+## `query` when the smallest table is columnar: its rows are already in ID
+## order, and another columnar table with exactly the same rows needs no
+## per-entity check, so stepping every plant costs a few array comparisons.
+func _query_columns(smallest: SimColumns, others: Array[SimTable]) -> PackedInt64Array:
+	var found := smallest._dense_ids.duplicate()
+	for table in others:
+		if table is SimColumns and (table as SimColumns).is_all(found):
+			continue
+		var kept := PackedInt64Array()
+		for id in found:
+			if table.has(id):
+				kept.append(id)
+		found = kept
 	return found
 
 
@@ -275,7 +357,7 @@ func load_data(data: Variant) -> bool:
 				return false
 			var component_name := StringName(str(name))
 			if not tables.has(component_name):
-				tables[component_name] = SimTable.new(component_name)
+				tables[component_name] = _new_table(component_name)
 			tables[component_name].put(id, values.duplicate(true))
 	world_seed = int(data.get("seed", 0))
 	_rng.seed = world_seed
@@ -294,9 +376,14 @@ func load_data(data: Variant) -> bool:
 func _table(component: StringName) -> SimTable:
 	var table: SimTable = _tables.get(component)
 	if table == null:
-		table = SimTable.new(component)
+		table = _new_table(component)
 		_tables[component] = table
 	return table
+
+
+func _new_table(component: StringName) -> SimTable:
+	var schema: Variant = _column_schemas.get(component)
+	return SimColumns.new(component, schema) if schema != null else SimTable.new(component)
 
 
 func _sorted_component_names() -> Array[StringName]:
