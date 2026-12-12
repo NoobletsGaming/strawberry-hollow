@@ -1,0 +1,1752 @@
+{
+  "revision": "cda4c6c0286a6068181b6d2441a07abe8dbae69f",
+  "profile": "adaptive",
+  "repetitions": 2,
+  "matching_fields": [
+    "state",
+    "clip",
+    "animation_label",
+    "position",
+    "camera",
+    "fixture_phases"
+  ],
+  "physics_hz": 60,
+  "cases": [
+    {
+      "case": "flat-walk-run-brake",
+      "start_tick": 0,
+      "end_tick": 59,
+      "start_transform": {
+        "origin": [
+          0.0,
+          0.100000001490116,
+          22.0
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.0
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.0
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.0
+        }
+      ],
+      "state_sequence": [
+        "Locomotion"
+      ],
+      "state_ticks": [
+        59
+      ],
+      "end_transform": {
+        "origin": [
+          0.0,
+          0.199303656816483,
+          20.2922668457031
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          12
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          39
+        ],
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          8
+        ]
+      ]
+    },
+    {
+      "case": "hub-sprint-reverse-turn",
+      "start_tick": 59,
+      "end_tick": 140,
+      "start_transform": {
+        "origin": [
+          0.0,
+          0.100000001490116,
+          29.0
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.0
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.0
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.0
+        }
+      ],
+      "state_sequence": [
+        "Locomotion"
+      ],
+      "state_ticks": [
+        81
+      ],
+      "end_transform": {
+        "origin": [
+          -1.66439294815063,
+          0.0999999493360519,
+          26.9521198272705
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.727449178695679,
+          0.0,
+          0.686161518096924
+        ],
+        "scale": [
+          0.999999344348907,
+          1.0,
+          0.999999344348907
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          2
+        ],
+        [
+          [
+            "Sprint",
+            "tree:LocomotionGait"
+          ],
+          23
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          51
+        ],
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          5
+        ]
+      ]
+    },
+    {
+      "case": "hub-sprint-reverse-turn-repeat",
+      "start_tick": 140,
+      "end_tick": 221,
+      "start_transform": {
+        "origin": [
+          0.0,
+          0.100000001490116,
+          29.0
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999999344348907,
+          1.0,
+          0.999999344348907
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.0
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.0
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.0
+        }
+      ],
+      "state_sequence": [
+        "Locomotion"
+      ],
+      "state_ticks": [
+        81
+      ],
+      "end_transform": {
+        "origin": [
+          -1.66439294815063,
+          0.0999999493360519,
+          26.9521179199219
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.727449238300323,
+          0.0,
+          0.686161518096924
+        ],
+        "scale": [
+          0.999998390674591,
+          1.0,
+          0.999998390674591
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          2
+        ],
+        [
+          [
+            "Sprint",
+            "tree:LocomotionGait"
+          ],
+          23
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          51
+        ],
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          5
+        ]
+      ]
+    },
+    {
+      "case": "step-thresholds",
+      "start_tick": 239,
+      "end_tick": 335,
+      "start_transform": {
+        "origin": [
+          0.0,
+          0.114734649658203,
+          14.6052646636963
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999998390674591,
+          1.0,
+          0.999998390674591
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.3
+        }
+      ],
+      "state_sequence": [
+        "Locomotion"
+      ],
+      "state_ticks": [
+        96
+      ],
+      "end_transform": {
+        "origin": [
+          0.0,
+          0.370076090097427,
+          11.5600643157959
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999998390674591,
+          1.0,
+          0.999998390674591
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          6
+        ],
+        [
+          [
+            "Run",
+            "tree:FallLoop"
+          ],
+          2
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          3
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          10
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          7
+        ],
+        [
+          [
+            "Run",
+            "tree:FallLoop"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          6
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          13
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          8
+        ],
+        [
+          [
+            "LandSoft",
+            "tree:FallLoop"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LandSoft"
+          ],
+          4
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          2
+        ],
+        [
+          [
+            "Run",
+            "tree:FallLoop"
+          ],
+          6
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          17
+        ],
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          7
+        ]
+      ]
+    },
+    {
+      "case": "slope-and-cross-slope",
+      "start_tick": 353,
+      "end_tick": 435,
+      "start_transform": {
+        "origin": [
+          -4.5,
+          0.199999988079071,
+          8.69999980926514
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999998390674591,
+          1.0,
+          0.999998390674591
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.3
+        }
+      ],
+      "state_sequence": [
+        "Locomotion"
+      ],
+      "state_ticks": [
+        82
+      ],
+      "end_transform": {
+        "origin": [
+          -3.86436605453491,
+          0.200577139854431,
+          8.67969512939453
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.999991178512573,
+          0.0,
+          -0.00419634906575084
+        ],
+        "scale": [
+          0.999997496604919,
+          1.0,
+          0.999997496604919
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          3
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          79
+        ]
+      ]
+    },
+    {
+      "case": "low-obstacle-step-down",
+      "start_tick": 453,
+      "end_tick": 542,
+      "start_transform": {
+        "origin": [
+          -2.09999990463257,
+          0.000624999403953552,
+          -2.0
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999997496604919,
+          1.0,
+          0.999997496604919
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.3
+        }
+      ],
+      "state_sequence": [
+        "Locomotion"
+      ],
+      "state_ticks": [
+        89
+      ],
+      "end_transform": {
+        "origin": [
+          -2.09999990463257,
+          0.000924473977647722,
+          -10.2199478149414
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999997496604919,
+          1.0,
+          0.999997496604919
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          2
+        ],
+        [
+          [
+            "Sprint",
+            "tree:LocomotionGait"
+          ],
+          15
+        ],
+        [
+          [
+            "JumpStart",
+            "tree:LocomotionGait"
+          ],
+          1
+        ],
+        [
+          [
+            "JumpStart",
+            "tree:JumpStart"
+          ],
+          17
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:JumpStart"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          14
+        ],
+        [
+          [
+            "FallFlail",
+            "tree:FallLoop"
+          ],
+          1
+        ],
+        [
+          [
+            "FallFlail",
+            "tree:FallFlail"
+          ],
+          4
+        ],
+        [
+          [
+            "Sprint",
+            "tree:FallFlail"
+          ],
+          4
+        ],
+        [
+          [
+            "Sprint",
+            "tree:LocomotionGait"
+          ],
+          10
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          18
+        ],
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          2
+        ]
+      ]
+    },
+    {
+      "case": "high-vault-turn-brake",
+      "start_tick": 560,
+      "end_tick": 679,
+      "start_transform": {
+        "origin": [
+          2.08282542228699,
+          5.75259327888489e-05,
+          -2.00053286552429
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.104528471827507,
+          0.0,
+          0.994521915912628
+        ],
+        "scale": [
+          0.999997496604919,
+          1.0,
+          0.999997496604919
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.3
+        }
+      ],
+      "state_sequence": [
+        "Locomotion",
+        "SpeedVault",
+        "Locomotion"
+      ],
+      "state_ticks": [
+        17,
+        48,
+        54
+      ],
+      "end_transform": {
+        "origin": [
+          0.689160823822021,
+          0.000990194967016578,
+          -8.6162109375
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.915986955165863,
+          0.0,
+          0.40120804309845
+        ],
+        "scale": [
+          0.999997437000275,
+          1.0,
+          0.999997437000275
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          2
+        ],
+        [
+          [
+            "Sprint",
+            "tree:LocomotionGait"
+          ],
+          15
+        ],
+        [
+          [
+            "SpeedVault",
+            "tree:LocomotionGait"
+          ],
+          1
+        ],
+        [
+          [
+            "SpeedVault",
+            "tree:SpeedVault"
+          ],
+          48
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          2
+        ],
+        [
+          [
+            "Sprint",
+            "tree:LocomotionGait"
+          ],
+          16
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          4
+        ],
+        [
+          [
+            "Sprint",
+            "tree:LocomotionGait"
+          ],
+          6
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          14
+        ],
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          11
+        ]
+      ]
+    },
+    {
+      "case": "oblique-vault-cross-slope",
+      "start_tick": 697,
+      "end_tick": 794,
+      "start_transform": {
+        "origin": [
+          5.05200004577637,
+          0.000624999403953552,
+          -2.0
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.131121352314949,
+          0.0,
+          0.991366326808929
+        ],
+        "scale": [
+          0.99999737739563,
+          1.0,
+          0.99999737739563
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.263
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.3
+        }
+      ],
+      "state_sequence": [
+        "Locomotion",
+        "SpeedVault",
+        "Locomotion"
+      ],
+      "state_ticks": [
+        14,
+        48,
+        35
+      ],
+      "end_transform": {
+        "origin": [
+          3.71137475967407,
+          0.000977912335656583,
+          -8.70971965789795
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.234027892351151,
+          0.0,
+          0.972229897975922
+        ],
+        "scale": [
+          0.99999737739563,
+          1.0,
+          0.99999737739563
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.263
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          2
+        ],
+        [
+          [
+            "Sprint",
+            "tree:LocomotionGait"
+          ],
+          12
+        ],
+        [
+          [
+            "SpeedVault",
+            "tree:LocomotionGait"
+          ],
+          1
+        ],
+        [
+          [
+            "SpeedVault",
+            "tree:SpeedVault"
+          ],
+          48
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          2
+        ],
+        [
+          [
+            "Sprint",
+            "tree:LocomotionGait"
+          ],
+          13
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          18
+        ],
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          1
+        ]
+      ]
+    },
+    {
+      "case": "uneven-root-crossing",
+      "start_tick": 812,
+      "end_tick": 886,
+      "start_transform": {
+        "origin": [
+          0.0,
+          0.200606033205986,
+          -20.7000007629395
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.99999737739563,
+          1.0,
+          0.99999737739563
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.3
+        }
+      ],
+      "state_sequence": [
+        "Locomotion"
+      ],
+      "state_ticks": [
+        74
+      ],
+      "end_transform": {
+        "origin": [
+          -1.36062955856323,
+          0.200988039374352,
+          -23.9363231658936
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.621560871601105,
+          0.0,
+          0.783365845680237
+        ],
+        "scale": [
+          0.999996542930603,
+          1.0,
+          0.999996542930603
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          3
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          19
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          2
+        ],
+        [
+          [
+            "Run",
+            "tree:FallLoop"
+          ],
+          6
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          6
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          2
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          5
+        ],
+        [
+          [
+            "Run",
+            "tree:FallLoop"
+          ],
+          3
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          24
+        ],
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          3
+        ]
+      ]
+    },
+    {
+      "case": "branch-ledge-crossing",
+      "start_tick": 904,
+      "end_tick": 983,
+      "start_transform": {
+        "origin": [
+          -7.80000019073486,
+          0.200625002384186,
+          -18.4200000762939
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999996542930603,
+          1.0,
+          0.999996542930603
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.3
+        }
+      ],
+      "state_sequence": [
+        "Locomotion",
+        "Climbing"
+      ],
+      "state_ticks": [
+        36,
+        43
+      ],
+      "end_transform": {
+        "origin": [
+          -7.69507169723511,
+          0.989884912967682,
+          -20.2120170593262
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999996542930603,
+          1.0,
+          0.999996542930603
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.2,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          3
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          8
+        ],
+        [
+          [
+            "JumpStart",
+            "tree:LocomotionGait"
+          ],
+          1
+        ],
+        [
+          [
+            "JumpStart",
+            "tree:JumpStart"
+          ],
+          17
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:JumpStart"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          8
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:AdaptiveClimbEnter"
+          ],
+          13
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:AdaptiveClimbIdle"
+          ],
+          28
+        ]
+      ]
+    },
+    {
+      "case": "moving-platform-and-crosswind",
+      "start_tick": 983,
+      "end_tick": 1123,
+      "start_transform": {
+        "origin": [
+          0.0,
+          0.75,
+          -35.0
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999996542930603,
+          1.0,
+          0.999996542930603
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.18,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.0
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.0
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.0
+        }
+      ],
+      "state_sequence": [
+        "Locomotion"
+      ],
+      "state_ticks": [
+        140
+      ],
+      "end_transform": {
+        "origin": [
+          1.09714865684509,
+          0.00096918671624735,
+          -36.4499931335449
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          -0.70414274930954,
+          0.0,
+          0.710058450698853
+        ],
+        "scale": [
+          0.999996364116669,
+          1.0,
+          0.999996364116669
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.18,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          1
+        ],
+        [
+          [
+            "Run",
+            "tree:FallLoop"
+          ],
+          8
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          43
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          17
+        ],
+        [
+          [
+            "LandSoft",
+            "tree:FallLoop"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LandSoft"
+          ],
+          4
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          6
+        ],
+        [
+          [
+            "LandSoft",
+            "tree:FallLoop"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LandSoft"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          9
+        ],
+        [
+          [
+            "LandSoft",
+            "tree:FallLoop"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LandSoft"
+          ],
+          4
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          6
+        ],
+        [
+          [
+            "LandSoft",
+            "tree:FallLoop"
+          ],
+          1
+        ],
+        [
+          [
+            "LandSoft",
+            "tree:LandSoft"
+          ],
+          4
+        ],
+        [
+          [
+            "Run",
+            "tree:LandSoft"
+          ],
+          1
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          31
+        ]
+      ]
+    },
+    {
+      "case": "current-crossing",
+      "start_tick": 1141,
+      "end_tick": 1262,
+      "start_transform": {
+        "origin": [
+          -1.70000004768372,
+          0.600624978542328,
+          -43.2999992370605
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999996364116669,
+          1.0,
+          0.999996364116669
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.18,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.3
+        }
+      ],
+      "state_sequence": [
+        "Locomotion",
+        "PoolSwim"
+      ],
+      "state_ticks": [
+        46,
+        75
+      ],
+      "end_transform": {
+        "origin": [
+          0.160743221640587,
+          0.460043519735336,
+          -47.3285675048828
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          -1.8944418116007e-05,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999995052814484,
+          1.0,
+          0.999995052814484
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.18,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 0,
+      "successful_placement_count": 0,
+      "playback": [
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          2
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          31
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:LocomotionGait"
+          ],
+          1
+        ],
+        [
+          [
+            "FallLoop",
+            "tree:FallLoop"
+          ],
+          12
+        ],
+        [
+          [
+            "Swim",
+            "tree:FallLoop"
+          ],
+          1
+        ],
+        [
+          [
+            "Swim",
+            "tree:Swim"
+          ],
+          74
+        ]
+      ]
+    },
+    {
+      "case": "carry-to-marker",
+      "start_tick": 1280,
+      "end_tick": 1397,
+      "start_transform": {
+        "origin": [
+          -0.850000023841858,
+          0.200629681348801,
+          -52.7000007629395
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.999995052814484,
+          1.0,
+          0.999995052814484
+        ]
+      },
+      "camera_start": {
+        "pitch": -0.18,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "fixture_phases_start": [
+        {
+          "path": "FixtureRoutes/Moving/MovingPlatform",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/RotatingGrip",
+          "phase_seconds": 0.3
+        },
+        {
+          "path": "FixtureRoutes/Moving/CourseMovingGrip",
+          "phase_seconds": 0.3
+        }
+      ],
+      "state_sequence": [
+        "Locomotion"
+      ],
+      "state_ticks": [
+        117
+      ],
+      "end_transform": {
+        "origin": [
+          1.13609051704407,
+          0.200629681348801,
+          -55.6916351318359
+        ],
+        "rotation_quaternion_xyzw": [
+          0.0,
+          -0.695739328861237,
+          0.0,
+          0.718294382095337
+        ],
+        "scale": [
+          0.999994456768036,
+          1.0,
+          0.999994456768036
+        ]
+      },
+      "camera_end": {
+        "pitch": -0.18,
+        "roll_target_deg": 0.0,
+        "yaw": 0.0
+      },
+      "peak_pebble_count": 1,
+      "successful_placement_count": 1,
+      "playback": [
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          29
+        ],
+        [
+          [
+            "Run",
+            "tree:LocomotionGait"
+          ],
+          70
+        ],
+        [
+          [
+            "Idle",
+            "tree:LocomotionGait"
+          ],
+          18
+        ]
+      ]
+    }
+  ]
+}
