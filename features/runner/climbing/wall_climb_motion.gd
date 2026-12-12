@@ -609,11 +609,19 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 			if has_pending_lateral_gap():
 				var pending_heading: Vector3 = _pending_lateral_gap.get("heading", Vector3.ZERO)
 				if heading.dot(pending_heading) > 0.84:
+					if _try_short_same_hold_lateral_lead_reach(heading):
+						return Result.CONTINUE
+					if _try_regrip_lateral_destination_hold(heading):
+						return Result.CONTINUE
 					_input_retry = 0.13
 					_last_direction = heading
 					return Result.CONTINUE
 				_clear_pending_lateral_gap()
 			var started := _try_reach(heading)
+			if not started and _is_lateral_gap_heading(heading):
+				started = _try_short_same_hold_lateral_lead_reach(heading)
+			if not started and _is_lateral_gap_heading(heading):
+				started = _try_regrip_lateral_destination_hold(heading)
 			if not started:
 				started = _try_corner_transfer(heading)
 			if not started:
@@ -778,6 +786,125 @@ func _try_reach(heading: Vector3) -> bool:
 		_reach_lateral_sign = signf(heading.dot(frame.x))
 		_reach_heading = heading
 	return true
+
+
+func _try_short_same_hold_lateral_lead_reach(heading: Vector3) -> bool:
+	if _wall_capability() == null or not _is_lateral_gap_heading(heading) \
+			or _lead < 0 or _lead >= 2:
+		return false
+	var moving_hand := _lead
+	var support_hand := 1 - moving_hand
+	var source := contacts[moving_hand]
+	var support := contacts[support_hand]
+	if not _contact_is_live(source) or not _contact_is_live(support):
+		return false
+	var source_collider := source.get("collider") as StaticBody3D
+	if not is_instance_valid(source_collider):
+		return false
+	var source_point: Vector3 = source["point"]
+	var candidates := Geometry.find_contacts(
+		_runner, _face, source_point + heading * 0.03, 0.30
+	)
+	var start := _runner.global_position
+	var origin := _hand_center()
+	for candidate in candidates:
+		if candidate.get("collider") != source_collider or not _contact_is_live(candidate):
+			continue
+		var candidate_point: Vector3 = candidate["point"]
+		var candidate_delta := candidate_point - source_point
+		var forward := candidate_delta.dot(heading)
+		var side := (candidate_delta - heading * forward).length()
+		if forward < 0.015 or forward > 0.09 or side > 0.12 \
+				or absf(candidate_delta.dot(frame.y)) > 0.08:
+			continue
+		var planned := contacts.duplicate()
+		planned[moving_hand] = {}
+		if _conflicts_with(candidate, planned):
+			continue
+		var full_feet := _feet_for_grip(candidate_point, moving_hand)
+		for body_fraction: float in [1.0, 0.5]:
+			var feet: Vector3 = start.lerp(full_feet, body_fraction)
+			var body_delta := feet - start
+			if body_delta.dot(heading) <= 0.0 or body_delta.dot(heading) > 0.14 \
+					or body_delta.length() > 0.16:
+				continue
+			if not _point_clear(feet) or not _clear_path(feet, false, false, candidate_point, origin):
+				continue
+			var midpoint := _reach_position(start, feet, 0.5)
+			if not _can_reach(support, support_hand, midpoint) \
+					or not _can_reach(support, support_hand, feet) \
+					or not _can_reach(candidate, moving_hand, midpoint) \
+					or not _can_reach(candidate, moving_hand, feet):
+				continue
+			planned = contacts.duplicate()
+			planned[moving_hand] = candidate
+			_add_foot_contacts(planned, feet)
+			_begin({"feet": feet, "contacts": planned, "lead": moving_hand}, Phase.REACH, 0.16)
+			if _is_lateral_reach_eligible(heading):
+				_reach_is_lateral = true
+				_reach_lateral_sign = signf(heading.dot(frame.x))
+				_reach_heading = heading
+			return true
+	return false
+
+
+func _try_regrip_lateral_destination_hold(heading: Vector3) -> bool:
+	if _wall_capability() == null or not _is_lateral_gap_heading(heading) \
+			or _lead < 0 or _lead >= 2:
+		return false
+	var regrip_hand := 1 - _lead
+	var destination := contacts[_lead]
+	var trailing := contacts[regrip_hand]
+	if not _contact_is_live(destination) or not _contact_is_live(trailing):
+		return false
+	var destination_collider := destination.get("collider") as StaticBody3D
+	var trailing_collider := trailing.get("collider") as StaticBody3D
+	if not is_instance_valid(destination_collider) or destination_collider == trailing_collider:
+		return false
+
+	var grip_point: Vector3 = destination["point"]
+	var candidates := Geometry.find_contacts(
+		_runner, _face, grip_point - heading * (LATERAL_GAP_HAND_SEPARATION + 0.005), 0.30
+	)
+	var origin := _hand_center()
+	var start := _runner.global_position
+	for forward_step: float in [0.0, 0.03, 0.06, 0.09, 0.12, 0.15, 0.18]:
+		for outward_step: float in [0.0, 0.03, 0.06, 0.09]:
+			var feet: Vector3 = start + heading * forward_step + frame.z * outward_step
+			if not _point_clear(feet) or not _clear_path(feet, false, false, grip_point, origin):
+				continue
+			var midpoint := _reach_position(start, feet, 0.5)
+			if not _can_reach(destination, _lead, midpoint) or not _can_reach(destination, _lead, feet):
+				continue
+			var best_contact: Dictionary = {}
+			var best_cost := INF
+			for candidate in candidates:
+				if candidate.get("collider") != destination_collider \
+						or not _contact_is_live(candidate):
+					continue
+				if (candidate["point"] as Vector3).distance_to(grip_point) < LATERAL_GAP_HAND_SEPARATION:
+					continue
+				if not _can_reach(candidate, regrip_hand, midpoint) \
+						or not _can_reach(candidate, regrip_hand, feet):
+					continue
+				var reach_cost := (candidate["point"] as Vector3).distance_to(_joint_origin(regrip_hand, feet))
+				reach_cost += absf((candidate["point"] as Vector3).y - grip_point.y) * 0.5
+				if reach_cost < best_cost:
+					best_cost = reach_cost
+					best_contact = candidate
+			if best_contact.is_empty():
+				continue
+
+			var planned := contacts.duplicate()
+			planned[regrip_hand] = best_contact
+			_add_foot_contacts(planned, feet)
+			_begin({"feet": feet, "contacts": planned, "lead": regrip_hand}, Phase.REACH, 0.22)
+			if _is_lateral_reach_eligible(heading):
+				_reach_is_lateral = true
+				_reach_lateral_sign = signf(heading.dot(frame.x))
+				_reach_heading = heading
+			return true
+	return false
 
 
 func _is_lateral_reach_eligible(heading: Vector3) -> bool:

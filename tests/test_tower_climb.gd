@@ -621,6 +621,38 @@ func _check_directional_input_hop(action: StringName, lateral: float, label: Str
 			str(goal_is_collidable_tower_hold), max_still_ticks, _runner.current_state, str(mode.phase),
 			str(jump_start), str(jump_finish), str(goal_point),
 		])
+		return
+
+	Input.action_press(action)
+	var stayed_supported := true
+	for _frame in 100:
+		await _frames(1)
+		stayed_supported = stayed_supported and _runner.current_state == "Climbing" \
+			and mode.phase in [MOTION.Phase.HOLD, MOTION.Phase.REACH]
+		if mode.has_pending_lateral_gap() or not stayed_supported:
+			break
+	var onward_distance := (_runner.global_position - jump_finish).dot(jump_axis)
+	var stopped_at_next_gap: bool = mode.has_pending_lateral_gap()
+	var next_gap_position := _runner.global_position
+	await _frames(15)
+	Input.action_release(action)
+	var continued_to_gap: bool = stayed_supported and onward_distance >= 0.12 and stopped_at_next_gap \
+		and mode.phase == MOTION.Phase.HOLD and _runner.global_position.distance_to(next_gap_position) < 0.01
+	_check(continued_to_gap,
+		"%s moves %.3f m along the hold after a two-hand catch and waits at the next gap" % [label, onward_distance])
+	if not continued_to_gap:
+		return
+	var reverse_action := &"move_left" if lateral > 0.0 else &"move_right"
+	Input.action_press(reverse_action)
+	for _frame in 60:
+		await _frames(1)
+		stayed_supported = stayed_supported and _runner.current_state == "Climbing" \
+			and mode.phase in [MOTION.Phase.HOLD, MOTION.Phase.REACH]
+		if (next_gap_position - _runner.global_position).dot(jump_axis) >= 0.08 or not stayed_supported:
+			break
+	Input.action_release(reverse_action)
+	_check(stayed_supported and (next_gap_position - _runner.global_position).dot(jump_axis) >= 0.08,
+		"Reversing after the %s catch shimmies back without a jump or regrab" % label.to_lower())
 
 
 func _check_tower_second_press(target_progress: float) -> void:
