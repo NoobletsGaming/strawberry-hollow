@@ -68,6 +68,10 @@ func get_registry() -> Object:
 
 
 func _register_teleport_command() -> void:
+	var teleport_actor := _runner as ParkourController
+	if teleport_actor == null:
+		push_error("The teleport command requires a ParkourController runner.")
+		return
 	var handler_script := load("res://features/console/teleport_handler.gd") as Script
 	if handler_script == null:
 		push_error("The teleport command handler could not be loaded.")
@@ -76,7 +80,7 @@ func _register_teleport_command() -> void:
 	_teleport_handler.call(
 		"bind",
 		_level_root,
-		_runner,
+		teleport_actor,
 		Callable(self, "is_developer_mode_enabled"),
 		Callable(self, "is_solo_console_session")
 	)

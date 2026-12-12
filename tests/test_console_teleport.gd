@@ -89,10 +89,13 @@ class TestStreamingLevel extends Node3D:
 		_chunk_streamer.call("update_interest", runner_position)
 
 
-class FakeCamera extends RefCounted:
+class FakeCamera extends ChibiCameraController:
 	var reset_count := 0
 
-	func reset_after_teleport() -> void:
+	func _ready() -> void:
+		pass
+
+	func reset_after_teleport(_reset_zoom: bool = false) -> void:
 		reset_count += 1
 
 
@@ -111,11 +114,12 @@ class FakeContext extends RefCounted:
 		return ""
 
 
-class FakeRunner extends CharacterBody3D:
-	var collision_shape: CollisionShape3D
-	var config: Resource
-	var camera_ctrl: FakeCamera
+class FakeRunner extends ParkourController:
 	var reset_count := 0
+
+	func _ready() -> void:
+		set_process(false)
+		set_physics_process(false)
 
 	func reset_for_respawn(spawn_position: Vector3) -> void:
 		reset_count += 1
@@ -129,6 +133,7 @@ class FakeLevel extends Node3D:
 	var last_finish_position := Vector3.ZERO
 	var context_to_disable: Object
 	var replacement_scene: Node
+	var runner_to_detach: Node
 
 	func begin_teleport_destination(_position: Vector3, _footprint_radius: float) -> Dictionary:
 		var cells: Array[Vector2i] = [Vector2i(0, 0)]
@@ -140,6 +145,8 @@ class FakeLevel extends Node3D:
 			context_to_disable.set("enabled", false)
 		if is_instance_valid(replacement_scene):
 			get_tree().current_scene = replacement_scene
+		if is_instance_valid(runner_to_detach) and runner_to_detach.get_parent() == self:
+			remove_child(runner_to_detach)
 		return ready_result
 
 	func finish_teleport_destination(_cells: Array[Vector2i], position: Vector3) -> void:
@@ -177,6 +184,7 @@ func _run() -> void:
 	_runner.collision_mask = 1
 	_runner.config = PARKOUR_CONFIG.new()
 	_runner.camera_ctrl = FakeCamera.new()
+	_runner.add_child(_runner.camera_ctrl)
 	_runner.collision_shape = CollisionShape3D.new()
 	_runner.collision_shape.name = "CollisionShape3D"
 	var capsule := CapsuleShape3D.new()
@@ -253,6 +261,17 @@ func _run() -> void:
 		"a permission change while waiting still releases the retained stream scope")
 	_level.context_to_disable = null
 	_context.enabled = true
+	_level.runner_to_detach = _runner
+	var finish_count_before_runner_detach := _level.finish_count
+	result = await _handler.execute(_context, PackedStringArray(["20", "10", "20"]))
+	_check(not result.succeeded and _runner.position == before_failure
+		and _runner.reset_count == move_count,
+		"a runner detached during streamed readiness cancels before commit")
+	_check(_level.finish_count == finish_count_before_runner_detach + 1,
+		"a stale runner binding still releases the retained stream scope")
+	_level.runner_to_detach = null
+	_level.add_child(_runner)
+	await physics_frame
 	var replacement := Node3D.new()
 	replacement.name = "NextScene"
 	root.add_child(replacement)
@@ -275,6 +294,15 @@ func _run() -> void:
 	result = await _handler.execute(_context, PackedStringArray(["0", "0"]))
 	_check(not result.succeeded and _runner.global_position == before_failure,
 		"direct command calls cannot bypass developer opt-in")
+	_context.enabled = true
+	_context.solo = false
+	denied = _handler.permission(_context, &"teleport", PackedStringArray(["0", "0"]))
+	_check(not denied.allowed and denied.reason == "Teleport is only available in a solo session.",
+		"console permission callback returns the solo-session denial")
+	result = await _handler.execute(_context, PackedStringArray(["0", "0"]))
+	_check(not result.succeeded and _runner.global_position == before_failure,
+		"direct command calls cannot bypass the solo-session restriction")
+	_context.solo = true
 	await _exercise_real_streaming()
 
 	print("CONSOLE_TELEPORT %s: %d passed, %d failed" % [
