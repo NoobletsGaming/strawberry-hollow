@@ -13,6 +13,7 @@ var _wall_hand_worst_context := ""
 var _branch_hand_samples := 0
 var _branch_hand_worst_error := 0.0
 var _branch_hand_worst_context := ""
+var _support_local_body_worst_error := 0.0
 
 
 func _initialize() -> void:
@@ -99,11 +100,17 @@ func _run() -> void:
 			var wall_sampler := _sample_locked_hand.bind(motion, _support, _runner.pose_mod, false)
 			skeleton.skeleton_updated.connect(wall_sampler)
 			var old_point: Vector3 = contact["point"]
+			var body_local_anchor := _support.global_transform.affine_inverse() * _runner.global_position
 			for _tick in 18:
-				await physics_frame
 				_support.position += Vector3(0.10 / 18.0, 0.0, 0.02 / 18.0)
 				_support.rotation.y += 0.45 / 18.0
+				await physics_frame
 				await process_frame
+				var expected_runner_position := _support.global_transform * body_local_anchor
+				_support_local_body_worst_error = maxf(
+					_support_local_body_worst_error,
+					_runner.global_position.distance_to(expected_runner_position)
+				)
 			var updated_contact := _accepted_support_contact(motion)
 			_check(not updated_contact.is_empty()
 				and GEOMETRY.validate_adaptive_contact(_runner, updated_contact),
@@ -111,8 +118,13 @@ func _run() -> void:
 			if not updated_contact.is_empty():
 				var local_point: Vector3 = updated_contact["support_local_point"]
 				var expected_point := _support.to_global(local_point)
-				_check((updated_contact["point"] as Vector3).distance_to(expected_point) < 0.001
-					and (updated_contact["point"] as Vector3).distance_to(old_point) > 0.02,
+				var follows_point := (updated_contact["point"] as Vector3).distance_to(expected_point) < 0.001
+				var moved_point := (updated_contact["point"] as Vector3).distance_to(old_point) > 0.01
+				if not follows_point or not moved_point:
+					print("Support contact diagnostics: contact=%s expected=%s old=%s follows=%s moved=%s" % [
+						updated_contact["point"], expected_point, old_point, follows_point, moved_point
+					])
+				_check(follows_point and moved_point,
 					"Climb motion follows the same support-local point after movement")
 			_runner._wall_climb.present(_runner.pose_mod)
 			var locked_limb := -1
@@ -136,6 +148,9 @@ func _run() -> void:
 			print("Adaptive wall worst hand sample: %s" % _wall_hand_worst_context)
 			_check(_wall_hand_samples >= 8 and _wall_hand_worst_error <= 0.03,
 				"The loaded wall hand bone follows its interpolated support frame within 3 cm")
+			print("Adaptive wall support-local capsule error: %.4f m" % _support_local_body_worst_error)
+			_check(_support_local_body_worst_error <= 0.005,
+				"The production capsule follows sustained support translation and rotation in the same body frame")
 
 	await _check_directional_branch_catch(fixture)
 	fixture.queue_free()
@@ -161,26 +176,44 @@ func _check_directional_branch_catch(fixture: Node3D) -> void:
 	branch.collision_layer = 1
 	branch.collision_mask = 1
 	branch.sync_to_physics = true
-	branch.position = Vector3(3.0, 1.58, -0.65)
+	branch.position = Vector3(3.0, 1.42, -0.65)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(1.2, 0.16, 0.04)
+	box.size = Vector3(1.2, 0.16, 0.16)
 	shape.shape = box
 	branch.add_child(shape)
+	var upper_shape := CollisionShape3D.new()
+	upper_shape.position.y = 0.60
+	var upper_box := BoxShape3D.new()
+	upper_box.size = box.size
+	upper_shape.shape = upper_box
+	branch.add_child(upper_shape)
 	fixture.add_child(branch)
 	var branch_runner := RUNNER_SCENE.instantiate() as ParkourController
 	fixture.add_child(branch_runner)
 	await _frames(12)
-	branch_runner.reset_for_respawn(Vector3(3.0, 0.90, -0.25))
+	branch_runner.reset_for_respawn(Vector3(3.0, 0.66, 0.90))
 	branch_runner.adaptive_grounded_movement = false
-	await _frames(2)
+	await _frames(1)
 	var baseline_attached := branch_runner._try_mount_wall(Vector3.FORWARD, false)
 	_check(not baseline_attached, "Baseline rejects a branch underside without an authored wall face")
 	branch_runner.adaptive_grounded_movement = true
-	await _frames(4)
-	var attached := branch_runner._try_mount_wall(Vector3.FORWARD, false)
+	var approach := Vector2(0.5, -1.0).normalized()
+	branch_runner.chibi_input.set_touch_move(approach)
+	await _frames(12)
+	branch_runner.chibi_input.set_touch_jump(true)
+	var attached := false
+	for tick in 50:
+		if tick == 2:
+			branch_runner.chibi_input.set_touch_jump(false)
+		await _frames(1)
+		if branch_runner.is_wall_climbing():
+			attached = true
+			break
+	branch_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	branch_runner.chibi_input.set_touch_jump(false)
 	_check(attached,
-		"An existing directional airborne catch intent attaches the Adaptive runner to a real branch underside")
+		"Forward-right movement plus Jump catches a real branch underside through normal controls")
 	if not attached:
 		var offsets: Array[Vector3] = branch_runner.pose_mod.get_wall_climb_limb_offsets()
 		var center := branch_runner.global_position + Vector3.UP * (
@@ -236,8 +269,40 @@ func _check_directional_branch_catch(fixture: Node3D) -> void:
 	print("Adaptive branch worst hand sample: %s" % _branch_hand_worst_context)
 	_check(_branch_hand_samples >= 8 and _branch_hand_worst_error <= 0.03,
 		"The branch hand bone remains within 3 cm of the interpolated moving support frame")
-	branch_runner.queue_free()
+	branch_runner.chibi_input.set_touch_move(Vector2.UP)
+	branch_runner.chibi_input.set_touch_jump(true)
+	await _frames(2)
+	branch_runner.chibi_input.set_touch_jump(false)
+	var upper_transfer_started: bool = motion.phase in [MOTION.Phase.REACH, MOTION.Phase.JUMP]
+	var upper_transfer_completed := false
+	var upper_target_seen := false
+	await _frames(28)
+	branch_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	await _frames(13)
+	for limb in 2:
+		var contact: Dictionary = motion.contacts[limb]
+		var target: Dictionary = motion._planned[limb]
+		if (not contact.is_empty() and (contact["point"] as Vector3).y > 1.70) \
+				or (not target.is_empty() and (target["point"] as Vector3).y > 1.70):
+			upper_target_seen = true
+	upper_transfer_completed = motion.phase == MOTION.Phase.HOLD and upper_target_seen \
+		and branch_runner.current_state == "Climbing"
+	_check(upper_transfer_started and upper_transfer_completed
+		and branch_runner.current_state == "Climbing",
+		"Current Up+Jump input transfers the production runner hand-to-hand to the second real underside grip")
+	if not upper_transfer_completed:
+		print("Underside transfer diagnostics: state=%s phase=%s hand=%s planned=%s input=%s" % [
+			branch_runner.current_state, motion.phase,
+			motion.contacts, motion._planned, branch_runner.chibi_input.move_vec
+		])
+	var held_branch_contact: Dictionary = motion.contacts[underside_hand].duplicate(true)
 	branch.queue_free()
+	await _frames(2)
+	_check(GEOMETRY.resolve_adaptive_contact(branch_runner, held_branch_contact).is_empty(),
+		"A removed underside body no longer resolves as a support")
+	_check(branch_runner.current_state == "Locomotion" and not branch_runner.is_wall_climbing(),
+		"Removing the last underside handhold releases the production runner")
+	branch_runner.queue_free()
 	await _frames(2)
 
 

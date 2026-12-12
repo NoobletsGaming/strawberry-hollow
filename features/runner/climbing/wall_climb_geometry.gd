@@ -456,7 +456,10 @@ static func find_adaptive_underside_contacts(
 static func resolve_adaptive_contact(runner: CharacterBody3D, contact: Dictionary) -> Dictionary:
 	if runner == null or not is_instance_valid(runner) or not runner.is_inside_tree() or contact.is_empty():
 		return {}
-	var collider := contact.get("collider") as Node3D
+	var raw_collider: Variant = contact.get("collider")
+	if not is_instance_valid(raw_collider):
+		return {}
+	var collider := raw_collider as Node3D
 	if not _is_supported_body(collider):
 		return {}
 	var local_point: Vector3 = contact.get("support_local_point", contact.get("collider_local_point", Vector3.ZERO))
@@ -482,7 +485,10 @@ static func resolve_adaptive_contact(runner: CharacterBody3D, contact: Dictionar
 static func resolve_adaptive_face(runner: CharacterBody3D, face: Dictionary) -> Dictionary:
 	if runner == null or not is_instance_valid(runner) or not runner.is_inside_tree() or face.is_empty():
 		return {}
-	var support := face.get("support", face.get("collider")) as Node3D
+	var raw_support: Variant = face.get("support", face.get("collider"))
+	if not is_instance_valid(raw_support):
+		return {}
+	var support := raw_support as Node3D
 	if not _is_supported_body(support) or not support.is_inside_tree():
 		return {}
 	var local_point: Vector3 = face.get("support_local_point", Vector3.ZERO)
@@ -612,7 +618,8 @@ static func _find_climbable_root(node: Node) -> Node3D:
 
 
 static func _is_supported_body(node: Object) -> bool:
-	if not (node is StaticBody3D or node is AnimatableBody3D):
+	if node == null or not is_instance_valid(node) \
+			or not (node is StaticBody3D or node is AnimatableBody3D):
 		return false
 	var current := node as Node
 	while current != null:

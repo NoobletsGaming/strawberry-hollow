@@ -28,6 +28,7 @@ const LATERAL_GAP_TWO_HAND_EARLY_QUEUE_SECONDS := 0.12
 const LATERAL_GAP_HAND_SEPARATION := 0.09
 const LATERAL_GAP_DIRECTION_MATCH_DOT := 0.84
 const LATERAL_GAP_OPPOSITE_DIRECTION_DOT := -0.84
+const MAX_ADAPTIVE_SUPPORT_CARRY_STEP := 0.12
 const BRACED_LEAP_MIN_DISTANCE := 0.56
 const BRACED_LEAP_CANCEL_DOT := -0.72
 const BRACED_LEAP_PRELOAD_SECONDS := 0.11
@@ -79,6 +80,15 @@ var _manual_lateral_gap_arrival_grace_remaining := -1.0
 var _manual_lateral_gap_arrival_miss_velocity := Vector3.ZERO
 var _manual_lateral_gap_catch_settle_time := 0.0
 var _manual_lateral_gap_missed := false
+var _carry_support: AnimatableBody3D
+var _carry_previous_transform := Transform3D.IDENTITY
+var _carry_previous_runner_position := Vector3.ZERO
+var _carry_anchor_valid := false
+var _path_support: AnimatableBody3D
+var _path_support_transform := Transform3D.IDENTITY
+var _path_start_local := Vector3.ZERO
+var _path_finish_local := Vector3.ZERO
+var _path_support_valid := false
 
 
 func setup(runner: CharacterBody3D, collider: CollisionShape3D, offsets: Array[Vector3], lengths: Array[float], inset: float) -> void:
@@ -120,6 +130,11 @@ func reset() -> void:
 	_manual_lateral_gap_arrival_miss_velocity = Vector3.ZERO
 	_manual_lateral_gap_catch_settle_time = 0.0
 	_manual_lateral_gap_missed = false
+	_carry_support = null
+	_carry_previous_transform = Transform3D.IDENTITY
+	_carry_previous_runner_position = Vector3.ZERO
+	_carry_anchor_valid = false
+	_reset_adaptive_path_support()
 	outward_velocity = Vector3.ZERO
 	body_weight = 0.0
 
@@ -268,7 +283,8 @@ func try_jump(input: Vector2) -> bool:
 	var desired_stride := 0.66
 	var search_radius := 0.66
 	var center := origin + heading * desired_stride
-	var candidates := _query_contacts(_face, center, search_radius)
+	var candidates := _query_hand_contacts(_face, center, search_radius) if _adaptive_surface \
+		else _query_contacts(_face, center, search_radius)
 	var pick := _select_stance(candidates, origin, heading, true)
 	if pick.is_empty():
 		return false
@@ -719,12 +735,28 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 			_manual_lateral_gap_arrival_miss_velocity = Vector3.ZERO
 			_manual_lateral_gap_catch_settle_time = 0.0
 		return Result.FALL
+	if phase == Phase.HOLD:
+		_reset_adaptive_path_support()
+	else:
+		if not _follow_adaptive_path_support():
+			if phase == Phase.REACH:
+				return _mark_lateral_gap_failure(_cancel_transfer())
+			return Result.FALL
 
 	if phase == Phase.HOLD:
 		outward_velocity = Vector3.ZERO
+		if not _carry_runner_with_adaptive_support():
+			return Result.FALL
 		for limb in 4:
-			if not contacts[limb].is_empty() and not _contact_is_live(contacts[limb]):
+			if contacts[limb].is_empty():
+				continue
+			var contact_live := _contact_is_live(contacts[limb])
+			var hand_reachable := limb >= 2 or _can_reach(
+				contacts[limb], limb, _runner.global_position
+			)
+			if not contact_live or not hand_reachable:
 				contacts[limb] = {}
+				_planned[limb] = {}
 		if contacts[0].is_empty() and contacts[1].is_empty():
 			_clear_pending_lateral_gap()
 			return Result.FALL
@@ -742,8 +774,14 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 					_last_direction = heading
 					return Result.CONTINUE
 				_clear_pending_lateral_gap()
-			var started := _try_reach(heading)
+			# Adaptive surfaces may meet at a real concave or convex edge where
+			# a same-face reach is still technically available but the full capsule
+			# path is blocked by the return panel. Resolve that connected corner
+			# before proposing another same-face regrip.
+			var started := _try_corner_transfer(heading) if _adaptive_surface else false
 			if not started:
+				started = _try_reach(heading)
+			if not started and not _adaptive_surface:
 				started = _try_corner_transfer(heading)
 			if not started and _is_lateral_gap_heading(heading):
 				started = _try_short_same_hold_lateral_lead_reach(heading)
@@ -764,6 +802,8 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 		elif input.length() <= MIN_DIRECTION:
 			_input_retry = 0.0
 		return Result.CONTINUE
+
+	_reset_adaptive_support_carry()
 
 	if phase == Phase.CORNER:
 		if not _contact_is_live(_planned[_lead]):
@@ -794,6 +834,14 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 
 	if not _contact_is_live(_planned[_lead]):
 		return _mark_lateral_gap_failure(_cancel_transfer())
+	if _adaptive_surface and phase == Phase.REACH \
+			and _elapsed / maxf(_duration, 0.001) >= LATERAL_REACH_COMMIT_PROGRESS:
+		# A moving target can stay collision-live while leaving the hand outside
+		# the rig's reach. Revalidate against the runner's current path position;
+		# cancel through the last accepted stance while it is still available.
+		var projected_feet := _path_position(_elapsed / maxf(_duration, 0.001))
+		if not _can_reach(_planned[_lead], _lead, projected_feet):
+			return _mark_lateral_gap_failure(_cancel_transfer())
 	if phase == Phase.REACH and _elapsed < _duration * 0.55 and not _contact_is_live(contacts[1 - _lead]):
 		return _mark_lateral_gap_failure(_cancel_transfer())
 	if allow_reach_cancel and _reach_is_lateral and not _reach_reversing \
@@ -1068,61 +1116,122 @@ func _clear_lateral_reach_state() -> void:
 	_reach_heading = Vector3.ZERO
 
 
-## Only a wall that supplies a corner query may switch to an adjoining face.
+## Authored walls can provide a corner point; Adaptive walls can derive it
+## from the intersection of the two currently collision-backed faces.
 func _try_corner_transfer(heading: Vector3) -> bool:
 	var capability := _wall_capability()
-	if capability == null or not capability.corner_point_query.is_valid():
+	var has_authored_corner := capability != null and capability.corner_point_query.is_valid()
+	if not has_authored_corner and not _adaptive_surface:
 		return false
 	var lateral := heading.dot(frame.x)
 	if absf(lateral) < 0.80 or absf(heading.dot(frame.y)) > 0.42:
 		return false
 	var tangent := frame.x * signf(lateral)
 	var wall_normal: Vector3 = _face.get("normal", frame.z)
-	var corner := capability.get_corner_point(wall_normal, tangent)
 	var capsule := _collider.shape as CapsuleShape3D
 	var clearance := capsule.radius + 0.09
-	var relative := _runner.global_position - corner
-	var along := relative.dot(tangent)
-	var outward := relative.dot(wall_normal)
-	if along < -0.95 or along > 0.16 or outward < capsule.radius - 0.12 or outward > capsule.radius + 0.75:
-		return false
-	if _hand_center().distance_to(corner + Vector3.UP * _hand_center().y) > 0.78:
-		return false
-
-	var next_normal := tangent.normalized()
-	var next_frame := Basis(Vector3.UP.cross(next_normal).normalized(), Vector3.UP, next_normal).orthonormalized()
-	var target_origin := corner + next_normal * clearance - wall_normal * clearance
-	target_origin.y = _runner.global_position.y + 0.60
 	var wall := _face.get("wall") as Node3D
-	var next_face := _query_face_from(target_origin, -next_normal, capsule.radius + 0.22, wall)
-	if next_face.is_empty():
-		return false
-	var target_center := corner - wall_normal * 0.22
-	target_center.y = _hand_center().y
-	var candidates := _query_contacts(next_face, target_center, 0.58)
-	var pick := _select_corner_stance(candidates, next_frame, next_face)
-	if pick.is_empty():
-		return false
-
-	var finish: Vector3 = pick["feet"]
-	var waypoint := corner + tangent * clearance + wall_normal * clearance
-	waypoint.y = lerpf(_runner.global_position.y, finish.y, 0.5)
 	var start := _runner.global_position
-	var corner_controls := _make_corner_controls(start, waypoint, finish)
-	if not _corner_curve_is_clear(corner_controls):
+	var corners: Array[Vector3] = []
+	if has_authored_corner:
+		corners.append(capability.get_corner_point(wall_normal, tangent))
+	else:
+		corners = _adaptive_corner_candidates(tangent, wall_normal)
+	# An outside turn exposes a face whose outward normal follows the requested
+	# tangent. A concave inside return exposes the opposite outward normal. Query
+	# both from their respective free-space quadrants and accept only real faces
+	# that meet at this corner and a clear full-capsule path.
+	for corner in corners:
+		var relative := _runner.global_position - corner
+		var along := relative.dot(tangent)
+		var outward := relative.dot(wall_normal)
+		if along < -0.95 or along > 0.16 \
+				or outward < capsule.radius - 0.12 or outward > capsule.radius + 0.75:
+			continue
+		if _hand_center().distance_to(corner + Vector3.UP * _hand_center().y) > 0.78:
+			continue
+		for corner_side: float in [1.0, -1.0]:
+			var next_normal := tangent * corner_side
+			var next_frame := Basis(
+				Vector3.UP.cross(next_normal).normalized(), Vector3.UP, next_normal
+			).orthonormalized()
+			var next_face_side := corner_side * next_frame.x
+			if not has_authored_corner and not _adaptive_corner_faces_intersect(
+				corner, wall_normal, tangent, next_normal, next_face_side, wall
+			):
+				continue
+			var target_origin := corner + next_normal * clearance + next_face_side * clearance
+			target_origin.y = _corner_query_height()
+			var next_face := _query_face_from(target_origin, -next_normal, capsule.radius + 0.22, wall)
+			if next_face.is_empty():
+				continue
+			var face_offset: Vector3 = next_face.get("point", corner) - corner
+			face_offset.y = 0.0
+			if face_offset.length() > 0.95:
+				continue
+			var target_center := corner + next_face_side * 0.22
+			target_center.y = _hand_center().y
+			var candidates := _query_contacts(next_face, target_center, 0.58)
+			var pick := _select_corner_stance(candidates, next_frame, next_face)
+			if pick.is_empty():
+				continue
+
+			var finish: Vector3 = pick["feet"]
+			var waypoint := corner + tangent * (corner_side * clearance) + wall_normal * clearance
+			waypoint.y = lerpf(_runner.global_position.y, finish.y, 0.5)
+			var corner_controls := _make_corner_controls(start, waypoint, finish)
+			if not _corner_curve_is_clear(corner_controls):
+				continue
+			_corner_frame = next_frame
+			_corner_face = next_face
+			_corner_controls = corner_controls
+			_lead = int(pick["lead"])
+			_start = start
+			_finish = finish
+			_planned = pick["contacts"]
+			_elapsed = 0.0
+			_duration = 0.62
+			phase = Phase.CORNER
+			_last_direction = heading
+			return true
+	return false
+
+
+func _adaptive_corner_candidates(tangent: Vector3, wall_normal: Vector3) -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	var face_point: Vector3 = _face.get("point", _runner.global_position)
+	var runner_projection := _runner.global_position \
+		- wall_normal * (_runner.global_position - face_point).dot(wall_normal)
+	for sample in range(1, 13):
+		var corner := runner_projection + tangent * (float(sample) * 0.075)
+		corner.y = 0.0
+		result.append(corner)
+	return result
+
+
+func _corner_query_height() -> float:
+	# Query slightly below the accepted hand anchors so short wall panels still
+	# expose their adjacent face instead of probing above the panel top.
+	return _hand_center().y - 0.05
+
+
+func _adaptive_corner_faces_intersect(
+	corner: Vector3, wall_normal: Vector3, tangent: Vector3,
+	next_normal: Vector3, next_face_side: Vector3, wall: Node3D
+) -> bool:
+	var hand_y := _corner_query_height()
+	var corner_at_height := Vector3(corner.x, hand_y, corner.z)
+	var source_probe := corner_at_height - tangent * 0.035 + wall_normal * 0.12
+	var source_face := _query_face_from(source_probe, -wall_normal, 0.30, wall)
+	if source_face.is_empty() \
+			or (source_face.get("normal", Vector3.ZERO) as Vector3).dot(wall_normal) < 0.72 \
+			or (source_face.get("point", corner_at_height) as Vector3).distance_to(corner_at_height) > 0.12:
 		return false
-	_corner_frame = next_frame
-	_corner_face = next_face
-	_corner_controls = corner_controls
-	_lead = int(pick["lead"])
-	_start = _runner.global_position
-	_finish = finish
-	_planned = pick["contacts"]
-	_elapsed = 0.0
-	_duration = 0.62
-	phase = Phase.CORNER
-	_last_direction = heading
-	return true
+	var destination_probe := corner_at_height + next_face_side * 0.035 + next_normal * 0.12
+	var destination_face := _query_face_from(destination_probe, -next_normal, 0.30, wall)
+	return not destination_face.is_empty() \
+		and (destination_face.get("normal", Vector3.ZERO) as Vector3).dot(next_normal) >= 0.72 \
+		and (destination_face.get("point", corner_at_height) as Vector3).distance_to(corner_at_height) <= 0.12
 
 
 func _select_corner_stance(candidates: Array[Dictionary], next_frame: Basis, next_face: Dictionary) -> Dictionary:
@@ -1270,6 +1379,7 @@ func _begin(pick: Dictionary, next_phase: Phase, duration: float) -> void:
 	_braced_leap = false
 	_leap_heading = Vector3.ZERO
 	_clear_lateral_reach_state()
+	_capture_adaptive_path_support()
 	outward_velocity = Vector3.ZERO
 
 
@@ -1665,6 +1775,12 @@ func _contact_is_live(contact: Dictionary) -> bool:
 func _resolve_live_adaptive_contact(contact: Dictionary) -> Dictionary:
 	if contact.is_empty():
 		return {}
+	var raw_collider: Variant = contact.get("collider")
+	if not is_instance_valid(raw_collider):
+		return {}
+	var collider := raw_collider as CollisionObject3D
+	if collider == null or not collider.is_inside_tree():
+		return {}
 	var resolved := Geometry.resolve_adaptive_contact(_runner, contact)
 	if resolved.is_empty() or not Geometry.validate_adaptive_contact(_runner, contact):
 		return {}
@@ -1677,6 +1793,115 @@ func _refresh_adaptive_contacts() -> void:
 			contacts[limb] = _resolve_live_adaptive_contact(contacts[limb])
 		if not _planned[limb].is_empty():
 			_planned[limb] = _resolve_live_adaptive_contact(_planned[limb])
+
+
+func _carry_runner_with_adaptive_support() -> bool:
+	if not _adaptive_surface:
+		_reset_adaptive_support_carry()
+		return true
+	var support: AnimatableBody3D
+	for contact in contacts:
+		if contact.is_empty():
+			continue
+		var candidate := contact.get("collider") as AnimatableBody3D
+		if candidate != null and is_instance_valid(candidate) and candidate.is_inside_tree():
+			support = candidate
+			break
+	if support == null:
+		_reset_adaptive_support_carry()
+		return true
+
+	var support_transform := support.global_transform
+	if not _carry_anchor_valid or _carry_support != support:
+		_carry_support = support
+		_carry_previous_transform = support_transform
+		_carry_previous_runner_position = _runner.global_position
+		_carry_anchor_valid = true
+		return true
+
+	var local_runner_position := _carry_previous_transform.affine_inverse() \
+		* _carry_previous_runner_position
+	var carried_position := support_transform * local_runner_position
+	var displacement := carried_position - _runner.global_position
+	if displacement.length() > MAX_ADAPTIVE_SUPPORT_CARRY_STEP:
+		_reset_adaptive_support_carry()
+		return false
+	if displacement.length_squared() > 0.00000001:
+		if not _clear_segment(_runner.global_position, carried_position):
+			_reset_adaptive_support_carry()
+			return false
+		_runner.move_and_collide(displacement, false, 0.001)
+		if _runner.global_position.distance_to(carried_position) > 0.005:
+			_reset_adaptive_support_carry()
+			return false
+
+	_carry_support = support
+	_carry_previous_transform = support_transform
+	_carry_previous_runner_position = _runner.global_position
+	_carry_anchor_valid = true
+	return true
+
+
+func _reset_adaptive_support_carry() -> void:
+	_carry_support = null
+	_carry_previous_transform = Transform3D.IDENTITY
+	_carry_previous_runner_position = Vector3.ZERO
+	_carry_anchor_valid = false
+
+
+func _capture_adaptive_path_support() -> void:
+	_reset_adaptive_path_support()
+	if not _adaptive_surface or phase not in [Phase.ATTACH, Phase.REACH] \
+			or _lead < 0 or _lead >= 2 or _planned[_lead].is_empty():
+		return
+	var destination := _planned[_lead].get("collider") as AnimatableBody3D
+	if destination == null or not is_instance_valid(destination) or not destination.is_inside_tree():
+		return
+	if phase == Phase.REACH:
+		var support_hand := 1 - _lead
+		if contacts[support_hand].is_empty() \
+				or contacts[support_hand].get("collider") != destination:
+			return
+	_path_support = destination
+	_path_support_transform = destination.global_transform
+	_path_start_local = _path_support_transform.affine_inverse() * _start
+	_path_finish_local = _path_support_transform.affine_inverse() * _finish
+	_path_support_valid = true
+
+
+func _follow_adaptive_path_support() -> bool:
+	if not _path_support_valid:
+		return true
+	if not is_instance_valid(_path_support) or not _path_support.is_inside_tree():
+		_reset_adaptive_path_support()
+		return false
+	var current_transform := _path_support.global_transform
+	var local_runner_position := _path_support_transform.affine_inverse() * _runner.global_position
+	var carried_position := current_transform * local_runner_position
+	var displacement := carried_position - _runner.global_position
+	if displacement.length() > MAX_ADAPTIVE_SUPPORT_CARRY_STEP:
+		_reset_adaptive_path_support()
+		return false
+	if displacement.length_squared() > 0.00000001:
+		if not _clear_segment(_runner.global_position, carried_position):
+			_reset_adaptive_path_support()
+			return false
+		_runner.move_and_collide(displacement, false, 0.001)
+		if _runner.global_position.distance_to(carried_position) > 0.005:
+			_reset_adaptive_path_support()
+			return false
+	_start = current_transform * _path_start_local
+	_finish = current_transform * _path_finish_local
+	_path_support_transform = current_transform
+	return true
+
+
+func _reset_adaptive_path_support() -> void:
+	_path_support = null
+	_path_support_transform = Transform3D.IDENTITY
+	_path_start_local = Vector3.ZERO
+	_path_finish_local = Vector3.ZERO
+	_path_support_valid = false
 
 
 func _clear_path(

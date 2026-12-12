@@ -62,6 +62,8 @@ func _run() -> void:
 			_check(_samples > 0 and _worst_error <= MAX_HAND_ERROR,
 				"The authored mantle blend keeps the loaded grip within 3 cm until release")
 		skel.skeleton_updated.disconnect(_sample_hands)
+	await _check_disabled_ledge_collision()
+	await _check_adjacent_ledge_cap()
 	await _check_authored_gap()
 	_fixture.queue_free()
 	await _ticks(3)
@@ -88,6 +90,48 @@ func _check_moving_mantle() -> void:
 	_check(_runner.current_state == "Locomotion"
 		and _support.to_global(landing_local).distance_to(_runner.global_position) < 0.05,
 		"The swept mantle reaches its landing in the support's updated frame")
+
+
+func _check_disabled_ledge_collision() -> void:
+	_moving = false
+	_support.rotation = Vector3.ZERO
+	_support.position = Vector3(-0.825, 0.825, 0.0)
+	await _ticks(2)
+	_runner.rotation.y = 0.0
+	_runner.reset_for_respawn(SOURCE_EDGE + Vector3(0.0, -0.62, 0.49))
+	await _ticks(2)
+	if _runner.current_state == "Locomotion":
+		_runner.try_grab_ledge()
+	await _ticks(18)
+	_check(_runner.current_state == "LedgeHang" and _runner.ledge_support == _support,
+		"The runner catches an ordinary ledge before its collision is removed")
+	_support.collision_layer = 0
+	await _ticks(4)
+	_check(is_instance_valid(_support) and _runner.current_state == "Locomotion"
+		and _runner.velocity.y < 0.0 and not _runner.get_contact_snapshot().active,
+		"Disabling the attached ledge collision drops the runner and clears the contact")
+
+
+func _check_adjacent_ledge_cap() -> void:
+	_support.queue_free()
+	_support = AnimatableBody3D.new()
+	_add_box(_fixture, _support, Vector3(-0.825, 0.75, 0.0), Vector3(1.65, 1.50, 1.6))
+	var cap := StaticBody3D.new()
+	_add_box(_fixture, cap, Vector3(-0.825, 1.575, -0.02), Vector3(1.65, 0.15, 1.56))
+	await _ticks(2)
+	_runner.rotation.y = 0.0
+	_runner.reset_for_respawn(SOURCE_EDGE + Vector3(0.0, -0.92, 0.49))
+	await _ticks(2)
+	if _runner.current_state == "Locomotion":
+		_runner.try_grab_ledge()
+	await _ticks(18)
+	_check(_runner.current_state == "LedgeHang" and _runner.ledge_support == _support,
+		"A seam between the wall and an adjacent cap preserves a real ledge hang (%s, %s at %s)"
+		% [_runner.current_state, _runner.ledge_support, _runner.ledge_edge_point])
+	cap.queue_free()
+	await _ticks(5)
+	_check(_runner.current_state == "Locomotion" and not _runner.get_contact_snapshot().active,
+		"Removing the cap releases the old ledge even when its wall is still present")
 
 
 func _check_authored_gap() -> void:

@@ -2,9 +2,15 @@
 
 `measured_box.tscn` is a course-private box fixture. Its `fixture_size` drives both `BoxMesh` and `BoxShape3D` in metres. Use it for measured steps, vaults, pads, lips, and overhang tests.
 
+`BranchUnderholdLower` and `BranchUnderholdUpper` reuse `measured_box.tscn` under the course's branch assembly. Their visible 1.8 x 0.16 x 0.16 m boxes and convex collision shapes match. Keep the front edge reachable from the west side; the body root is shared with the branch wall so all contacts remain local to the optional route.
+
 `root_ridge.tscn` is a course-private low bark cylinder. Its radius and length exports update both the visible cylinder and cylinder collision. Use it for irregular root crossings without changing shared movement rules.
 
 `stock_mesh_collision.gd` attaches static triangle collision to each `MeshInstance3D` under a fitted stock woodland prop. It keeps imported local transforms and mesh geometry, so large rock/arch collision follows the visible runtime asset. Use it only on static props.
+
+`course_moving_grip.gd` is a resettable course-only `AnimatableBody3D` with one visible box grip and a matching convex box shape. It moves along its exported `travel_axis`, returns over `cycle_seconds`, and adds a phase-aligned yaw. `reset_fixture()` restores `start_phase_seconds`; `fixture_phase_seconds()` and `set_fixture_phase_seconds(seconds)` support exact local replay. Its lane and blocker are course geometry and it reads no world-clock, save, or gameplay progression state.
+
+`seam_corner_route.gd` supplies one course-authored `WallClimbCapability.corner_point_query` for a measured inside or outside panel set. Each body remains independently collision-backed and the route's caps and foot braces use their own box shapes. The course owns the local corner point; the shared runner validates the live faces, contacts, reach, capsule path, and recovery.
 
 `course_wind_field.gd` and `current_water.gd` provide the local steady wind and water current. The course root owns wind binding. Neither provider reads the global clock, saves state, or needs phase reset.
 

@@ -2501,6 +2501,9 @@ func _update_ledge_hang(delta: float) -> void:
 	if not _refresh_ledge_local_frame():
 		_drop_ledge_traversal()
 		return
+	if adaptive_grounded_movement and not _ledge_supports_current_edge(true):
+		_drop_ledge_traversal()
+		return
 	if not _try_move_to_ledge(ledge_edge_point, ledge_wall_normal, ledge_capsule_pad):
 		_drop_ledge_traversal()
 		return
@@ -2948,7 +2951,7 @@ func _update_ledge_shimmy(delta: float) -> void:
 		transition_to("LedgeHang")
 
 
-func _ledge_supports_current_edge() -> bool:
+func _ledge_supports_current_edge(check_cap_height: bool = false) -> bool:
 	if not is_instance_valid(ledge_support):
 		return false
 	var space := get_world_3d().direct_space_state
@@ -2977,8 +2980,14 @@ func _ledge_supports_current_edge() -> bool:
 				WORLD_MASK,
 				exclude
 			))
-			if not top_hit.is_empty() and top_hit["collider"] == ledge_support \
-					and (top_hit["normal"] as Vector3).y >= 0.65:
+			if top_hit.is_empty() or (top_hit["normal"] as Vector3).y < 0.65:
+				continue
+			if check_cap_height:
+				# An adjacent cap can supply the lip while the wall owns its frame.
+				var top_height: float = (top_hit["position"] as Vector3).y
+				if absf(top_height - ledge_edge_point.y) <= 0.06:
+					return true
+			elif top_hit["collider"] == ledge_support:
 				return true
 	return false
 
