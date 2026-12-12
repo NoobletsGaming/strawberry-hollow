@@ -155,13 +155,9 @@ func _test_save_shape() -> void:
 	_expect(loaded.load_data(JSON.parse_string(JSON.stringify(saved))), "load JSON into a columnar world")
 	_expect(loaded.columns(&"plant").size() == 2, "loaded rows go into the columns")
 	_expect(loaded.get_component(2, &"plant") == cols.get_component(2, &"plant"), "loaded values match, types included")
-	# rng_state is a 64-bit int that JSON numbers cannot hold exactly; the
-	# world save (#9) has to store it another way. Compare the rest.
-	var resaved := loaded.to_data()
-	resaved.erase("rng_state")
-	var original := saved.duplicate()
-	original.erase("rng_state")
-	_expect(JSON.stringify(resaved) == JSON.stringify(original), "save, load and save again is identical")
+	# rng_state is saved as a string, so it survives JSON exactly too.
+	_expect(JSON.stringify(loaded.to_data()) == JSON.stringify(saved),
+		"save, load and save again is identical, generator state included")
 	var again := SimWorld.new()
 	again.define_columns(&"plant", FIELDS)
 	again.load_data(saved)

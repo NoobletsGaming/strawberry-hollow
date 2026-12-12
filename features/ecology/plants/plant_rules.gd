@@ -29,6 +29,9 @@ const COLUMNS := {
 
 ## Ticks between plant steps.
 const EVERY_TICKS := 1
+## Ticks one catch-up step may cover: a game hour. Growth and moisture match
+## ticking within rounding; nectar may trail by up to one stride at bloom.
+const CATCH_UP_STRIDE := 60
 
 
 ## Store the plant components as columns. Call before spawning or loading
@@ -54,3 +57,22 @@ static func install(scheduler: SimScheduler, catalog: PlantCatalog = null, every
 	ok = scheduler.add_system(PlantGrowthSystem.new(catalog, every)) and ok
 	ok = scheduler.add_system(PlantMoistureSystem.new(catalog, every)) and ok
 	return ok
+
+
+## The catch-up stride for rules stepping every `every` ticks: the largest
+## multiple of `every` up to `CATCH_UP_STRIDE`, and at least `every`.
+static func stride_for(every: int) -> int:
+	return maxi(every, CATCH_UP_STRIDE - CATCH_UP_STRIDE % maxi(1, every))
+
+
+## A keep-check for the world save: an entity whose `identity.def` is not in
+## `catalog` is set aside, kept as it was, until a build has that definition.
+## Entities without `identity` pass.
+static func keep_check(catalog: PlantCatalog) -> Callable:
+	return func(entry: Dictionary) -> String:
+		var parts: Variant = entry.get("components")
+		if not parts is Dictionary or not (parts as Dictionary).has(String(IDENTITY)):
+			return ""
+		var identity: Variant = parts[String(IDENTITY)]
+		var def_id := StringName(str(identity.get("def", ""))) if identity is Dictionary else &""
+		return "" if catalog.find(def_id) != null else "no plant definition %s" % def_id

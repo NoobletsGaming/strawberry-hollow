@@ -26,6 +26,15 @@ func every_ticks() -> int:
 	return 1
 
 
+## The most ticks one catch-up step may cover for this rule while matching
+## normal ticking (within float rounding). The default, `every_ticks()`, keeps
+## catch-up exact. A rule whose result does not depend on step size returns
+## more, so a long absence is caught up in few steps. Return a multiple of
+## `every_ticks()`.
+func catch_up_stride() -> int:
+	return every_ticks()
+
+
 ## Advance `ids`, in ascending order, by `elapsed_minutes` of game time.
 func step(_world: SimWorld, _elapsed_minutes: float, _ids: PackedInt64Array) -> void:
 	pass
