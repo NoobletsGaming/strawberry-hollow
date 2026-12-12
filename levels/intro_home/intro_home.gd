@@ -50,14 +50,21 @@ var record: BuildRecord
 @onready var shell: Node3D = $HomeShell
 @onready var arrange_sign: ArrangeSign = $ArrangeSign
 @onready var build_view: BuildView = $BuildView
+@onready var world_sky: WorldSky = $WorldSky
+
+var _camera_ctrl: ChibiCameraController
+var _touch_hud: TouchControlsHUD
 
 
 func _ready() -> void:
 	world_session = LivingWorld.open(self, &"intro", runner, true)
+	_camera_ctrl = runner.camera_ctrl
+	_touch_hud = runner.touch_hud
+	world_sky.bind_level(_camera_ctrl, runner.chibi_input, _touch_hud)
 	runner.collision_mask |= HomeShell.BOUNDARY_LAYER
 	arrange_sign.runner = runner
 	arrange_sign.activated.connect(build_view.enter)
-	build_view.setup(runner, HomeShell.PLOT, shell)
+	build_view.setup(runner, _touch_hud, HomeShell.PLOT, shell)
 	_set_up_building()
 	build_view.entered.connect(func() -> void: arrange_sign.enabled = false)
 	build_view.exited.connect(func() -> void: arrange_sign.enabled = true)
@@ -112,7 +119,7 @@ func _set_up_building() -> void:
 	elif loaded == SaveLoad.Result.UNREADABLE:
 		builder.warning = UNREADABLE
 	layout.changed.connect(_save)
-	build_view.entered.connect(func() -> void: layout.set_visitor(runner.global_position))
+	build_view.entered.connect(func() -> void: layout.set_visitor(runner.get_read_view().get_world_position()))
 	build_view.leaving.connect(func() -> void: layout.set_visitor(null))
 	build_view.leaving.connect(func() -> void:
 		if builder.warning == SAVE_FAILED:
@@ -158,14 +165,14 @@ func _place_runner_at_spawn() -> void:
 	runner.rotation.y = PI # Facing south, through the doorway.
 	runner.velocity = Vector3.ZERO
 	runner.reset_physics_interpolation()
-	if runner.camera_ctrl != null:
-		runner.camera_ctrl.yaw = PI
-		runner.camera_ctrl.reset_after_teleport()
+	if is_instance_valid(_camera_ctrl):
+		_camera_ctrl.yaw = PI
+		_camera_ctrl.reset_after_teleport()
 
 
 ## The boundary should hold; this returns Chibi if a move ever slips past it.
 func _physics_process(_delta: float) -> void:
-	var at := runner.global_position
+	var at := runner.get_read_view().get_world_position()
 	var inside := Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), HomeShell.OUTLINE)
 	if at.y < -2.0 or not inside:
 		_place_runner_at_spawn()

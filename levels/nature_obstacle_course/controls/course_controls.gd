@@ -8,7 +8,7 @@ const COURSE_PAUSE_PAGE_SCRIPT := preload("res://levels/nature_obstacle_course/c
 const INK := Color("#4f1939")
 
 var course: Node
-var runner: ParkourController
+var touch_hud: TouchControlsHUD
 var checkpoint_label: Label
 var place_touch_button: Button
 var return_to_atlas_button: Button
@@ -20,9 +20,9 @@ var _pause_panel: PanelContainer
 var _availability_label: Label
 
 
-func bind(course_root: Node, target_runner: ParkourController) -> void:
+func bind(course_root: Node, target_touch_hud: TouchControlsHUD) -> void:
 	course = course_root
-	runner = target_runner
+	touch_hud = target_touch_hud
 
 
 func _ready() -> void:
@@ -190,8 +190,7 @@ func _new_button(node_name: String, value: String) -> Button:
 
 
 func _is_pause_open() -> bool:
-	return is_instance_valid(runner) and is_instance_valid(runner.touch_hud) \
-		and runner.touch_hud.menu_open
+	return is_instance_valid(touch_hud) and touch_hud.menu_open
 
 
 func _input(event: InputEvent) -> void:

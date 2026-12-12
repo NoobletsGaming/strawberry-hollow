@@ -71,10 +71,14 @@ func foot_surface(at: Vector3) -> Transform3D:
 	return global_transform * Transform3D(basis_at, center)
 
 
-func land_on_top(player, impact_velocity: float, was_on_floor: bool) -> bool:
-	if player.current_state != "Locomotion" or (not was_on_floor and impact_velocity > 1.5):
+func land_on_top(player: ParkourController, impact_velocity: float, was_on_floor: bool) -> bool:
+	if not is_instance_valid(player):
 		return false
-	var local_feet := to_local(player.global_position)
+	var read_view := player.get_read_view()
+	if not read_view.is_available() or read_view.get_movement_mode() != "Locomotion" \
+			or (not was_on_floor and impact_velocity > 1.5):
+		return false
+	var local_feet := to_local(read_view.get_world_position())
 	var progress := geometry.nearest_distance(local_feet)
 	var offset := local_feet - geometry.at(progress)
 	var horizontal := Vector2(offset.x, offset.z).length()

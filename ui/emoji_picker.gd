@@ -84,13 +84,13 @@ func _ready() -> void:
 	_layout()
 
 
-func setup(player: Node) -> void:
+func setup(player: Node, touch_hud: CanvasLayer) -> void:
 	_player = player
 	if not is_instance_valid(_player):
 		return
 	_director = _player.get_node_or_null("ExpressionDirector")
 	_chibi_input = _player.get_node_or_null("ChibiInput")
-	_touch_hud = _player.get_node_or_null("TouchControlsHUD")
+	_touch_hud = touch_hud
 	_read_expression_catalog()
 	_populate_expression_grid()
 	_sync_pause_menu_visibility()

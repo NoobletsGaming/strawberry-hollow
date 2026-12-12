@@ -65,9 +65,15 @@ func _process(_delta: float) -> void:
 	var player := get_tree().get_first_node_in_group(&"player") as Node3D
 	var relief_weight := 0.0
 	if player != null:
-		var local_position := _bounds_node.to_local(player.global_position)
+		var runner := player as ParkourController
+		var player_position: Vector3
+		if runner != null:
+			player_position = runner.get_read_view().get_world_position()
+		else:
+			player_position = player.global_position
+		var local_position := _bounds_node.to_local(player_position)
 		var closest := local_position.clamp(_bounds.position, _bounds.end)
-		var distance := player.global_position.distance_to(_bounds_node.to_global(closest))
+		var distance := player_position.distance_to(_bounds_node.to_global(closest))
 		relief_weight = 1.0 - smoothstep(FULL_RELIEF_DISTANCE, FLAT_BARK_DISTANCE, distance)
 	if is_equal_approx(relief_weight, _relief_weight):
 		return

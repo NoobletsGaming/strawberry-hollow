@@ -6,6 +6,8 @@ class_name DebugBugDiagnostics
 const ACTION_WINDOW_MSEC := 60_000
 const MAX_ACTION_EVENTS := 256
 const BUILD_INFO_FILENAME := "build_info.json"
+const LEVEL_CAMERA_CONTROLLER_PROPERTY: StringName = &"_camera_ctrl"
+const LEVEL_TOUCH_HUD_PROPERTY: StringName = &"_touch_hud"
 const ALLOWED_DETAIL_KEYS := [
 	"active", "amount", "area", "cell", "count", "direction", "from", "item",
 	"outcome", "result", "scene", "slot", "source", "stage", "state", "to",
@@ -144,7 +146,7 @@ var _logger: BoundedGodotLogger
 var _recent_actions: Array[Dictionary] = []
 var _build_info: Dictionary = {}
 var _observed_scene: Node
-var _observed_runner: Node
+var _observed_runner: ParkourController
 var _observed_input: Node
 var _observed_streamer: Node
 var _last_scene_path := ""
@@ -230,7 +232,7 @@ func _sync_scene_observers() -> void:
 		_connect_signal(_observed_input, &"diagnostic_action", Callable(self, "_on_input_action"))
 	if is_instance_valid(_observed_runner):
 		_connect_signal(_observed_runner, &"parkour_state_changed", Callable(self, "_on_runner_state_changed"))
-		var current_state := _as_string(_get_property(_observed_runner, &"current_state", ""))
+		var current_state := _observed_runner.get_read_view().get_movement_mode()
 		if not current_state.is_empty():
 			record_action("runner_state_observed", {"state": current_state})
 	_bind_valley_observers(scene)
@@ -262,17 +264,19 @@ func _connect_signal(source: Object, signal_name: StringName, callback: Callable
 		source.connect(signal_name, callback)
 
 
-func _find_runner(scene: Node) -> Node:
+func _find_runner(scene: Node) -> ParkourController:
 	if not is_instance_valid(scene):
 		return null
-	if scene.is_in_group(&"player"):
-		return scene
+	var scene_runner := scene as ParkourController
+	if scene_runner != null and scene_runner.is_in_group(&"player"):
+		return scene_runner
 	var tree := get_tree()
 	if tree == null:
 		return null
 	for candidate in tree.get_nodes_in_group(&"player"):
-		if candidate is Node and scene == candidate or scene.is_ancestor_of(candidate):
-			return candidate as Node
+		var runner := candidate as ParkourController
+		if runner != null and (scene == runner or scene.is_ancestor_of(runner)):
+			return runner
 	return null
 
 
@@ -396,7 +400,7 @@ func _scene_snapshot(scene: Node, menu_open: Variant) -> Dictionary:
 		else:
 			menu_page = "title"
 	elif menu_open == true:
-		var hud := _get_property(_observed_runner, &"touch_hud") as Node
+		var hud := _get_property(scene, LEVEL_TOUCH_HUD_PROPERTY) as Node
 		var pause_open := _as_bool(_get_property(hud, &"menu_open", false))
 		var expression_picker := _get_property(hud, &"_expression_picker") as Node
 		if pause_open or (get_tree() != null and get_tree().paused):
@@ -419,8 +423,10 @@ func _player_snapshot() -> Dictionary:
 	if not is_instance_valid(_observed_runner):
 		return {}
 	var runner := _observed_runner
+	var read_view := runner.get_read_view()
+	var runner_position := read_view.get_world_position()
 	var camera_data := {}
-	var camera_controller := _get_property(runner, &"camera_ctrl") as Node
+	var camera_controller := _get_property(_observed_scene, LEVEL_CAMERA_CONTROLLER_PROPERTY) as Node
 	if is_instance_valid(camera_controller):
 		var camera := _get_property(camera_controller, &"active_camera") as Camera3D
 		if not is_instance_valid(camera) and get_viewport() != null:
@@ -452,12 +458,12 @@ func _player_snapshot() -> Dictionary:
 			carried_item = selected_item
 			carry_state = "held"
 	return {
-		"position": _vector3_json(runner.global_position),
+		"position": _vector3_json(runner_position),
 		"velocity": _vector3_json(runner.velocity),
-		"state": _as_string(_get_property(runner, &"current_state", "")),
+		"state": read_view.get_movement_mode(),
 		"animation": _as_string(_get_property(runner, &"current_anim_label", "")),
 		"flow": _finite_number(_get_property(runner, &"flow_level", 0.0)),
-		"on_floor": runner.is_on_floor() if runner is CharacterBody3D else false,
+		"on_floor": read_view.is_grounded(),
 		"carried_item": carried_item,
 		"carry_state": carry_state,
 		"camera": camera_data,
@@ -474,7 +480,10 @@ func _world_snapshot() -> Dictionary:
 				cells.append(_vector2i_json(cell))
 		world_data["loaded_chunks"] = cells
 		if is_instance_valid(_observed_runner) and streamer.has_method("cell_for_position"):
-			world_data["current_cell"] = _vector2i_json(streamer.call("cell_for_position", _observed_runner.global_position))
+			var runner_position := _observed_runner.get_read_view().get_world_position()
+			world_data["current_cell"] = _vector2i_json(
+				streamer.call("cell_for_position", runner_position)
+			)
 	world_data["lan"] = _lan_snapshot()
 	return world_data
 
@@ -495,7 +504,7 @@ func _lan_snapshot() -> Dictionary:
 func _read_menu_open() -> Variant:
 	if is_instance_valid(_observed_input) and _observed_input.has_method("is_menu_open"):
 		return _as_bool(_observed_input.call("is_menu_open"))
-	var hud := _get_property(_observed_runner, &"touch_hud") as Node
+	var hud := _get_property(_observed_scene, LEVEL_TOUCH_HUD_PROPERTY) as Node
 	if is_instance_valid(hud):
 		return _as_bool(_get_property(hud, &"menu_open", false))
 	return null

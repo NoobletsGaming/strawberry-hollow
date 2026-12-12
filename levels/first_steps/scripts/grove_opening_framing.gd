@@ -17,6 +17,7 @@ const BERRY_JOURNAL_FONT := preload("res://ui/menu/berry_journal_font.tres")
 @export var camera_assist_enabled: bool = true
 
 var _runner: ParkourController
+var _camera_ctrl: ChibiCameraController
 var _triggered := false
 var _assist_active := false
 var _assist_timer := 0.0
@@ -32,6 +33,10 @@ func _ready() -> void:
 			or not bool(ProjectSettings.get_setting("chibi/accessibility/camera_assist", true)):
 		camera_assist_enabled = false
 	_build_title_overlay()
+
+
+func bind_camera_ctrl(camera_ctrl: ChibiCameraController) -> void:
+	_camera_ctrl = camera_ctrl
 
 
 func _build_title_overlay() -> void:
@@ -120,7 +125,9 @@ func _physics_process(delta: float) -> void:
 		if _runner == null:
 			return
 
-	var dist := _runner.global_position.distance_to(STATION_B)
+	var runner_read_view := _runner.get_read_view()
+	var runner_position := runner_read_view.get_world_position()
+	var dist := runner_position.distance_to(STATION_B)
 	if not _triggered and dist <= TRIGGER_RADIUS:
 		_triggered = true
 		_assist_active = camera_assist_enabled
@@ -136,14 +143,14 @@ func _physics_process(delta: float) -> void:
 		var look_active := _runner.chibi_input != null and _runner.chibi_input.look_delta.length_squared() > 0.0001
 		if look_active or dist > ASSIST_EXIT_RADIUS or _assist_timer >= ASSIST_MAX_SECONDS:
 			release_framing_assist()
-		elif _runner.camera_ctrl != null:
-			var to_tree := SKY_REVEAL_TARGET - _runner.global_position
+		elif is_instance_valid(_camera_ctrl):
+			var to_tree := SKY_REVEAL_TARGET - runner_position
 			var flat := Vector2(to_tree.x, to_tree.z)
 			if flat.length_squared() > 1.0:
 				var desired_yaw := atan2(-flat.x, -flat.y)
 				var desired_pitch := clampf(atan2(to_tree.y, flat.length()) * 0.25 - 0.10, -0.35, 0.16)
-				_runner.camera_ctrl.yaw = lerp_angle(_runner.camera_ctrl.yaw, desired_yaw, clampf(delta * 1.35, 0.0, 0.12))
-				_runner.camera_ctrl.pitch = lerpf(_runner.camera_ctrl.pitch, desired_pitch, clampf(delta * 1.35, 0.0, 0.12))
+				_camera_ctrl.yaw = lerp_angle(_camera_ctrl.yaw, desired_yaw, clampf(delta * 1.35, 0.0, 0.12))
+				_camera_ctrl.pitch = lerpf(_camera_ctrl.pitch, desired_pitch, clampf(delta * 1.35, 0.0, 0.12))
 
 	if _triggered and _canvas != null and _canvas.visible:
 		_title_timer += delta

@@ -97,6 +97,7 @@ var walls := Walls.CUTAWAY
 var tool: Builder
 
 var _runner: ParkourController
+var _touch_hud: TouchControlsHUD
 var _bounds := Rect2()
 var _cutaway_root: Node
 var _camera: Camera3D
@@ -145,8 +146,10 @@ func _ready() -> void:
 	set_process_input(false)
 
 
-func setup(runner: ParkourController, bounds: Rect2, cutaway_root: Node) -> void:
+func setup(runner: ParkourController, touch_hud: TouchControlsHUD,
+		bounds: Rect2, cutaway_root: Node) -> void:
 	_runner = runner
+	_touch_hud = touch_hud
 	_bounds = bounds
 	_cutaway_root = cutaway_root
 
@@ -404,7 +407,9 @@ func _apply_camera() -> void:
 	var basis := _basis_for(_shown_yaw, _shown_pitch)
 	# Blend by what is framed (focus, height, lens) so the lift ends without a pop.
 	var start := _return_camera.global_transform
-	var start_distance := maxf(start.origin.distance_to(_runner.global_position + Vector3.UP * 0.8), 0.5)
+	var start_distance := maxf(
+		start.origin.distance_to(_runner.get_read_view().get_world_position() + Vector3.UP * 0.8), 0.5
+	)
 	var start_focus := start.origin - start.basis.z * start_distance
 	var start_height := 2.0 * start_distance * tan(deg_to_rad(_return_camera.fov) * 0.5)
 	var fov := lerpf(_return_camera.fov, VIEW_FOV, eased)
@@ -575,8 +580,8 @@ func _finish_leaving() -> void:
 
 
 func _set_runner_modal(modal: bool) -> void:
-	if _runner.touch_hud != null:
-		_runner.touch_hud.set_world_modal(modal)
+	if is_instance_valid(_touch_hud):
+		_touch_hud.set_world_modal(modal)
 
 
 ## The roof always clears while building. Walls follow the chosen mode, and in

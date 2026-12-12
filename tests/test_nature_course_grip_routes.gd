@@ -185,7 +185,9 @@ func _test_blocked_corner(after_catch: bool) -> void:
 	await _ticks(2)
 	if after_catch:
 		_check(runner.velocity.y < 0.0, "The released runner falls clear of the blocker")
-		await _ticks(30)
+		# #123 reproduces the reset race before the extra settling window.
+		if not OS.get_cmdline_user_args().has("--immediate-fall-reset"):
+			await _ticks(30)
 
 
 func _test_branch_underholds() -> void:

@@ -48,13 +48,12 @@ var _daylight := 1.0
 var _preview_active := false
 var _preview_hour := 0.0
 var _preview_phase := 0.5
+var _camera_ctrl: ChibiCameraController
 
 
 func _ready() -> void:
 	add_to_group(GROUP)
 	_apply()
-	if not Engine.is_editor_hint():
-		_connect_runner.call_deferred()
 
 
 func _process(delta: float) -> void:
@@ -104,26 +103,49 @@ static func find_for(viewport: Viewport) -> WorldSky:
 	return null
 
 
-# Keeps underwater ambient in step with the sky, and adds the debug preview
-# panel when the game runs with `--debug-menu`.
-func _connect_runner() -> void:
-	var player := get_tree().get_first_node_in_group(&"player") as ParkourController
-	if player == null:
+# The level owns the runner components and passes only the references this
+# shared feature needs. No runner search is used here, so multiple worlds can
+# bind their own camera and input surfaces deterministically.
+func bind_level(camera_ctrl: ChibiCameraController, chibi_input: ChibiInput,
+		touch_hud: TouchControlsHUD) -> void:
+	if is_instance_valid(_camera_ctrl) and _camera_ctrl != camera_ctrl:
+		var previous_sync := Callable(_camera_ctrl, &"sync_water_ambient_lighting")
+		if lighting_changed.is_connected(previous_sync):
+			lighting_changed.disconnect(previous_sync)
+	_camera_ctrl = camera_ctrl
+	if is_instance_valid(_camera_ctrl):
+		call_deferred("_connect_camera_lighting", _camera_ctrl)
+	if OS.get_cmdline_user_args().has("--debug-menu"):
+		call_deferred("_add_debug_preview", chibi_input, touch_hud)
+
+
+func _connect_camera_lighting(camera_ctrl: ChibiCameraController) -> void:
+	if not is_instance_valid(camera_ctrl) or camera_ctrl != _camera_ctrl:
 		return
-	if player.camera_ctrl != null and player.camera_ctrl.has_method(&"sync_water_ambient_lighting"):
-		var sync := Callable(player.camera_ctrl, &"sync_water_ambient_lighting")
-		if not lighting_changed.is_connected(sync):
-			lighting_changed.connect(sync)
-	if OS.get_cmdline_user_args().has("--debug-menu") and get_node_or_null(^"SkyPreview") == null:
-		add_debug_preview(self, player)
+	var sync := Callable(camera_ctrl, &"sync_water_ambient_lighting")
+	if not lighting_changed.is_connected(sync):
+		lighting_changed.connect(sync)
+
+
+func _add_debug_preview(chibi_input: ChibiInput, touch_hud: TouchControlsHUD) -> void:
+	if is_inside_tree():
+		add_debug_preview(self, chibi_input, touch_hud)
 
 
 ## Adds the debug sky preview panel (key L) for this sky.
-static func add_debug_preview(sky: WorldSky, player: ParkourController) -> void:
+static func add_debug_preview(sky: WorldSky, chibi_input: ChibiInput,
+		touch_hud: TouchControlsHUD) -> CanvasLayer:
+	if not is_instance_valid(sky):
+		return null
+	var existing := sky.get_node_or_null(^"SkyPreview") as CanvasLayer
+	if existing != null:
+		existing.call("setup", sky, chibi_input, touch_hud)
+		return existing
 	var preview := preload("res://features/sky/debug/sky_preview.gd").new()
 	preview.name = "SkyPreview"
-	preview.setup(sky, player)
+	preview.setup(sky, chibi_input, touch_hud)
 	sky.add_child(preview)
+	return preview
 
 
 static func moon_fraction(phase: float) -> float:

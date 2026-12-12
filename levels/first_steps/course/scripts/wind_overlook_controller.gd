@@ -28,7 +28,7 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if _completion_shown or not _runner_inside_finish or _runner == null or not _runner.is_on_floor():
+	if _completion_shown or not _runner_inside_finish or _runner == null or not _runner.get_read_view().is_grounded():
 		return
 	if not _runner_feet_inside_finish_box():
 		return
@@ -40,7 +40,7 @@ func _physics_process(_delta: float) -> void:
 func _runner_feet_inside_finish_box() -> bool:
 	if _finish_shape == null or _finish_box == null:
 		return false
-	var feet_local := _finish_shape.to_local(_runner.global_position)
+	var feet_local := _finish_shape.to_local(_runner.get_read_view().get_world_position())
 	var half_size := _finish_box.size * 0.5
 	return absf(feet_local.x) <= half_size.x \
 		and absf(feet_local.y) <= half_size.y \

@@ -35,6 +35,8 @@ const DEFAULT_CAMERA_PITCH := -0.22
 var world_session: WorldSession
 
 var _runner: ParkourController
+var _camera_ctrl: ChibiCameraController
+var _touch_hud: TouchControlsHUD
 var _safe_spawn: Marker3D
 var _developer_starts: Dictionary[StringName, Node3D] = {}
 var _journal_progress_provider: LevelProgressProvider
@@ -61,6 +63,15 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	_runner = get_node_or_null(runner_path) as ParkourController
+	if _runner != null:
+		_camera_ctrl = _runner.camera_ctrl
+		_touch_hud = _runner.touch_hud
+		var world_sky := get_node_or_null("WorldSky") as WorldSky
+		if world_sky != null:
+			world_sky.bind_level(_camera_ctrl, _runner.chibi_input, _touch_hud)
+		var opening_framing := get_node_or_null("OpeningFraming") as GroveOpeningFraming
+		if opening_framing != null:
+			opening_framing.bind_camera_ctrl(_camera_ctrl)
 	world_session = LivingWorld.open(self, &"first_steps", _runner, true)
 	# The playable valley uses physics for ground queries. Terrain3D's 2×2
 	# mouse-picking viewport cannot render the creek's screen-space refraction.
@@ -77,10 +88,10 @@ func _ready() -> void:
 		_runner.expression_director.prepare_shared_transitions()
 	if _safe_spawn == null:
 		push_error("First Steps Valley could not find its SafeSpawn marker.")
-	elif _runner != null and _runner.camera_ctrl != null:
-		_runner.camera_ctrl.yaw = _safe_spawn.global_transform.basis.get_euler().y
-		_runner.camera_ctrl.pitch = DEFAULT_CAMERA_PITCH
-		_runner.camera_ctrl.reset_after_teleport()
+	elif is_instance_valid(_camera_ctrl):
+		_camera_ctrl.yaw = _safe_spawn.global_transform.basis.get_euler().y
+		_camera_ctrl.pitch = DEFAULT_CAMERA_PITCH
+		_camera_ctrl.reset_after_teleport()
 	_bind_developer_starts()
 	if chunk_streaming_enabled:
 		_setup_chunk_streaming()
@@ -113,8 +124,8 @@ func _ready() -> void:
 		footsteps.name = "ValleyFootsteps"
 		add_child(footsteps)
 		footsteps.setup(_runner, creek_terrain, surface_impressions_enabled)
-	if _runner != null and _runner.touch_hud != null:
-		_runner.touch_hud.bind_journal_level_progress(_journal_progress_provider)
+	if is_instance_valid(_touch_hud):
+		_touch_hud.bind_journal_level_progress(_journal_progress_provider)
 		_bind_journal_map()
 
 
@@ -130,7 +141,7 @@ func _bind_journal_map() -> void:
 		})
 	if geometry != null:
 		pins.append_array(geometry.landmarks)
-	_runner.touch_hud.bind_level_map(
+	_touch_hud.bind_level_map(
 		geometry, "First Steps Valley", pins, Callable(), _runner.get_map_character_marker.bind(self)
 	)
 
@@ -228,10 +239,12 @@ func _physics_process(_delta: float) -> void:
 			if Input.is_action_just_pressed(action, true):
 				start_at_developer_section(action)
 				break
-	if _runner.global_position.y <= fall_limit_y:
+	var runner_read_view := _runner.get_read_view()
+	var runner_position := runner_read_view.get_world_position()
+	if runner_position.y <= fall_limit_y:
 		_recover_from_fall()
 	if _chunk_streamer != null:
-		_chunk_streamer.update_interest(_runner.global_position)
+		_chunk_streamer.update_interest(runner_read_view.get_world_position())
 
 
 func _recover_from_fall() -> void:
@@ -272,10 +285,10 @@ func _teleport_runner(spawn_transform: Transform3D, camera_pitch: float) -> void
 	var spawn_rotation := spawn_transform.basis.get_euler()
 	_runner.global_rotation = spawn_rotation
 	_runner.reset_physics_interpolation()
-	if _runner.camera_ctrl != null:
-		_runner.camera_ctrl.yaw = spawn_rotation.y
-		_runner.camera_ctrl.pitch = camera_pitch
-		_runner.camera_ctrl.reset_after_teleport()
+	if is_instance_valid(_camera_ctrl):
+		_camera_ctrl.yaw = spawn_rotation.y
+		_camera_ctrl.pitch = camera_pitch
+		_camera_ctrl.reset_after_teleport()
 
 
 func _setup_chunk_streaming() -> void:
@@ -316,7 +329,11 @@ func _setup_chunk_streaming() -> void:
 	_chunk_streamer.chunk_activated.connect(_on_chunk_activated)
 	_chunk_streamer.chunk_failed.connect(_on_chunk_failed)
 	add_child(_chunk_streamer)
-	_chunk_streamer.update_interest(_runner.global_position if _runner != null else global_position)
+	var runner_read_view: ChibiRunnerReadView
+	if _runner != null:
+		runner_read_view = _runner.get_read_view()
+	var interest_position := runner_read_view.get_world_position() if runner_read_view != null else global_position
+	_chunk_streamer.update_interest(interest_position)
 
 
 func _setup_lan_session() -> void:
@@ -325,12 +342,13 @@ func _setup_lan_session() -> void:
 	var session := LanRegionSessionScript.new() as LanRegionSession
 	session.name = "LanSession"
 	add_child(session)
-	if session.configure(_runner, &"first_steps", _safe_spawn.global_transform):
+	if session.configure(_runner, _camera_ctrl, _touch_hud,
+			&"first_steps", _safe_spawn.global_transform):
 		lan_session = session
 		if session.is_guest_session():
 			world_session.role = WorldSession.Role.GUEST
-		if _runner.touch_hud != null:
-			_runner.touch_hud.set_level_map_companion_marker_provider(
+		if is_instance_valid(_touch_hud):
+			_touch_hud.set_level_map_companion_marker_provider(
 				Callable(session, &"companion_marker_snapshot")
 			)
 		var director := get_node_or_null("GroveMorningDirector")
@@ -368,8 +386,8 @@ func _on_chunk_failed(cell: Vector2i, reason: String) -> void:
 	if _unavailable_chunk_alerted_cells.has(cell):
 		return
 	_unavailable_chunk_alerted_cells[cell] = true
-	if _runner != null and _runner.touch_hud != null:
-		_runner.touch_hud.show_chunk_unavailable_alert()
+	if is_instance_valid(_touch_hud):
+		_touch_hud.show_chunk_unavailable_alert()
 
 
 ## Wait until a streamed cell has been attached and confirmed by the physics server.
@@ -377,11 +395,15 @@ func ensure_streamed_cell_ready(cell: Vector2i, max_frames: int = 240) -> bool:
 	if _chunk_streamer == null or not _chunk_paths.has(cell):
 		return false
 	_chunk_streamer.retain_cell(cell)
-	_chunk_streamer.update_interest(_runner.global_position if _runner != null else global_position)
+	var runner_read_view: ChibiRunnerReadView
+	if _runner != null:
+		runner_read_view = _runner.get_read_view()
+	var interest_position := runner_read_view.get_world_position() if runner_read_view != null else global_position
+	_chunk_streamer.update_interest(interest_position)
 	var ready := await _wait_for_streamed_cell_ready(cell, max_frames)
 	_chunk_streamer.release_cell(cell)
-	if _runner != null:
-		_chunk_streamer.update_interest(_runner.global_position)
+	if _runner != null and runner_read_view != null:
+		_chunk_streamer.update_interest(runner_read_view.get_world_position())
 	return ready
 
 

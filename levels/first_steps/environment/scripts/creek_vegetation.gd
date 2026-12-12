@@ -152,8 +152,9 @@ func _setup_moss() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var player := runner.global_position
-	var dry := runner.get_active_water() == null
+	var runner_read_view := runner.get_read_view()
+	var player := runner_read_view.get_world_position()
+	var dry := not runner_read_view.has_active_water()
 	_tick_meadow_flowers(player, dry, delta)
 	if player.distance_squared_to(_cushion.global_position) > LOCAL_PLANT_EXIT_RADIUS * LOCAL_PLANT_EXIT_RADIUS:
 		if _local_plants_active:
@@ -166,7 +167,8 @@ func _physics_process(delta: float) -> void:
 			_upload_moss_pose()
 		return
 	_local_plants_active = true
-	var grounded := dry and runner.is_on_floor() and runner.current_state == "Locomotion"
+	var grounded := dry and runner_read_view.is_grounded() \
+		and runner_read_view.get_movement_mode() == "Locomotion"
 	var flower_height := player.y - flower.mesh.global_position.y
 	var shrub_height := player.y - shrub.mesh.global_position.y
 	flower.tick(player, 1.0 - smoothstep(0.3, 0.8, absf(flower_height)) if dry else 0.0,
@@ -198,7 +200,7 @@ func _update_contact(side: int, grounded: bool, delta: float) -> void:
 	if grounded and runner.pose_mod != null:
 		var planted := runner.pose_mod.get_ground_press_contact(side)
 		var sole: Vector3 = planted.get("point", runner.pose_mod.get_visible_sole_world(side))
-		if sole.is_finite() and absf(sole.y - runner.global_position.y) < 0.16:
+		if sole.is_finite() and absf(sole.y - runner.get_read_view().get_world_position().y) < 0.16:
 			var local_sole := _cushion.to_local(sole)
 			weight = 1.0 - smoothstep(0.60, 0.98, _radius_at(local_sole))
 			if weight > 0.0:
