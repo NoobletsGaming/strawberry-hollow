@@ -35,6 +35,8 @@
 [ext_resource type="Script" path="res://features/runner/movement/parkour_controller.gd" id="33_2amjo"]
 [ext_resource type="Script" path="res://features/runner/movement/parkour_config.gd" id="34_xcc64"]
 [ext_resource type="Script" path="res://levels/rooftop_gym/scripts/tower_fall_meter.gd" id="35_o1wxf"]
+[ext_resource type="Script" path="res://features/footprints/surfaces/material_footprint_surface.gd" id="fp_deck"]
+[ext_resource type="Script" path="res://features/footprints/surfaces/overlay_footprint_surface.gd" id="fp_overlay"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_w1qm4"]
 shader = ExtResource("2_t3dpd")
@@ -2632,3 +2634,104 @@ script = ExtResource("35_o1wxf")
 player_path = NodePath("../ChibiRunner")
 launch_marker_path = NodePath("../ClimbTower/LaunchMarker")
 drop_water_path = NodePath("../TowerDropCourse/DropWater")
+
+[node name="DeckFootprints" type="Node" parent="RooftopDeck"]
+script = ExtResource("fp_deck")
+bodies = Array[NodePath]([NodePath("../MainDeck"), NodePath("../MainDeckEast"), NodePath("../MainDeckDropNorth"), NodePath("../MainDeckDropSouth"), NodePath("../MainDeckTunnelNorth0"), NodePath("../MainDeckTunnelSouth0"), NodePath("../MainDeckTunnelNorth1"), NodePath("../MainDeckTunnelSouth1"), NodePath("../MainDeckTunnelNorth2"), NodePath("../MainDeckTunnelSouth2"), NodePath("../MainDeckTunnelNorth3"), NodePath("../MainDeckTunnelSouth3"), NodePath("../MainDeckTunnelNorth4"), NodePath("../MainDeckTunnelSouth4"), NodePath("../MainDeckPoolNorth"), NodePath("../MainDeckPoolSouth")])
+shader = ExtResource("4_yf347")
+
+[node name="FootprintSurface" type="Node" parent="RooftopDeck/ParapetNorth"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="RooftopDeck/ParapetSouth"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="RooftopDeck/ParapetWest"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="RooftopDeck/ParapetEast"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone1_FlowAndSlides/SlideSlopeRamp"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone1_FlowAndSlides/RollDropTower"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone1_FlowAndSlides/RollDropStep1"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone1_FlowAndSlides/RollDropStep2"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone2_WallRunAndLedges/WallRun_Left1"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone2_WallRunAndLedges/WallRun_Right1"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone2_WallRunAndLedges/WallRun_LandingPad"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone2_WallRunAndLedges/LedgeFlat_180"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone2_WallRunAndLedges/LedgeCorner_220"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone2_WallRunAndLedges/LedgeCorner_Step"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/TrampolineHighDeck"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/PoleStartStep"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/PoleEndDeck"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/BeamStartPad"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/BeamEndPad"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/BalanceRopePractice/StartPad"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/BalanceRopePractice/EndPad"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/BalanceRopePractice/StartStep"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/BalanceRopePractice/EndStep"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/SlothStartStep"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/SlothStartTower"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/SlothEndTower"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/ZipStartRamp"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/ZipStartTower"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/ZipEndTower"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/SwingStartStep"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/SwingStartPad"]
+script = ExtResource("fp_overlay")
+
+[node name="FootprintSurface" type="Node" parent="Zone4_AerialCircuit/SwingEndPad"]
+script = ExtResource("fp_overlay")

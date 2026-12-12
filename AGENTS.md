@@ -130,6 +130,7 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 | `features/sky/` and `features/world_time/` | Place a `WorldSky` node in each level and point it at the level's WorldEnvironment, sun and optional fill light. The sky material uses `world_sky.gdshader`. Shared time-of-day palettes live in `palettes/`. Give a level its own palettes or cloud tuning only when its look should differ. The `WorldClock` autoload owns the time of day and the saved day count; a level's root joins the `world_time_level` group to let time pass there. |
 | `features/water/` | Place `water_body_3d.tscn` in a level and set its outline, depth, and profile. Shared scripts, profiles, river tools, shaders, and examples have their own subfolders. |
 | `features/runner/` | The playable `chibi_runner.tscn`, movement and climbing, camera, animation, gear, swimming, and runner effects. |
+| `features/footprints/` | Put a `FootprintSurface` on anything that takes prints and a `FootprintMaker` on anything that walks; the level's `FootprintService` joins them. See its [README](features/footprints/README.md). |
 | `features/stations/` | Placeable beam, pole, line, swing, and trampoline scenes, their behavior, and equipment paint defaults. Set station dimensions and line mode on each instance. |
 | `features/items/` | Pickups shared across levels, including the strawberry. |
 | `levels/rooftop_gym/` | The gym scene, course layout, spawns, palette, sky, pool, tower, wind tunnel, and rooftop-specific assemblies. |

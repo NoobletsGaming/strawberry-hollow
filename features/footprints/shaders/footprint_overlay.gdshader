@@ -10,7 +10,7 @@ uniform vec4 receiver_stamp_style[16]; // Opacity in x.
 varying vec3 receiver_local_position;
 varying vec3 receiver_local_normal;
 
-#include "res://features/runner/vfx/footprint_stamps.gdshaderinc"
+#include "res://features/footprints/shaders/footprint_stamps.gdshaderinc"
 
 void vertex() {
 	receiver_local_position = VERTEX;

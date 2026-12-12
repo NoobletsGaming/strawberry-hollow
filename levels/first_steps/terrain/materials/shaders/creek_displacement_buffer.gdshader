@@ -12,7 +12,7 @@ shader_type canvas_item;
 // is premultiplied by the renderer.
 
 #define IS_DISPLACEMENT_BUFFER
-#include "res://features/runner/vfx/footprint_stamps.gdshaderinc"
+#include "res://features/footprints/shaders/footprint_stamps.gdshaderinc"
 
 // Defined Constants
 #define COLOR_MAP_DEF vec4(1.0, 1.0, 1.0, 0.5)
