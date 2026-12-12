@@ -272,7 +272,9 @@ func _ready() -> void:
 
 
 static func request_atlas_return(destination_id: StringName, notice: String = "") -> void:
-	_pending_atlas_return_destination = destination_id
+	var catalog := AtlasCatalog.new()
+	catalog.read_catalog()
+	_pending_atlas_return_destination = destination_id if catalog.destinations.has(destination_id) else catalog.default_id
 	_pending_atlas_return_notice = notice
 
 
@@ -566,7 +568,7 @@ func _launch_scene(scene_path: String) -> void:
 	transition_layer.call("set_progress", 0.0)
 	var postcard_tween: Tween = preview.call("slide_postcard_right", TRANSITION_DURATION)
 
-	# First Steps' cold Terrain3D load stalls if the loader recursively spawns subthreads.
+	# Terrain3D loads can stall if the loader recursively spawns subthreads.
 	var request_result := ResourceLoader.load_threaded_request(scene_path, "PackedScene", false)
 	if request_result != OK and request_result != ERR_BUSY:
 		await _restore_atlas_after_launch_failure(

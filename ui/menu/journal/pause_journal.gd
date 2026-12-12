@@ -463,7 +463,8 @@ func _update_colony_lan_summary() -> void:
 	_colony_lan_status_label.text = status
 	_colony_lan_status_label.accessibility_description = status
 	_colony_lan_access_button.visible = role == &"host"
-	_session_change_region_button.visible = role == &"host"
+	_session_change_region_button.visible = role == &"host" \
+		and bool(_colony_lan_details.get("has_alternate_lan_region", false))
 	_colony_lan_status_panel.visible = role in [&"host", &"guest"] or not status.is_empty()
 	if _colony_lan_access_button.visible:
 		_colony_lan_access_button.accessibility_description = status + " Open session access settings."

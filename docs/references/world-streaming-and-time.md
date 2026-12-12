@@ -1,6 +1,6 @@
 # World Streaming and Time
 
-First Steps keeps four Terrain3D regions resident under one continuous terrain surface. It streams the clearing and Creek Lookout as two gameplay chunks over that terrain. This reference records the current streaming behavior and the clock and persistence rules for future time-based systems. [Current Valley gameplay](../gameplay/first-steps-valley.md)
+The streaming fixture exercises gameplay chunks independently of the resident Terrain3D surface. This reference records streaming behavior and the clock and persistence rules for future time-based systems.
 
 ## Terrain and gameplay chunks
 
@@ -20,11 +20,11 @@ Keep threaded loading bounded. Load two adjacent gameplay chunks over one contin
 
 The world owner supplies runner and peer positions and keeps the saved records. Pair `retain_cell()` with `release_cell()` when an operation explicitly needs a destination. That retention adds to normal position-based interest. Refresh the runner's position after a successful teleport and before releasing the retained cells. The streamer gives a transient failure one delayed retry while the cell remains wanted. Call `has_chunk_failed()` to end a readiness wait at a terminal failure, `retry_failed_cell()` to reattempt a failed cell, and `is_chunk_unavailable()` to identify a confirmed asset problem that can be presented to the player.
 
-Run the [streaming fixture](../../tests/test_world_chunk_streaming.gd) with `godot --headless --path . --script res://tests/test_world_chunk_streaming.gd`. Append `-- --eager` to run its eager-loading control. The fixture uses two adjacent copied Valley terrain regions, the playable runner, and test collision and saved-object records. This exercises streamed scene loading on a compact test terrain. Keep fixture results separate from the four-region production footprint.
+Run the [streaming fixture](../../tests/test_world_chunk_streaming.gd) with `godot --headless --path . --script res://tests/test_world_chunk_streaming.gd`. Append `-- --eager` to run its eager-loading control. The fixture uses two adjacent copied Valley terrain regions, the playable runner, and test collision and saved-object records. This exercises streamed scene loading on a compact test terrain. Measure production terrain separately.
 
-The Valley reads its [chunk index](../../config/first_steps_chunks.json) at runtime. The clearing uses 64 m cell `(0, 0)` and Creek Lookout uses `(0, -1)`. The index sets `load_distance_m` to 64 and `unload_distance_m` to 88, measured horizontally from each cell center. The wider range brings the Lookout in before the clearing exit and retains the clearing for the high return trail. Both gameplay cells sit over the four resident regions in the [Valley terrain data](../../levels/first_steps/terrain/README.md). The [Valley controller](../../levels/first_steps/scripts/first_steps_valley_controller.gd) reads the index and starts the streamer. Keep chunk scenes directly openable in the editor and use local coordinates relative to each indexed cell origin. Include the index in platform exports so the loader can resolve each scene path.
+Keep chunk scenes directly openable in the editor and use local coordinates relative to each indexed cell origin. Include the index in platform exports so the loader can resolve each scene path.
 
-The Valley shows a brief top-left HUD alert after the streamer confirms that a requested chunk asset is unavailable. Transient load failures get one delayed retry. The level controller watches for Chibi falling below its fall limit, teleports her to `SafeSpawn`, resets her camera and physics interpolation, then refreshes position-based streaming interest at the restored position. See the [Valley controller](../../levels/first_steps/scripts/first_steps_valley_controller.gd), [chunk streamer](../../features/world_streaming/world_chunk_streamer.gd), and [HUD alert](../../ui/hud/touch_controls.gd).
+The [chunk streamer](../../features/world_streaming/world_chunk_streamer.gd) supports retries for transient load failures.
 
 The December 2 S11 Ultra playable Valley route passed 20 checks with two gameplay chunks over four resident terrain regions. A separate fixed-view terrain-only comparison sampled four, six, and eight regions. Use the six- and eight-region cases to plan a separate terrain investigation. Use playable-route evidence to set the production footprint. See the pinned [playable-route record](https://github.com/countnoobula/chibis-playground/blob/8a1fe3e5fb3d1cac34955a912546603f48a33ef1/changelog/2026-12-02-first-steps-map-expansion.md#s11-ultra-route-check-on-2026-12-02) and [terrain-only comparison](https://github.com/countnoobula/chibis-playground/blob/8a1fe3e5fb3d1cac34955a912546603f48a33ef1/changelog/2026-12-02-first-steps-map-expansion.md#terrain-only-footprint-comparison). Keep the production footprint at four resident regions until wider terrain has playable-route evidence.
 
@@ -50,7 +50,7 @@ Developer console time and moon controls are transient presentation overrides fo
 
 `WorldSky.daylight()` gives 0 at night and 1 in full day, from the sun's height. A light that should follow it uses the [`SkyLinkedLight`](../../features/sky/sky_linked_light.gd) script: a night light, such as the Mushroom lamp, fades in at sunset, and a day light, such as the bedroom's window glow, fades out. It only reads the sky in its own viewport, so a lamp in a catalogue picture stays off.
 
-Time passes only while the current scene is a playable level. A level opts in by putting its root node in the `world_time_level` group, as the Rooftop Gym, First Steps and the bedroom and garden do. The title, Atlas and loading screens don't count. Pausing the game stops the clock because the autoload pauses with the tree.
+Time passes only while the current scene is a playable level. A level opts in by putting its root node in the `world_time_level` group, as the Rooftop Gym and the bedroom and garden do. The title, Atlas and loading screens don't count. Pausing the game stops the clock because the autoload pauses with the tree.
 
 The clock is the app-scope record `world_clock` of the [`sh_save` addon](../../addons/sh_save/README.md) (`user://app/world_clock.json`). It is written at every `SaveHub` moment: changing scene, closing the window, quitting, Android backgrounding, and once a minute during play. Other durable features register their own records rather than adding their own hooks. Every record is written beside the old file, read back and checked, then swapped in, with a backup; a file that cannot be loaded is set aside, never overwritten. The world waits while the game is closed: the save holds no real-world time, and loading restores the saved count with no catch-up.
 
@@ -60,7 +60,7 @@ In LAN play the host sends its count to guests every two seconds, and a guest sn
 
 ## Two-region prototype acceptance
 
-Start from the existing Terrain3D materials and shared feature library. For durable-world and time-system work, build a separate fixture with two adjacent data regions in one continuous Terrain3D node and two corresponding gameplay chunk entry scenes. Place one persistent object and one time-based object in each chunk. Keep this fixture separate from the saved Valley terrain until boundary and persistence behavior is understood.
+Start from the existing Terrain3D materials and shared feature library. For durable-world and time-system work, build a separate fixture with two adjacent data regions in one continuous Terrain3D node and two corresponding gameplay chunk entry scenes. Place one persistent object and one time-based object in each chunk. Keep this fixture separate from playable terrain until boundary and persistence behavior is understood.
 
 The prototype is ready to guide a larger implementation when it demonstrates all of the following:
 
@@ -74,7 +74,7 @@ The prototype is ready to guide a larger implementation when it demonstrates all
 ## Further reading
 
 - [World authoring and editor previews](world-authoring-and-editor.md) for shared feature ownership, Scene Builder, and editor preview limits.
-- [First Steps Terrain3D guide](../../levels/first_steps/terrain/README.md) for region layout, current data directories, and the two current terrain scenes.
+- [Woodland Terrain3D guide](../../features/terrain/woodland/README.md) for region layout, current data directories, and the two current terrain scenes.
 - [Terrain3D vendor record](../../addons/terrain_3d/VENDOR.md) for the installed 1.1.0 release, its declared Godot compatibility, and license.
 - [Godot background loading](https://docs.godotengine.org/en/4.7/tutorials/io/background_loading.html) for threaded resource requests and status polling.
 - [Terrain3D 1.1 performance](https://terrain3d.readthedocs.io/en/1.1/docs/performance.html) for region memory, VRAM use, and the state of region streaming in that release.

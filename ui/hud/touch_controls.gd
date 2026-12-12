@@ -90,7 +90,7 @@ var _colony_network_waiting := false
 var _presentation_clock: Node
 var _colony_waiting_prior_input_menu_open := false
 var _colony_reconnect_dialog: Control
-var _colony_reconnect_destination_id: StringName = &"first_steps"
+var _colony_reconnect_destination_id: StringName = &""
 var _lan_transfer_offer_dialog: Control
 var _lan_transfer_offer_opened_menu := false
 var _lan_multiplayer_active := false
@@ -547,7 +547,7 @@ func bind_placement_controls(touch_event: Callable, menu_state: Callable, cancel
 	_placement_cancel_touches = cancel_touches
 
 
-## Forward the active First Steps LAN state to the journal when it is open.
+## Forward the active region LAN state to the journal when it is open.
 func set_colony_lan_status(message: String) -> void:
 	_colony_lan_status_message = message.strip_edges()
 	if _journal != null:
@@ -679,7 +679,7 @@ func set_colony_network_waiting(waiting: bool) -> void:
 	_sync_visibility()
 
 
-func show_colony_reconnect(status: String, destination_id: StringName = &"first_steps") -> void:
+func show_colony_reconnect(status: String, destination_id: StringName = &"") -> void:
 	if not is_inside_tree() or _root == null:
 		return
 	_colony_reconnect_destination_id = destination_id
@@ -741,7 +741,7 @@ func return_to_atlas(destination_id: StringName, notice: String = "") -> void:
 		push_error("Could not return to the %s postcard: %s" % [destination_id, error_string(result)])
 
 
-## Show one short, non-modal alert after the Valley confirms a missing chunk asset.
+## Show one short, non-modal alert after the active world confirms a missing chunk asset.
 func show_chunk_unavailable_alert() -> void:
 	if _chunk_unavailable_alert == null or _chunk_alert_timer == null or _chunk_alert_timer.time_left > 0.0:
 		return

@@ -1,0 +1,49 @@
+{
+  "default_destination": "rooftop_gym",
+  "destinations": [
+	{
+	  "id": "rooftop_gym",
+	  "position": [920, 97],
+	  "pin": {"image": "res://ui/menu/art/atlas/pins/rooftop_gym.png", "scale": 0.65},
+	  "sticker": "res://ui/menu/art/atlas/postcards/rooftop_gym_the_jump.png",
+	  "title": "Rooftop Gym",
+	  "tagline": "Bet I can make that jump.",
+	  "description": "Jump and climb above the Mint Street rooftops.",
+	  "enabled": true,
+	  "scene": "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
+	},
+	{
+	  "id": "lan_test_region",
+	  "position": [1090, 240],
+	  "pin": {"image": "res://ui/menu/art/atlas/pins/rooftop_gym.png", "scale": 0.65},
+	  "sticker": "res://ui/menu/art/atlas/postcards/rooftop_gym_the_jump.png",
+	  "title": "LAN Test Region",
+	  "tagline": "A small shared test world.",
+	  "description": "Temporary LAN transfer fixture.",
+	  "enabled": true,
+	  "scene": "res://tests/fixtures/lan_test_region.tscn"
+	},
+	{
+	  "id": "lan_failed_region",
+	  "position": [1190, 320],
+	  "pin": {"image": "res://ui/menu/art/atlas/pins/rooftop_gym.png", "scale": 0.65},
+	  "sticker": "res://ui/menu/art/atlas/postcards/rooftop_gym_the_jump.png",
+	  "title": "LAN Rollback Region",
+	  "tagline": "A controlled rollback test.",
+	  "description": "Temporary LAN failure fixture.",
+	  "enabled": true,
+	  "scene": "res://tests/fixtures/lan_failed_region.tscn"
+	},
+	{
+	  "id": "first_steps",
+	  "position": [1260, 584],
+	  "pin": {"image": "res://ui/menu/art/atlas/pins/first_steps.png", "scale": 0.89},
+	  "sticker": "res://ui/menu/art/atlas/postcards/first_steps_meadow.png",
+	  "title": "First Steps Valley",
+	  "tagline": "Something stirs beneath the morning leaves.",
+	  "description": "Coming soon.",
+	  "enabled": false,
+	  "scene": ""
+	}
+  ]
+}

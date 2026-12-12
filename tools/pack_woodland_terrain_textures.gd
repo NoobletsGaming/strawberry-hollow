@@ -1,7 +1,7 @@
 extends SceneTree
 
 const SOURCE_ROOT := "res://assets/environment/woodland/textures"
-const OUTPUT_ROOT := "res://levels/first_steps/terrain/materials"
+const OUTPUT_ROOT := "res://features/terrain/woodland/materials"
 const OUTPUT_SIZE := 1024
 const HEIGHT_LOW_PERCENTILE := 0.05
 const HEIGHT_HIGH_PERCENTILE := 0.95

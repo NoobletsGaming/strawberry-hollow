@@ -5,8 +5,8 @@ const RunnerWindField3D := preload("res://features/runner/movement/wind_field_3d
 const FootprintTrail := preload("res://features/runner/vfx/footprint_trail.gd")
 const RooftopFootprintReceiver := preload("res://levels/rooftop_gym/scripts/rooftop_footprint_receiver.gd")
 const PLANT_RESPONSE_SCRIPT := preload("res://features/vegetation/plant_response/plant_proximity_response.gd")
-const BOULDER_MOSS_RESPONSE_SCRIPT := preload("res://levels/first_steps/environment/scripts/boulder_moss_response.gd")
-const AMBIENT_BREEZE_SCRIPT := preload("res://levels/first_steps/environment/scripts/ambient_breeze.gd")
+const BOULDER_MOSS_RESPONSE_SCRIPT := preload("res://features/environment/woodland/boulder_moss_response.gd")
+const AMBIENT_BREEZE_SCRIPT := preload("res://features/environment/woodland/ambient_breeze.gd")
 const FOOTPRINT_SHADER_PATH := "res://levels/rooftop_gym/shaders/gym_grid.gdshader"
 
 ## Owns practice waypoint travel and fall recovery in the gym.
@@ -126,7 +126,7 @@ func _setup_vegetation_response() -> void:
 	moss_response.name = "BoulderMossResponse"
 	add_child(moss_response)
 	moss_response.bind_level(self, _player)
-	var breeze := AMBIENT_BREEZE_SCRIPT.new() as FirstStepsAmbientBreeze
+	var breeze := AMBIENT_BREEZE_SCRIPT.new() as WoodlandAmbientBreeze
 	breeze.name = "AmbientBreeze"
 	breeze.configure_level(self, _player, false)
 	add_child(breeze)

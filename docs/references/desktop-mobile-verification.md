@@ -21,7 +21,7 @@ godot --headless --path . --script res://tests/test_menu_level_flow.gd -- --mobi
 
 The `--mobile-menu` argument selects the mobile menu and HUD layouts and makes the test send touch input. It is a desktop simulation. It exercises the flow through Title, Atlas, level launch, pause, and Resume, along with focus restoration and atlas Back behavior. Use physical-device runs to check touch surfaces, system bars, thermals, and GPU timing.
 
-On each playable map, open Expressions with **Shift+F** on desktop or the cream thought cloud below Pause on touch. Check that **F** opens the same picker during ordinary play and confirms placement while a Valley preview is active. Check that the picker restores movement and camera input when it closes. Keep Pause and Expressions in separate tap targets inside the safe area, including on compact landscape displays.
+On each playable map, open Expressions with **Shift+F** on desktop or the cream thought cloud below Pause on touch. Check that **F** opens the same picker during ordinary play. Check that the picker restores movement and camera input when it closes. Keep Pause and Expressions in separate tap targets inside the safe area, including on compact landscape displays.
 
 For visual review, use the normal Godot entry point and inspect the same route at a recorded landscape resolution. Check that thumbs can steer and look while another finger activates an action. Keep important route landmarks visible around the active thumb areas. Check button states with focus, pressed, and disabled styles; touch users need the same selection and availability cues without relying on hover. The current menus already provide focus visuals for keyboard and controller navigation.
 

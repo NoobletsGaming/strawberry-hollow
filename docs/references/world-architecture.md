@@ -1,6 +1,6 @@
 # World and scene architecture
 
-First Steps hosts authored terrain and streamed test areas. First Steps and Rooftop Gym both support optional LAN play with one friend. The ownership and command rules below apply to future systems that commit durable world edits. See [current First Steps gameplay](../gameplay/first-steps-valley.md) and [LAN access and region transfers](../gameplay/roaming-atlas.md#play-with-one-friend).
+Rooftop Gym supports [LAN play with one friend](../gameplay/roaming-atlas.md#play-with-one-friend). The ownership and command rules below apply to systems that commit durable world edits.
 
 ## Ownership map
 
@@ -74,7 +74,7 @@ The project retired the prototype save format without migration. General durable
 
 ## Existing Chibi seams
 
-- `FirstStepsValleyController` passes a level-owned area heading through `TouchControlsHUD.bind_journal_level_progress()`.
+- A level controller can pass a level-owned area heading through `TouchControlsHUD.bind_journal_level_progress()`.
 - `ParkourController` owns a per-actor inventory and six shortcuts. Gear, the gameplay hotbar, and carry visuals read those records. A world pickup offers its items to the actor inventory, subtracts the accepted count, and reports the accepted pickup.
 - `ParkourController` owns motion and exposes typed request methods such as `request_jump()`. Keep movement state transitions and physics inside that controller.
 - `ExpressionDirector` owns request handles, priority arbitration, and timed release for runner expressions. The shared local-player HUD exposes [Expressions](../gameplay/expressions.md) and sends choices to that player's director. Playable maps receive the picker through that HUD.

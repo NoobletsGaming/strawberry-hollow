@@ -1,0 +1,27 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://tests/fixtures/shared_course/terrain.tscn" id="1_terrain"]
+[ext_resource type="Script" path="res://features/vegetation/interactive_meadow/interactive_meadow.gd" id="2_meadow"]
+
+[sub_resource type="Environment" id="Environment_fixture"]
+background_mode = 1
+ambient_light_source = 2
+ambient_light_color = Color(0.82, 0.84, 0.74, 1)
+ambient_light_energy = 0.58
+
+[node name="InteractiveMeadowFixture" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_fixture")
+
+[node name="Terrain" parent="." instance=ExtResource("1_terrain")]
+top_level = true
+
+[node name="TerrainCamera" type="Camera3D" parent="."]
+position = Vector3(0, 90, 0)
+current = true
+
+[node name="InteractiveMeadow" type="Node3D" parent="." node_paths=PackedStringArray("terrain", "authored_clearings")]
+script = ExtResource("2_meadow")
+terrain = NodePath("../Terrain")
+authored_clearings = Array[NodePath]([])

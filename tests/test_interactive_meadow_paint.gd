@@ -1,7 +1,7 @@
 extends SceneTree
 
-const VALLEY := "res://tests/fixtures/valley_terrain_fixture.tscn"
-const MEADOW := NodePath("Dressing/Bend/CreekVegetation/InteractiveMeadow")
+const FIXTURE := "res://tests/fixtures/interactive_meadow_fixture.tscn"
+const MEADOW := NodePath("InteractiveMeadow")
 const CENTER := Vector3(-21.0, 0.0, -8.0)
 const TRAILHEAD_SEAM := Vector3(0.0, 0.0, 26.0)
 const MEADOW_ID := 4
@@ -34,11 +34,11 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var valley := (load(VALLEY) as PackedScene).instantiate()
-	var terrain := valley.get_node("CreekTerrain") as Terrain3D
+	var fixture := (load(FIXTURE) as PackedScene).instantiate()
+	var terrain := fixture.get_node("Terrain") as Terrain3D
 	terrain.free_editor_textures = false
-	root.add_child(valley)
-	current_scene = valley
+	root.add_child(fixture)
+	current_scene = fixture
 	await _preview_frames()
 	var meadow := current_scene.get_node(MEADOW)
 	var point := CENTER
@@ -92,14 +92,14 @@ func _run() -> void:
 		return
 	print("BRUSH native_erase=true native_repaint=true undo=true redo=true saved_paint_grass=",
 		grass_before.size(), " erased_grass=", grass_erased.size())
-	if not await _verify_valley_paint(terrain, meadow, editor, plugin, image, texture):
+	if not await _verify_meadow_paint(terrain, meadow, editor, plugin, image, texture):
 		return
 	terrain.set_editor(null)
 	terrain.set_plugin(null)
 	editor.set_terrain(null)
 	editor.free()
 	plugin.free()
-	change_scene_to_file(VALLEY)
+	change_scene_to_file(FIXTURE)
 	await scene_changed
 	await _preview_frames()
 	meadow = current_scene.get_node(MEADOW)
@@ -111,7 +111,7 @@ func _run() -> void:
 	quit()
 
 
-func _verify_valley_paint(terrain: Terrain3D, meadow: Node, editor: Terrain3DEditor,
+func _verify_meadow_paint(terrain: Terrain3D, meadow: Node, editor: Terrain3DEditor,
 		plugin: UndoBridge, image: Image, texture: Texture2D) -> bool:
 	var point := TRAILHEAD_SEAM
 	point.y = terrain.data.get_height(point)
@@ -197,7 +197,7 @@ func _verify_valley_paint(terrain: Terrain3D, meadow: Node, editor: Terrain3DEdi
 	for region: Vector2i in terrain.data.get_region_locations():
 		terrain.data.set_region_modified(region, true)
 		terrain.data.save_region(region, scratch)
-	var copy := (load("res://levels/first_steps/terrain/creek_terrain.tscn") as PackedScene).instantiate() as Terrain3D
+	var copy := (load("res://tests/fixtures/shared_course/terrain.tscn") as PackedScene).instantiate() as Terrain3D
 	copy.data_directory = scratch
 	copy.collision_mode = 0
 	var preview := (meadow.get_script() as GDScript).new() as Node3D
@@ -215,7 +215,7 @@ func _verify_valley_paint(terrain: Terrain3D, meadow: Node, editor: Terrain3DEdi
 	DirAccess.remove_absolute(scratch)
 	if reopened != with_hole:
 		return _fail("The saved trailhead paint did not regenerate after reopening its terrain regions.")
-	print("VALLEY brush_overlay=", blended.size(), " seam_grass=", painted.size(), " seam_flowers=", flowers.size(),
+	print("MEADOW brush_overlay=", blended.size(), " seam_grass=", painted.size(), " seam_flowers=", flowers.size(),
 		" hole_grass=", with_hole.size(), " all_regions=true undo_redo=true stone_move=true height_refresh=true save_reopen=true")
 	return true
 

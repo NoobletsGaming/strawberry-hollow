@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
-[ext_resource type="Terrain3DAssets" path="res://levels/first_steps/terrain/woodland_terrain_assets.tres" id="1_assets"]
-[ext_resource type="Terrain3DMaterial" path="res://levels/first_steps/terrain/materials/creek_terrain_material.tres" id="2_material"]
+[ext_resource type="Terrain3DAssets" path="res://features/terrain/woodland/woodland_terrain_assets.tres" id="1_assets"]
+[ext_resource type="Terrain3DMaterial" path="res://features/terrain/woodland/woodland_terrain_material.tres" id="2_material"]
 
 [node name="FixtureTerrain" type="Terrain3D"]
 region_size = 64

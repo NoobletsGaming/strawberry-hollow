@@ -1,7 +1,0 @@
-{
-  "world_id": "first_steps_valley",
-  "cell_size_m": 64,
-  "load_distance_m": 64,
-  "unload_distance_m": 88,
-  "gameplay_chunks": {}
-}

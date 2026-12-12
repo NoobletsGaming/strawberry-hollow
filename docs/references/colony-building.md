@@ -44,7 +44,7 @@ The planting preview marked a valid footprint with a green sapling. It explained
 
 Trees reached their young shape after 45 active Valley seconds and their mature shape after 120 active Valley seconds from planting. The shared clock paused while the game was paused or the Valley was closed. Growth was derived from the saved planting time and shared world clock, so a tree continued to age while its chunk was unloaded and returned at the corresponding stage. A tree that matured while its chunk was loaded produced one shower of gold glints. Existing mature trees and trees that matured while unloaded did not replay that effect when loaded. The initial seed grant and growth itself awarded no XP.
 
-These details record prototype behavior. Current Valley development remains focused on nature and movement testing, with no prototype save migration or colony restoration. The reusable clock and edit requirements remain in [shared world time and chunk return](#shared-world-time-and-chunk-return), [activity progression](activity-progression.md), and [world architecture](world-architecture.md).
+These details record prototype behavior. The old Valley is retired.
 
 ## Open decisions
 

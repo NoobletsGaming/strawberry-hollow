@@ -1,15 +1,14 @@
 [gd_scene load_steps=16 format=3]
 
-[ext_resource type="Script" uid="uid://7odcc42ihtfd" path="res://levels/first_steps/scripts/first_steps_valley_controller.gd" id="1_controller"]
-[ext_resource type="PackedScene" path="res://levels/first_steps/terrain/creek_terrain.tscn" id="2_terrain"]
-[ext_resource type="Shader" uid="uid://cgg61fsdlfvee" path="res://levels/first_steps/terrain/materials/shaders/creek_displacement_buffer.gdshader" id="3_p7nqs"]
+[ext_resource type="PackedScene" path="res://tests/fixtures/shared_course/terrain.tscn" id="2_terrain"]
+[ext_resource type="Shader" uid="uid://cgg61fsdlfvee" path="res://tests/fixtures/shared_course/creek_displacement_buffer.gdshader" id="3_p7nqs"]
 [ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="3_runner"]
 [ext_resource type="PackedScene" path="res://features/water/water_body_3d.tscn" id="28_water_body"]
 [ext_resource type="PackedScene" uid="uid://mgwgd511ppvh" path="res://assets/environment/woodland/boulder_variants/bank_boulder.glb" id="boulder_bank_boulder"]
 [ext_resource type="PackedScene" uid="uid://b3qleuhl6uwqj" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="boulder_olive_cushion"]
 [ext_resource type="Shape3D" path="res://assets/environment/woodland/boulder_variants/collision/bank_boulder_collision.tres" id="collision_bank_boulder"]
 [ext_resource type="Shape3D" path="res://assets/environment/woodland/boulder_variants/collision/olive_cushion_collision.tres" id="collision_olive_cushion"]
-[ext_resource type="Resource" path="res://levels/first_steps/terrain/first_steps_river_profile.tres" id="river_effects_profile"]
+[ext_resource type="Resource" path="res://tests/fixtures/shared_course/river_profile.tres" id="river_effects_profile"]
 [ext_resource type="Script" uid="uid://dmith3ofs6jk1" path="res://features/water/river/river_foam_marker_3d.gd" id="river_foam_marker"]
 [ext_resource type="Script" uid="uid://5whsjyvhmga2" path="res://features/water/river/river_placement_3d.gd" id="river_placement"]
 [ext_resource type="Script" uid="uid://bywhyop6s7thq" path="res://features/water/river/river_section_3d.gd" id="river_section"]
@@ -22,9 +21,6 @@ ambient_light_color = Color(0.82, 0.84, 0.74, 1)
 ambient_light_energy = 0.58
 
 [node name="RiverCourseFixture" type="Node3D"]
-script = ExtResource("1_controller")
-chunk_streaming_enabled = false
-developer_section_start_enabled = false
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_fixture")

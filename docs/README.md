@@ -12,7 +12,7 @@ The [living-world architecture audit](architecture/ecs-strategy/README.md) propo
 
 [Recorded device and rendering benchmarks](benchmarks/README.md) collects measured Chibi cases with their setup, comparisons, timing scope, and limits.
 
-The [world and scene architecture](references/world-architecture.md) records Chibi's current ownership and command boundaries, including First Steps streaming and LAN. It also records design defaults for future shared-world features.
+The [world and scene architecture](references/world-architecture.md) records Chibi's current ownership and command boundaries, including streaming and LAN. It also records design defaults for future shared-world features.
 
 Change the owning page when a mechanic changes. Cross-link related rules and update any affected pages in the same change. If approved direction and observed behavior diverge, record the discrepancy and its resolution on the GitHub issue for the work.
 
@@ -26,7 +26,7 @@ Change the owning page when a mechanic changes. Cross-link related rules and upd
 
 [Gameplay camera](gameplay/camera.md) describes mouse-wheel zoom during play.
 
-[First Steps Valley](gameplay/first-steps-valley.md) is the nature and movement test level. Its creek, meadows, roots, and fairy scale guide new nature assets.
+[First Steps Valley](gameplay/first-steps-valley.md) reserves the Atlas entry for the future main world. Use Nature Obstacle Course and Rooftop Gym to test movement and shared features.
 
 [Expressions](gameplay/expressions.md) describes how to open the shared picker and use manual expressions during play.
 

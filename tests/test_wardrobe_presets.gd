@@ -97,6 +97,9 @@ func _check_title_launch() -> void:
 	atlas.call("_set_selected_destination", &"first_steps")
 	check((portrait.get_node("Face") as TextureRect).texture.resource_path.ends_with("jade-portrait.png"),
 		"The selected portrait carries over to another postcard")
+	var valley_play := atlas.get_node("DesignCanvas/Postcard/LaunchButton") as BaseButton
+	check(valley_play.disabled and valley_play.get_node("LaunchLabel").text == "Coming soon",
+		"The retired Valley postcard stays visible without a Play action")
 	atlas.call("_set_selected_destination", start_destination)
 	var custom_id := await _exercise_editor(atlas, portrait)
 	await _save_atlas_capture("custom-chibi-postcard")

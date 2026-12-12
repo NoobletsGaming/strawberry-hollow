@@ -10,7 +10,7 @@ This guide applies the shared rules in [Art direction](README.md) to flowers and
 | [Bellflower fold close-up](https://github.com/NoobletsGaming/source-art/blob/main/docs/images/bellflower_folds_detail.jpg) | Reference for the five-lobed petal edge and its pale inner lining. Use Chibi and the valley placements for scale. |
 | [Valley Flora source](https://github.com/NoobletsGaming/source-art/blob/main/resources/environment/woodland/valley_flora/ValleyFlora.blend) and [Valley Understory source](https://github.com/NoobletsGaming/source-art/blob/main/resources/environment/woodland/understory/Valley_Understory.blend) | Editable species, material, and ground-cover context. Inspect the target object and its dependencies before editing. |
 | [Arching bellflower FBX](https://github.com/NoobletsGaming/source-art/blob/main/resources/environment/woodland/valley_flora/SM_Crossing_ArchingBellflowers.fbx) and [current imported scene](../../assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb) | Exact source and runtime candidate for the hand-placed pilot. |
-| [Valley bellflowers](../../assets/environment/woodland/valley_flora/valley_bellflowers.glb) and [Interactive Meadow](../../levels/first_steps/terrain/interactive_meadow.gd) | Current repeated meadow treatment to compare with a larger authored cluster. |
+| [Valley bellflowers](../../assets/environment/woodland/valley_flora/valley_bellflowers.glb) and [Interactive Meadow](../../features/vegetation/interactive_meadow/interactive_meadow.gd) | Current repeated meadow treatment to compare with a larger authored cluster. |
 
 Use the palette for the broad First Steps look. Use each species’ source and placed examples to judge its proportions and material choices.
 

@@ -9,4 +9,4 @@ After importing Terrain3D in the editor, regenerate the course-owned regions wit
 godot --headless --path . --script res://tools/generate_nature_course_terrain.gd
 ```
 
-The generator writes only `nature_course_data/`, saves four 64 m regions, reopens them, checks the trail/creek paint and bank heights, and compares the protected `designer_starter_data/` region hashes before and after. Do not point the course scene at either First Steps dataset.
+The generator writes only `nature_course_data/`, saves four 64 m regions, reopens them, checks the trail/creek paint and bank heights, and compares the protected `designer_starter_data/` region hashes before and after. Keep the course scene pointed at its own region directory.
