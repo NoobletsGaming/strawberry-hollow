@@ -87,6 +87,7 @@ var _pause_focus_after_capture := false
 var _gameplay_input_suppressed := false
 var _world_modal := false
 var _colony_network_waiting := false
+var _presentation_clock: Node
 var _colony_waiting_prior_input_menu_open := false
 var _colony_reconnect_dialog: Control
 var _colony_reconnect_destination_id: StringName = &"first_steps"
@@ -114,6 +115,8 @@ var _pickup_name := ""
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_presentation_clock = get_node_or_null(^"/root/WorldClock")
+	_notify_presentation_multiplayer_state()
 	_system_back_guard = Timer.new()
 	_system_back_guard.one_shot = true
 	_system_back_guard.ignore_time_scale = true
@@ -158,6 +161,10 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(_presentation_clock) \
+			and _presentation_clock.has_method("set_presentation_multiplayer_active"):
+		_presentation_clock.call("set_presentation_multiplayer_active", false)
+	_presentation_clock = null
 	_close_console_editor()
 	if menu_open and is_instance_valid(_menu_owner_tree):
 		_menu_owner_tree.paused = _previously_paused
@@ -207,6 +214,12 @@ func setup_console(runner: Node) -> void:
 
 func is_solo_console_session() -> bool:
 	return not _lan_multiplayer_active and not _colony_network_waiting
+
+
+func _notify_presentation_multiplayer_state() -> void:
+	if is_instance_valid(_presentation_clock) \
+			and _presentation_clock.has_method("set_presentation_multiplayer_active"):
+		_presentation_clock.call("set_presentation_multiplayer_active", not is_solo_console_session())
 
 
 func uses_expression_touch_button() -> bool:
@@ -550,9 +563,11 @@ func set_colony_lan_details(details: Dictionary) -> void:
 
 ## Keep the connected peer alive while pausing only this local runner's input.
 func set_lan_multiplayer_active(active: bool) -> void:
-	if _lan_multiplayer_active == active:
-		return
+	var changed := _lan_multiplayer_active != active
 	_lan_multiplayer_active = active
+	_notify_presentation_multiplayer_state()
+	if not changed:
+		return
 	if menu_open and is_inside_tree():
 		var tree := get_tree()
 		if tree != null:
@@ -630,20 +645,20 @@ func _respond_to_lan_transfer_offer(follow: bool) -> void:
 ## Freeze the guest's local runner while the host snapshot is stale or reconnecting.
 ## Networking remains live, so this intentionally does not pause SceneTree.
 func set_colony_network_waiting(waiting: bool) -> void:
-	if _colony_network_waiting == waiting:
+	var changed := _colony_network_waiting != waiting
+	_colony_network_waiting = waiting
+	_notify_presentation_multiplayer_state()
+	if not changed:
 		return
 	if waiting and _console_open:
 		_close_console_editor()
 	if not is_inside_tree():
-		_colony_network_waiting = waiting
 		return
 	var tree := get_tree()
 	if tree == null:
-		_colony_network_waiting = waiting
 		return
 	if waiting and chibi_input != null:
 		_colony_waiting_prior_input_menu_open = chibi_input.is_menu_open()
-	_colony_network_waiting = waiting
 	_reset_touches()
 	if is_instance_valid(_expression_picker):
 		_expression_picker.close_picker()

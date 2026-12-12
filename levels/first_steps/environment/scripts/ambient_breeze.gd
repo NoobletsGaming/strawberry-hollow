@@ -126,6 +126,9 @@ func _publish_breeze_strength() -> void:
 func _input(event: InputEvent) -> void:
 	if not OS.is_debug_build() or get_tree().paused or not event is InputEventKey:
 		return
+	var focused_control := get_viewport().gui_get_focus_owner()
+	if focused_control is LineEdit or focused_control is TextEdit:
+		return
 	var key_event := event as InputEventKey
 	if key_event.pressed and not key_event.echo and key_event.physical_keycode == KEY_B:
 		set_breeze_enabled(not _breeze_enabled)

@@ -34,6 +34,7 @@ func _run() -> void:
 	_test_fresh_world()
 	_test_two_days_and_day_signal()
 	_test_forward_only()
+	_test_presentation_overrides()
 	_test_save_and_reload()
 	_test_unreadable_file_is_set_aside()
 	await _test_counts_only_in_playable_levels()
@@ -96,6 +97,94 @@ func _test_forward_only() -> void:
 	clock.advance_minutes(NAN)
 	_check(is_equal_approx(clock.world_minutes, before), "Negative or invalid advances are ignored")
 	clock.free()
+
+
+func _test_presentation_overrides() -> void:
+	var clock := _new_clock("presentation.json")
+	root.add_child(clock)
+	clock.running = false
+	clock.world_minutes = 1430.0
+	var level := Node3D.new()
+	level.add_to_group(ClockScript.LEVEL_GROUP)
+	root.add_child(level)
+	current_scene = level
+	var day_events: Array[int] = []
+	clock.day_started.connect(func(new_day: int) -> void: day_events.append(new_day))
+	var original_moon: float = clock.moon_phase
+	var original_minutes: float = clock.world_minutes
+	_check(clock.set_presentation_time(23.5)
+		and is_equal_approx(clock.presentation_time_of_day, 23.5)
+		and is_equal_approx(clock.world_minutes, original_minutes),
+		"Setting presentation time changes the sky readout without changing world minutes")
+	_check(clock.adjust_presentation_time_minutes(90.0)
+		and is_equal_approx(clock.presentation_time_of_day, 1.0)
+		and is_equal_approx(clock.world_minutes, original_minutes),
+		"Presentation durations wrap across midnight without moving the simulation clock")
+	clock.advance_minutes(30.0)
+	_check(is_equal_approx(clock.time_of_day, 0.3333333)
+		and is_equal_approx(clock.presentation_time_of_day, 1.5)
+		and day_events == [1],
+		"The displayed offset advances with monotonic world time and midnight events still fire")
+	_check(clock.freeze_presentation_time(), "Presentation time can be frozen")
+	var frozen_hour: float = clock.presentation_time_of_day
+	var before_frozen_tick: float = clock.world_minutes
+	var before_cloud_tick: float = clock.cloud_time
+	clock.running = true
+	clock._process(1.0)
+	_check(clock.world_minutes > before_frozen_tick and clock.presentation_time_of_day == frozen_hour
+		and clock.cloud_time > before_cloud_tick,
+		"Freezing holds only sky time while simulation minutes and cloud drift keep advancing")
+	clock.running = false
+	clock.advance_minutes(ClockScript.MINUTES_PER_DAY)
+	_check(clock.presentation_time_of_day == frozen_hour and day_events == [1, 2],
+		"Day events continue to emit while the presentation hour is frozen")
+	_check(clock.resume_presentation_time() and clock.presentation_time_of_day == frozen_hour,
+		"Resuming continues from the frozen display hour without snapping to simulation time")
+	clock.advance_minutes(30.0)
+	_check(is_equal_approx(clock.presentation_time_of_day, frozen_hour + 0.5),
+		"Resumed presentation time advances at the normal world rate")
+	_check(clock.set_presentation_moon_phase(1.0)
+		and is_zero_approx(clock.presentation_moon_phase)
+		and is_equal_approx(clock.moon_phase, original_moon),
+		"A normalized presentation moon phase wraps 1 to 0 without mutating the saved phase")
+	clock.set_presentation_multiplayer_active(true)
+	_check(not clock.can_override_presentation()
+		and is_equal_approx(clock.presentation_time_of_day, clock.time_of_day)
+		and is_equal_approx(clock.presentation_moon_phase, clock.moon_phase)
+		and not clock.set_presentation_time(12.0)
+		and not clock.set_presentation_moon_phase(0.25),
+		"The HUD's active multiplayer state blocks presentation overrides")
+	clock.set_presentation_multiplayer_active(false)
+	_check(clock.can_override_presentation()
+		and is_zero_approx(clock.presentation_moon_phase),
+		"Leaving multiplayer clears the policy gate without changing durable clock values")
+	_check(clock.save(), "The world clock still saves while presentation overrides are active")
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(clock.save_path))
+	var record: Dictionary = saved.get("data", {})
+	_check(record.keys().size() == 3 and not record.has("presentation_time_of_day")
+		and not record.has("presentation_moon_phase")
+		and is_equal_approx(float(record.get("moon_phase", -1.0)), original_moon),
+		"The save record contains no transient presentation overrides")
+	var saved_minutes: float = clock.world_minutes
+	clock._following_host = true
+	_check(not clock.can_override_presentation()
+		and is_equal_approx(clock.presentation_time_of_day, clock.time_of_day)
+		and is_equal_approx(clock.presentation_moon_phase, clock.moon_phase)
+		and not clock.set_presentation_time(12.0)
+		and not clock.set_presentation_moon_phase(0.25),
+		"Presentation overrides are ignored and rejected while following a LAN host")
+	clock._following_host = false
+	current_scene = null
+	level.free()
+	clock.free()
+	var reopened := _new_clock("presentation.json")
+	root.add_child(reopened)
+	_check(is_equal_approx(reopened.world_minutes, saved_minutes)
+		and is_equal_approx(reopened.presentation_time_of_day, reopened.time_of_day)
+		and is_equal_approx(reopened.presentation_moon_phase, original_moon)
+		and not reopened.is_presentation_time_frozen(),
+		"Transient presentation values reset after reopening the world clock")
+	reopened.free()
 
 
 func _test_save_and_reload() -> void:

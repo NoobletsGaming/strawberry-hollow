@@ -4,6 +4,11 @@ const ChibiInputScript := preload("res://features/runner/movement/chibi_input.gd
 const TouchHUDScript := preload("res://ui/hud/touch_controls.gd")
 const TitleArtScene := preload("res://ui/menu/title/title_art.tscn")
 
+
+class BreezeInputFixture extends FirstStepsAmbientBreeze:
+	func _ready() -> void:
+		pass
+
 var _passed := 0
 var _failed := 0
 
@@ -194,7 +199,19 @@ func _test_console_focus_and_input() -> void:
 			scroll_max, activity_scroll.scroll_vertical
 		])
 
+	var breeze := BreezeInputFixture.new()
+	breeze.set_process_input(true)
+	root.add_child(breeze)
 	hud.call("_open_console_editor", "")
+	await process_frame
+	command_input.text = ""
+	_push_key(KEY_B, "b".unicode_at(0), true)
+	await process_frame
+	_assert(command_input.text == "b" and breeze.is_breeze_enabled(),
+		"Typing B in the console enters text without toggling the First Steps breeze shortcut")
+	_push_key(KEY_B, 0, false)
+	breeze.queue_free()
+	await process_frame
 	await process_frame
 	hud.queue_free()
 	controls.queue_free()

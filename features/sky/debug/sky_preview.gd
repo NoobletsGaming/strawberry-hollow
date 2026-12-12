@@ -90,6 +90,9 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		var focused_control := get_viewport().gui_get_focus_owner()
+		if focused_control is LineEdit or focused_control is TextEdit:
+			return
 		if event.keycode == KEY_L or event.physical_keycode == KEY_L:
 			_toggle()
 			get_viewport().set_input_as_handled()

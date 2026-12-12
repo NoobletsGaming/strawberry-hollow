@@ -92,6 +92,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
+	if event is InputEventKey and _text_entry_has_focus():
+		return
 	if event.is_action_pressed(REPORT_ACTION, false, true):
 		get_viewport().set_input_as_handled()
 		_report_key_held = true
@@ -100,6 +102,13 @@ func _input(event: InputEvent) -> void:
 
 func _is_report_key_event(event: InputEventKey) -> bool:
 	return event.keycode == KEY_B or event.physical_keycode == KEY_B
+
+
+func _text_entry_has_focus() -> bool:
+	if not is_inside_tree():
+		return false
+	var focused := get_viewport().gui_get_focus_owner()
+	return focused is LineEdit or focused is TextEdit
 
 
 func _move_dialog_focus(backward: bool) -> void:

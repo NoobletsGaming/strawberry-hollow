@@ -3,9 +3,9 @@ class_name WorldSky
 extends Node
 
 ## Shared sky for every level. Drives the world sky shader, sun (or moon) key
-## light, fill, ambient light and fog from the WorldClock autoload, so all
-## levels show the same time of day. A level overrides the look by giving its
-## own palettes or tuning the cloud uniforms on its own sky material.
+## light, fill, ambient light and fog from WorldClock's presentation values, so
+## all levels show the same time of day. A level overrides the look by giving
+## its own palettes or tuning the cloud uniforms on its own sky material.
 
 signal lighting_changed
 
@@ -162,14 +162,14 @@ func palette_span(hour: float) -> Array:
 	return [from, to, weight]
 
 
-## Returns [hour, moon_phase, cloud_time] from the preview, the world clock or
-## this node's fixed time.
+## Returns [hour, moon_phase, cloud_time] from a local preview, the shared
+## presentation clock, or this node's fixed editor time.
 func _sample() -> Array:
 	if _preview_active:
 		return [_preview_hour, _preview_phase, _clock_cloud_time()]
 	var clock: Variant = _clock()
 	if clock != null and follow_world_clock and not Engine.is_editor_hint():
-		return [clock.time_of_day, clock.moon_phase, clock.cloud_time]
+		return [clock.presentation_time_of_day, clock.presentation_moon_phase, clock.cloud_time]
 	return [time_of_day, moon_phase, cloud_time]
 
 
