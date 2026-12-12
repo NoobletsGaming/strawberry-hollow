@@ -43,8 +43,8 @@ func _run() -> void:
 func _check_live_grove_footsteps() -> void:
 	var player := current_scene.get_node("ChibiRunner") as ParkourController
 	var terrain := current_scene.get_node_or_null("GroveTerrain") as Terrain3D
-	var trail := current_scene.get_node_or_null("ValleyFootsteps/FootprintTrail")
-	_check(terrain != null and trail != null, "Live First Steps Grove binds GroveTerrain and ValleyFootsteps")
+	var trail := _terrain_trail(terrain)
+	_check(terrain != null and trail != null, "Live First Steps Grove binds a footprint surface to GroveTerrain")
 	if player == null or trail == null:
 		return
 	player.chibi_input.set_touch_mode(true)
@@ -86,7 +86,7 @@ func _launch_from_atlas(destination: StringName, path: String) -> bool:
 func _check_valley(fallback: bool) -> void:
 	var player := current_scene.get_node("ChibiRunner") as ParkourController
 	var terrain := current_scene.get_node("CreekTerrain") as Terrain3D
-	var trail := current_scene.get_node_or_null("ValleyFootsteps/FootprintTrail")
+	var trail := _terrain_trail(terrain)
 	_check(trail != null and (terrain.tessellation_level == 0) == fallback, "Valley initializes the requested terrain detail and footprint receiver")
 	if trail == null:
 		return
@@ -147,7 +147,7 @@ func _check_valley(fallback: bool) -> void:
 func _check_moss_ripples(fallback: bool) -> void:
 	var player := current_scene.get_node("ChibiRunner") as ParkourController
 	var terrain := current_scene.get_node("CreekTerrain") as Terrain3D
-	var receiver := current_scene.get_node("ValleyFootsteps")
+	var receiver := terrain.get_node("TerrainFootprintSurface")
 	var start := Vector3(-9.0, 0.0, -9.6)
 	start.y = terrain.data.get_surface_height(start) + 0.06
 	player.reset_for_respawn(start)
@@ -279,7 +279,7 @@ func _ripple_band_contrast(frame: Image, baseline: Image, terrain: Terrain3D, ca
 func _check_moss() -> void:
 	var player := current_scene.get_node("ChibiRunner") as ParkourController
 	var terrain := current_scene.get_node("CreekTerrain") as Terrain3D
-	var trail := current_scene.get_node("ValleyFootsteps/FootprintTrail")
+	var trail := _terrain_trail(terrain)
 	var start := Vector3(-10.3, 0.0, -9.6)
 	start.y = terrain.data.get_surface_height(start) + 0.06
 	player.reset_for_respawn(start)
@@ -378,7 +378,7 @@ func _measure_moss(terrain: Terrain3D, player: ParkourController, point: Vector3
 	shader.code = probe
 	var buffer_rid := material.get_buffer_material_rid()
 	var displacement_viewport := terrain.get_node("DBufferViewport") as SubViewport
-	var trail := current_scene.get_node("ValleyFootsteps/FootprintTrail")
+	var trail := _terrain_trail(terrain)
 	var receiver := trail.get_parent()
 	receiver.call("_apply_footprints", trail.get("_count"), trail.get("_poses"), trail.get("_styles"))
 	await RenderingServer.frame_post_draw
@@ -685,3 +685,10 @@ func _check_rendered_depth(terrain: Terrain3D, trail: Node, surface: String) -> 
 	var depth := (baseline - depressed) / 4.0
 	_check(depth > 0.001 and depth <= styles[index].y + 0.002 and is_equal_approx(original_height, terrain.data.get_surface_height(point)),
 		"%s rendered mesh measures %.1f mm lower at the shoe while base height stays steady" % [surface, depth * 1000.0])
+
+
+## The trail of the footprint surface the level put on its terrain.
+func _terrain_trail(terrain: Terrain3D) -> Node:
+	if terrain == null:
+		return null
+	return terrain.get_node_or_null("TerrainFootprintSurface/FootprintTrail")

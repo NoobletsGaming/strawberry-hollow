@@ -26,6 +26,12 @@ const TRAVERSAL_STATES := ["SpeedVault", "MantleUp", "ShimmyL", "ShimmyR"]
 const ROPE_CUT_STATES := ["RopeHang", "RopeClimb", "RopeDrop"]
 const LEFT_STRIKE_PHASE := 0.0
 const RIGHT_STRIKE_PHASE := 0.5
+# The strike phases above were measured on Anim_Chibi_Run. Each stride clip in
+# the shared gait is offset, as a fraction of its one-second custom timeline,
+# so its feet strike where Anim_Chibi_Run's do; GaitStrikes measures them and
+# test_chibi_animation_library checks every stride clip against the run.
+const STRIDE_STRIKE_REFERENCE: StringName = &"Anim_Chibi_Run"
+const STRIDE_STRIKE_OFFSETS := {&"ual/Jog_Fwd": 0.071}
 # The authored low-foot window is about 0.105 cycles. Include the approach and
 # toe-off blends so a contact can span two rendered poses at 30 FPS.
 const GROUND_CONTACT_DURATION := 0.15
@@ -41,6 +47,11 @@ const WADE_MAX_CYCLES_PER_SECOND := 1.42
 const WALK_REFERENCE_SPEED := 1.0
 const WALK_TO_JOG_START_SPEED_RATIO := 0.20
 const WALK_TO_JOG_END_SPEED_RATIO := 0.55
+# Jog_Fwd covers about 2.6 m per 0.933 s cycle, the same stride as
+# Anim_Chibi_Run over its 0.533 s, so it plays faster to cover the run speed.
+# At the run's reference speed its stance carries the body 0.63 m past a
+# planted foot, past what the leg IK can hold, and feet stop planting.
+const JOG_REFERENCE_SPEED := 2.75
 const ADAPTIVE_CROUCH_BLEND_RATE := 24.0
 const ADAPTIVE_CROUCH_ENTRY_BLEND_RATE := 96.0
 const ADAPTIVE_CROUCH_MOTION_BLEND_RATE := 18.0
@@ -385,6 +396,7 @@ func _make_stride_animation(animation_name: StringName) -> AnimationNodeAnimatio
 	stride.timeline_length = 1.0
 	stride.stretch_time_scale = true
 	stride.loop_mode = Animation.LOOP_LINEAR
+	stride.start_offset = STRIDE_STRIKE_OFFSETS.get(animation_name, 0.0)
 	return stride
 
 
@@ -450,7 +462,7 @@ func set_locomotion_gait(
 	# One shared phase follows traveled distance. Normalize each clip to a one-second
 	# timeline, while its authored length × reference speed defines its cycle distance.
 	var run_cycle_distance := _adaptive_run_clip_length * config.base_run_speed \
-		if adaptive_profile else _run_clip_length * config.base_run_speed
+		if adaptive_profile else _run_clip_length * _run_reference_speed(config)
 	if _walk_animation_available and not adaptive_profile:
 		var walk_cycle_distance := _walk_clip_length * WALK_REFERENCE_SPEED
 		run_cycle_distance = lerpf(walk_cycle_distance, run_cycle_distance, _walk_jog_blend)
@@ -542,6 +554,10 @@ func get_adaptive_crouch_clip_state() -> Dictionary:
 		"motion_weight": _adaptive_crouch_motion_weight,
 		"direction": _adaptive_crouch_direction,
 	}
+
+
+func _run_reference_speed(config: ParkourConfig) -> float:
+	return JOG_REFERENCE_SPEED if _run_animation_name == UAL_FORWARD_JOG else config.base_run_speed
 
 
 func get_ground_phase() -> float:
