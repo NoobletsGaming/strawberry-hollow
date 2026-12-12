@@ -14,6 +14,8 @@ const WORLD_MASK := 1 # Layer 1: World
 const TRAVERSAL_SOLID_MASK := WORLD_MASK | (1 << 2) # World and Climbable
 const TRAVERSAL_CONTACT_SLOP := 0.002
 const TRAVERSAL_PATH_SECTIONS := 24
+const MIN_LEDGE_SHIMMY_SAMPLE_STEP := 0.004
+const MIN_LEDGE_SHIMMY_SAMPLE_ADVANCE := 0.002
 const UPWARD_CLIMB_INPUT_THRESHOLD := 0.42
 const TOP_STATION_META := &"parkour_top_station"
 const JUMP_POSE_DURATION := 0.27
@@ -2198,78 +2200,19 @@ func _sample_ledge_shimmy_path(
 	var support := ledge_support
 	var sample_count := maxi(2, ceili(step_dist / 0.04))
 	var sample_step := step_dist / float(sample_count)
+	var candidate_steps := _ledge_shimmy_sample_steps(sample_step)
 
 	for _sample_index in sample_count:
 		var tangent := -previous_raw_normal.cross(Vector3.UP).normalized() * dir_sign
-		var expected_edge := previous_edge + tangent * sample_step
 		var best: Dictionary = {}
-		var best_score := INF
-		for drop: float in [0.12, 0.18, 0.08, 0.22, 0.27, 0.32, 0.04]:
-			var lower := expected_edge - Vector3.UP * drop
-			var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-				lower + previous_raw_normal * 0.40,
-				lower - previous_raw_normal * 0.40,
-				WORLD_MASK,
-				exclude
-			))
-			if wall_hit.is_empty():
-				continue
-			var hit_support := wall_hit["collider"] as Node3D
-			if not is_instance_valid(hit_support):
-				continue
-
-			var wall_normal: Vector3 = wall_hit["normal"]
-			var raw_normal := wall_normal.slide(Vector3.UP).normalized()
-			var wall_point: Vector3 = wall_hit["position"]
-			var horizontal_error := (wall_point - expected_edge).slide(Vector3.UP).length()
-			if absf(wall_normal.y) > 0.65 or horizontal_error > 0.16 \
-					or raw_normal.dot(previous_raw_normal) < 0.50:
-				continue
-			var advance := (wall_point - previous_edge).slide(Vector3.UP).dot(tangent)
-			if advance < sample_step * 0.20:
-				continue
-
-			for inset: float in [0.10, 0.14, 0.18, 0.07]:
-				var top_probe := Vector3(wall_point.x, expected_edge.y, wall_point.z) - raw_normal * inset
-				var top_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-					top_probe + Vector3.UP * 0.30,
-					top_probe - Vector3.UP * 0.30,
-					WORLD_MASK,
-					exclude
-				))
-				if top_hit.is_empty() or top_hit["collider"] != hit_support \
-						or (top_hit["normal"] as Vector3).y < 0.65:
-					continue
-				var edge := Vector3(wall_point.x, (top_hit["position"] as Vector3).y, wall_point.z)
-				var height_delta := absf(edge.y - previous_edge.y)
-				if height_delta > 0.10:
-					continue
-				if hit_support != support and not _ledge_support_transition_is_continuous(
-					space, support, hit_support, previous_edge, edge, previous_raw_normal
-				):
-					continue
-
-				var smooth_normal := previous_smooth_normal.slerp(raw_normal, 0.48).normalized()
-				var base_score := horizontal_error + height_delta * 0.35 \
-					+ absf(wall_normal.y) * 0.05 + absf(0.10 - inset) * 0.10 \
-					+ absf(0.12 - drop) * 0.20
-				for pad: float in [0.0, 0.025, 0.055, 0.085]:
-					var score := base_score + pad * 0.65
-					if score >= best_score:
-						break
-					var target_feet := _ledge_feet(edge + smooth_normal * pad, smooth_normal)
-					if not traversal_segment_clear(previous_feet, target_feet):
-						continue
-					best_score = score
-					best = {
-						"edge": edge,
-						"support": hit_support,
-						"raw_normal": raw_normal,
-						"normal": smooth_normal,
-						"pad": pad,
-						"feet": target_feet,
-					}
-					break
+		for candidate_step: float in candidate_steps:
+			var expected_edge := previous_edge + tangent * candidate_step
+			best = _sample_ledge_shimmy_candidate(
+				space, exclude, support, previous_edge, tangent, previous_raw_normal,
+				previous_smooth_normal, previous_feet, expected_edge, candidate_step, sample_step
+			)
+			if not best.is_empty():
+				break
 
 		if best.is_empty():
 			if samples.size() >= 2:
@@ -2288,6 +2231,108 @@ func _sample_ledge_shimmy_path(
 		previous_smooth_normal = smooth_normal
 
 	return samples
+
+
+func _ledge_shimmy_sample_steps(sample_step: float) -> Array[float]:
+	var steps: Array[float] = []
+	if sample_step <= MIN_LEDGE_SHIMMY_SAMPLE_STEP:
+		steps.append(sample_step)
+		return steps
+	var candidate_step := sample_step
+	while candidate_step > MIN_LEDGE_SHIMMY_SAMPLE_STEP:
+		steps.append(candidate_step)
+		candidate_step = maxf(candidate_step * 0.5, MIN_LEDGE_SHIMMY_SAMPLE_STEP)
+	steps.append(MIN_LEDGE_SHIMMY_SAMPLE_STEP)
+	return steps
+
+
+func _sample_ledge_shimmy_candidate(
+	space: PhysicsDirectSpaceState3D,
+	exclude: Array[RID],
+	support: Node3D,
+	previous_edge: Vector3,
+	tangent: Vector3,
+	previous_raw_normal: Vector3,
+	previous_smooth_normal: Vector3,
+	previous_feet: Vector3,
+	expected_edge: Vector3,
+	candidate_step: float,
+	nominal_step: float
+) -> Dictionary:
+	var best: Dictionary = {}
+	var best_score := INF
+	var shortened_step := candidate_step < nominal_step - 0.0001
+	var max_horizontal_error := 0.16
+	if shortened_step:
+		max_horizontal_error = maxf(0.008, candidate_step * 1.5)
+	var min_advance := maxf(candidate_step * 0.20, MIN_LEDGE_SHIMMY_SAMPLE_ADVANCE)
+	for drop: float in [0.12, 0.18, 0.08, 0.22, 0.27, 0.32, 0.04]:
+		var lower := expected_edge - Vector3.UP * drop
+		var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			lower + previous_raw_normal * 0.40,
+			lower - previous_raw_normal * 0.40,
+			WORLD_MASK,
+			exclude
+		))
+		if wall_hit.is_empty():
+			continue
+		var hit_support := wall_hit["collider"] as Node3D
+		if not is_instance_valid(hit_support):
+			continue
+
+		var wall_normal: Vector3 = wall_hit["normal"]
+		var raw_normal := wall_normal.slide(Vector3.UP).normalized()
+		var wall_point: Vector3 = wall_hit["position"]
+		var horizontal_error := (wall_point - expected_edge).slide(Vector3.UP).length()
+		if absf(wall_normal.y) > 0.65 or horizontal_error > max_horizontal_error \
+				or raw_normal.dot(previous_raw_normal) < 0.50:
+			continue
+		var advance := (wall_point - previous_edge).slide(Vector3.UP).dot(tangent)
+		if advance < min_advance or (shortened_step and advance > candidate_step * 1.75):
+			continue
+
+		for inset: float in [0.10, 0.14, 0.18, 0.07]:
+			var top_probe := Vector3(wall_point.x, expected_edge.y, wall_point.z) - raw_normal * inset
+			var top_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+				top_probe + Vector3.UP * 0.30,
+				top_probe - Vector3.UP * 0.30,
+				WORLD_MASK,
+				exclude
+			))
+			if top_hit.is_empty() or top_hit["collider"] != hit_support \
+					or (top_hit["normal"] as Vector3).y < 0.65:
+				continue
+			var edge := Vector3(wall_point.x, (top_hit["position"] as Vector3).y, wall_point.z)
+			var height_delta := absf(edge.y - previous_edge.y)
+			if height_delta > 0.10:
+				continue
+			if hit_support != support and not _ledge_support_transition_is_continuous(
+				space, support, hit_support, previous_edge, edge, previous_raw_normal
+			):
+				continue
+
+			var smooth_normal := previous_smooth_normal.slerp(raw_normal, 0.48).normalized()
+			var base_score := horizontal_error + height_delta * 0.35 \
+				+ absf(wall_normal.y) * 0.05 + absf(0.10 - inset) * 0.10 \
+				+ absf(0.12 - drop) * 0.20
+			for pad: float in [0.0, 0.025, 0.055, 0.085]:
+				var score := base_score + pad * 0.65
+				if score >= best_score:
+					break
+				var target_feet := _ledge_feet(edge + smooth_normal * pad, smooth_normal)
+				if not traversal_segment_clear(previous_feet, target_feet):
+					continue
+				best_score = score
+				best = {
+					"edge": edge,
+					"support": hit_support,
+					"raw_normal": raw_normal,
+					"normal": smooth_normal,
+					"pad": pad,
+					"feet": target_feet,
+				}
+				break
+	return best
 
 
 func _make_ledge_shimmy_sample(

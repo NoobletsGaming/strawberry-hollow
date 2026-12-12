@@ -31,12 +31,14 @@ func _run() -> void:
 
 	await _check_shimmy_pullback()
 	await _check_shimmy_commit()
+	await _check_short_step_to_ledge_tip()
 	await _check_supported_seam()
 	await _check_plain_target()
 	await _check_mirrored_gap_catches()
 	await _check_height_offset_catches()
 	await _check_two_hand_handoff()
 	await _check_early_second_press()
+	await _check_second_press_at_arrival()
 	await _check_held_jump_misses_gap()
 	await _check_neutral_second_press_misses()
 	await _check_narrow_grip_does_not_downgrade()
@@ -84,23 +86,43 @@ func _check_plain_target() -> void:
 			"the runner aligns to the new ledge before the catch becomes a hang")
 
 
+func _check_short_step_to_ledge_tip() -> void:
+	if not await _hang_on(_near, Vector3(-0.025, NEAR_EDGE.y, NEAR_EDGE.z)):
+		return
+	var initial_x := _runner.ledge_edge_point.x
+	_send_key(KEY_D, true)
+	var stayed_supported := true
+	for _tick in 55:
+		await _ticks(1)
+		stayed_supported = stayed_supported and _runner.current_state in ["LedgeHang", "LedgeShimmy"] \
+			and _runner.ledge_support == _near
+	var final_x := _runner.ledge_edge_point.x
+	await _ticks(20)
+	_send_key(KEY_D, false)
+	_check(stayed_supported and final_x - initial_x >= 0.015 and final_x <= 0.001 \
+		and _runner.current_state == "LedgeHang" and _runner.ledge_support == _near \
+		and absf(_runner.ledge_edge_point.x - final_x) <= 0.002,
+		"Held Right uses the last 25 mm of supported ledge, then stops at the real gap")
+
+
 func _check_supported_seam() -> void:
-	var left := _add_box("Flush seam left", Vector3(-1.0, 0.825, -4.0), Vector3(2.0, 1.65, 1.6))
-	var right := _add_box("Flush seam right", Vector3(1.0, 0.825, -4.0), Vector3(2.0, 1.65, 1.6))
-	if await _hang_on(left, Vector3(-0.46, 1.65, -3.20)):
-		_send_key(KEY_D, true)
-		var stayed_supported := true
-		for _tick in 112:
-			await _ticks(1)
-			stayed_supported = stayed_supported and _runner.current_state in ["LedgeHang", "LedgeShimmy"]
-			if _runner.ledge_support == right and _runner.ledge_edge_point.x > 0.30:
-				break
-		_send_key(KEY_D, false)
-		_check(stayed_supported and _runner.ledge_support == right and _runner.ledge_edge_point.x > 0.30,
-			"Held Right shimmies across a flush collider seam without a jump or interruption")
-	left.queue_free()
-	right.queue_free()
-	await _ticks(2)
+	for rise: float in [0.0, 0.01, -0.01]:
+		var left := _add_box("Seam left", Vector3(-1.0, 0.825, -4.0), Vector3(2.0, 1.65, 1.6))
+		var right := _add_box("Seam right", Vector3(1.0, 0.825 + rise, -4.0), Vector3(2.0, 1.65, 1.6))
+		if await _hang_on(left, Vector3(-0.46, 1.65, -3.20)):
+			_send_key(KEY_D, true)
+			var stayed_supported := true
+			for _tick in 112:
+				await _ticks(1)
+				stayed_supported = stayed_supported and _runner.current_state in ["LedgeHang", "LedgeShimmy"]
+				if _runner.ledge_support == right and _runner.ledge_edge_point.x > 0.30:
+					break
+			_send_key(KEY_D, false)
+			_check(stayed_supported and _runner.ledge_support == right and _runner.ledge_edge_point.x > 0.30,
+				"Held Right shimmies across a %.2f m collider seam without a jump or interruption" % rise)
+		left.queue_free()
+		right.queue_free()
+		await _ticks(2)
 
 
 func _check_mirrored_gap_catches() -> void:
@@ -163,7 +185,7 @@ func _check_mirrored_gap_catches() -> void:
 
 func _check_height_offset_catches() -> void:
 	var far_position := _far.position
-	for rise: float in [0.30, -0.30, 0.001, -0.001]:
+	for rise: float in [0.30, -0.30, 0.01, -0.01, 0.001, -0.001]:
 		_far.position.y = far_position.y + NEAR_EDGE.y - 1.80 + rise
 		await _ticks(2)
 		if not await _hang():
@@ -240,9 +262,12 @@ func _check_two_hand_handoff() -> void:
 
 
 func _check_early_second_press() -> void:
-	for press_progress in [0.40, 0.76]:
+	var old_position := _far.position
+	_far.position.y = NEAR_EDGE.y - 0.90 + 0.01
+	await _ticks(2)
+	for press_progress in [0.40, 0.70, 0.76]:
 		if not await _hang():
-			return
+			continue
 		await _move_to_gap()
 		await _jump_right()
 		_send_key(KEY_D, true)
@@ -260,12 +285,51 @@ func _check_early_second_press() -> void:
 		var caught := await _wait_for_grip(_far)
 		var caught_with_both := caught and _runner.get_contact_snapshot().catch_hand_count == 2
 		await _ticks(20)
-		var should_catch: bool = press_progress > 0.70
+		var should_catch: bool = press_progress >= 0.70
 		_check(pressed_before_window and caught == should_catch \
 			and (not caught or (caught_with_both and _runner.current_state == "LedgeHang" and _runner.ledge_support == _far)),
-			"Fresh Space at %.2f flight progress %s" % [
+			"Fresh Space at %.2f on a 1 cm rise %s" % [
 				actual_progress, "catches and keeps both grips" if should_catch else "is too early to catch",
 			])
+	_far.position = old_position
+	await _ticks(2)
+
+
+func _check_second_press_at_arrival() -> void:
+	var old_position := _far.position
+	for direction in [1, -1]:
+		var far_height: float = NEAR_EDGE.y + direction * 0.01
+		_far.position.y = far_height - 0.90
+		await _ticks(2)
+		var source := _near if direction > 0 else _far
+		var target := _far if direction > 0 else _near
+		var edge := NEAR_EDGE if direction > 0 else Vector3(1.14, far_height, 0.80)
+		var travel_key := KEY_D if direction > 0 else KEY_A
+		if not await _hang_on(source, edge):
+			continue
+		await _move_to_gap(travel_key, source)
+		await _jump_right()
+		for _tick in 60:
+			if _runner.current_state != "LedgeTransfer" or _runner.get_contact_snapshot().progress >= 1.0:
+				break
+			await _ticks(1)
+		var at_arrival := _runner.current_state == "LedgeTransfer" and _runner.get_contact_snapshot().progress >= 1.0
+		if at_arrival:
+			_send_key(KEY_D, true)
+			await _ticks(1)
+			if direction > 0:
+				_send_key(KEY_SPACE, true)
+			await _ticks(2)
+			_send_key(KEY_SPACE, false)
+			_send_key(KEY_D, false)
+		var caught := await _wait_for_grip(target) if at_arrival else false
+		var hand_count := _runner.get_contact_snapshot().catch_hand_count if caught else 0
+		await _ticks(20)
+		_check(at_arrival and caught and hand_count == (2 if direction > 0 else 1) \
+			and _runner.current_state == "LedgeHang" and _runner.ledge_support == target,
+			"A fresh %s input at a 1 cm higher ledge still catches and holds" % ("two-hand" if direction > 0 else "one-hand"))
+	_far.position = old_position
+	await _ticks(2)
 
 
 func _check_held_jump_misses_gap() -> void:

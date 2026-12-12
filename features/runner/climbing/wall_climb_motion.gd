@@ -22,6 +22,7 @@ const LATERAL_REACH_COMMIT_PROGRESS := 0.55
 const LATERAL_REACH_REVERSAL_DOT := -0.70
 const LATERAL_GAP_CATCH_MIN_PROGRESS := 0.55
 const LATERAL_GAP_CATCH_SETTLE_SECONDS := 0.28
+const LATERAL_GAP_ARRIVAL_GRACE_SECONDS := 0.08
 const LATERAL_GAP_TWO_HAND_EARLY_QUEUE_START_PROGRESS := 0.45
 const LATERAL_GAP_TWO_HAND_EARLY_QUEUE_SECONDS := 0.12
 const LATERAL_GAP_HAND_SEPARATION := 0.09
@@ -72,6 +73,8 @@ var _manual_lateral_gap_one_hand_armed := false
 var _manual_lateral_gap_catch_confirmed := false
 var _manual_lateral_gap_catch_hand_count := 0
 var _manual_lateral_gap_two_hand_catch_queue_remaining := 0.0
+var _manual_lateral_gap_arrival_grace_remaining := -1.0
+var _manual_lateral_gap_arrival_miss_velocity := Vector3.ZERO
 var _manual_lateral_gap_catch_settle_time := 0.0
 var _manual_lateral_gap_missed := false
 
@@ -109,6 +112,8 @@ func reset() -> void:
 	_manual_lateral_gap_catch_confirmed = false
 	_manual_lateral_gap_catch_hand_count = 0
 	_clear_lateral_gap_two_hand_catch_queue()
+	_manual_lateral_gap_arrival_grace_remaining = -1.0
+	_manual_lateral_gap_arrival_miss_velocity = Vector3.ZERO
 	_manual_lateral_gap_catch_settle_time = 0.0
 	_manual_lateral_gap_missed = false
 	outward_velocity = Vector3.ZERO
@@ -578,11 +583,15 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 	if not is_instance_valid(wall) or not wall.is_in_group("climbable_wall"):
 		if _manual_lateral_gap_flight:
 			_manual_lateral_gap_missed = true
+			if _manual_lateral_gap_arrival_grace_remaining >= 0.0:
+				outward_velocity = _manual_lateral_gap_arrival_miss_velocity
 			_manual_lateral_gap_flight = false
 			_manual_lateral_gap_one_hand_armed = false
 			_manual_lateral_gap_catch_confirmed = false
 			_manual_lateral_gap_catch_hand_count = 0
 			_clear_lateral_gap_two_hand_catch_queue()
+			_manual_lateral_gap_arrival_grace_remaining = -1.0
+			_manual_lateral_gap_arrival_miss_velocity = Vector3.ZERO
 			_manual_lateral_gap_catch_settle_time = 0.0
 		return Result.FALL
 
@@ -708,13 +717,29 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 	elif catch_hand_count == 2:
 		catch_contacts_valid = _lateral_gap_two_hand_contacts_are_valid()
 	if completed_manual_gap and (not gap_caught or not catch_contacts_valid):
+		if not gap_caught and catch_hand_count == 0:
+			if _manual_lateral_gap_arrival_grace_remaining < 0.0:
+				_manual_lateral_gap_arrival_grace_remaining = LATERAL_GAP_ARRIVAL_GRACE_SECONDS
+				_manual_lateral_gap_arrival_miss_velocity = outward_velocity
+			else:
+				_manual_lateral_gap_arrival_grace_remaining = maxf(
+					0.0, _manual_lateral_gap_arrival_grace_remaining - delta
+				)
+			if _manual_lateral_gap_arrival_grace_remaining > 0.0:
+				outward_velocity = Vector3.ZERO
+				return Result.CONTINUE
+		var miss_velocity := _manual_lateral_gap_arrival_miss_velocity \
+			if _manual_lateral_gap_arrival_grace_remaining >= 0.0 else outward_velocity
 		_manual_lateral_gap_flight = false
 		_manual_lateral_gap_one_hand_armed = false
 		_manual_lateral_gap_catch_confirmed = false
 		_clear_lateral_gap_two_hand_catch_queue()
+		_manual_lateral_gap_arrival_grace_remaining = -1.0
+		_manual_lateral_gap_arrival_miss_velocity = Vector3.ZERO
 		_manual_lateral_gap_missed = true
 		_manual_lateral_gap_catch_hand_count = 0
 		_manual_lateral_gap_catch_settle_time = 0.0
+		outward_velocity = miss_velocity
 		return Result.FALL
 	contacts = _planned.duplicate()
 	if completed_manual_gap and catch_hand_count == 1:
@@ -734,6 +759,8 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 		_manual_lateral_gap_one_hand_armed = false
 		_manual_lateral_gap_catch_confirmed = false
 		_clear_lateral_gap_two_hand_catch_queue()
+		_manual_lateral_gap_arrival_grace_remaining = -1.0
+		_manual_lateral_gap_arrival_miss_velocity = Vector3.ZERO
 		_manual_lateral_gap_catch_settle_time = LATERAL_GAP_CATCH_SETTLE_SECONDS
 	return Result.CAUGHT
 
@@ -963,6 +990,8 @@ func _begin(pick: Dictionary, next_phase: Phase, duration: float) -> void:
 	_manual_lateral_gap_catch_confirmed = false
 	_manual_lateral_gap_catch_hand_count = 0
 	_clear_lateral_gap_two_hand_catch_queue()
+	_manual_lateral_gap_arrival_grace_remaining = -1.0
+	_manual_lateral_gap_arrival_miss_velocity = Vector3.ZERO
 	_manual_lateral_gap_catch_settle_time = 0.0
 	_manual_lateral_gap_missed = false
 	phase = next_phase
@@ -991,6 +1020,8 @@ func _cancel_transfer() -> Result:
 		_manual_lateral_gap_catch_confirmed = false
 		_manual_lateral_gap_catch_hand_count = 0
 		_clear_lateral_gap_two_hand_catch_queue()
+		_manual_lateral_gap_arrival_grace_remaining = -1.0
+		_manual_lateral_gap_arrival_miss_velocity = Vector3.ZERO
 		_manual_lateral_gap_catch_settle_time = 0.0
 		return Result.CONTINUE
 	# If the supported stance is still available, return to it after a blocked reach.
@@ -1011,6 +1042,8 @@ func _mark_lateral_gap_failure(result: Result) -> Result:
 			_manual_lateral_gap_catch_confirmed = false
 			_manual_lateral_gap_catch_hand_count = 0
 			_clear_lateral_gap_two_hand_catch_queue()
+			_manual_lateral_gap_arrival_grace_remaining = -1.0
+			_manual_lateral_gap_arrival_miss_velocity = Vector3.ZERO
 			_manual_lateral_gap_catch_settle_time = 0.0
 		elif result == Result.CONTINUE and phase == Phase.HOLD:
 			_manual_lateral_gap_flight = false
@@ -1018,6 +1051,8 @@ func _mark_lateral_gap_failure(result: Result) -> Result:
 			_manual_lateral_gap_catch_confirmed = false
 			_manual_lateral_gap_catch_hand_count = 0
 			_clear_lateral_gap_two_hand_catch_queue()
+			_manual_lateral_gap_arrival_grace_remaining = -1.0
+			_manual_lateral_gap_arrival_miss_velocity = Vector3.ZERO
 			_manual_lateral_gap_catch_settle_time = 0.0
 	return result
 
