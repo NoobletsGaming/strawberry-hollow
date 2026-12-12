@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=5 format=3 uid="uid://d5r8p2w6k3m9c"]
 
 [ext_resource type="Script" path="res://features/water/scripts/water_body_3d.gd" id="1_water_body"]
 [ext_resource type="Resource" path="res://features/water/profiles/default_water_profile.tres" id="2_profile"]

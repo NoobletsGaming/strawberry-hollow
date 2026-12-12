@@ -5,6 +5,7 @@ extends Node3D
 
 const PALETTE := preload("res://features/stations/station_palette.gd")
 const TOP_HEIGHT_TOLERANCE := 0.08
+const CAP_HEIGHT := 0.06
 
 @export var pole_height: float = 1.20
 @export var pole_radius: float = 0.16
@@ -34,9 +35,12 @@ func _build_pole() -> void:
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = pole_radius
 	cyl.bottom_radius = pole_radius * 1.15
-	cyl.height = pole_height
+	# End the shaft inside the cap ring so its top disc never shares the
+	# cap's top plane (they z-fought and flickered between colors).
+	var shaft_height := pole_height - CAP_HEIGHT * 0.5
+	cyl.height = shaft_height
 	mesh.mesh = cyl
-	mesh.position = Vector3(0.0, pole_height * 0.5, 0.0)
+	mesh.position = Vector3(0.0, shaft_height * 0.5, 0.0)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = PALETTE.PORCELAIN
 	mat.roughness = 0.72
@@ -48,9 +52,9 @@ func _build_pole() -> void:
 	var cap_m := CylinderMesh.new()
 	cap_m.top_radius = pole_radius * 1.18
 	cap_m.bottom_radius = pole_radius * 1.18
-	cap_m.height = 0.06
+	cap_m.height = CAP_HEIGHT
 	cap.mesh = cap_m
-	cap.position = Vector3(0.0, pole_height - 0.03, 0.0)
+	cap.position = Vector3(0.0, pole_height - CAP_HEIGHT * 0.5, 0.0)
 	var cap_collision := CollisionShape3D.new()
 	var cap_shape := CylinderShape3D.new()
 	cap_shape.radius = cap_m.top_radius

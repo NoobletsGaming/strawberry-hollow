@@ -32,6 +32,9 @@ const MAP_WAYPOINTS := {
 	Vector3(24.0, 0.35, -16.0), # Zone 5: Dry approach to the basin
 ]
 
+## This visit's world session, created in _ready() and freed with the level. Pass it down; never look it up.
+var world_session: WorldSession
+
 var _player: ParkourController
 var lan_session: LanRegionSession
 var _plant_response: PlantProximityResponse
@@ -47,8 +50,9 @@ var _covered_load_input_suppressed := false
 
 
 func _ready() -> void:
-	_journal_progress_provider = LevelProgressProvider.new(journal_area_name)
 	_player = get_node_or_null(player_path) as ParkourController
+	world_session = LivingWorld.open(self, &"rooftop_gym", _player, true)
+	_journal_progress_provider = LevelProgressProvider.new(journal_area_name)
 	if _player != null:
 		_arm_covered_load_input_guard()
 		_player.wind_field = get_node_or_null("WindTunnel") as RunnerWindField3D
@@ -86,6 +90,8 @@ func _setup_lan_session() -> void:
 	add_child(session)
 	if session.configure(_player, &"rooftop_gym", _player.global_transform):
 		lan_session = session
+		if session.is_guest_session():
+			world_session.role = WorldSession.Role.GUEST
 		if _player.touch_hud != null:
 			_player.touch_hud.set_level_map_companion_marker_provider(
 				Callable(session, &"companion_marker_snapshot")
