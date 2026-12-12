@@ -475,10 +475,11 @@ func transition_to(new_state: String) -> void:
 	if current_state == "LedgeTransfer" and new_state != "LedgeTransfer":
 		_ledge_transfer.reset()
 		_ledge_transfer_opposite_was_held = false
-	if current_state in ["LedgeHang", "LedgeShimmy", "LedgeCorner"] \
-			and new_state not in ["LedgeHang", "LedgeShimmy", "LedgeCorner"]:
+	if current_state in ["LedgeHang", "LedgeShimmy", "LedgeCorner"] and new_state != "LedgeHang":
 		_ledge_one_hand_horizontal_release_sign = 0.0
 		_ledge_catch_settle_time = 0.0
+		_ledge_catch_snapshot_time = 0.0
+		_ledge_catch_snapshot = null
 	if new_state == "LedgeTransfer":
 		_ledge_transfer_opposite_was_held = false
 		_ledge_catch_settle_time = 0.0
@@ -743,7 +744,8 @@ func _tick_cooldowns(delta: float) -> void:
 	_ledge_catch_settle_time = maxf(0.0, _ledge_catch_settle_time - delta)
 	_ledge_transfer.tick_direction_buffer(delta)
 	_ledge_catch_snapshot_time = maxf(0.0, _ledge_catch_snapshot_time - delta)
-	if _ledge_catch_snapshot_time <= 0.0:
+	if _ledge_catch_snapshot != null and _ledge_catch_snapshot_time <= 0.0 \
+			and _ledge_catch_snapshot.catch_hand_count != 1:
 		_ledge_catch_snapshot = null
 	_air_anim_timer = maxf(0.0, _air_anim_timer - delta)
 	roll_buffer_timer = maxf(0.0, roll_buffer_timer - delta)
@@ -1832,6 +1834,8 @@ func try_grab_ledge(manual_drop_recatch: bool = false) -> bool:
 	shimmy_path_is_curved = false
 	ledge_hang_time = 0.0
 	_ledge_travel_velocity = Vector3.ZERO
+	_ledge_catch_snapshot = null
+	_ledge_catch_snapshot_time = 0.0
 	shimmy_phase = 0.0
 	coyote_timer = 0.0
 	jump_buffer_timer = 0.0
@@ -2655,8 +2659,7 @@ func _tick_auto_traversal_regrab_suppression() -> bool:
 func get_contact_snapshot() -> ParkourContactSnapshot:
 	if current_state == "LedgeTransfer" and _ledge_transfer.phase != ParkourLedgeTransfer.Phase.NONE:
 		return _ledge_transfer.make_contact_snapshot()
-	if current_state == "LedgeHang" and _ledge_catch_snapshot_time > 0.0 \
-			and _ledge_catch_snapshot != null \
+	if current_state == "LedgeHang" and _ledge_catch_snapshot != null \
 			and is_instance_valid(_ledge_catch_snapshot.destination_support):
 		return _ledge_catch_snapshot
 	if is_wall_climbing() and _wall_climb.has_method("get_contact_snapshot"):

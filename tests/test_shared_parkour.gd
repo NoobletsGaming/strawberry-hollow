@@ -124,18 +124,34 @@ func _check_mirrored_gap_catches() -> void:
 			_check(was_airborne and caught and catch_pose.catch_hand_count == 1,
 				"Opposite direction in flight catches with one hand toward %s" % ("right" if direction > 0 else "left"))
 			if caught:
-				var lead := catch_pose.lead_limb
+				var lead := 1 if direction > 0 else 0
 				var single_contact := false
 				for _tick in 12:
 					await _ticks(1)
 					var lead_grip := _runner.pose_mod.get_hand_press_contact(lead)
 					var free_grip := _runner.pose_mod.get_hand_press_contact(1 - lead)
 					single_contact = single_contact or (not lead_grip.is_empty() and free_grip.is_empty())
-				_check(single_contact, "Only the leading hand presses the destination during a one-hand catch")
+				_check(catch_pose.lead_limb == lead and single_contact,
+					"Only Chibi's %s hand presses the destination after jumping %s" % [
+						"right" if direction > 0 else "left", "right" if direction > 0 else "left",
+					])
 			await _ticks(20)
 			_send_key(catch_key, false)
 			_check(_runner.current_state == "LedgeHang" and _runner.ledge_support == target,
 				"Holding the catch direction does not pull Chibi off the new ledge")
+			var kept_grip := caught
+			for _tick in 45:
+				await _ticks(1)
+				kept_grip = kept_grip and _runner.current_state == "LedgeHang" and _runner.ledge_support == target
+			var held_hand := 1 if direction > 0 else 0
+			kept_grip = kept_grip and not _runner.pose_mod.get_hand_press_contact(held_hand).is_empty() \
+				and _runner.pose_mod.get_hand_press_contact(1 - held_hand).is_empty()
+			_check(kept_grip, "Releasing the catch direction keeps the same hand planted")
+			_send_key(KEY_C, true)
+			await _ticks(2)
+			_send_key(KEY_C, false)
+			_check(_runner.current_state == "Locomotion" and _runner.get_contact_snapshot().catch_hand_count == 0,
+				"C still releases the one-hand ledge hold")
 		if direction < 0 and await _hang_on(source, source_edge):
 			await _move_to_gap(move_key, source)
 			await _jump_right()

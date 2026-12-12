@@ -198,17 +198,14 @@ func is_lateral_gap_opposite_input(input: Vector2) -> bool:
 
 
 func is_lateral_gap_catch_ready() -> bool:
-	if not is_lateral_gap_flight() or _manual_lateral_gap_catch_confirmed:
+	if not _lateral_gap_catch_window_open():
 		return false
-	if _elapsed / maxf(_duration, 0.001) < LATERAL_GAP_CATCH_MIN_PROGRESS:
-		return false
-	var target := _planned[_lead]
-	return _lateral_gap_hand_contact_is_valid(target, _lead)
+	return not _manual_gap_one_hand_contact(_lateral_gap_one_hand_limb()).is_empty()
 
 
 ## Read-only availability for an explicit two-hand catch at the current flight point.
 func can_catch_lateral_gap_two_handed(input: Vector2) -> bool:
-	if not is_lateral_gap_catch_ready() or not _matches_lateral_gap_launch(input):
+	if not _lateral_gap_catch_window_open() or not _matches_lateral_gap_launch(input):
 		return false
 	return _lateral_gap_two_hand_contacts_are_valid()
 
@@ -224,7 +221,10 @@ func get_lateral_gap_catch_hand_count() -> int:
 
 
 func get_lateral_gap_catch_lead_limb() -> int:
-	return _lead if get_lateral_gap_catch_hand_count() > 0 else -1
+	var catch_hand_count := get_lateral_gap_catch_hand_count()
+	if catch_hand_count <= 0:
+		return -1
+	return _lateral_gap_one_hand_limb() if catch_hand_count == 1 else _lead
 
 
 func did_lateral_gap_miss() -> bool:
@@ -256,7 +256,7 @@ func try_start_pending_lateral_gap() -> bool:
 
 
 func request_lateral_gap_two_hand_catch(input: Vector2) -> bool:
-	if not can_catch_lateral_gap_two_handed(input):
+	if _manual_lateral_gap_catch_confirmed or not can_catch_lateral_gap_two_handed(input):
 		return false
 	_manual_lateral_gap_one_hand_armed = false
 	_manual_lateral_gap_catch_hand_count = 2
@@ -278,6 +278,39 @@ func _matches_lateral_gap_launch(input: Vector2) -> bool:
 	var requested_heading := _direction(input)
 	return _is_lateral_gap_heading(requested_heading) \
 		and requested_heading.dot(_leap_heading) >= LATERAL_GAP_DIRECTION_MATCH_DOT
+
+
+func _lateral_gap_catch_window_open() -> bool:
+	return is_lateral_gap_flight() \
+		and not _manual_lateral_gap_catch_confirmed \
+		and _elapsed / maxf(_duration, 0.001) >= LATERAL_GAP_CATCH_MIN_PROGRESS
+
+
+func _lateral_gap_one_hand_limb() -> int:
+	if not _is_lateral_gap_heading(_leap_heading):
+		return _lead
+	return 1 if _leap_heading.dot(frame.x) > 0.0 else 0
+
+
+func _manual_gap_one_hand_contact(limb: int) -> Dictionary:
+	if limb < 0 or limb >= 2:
+		return {}
+	var requested_contact := _planned[limb]
+	if _manual_gap_contact_is_reachable_on_destination(requested_contact, limb):
+		return requested_contact
+	if _lead != limb and _lead >= 0 and _lead < 2:
+		var lead_contact := _planned[_lead]
+		if _manual_gap_contact_is_reachable_on_destination(lead_contact, limb):
+			return lead_contact
+	return {}
+
+
+func _manual_gap_contact_is_reachable_on_destination(contact: Dictionary, limb: int) -> bool:
+	if not _lateral_gap_hand_contact_is_valid(contact, limb) \
+			or not _can_reach(contact, limb, _finish):
+		return false
+	var forward := ((contact["point"] as Vector3) - _hand_center()).dot(_leap_heading)
+	return forward >= 0.12
 
 
 func _lateral_gap_hand_contact_is_valid(contact: Dictionary, limb: int) -> bool:
@@ -305,9 +338,14 @@ func _try_capability_leap(heading: Vector3, capability: WallClimbCapability) -> 
 	return _begin_leap(plan["pick"], plan["origin"], plan["heading"])
 
 
-func _plan_capability_leap(heading: Vector3, capability: WallClimbCapability) -> Dictionary:
+func _plan_capability_leap(
+	heading: Vector3, capability: WallClimbCapability, manual_lateral_gap: bool = false
+) -> Dictionary:
 	var origin := _hand_center()
 	var short_side_hop := _is_short_side_hop_heading(heading)
+	var required_lead := -1
+	if manual_lateral_gap and _is_lateral_gap_heading(heading):
+		required_lead = 1 if heading.dot(frame.x) > 0.0 else 0
 	if short_side_hop and capability.short_side_leap != null:
 		# Keep the familiar nearby lateral hop as the first choice.
 		var short_profile := capability.short_side_leap
@@ -317,6 +355,13 @@ func _plan_capability_leap(heading: Vector3, capability: WallClimbCapability) ->
 		var short_pick := _select_stance(
 			short_candidates, origin, heading, true, false, true, short_profile
 		)
+		if manual_lateral_gap and required_lead >= 0 \
+				and not _manual_gap_pick_has_requested_hand(short_pick, origin, heading, required_lead):
+			var anatomical_pick := _select_stance(
+				short_candidates, origin, heading, true, false, true, short_profile, INF, required_lead
+			)
+			if not anatomical_pick.is_empty():
+				short_pick = anatomical_pick
 		if not short_pick.is_empty():
 			short_pick["short_side_hop"] = true
 			return _make_capability_leap_plan(short_pick, origin, heading)
@@ -333,11 +378,35 @@ func _plan_capability_leap(heading: Vector3, capability: WallClimbCapability) ->
 		var pick := _select_stance(
 			candidates, origin, heading, true, false, profile.short_side_hop, profile
 		)
+		if manual_lateral_gap and required_lead >= 0 \
+				and not _manual_gap_pick_has_requested_hand(pick, origin, heading, required_lead):
+			var anatomical_pick := _select_stance(
+				candidates, origin, heading, true, false, profile.short_side_hop, profile, INF, required_lead
+			)
+			if not anatomical_pick.is_empty():
+				pick = anatomical_pick
 		if pick.is_empty():
 			continue
 		pick["short_side_hop"] = profile.short_side_hop
 		return _make_capability_leap_plan(pick, origin, heading)
 	return {}
+
+
+func _manual_gap_pick_has_requested_hand(
+	pick: Dictionary, origin: Vector3, heading: Vector3, requested_hand: int
+) -> bool:
+	if pick.is_empty() or requested_hand < 0 or requested_hand >= 2:
+		return false
+	if int(pick.get("lead", -1)) == requested_hand:
+		return true
+	var planned: Array = pick.get("contacts", [])
+	if planned.size() != 4 or planned[requested_hand].is_empty():
+		return false
+	var contact: Dictionary = planned[requested_hand]
+	var feet: Vector3 = pick.get("feet", _runner.global_position)
+	var forward := ((contact["point"] as Vector3) - origin).dot(heading)
+	return forward >= 0.12 and _contact_is_live(contact) \
+		and _can_reach(contact, requested_hand, feet)
 
 
 func _make_capability_leap_plan(pick: Dictionary, origin: Vector3, heading: Vector3) -> Dictionary:
@@ -442,6 +511,9 @@ func find_mantle_edge(summit_only: bool = false) -> Dictionary:
 func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Result:
 	if is_lateral_gap_flight() and _manual_lateral_gap_one_hand_armed \
 			and not _manual_lateral_gap_catch_confirmed and is_lateral_gap_catch_ready():
+		var one_hand_limb := _lateral_gap_one_hand_limb()
+		_planned[one_hand_limb] = _manual_gap_one_hand_contact(one_hand_limb)
+		_lead = one_hand_limb
 		_manual_lateral_gap_one_hand_armed = false
 		_manual_lateral_gap_catch_hand_count = 1
 		_manual_lateral_gap_catch_confirmed = true
@@ -493,7 +565,7 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 				var capability := _wall_capability()
 				if capability != null:
 					if _is_lateral_gap_heading(heading):
-						_pending_lateral_gap = _plan_capability_leap(heading, capability)
+						_pending_lateral_gap = _plan_capability_leap(heading, capability, true)
 					else:
 						_try_capability_leap(heading, capability)
 				elif input.y < -MIN_DIRECTION:
@@ -579,9 +651,11 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 	var completed_manual_gap := _manual_lateral_gap_flight
 	var gap_caught := _manual_lateral_gap_catch_confirmed
 	var catch_hand_count := _manual_lateral_gap_catch_hand_count
+	var one_hand_limb := _lateral_gap_one_hand_limb()
 	var catch_contacts_valid := false
 	if catch_hand_count == 1:
-		catch_contacts_valid = _lateral_gap_hand_contact_is_valid(_planned[_lead], _lead)
+		catch_contacts_valid = _lateral_gap_hand_contact_is_valid(_planned[one_hand_limb], one_hand_limb) \
+			and _can_reach(_planned[one_hand_limb], one_hand_limb, _finish)
 	elif catch_hand_count == 2:
 		catch_contacts_valid = _lateral_gap_two_hand_contacts_are_valid()
 	if completed_manual_gap and (not gap_caught or not catch_contacts_valid):
@@ -594,8 +668,10 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 		return Result.FALL
 	contacts = _planned.duplicate()
 	if completed_manual_gap and catch_hand_count == 1:
-		# The other planned destination stays private until a visible regrip.
-		contacts[1 - _lead] = {}
+		# Put the destination grip on the hand that matches the launch direction.
+		contacts[one_hand_limb] = _planned[one_hand_limb]
+		contacts[1 - one_hand_limb] = {}
+		_lead = one_hand_limb
 	phase = Phase.HOLD
 	_clear_lateral_reach_state()
 	_braced_leap = false
@@ -957,7 +1033,8 @@ func _legacy_jump_position(start: Vector3, finish: Vector3, t: float, height: fl
 func _select_stance(
 	candidates: Array[Dictionary], origin: Vector3, heading: Vector3,
 	jump: bool, require_pair: bool = false, short_side_hop: bool = false,
-	gap_profile: WallClimbCapability.LeapProfile = null, maximum_hand_height: float = INF
+	gap_profile: WallClimbCapability.LeapProfile = null, maximum_hand_height: float = INF,
+	required_lead: int = -1
 ) -> Dictionary:
 	var ranked: Array[Dictionary] = []
 	var is_mount := phase == Phase.IDLE
@@ -971,6 +1048,12 @@ func _select_stance(
 	var lead_preference := _next_lead
 	if not is_mount and absf(heading.dot(frame.x)) > 0.45:
 		lead_preference = 1 if heading.dot(frame.x) > 0.0 else 0
+	var lead_choices: Array[int] = []
+	if required_lead == 0 or required_lead == 1:
+		lead_choices.append(required_lead)
+	else:
+		lead_choices.append(lead_preference)
+		lead_choices.append(1 - lead_preference)
 	for candidate in candidates:
 		if weighted_route_move and absf(heading.dot(frame.x)) > 0.45 and _is_profile_summit_contact(candidate):
 			continue
@@ -1010,7 +1093,7 @@ func _select_stance(
 	for index in count:
 		var candidate: Dictionary = ranked[index]["grip"]
 		var grip: Vector3 = candidate["point"]
-		for side: int in [lead_preference, 1 - lead_preference]:
+		for side: int in lead_choices:
 			var feet := _feet_for_grip(grip, side)
 			if is_mount and feet.y < _runner.global_position.y:
 				feet.y = _runner.global_position.y + SKIN
@@ -1361,7 +1444,7 @@ func get_contact_snapshot() -> ParkourTraversalSnapshot:
 	snapshot.catch_hand_count = catch_hand_count
 	if catch_hand_count > 0:
 		snapshot.phase = &"catch"
-		snapshot.lead_limb = _lead
+		snapshot.lead_limb = get_lateral_gap_catch_lead_limb()
 		snapshot.committed = true
 
 	var support_hand := 1 - _lead
@@ -1373,8 +1456,16 @@ func get_contact_snapshot() -> ParkourTraversalSnapshot:
 		snapshot.support_side = support_hand
 		_assign_snapshot_contact(snapshot, contacts[support_hand], true)
 	var destination_limb := _lead
-	if destination_limb >= 0 and destination_limb < 4 and not _planned[destination_limb].is_empty():
-		_assign_snapshot_contact(snapshot, _planned[destination_limb], false)
+	var destination_contact := _planned[destination_limb] if destination_limb >= 0 and destination_limb < 4 else {}
+	if catch_hand_count == 1:
+		destination_limb = get_lateral_gap_catch_lead_limb()
+		if phase == Phase.HOLD and destination_limb >= 0 \
+				and destination_limb < contacts.size() and not contacts[destination_limb].is_empty():
+			destination_contact = contacts[destination_limb]
+		elif destination_limb >= 0 and destination_limb < _planned.size():
+			destination_contact = _planned[destination_limb]
+	if destination_limb >= 0 and destination_limb < 4 and not destination_contact.is_empty():
+		_assign_snapshot_contact(snapshot, destination_contact, false)
 	elif snapshot.source_support != null:
 		snapshot.destination_support = snapshot.source_support
 		snapshot.destination_local_anchor = snapshot.source_local_anchor

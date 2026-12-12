@@ -650,14 +650,16 @@ func _check_one_hand_tower_catches() -> void:
 		var caught_input_early: bool = not wall.is_lateral_gap_catch_ready()
 		_runner.chibi_input.set_touch_move(opposite)
 		var caught := false
-		var hands := 0
+		var correct_hand_only := false
+		var expected_hand := 1 if direction > 0.0 else 0
 		for frame_index in 48:
 			if tap_before_reach and frame_index == 3:
 				_runner.chibi_input.set_touch_move(Vector2.ZERO)
 			await _frames(1)
 			if wall.phase == MOTION.Phase.HOLD:
 				caught = true
-				hands = int(not wall.contacts[0].is_empty()) + int(not wall.contacts[1].is_empty())
+				correct_hand_only = not wall.contacts[expected_hand].is_empty() \
+					and wall.contacts[1 - expected_hand].is_empty()
 				break
 			if wall.phase == MOTION.Phase.IDLE:
 				break
@@ -665,9 +667,19 @@ func _check_one_hand_tower_catches() -> void:
 		var catch_count := wall.get_lateral_gap_catch_hand_count()
 		await _frames(20)
 		_runner.chibi_input.set_touch_move(Vector2.ZERO)
-		_check(flew and caught and hands == 1 and catch_count == 1 and (not tap_before_reach or caught_input_early)
-			and wall.phase == MOTION.Phase.HOLD and _runner.global_position.distance_to(settled_position) < 0.02, "The opposite direction catches the %s tower gap with one hand" %
+		_check(flew and caught and correct_hand_only and catch_count == 1 and (not tap_before_reach or caught_input_early)
+			and wall.phase == MOTION.Phase.HOLD and _runner.global_position.distance_to(settled_position) < 0.02, "The opposite direction catches the %s tower gap using only the hand on that side" %
 			("rightward" if direction > 0.0 else "leftward"))
+		if not caught or not correct_hand_only:
+			print("Gap hand check: flew=%s caught=%s hand=%d count=%d phase=%s" % [
+				flew, caught, expected_hand, catch_count, wall.phase,
+			])
+		var kept_grip := caught
+		for _frame in 45:
+			await _frames(1)
+			kept_grip = kept_grip and wall.phase == MOTION.Phase.HOLD \
+				and not wall.contacts[expected_hand].is_empty() and wall.contacts[1 - expected_hand].is_empty()
+		_check(kept_grip, "Releasing the catch direction keeps the tower grip planted")
 
 
 func _check_tower_gap_without_catch() -> void:
