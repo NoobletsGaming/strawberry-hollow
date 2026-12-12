@@ -72,6 +72,9 @@ func advance_to(clock_minutes: float, max_ticks := -1) -> int:
 ## At most `max_ticks` are caught up (negative: no limit). Time beyond that is
 ## skipped: `start_minute` moves forward, so the world resumes at the clock's
 ## time as if it had waited. Returns the ticks caught up.
+##
+## Outcomes the rules note while catching up are dropped: nobody saw that
+## time, so nothing is announced for it. Views read the world afresh instead.
 func catch_up(clock_minutes: float, max_ticks := -1) -> int:
 	var due := floori((clock_minutes - world.start_minute) / SimWorld.TICK_MINUTES)
 	var behind := due - world.tick
@@ -80,15 +83,18 @@ func catch_up(clock_minutes: float, max_ticks := -1) -> int:
 	if max_ticks >= 0 and behind > max_ticks:
 		world.start_minute += (behind - max_ticks) * SimWorld.TICK_MINUTES
 		behind = max_ticks
+	var recording := world.records_outcomes
+	world.records_outcomes = false
 	var stride := catch_up_stride()
 	if stride <= 1:
 		for _i in behind:
 			step()
-		return behind
-	for _i in behind / stride:
-		_stride_step(stride)
-	for _i in behind % stride:
-		step()
+	else:
+		for _i in behind / stride:
+			_stride_step(stride)
+		for _i in behind % stride:
+			step()
+	world.records_outcomes = recording
 	return behind
 
 

@@ -13,6 +13,8 @@ Each is stored as packed columns (`PlantRules.COLUMNS`).
 | `growth` | `stage` (int), `progress` 0–1 within the stage | `PlantGrowthSystem` |
 | `nectar` | `amount`, 0 to the definition's capacity | `PlantNectarSystem`, bees later (#11) |
 
+When a plant reaches its last stage while the world runs, `PlantGrowthSystem` notes the outcome `PlantRules.BLOOMED` (detail `{def}`), which the world announces as `plant_bloomed` (see [living_world](../../living_world/README.md#the-event-bus)). Catch-up notes none. Nothing in the rules depends on it.
+
 A plant that makes no nectar has no `nectar` component. There is no thirsty flag. Read it as `def.is_thirsty(moisture.level)`, so it cannot disagree with the moisture.
 
 ## Files

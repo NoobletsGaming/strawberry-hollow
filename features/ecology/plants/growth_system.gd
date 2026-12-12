@@ -7,7 +7,8 @@ extends SimSystem
 ## minutes left over at the end of a stage carry into the next, so a long step
 ## can pass several stages. The last stage holds with progress 0. A thirsty
 ## plant does not grow, and nothing here ever removes a plant. Reports through
-## the change list only.
+## the change list, and notes the outcome `PlantRules.BLOOMED` for a plant that
+## reaches its last stage in this step (none during catch-up).
 
 ## A stage this close to finished (as a fraction of its length) counts as done.
 const STAGE_EPSILON := 1e-9
@@ -99,6 +100,8 @@ func step(world: SimWorld, elapsed_minutes: float, ids: PackedInt64Array) -> voi
 				minutes -= needed
 				stage += 1
 				progress = 0.0
+		if stage >= last:
+			world.note_outcome(PlantRules.BLOOMED, ids[i], {"def": def_name})
 		stages[slot] = stage
 		progresses[slot] = progress
 	world.write_ints(PlantRules.GROWTH, &"stage", stages)

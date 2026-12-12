@@ -46,6 +46,16 @@ func position_of(key: StringName, fallback := Vector3.ZERO) -> Vector3:
 	return node.global_position if node != null else fallback
 
 
+## The key a live tracked node is followed under, or empty if it is not.
+func key_of(node: Node) -> StringName:
+	if node == null:
+		return &""
+	for key in keys():
+		if _live_node(key) == node:
+			return key
+	return &""
+
+
 ## Every source's current position, sorted by key so the order is stable.
 func positions() -> Array[Vector3]:
 	var found: Array[Vector3] = []
