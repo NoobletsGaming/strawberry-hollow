@@ -120,6 +120,7 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 - Use one shared library of reusable assets and feature scenes across levels. Levels and chunks own placements and local tuning. Give each new placeable feature one entry scene at its folder root and group private supporting files underneath as needed.
 - Scene Builder is the editor placement catalog for shared scenes. Register Rooftop Gym test fixtures there as they are added. Reuse the playable feature scene when testing a mechanic in the gym. In-game build options can reference the same definitions and apply player unlocks and permissions.
 - Time-based world systems use one authoritative world clock across players and chunks. Derive growth, schedules, and environmental changes from that clock and saved timestamps. Editor time previews evaluate a chosen time without changing the live clock. See [world streaming and time](docs/references/world-streaming-and-time.md).
+- First-party reusable mechanisms go in `addons/sh_<name>/` and stay generic: no Chibi code, autoloads, `features/`, `levels/` or `ui/`. Chibi content and configuration go in `features/`. `features/living_world/` composes the world session.
 
 ## Project structure
 
@@ -136,7 +137,9 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 | `Data/scene_builder/` | Editor placement catalog. The current [collection guide](Data/scene_builder/README.md) covers First Steps woodland props and reusable gameplay scenes. Register gym fixtures here when they are added. |
 | `ui/` and `settings/` | Start at `ui/menu/main_menu.tscn`. The controller lives in `ui/menu/scripts/`. Under `ui/menu/`, use `title/` for title presentation, `atlas/` for destinations and launch transitions, `options/` for title settings, `journal/` for pause and Gear, and `character/` for the editor and thumbnails. Menu art lives in `ui/menu/art/`, touch controls in `ui/hud/`, and persisted preferences in the GameSettings autoload. |
 | `assets/` and sibling `source-art/` | Shared runtime models, audio, fonts, and the self-contained woodland kit live in `assets/`. Editable masters and regeneration inputs live under resources/ in the separate sibling source-art checkout. |
-| `addons/` | Vendored Godot integrations and editor plugins. Keep upstream files, version information, and licenses together. |
+| `addons/` | Vendored Godot integrations and editor plugins, and first-party `sh_*` addons. Keep upstream files, version information, and licenses together. First-party addons are generic: no game code. |
+| `addons/sh_sim/` | The simulation core, world session and services. See its [README](addons/sh_sim/README.md). Tests are in `tests/sh_sim/`. |
+| `features/living_world/` | Chibi's composition of a level's world session: which services a level gets and the bridges to `WorldClock` and `SavePoints`. See its [README](features/living_world/README.md). |
 
 - Compose levels from feature scenes. Keep the geometry and tuning unique to a course in its level folder. A reusable feature should load without the rooftop scene.
 - A level can assign a `RunnerWindField3D` to `runner.wind_field`. A climbable assembly can supply authored leap profiles, corners, and summit data through `get_climb_capability()`. Bind a level's `JournalLevelProgressProvider` with `runner.touch_hud.bind_journal_level_progress(provider)` to show its area in the journal.

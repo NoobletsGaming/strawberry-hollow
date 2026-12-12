@@ -56,13 +56,16 @@ The simulation stores *intent*: from, to, start tick, arrival tick. The view fli
 Organise by subject, not by "components folder" and "systems folder". That way everything about plants is in one place.
 
 ```text
+addons/sh_sim/           shared core, generic, knows nothing about flowers
+  core/                    sim_world.gd (IDs, tables, commands, changes),
+                           sim_scheduler.gd (ticks and update rates)
+  session/                 world_session.gd, world_service.gd
+  services/                sim_service.gd
+  events/                  later: scoped event bus (#29)
+  views/                   later: view binder (#10)
+  debug/                   later: inspector, event history
 features/
-  sim/                     shared core, knows nothing about flowers
-    sim_world.gd           IDs, tables, commands, changes
-    sim_scheduler.gd       ticks and update rates
-    sim_save.gd
-    view_binder.gd
-    debug/                 inspector, event history
+  living_world/            composes the session for Chibi's levels
   ecology/
     plants/                plant_table, growth_system, moisture_system,
                            plant_view.tscn, defs/*.tres
@@ -72,10 +75,10 @@ features/
     bee/                   bee_def.tres, bee_view.tscn
   tasks/                   task_board, task_decision_system
 tests/
-  sim/                     headless, no scenes
+  sh_sim/                  headless, no scenes
 ```
 
-This follows the existing rules: shared systems under `features/`, levels hold only placements and tuning, one entry scene per placeable feature.
+The shared core is a generic first-party addon, `addons/sh_sim/`. Domain content stays under `features/`. This follows the existing rules: shared systems in one place, levels hold only placements and tuning, one entry scene per placeable feature.
 
 ## Dependency direction
 
@@ -87,7 +90,7 @@ flowchart LR
     levels --> views
 ```
 
-`features/sim` and the domain rule scripts must not import `Node3D`, `ui/` or `levels/`. A headless test enforces this ([T04](11-migration-roadmap.md#t04--simulation-core)).
+`addons/sh_sim/core` and the domain rule scripts must not import `Node3D`, `ui/` or `levels/`, and nothing in `addons/sh_sim` may name a path outside the addon or one of the game's autoloads. A headless test enforces both ([T04](11-migration-roadmap.md#t04--simulation-core)).
 
 ## Deviations from the candidate in the brief
 
