@@ -131,10 +131,10 @@ func _run_host() -> void:
 	_mark("host-moved")
 	if not await _wait_mark("guest-saw-host"):
 		return
-	_check(await _until(func() -> bool: return _companion_marker(rooftop_map) == null, 8000),
-		"A lost connection removes the companion portrait from the open map")
 	var pose_before_reconnect := _last_pose
 	_mark("host-observing-reconnect")
+	_check(await _until(func() -> bool: return _companion_marker(rooftop_map) == null, 8000),
+		"A lost connection removes the companion portrait from the open map")
 	if not await _wait_mark("guest-reconnected"):
 		return
 	var fresh_pose_received := func() -> bool:
