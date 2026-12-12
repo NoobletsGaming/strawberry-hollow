@@ -24,6 +24,7 @@ const LATERAL_GAP_CATCH_MIN_PROGRESS := 0.55
 const LATERAL_GAP_CATCH_SETTLE_SECONDS := 0.28
 const LATERAL_GAP_HAND_SEPARATION := 0.09
 const LATERAL_GAP_DIRECTION_MATCH_DOT := 0.84
+const LATERAL_GAP_OPPOSITE_DIRECTION_DOT := -0.84
 const BRACED_LEAP_MIN_DISTANCE := 0.56
 const BRACED_LEAP_CANCEL_DOT := -0.72
 const BRACED_LEAP_PRELOAD_SECONDS := 0.11
@@ -65,6 +66,7 @@ var _neutral_hold_time := 0.0
 var _last_direction := Vector3.ZERO
 var _pending_lateral_gap: Dictionary = {}
 var _manual_lateral_gap_flight := false
+var _manual_lateral_gap_one_hand_armed := false
 var _manual_lateral_gap_catch_confirmed := false
 var _manual_lateral_gap_catch_hand_count := 0
 var _manual_lateral_gap_catch_settle_time := 0.0
@@ -100,6 +102,7 @@ func reset() -> void:
 	_last_direction = Vector3.ZERO
 	_clear_pending_lateral_gap()
 	_manual_lateral_gap_flight = false
+	_manual_lateral_gap_one_hand_armed = false
 	_manual_lateral_gap_catch_confirmed = false
 	_manual_lateral_gap_catch_hand_count = 0
 	_manual_lateral_gap_catch_settle_time = 0.0
@@ -176,6 +179,24 @@ func is_lateral_gap_flight() -> bool:
 	return phase == Phase.JUMP and _manual_lateral_gap_flight
 
 
+func get_lateral_gap_launch_sign() -> float:
+	if not is_lateral_gap_flight():
+		return 0.0
+	return signf(_leap_heading.dot(frame.x))
+
+
+## True when lateral input points opposite the active gap launch direction.
+func is_lateral_gap_opposite_input(input: Vector2) -> bool:
+	if not is_lateral_gap_flight() or input.length() <= MIN_DIRECTION \
+			or not _is_lateral_gap_heading(_leap_heading):
+		return false
+	if _braced_leap and _elapsed <= _braced_leap_preload_duration():
+		return false
+	var requested_heading := _direction(input)
+	return _is_lateral_gap_heading(requested_heading) \
+		and requested_heading.dot(_leap_heading) <= LATERAL_GAP_OPPOSITE_DIRECTION_DOT
+
+
 func is_lateral_gap_catch_ready() -> bool:
 	if not is_lateral_gap_flight() or _manual_lateral_gap_catch_confirmed:
 		return false
@@ -234,19 +255,20 @@ func try_start_pending_lateral_gap() -> bool:
 	return true
 
 
-## A held-down request catches with the lead hand; false is an explicit two-hand request.
-func try_catch_lateral_gap(one_hand_requested: bool, input: Vector2) -> bool:
-	if not is_lateral_gap_catch_ready():
+func request_lateral_gap_two_hand_catch(input: Vector2) -> bool:
+	if not can_catch_lateral_gap_two_handed(input):
 		return false
-	if one_hand_requested:
-		if input.y <= MIN_DIRECTION:
-			return false
-		_manual_lateral_gap_catch_hand_count = 1
-	else:
-		if not can_catch_lateral_gap_two_handed(input):
-			return false
-		_manual_lateral_gap_catch_hand_count = 2
+	_manual_lateral_gap_one_hand_armed = false
+	_manual_lateral_gap_catch_hand_count = 2
 	_manual_lateral_gap_catch_confirmed = true
+	return true
+
+
+## A fresh opposite A/D input arms one-hand catch until the lead hand is in reach.
+func request_lateral_gap_opposite_catch(input: Vector2) -> bool:
+	if _manual_lateral_gap_catch_confirmed or not is_lateral_gap_opposite_input(input):
+		return false
+	_manual_lateral_gap_one_hand_armed = true
 	return true
 
 
@@ -346,6 +368,7 @@ func _begin_leap(pick: Dictionary, origin: Vector3, heading: Vector3, manual_lat
 		and _start.distance_to(_finish) >= BRACED_LEAP_MIN_DISTANCE \
 		and _stance_is_live(contacts)
 	_manual_lateral_gap_flight = manual_lateral_gap
+	_manual_lateral_gap_one_hand_armed = false
 	_manual_lateral_gap_catch_confirmed = false
 	_manual_lateral_gap_catch_hand_count = 0
 	_manual_lateral_gap_catch_settle_time = 0.0
@@ -417,6 +440,11 @@ func find_mantle_edge(summit_only: bool = false) -> Dictionary:
 
 
 func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Result:
+	if is_lateral_gap_flight() and _manual_lateral_gap_one_hand_armed \
+			and not _manual_lateral_gap_catch_confirmed and is_lateral_gap_catch_ready():
+		_manual_lateral_gap_one_hand_armed = false
+		_manual_lateral_gap_catch_hand_count = 1
+		_manual_lateral_gap_catch_confirmed = true
 	if phase == Phase.HOLD and input.length_squared() <= MIN_DIRECTION * MIN_DIRECTION:
 		_neutral_hold_time = minf(_neutral_hold_time + delta, HANG_IDLE_DELAY)
 	else:
@@ -434,9 +462,10 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 		if _manual_lateral_gap_flight:
 			_manual_lateral_gap_missed = true
 			_manual_lateral_gap_flight = false
+			_manual_lateral_gap_one_hand_armed = false
 			_manual_lateral_gap_catch_confirmed = false
-		_manual_lateral_gap_catch_hand_count = 0
-		_manual_lateral_gap_catch_settle_time = 0.0
+			_manual_lateral_gap_catch_hand_count = 0
+			_manual_lateral_gap_catch_settle_time = 0.0
 		return Result.FALL
 
 	if phase == Phase.HOLD:
@@ -518,6 +547,8 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 		_duration = 0.0
 		_braced_leap = false
 		_leap_heading = Vector3.ZERO
+		_manual_lateral_gap_flight = false
+		_manual_lateral_gap_one_hand_armed = false
 		_input_retry = 0.0
 		outward_velocity = Vector3.ZERO
 		return Result.CONTINUE
@@ -555,6 +586,7 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 		catch_contacts_valid = _lateral_gap_two_hand_contacts_are_valid()
 	if completed_manual_gap and (not gap_caught or not catch_contacts_valid):
 		_manual_lateral_gap_flight = false
+		_manual_lateral_gap_one_hand_armed = false
 		_manual_lateral_gap_catch_confirmed = false
 		_manual_lateral_gap_missed = true
 		_manual_lateral_gap_catch_hand_count = 0
@@ -573,6 +605,7 @@ func tick(input: Vector2, delta: float, allow_reach_cancel: bool = true) -> Resu
 	outward_velocity = Vector3.ZERO
 	if completed_manual_gap:
 		_manual_lateral_gap_flight = false
+		_manual_lateral_gap_one_hand_armed = false
 		_manual_lateral_gap_catch_confirmed = false
 		_manual_lateral_gap_catch_settle_time = LATERAL_GAP_CATCH_SETTLE_SECONDS
 	return Result.CAUGHT
@@ -799,6 +832,7 @@ func _cubic_bezier(start: Vector3, control_a: Vector3, control_b: Vector3, finis
 func _begin(pick: Dictionary, next_phase: Phase, duration: float) -> void:
 	_clear_pending_lateral_gap()
 	_manual_lateral_gap_flight = false
+	_manual_lateral_gap_one_hand_armed = false
 	_manual_lateral_gap_catch_confirmed = false
 	_manual_lateral_gap_catch_hand_count = 0
 	_manual_lateral_gap_catch_settle_time = 0.0
@@ -825,6 +859,7 @@ func _cancel_transfer() -> Result:
 		_braced_leap = false
 		_leap_heading = Vector3.ZERO
 		_manual_lateral_gap_flight = false
+		_manual_lateral_gap_one_hand_armed = false
 		_manual_lateral_gap_catch_confirmed = false
 		_manual_lateral_gap_catch_hand_count = 0
 		_manual_lateral_gap_catch_settle_time = 0.0
@@ -843,11 +878,13 @@ func _mark_lateral_gap_failure(result: Result) -> Result:
 		if result == Result.FALL:
 			_manual_lateral_gap_missed = true
 			_manual_lateral_gap_flight = false
+			_manual_lateral_gap_one_hand_armed = false
 			_manual_lateral_gap_catch_confirmed = false
 			_manual_lateral_gap_catch_hand_count = 0
 			_manual_lateral_gap_catch_settle_time = 0.0
 		elif result == Result.CONTINUE and phase == Phase.HOLD:
 			_manual_lateral_gap_flight = false
+			_manual_lateral_gap_one_hand_armed = false
 			_manual_lateral_gap_catch_confirmed = false
 			_manual_lateral_gap_catch_hand_count = 0
 			_manual_lateral_gap_catch_settle_time = 0.0

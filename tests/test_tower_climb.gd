@@ -414,7 +414,7 @@ func _check_corner_direction(lateral: float, label: String) -> void:
 	var route_normals: Array[Vector3] = [initial_normal]
 	var turns := 0
 	for _frame in LAP_INPUT_LIMIT:
-		_pulse_gap_jump()
+		_pulse_gap_jump(false, Vector2(lateral, 0.0))
 		await _frames(1)
 		if mode.phase == MOTION.Phase.HOLD and route_normals.back().dot(mode.frame.z) < 0.20:
 			turns += 1
@@ -471,7 +471,7 @@ func _check_real_leap(direction: Vector2, label: String) -> void:
 		if direction.y < -0.5:
 			_pulse_upward_jump()
 		else:
-			_pulse_gap_jump()
+			_pulse_gap_jump(false, direction)
 		await _frames(1)
 		if mode.phase == MOTION.Phase.JUMP:
 			saw_jump = true
@@ -640,14 +640,20 @@ func _check_one_hand_tower_catches() -> void:
 		await _frames(2)
 		_runner.chibi_input.set_touch_jump(false)
 		var flew := wall.phase == MOTION.Phase.JUMP
+		var opposite := Vector2(-direction, 0.0)
+		var tap_before_reach: bool = direction < 0.0
 		for _frame in 48:
-			if wall.is_lateral_gap_catch_ready():
+			if (tap_before_reach and wall.is_lateral_gap_opposite_input(opposite)) \
+					or wall.is_lateral_gap_catch_ready():
 				break
 			await _frames(1)
-		_runner.chibi_input.set_touch_move(Vector2.DOWN)
+		var caught_input_early: bool = not wall.is_lateral_gap_catch_ready()
+		_runner.chibi_input.set_touch_move(opposite)
 		var caught := false
 		var hands := 0
-		for _frame in 48:
+		for frame_index in 48:
+			if tap_before_reach and frame_index == 3:
+				_runner.chibi_input.set_touch_move(Vector2.ZERO)
 			await _frames(1)
 			if wall.phase == MOTION.Phase.HOLD:
 				caught = true
@@ -655,8 +661,12 @@ func _check_one_hand_tower_catches() -> void:
 				break
 			if wall.phase == MOTION.Phase.IDLE:
 				break
+		var settled_position := _runner.global_position
+		var catch_count := wall.get_lateral_gap_catch_hand_count()
+		await _frames(20)
 		_runner.chibi_input.set_touch_move(Vector2.ZERO)
-		_check(flew and caught and hands == 1 and wall.get_lateral_gap_catch_hand_count() == 1, "Holding Down catches the %s tower gap with one hand" %
+		_check(flew and caught and hands == 1 and catch_count == 1 and (not tap_before_reach or caught_input_early)
+			and wall.phase == MOTION.Phase.HOLD and _runner.global_position.distance_to(settled_position) < 0.02, "The opposite direction catches the %s tower gap with one hand" %
 			("rightward" if direction > 0.0 else "leftward"))
 
 
@@ -682,13 +692,18 @@ func _check_tower_gap_without_catch() -> void:
 	var hung_after_jump := false
 	for _frame in 95:
 		await _frames(1)
-		if wall.phase == MOTION.Phase.JUMP:
+		if wall.is_lateral_gap_flight():
 			flew = true
-		elif flew and wall.phase == MOTION.Phase.HOLD:
-			hung_after_jump = true
+			_runner.chibi_input.set_touch_move(Vector2.DOWN)
+		elif flew:
+			hung_after_jump = wall.phase == MOTION.Phase.HOLD
+			break
 	_runner.chibi_input.set_touch_jump(false)
+	_runner.chibi_input.set_touch_move(Vector2.ZERO)
 	_check(pending and flew and not hung_after_jump and _runner.current_state == "Locomotion",
-		"Holding the launch press misses the tower grip and Chibi falls")
+		"Holding Down and the launch press misses the tower grip and Chibi falls (pending %s, flew %s, caught %s, state %s)" % [
+			pending, flew, hung_after_jump, _runner.current_state,
+		])
 
 
 func _check_tower_gap_with_unavailable_grip() -> void:
@@ -725,14 +740,14 @@ func _check_tower_gap_with_unavailable_grip() -> void:
 	grip.collision_layer = collision_layer
 
 
-func _pulse_gap_jump(two_only: bool = false) -> void:
+func _pulse_gap_jump(two_only: bool = false, travel: Vector2 = Vector2.ZERO) -> void:
 	var mode = _runner._wall_climb
-	var direction := _runner.chibi_input.move_vec
+	var direction := _runner.chibi_input.move_vec if two_only else travel
 	var two_hands: bool = mode.can_catch_lateral_gap_two_handed(direction)
-	if not two_only and mode.is_lateral_gap_catch_ready() and not two_hands:
-		Input.action_press(&"move_back")
-	else:
-		Input.action_release(&"move_back")
+	if not two_only:
+		if mode.is_lateral_gap_catch_ready() and not two_hands:
+			direction = Vector2(-mode.get_lateral_gap_launch_sign(), 0.0)
+		_runner.chibi_input.set_touch_move(direction)
 	var jump_ready: bool = mode.has_pending_lateral_gap() or two_hands
 	_runner.chibi_input.set_touch_jump(jump_ready and not _runner.chibi_input.jump_held)
 

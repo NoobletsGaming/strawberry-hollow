@@ -164,11 +164,13 @@ var _shimmy_returning := false
 var _ledge_transfer := ParkourLedgeTransfer.new()
 var _ledge_catch_snapshot: ParkourContactSnapshot
 var _ledge_catch_snapshot_time := 0.0
+var _ledge_transfer_opposite_was_held := false
+var _ledge_one_hand_horizontal_release_sign := 0.0
+var _ledge_catch_settle_time := 0.0
 var _manual_drop_recatch_active := false
 var _manual_drop_recatch_requested := false
 var _manual_drop_source_height := -INF
 var _manual_drop_approach := Vector3.ZERO
-var _ledge_one_hand_down_release_latched := false
 var _auto_traversal_regrab_suppressed := false
 var _corner_alpha: float = 0.0
 var _corner_start_pos: Vector3 = Vector3.ZERO
@@ -259,7 +261,9 @@ var _wall_jump_buffer := 0.0
 var _wall_jump_direction := Vector2.ZERO
 var _wall_upward_leap := false
 var _wall_lateral_gap_intent_pending := false
-var _wall_one_hand_down_release_latched := false
+var _wall_lateral_gap_opposite_was_held := false
+var _wall_lateral_gap_one_hand_request_sign := 0.0
+var _wall_lateral_gap_one_hand_horizontal_release_sign := 0.0
 var _wall_mantle_active := false
 var _pool_surface_y: float = 0.0
 var _pool_underwater_weight: float = 0.0
@@ -470,6 +474,14 @@ func transition_to(new_state: String) -> void:
 			camera_ctrl.set_climbing_camera(false)
 	if current_state == "LedgeTransfer" and new_state != "LedgeTransfer":
 		_ledge_transfer.reset()
+		_ledge_transfer_opposite_was_held = false
+	if current_state in ["LedgeHang", "LedgeShimmy", "LedgeCorner"] \
+			and new_state not in ["LedgeHang", "LedgeShimmy", "LedgeCorner"]:
+		_ledge_one_hand_horizontal_release_sign = 0.0
+		_ledge_catch_settle_time = 0.0
+	if new_state == "LedgeTransfer":
+		_ledge_transfer_opposite_was_held = false
+		_ledge_catch_settle_time = 0.0
 
 	if _swim_recovery_time > 0.0 and new_state != "Locomotion":
 		_swim_recovery_time = 0.0
@@ -552,6 +564,9 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	ledge_support = null
 	ledge_capsule_pad = 0.0
 	_ledge_local_frame_valid = false
+	_ledge_one_hand_horizontal_release_sign = 0.0
+	_ledge_transfer_opposite_was_held = false
+	_ledge_catch_settle_time = 0.0
 	_shimmy_direction_sign = 0.0
 	_shimmy_returning = false
 	_ledge_transfer.reset()
@@ -566,6 +581,9 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	_wall_climb_cooldown = 0.0
 	_wall_climb_probe_timer = 0.0
 	_air_wall_approach = Vector3.ZERO
+	_wall_lateral_gap_opposite_was_held = false
+	_wall_lateral_gap_one_hand_request_sign = 0.0
+	_wall_lateral_gap_one_hand_horizontal_release_sign = 0.0
 	wall_run_cooldown = 0.0
 	_wall_run_entry_armed = false
 	corner_turn_cooldown = 0.0
@@ -722,6 +740,7 @@ func _tick_cooldowns(delta: float) -> void:
 	wall_run_cooldown = maxf(0.0, wall_run_cooldown - delta)
 	corner_turn_cooldown = maxf(0.0, corner_turn_cooldown - delta)
 	ledge_shimmy_cooldown = maxf(0.0, ledge_shimmy_cooldown - delta)
+	_ledge_catch_settle_time = maxf(0.0, _ledge_catch_settle_time - delta)
 	_ledge_transfer.tick_direction_buffer(delta)
 	_ledge_catch_snapshot_time = maxf(0.0, _ledge_catch_snapshot_time - delta)
 	if _ledge_catch_snapshot_time <= 0.0:
@@ -1013,7 +1032,7 @@ func request_jump() -> void:
 			_request_ledge_traversal_jump()
 		"LedgeTransfer":
 			if _ledge_transfer.launch_input_matches(chibi_input.move_vec):
-				_ledge_transfer.request_manual_catch(2)
+				_ledge_transfer.request_two_hand_catch()
 		"PolePerch":
 			_jump_or_hop_off_pole()
 		"BalanceBeam", "BalanceRope":
@@ -1026,6 +1045,8 @@ func request_jump() -> void:
 			_jump_off_rope_swing()
 		"Climbing":
 			if is_wall_climbing():
+				if _wall_climb.get_lateral_gap_catch_hand_count() == 2:
+					return
 				var move := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
 				var upward_request := _has_upward_climb_input(move)
 				# A HOLD processes Up + Jump through the regular mantle/reach planner.
@@ -1989,8 +2010,11 @@ func _hold_current_ledge() -> void:
 
 func _update_ledge_transfer(delta: float) -> void:
 	var move_input := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
-	if chibi_input != null and not chibi_input.jump_just_pressed and move_input.y > 0.65:
-		_ledge_transfer.request_manual_catch(1)
+	var opposite_held := _ledge_transfer.opposite_launch_input_matches(move_input)
+	var opposite_pressed := opposite_held and not _ledge_transfer_opposite_was_held
+	if _ledge_transfer.is_in_flight() and opposite_pressed:
+		_ledge_transfer.arm_one_hand_catch()
+	_ledge_transfer_opposite_was_held = opposite_held
 	var result := _ledge_transfer.advance(
 		delta, _ledge_move_direction(move_input), Callable(self, "_ledge_feet"),
 		Callable(self, "traversal_segment_clear")
@@ -2050,8 +2074,10 @@ func _update_ledge_transfer(delta: float) -> void:
 		_ledge_catch_snapshot.committed = true
 		_ledge_catch_snapshot.catch_hand_count = _ledge_transfer.catch_hand_count
 		_ledge_catch_snapshot_time = LEDGE_CATCH_SNAPSHOT_WINDOW
-		_ledge_one_hand_down_release_latched = _ledge_transfer.catch_hand_count == 1 \
-			and chibi_input != null and chibi_input.move_vec.y > 0.65
+		var catch_hand_count := _ledge_transfer.catch_hand_count
+		_ledge_one_hand_horizontal_release_sign = signf(move_input.x) \
+			if catch_hand_count == 1 and _ledge_transfer.opposite_launch_input_matches(move_input) else 0.0
+		_ledge_catch_settle_time = 0.14 if catch_hand_count == 2 else 0.0
 		_play_anim("LedgeHang")
 		if juice != null:
 			juice.play_sfx("LedgeGrab", 0.03)
@@ -2070,11 +2096,13 @@ func _update_ledge_hang(delta: float) -> void:
 	_play_anim("LedgeHang")
 
 	var move_in := chibi_input.move_vec if chibi_input else Vector2.ZERO
-	if _ledge_one_hand_down_release_latched:
-		if move_in.y <= 0.65:
-			_ledge_one_hand_down_release_latched = false
-		elif chibi_input == null or not chibi_input.jump_just_pressed:
-			move_in.y = 0.0
+	if not is_zero_approx(_ledge_one_hand_horizontal_release_sign):
+		if absf(move_in.x) <= 0.35 or signf(move_in.x) != _ledge_one_hand_horizontal_release_sign:
+			_ledge_one_hand_horizontal_release_sign = 0.0
+		else:
+			move_in.x = 0.0
+	if _ledge_catch_settle_time > 0.0:
+		move_in.x = 0.0
 	if absf(move_in.x) > 0.35 and ledge_shimmy_cooldown <= 0.0:
 		var sign_x := 1.0 if move_in.x > 0.0 else -1.0
 		if not _try_start_shimmy(sign_x):
@@ -3898,18 +3926,28 @@ func _try_mount_wall(
 func _update_wall_climb(delta: float) -> void:
 	var raw_move := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
 	var move := raw_move
-	var jump_pressed := chibi_input != null and chibi_input.jump_just_pressed
-	if _wall_one_hand_down_release_latched:
-		if raw_move.y <= WallClimbMotion.MIN_DIRECTION:
-			_wall_one_hand_down_release_latched = false
-		elif not jump_pressed:
-			move.y = 0.0
-	if _wall_climb.is_lateral_gap_flight() and not jump_pressed \
-			and raw_move.y > WallClimbMotion.MIN_DIRECTION:
-		_wall_climb.try_catch_lateral_gap(true, raw_move)
+	var lateral_gap_flight := _wall_climb.is_lateral_gap_flight()
+	var opposite_held := lateral_gap_flight and _wall_climb.is_lateral_gap_opposite_input(raw_move)
+	var opposite_pressed := opposite_held and not _wall_lateral_gap_opposite_was_held
+	if lateral_gap_flight and opposite_pressed \
+			and _wall_climb.request_lateral_gap_opposite_catch(raw_move):
+		_wall_lateral_gap_one_hand_request_sign = signf(raw_move.x)
+	_wall_lateral_gap_opposite_was_held = opposite_held
+	if not lateral_gap_flight:
+		_wall_lateral_gap_opposite_was_held = false
+		_wall_lateral_gap_one_hand_request_sign = 0.0
+	if not is_zero_approx(_wall_lateral_gap_one_hand_horizontal_release_sign):
+		if absf(raw_move.x) <= WallClimbMotion.MIN_DIRECTION \
+				or signf(raw_move.x) != _wall_lateral_gap_one_hand_horizontal_release_sign:
+			_wall_lateral_gap_one_hand_horizontal_release_sign = 0.0
+		else:
+			move.x = 0.0
+	var settling_two_handed := _wall_climb.get_lateral_gap_catch_hand_count() == 2
+	if settling_two_handed:
+		move.x = 0.0
 	var before := _wall_climb.phase
 	var upward_jump_pressed := chibi_input != null and chibi_input.jump_just_pressed \
-		and _has_upward_climb_input(move)
+		and _has_upward_climb_input(move) and not settling_two_handed
 	if before == WallClimbMotion.Phase.HOLD:
 		if move.y > 0.65 or (move.y < -WallClimbMotion.MIN_DIRECTION and not upward_jump_pressed):
 			move.y = 0.0
@@ -3946,9 +3984,11 @@ func _update_wall_climb(delta: float) -> void:
 	if pose_mod != null:
 		_wall_climb.present(pose_mod)
 	if result == WallClimbMotion.Result.CAUGHT:
-		_wall_one_hand_down_release_latched = \
-			_wall_climb.get_lateral_gap_catch_hand_count() == 1 \
-			and raw_move.y > WallClimbMotion.MIN_DIRECTION
+		if _wall_climb.get_lateral_gap_catch_hand_count() == 1 \
+				and not is_zero_approx(_wall_lateral_gap_one_hand_request_sign) \
+				and signf(raw_move.x) == _wall_lateral_gap_one_hand_request_sign:
+			_wall_lateral_gap_one_hand_horizontal_release_sign = _wall_lateral_gap_one_hand_request_sign
+		_wall_lateral_gap_one_hand_request_sign = 0.0
 		if juice != null:
 			if _wall_climb.has_route_profile():
 				_play_tower_catch_foley(before, previous_contacts)
@@ -3981,7 +4021,7 @@ func _play_tower_catch_foley(phase: int, previous_contacts: Array[Dictionary]) -
 func _request_wall_climb_jump() -> void:
 	var direction := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
 	if _wall_climb.is_lateral_gap_flight():
-		_wall_climb.try_catch_lateral_gap(false, direction)
+		_wall_climb.request_lateral_gap_two_hand_catch(direction)
 		_wall_lateral_gap_intent_pending = false
 		return
 	var upward_request := _has_upward_climb_input(direction)
@@ -4039,7 +4079,9 @@ func _play_wall_climb_jump_pose() -> void:
 func _clear_wall_climb(keep_camera: bool) -> void:
 	_wall_climb.reset()
 	_wall_lateral_gap_intent_pending = false
-	_wall_one_hand_down_release_latched = false
+	_wall_lateral_gap_opposite_was_held = false
+	_wall_lateral_gap_one_hand_request_sign = 0.0
+	_wall_lateral_gap_one_hand_horizontal_release_sign = 0.0
 	_wall_jump_buffer = 0.0
 	_wall_upward_leap = false
 	if pose_mod != null:

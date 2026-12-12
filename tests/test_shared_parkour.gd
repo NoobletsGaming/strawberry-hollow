@@ -34,6 +34,8 @@ func _run() -> void:
 	await _check_supported_seam()
 	await _check_plain_target()
 	await _check_mirrored_gap_catches()
+	await _check_height_offset_catches()
+	await _check_two_hand_handoff()
 	await _check_held_jump_misses_gap()
 	await _check_neutral_second_press_misses()
 	await _check_narrow_grip_does_not_downgrade()
@@ -106,6 +108,7 @@ func _check_mirrored_gap_catches() -> void:
 		var target := _far if direction > 0 else _near
 		var source_edge := NEAR_EDGE if direction > 0 else Vector3(1.14, 1.80, 0.80)
 		var move_key := KEY_D if direction > 0 else KEY_A
+		var catch_key := KEY_A if direction > 0 else KEY_D
 		if await _hang_on(source, source_edge):
 			await _move_to_gap(move_key, source)
 			await _jump_right()
@@ -115,11 +118,11 @@ func _check_mirrored_gap_catches() -> void:
 					was_airborne = true
 					break
 				await _ticks(1)
-			_send_key(KEY_S, true)
+			_send_key(catch_key, true)
 			var caught := await _wait_for_grip(target)
 			var catch_pose := _runner.get_contact_snapshot()
 			_check(was_airborne and caught and catch_pose.catch_hand_count == 1,
-				"Holding S in flight catches with one hand toward %s" % ("right" if direction > 0 else "left"))
+				"Opposite direction in flight catches with one hand toward %s" % ("right" if direction > 0 else "left"))
 			if caught:
 				var lead := catch_pose.lead_limb
 				var single_contact := false
@@ -130,15 +133,93 @@ func _check_mirrored_gap_catches() -> void:
 					single_contact = single_contact or (not lead_grip.is_empty() and free_grip.is_empty())
 				_check(single_contact, "Only the leading hand presses the destination during a one-hand catch")
 			await _ticks(20)
-			_send_key(KEY_S, false)
+			_send_key(catch_key, false)
 			_check(_runner.current_state == "LedgeHang" and _runner.ledge_support == target,
-				"Holding S through the catch keeps the destination grip")
+				"Holding the catch direction does not pull Chibi off the new ledge")
 		if direction < 0 and await _hang_on(source, source_edge):
 			await _move_to_gap(move_key, source)
 			await _jump_right()
 			var caught := await _press_to_catch(target, false, -1)
 			_check(caught and _runner.get_contact_snapshot().catch_hand_count == 2,
 				"Holding A and pressing Space catches with both hands after a leftward jump")
+
+
+func _check_height_offset_catches() -> void:
+	var far_position := _far.position
+	for rise: float in [0.30, -0.30, 0.001, -0.001]:
+		_far.position.y = far_position.y + NEAR_EDGE.y - 1.80 + rise
+		await _ticks(2)
+		if not await _hang():
+			continue
+		await _move_to_gap()
+		await _jump_right()
+		var flew := false
+		for _tick in 60:
+			if _runner.current_state == "LedgeTransfer" and _runner.get_contact_snapshot().progress >= 0.55:
+				flew = true
+				break
+			await _ticks(1)
+		_send_key(KEY_A, true)
+		await _ticks(3)
+		_send_key(KEY_A, false)
+		var caught := false
+		var previous := _runner.global_position
+		var largest_step := 0.0
+		for _tick in 65:
+			await _ticks(1)
+			largest_step = maxf(largest_step, _runner.global_position.distance_to(previous))
+			previous = _runner.global_position
+			if _runner.current_state == "LedgeHang" and _runner.ledge_support == _far:
+				caught = true
+				break
+		var grip_position := _runner.global_position
+		await _ticks(20)
+		_check(flew and caught and _runner.current_state == "LedgeHang" and _runner.ledge_support == _far
+			and largest_step <= 0.14 and _runner.global_position.distance_to(grip_position) < 0.015,
+			"An opposite tap catches and stays planted across a %.3f m ledge offset (max step %.3f m)" % [
+				rise, largest_step,
+			])
+	_far.position = far_position
+	await _ticks(2)
+
+
+func _check_two_hand_handoff() -> void:
+	if not await _hang():
+		return
+	await _move_to_gap()
+	await _jump_right()
+	for _tick in 60:
+		var flight := _runner.get_contact_snapshot()
+		if flight.committed and flight.progress >= 0.55:
+			break
+		await _ticks(1)
+	_send_key(KEY_A, true)
+	await _ticks(3)
+	_send_key(KEY_A, false)
+	_send_key(KEY_D, true)
+	for _tick in 60:
+		if _runner._ledge_transfer.can_request_manual_catch():
+			break
+		await _ticks(1)
+	var within_reach := _runner._ledge_transfer.can_request_manual_catch()
+	var previous := _runner.global_position
+	_send_key(KEY_SPACE, true)
+	var largest_step := 0.0
+	var caught := false
+	for tick in 40:
+		await _ticks(1)
+		if tick == 1:
+			_send_key(KEY_SPACE, false)
+		largest_step = maxf(largest_step, _runner.global_position.distance_to(previous))
+		previous = _runner.global_position
+		if _runner.current_state == "LedgeHang" and _runner.ledge_support == _far:
+			caught = _runner.get_contact_snapshot().catch_hand_count == 2
+			break
+	_send_key(KEY_SPACE, false)
+	_send_key(KEY_D, false)
+	await _ticks(20)
+	_check(within_reach and caught and largest_step <= 0.14 and _runner.current_state == "LedgeHang",
+		"Two-hand landing follows the remaining arc instead of snapping or leaving the grip (max step %.3f m)" % largest_step)
 
 
 func _check_held_jump_misses_gap() -> void:
@@ -152,10 +233,13 @@ func _check_held_jump_misses_gap() -> void:
 	for _tick in 95:
 		await _ticks(1)
 		flew = flew or _runner.get_contact_snapshot().committed
+		if flew and _runner.current_state == "LedgeTransfer":
+			_runner.chibi_input.set_touch_move(Vector2.DOWN)
 		grabbed = grabbed or (_runner.current_state == "LedgeHang" and _runner.ledge_support == _far)
 	_send_key(KEY_SPACE, false)
+	_runner.chibi_input.set_touch_move(Vector2.ZERO)
 	_check(flew and not grabbed and _runner.current_state == "Locomotion",
-		"holding the first Space press lets Chibi fall without catching the target")
+		"Holding Down and the launch press misses the ordinary ledge and Chibi falls")
 
 
 func _check_neutral_second_press_misses() -> void:
