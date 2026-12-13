@@ -98,11 +98,17 @@ The world reads Chibi's position through `ChibiRunnerReadView`. The runner's
 level entry script owns the staged pose, capsule queries, and input activation.
 
 The runtime currently supports the `environment.woodland` preset and the
-shared `scenery.fungus_block` and `station.balance_beam` assets. Terrain uses
-signed 64 m X/Z cells, with Y left in world metres. A loaded revision may
-contain at most 64 indexed cells under the game's terrain budget. The format
-codec owns the schema/version, compatibility, anchor,
-placement, and boundary rules.
+shared `scenery.fungus_block`, `scenery.autumn_leaf_bridge`,
+`station.balance_beam`, `station.balance_rope`, and
+`station.balance_rope_post` assets. `WorldFixtureRuntime` applies the
+game-owned beam settings and per-instance static scenery collision before a
+staged chunk can publish. It indexes route references before initial staging,
+then resolves only weak placement views as cells stream. Route geometry is
+derived from its ordered post records and clears generated collision when a
+linked view is missing. Terrain uses signed 64 m X/Z cells, with Y left in
+world metres. A loaded revision may contain at most 64 indexed cells under the
+game's terrain budget. The format codec owns the schema/version,
+compatibility, anchor, placement, and boundary rules.
 
 ## Native staging lifecycle
 

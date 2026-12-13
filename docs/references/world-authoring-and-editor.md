@@ -36,6 +36,35 @@ Scene Builder entries point directly to their shared placeable feature scenes. T
 
 After changing the checked-in collections, use **Reload all items** in the Scene Builder dock. Placement depends on collision surfaces. Rebuild Terrain3D collision after sculpting before placing terrain props.
 
+## Designer Mode fixtures
+
+Designer Mode exposes a closed set of gameplay and collision settings from the
+same reusable scenes used in play. A balance beam supports length from 1 to 32
+metres in 0.25 metre steps and radius from 0.05 to 1 metre in 0.01 metre
+steps. Both settings rebuild the beam's visual and required gameplay collider;
+they do not disable its balance interaction.
+
+The checked-in autumn leaf bridge is the currently supported visual-only
+static scenery asset. Each placement stores its own collision choice: use the
+asset default, disable scenery collision, or generate static triangle
+collision. Mesh collision is built from that instance's transformed visible
+geometry, with scale baked into an unscaled sibling body during staging. The
+default bridge remains pass-through, so placing a second visual twin does not
+make it solid. Collision previews are disposable; the selected choice persists
+with the placement and rebuilds when the world is reopened.
+
+A balance-rope route stores an ordered list of stable post references in its
+own placement record. References must resolve to balance-rope posts in the
+same level, and a route may link 2 to 32 posts. Each span is limited to 24
+metres, total rope geometry and its distance from the route owner are limited
+to 48 metres, and the route owner plus its endpoint cells cover at most four
+distinct cells. These bounds keep a route available as Chibi approaches it
+through the normal 96 metre chunk-interest window. The runtime resolves weak
+streamed views, regenerates the shared rope scene as posts move or reload, and
+clears generated rope collision when an endpoint is unavailable. Moving or
+deleting linked posts and editing a route use the common Designer undo/redo
+and save path; no node path or resource path is stored in route data.
+
 ## Water Placement
 
 Open the **Chibi Water** dock to place or edit water. Both modes use the [shared water scene](../../features/water/water_body_3d.tscn) and accept a water appearance profile.

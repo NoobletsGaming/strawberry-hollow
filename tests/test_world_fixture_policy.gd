@@ -103,6 +103,14 @@ func _verify_catalog_policy() -> void:
 		and route_policy.target_asset_ids == ["station.balance_rope_post"]
 		and route_policy.min_catalog_minor == 2,
 		"The game catalog declares route count, post role, and minor version")
+	_check(Catalog.is_terrain_attached_asset("scenery.autumn_leaf_bridge")
+		and not Catalog.is_terrain_attached_asset("station.balance_beam")
+		and not Catalog.is_terrain_attached_asset("station.balance_rope")
+		and not Catalog.is_terrain_attached_asset("station.balance_rope_post"),
+		"Ground scenery follows sculpted terrain while reusable fixtures stay fixed")
+	_check(not format_catalog.assets["scenery.autumn_leaf_bridge"].has("terrain_contact")
+		and not format_catalog.assets["station.balance_rope"].has("terrain_contact"),
+		"Terrain contact remains game-owned catalog policy, outside the portable format")
 
 
 func _reference(placement_id: String, asset_id: StringName) -> WorldPlacementReference:
