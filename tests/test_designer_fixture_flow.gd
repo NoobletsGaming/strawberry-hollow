@@ -943,6 +943,17 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 			and is_instance_valid(edits) and is_instance_valid(service),
 			"the active local working head has #162 authority and a persistent save service"):
 		return false
+	var authoring_before: Dictionary = edits.call("snapshot")
+	if _capture_dir != "" and DisplayServer.get_name() != "headless":
+		var designer_before := await _submit_game_console_command(hud, console_hud, registry,
+			"/designer", "the gameplay UI opens Designer for before views")
+		if _check(designer_before.succeeded and bool(host.call("is_open")),
+				"the authoring baseline opens in the regular Designer shell"):
+			var before_editor := host.call("get_editor_session") as Node
+			await _capture_authoring_review_views(before_editor, "authoring_before")
+			await _tap_control(before_editor.get("toolbar").get("exit_button") as BaseButton, 601)
+		_check(edits.call("snapshot") == authoring_before,
+			"capturing authoring before views leaves the workspace unchanged")
 	var old_load_distance := float(streamer.get("load_distance"))
 	var old_unload_distance := float(streamer.get("unload_distance"))
 	streamer.set("load_distance", 8.0)
@@ -967,7 +978,6 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 		"/author cell -1 0", "the gameplay UI inspects a signed authored cell")
 	_check(cell_result.succeeded and cell_result.message.contains("589d921e-5bc1-422c-8d69-000000000002"),
 		"the bounded cell query returns the existing placement ID")
-	var authoring_before: Dictionary = edits.call("snapshot")
 	var placement_dry_run := await _submit_game_console_command(hud, console_hud, registry,
 		"/author dry-run place %s 20 0.5 20" % AUTHORING_PLACEMENT_ASSET_ID,
 		"the gameplay UI prepares a typed placement dry run")
@@ -1377,6 +1387,8 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 		"the exact named revision reopens in a read-only Designer session")
 	if bool(reopened_host.call("is_open")):
 		var reopened_editor := reopened_host.call("get_editor_session") as Node
+		if _capture_dir != "" and DisplayServer.get_name() != "headless":
+			await _capture_authoring_review_views(reopened_editor, "authoring_after_reopen")
 		await _tap_control(reopened_editor.get("toolbar").get("exit_button") as BaseButton, 515)
 	var read_only_edits: Object = reopened_context.get("edits") as Object
 	var read_only_snapshot: Dictionary = read_only_edits.call("snapshot") if is_instance_valid(read_only_edits) else {}
@@ -1536,6 +1548,27 @@ func _height_samples_changed(before: Dictionary, after: Dictionary, cell: Vector
 	return before_heights is Array and after_heights is Array \
 		and before_heights.size() == after_heights.size() \
 		and before_heights != after_heights
+
+
+func _capture_authoring_review_views(editor: Node, prefix: String) -> void:
+	if not is_instance_valid(editor):
+		_check(false, "%s has a live Designer camera for review captures" % prefix)
+		return
+	var camera_rig := editor.get_node_or_null("CameraRig")
+	if not _check(is_instance_valid(camera_rig), "%s exposes its Designer camera rig" % prefix):
+		return
+	_capture_prefix = prefix
+	camera_rig.call("set_focus_point", HAND_EDITED_PLACEMENT_POSITION)
+	camera_rig.call("zoom_by_factor", 0.125)
+	for _frame in range(6):
+		await process_frame
+	await _save_capture("placement")
+	camera_rig.call("set_top_view", true)
+	camera_rig.call("set_focus_point", Vector3(40.0, 0.5, 40.0))
+	for _frame in range(6):
+		await process_frame
+	await _save_capture("terrain")
+	camera_rig.call("set_top_view", false)
 
 
 func _release_probe_leases(world: Node, leases: Array[Vector2i]) -> void:
