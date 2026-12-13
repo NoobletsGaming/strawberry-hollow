@@ -5,19 +5,28 @@ extends SceneTree
 ## godot --headless --path . --script res://tests/run_all.gd [-- options]
 ##
 ## Options (after `--`):
+##   --only <test>    Run one test and show its output as it runs. <test> is a
+##                    res:// path (fixtures/ included) or text that matches
+##                    one test's path, such as `intro_home`. Arguments after a
+##                    second `--` go to the test.
 ##   --filter <text>  Only run tests whose path contains <text>.
 ##   --jobs <n>       Run up to <n> tests at once. The default is the number of
 ##                    CPU cores minus two, at most 6. Use 1 to run one at a time.
 ##   --keep           Keep every test's temporary home folder and log.
+##   --stream         Show each test's output as it runs (best with --jobs 1).
 ##   --list           Print the tests that would run, then exit.
 ##
 ## Each test gets a fresh temporary home folder, so `user://` never points at
-## the player's real save folder. A test fails when it exits non-zero, runs past
-## its time limit, or prints a script error. Expected failures and per-test
-## time limits live in res://tests/run_all.json, as do tests that need a host
-## and a guest process running together. Tests listed under "slow" there start
+## the player's real save folder, and CHIBI_TEST_SANDBOX names that folder.
+## Tests extend res://tests/sandboxed_test.gd, which refuses to run without
+## it, so this runner is the way to start a test, even a single one (--only).
+## A test fails when it exits non-zero, runs past its time limit, or prints a
+## script error. Expected failures and per-test time limits live in
+## res://tests/run_all.json, as do tests that need a host and a guest process
+## running together. Tests listed under "slow" there start
 ## first, longest first, so a long test never starts last and holds up the run.
 
+const UserDirSandbox := preload("res://tools/sandbox/user_dir_sandbox.gd")
 const TESTS_DIR := "res://tests/"
 const CONFIG_PATH := "res://tests/run_all.json"
 const DEFAULT_TIMEOUT_SEC := 300.0
@@ -37,6 +46,9 @@ const GAME_BASE_PORT := 45100
 const GUARD_IGNORED_DIRS := ["logs"]
 
 var _filter := ""
+var _only := ""
+var _stream := false
+var _test_args := PackedStringArray()
 var _jobs := clampi(OS.get_processor_count() - 2, 1, MAX_DEFAULT_JOBS)
 var _keep := false
 var _list_only := false
@@ -66,6 +78,16 @@ func _parse_args() -> void:
 			"--jobs":
 				i += 1
 				_jobs = maxi(1, int(args[i])) if i < args.size() else 1
+			"--only":
+				i += 1
+				_only = args[i] if i < args.size() else ""
+				_jobs = 1
+				_stream = true
+			"--stream":
+				_stream = true
+			"--":
+				_test_args = args.slice(i + 1)
+				break
 			"--keep":
 				_keep = true
 			"--list":
@@ -82,12 +104,20 @@ func _run() -> int:
 	if tests.is_empty():
 		printerr("run_all: no tests matched")
 		return 1
+	if _only != "" and tests.size() > 1:
+		tests = _exact_name_matches(tests)
+	if _only != "" and tests.size() > 1:
+		printerr("run_all: --only %s matches %d tests; give more of the path:" % [_only, tests.size()])
+		for path in tests:
+			printerr("  " + path)
+		return 1
 	if _list_only:
 		for path in tests:
 			print(path)
 		return 0
 
-	_run_root = OS.get_temp_dir().path_join("chibi-tests-%d" % Time.get_unix_time_from_system())
+	# The process id keeps two runners started in the same second apart.
+	_run_root = OS.get_temp_dir().path_join("chibi-tests-%d-%d" % [Time.get_unix_time_from_system(), OS.get_process_id()])
 	DirAccess.make_dir_recursive_absolute(_run_root)
 	var real_user_dir := OS.get_user_data_dir()
 	var before := _snapshot(real_user_dir)
@@ -125,11 +155,27 @@ func _load_config() -> bool:
 
 func _discover_tests() -> PackedStringArray:
 	var found := PackedStringArray()
+	var exact := _only if _only.begins_with("res://") else "res://" + _only.trim_prefix("./")
+	if _only != "" and _only.ends_with(".gd") and FileAccess.file_exists(exact):
+		found.append(exact)
+		return found
+	var text := _only if _only != "" else _filter
 	for path in _test_files(TESTS_DIR):
-		if _is_scene_tree_script(path, 0) and (_filter == "" or path.contains(_filter)):
+		if _is_scene_tree_script(path, 0) and (text == "" or path.contains(text)):
 			found.append(path)
 	found.sort()
 	return _longest_first(found)
+
+
+## Narrows --only matches to the one whose file name is <test>, <test>.gd or
+## test_<test>.gd, when there is one.
+func _exact_name_matches(tests: PackedStringArray) -> PackedStringArray:
+	var names := [_only, _only + ".gd", "test_" + _only + ".gd"]
+	var exact := PackedStringArray()
+	for path in tests:
+		if path.get_file() in names:
+			exact.append(path)
+	return exact if exact.size() == 1 else tests
 
 
 ## Every test_*.gd under <dir>, at any depth. Skips fixtures/ and dot-folders.
@@ -235,13 +281,14 @@ func _start(path: String) -> Dictionary:
 			home = home.path_join(role.name)
 		DirAccess.make_dir_recursive_absolute(home)
 		job.homes.append(home)
-		_point_user_dir_at(home)
+		UserDirSandbox.point_at(home)
 		var args := PackedStringArray([
 			"--headless", "--path", ProjectSettings.globalize_path("res://"), "--script", path,
 		])
-		if not role.args.is_empty():
+		var child_args := PackedStringArray(role.args) + _test_args
+		if not child_args.is_empty():
 			args.append("--")
-			args.append_array(PackedStringArray(role.args))
+			args.append_array(child_args)
 		var pipe := OS.execute_with_pipe(OS.get_executable_path(), args, false)
 		if pipe.is_empty():
 			job.spawn_failed = true
@@ -254,17 +301,6 @@ func _start(path: String) -> Dictionary:
 	OS.unset_environment("CHIBI_LAN_TEST_PORT")
 	OS.unset_environment("CHIBI_LAN_PORT")
 	return job
-
-
-## Children inherit the environment, so these redirect user:// on every
-## desktop platform: HOME (macOS), APPDATA (Windows), XDG_* (Linux).
-func _point_user_dir_at(home: String) -> void:
-	OS.set_environment("HOME", home)
-	OS.set_environment("APPDATA", home.path_join("AppData/Roaming"))
-	OS.set_environment("LOCALAPPDATA", home.path_join("AppData/Local"))
-	OS.set_environment("XDG_DATA_HOME", home.path_join(".local/share"))
-	OS.set_environment("XDG_CONFIG_HOME", home.path_join(".config"))
-	OS.set_environment("XDG_CACHE_HOME", home.path_join(".cache"))
 
 
 func _all_exited(job: Dictionary) -> bool:
@@ -281,6 +317,8 @@ func _drain(job: Dictionary) -> void:
 			var chunk := stream.get_buffer(READ_CHUNK)
 			while not chunk.is_empty():
 				proc.output.append_array(chunk)
+				if _stream:
+					printraw(chunk.get_string_from_utf8())
 				chunk = stream.get_buffer(READ_CHUNK)
 
 
@@ -415,32 +453,16 @@ func _diff_snapshots(before: Dictionary, after: Dictionary) -> PackedStringArray
 
 # --- Helpers ----------------------------------------------------------------
 
-const _ENV_KEYS := ["HOME", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
-	"CHIBI_LAN_TEST_DIR", "CHIBI_LAN_TEST_PORT", "CHIBI_LAN_PORT"]
+const _ENV_KEYS := ["CHIBI_LAN_TEST_DIR", "CHIBI_LAN_TEST_PORT", "CHIBI_LAN_PORT"]
 
 
 func _save_env() -> Dictionary:
-	var saved := {}
-	for key in _ENV_KEYS:
-		saved[key] = OS.get_environment(key) if OS.has_environment(key) else null
-	return saved
+	return UserDirSandbox.save_env(UserDirSandbox.ENV_KEYS + _ENV_KEYS)
 
 
 func _restore_env(saved: Dictionary) -> void:
-	for key in saved:
-		if saved[key] == null:
-			OS.unset_environment(key)
-		else:
-			OS.set_environment(key, saved[key])
+	UserDirSandbox.restore(saved)
 
 
 func _remove_tree(path: String) -> void:
-	var dir := DirAccess.open(path)
-	if dir == null:
-		return
-	dir.include_hidden = true
-	for sub in dir.get_directories():
-		_remove_tree(path.path_join(sub))
-	for file in dir.get_files():
-		DirAccess.remove_absolute(path.path_join(file))
-	DirAccess.remove_absolute(path)
+	UserDirSandbox.remove_tree(path)
