@@ -42,6 +42,43 @@ func activate() -> void:
 		input.set_gameplay_input_suppressed(false)
 
 
+## Capture visit-local runner state for a disposable world-authoring playtest.
+## Position comes through the public read view; this level-entry owner reads
+## the remaining actor-owned details needed to restore its runner.
+func capture_playtest_state(read_view: ChibiRunnerReadView) -> Dictionary:
+	if not is_instance_valid(_actor) or read_view == null or not read_view.is_available():
+		return {}
+	var pose := _actor.global_transform
+	pose.origin = read_view.get_world_position()
+	return {
+		"transform": pose,
+		"velocity": _actor.velocity,
+		"inventory": _actor.inventory.snapshot() if _actor.inventory != null else {},
+		"hotbar": _actor.hotbar.snapshot() if _actor.hotbar != null else {},
+	}
+
+
+## Restore the level-entry actor after the disposable playtest overlay ends.
+func restore_playtest_state(state: Dictionary) -> bool:
+	if not is_instance_valid(_actor) or state.is_empty():
+		return false
+	var transform_value: Variant = state.get("transform")
+	if transform_value is Transform3D:
+		_actor.global_transform = transform_value
+	var velocity_value: Variant = state.get("velocity")
+	if velocity_value is Vector3:
+		_actor.velocity = velocity_value
+	var inventory_data: Variant = state.get("inventory")
+	if inventory_data is Dictionary and _actor.inventory != null:
+		_actor.inventory.restore_snapshot(inventory_data)
+	var hotbar_data: Variant = state.get("hotbar")
+	if hotbar_data is Dictionary and _actor.hotbar != null:
+		_actor.hotbar.restore_snapshot(hotbar_data, _actor.inventory)
+	if is_instance_valid(camera):
+		camera.reset_after_teleport(true)
+	return true
+
+
 func has_spawn_support(space: PhysicsDirectSpaceState3D, spawn: Vector3,
 		surface_height: float, collision_mask: int) -> bool:
 	var excluded: Array[RID] = [_actor.get_rid()]
