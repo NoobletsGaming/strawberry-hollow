@@ -12,10 +12,9 @@ const TITLE_TIMER_WAIT_SEC := 6.0
 const LEVELS := [
 	{"path": "res://levels/intro_home/intro_home.tscn", "id": &"intro", "sim": true},
 	{"path": "res://levels/rooftop_gym/rooftop_parkour_gym.tscn", "id": &"rooftop_gym", "sim": true},
-	{"path": "res://levels/nature_obstacle_course/nature_obstacle_course.tscn", "id": &"nature_obstacle_course", "sim": false},
 ]
 const GYM := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
-const NATURE := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
+const INTRO := "res://levels/intro_home/intro_home.tscn"
 
 var _failed := false
 
@@ -130,12 +129,12 @@ func _case_level_to_level() -> void:
 		return
 	var old_ref: WeakRef = weakref(_session_of(current_scene))
 	_check(old_ref.get_ref() != null, "gym session exists")
-	if not await _go(NATURE):
+	if not await _go(INTRO):
 		return
 	_check(WorldSession.live_count() == 1, "level-to-level live_count 1, got %d" % WorldSession.live_count())
 	_check(old_ref.get_ref() == null, "old gym session dead after direct switch")
 	var fresh := _session_of(current_scene)
-	_check(fresh != null and fresh.world_id == &"nature_obstacle_course", "new level has its own session")
+	_check(fresh != null and fresh.world_id == &"intro", "new level has its own session")
 	await _go(MENU)
 	print("case %s: level to level" % ["ok" if not _failed else "FAILED"])
 

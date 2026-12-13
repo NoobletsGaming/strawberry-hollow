@@ -17,7 +17,6 @@ const ALLOWED_CONTROLLER_REFERENCES := {
 }
 const LEVEL_BINDING_ALIASES := {
 	"levels/intro_home/intro_home.gd": "runner",
-	"levels/nature_obstacle_course/nature_obstacle_course.gd": "runner",
 	"levels/rooftop_gym/scripts/rooftop_gym_controller.gd": "_player",
 }
 
@@ -44,13 +43,6 @@ const LEGACY_ALLOWLIST := {
 	],
 	"levels/intro_home/intro_home.gd": [
 		"camera_ctrl", "chibi_input", "collision_mask", "global_position", "reset_physics_interpolation", "rotation", "velocity",
-	],
-	"levels/nature_obstacle_course/controls/course_controls.gd": ["touch_hud"],
-	"levels/nature_obstacle_course/fixtures/placement_spot.gd": ["inventory", "is_inside_tree"],
-	"levels/nature_obstacle_course/nature_obstacle_course.gd": [
-		"adaptive_grounded_movement", "anim_ctrl", "camera_ctrl", "chibi_input",
-		"child:ChibiRigBinder/ChibiCarryPresenter", "collision_shape", "expression_director",
-		"global_rotation", "inventory", "reset_for_respawn", "touch_hud", "wind_field",
 	],
 	"levels/rooftop_gym/scripts/rooftop_gym_controller.gd": [
 		"camera_ctrl", "chibi_input", "expression_director", "get_map_character_marker", "get_rid",

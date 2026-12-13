@@ -1,6 +1,5 @@
 extends SceneTree
 
-const NATURE_SCENE := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
 const RUNNER_APPEARANCE := preload("res://features/runner/appearance/runner_appearance.gd")
 
 var player: ParkourController
@@ -110,12 +109,11 @@ func _run() -> void:
 		unexpected_rescue = unexpected_rescue or director._automatic_face == 9 or director._cloud_index >= 0
 	check(settled_on_ground and not unexpected_rescue, "A long fall onto the roof settles without a rescue smile or cloud")
 	_check_idle_blend_meshes(director)
-	var rooftop_meshes := _check_sprint_blend(director, "Rooftop")
+	_check_sprint_blend(director, "Rooftop")
 	for voice in gym.find_children("*", "AudioStreamPlayer3D", true, false):
 		voice.stop()
 	gym.queue_free()
 	await process_frame
-	await _check_nature_sprint_blends(rooftop_meshes)
 	RUNNER_APPEARANCE.session_preset = previous_preset
 	# Fixed-fps runs accelerate game timers, while the audio mixer uses wall time.
 	var settle_until := Time.get_ticks_msec() + 350
@@ -158,33 +156,7 @@ func _check_idle_blend_meshes(director: Node) -> void:
 		"Idle returns reuse the same face, mouth and brow transition meshes")
 
 
-func _check_nature_sprint_blends(rooftop_meshes: Array[ArrayMesh]) -> void:
-	var scene := load(NATURE_SCENE) as PackedScene
-	check(scene != null, "Nature Obstacle Course loads for the shared face check")
-	if scene == null:
-		return
-	var jade_mouth_mesh: ArrayMesh
-	for preset in ["chibi", "jade", "shaun"]:
-		RUNNER_APPEARANCE.session_preset = preset
-		var nature := scene.instantiate()
-		root.add_child(nature)
-		current_scene = nature
-		await physics_frame
-		var runner := nature.get_node("Runner") as ParkourController
-		var meshes := _check_sprint_blend(runner.expression_director, "Nature (%s)" % preset)
-		if preset == "chibi":
-			check(meshes == rooftop_meshes, "Rooftop and Nature use the same baked sprint meshes")
-		elif preset == "jade":
-			jade_mouth_mesh = meshes[1]
-		else:
-			check(meshes[1] == jade_mouth_mesh, "Jade and Shaun share the baked mouth mesh")
-		for voice in nature.find_children("*", "AudioStreamPlayer3D", true, false):
-			voice.stop()
-		nature.queue_free()
-		await process_frame
-
-
-func _check_sprint_blend(director: Node, location: String) -> Array[ArrayMesh]:
+func _check_sprint_blend(director: Node, location: String) -> void:
 	director._ensure_face()
 	var face = director.get_node("ExpressionFace")
 	face.clear_pose()
@@ -243,7 +215,6 @@ func _check_sprint_blend(director: Node, location: String) -> Array[ArrayMesh]:
 	check(not bright.is_empty() and not reversed.is_empty() and _same_vertices(bright[Mesh.ARRAY_VERTEX], reversed[Mesh.ARRAY_VERTEX]),
 		"%s returns to the Bright Smile mouth geometry before the reversed blend settles" % location)
 	face.clear_pose()
-	return [body_mesh, mouth_mesh]
 
 
 func _same_vertices(first: PackedVector3Array, second: PackedVector3Array) -> bool:

@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Rooftop runtime coverage plus a standalone Nature woodland load check.
+## Rooftop runtime coverage for shared woodland vegetation responses.
 ## Run with: godot --headless --path . --script res://tests/test_shared_vegetation_response.gd
 
 const CATALOG := preload("res://Data/scene_builder/scene_builder_database.tres")
@@ -8,7 +8,6 @@ const PLACEMENT := preload("res://addons/scene_builder/scene_builder_placement.g
 const LEVELS := [
 	"res://levels/rooftop_gym/rooftop_parkour_gym.tscn",
 ]
-const NATURE_SCENE := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
 const EXPECTED_FLOWER_VARIANTS := 14
 const EXPECTED_MOSS_VARIANTS := 6
 const PLANT_COLLECTIONS := ["Flowers", "Plants & Leaves"]
@@ -45,7 +44,6 @@ func _run() -> void:
 		"Scene Builder catalog exposes soft foliage placements")
 	for level_path: String in LEVELS:
 		await _check_level(level_path)
-	await _check_nature_woodland_load()
 	print("Shared vegetation response: %d checks, %d failures" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
 
@@ -76,27 +74,6 @@ func _check_level(level_path: String) -> void:
 	await _check_standalone_moss_assets(level_path)
 	await _check_authored_and_generated(level_path)
 	await _check_dynamic_chunk_fixture()
-	unload_current_scene()
-	await process_frame
-
-
-func _check_nature_woodland_load() -> void:
-	var result := change_scene_to_file(NATURE_SCENE)
-	await scene_changed
-	_check(result == OK and current_scene != null, "Nature Obstacle Course opens as a standalone woodland scene")
-	if current_scene == null:
-		return
-	await _ticks(6)
-	var runner := current_scene.find_child("Runner", true, false) as ParkourController
-	_check(runner != null, "Nature loads its shared Chibi runner")
-	var woodland_placements := _count_nodes_with_scene_path(current_scene, "res://assets/environment/woodland/")
-	_check(woodland_placements > 0,
-		"Nature loads shared woodland scenes without Rooftop vegetation managers")
-	var foliage_meshes := 0
-	for mesh: MeshInstance3D in _meshes(current_scene):
-		if _has_foliage_target(mesh):
-			foliage_meshes += 1
-	_check(foliage_meshes > 0, "Nature's standalone woodland assets load the shared foliage shader")
 	unload_current_scene()
 	await process_frame
 

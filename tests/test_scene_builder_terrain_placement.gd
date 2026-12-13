@@ -1,18 +1,6 @@
 extends SceneTree
 
-const NATURE_SCENE_PATH := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
-const ROCK_SCENE_PATH := "res://assets/environment/woodland/boulder_variants/olive_cushion.glb"
-const PLACEMENT_ACTION := preload("res://addons/scene_builder/scene_builder_placement.gd")
-const TEST_SAVE_PATH := "user://codex_scene_builder_terrain_placement_check.tscn"
 const STARTER_SCENE_PATH := "res://features/terrain/woodland/woodland_terrain_starter.tscn"
-
-const SLOPE_CANDIDATES: Array[Vector2] = [
-	Vector2(20.0, 14.0),
-	Vector2(21.0, 14.0),
-	Vector2(19.0, 14.0),
-	Vector2(20.0, 13.0),
-	Vector2(20.0, 15.0),
-]
 
 var _failure_count := 0
 
@@ -23,94 +11,6 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _verify_disposable_starter_resculpt()
-
-	var nature_scene := load(NATURE_SCENE_PATH) as PackedScene
-	_assert(nature_scene != null, "the playable Nature Obstacle Course scene loads")
-	if nature_scene == null:
-		quit(1)
-		return
-	var nature := nature_scene.instantiate() as Node3D
-	root.add_child(nature)
-	await _wait_physics_frames(8)
-
-	var terrain := nature.get_node_or_null("Terrain") as Node3D
-	var physics_space: PhysicsDirectSpaceState3D = terrain.get_world_3d().direct_space_state
-	var slope_hit := _find_slope_hit(physics_space)
-	_assert(not slope_hit.is_empty(), "Terrain3D collision raycast finds a resculpted slope")
-	if slope_hit.is_empty():
-		nature.free()
-		await process_frame
-		quit(1)
-		return
-	var slope_degrees := rad_to_deg((slope_hit.normal as Vector3).angle_to(Vector3.UP))
-	_assert(slope_degrees >= 8.0 and slope_degrees <= 35.0,
-		"placement target is a usable %.1f degree terrain slope" % slope_degrees)
-
-	var rock_scene := load(ROCK_SCENE_PATH) as PackedScene
-	_assert(rock_scene != null, "woodland moss boulder scene loads")
-	var rock := rock_scene.instantiate() as Node3D
-	rock.name = "MossBoulder"
-	var normal: Vector3 = slope_hit.normal.normalized()
-	var surface_alignment := Quaternion(Vector3.UP, normal)
-	var local_yaw := Quaternion(Vector3.UP, deg_to_rad(37.0))
-	var rock_basis := Basis(surface_alignment * local_yaw).scaled(Vector3.ONE * 1.08)
-	var placed_transform := Transform3D(rock_basis, slope_hit.position)
-	var manager := UndoRedo.new()
-	PLACEMENT_ACTION.commit_item_placement(manager, nature, nature, rock, placed_transform)
-	_assert(rock.get_parent() == nature and rock.owner == nature
-		and rock.global_transform.is_equal_approx(placed_transform),
-		"Scene Builder placement records the rock parent, owner, rotation and scale")
-	var rock_support_offset := _support_distance_from_surface(rock, normal)
-	print("Moss boulder lowest visual point is %.3f m from its terrain anchor" % rock_support_offset)
-	_assert(rock_support_offset >= -1.0 and rock_support_offset <= 0.15,
-		"woodland rock is grounded with only a shallow embed on the slope")
-
-	var undo_succeeded := manager.undo()
-	_assert(undo_succeeded and rock.get_parent() == null and rock.owner == null,
-		"undo removes the rock from the Nature scene")
-	var redo_succeeded := manager.redo()
-	_assert(redo_succeeded and rock.get_parent() == nature and rock.owner == nature
-		and rock.global_transform.is_equal_approx(placed_transform),
-		"redo restores the rock to the same slope and transform")
-
-	# The level binds its live runner in _ready. Save the placement as authored
-	# in the editor, before that transient runtime binding exists.
-	terrain.set("clipmap_target", null)
-	var packed_nature := PackedScene.new()
-	var pack_error := packed_nature.pack(nature)
-	_assert(pack_error == OK, "slope placement scene packs for persistence")
-	if pack_error == OK:
-		var save_error := ResourceSaver.save(packed_nature, TEST_SAVE_PATH)
-		_assert(save_error == OK, "placed Nature scene saves")
-		manager.clear_history()
-		manager.free()
-		nature.free()
-		await process_frame
-		var reopened_scene := load(TEST_SAVE_PATH) as PackedScene
-		_assert(reopened_scene != null, "placed Nature scene reopens")
-		if reopened_scene:
-			var reopened_nature := reopened_scene.instantiate() as Node3D
-			root.add_child(reopened_nature)
-			await _wait_physics_frames(8)
-			var reopened_rock := reopened_nature.get_node_or_null("MossBoulder") as Node3D
-			_assert(reopened_rock != null, "placed moss boulder remains in the reopened Nature scene")
-			if reopened_rock:
-				_assert(reopened_rock.owner == reopened_nature
-					and reopened_rock.global_transform.is_equal_approx(placed_transform),
-					"reopened rock preserves its terrain position, rotation and scale")
-			var reopened_t := reopened_nature.get_node_or_null("Terrain") as Node3D
-			var reopened_space: PhysicsDirectSpaceState3D = reopened_t.get_world_3d().direct_space_state
-			var reopened_hit := _raycast(reopened_space, Vector2(20.0, 14.0))
-			_assert(not reopened_hit.is_empty(), "Terrain3D collision is available after reopening")
-			reopened_nature.free()
-			await process_frame
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
-	else:
-		manager.clear_history()
-		manager.free()
-		nature.free()
-		await process_frame
-
 	await process_frame
 	quit(0 if _failure_count == 0 else 1)
 
@@ -168,42 +68,6 @@ func _raycast(physics_space: PhysicsDirectSpaceState3D, xz: Vector2) -> Dictiona
 	var query := PhysicsRayQueryParameters3D.create(Vector3(xz.x, 80.0, xz.y), Vector3(xz.x, -24.0, xz.y))
 	query.collision_mask = 1
 	return physics_space.intersect_ray(query)
-
-
-func _find_slope_hit(physics_space: PhysicsDirectSpaceState3D) -> Dictionary:
-	for xz in SLOPE_CANDIDATES:
-		var hit := _raycast(physics_space, xz)
-		if hit.is_empty():
-			continue
-		var collider: Object = hit.collider
-		var angle := rad_to_deg((hit.normal as Vector3).angle_to(Vector3.UP))
-		print("Terrain placement probe at %s hit %s at %s (%.2f degrees)" % [
-			str(xz), collider.name, str(hit.position), angle])
-		if angle >= 8.0 and angle <= 35.0:
-			return hit
-	return {}
-
-
-func _support_distance_from_surface(rock: Node3D, normal: Vector3) -> float:
-	var visuals: Array[VisualInstance3D] = []
-	_collect_visual_instances(rock, visuals)
-	var min_support := INF
-	for visual in visuals:
-		var aabb := visual.get_aabb()
-		for x in [0.0, 1.0]:
-			for y in [0.0, 1.0]:
-				for z in [0.0, 1.0]:
-					var corner := aabb.position + Vector3(aabb.size.x * x, aabb.size.y * y, aabb.size.z * z)
-					var world_point := visual.global_transform * corner
-					min_support = minf(min_support, (world_point - rock.global_position).dot(normal))
-	return min_support
-
-
-func _collect_visual_instances(node: Node, result: Array[VisualInstance3D]) -> void:
-	if node is VisualInstance3D:
-		result.append(node as VisualInstance3D)
-	for child in node.get_children():
-		_collect_visual_instances(child, result)
 
 
 func _assert(condition: bool, message: String) -> void:
