@@ -3,6 +3,7 @@ extends "res://tests/sandboxed_test.gd"
 const AdapterScript := preload("res://features/vegetation/brush_authoring/foliage_world_authoring_adapter.gd")
 const IntentScript := preload("res://features/vegetation/brush_authoring/foliage_stroke_intent.gd")
 const LibraryScript := preload("res://features/vegetation/brush_authoring/my_brushes_library.gd")
+const CatalogScript := preload("res://features/world_loading/authored_world_catalog.gd")
 const Format := preload("res://addons/sh_world_format/world_format.gd")
 
 const TEST_DIR := "user://test_foliage_authoring"
@@ -18,6 +19,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_recipe_validation()
 	_library_round_trip()
+	_catalog_provenance_policy()
 	var adapter := AdapterScript.new() as FoliageWorldAuthoringAdapter
 	var snapshot := _snapshot(true)
 	_cluster_member_spacing_check(adapter)
@@ -44,9 +46,15 @@ func _run() -> void:
 		var after := _apply_plan(snapshot, first)
 		_check(adapter.validate_patch(snapshot, after, first).is_empty(),
 			"Only trusted, painted plant additions pass patch validation")
+		await _preview_stage_lifecycle(adapter, snapshot, first)
 		var first_ids := _painted_ids(after)
 		_check(first_ids.size() > 0 and first_ids.size() <= AdapterScript.MAX_PLACEMENTS_PER_STROKE,
 			"The stroke adds a bounded, stable set of plants")
+		var first_visuals := adapter.preview_visuals(snapshot, first)
+		var repeated_visuals := adapter.preview_visuals(snapshot, second)
+		_check(int(first_visuals.get("total_count", -1)) == first_ids.size()
+			and first_visuals.get("placements", []) == repeated_visuals.get("placements", []),
+			"The disposable visual preview uses deterministic planned plant transforms")
 		var hand_id := "00000000-0000-4000-8000-000000000099"
 		var hand_chunk: Dictionary = after.chunks[Vector2i(0, 0)].duplicate(true)
 		hand_chunk.placements.append(_hand_record(hand_id, Vector3(0.2, 0.0, 0.2)))
@@ -123,6 +131,58 @@ func _recipe_validation() -> void:
 	]
 	_check(not LibraryScript.validate_recipe_data(overfull),
 		"Recipe shares over 100 percent are rejected")
+
+
+func _preview_stage_lifecycle(
+	adapter: FoliageWorldAuthoringAdapter,
+	snapshot: Dictionary,
+	plan: WorldAuthoringEdits.PatchPlan
+) -> void:
+	var stage_parent := Node3D.new()
+	stage_parent.name = "FoliagePreviewLeaseTest"
+	root.add_child(stage_parent)
+	var stage_root := Node3D.new()
+	stage_parent.add_child(stage_root)
+	var after := _apply_plan(snapshot, plan)
+	var lease: Variant = adapter.stage_patch(stage_root, snapshot, after, plan)
+	var container := lease.get("container") as Node3D if lease is Dictionary else null
+	var sample: Dictionary = adapter.preview_visuals(snapshot, plan)
+	_check(lease is Dictionary and is_instance_valid(container)
+		and container.get_parent() == stage_parent
+		and container.get_child_count() == sample.get("placements", []).size(),
+		"Prepare stages exact planned flower scenes in a separate bounded preview layer")
+	var has_overlay := false
+	if is_instance_valid(container):
+		for preview: Node in container.get_children():
+			if preview.get_child_count() > 0 and _contains_preview_overlay(preview.get_child(0)):
+				has_overlay = true
+				break
+	_check(has_overlay, "The staged plants use the shared translucent disposable preview")
+	_check(adapter.rollback_patch(stage_root, lease)
+		and is_instance_valid(container) and container.is_queued_for_deletion(),
+		"Cancelling the workspace preview rolls its stage lease back")
+	await process_frame
+	var committed_lease: Variant = adapter.stage_patch(stage_root, snapshot, after, plan)
+	var committed_container := committed_lease.get("container") as Node3D \
+		if committed_lease is Dictionary else null
+	_check(adapter.commit_patch(stage_root, committed_lease),
+		"The foliage preview lease participates in the atomic edit commit")
+	adapter.finalize_patch(stage_root, committed_lease)
+	_check(is_instance_valid(committed_container)
+		and committed_container.is_queued_for_deletion(),
+		"Finalizing a successful commit releases all disposable plant ghosts")
+	stage_parent.queue_free()
+	await process_frame
+
+
+func _contains_preview_overlay(node: Node) -> bool:
+	if node is GeometryInstance3D \
+			and (node as GeometryInstance3D).material_overlay != null:
+		return true
+	for child: Node in node.get_children():
+		if _contains_preview_overlay(child):
+			return true
+	return false
 
 
 func _library_round_trip() -> void:
@@ -205,6 +265,8 @@ func _dense_stroke_benchmark(adapter: FoliageWorldAuthoringAdapter, snapshot: Di
 	var plan := adapter.build_patch_plan(stroke, snapshot)
 	var elapsed_usec := Time.get_ticks_usec() - started
 	var plant_count := int(plan.diagnostics.get("placement_count", 0)) if plan != null else 0
+	var visual_preview := adapter.preview_visuals(snapshot, plan) \
+		if plan != null else {"placements": [], "total_count": 0}
 	var bounds: AABB = adapter._stroke_bounds(stroke)
 	var min_site_x := floori(bounds.position.x / stroke.spacing_m)
 	var max_site_x := floori(bounds.end.x / stroke.spacing_m)
@@ -216,6 +278,9 @@ func _dense_stroke_benchmark(adapter: FoliageWorldAuthoringAdapter, snapshot: Di
 	_check(plan != null and plant_count > 500 \
 		and plant_count <= AdapterScript.MAX_PLACEMENTS_PER_STROKE,
 		"A dense bounded stroke completes within the per-stroke placement cap")
+	_check(int(visual_preview.get("total_count", -1)) == plant_count
+		and visual_preview.get("placements", []).size() <= AdapterScript.MAX_PREVIEW_VISUALS,
+		"Dense preview visuals preserve planned count with a bounded scene sample")
 
 
 func _typical_stroke_benchmark(adapter: FoliageWorldAuthoringAdapter,
@@ -236,6 +301,35 @@ func _typical_stroke_benchmark(adapter: FoliageWorldAuthoringAdapter,
 	_check(plan != null and plant_count > 0 \
 		and plant_count <= AdapterScript.MAX_PLACEMENTS_PER_STROKE,
 		"A typical mixed Forest Floor preview produces a bounded patch")
+	if plan != null:
+		var visuals := adapter.preview_visuals(snapshot, plan)
+		_check(visuals.get("placements", []).size() == plant_count,
+			"A typical stroke previews every planned plant in-world")
+
+
+func _catalog_provenance_policy() -> void:
+	var catalog := CatalogScript.format_catalog()
+	_check(int(catalog.get("minor", 0)) == 3,
+		"The game catalog advertises brush provenance minor 3")
+	_check(CatalogScript.is_foliage_brush_asset("nature.flower.painted_mixed")
+		and CatalogScript.is_foliage_brush_asset("nature.plant.moss_tuft"),
+		"Ground-scale blossoms and moss are trusted brush ingredients")
+	_check(not CatalogScript.is_foliage_brush_asset("nature.flower.floating_petals")
+		and not CatalogScript.is_foliage_brush_asset("nature.moss.creek_bank")
+		and not CatalogScript.is_foliage_brush_asset("nature.tree.ancient_oak"),
+		"Floating, mound and tree records are excluded from the brush policy")
+	var clover_definition := CatalogScript.asset_definition("nature.plant.painted_clover")
+	var origin_rule: Dictionary = clover_definition.get("overrides", {}).get("brush_origin", {})
+	_check(int(origin_rule.get("min_catalog_minor", 0)) == 3
+		and catalog.get("assets", {}).get("nature.plant.painted_clover", {}) \
+			.get("overrides", {}).get("brush_origin", {}).get("min_catalog_minor", 0) == 3,
+		"The formatted catalog whitelists typed brush provenance at minor 3")
+	var chunk := {"placements": [{
+		"asset_id": "nature.plant.painted_clover",
+		"overrides": {"brush_origin": 1.0},
+	}]}
+	_check(CatalogScript.required_catalog_minor_for_chunk(chunk) == 3,
+		"Saving painted foliage promotes its chunk to catalog minor 3")
 
 
 func _snapshot(include_hand: bool) -> Dictionary:

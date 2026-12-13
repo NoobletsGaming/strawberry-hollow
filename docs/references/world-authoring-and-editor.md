@@ -86,6 +86,32 @@ To place a waterfall, give a Flowing river two adjacent sections with at least 3
 
 Save the scene to keep authored water and placement settings. The translucent viewport meshes regenerate when you reopen it. Rooftop Gym uses the Still controls when you select `Zone5_SlopedSwimPool`.
 
+## Painted Foliage and My Brushes
+
+In Designer Mode, choose **Foliage** in the shared tool selector to paint a
+woodland mix onto ready terrain. Search the trusted Nature catalog and add only
+the flowers, plants, and moss that belong in the selected brush. Each ingredient
+has its own share; the shares can total less than 100 percent, leaving some
+sites empty. They cannot exceed 100 percent. **Test draft** applies unsaved
+recipe edits to a cancel-only in-world preview. The preview uses the same
+deterministic plant positions as the prepared edit, with a bounded translucent
+sample for dense strokes.
+
+The brush controls adjust a feathered dot, spacing, and one-to-many flower
+density. Release the pointer to prepare one shared world-edit preview. Choose
+**Apply** to commit it to the current working world or **Cancel** to discard it.
+Paint again to fill open sites while respecting the chosen spacing and any
+existing hand-placed plants. **Erase** removes only records created by a brush;
+hand-placed plants remain untouched. Both operations use the common Designer
+undo and redo history and can cross signed cell boundaries.
+
+**My Brushes** saves personal recipes through the app-level save service, so
+they are available when another world is opened. Use **Save as New** to preserve
+the current recipe while making a separate copy. The world revision stores
+committed plant placements and their trusted painted origin, so a saved world
+does not depend on the designer's personal recipe library. Reopened authored
+plants continue to use the shared proximity response.
+
 ## Bounded editor previews
 
 The current Scene Builder dock handles object placement in the editor. [Interactive Meadow](../../features/vegetation/interactive_meadow/interactive_meadow.gd) reads paint across Terrain3D regions. It samples grass and flowers on a deterministic world grid and groups them into small batches. Brush and height edits queue nearby batches, and moving a stone refreshes its old and new footprints. The [terrain guide](../../features/terrain/woodland/README.md#painting-interactive-meadow) explains the designer workflow.

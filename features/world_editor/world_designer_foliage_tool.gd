@@ -167,7 +167,10 @@ func _finish_pointer(intent: ShWorldEditorPointerIntent) -> void:
 		int(stroke_identity.seed), str(stroke_identity.id))
 	request_operation(ShWorldEditorOperation.preview(stroke))
 	stroke_ready.emit(_estimated_site_count())
-	report_status("Brush preview is ready. Apply to commit or cancel to discard.")
+	if apply_allowed:
+		report_status("Brush preview is ready. Apply to commit or cancel to discard.")
+	else:
+		report_status("Draft preview ready. Cancel to discard.")
 	if not confirm_strokes:
 		request_apply()
 

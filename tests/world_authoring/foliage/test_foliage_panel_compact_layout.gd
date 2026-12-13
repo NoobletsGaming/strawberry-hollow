@@ -28,6 +28,7 @@ const EditorOperation := preload("res://addons/sh_world_editor/types/sh_world_ed
 var _checks := 0
 var _failures := 0
 var _tool_operations: Array[ShWorldEditorOperation] = []
+var _tool_statuses: Array[String] = []
 
 
 func _initialize() -> void:
@@ -107,6 +108,7 @@ func _run() -> void:
 	_check(panel.get("_draft_preview") and not bool(tool.get("apply_allowed"))
 		and bool(tool.call("is_active")),
 		"testing a brush draft activates a cancel-only scratch tool")
+	tool.status_changed.connect(_on_tool_status)
 	editor.tool_operation_requested.connect(_on_tool_operation)
 	tool.call("handle_pointer", _pointer(PointerIntent.Phase.PRESS, 41, Vector2(50, 80)))
 	tool.call("handle_pointer", _pointer(PointerIntent.Phase.MOVE, 41, Vector2(72, 80)))
@@ -117,6 +119,8 @@ func _run() -> void:
 		and not _tool_operations.is_empty()
 		and _tool_operations[0].kind == EditorOperation.Kind.PREVIEW,
 		"a draft stroke produces a visible shared preview without an Apply button")
+	_check(_tool_statuses.has("Draft preview ready. Cancel to discard."),
+		"draft preview status never promises an Apply action")
 	tool.call("request_apply")
 	_check(not bool(tool.call("has_preview")) and _tool_operations.size() == 2
 		and _tool_operations.back().kind == EditorOperation.Kind.CANCEL,
@@ -161,6 +165,10 @@ func _focus_query(position: Vector2) -> ShWorldEditorFocusResult:
 
 func _on_tool_operation(operation: ShWorldEditorOperation) -> void:
 	_tool_operations.append(operation)
+
+
+func _on_tool_status(message: String) -> void:
+	_tool_statuses.append(message)
 
 
 func _check(condition: bool, message: String) -> void:

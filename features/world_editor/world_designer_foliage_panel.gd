@@ -984,8 +984,7 @@ func _foliage_items(items: Array[Dictionary]) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for item: Dictionary in items:
 		var asset_id := str(item.get("asset_id", ""))
-		if asset_id.begins_with("nature.flower.") or asset_id.begins_with("nature.plant.") \
-				or asset_id.begins_with("nature.moss."):
+		if CatalogScript.is_foliage_brush_asset(asset_id):
 			result.append(item.duplicate(true))
 	result.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		return str(left.get("name", "")) < str(right.get("name", ""))

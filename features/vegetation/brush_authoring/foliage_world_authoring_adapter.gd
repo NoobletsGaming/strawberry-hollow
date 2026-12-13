@@ -10,6 +10,7 @@ const MAX_STROKE_SPAN_M := 128.0
 const MAX_CANDIDATE_SITES := 40000
 const MAX_PATH_SITE_TESTS := 3000000
 const MAX_PLACEMENTS_PER_STROKE := 1600
+const MAX_PREVIEW_VISUALS := 64
 const MAX_DENSITY := 5
 const MAX_SPACING_M := 12.0
 const MIN_SPACING_M := 0.35
@@ -18,6 +19,7 @@ const WorldFormatScript := preload("res://addons/sh_world_format/world_format.gd
 const TerrainBrushScript := preload("res://addons/sh_terrain/brush.gd")
 const CatalogScript := preload("res://features/world_loading/authored_world_catalog.gd")
 const IntentScript := preload("res://features/vegetation/brush_authoring/foliage_stroke_intent.gd")
+const PreviewScript := preload("res://addons/sh_placement/scripts/sh_placement_preview.gd")
 
 var _last_build_code: StringName = &""
 var _last_build_detail := ""
@@ -133,6 +135,181 @@ func validate_patch(
 					or not WorldFormatScript.is_canonical_uuid(str(id_value)):
 				return &"foliage_added_unregistered_placement"
 	return &""
+
+
+## Create the bounded, disposable view from the exact proposed records. The
+## workspace owns this lease alongside the chunk replacement lease, so Cancel,
+## a failed handoff, and a successful commit all clear it through one path.
+func stage_patch(
+	root: Node,
+	before_snapshot: Dictionary,
+	after_snapshot: Dictionary,
+	plan: WorldAuthoringEdits.PatchPlan
+) -> Variant:
+	if not root is Node3D or not is_instance_valid(root) or plan == null \
+			or plan.feature_kind != FEATURE_KIND \
+			or after_snapshot.get("chunks") is not Dictionary:
+		return false
+	var visual_result := preview_visuals(before_snapshot, plan)
+	var placements: Array = visual_result.get("placements", [])
+	if placements.is_empty():
+		return null
+	var scene_ids: Array[String] = []
+	for placement_value: Variant in placements:
+		if not placement_value is Dictionary:
+			return false
+		var asset_id := str(placement_value.get("asset_id", ""))
+		if not _is_supported_asset(asset_id):
+			return false
+		if not scene_ids.has(asset_id):
+			scene_ids.append(asset_id)
+	var resolved := CatalogScript.resolve_asset_scenes(scene_ids)
+	if not bool(resolved.get("ok", false)):
+		return false
+	var sibling_parent := root.get_parent()
+	if sibling_parent == null:
+		return false
+	var container := Node3D.new()
+	container.name = "DesignerFoliagePreviews"
+	container.set_as_top_level(true)
+	container.process_mode = Node.PROCESS_MODE_DISABLED
+	container.set_meta(&"authoring_preview", true)
+	sibling_parent.add_child(container)
+	container.global_transform = (root as Node3D).global_transform
+	var scenes: Dictionary = resolved.get("assets", {})
+	for placement: Dictionary in placements:
+		var scene: PackedScene = scenes.get(str(placement.asset_id)) as PackedScene
+		var world_position: Variant = placement.get("world_position")
+		var rotation_values: Variant = placement.get("rotation_xyzw", [])
+		var scale := float(placement.get("scale", 1.0))
+		if scene == null or not world_position is Vector3 \
+				or not world_position.is_finite() \
+				or not rotation_values is Array or rotation_values.size() != 4 \
+				or not is_finite(scale) or scale <= 0.0:
+			container.queue_free()
+			return false
+		var rotation := Quaternion(float(rotation_values[0]), float(rotation_values[1]),
+			float(rotation_values[2]), float(rotation_values[3])).normalized()
+		var transform := Transform3D(Basis(rotation).scaled(Vector3.ONE * scale),
+			world_position)
+		var preview := PreviewScript.new() as ShPlacementPreview
+		if preview == null:
+			container.queue_free()
+			return false
+		container.add_child(preview)
+		if not preview.show_scene(scene, transform):
+			container.queue_free()
+			return false
+	return {
+		"container": container,
+		"owner_id": root.get_instance_id(),
+		"adapter_id": get_instance_id(),
+		"committed": false,
+		"total_count": int(visual_result.get("total_count", placements.size())),
+		"shown_count": placements.size(),
+	}
+
+
+func commit_patch(root: Node, lease: Variant) -> bool:
+	if not _preview_lease_matches(root, lease):
+		return false
+	var value: Dictionary = lease
+	value["committed"] = true
+	return true
+
+
+func rollback_patch(root: Node, lease: Variant) -> bool:
+	return _release_preview_lease(root, lease)
+
+
+func finalize_patch(root: Node, lease: Variant) -> void:
+	_release_preview_lease(root, lease)
+
+
+func _preview_lease_matches(root: Node, lease: Variant) -> bool:
+	if not lease is Dictionary or not is_instance_valid(root):
+		return false
+	var value: Dictionary = lease
+	return int(value.get("owner_id", 0)) == root.get_instance_id() \
+		and int(value.get("adapter_id", 0)) == get_instance_id() \
+		and is_instance_valid(value.get("container") as Node3D)
+
+
+func _release_preview_lease(root: Node, lease: Variant) -> bool:
+	if not lease is Dictionary or not is_instance_valid(root):
+		return false
+	var value: Dictionary = lease
+	if int(value.get("owner_id", 0)) != root.get_instance_id() \
+			or int(value.get("adapter_id", 0)) != get_instance_id():
+		return false
+	var container := value.get("container") as Node3D
+	if is_instance_valid(container):
+		container.queue_free()
+	return true
+
+
+## Derive a deterministic visual sample from the same proposed chunks that the
+## workspace will stage. Dense strokes keep the count but cap instantiated
+## preview scenes so preview cost stays bounded.
+func preview_visuals(
+	before_snapshot: Dictionary,
+	plan: WorldAuthoringEdits.PatchPlan,
+	limit: int = MAX_PREVIEW_VISUALS
+) -> Dictionary:
+	if plan == null or plan.feature_kind != FEATURE_KIND \
+			or not _valid_snapshot(before_snapshot) or limit <= 0:
+		return {"placements": [], "total_count": 0}
+	var before_chunks: Dictionary = before_snapshot.chunks
+	var candidates: Array[Dictionary] = []
+	for cell: Vector2i in plan.changed_cells:
+		var after_chunk: Variant = plan.changed_chunks.get(cell)
+		if not after_chunk is Dictionary:
+			continue
+		var before_chunk: Variant = before_chunks.get(cell, {})
+		var before_records := _records_by_id(before_chunk.get("placements", []) \
+			if before_chunk is Dictionary else [])
+		for record_value: Variant in after_chunk.get("placements", []):
+			if not record_value is Dictionary:
+				continue
+			var record: Dictionary = record_value
+			var placement_id := str(record.get("placement_id", ""))
+			var asset_id := str(record.get("asset_id", ""))
+			if before_records.has(placement_id) or not _is_painted_record(record) \
+					or not CatalogScript.is_foliage_brush_asset(asset_id):
+				continue
+			var position_values: Variant = record.get("position_m", [])
+			var rotation_values: Variant = record.get("rotation_xyzw", [])
+			if not position_values is Array or position_values.size() != 3 \
+					or not rotation_values is Array or rotation_values.size() != 4:
+				continue
+			var local_position := Vector3(float(position_values[0]),
+				float(position_values[1]), float(position_values[2]))
+			var world_position := WorldFormatScript.world_for_position(cell, local_position)
+			if not world_position.is_finite():
+				continue
+			candidates.append({
+				"placement_id": placement_id,
+				"asset_id": asset_id,
+				"world_position": world_position,
+				"rotation_xyzw": rotation_values.duplicate(),
+				"scale": float(record.get("scale", 1.0)),
+			})
+	candidates.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		return str(left.placement_id) < str(right.placement_id)
+	)
+	var total_count := candidates.size()
+	var sample: Array[Dictionary] = []
+	if total_count <= limit:
+		for candidate: Dictionary in candidates:
+			sample.append(candidate.duplicate(true))
+	else:
+		for sample_index in limit:
+			var candidate_index := floori(float(total_count) * 0.5)
+			if limit > 1:
+				candidate_index = floori(float(sample_index) * float(total_count - 1) \
+					/ float(limit - 1))
+			sample.append(candidates[candidate_index].duplicate(true))
+	return {"placements": sample, "total_count": total_count}
 
 
 func _paint(
@@ -377,12 +554,7 @@ func _valid_snapshot(snapshot: Dictionary) -> bool:
 
 
 func _is_supported_asset(asset_id: String) -> bool:
-	var definition := CatalogScript.asset_definition(asset_id)
-	if definition.is_empty():
-		return false
-	return asset_id.begins_with("nature.flower.") \
-		or asset_id.begins_with("nature.plant.") \
-		or asset_id.begins_with("nature.moss.")
+	return CatalogScript.is_foliage_brush_asset(asset_id)
 
 
 func _is_painted_record(record: Dictionary) -> bool:
