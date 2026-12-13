@@ -1,9 +1,11 @@
 class_name WorldAuthoringEdits
 extends RefCounted
 
-## Typed, in-memory move transactions over an immutable authored-world snapshot.
-## The durable revision writer consumes capture_snapshot().snapshot and its
-## dirty_cells; this class never opens files, loads scenes, or grants authority.
+## Typed, in-memory authoring transactions over an immutable authored-world
+## snapshot. MovePlacement remains the legacy placement API; trusted feature
+## adapters use PatchPlan for complete changed-cell payloads. The durable
+## revision writer consumes capture_snapshot().snapshot and dirty_cells; this
+## class never opens files, loads scenes, or grants authority.
 
 signal committed(receipt: Receipt)
 
@@ -111,6 +113,108 @@ class MovePlacement extends RefCounted:
 			_changes_scale = true
 
 
+## A trusted feature adapter's proposed complete chunk replacements. `changed_chunks`
+## contains only cells whose payload will be written. `read_cells` contains
+## additional support or neighbour cells needed for validation and readiness.
+## The workspace derives immutable before-payloads and the complete touched set.
+class PatchPlan extends RefCounted:
+	var _feature_kind: StringName
+	var feature_kind: StringName:
+		get: return _feature_kind
+	var _changed_chunks: Dictionary = {}
+	var changed_chunks: Dictionary:
+		get: return _changed_chunks
+	var _read_cells: Array[Vector2i] = []
+	var read_cells: Array[Vector2i]:
+		get: return _read_cells.duplicate()
+	var _bounds: Array[AABB] = []
+	var bounds: Array[AABB]:
+		get: return _bounds.duplicate()
+	var _diagnostics: Dictionary = {}
+	var diagnostics: Dictionary:
+		get: return _diagnostics.duplicate(true)
+	var _adapter_instance_id := 0
+	var adapter_instance_id: int:
+		get: return _adapter_instance_id
+
+	var changed_cells: Array[Vector2i]:
+		get: return _sorted_cells(_changed_chunks.keys())
+	var touched_cells: Array[Vector2i]:
+		get: return _sorted_union([_changed_chunks.keys(), _read_cells])
+
+	func _init(
+		kind: StringName = &"",
+		replacements: Dictionary = {},
+		reads: Array[Vector2i] = [],
+		operation_bounds: Array[AABB] = [],
+		diagnostic_data: Dictionary = {}
+	) -> void:
+		_feature_kind = kind
+		_changed_chunks = replacements.duplicate(true)
+		_read_cells = _sorted_cells(reads)
+		_bounds = operation_bounds.duplicate()
+		_diagnostics = diagnostic_data.duplicate(true)
+		_freeze_variant(_changed_chunks)
+		_freeze_variant(_diagnostics)
+
+	## Internal constructor for payload maps already frozen by the workspace.
+	## It avoids copying a second copy of large complete chunks during inverse.
+	static func _from_immutable(
+		kind: StringName,
+		replacements: Dictionary,
+		reads: Array[Vector2i],
+		operation_bounds: Array[AABB],
+		diagnostic_data: Dictionary,
+		adapter_id: int
+	) -> PatchPlan:
+		var plan := PatchPlan.new()
+		plan._feature_kind = kind
+		plan._changed_chunks = replacements
+		plan._read_cells = plan._sorted_cells(reads)
+		plan._bounds = operation_bounds.duplicate()
+		plan._diagnostics = diagnostic_data.duplicate(true)
+		plan._freeze_variant(plan._diagnostics)
+		plan._adapter_instance_id = adapter_id
+		return plan
+
+	func _bind_adapter(adapter: RefCounted) -> bool:
+		if adapter == null or not is_instance_valid(adapter):
+			return false
+		_adapter_instance_id = adapter.get_instance_id()
+		return true
+
+	func _sorted_cells(values: Array) -> Array[Vector2i]:
+		var unique: Dictionary = {}
+		for value: Variant in values:
+			if value is Vector2i:
+				unique[value] = true
+		var result: Array[Vector2i] = []
+		result.assign(unique.keys())
+		result.sort_custom(func(left: Vector2i, right: Vector2i) -> bool:
+			return left.x < right.x if left.x != right.x else left.y < right.y
+		)
+		return result
+
+	func _sorted_union(groups: Array) -> Array[Vector2i]:
+		var values: Array = []
+		for group: Variant in groups:
+			if group is Array:
+				values.append_array(group)
+			elif group is Dictionary:
+				values.append_array(group.keys())
+		return _sorted_cells(values)
+
+	func _freeze_variant(value: Variant) -> void:
+		if value is Dictionary:
+			for key: Variant in value.keys():
+				_freeze_variant(value[key])
+			value.make_read_only()
+		elif value is Array:
+			for index in value.size():
+				_freeze_variant(value[index])
+			value.make_read_only()
+
+
 class Preview extends RefCounted:
 	var _token := 0
 	var token: int:
@@ -148,6 +252,18 @@ class Preview extends RefCounted:
 	var _diagnostics: Dictionary = {}
 	var diagnostics: Dictionary:
 		get: return _diagnostics.duplicate(true)
+	var _feature_kind: StringName = &"placement.move"
+	var feature_kind: StringName:
+		get: return _feature_kind
+	var _patch_plan: PatchPlan
+	var patch_plan: PatchPlan:
+		get: return _patch_plan
+	var _before_chunks: Dictionary = {}
+	var before_chunks: Dictionary:
+		get: return _before_chunks
+	var _after_chunks: Dictionary = {}
+	var after_chunks: Dictionary:
+		get: return _after_chunks
 
 	func _init(
 		preview_token: int = 0,
@@ -221,6 +337,37 @@ class Receipt extends RefCounted:
 	var _diagnostics: Dictionary = {}
 	var diagnostics: Dictionary:
 		get: return _diagnostics.duplicate(true)
+	var _feature_kind: StringName = &"placement.move"
+	var feature_kind: StringName:
+		get: return _feature_kind
+	var _patch_plan: PatchPlan
+	var patch_plan: PatchPlan:
+		get: return _patch_plan
+	var _before_chunks: Dictionary = {}
+	var before_chunks: Dictionary:
+		get: return _before_chunks
+	var _after_chunks: Dictionary = {}
+	var after_chunks: Dictionary:
+		get: return _after_chunks
+	var _cell_lineage_before: Dictionary = {}
+	var cell_lineage_before: Dictionary:
+		get: return _cell_lineage_before.duplicate()
+	var _cell_lineage_after: Dictionary = {}
+	var cell_lineage_after: Dictionary:
+		get: return _cell_lineage_after.duplicate()
+	var _record_lineage_before := 0
+	var record_lineage_before: int:
+		get: return _record_lineage_before
+	var _record_lineage_after := 0
+	var record_lineage_after: int:
+		get: return _record_lineage_after
+	var _record_lineage_before_by_id: Dictionary = {}
+	var record_lineage_before_by_id: Dictionary:
+		get: return _record_lineage_before_by_id.duplicate()
+	var _record_lineage_after_by_id: Dictionary = {}
+	var record_lineage_after_by_id: Dictionary:
+		get: return _record_lineage_after_by_id.duplicate()
+	var _inverse_consumed := false
 
 	func _init(
 		receipt_id: int = 0,
@@ -355,7 +502,9 @@ var _world_id: StringName = &""
 var _base_revision_id: StringName = &""
 var _sequence := 0
 var _cell_versions: Dictionary = {}
+var _cell_lineages: Dictionary = {}
 var _record_versions: Dictionary = {}
+var _record_lineages: Dictionary = {}
 var _record_cells: Dictionary = {}
 var _dirty_cells: Dictionary = {}
 var _previews: Dictionary = {}
@@ -366,6 +515,7 @@ var _bound := false
 var _closed := false
 var _busy := false
 var _close_requested := false
+var _lineage_serial := 1
 
 static var _next_workspace_epoch := 1
 static var _next_preview_token := 1
@@ -414,7 +564,9 @@ func bind(initial_snapshot: Dictionary, bindings: Dictionary) -> Result:
 	_world_id = StringName(manifest.get("level_id", ""))
 	_base_revision_id = StringName(manifest.get("revision_id", ""))
 	_cell_versions.clear()
+	_cell_lineages.clear()
 	_record_versions.clear()
+	_record_lineages.clear()
 	_record_cells.clear()
 	_dirty_cells.clear()
 	for cell_value: Variant in chunks.keys():
@@ -427,6 +579,7 @@ func bind(initial_snapshot: Dictionary, bindings: Dictionary) -> Result:
 			_busy = false
 			return _result(Code.INVALID_INPUT, &"invalid_chunk_record", {"cell": cell})
 		_cell_versions[cell] = 0
+		_cell_lineages[cell] = 0
 		var placements: Array = chunk.placements
 		for placement_value: Variant in placements:
 			if not placement_value is Dictionary:
@@ -443,6 +596,7 @@ func bind(initial_snapshot: Dictionary, bindings: Dictionary) -> Result:
 				return _result(Code.INVALID_INPUT, &"duplicate_placement_id", {"placement_id": placement_id})
 			_record_cells[placement_id] = cell
 			_record_versions[placement_id] = 0
+			_record_lineages[placement_id] = 0
 			if not _record_shape_is_valid(placement):
 				_busy = false
 				return _result(Code.INVALID_INPUT, &"invalid_placement_transform", {"placement_id": placement_id})
@@ -559,13 +713,103 @@ func preview(intent: MovePlacement, expected: Stamp, authority: RefCounted) -> R
 		"authority_id": authority.get_instance_id(),
 		"workspace_epoch": _workspace_epoch,
 		"base_revision_id": _base_revision_id,
+		"workspace_sequence": _sequence,
 		"record_version": int(_record_versions.get(id, -1)),
 		"cell_versions": _versions_for(touched),
+		"cell_lineages": _lineages_for(touched),
 		"lease": null,
 		"has_lease": false,
 	}
 	_previews[token] = preview_state
 	return _finish_callback_result(Code.ACCEPTED, &"preview_created", {"token": token}, true, item)
+
+
+## Create a disposable preview from a trusted game feature adapter's plan.
+## Plans contain full replacement payloads only for changed cells; read cells
+## are retained for validation and readiness but are never marked dirty.
+func preview_patch(plan: PatchPlan, expected: Stamp, authority: RefCounted) -> Result:
+	if not _can_mutate():
+		return _state_failure()
+	if not _bound:
+		return _result(Code.NOT_BOUND, &"not_bound")
+	if not _bindings_are_valid():
+		return _result(Code.BINDINGS_EXPIRED, &"bindings_expired")
+	if not _bindings.get("validate_patch", Callable()).is_valid() \
+			or not _bindings.get("stage_patch", Callable()).is_valid():
+		return _result(Code.BINDINGS_EXPIRED, &"patch_bindings_unavailable")
+	_busy = true
+	if plan == null or plan.feature_kind.is_empty() or plan.adapter_instance_id == 0 \
+			or plan.changed_chunks.is_empty() or not _stamp_has_identity(expected):
+		return _finish_callback_result(Code.INVALID_INPUT, &"invalid_patch_plan")
+	if not _authorized(authority, &"feature_preview", plan.feature_kind):
+		return _finish_callback_result(Code.NOT_AUTHORIZED, &"not_authorized")
+	var changed := plan.changed_cells
+	var touched := plan.touched_cells
+	if changed.is_empty() or touched.is_empty():
+		return _finish_callback_result(Code.INVALID_INPUT, &"invalid_patch_cells")
+	for cell: Vector2i in changed:
+		if not touched.has(cell):
+			return _finish_callback_result(Code.INVALID_INPUT, &"invalid_patch_cells")
+	for cell: Vector2i in changed:
+		var chunk: Variant = plan.changed_chunks.get(cell)
+		if not _replacement_chunk_is_well_formed(cell, chunk):
+			return _finish_callback_result(Code.INVALID_INPUT, &"invalid_patch_chunk", {"cell": cell})
+	var scope_result := _cells_are_in_scope(touched)
+	if not scope_result.ok:
+		if scope_result.get("expired", false):
+			return _finish_callback_result(Code.BINDINGS_EXPIRED, &"scope_binding_expired")
+		return _finish_callback_result(Code.OUT_OF_SCOPE, &"patch_outside_world_scope", {
+			"cell": scope_result.cell,
+			"touched_cells": touched,
+		})
+	if not _stamp_matches(expected, touched, plan.feature_kind):
+		return _finish_callback_result(Code.STALE, &"stale_workspace", {
+			"touched_cells": touched,
+			"expected_stamp": expected,
+			"current_stamp": workspace_stamp(),
+		})
+	var before_chunks := _chunks_for_cells(_snapshot, changed)
+	var after_chunks := plan.changed_chunks
+	var after_snapshot := _snapshot_with_replacements(_snapshot, after_chunks)
+	if after_snapshot.is_empty():
+		return _finish_callback_result(Code.INVALID_INPUT, &"invalid_patch_snapshot")
+	if _chunk_maps_equal(before_chunks, after_chunks):
+		return _finish_callback_result(Code.NO_OP, &"no_change", {
+			"feature_kind": plan.feature_kind,
+			"changed_cells": [],
+		}, true)
+	var validation_reason := _validate_patch(plan.feature_kind, _snapshot, after_snapshot, plan)
+	if validation_reason != &"":
+		return _finish_callback_result(Code.INVALID_MOVE, validation_reason, {
+			"feature_kind": plan.feature_kind,
+			"changed_cells": changed,
+			"touched_cells": touched,
+		})
+	var token := _next_preview_token
+	_next_preview_token += 1
+	var item := Preview.new(token, &"", Vector2i.ZERO, Vector2i.ZERO,
+		changed, touched, {}, {}, _combined_bounds(plan.bounds), _combined_bounds(plan.bounds),
+		plan.diagnostics)
+	item._feature_kind = plan.feature_kind
+	item._patch_plan = plan
+	item._before_chunks = before_chunks
+	item._after_chunks = after_chunks
+	var preview_state := {
+		"preview": item,
+		"authority_id": authority.get_instance_id(),
+		"workspace_epoch": _workspace_epoch,
+		"base_revision_id": _base_revision_id,
+		"workspace_sequence": _sequence,
+		"cell_versions": _versions_for(touched),
+		"cell_lineages": _lineages_for(touched),
+		"lease": null,
+		"has_lease": false,
+	}
+	_previews[token] = preview_state
+	return _finish_callback_result(Code.ACCEPTED, &"preview_created", {
+		"token": token,
+		"feature_kind": plan.feature_kind,
+	}, true, item)
 
 
 ## Await all affected views, then stage (but do not publish) their scene handoff.
@@ -581,9 +825,12 @@ func prepare_preview(token: int, authority: RefCounted) -> Result:
 	if state.is_empty():
 		return _finish_callback_result(Code.PREVIEW_NOT_FOUND, &"preview_not_found")
 	var item: Preview = state.preview
+	var is_patch := item.patch_plan != null
+	var authorize_operation := &"feature_prepare" if is_patch else &"move_prepare"
+	var authorization_id := item.feature_kind if is_patch else item.placement_id
 	if not _same_preview_authority(state, authority):
 		return _finish_callback_result(Code.NOT_AUTHORIZED, &"preview_authority_mismatch")
-	if not _authorized(authority, &"move_prepare", item.placement_id):
+	if not _authorized(authority, authorize_operation, authorization_id):
 		var revoked_rollback_ok := _discard_preview(token)
 		return _finish_callback_result(Code.NOT_AUTHORIZED if revoked_rollback_ok else Code.ROLLBACK_FAILED,
 			&"not_authorized", {}, false, item)
@@ -595,8 +842,7 @@ func prepare_preview(token: int, authority: RefCounted) -> Result:
 		})
 	if item.prepared:
 		return _finish_callback_result(Code.ACCEPTED, &"already_prepared", {}, true, item)
-	var validation_reason := _validate_move(item.before, item.after, item.source_cell,
-		item.destination_cell, item.touched_cells)
+	var validation_reason := _validate_preview_item(item)
 	if validation_reason != &"":
 		_previews.erase(token)
 		return _finish_callback_result(Code.INVALID_MOVE, validation_reason, {}, false, item)
@@ -618,14 +864,20 @@ func prepare_preview(token: int, authority: RefCounted) -> Result:
 			"before_bounds": item.before_bounds,
 			"after_bounds": item.after_bounds,
 		}, false, item)
-	if not _same_preview_authority(state, authority) or not _authorized(authority, &"move_prepare", item.placement_id):
+	if not _same_preview_authority(state, authority) \
+			or not _authorized(authority, authorize_operation, authorization_id):
 		_previews.erase(token)
 		return _finish_callback_result(Code.NOT_AUTHORIZED, &"authority_expired_during_prepare")
 	if not _preview_versions_match(state):
 		_previews.erase(token)
 		return _finish_callback_result(Code.STALE, &"stale_after_readiness", {"token": token})
-	var lease: Variant = _bindings.stage_handoff.call(item.before, item.after,
-		item.changed_cells, item.touched_cells)
+	var lease: Variant
+	if is_patch:
+		var after_snapshot := _snapshot_with_replacements(_snapshot, item.after_chunks)
+		lease = _bindings.stage_patch.call(_snapshot, after_snapshot, item.patch_plan)
+	else:
+		lease = _bindings.stage_handoff.call(item.before, item.after,
+			item.changed_cells, item.touched_cells)
 	if lease is bool and not lease:
 		return _finish_callback_result(Code.STAGE_FAILED, &"scene_handoff_stage_failed", {
 			"token": token,
@@ -663,9 +915,12 @@ func apply(token: int, expected: Stamp, authority: RefCounted) -> Result:
 	if state.is_empty():
 		return _finish_callback_result(Code.PREVIEW_NOT_FOUND, &"preview_not_found")
 	var item: Preview = state.preview
+	var is_patch := item.patch_plan != null
+	var authorize_operation := &"feature_apply" if is_patch else &"move_apply"
+	var authorization_id := item.feature_kind if is_patch else item.placement_id
 	if not _same_preview_authority(state, authority):
 		return _finish_callback_result(Code.NOT_AUTHORIZED, &"preview_authority_mismatch")
-	if not _authorized(authority, &"move_apply", item.placement_id):
+	if not _authorized(authority, authorize_operation, authorization_id):
 		var revoked_rollback_ok := _discard_preview(token)
 		return _finish_callback_result(Code.NOT_AUTHORIZED if revoked_rollback_ok else Code.ROLLBACK_FAILED,
 			&"not_authorized", {}, false, item)
@@ -691,7 +946,8 @@ func apply(token: int, expected: Stamp, authority: RefCounted) -> Result:
 		var cancel_rollback_ok := _discard_preview(token)
 		return _finish_callback_result(Code.PREVIEW_CANCELLED if cancel_rollback_ok else Code.ROLLBACK_FAILED,
 			&"cancelled_during_apply")
-	if not _same_preview_authority(state, authority) or not _authorized(authority, &"move_apply", item.placement_id):
+	if not _same_preview_authority(state, authority) \
+			or not _authorized(authority, authorize_operation, authorization_id):
 		var auth_rollback_ok := _discard_preview(token)
 		return _finish_callback_result(Code.NOT_AUTHORIZED if auth_rollback_ok else Code.ROLLBACK_FAILED,
 			&"authority_expired_during_apply")
@@ -703,8 +959,15 @@ func apply(token: int, expected: Stamp, authority: RefCounted) -> Result:
 		var stale_rollback_ok := _discard_preview(token)
 		return _finish_callback_result(Code.STALE if stale_rollback_ok else Code.ROLLBACK_FAILED,
 			&"stale_after_handoff")
-	var receipt := _apply_record_change(item.placement_id, item.before, item.after,
-		item.source_cell, item.destination_cell, item.changed_cells, item.touched_cells, 0, item.diagnostics)
+	var receipt: Receipt
+	if is_patch:
+		receipt = _apply_patch_change(item.patch_plan, item.before_chunks,
+			item.after_chunks, item.changed_cells, item.touched_cells, 0,
+			item.diagnostics, {}, {})
+	else:
+		receipt = _apply_record_change(item.placement_id, item.before, item.after,
+			item.source_cell, item.destination_cell, item.changed_cells,
+			item.touched_cells, 0, item.diagnostics)
 	_previews.erase(token)
 	_receipts[receipt.id] = receipt
 	var result := _result(Code.ACCEPTED, &"committed", {"token": token}, true, null, receipt)
@@ -744,10 +1007,17 @@ func apply_inverse(receipt_id: int, expected: Stamp, authority: RefCounted) -> R
 		return _result(Code.NOT_BOUND, &"not_bound")
 	if not _bindings_are_valid():
 		return _result(Code.BINDINGS_EXPIRED, &"bindings_expired")
+	var existing_receipt := _receipts.get(receipt_id) as Receipt
+	if existing_receipt != null and existing_receipt.patch_plan != null:
+		return await _apply_patch_inverse(receipt_id, expected, authority)
 	_busy = true
 	var receipt: Receipt = _receipts.get(receipt_id)
 	if receipt == null:
 		return _finish_callback_result(Code.INVALID_RECEIPT, &"unknown_receipt")
+	if receipt._inverse_consumed:
+		return _finish_callback_result(Code.INVERSE_CONFLICT, &"receipt_already_inverted", {
+			"receipt_id": receipt_id,
+		})
 	if not _authorized(authority, &"move_inverse", receipt.placement_id):
 		return _finish_callback_result(Code.NOT_AUTHORIZED, &"not_authorized")
 	if not _stamp_matches(expected, receipt.touched_cells, receipt.placement_id):
@@ -755,17 +1025,11 @@ func apply_inverse(receipt_id: int, expected: Stamp, authority: RefCounted) -> R
 			"receipt_id": receipt_id,
 			"touched_cells": receipt.touched_cells,
 		})
-	if int(_record_versions.get(receipt.placement_id, -1)) != receipt.after_record_version:
+	if int(_record_lineages.get(receipt.placement_id, -1)) != receipt.record_lineage_after:
 		return _finish_callback_result(Code.INVERSE_CONFLICT, &"placement_changed_since_receipt", {
 			"receipt_id": receipt_id,
 			"placement_id": receipt.placement_id,
 		})
-	for cell: Vector2i in receipt.touched_cells:
-		if int(_cell_versions.get(cell, -1)) != int(receipt.cell_versions_after.get(cell, -1)):
-			return _finish_callback_result(Code.INVERSE_CONFLICT, &"touched_cell_changed_since_receipt", {
-				"receipt_id": receipt_id,
-				"cell": cell,
-			})
 	var current_record: Dictionary = _find_placement(receipt.placement_id)
 	if not _same_placement(current_record, receipt.after):
 		return _finish_callback_result(Code.INVERSE_CONFLICT, &"placement_payload_changed_since_receipt", {
@@ -810,7 +1074,7 @@ func apply_inverse(receipt_id: int, expected: Stamp, authority: RefCounted) -> R
 	if not _authorized(authority, &"move_inverse", receipt.placement_id):
 		return _finish_callback_result(Code.NOT_AUTHORIZED, &"authority_expired_during_inverse")
 	if not _stamp_matches(expected, touched, receipt.placement_id) \
-			or int(_record_versions.get(receipt.placement_id, -1)) != receipt.after_record_version:
+			or int(_record_lineages.get(receipt.placement_id, -1)) != receipt.record_lineage_after:
 		return _finish_callback_result(Code.INVERSE_CONFLICT, &"inverse_became_stale")
 	var lease: Variant = _bindings.stage_handoff.call(receipt.after, restored_record, changed, touched)
 	if lease is bool and not lease:
@@ -834,7 +1098,7 @@ func apply_inverse(receipt_id: int, expected: Stamp, authority: RefCounted) -> R
 		return _finish_callback_result(Code.NOT_AUTHORIZED if auth_rollback_ok else Code.ROLLBACK_FAILED,
 			&"authority_expired_during_inverse_commit")
 	if not _stamp_matches(expected, touched, receipt.placement_id) \
-			or int(_record_versions.get(receipt.placement_id, -1)) != receipt.after_record_version:
+			or int(_record_lineages.get(receipt.placement_id, -1)) != receipt.record_lineage_after:
 		var stale_rollback_ok := _rollback_lease(lease)
 		return _finish_callback_result(Code.INVERSE_CONFLICT if stale_rollback_ok else Code.ROLLBACK_FAILED,
 			&"inverse_stale_after_handoff")
@@ -844,9 +1108,116 @@ func apply_inverse(receipt_id: int, expected: Stamp, authority: RefCounted) -> R
 			"original": receipt.diagnostics,
 			"old_world_bounds": footprint_old.bounds,
 			"new_world_bounds": footprint_new.bounds,
-		})
+		}, _restorable_lineages(receipt), receipt.record_lineage_before)
+	receipt._inverse_consumed = true
 	_receipts[inverse.id] = inverse
 	var result := _result(Code.ACCEPTED, &"inverse_committed", {"receipt_id": receipt_id}, true, null, inverse)
+	_busy = false
+	committed.emit(inverse)
+	_finalize_close_if_requested()
+	return result
+
+
+func _apply_patch_inverse(
+	receipt_id: int,
+	expected: Stamp,
+	authority: RefCounted
+) -> Result:
+	if not _can_mutate():
+		return _state_failure()
+	if not _bound or not _bindings_are_valid():
+		return _result(Code.BINDINGS_EXPIRED, &"bindings_expired")
+	var receipt := _receipts.get(receipt_id) as Receipt
+	if receipt == null or receipt.patch_plan == null:
+		return _result(Code.INVALID_RECEIPT, &"unknown_patch_receipt")
+	if receipt._inverse_consumed:
+		return _result(Code.INVERSE_CONFLICT, &"receipt_already_inverted", {
+			"receipt_id": receipt_id,
+		})
+	if not _bindings.get("validate_patch", Callable()).is_valid() \
+			or not _bindings.get("stage_patch", Callable()).is_valid():
+		return _result(Code.BINDINGS_EXPIRED, &"patch_bindings_unavailable")
+	_busy = true
+	if not _authorized(authority, &"feature_inverse", receipt.feature_kind):
+		return _finish_callback_result(Code.NOT_AUTHORIZED, &"not_authorized")
+	if not _stamp_matches(expected, receipt.touched_cells, receipt.feature_kind):
+		return _finish_callback_result(Code.STALE, &"stale_inverse_request", {
+			"receipt_id": receipt_id,
+			"touched_cells": receipt.touched_cells,
+		})
+	if not _lineages_match(receipt.changed_cells, receipt._cell_lineage_after) \
+			or not _record_lineages_match(receipt.record_lineage_after_by_id) \
+			or not _patch_payloads_match_current(receipt):
+		return _finish_callback_result(Code.INVERSE_CONFLICT, &"patch_data_changed_since_receipt", {
+			"receipt_id": receipt_id,
+		})
+
+	var inverse_plan := PatchPlan._from_immutable(receipt.feature_kind,
+		receipt.before_chunks, _cells_not_in(receipt.touched_cells, receipt.changed_cells),
+		receipt.patch_plan.bounds,
+		{"inverse_of": receipt.id, "original": receipt.diagnostics},
+		receipt.patch_plan.adapter_instance_id)
+	var changed := receipt.changed_cells
+	var touched := receipt.touched_cells
+	var before_chunks := _chunks_for_cells(_snapshot, changed)
+	var after_snapshot := _snapshot_with_replacements(_snapshot, inverse_plan.changed_chunks)
+	var validation_reason := _validate_patch(receipt.feature_kind, _snapshot, after_snapshot, inverse_plan)
+	if validation_reason != &"":
+		return _finish_callback_result(Code.INVALID_MOVE, validation_reason, {
+			"receipt_id": receipt_id,
+			"feature_kind": receipt.feature_kind,
+		})
+	var is_ready: bool = await _bindings.cells_ready.call(touched)
+	if _close_requested or _closed:
+		_finalize_close_if_requested()
+		return _finish_callback_result(Code.CLOSED, &"closed_during_inverse_prepare")
+	if not _bindings_are_valid():
+		return _finish_callback_result(Code.BINDINGS_EXPIRED, &"bindings_expired_during_inverse_prepare")
+	if not is_ready:
+		return _finish_callback_result(Code.READINESS_FAILED, &"inverse_cells_not_ready", {
+			"touched_cells": touched,
+		})
+	if not _authorized(authority, &"feature_inverse", receipt.feature_kind):
+		return _finish_callback_result(Code.NOT_AUTHORIZED, &"authority_expired_during_inverse")
+	if not _stamp_matches(expected, touched, receipt.feature_kind) \
+			or not _lineages_match(changed, receipt._cell_lineage_after) \
+			or not _record_lineages_match(receipt.record_lineage_after_by_id) \
+			or not _patch_payloads_match_current(receipt):
+		return _finish_callback_result(Code.INVERSE_CONFLICT, &"inverse_became_stale")
+	var lease: Variant = _bindings.stage_patch.call(_snapshot, after_snapshot, inverse_plan)
+	if lease is bool and not lease:
+		return _finish_callback_result(Code.STAGE_FAILED, &"inverse_patch_stage_failed")
+	var handed_off: bool = await _bindings.commit_handoff.call(lease)
+	if _close_requested or _closed:
+		var close_rollback_ok := _rollback_lease(lease)
+		_finalize_close_if_requested()
+		return _finish_callback_result(Code.CLOSED if close_rollback_ok else Code.ROLLBACK_FAILED,
+			&"closed_during_inverse_commit")
+	if not _bindings_are_valid():
+		var expired_rollback_ok := _rollback_lease(lease)
+		return _finish_callback_result(Code.BINDINGS_EXPIRED if expired_rollback_ok else Code.ROLLBACK_FAILED,
+			&"bindings_expired_during_inverse_commit")
+	if not handed_off:
+		var handoff_rollback_ok := _rollback_lease(lease)
+		return _finish_callback_result(Code.HANDOFF_FAILED if handoff_rollback_ok else Code.ROLLBACK_FAILED,
+			&"inverse_patch_commit_failed")
+	if not _authorized(authority, &"feature_inverse", receipt.feature_kind) \
+			or not _stamp_matches(expected, touched, receipt.feature_kind) \
+			or not _lineages_match(changed, receipt._cell_lineage_after) \
+			or not _record_lineages_match(receipt.record_lineage_after_by_id) \
+			or not _patch_payloads_match_current(receipt):
+		var stale_rollback_ok := _rollback_lease(lease)
+		return _finish_callback_result(Code.INVERSE_CONFLICT if stale_rollback_ok else Code.ROLLBACK_FAILED,
+			&"inverse_stale_after_handoff")
+	var inverse := _apply_patch_change(inverse_plan, before_chunks,
+		inverse_plan.changed_chunks, changed, touched, receipt.id,
+		inverse_plan.diagnostics, receipt._cell_lineage_before,
+		receipt.record_lineage_before_by_id)
+	receipt._inverse_consumed = true
+	_receipts[inverse.id] = inverse
+	var result := _result(Code.ACCEPTED, &"inverse_committed", {
+		"receipt_id": receipt_id,
+	}, true, null, inverse)
 	_busy = false
 	committed.emit(inverse)
 	_finalize_close_if_requested()
@@ -859,7 +1230,7 @@ func snapshot() -> Dictionary:
 	return _snapshot
 
 
-## Cells whose placement payload differs from the last acknowledged save.
+## Cells whose complete payload differs from the last acknowledged save.
 func dirty_cells() -> Array[Vector2i]:
 	return _sorted_cells(_dirty_cells.keys())
 
@@ -990,13 +1361,18 @@ func _stamp_matches(stamp: Stamp, cells: Array[Vector2i], placement_id: StringNa
 func _preview_versions_match(state: Dictionary) -> bool:
 	var item: Preview = state.preview
 	if int(state.get("workspace_epoch", -1)) != _workspace_epoch \
-			or StringName(state.get("base_revision_id", &"")) != _base_revision_id:
+			or StringName(state.get("base_revision_id", &"")) != _base_revision_id \
+			or int(state.get("workspace_sequence", -1)) != _sequence:
 		return false
-	if int(_record_versions.get(item.placement_id, -1)) != int(state.record_version):
+	if item.patch_plan == null and int(_record_versions.get(item.placement_id, -1)) != int(state.record_version):
 		return false
 	var expected_cells: Dictionary = state.cell_versions
 	for cell: Vector2i in item.touched_cells:
 		if int(expected_cells.get(cell, -1)) != int(_cell_versions.get(cell, -1)):
+			return false
+	var expected_lineages: Dictionary = state.cell_lineages
+	for cell: Vector2i in item.touched_cells:
+		if int(expected_lineages.get(cell, -1)) != int(_cell_lineages.get(cell, -1)):
 			return false
 	return true
 
@@ -1191,6 +1567,200 @@ func _validate_move(
 	return &"invalid_validation_result"
 
 
+func _validate_preview_item(item: Preview) -> StringName:
+	if item == null:
+		return &"invalid_preview"
+	if item.patch_plan != null:
+		var after_snapshot := _snapshot_with_replacements(_snapshot, item.after_chunks)
+		if after_snapshot.is_empty():
+			return &"invalid_patch_snapshot"
+		return _validate_patch(item.feature_kind, _snapshot, after_snapshot, item.patch_plan)
+	return _validate_move(item.before, item.after, item.source_cell,
+		item.destination_cell, item.touched_cells)
+
+
+func _validate_patch(
+	feature_kind: StringName,
+	before_snapshot: Dictionary,
+	after_snapshot: Dictionary,
+	plan: PatchPlan
+) -> StringName:
+	if plan == null or feature_kind.is_empty() or plan.feature_kind != feature_kind \
+		or plan.adapter_instance_id == 0:
+		return &"invalid_patch_adapter"
+	var changed := plan.changed_cells
+	var changed_set: Dictionary = {}
+	for cell: Vector2i in changed:
+		changed_set[cell] = true
+	var after_ids: Dictionary = {}
+	for cell: Vector2i in changed:
+		var chunk: Dictionary = plan.changed_chunks.get(cell, {})
+		for placement_value: Variant in chunk.get("placements", []):
+			if not placement_value is Dictionary:
+				return &"invalid_patch_placement"
+			var placement_id := StringName(str(placement_value.get("placement_id", "")))
+			if placement_id.is_empty() or after_ids.has(placement_id):
+				return &"duplicate_patch_placement_id"
+			after_ids[placement_id] = cell
+			if _record_cells.has(placement_id) and not changed_set.has(_record_cells[placement_id]):
+				return &"placement_id_already_owned"
+	var validator: Callable = _bindings.get("validate_patch", Callable())
+	if not validator.is_valid():
+		return &"patch_validation_unavailable"
+	var outcome: Variant = validator.call(feature_kind, before_snapshot,
+		after_snapshot, plan)
+	if outcome == null:
+		return &""
+	if outcome is StringName:
+		return outcome
+	if outcome is String:
+		return StringName(outcome)
+	if outcome is bool:
+		return &"" if outcome else &"patch_validation_rejected"
+	return &"invalid_patch_validation_result"
+
+
+func _replacement_chunk_is_well_formed(cell: Vector2i, chunk_value: Variant) -> bool:
+	if not chunk_value is Dictionary:
+		return false
+	var chunk: Dictionary = chunk_value
+	var encoded_cell: Variant = chunk.get("cell", null)
+	if not encoded_cell is Array or encoded_cell.size() != 2 \
+			or typeof(encoded_cell[0]) != TYPE_INT or typeof(encoded_cell[1]) != TYPE_INT \
+			or Vector2i(int(encoded_cell[0]), int(encoded_cell[1])) != cell:
+		return false
+	if not chunk.get("height_samples_m", null) is Array \
+			or not chunk.get("placements", null) is Array:
+		return false
+	return true
+
+
+func _snapshot_with_replacements(snapshot: Dictionary, replacements: Dictionary) -> Dictionary:
+	if not snapshot.get("chunks", null) is Dictionary or replacements.is_empty():
+		return {}
+	var chunks: Dictionary = snapshot.chunks.duplicate(false)
+	for cell_value: Variant in replacements.keys():
+		if not cell_value is Vector2i or not chunks.has(cell_value) \
+				or not _replacement_chunk_is_well_formed(cell_value, replacements[cell_value]):
+			return {}
+		chunks[cell_value] = replacements[cell_value]
+	var result := snapshot.duplicate(false)
+	result["chunks"] = chunks
+	_freeze_variant(result)
+	return result
+
+
+func _chunks_for_cells(snapshot: Dictionary, cells: Array[Vector2i]) -> Dictionary:
+	var chunks: Dictionary = {}
+	var source: Dictionary = snapshot.get("chunks", {})
+	for cell: Vector2i in cells:
+		if source.has(cell):
+			chunks[cell] = source[cell]
+	_freeze_variant(chunks)
+	return chunks
+
+
+func _chunk_maps_equal(left: Dictionary, right: Dictionary) -> bool:
+	if left.size() != right.size():
+		return false
+	for cell_value: Variant in left.keys():
+		if not right.has(cell_value) or left[cell_value] != right[cell_value]:
+			return false
+	return true
+
+
+func _combined_bounds(values: Array[AABB]) -> AABB:
+	if values.is_empty():
+		return AABB()
+	var combined := values[0]
+	for index in range(1, values.size()):
+		combined = combined.merge(values[index])
+	return combined
+
+
+func _cells_not_in(values: Array[Vector2i], excluded: Array[Vector2i]) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for cell: Vector2i in values:
+		if not excluded.has(cell):
+			result.append(cell)
+	return result
+
+
+func _placements_for_chunks(chunks: Dictionary) -> Dictionary:
+	var placements: Dictionary = {}
+	for cell_value: Variant in chunks.keys():
+		if not cell_value is Vector2i:
+			continue
+		var cell: Vector2i = cell_value
+		for placement_value: Variant in chunks[cell].get("placements", []):
+			if not placement_value is Dictionary:
+				continue
+			var placement_id := StringName(str(placement_value.get("placement_id", "")))
+			if placement_id.is_empty():
+				continue
+			placements[placement_id] = {"cell": cell, "record": placement_value}
+	return placements
+
+
+func _changed_record_ids(before: Dictionary, after: Dictionary) -> Array[StringName]:
+	var ids: Dictionary = {}
+	for id: StringName in before.keys():
+		ids[id] = true
+	for id: StringName in after.keys():
+		ids[id] = true
+	var changed: Array[StringName] = []
+	for id: StringName in ids.keys():
+		if before.get(id) != after.get(id):
+			changed.append(id)
+	changed.sort_custom(func(left: StringName, right: StringName) -> bool:
+		return String(left) < String(right)
+	)
+	return changed
+
+
+func _patch_payloads_match_current(receipt: Receipt) -> bool:
+	for cell: Vector2i in receipt.changed_cells:
+		if _snapshot.chunks.get(cell, {}) != receipt.after_chunks.get(cell, {}):
+			return false
+	return true
+
+
+func _lineages_for(cells: Array[Vector2i]) -> Dictionary:
+	var lineages: Dictionary = {}
+	for cell: Vector2i in cells:
+		lineages[cell] = int(_cell_lineages.get(cell, -1))
+	return lineages
+
+
+func _lineages_match(cells: Array[Vector2i], expected: Dictionary) -> bool:
+	for cell: Vector2i in cells:
+		if int(_cell_lineages.get(cell, -1)) != int(expected.get(cell, -2)):
+			return false
+	return true
+
+
+func _restorable_lineages(receipt: Receipt) -> Dictionary:
+	var restorable: Dictionary = {}
+	for cell: Vector2i in receipt.touched_cells:
+		if int(_cell_lineages.get(cell, -1)) == int(receipt._cell_lineage_after.get(cell, -2)):
+			restorable[cell] = int(receipt._cell_lineage_before.get(cell, -1))
+	return restorable
+
+
+func _record_lineages_match(expected: Dictionary) -> bool:
+	for id_value: Variant in expected.keys():
+		var placement_id := StringName(str(id_value))
+		if int(_record_lineages.get(placement_id, -1)) != int(expected[id_value]):
+			return false
+	return true
+
+
+func _next_lineage_token() -> int:
+	var result := _lineage_serial
+	_lineage_serial += 1
+	return result
+
+
 func _versions_for(cells: Array[Vector2i]) -> Dictionary:
 	var versions: Dictionary = {}
 	for cell: Vector2i in cells:
@@ -1207,9 +1777,13 @@ func _apply_record_change(
 	changed: Array[Vector2i],
 	touched: Array[Vector2i],
 	inverse_of_id: int,
-	diagnostics: Dictionary
+	diagnostics: Dictionary,
+	restore_lineages: Dictionary = {},
+	restore_record_lineage := -1
 ) -> Receipt:
 	var old_stamp := workspace_stamp()
+	var lineage_before := _lineages_for(touched)
+	var record_lineage_before := int(_record_lineages.get(placement_id, 0))
 	var chunks: Dictionary = _snapshot.chunks.duplicate()
 	for cell: Vector2i in changed:
 		var chunk: Dictionary = _snapshot.chunks[cell]
@@ -1240,6 +1814,15 @@ func _apply_record_change(
 		_record_cells[placement_id] = after_cell
 	_sequence += 1
 	_record_versions[placement_id] = int(_record_versions.get(placement_id, 0)) + 1
+	if restore_record_lineage >= 0:
+		_record_lineages[placement_id] = restore_record_lineage
+	else:
+		_record_lineages[placement_id] = _next_lineage_token()
+	for cell: Vector2i in touched:
+		if restore_lineages.has(cell):
+			_cell_lineages[cell] = int(restore_lineages[cell])
+		else:
+			_cell_lineages[cell] = _next_lineage_token()
 	for cell: Vector2i in changed:
 		_cell_versions[cell] = int(_cell_versions.get(cell, 0)) + 1
 		_refresh_dirty_cell(cell)
@@ -1261,6 +1844,88 @@ func _apply_record_change(
 		_versions_for(touched),
 		diagnostics
 	)
+	receipt._cell_lineage_before = lineage_before
+	receipt._cell_lineage_after = _lineages_for(touched)
+	receipt._record_lineage_before = record_lineage_before
+	receipt._record_lineage_after = int(_record_lineages.get(placement_id, 0))
+	receipt._record_lineage_before_by_id[placement_id] = record_lineage_before
+	receipt._record_lineage_after_by_id[placement_id] = int(_record_lineages.get(placement_id, 0))
+	_next_receipt_id += 1
+	return receipt
+
+
+func _apply_patch_change(
+	plan: PatchPlan,
+	before_chunks: Dictionary,
+	after_chunks: Dictionary,
+	changed: Array[Vector2i],
+	touched: Array[Vector2i],
+	inverse_of_id: int,
+	diagnostics: Dictionary,
+	restore_cell_lineages: Dictionary,
+	restore_record_lineages: Dictionary
+) -> Receipt:
+	var old_stamp := workspace_stamp()
+	var lineage_before := _lineages_for(touched)
+	var before_records := _placements_for_chunks(before_chunks)
+	var after_records := _placements_for_chunks(after_chunks)
+	var changed_record_ids := _changed_record_ids(before_records, after_records)
+	var record_lineage_before: Dictionary = {}
+	for placement_id: StringName in changed_record_ids:
+		record_lineage_before[placement_id] = int(_record_lineages.get(placement_id, 0))
+
+	var chunks: Dictionary = _snapshot.chunks.duplicate(false)
+	for cell: Vector2i in changed:
+		chunks[cell] = after_chunks[cell]
+	var next_snapshot := _snapshot.duplicate(false)
+	next_snapshot["chunks"] = chunks
+	_freeze_variant(next_snapshot)
+	_snapshot = next_snapshot
+	for placement_id: StringName in changed_record_ids:
+		if after_records.has(placement_id):
+			_record_cells[placement_id] = after_records[placement_id].cell
+		else:
+			_record_cells.erase(placement_id)
+		_record_versions[placement_id] = int(_record_versions.get(placement_id, 0)) + 1
+		if restore_record_lineages.has(placement_id):
+			_record_lineages[placement_id] = int(restore_record_lineages[placement_id])
+		else:
+			_record_lineages[placement_id] = _next_lineage_token()
+	_sequence += 1
+	for cell: Vector2i in changed:
+		if restore_cell_lineages.has(cell):
+			_cell_lineages[cell] = int(restore_cell_lineages[cell])
+		else:
+			_cell_lineages[cell] = _next_lineage_token()
+		_cell_versions[cell] = int(_cell_versions.get(cell, 0)) + 1
+		_refresh_dirty_cell(cell)
+
+	var receipt := Receipt.new(
+		_next_receipt_id,
+		inverse_of_id,
+		&"",
+		Vector2i.ZERO,
+		Vector2i.ZERO,
+		changed,
+		touched,
+		{},
+		{},
+		old_stamp,
+		workspace_stamp(),
+		0,
+		0,
+		_versions_for(touched),
+		diagnostics
+	)
+	receipt._feature_kind = plan.feature_kind
+	receipt._patch_plan = plan
+	receipt._before_chunks = before_chunks
+	receipt._after_chunks = after_chunks
+	receipt._cell_lineage_before = lineage_before
+	receipt._cell_lineage_after = _lineages_for(touched)
+	receipt._record_lineage_before_by_id = record_lineage_before
+	for placement_id: StringName in changed_record_ids:
+		receipt._record_lineage_after_by_id[placement_id] = int(_record_lineages.get(placement_id, 0))
 	_next_receipt_id += 1
 	return receipt
 
@@ -1273,7 +1938,7 @@ func _refresh_dirty_cell(cell: Vector2i) -> void:
 
 
 func _cell_payloads_equal(left: Dictionary, right: Dictionary) -> bool:
-	return left.get("placements", []) == right.get("placements", [])
+	return left == right
 
 
 func _snapshot_with_revision_id(source: Dictionary, revision_id: StringName) -> Dictionary:

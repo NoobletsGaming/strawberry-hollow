@@ -21,6 +21,7 @@ const LIVING_WORLD_SCRIPT: Script = preload("res://features/living_world/living_
 const WorldChunkStreamerScript: Script = preload("res://features/world_streaming/world_chunk_streamer.gd")
 const WorldFormatScript: Script = preload("res://addons/sh_world_format/world_format.gd")
 const WorldAuthoringEditsScript: Script = preload("res://features/world_authoring/edits/world_authoring_edits.gd")
+const WorldAuthoringFeatureAdapterScript: Script = preload("res://features/world_authoring/world_authoring_feature_adapter.gd")
 const WorldAuthoringServiceScript: Script = preload("res://features/world_authoring/world_authoring_service.gd")
 const WorldAuthoringPlaytestScript: Script = preload("res://features/world_authoring/world_authoring_playtest.gd")
 const WorldSaveServiceScript: Script = preload("res://features/living_world/world_save_service.gd")
@@ -67,6 +68,7 @@ var _revision_store: WorldRevisionStore
 var _persistent_edits: WorldAuthoringEdits
 var _active_edits: WorldAuthoringEdits
 var _observed_edits: WorldAuthoringEdits
+var _authoring_feature_adapters: Dictionary = {}
 var _edit_authority: AuthoringAuthority
 var _authoring_setup_error := ""
 var _readiness_hold_serial := 1
@@ -266,6 +268,7 @@ func authoring_context() -> Dictionary:
 		"world_session": world_session,
 		"streamer": streamer,
 		"edits": edits,
+		"feature_adapters": _authoring_feature_adapters.values(),
 		"authoring_service": null if _playtest != null else authoring_service,
 		"revision_store": null if _playtest != null else _revision_store,
 		"revision_head": current_head.copy() if current_head != null else null,
@@ -276,6 +279,31 @@ func authoring_context() -> Dictionary:
 		"source_kind": &"playtest" if _playtest != null else context_source_kind,
 		"playtest_source_kind": _playtest_source_kind,
 	}
+
+
+## Register one trusted game-owned feature bridge for this authored world.
+## The manifest cannot select a script or resource; only runtime composition
+## code can register an adapter.
+func register_authoring_feature_adapter(adapter: WorldAuthoringFeatureAdapter) -> bool:
+	if adapter == null or not is_instance_valid(adapter):
+		return false
+	var kind := adapter.feature_kind
+	if kind.is_empty() or kind == &"placement.move" \
+			or not adapter.has_method("accepts_intent") \
+			or not adapter.has_method("build_patch_plan") \
+			or not adapter.has_method("validate_patch") \
+			or not adapter.has_method("stage_patch") \
+			or not adapter.has_method("commit_patch") \
+			or not adapter.has_method("rollback_patch") \
+			or not adapter.has_method("finalize_patch"):
+		return false
+	var existing: WorldAuthoringFeatureAdapter = _authoring_feature_adapters.get(kind)
+	if existing != null:
+		return existing == adapter
+	_authoring_feature_adapters[kind] = adapter
+	if is_inside_tree():
+		authoring_context_changed.emit(authoring_context())
+	return true
 
 
 ## Begin an isolated playtest from a loader-validated snapshot with the same
@@ -360,6 +388,11 @@ func _exit_tree() -> void:
 		var streamer_lease: Dictionary = lease.get("streamer_lease", {})
 		if is_instance_valid(streamer) and not streamer_lease.is_empty():
 			streamer.rollback_factory_replacements(streamer_lease)
+		if lease.get("handoff_kind", &"move") == &"feature":
+			var adapter := lease.get("feature_adapter") as WorldAuthoringFeatureAdapter
+			var feature_lease: Variant = lease.get("feature_lease")
+			if adapter != null and feature_lease != null:
+				adapter.rollback_patch(self, feature_lease)
 		_release_handoff_hold(lease)
 	_handoff_leases.clear()
 	if _playtest != null:
@@ -415,14 +448,15 @@ func _make_authoring_workspace(snapshot: Dictionary) -> WorldAuthoringEdits:
 	var workspace := WorldAuthoringEditsScript.new() as WorldAuthoringEdits
 	if workspace == null:
 		return null
-	var bound := workspace.bind(canonical, _authoring_bindings())
+	var bound := workspace.bind(canonical, _authoring_bindings(workspace))
 	if not bound.succeeded:
 		workspace.close()
 		return null
 	return workspace
 
 
-func _authoring_bindings() -> Dictionary:
+func _authoring_bindings(workspace: WorldAuthoringEdits) -> Dictionary:
+	var workspace_id := workspace.get_instance_id()
 	return {
 		"authorize": Callable(self, "_authorize_edit"),
 		"cell_for_position": Callable(self, "_cell_for_authoring_position"),
@@ -431,8 +465,10 @@ func _authoring_bindings() -> Dictionary:
 		"cell_in_scope": Callable(self, "_authoring_cell_in_scope"),
 		"footprint_local_bounds": Callable(self, "_authoring_footprint"),
 		"validate_move": Callable(self, "_validate_authoring_move"),
+		"validate_patch": Callable(self, "_validate_authoring_patch"),
 		"cells_ready": Callable(self, "_authoring_cells_ready"),
-		"stage_handoff": Callable(self, "_stage_authoring_handoff"),
+		"stage_handoff": Callable(self, "_stage_authoring_handoff").bind(workspace_id),
+		"stage_patch": Callable(self, "_stage_authoring_patch").bind(workspace_id),
 		"commit_handoff": Callable(self, "_commit_authoring_handoff"),
 		"rollback_handoff": Callable(self, "_rollback_authoring_handoff"),
 		"max_footprint_cells": 64,
@@ -488,12 +524,15 @@ func _role_can_author(role: WorldSession.Role) -> bool:
 
 
 func _authorize_edit(authority: RefCounted, _operation: StringName,
-		_placement_id: StringName) -> bool:
+		placement_id: StringName) -> bool:
 	if authority == null or authority != _edit_authority:
 		return false
 	if not is_publication_ready() or not _role_can_author(world_session.role):
 		return false
 	if not _edit_authority.actor_kind in [&"developer", &"human", &"ai", &"host"]:
+		return false
+	if _operation in [&"feature_preview", &"feature_prepare", &"feature_apply", &"feature_inverse"] \
+			and not _authoring_feature_adapters.has(placement_id):
 		return false
 	return _edit_block_reason() == &""
 
@@ -565,6 +604,21 @@ func _validate_authoring_move(before: Dictionary, after: Dictionary,
 	return &""
 
 
+func _validate_authoring_patch(
+	feature_kind: StringName,
+	before_snapshot: Dictionary,
+	after_snapshot: Dictionary,
+	plan: WorldAuthoringEdits.PatchPlan
+) -> Variant:
+	if _edit_block_reason() != &"":
+		return &"feature_write_not_permitted"
+	var adapter := _authoring_feature_adapters.get(feature_kind) as WorldAuthoringFeatureAdapter
+	if adapter == null or plan == null or plan.feature_kind != feature_kind \
+			or plan.adapter_instance_id != adapter.get_instance_id():
+		return &"feature_adapter_not_registered"
+	return adapter.validate_patch(before_snapshot, after_snapshot, plan)
+
+
 func _authoring_cells_ready(cells: Array[Vector2i]) -> bool:
 	if not is_instance_valid(streamer):
 		return false
@@ -622,8 +676,11 @@ func _release_readiness_hold(token: int) -> void:
 
 
 func _stage_authoring_handoff(before: Dictionary, after: Dictionary,
-		changed_cells: Array[Vector2i], touched_cells: Array[Vector2i]) -> Variant:
-	if _edit_block_reason() != &"" or not is_instance_valid(streamer) \
+		changed_cells: Array[Vector2i], touched_cells: Array[Vector2i],
+		workspace_id: int) -> Variant:
+	if _edit_block_reason() != &"" or _active_edits == null \
+			or _active_edits.get_instance_id() != workspace_id \
+			or not is_instance_valid(streamer) \
 			or _committing_handoff_id != 0:
 		return false
 	var hold_token := _adopt_readiness_hold(touched_cells)
@@ -641,11 +698,65 @@ func _stage_authoring_handoff(before: Dictionary, after: Dictionary,
 	_handoff_serial += 1
 	var lease := {
 		"id": lease_id,
+		"handoff_kind": &"move",
 		"state": &"staged",
 		"workspace_id": _active_edits.get_instance_id(),
 		"hold_token": hold_token,
 		"snapshot_before": snapshot_before,
 		"snapshot_after": snapshot_after,
+		"streamer_lease": streamer_lease,
+	}
+	_handoff_leases[lease_id] = lease
+	return lease
+
+
+func _stage_authoring_patch(
+	before_snapshot: Dictionary,
+	after_snapshot: Dictionary,
+	plan: WorldAuthoringEdits.PatchPlan,
+	workspace_id: int
+) -> Variant:
+	if plan == null or _edit_block_reason() != &"" or _active_edits == null \
+			or _active_edits.get_instance_id() != workspace_id \
+			or not is_instance_valid(streamer) \
+			or _committing_handoff_id != 0:
+		return false
+	var feature_kind := plan.feature_kind
+	var adapter := _authoring_feature_adapters.get(feature_kind) as WorldAuthoringFeatureAdapter
+	if adapter == null or plan.adapter_instance_id != adapter.get_instance_id():
+		return false
+	var changed_cells := plan.changed_cells
+	var touched_cells := plan.touched_cells
+	var hold_token := _adopt_readiness_hold(touched_cells)
+	var feature_lease: Variant = adapter.stage_patch(self, before_snapshot, after_snapshot, plan)
+	if feature_lease is bool and not feature_lease:
+		_release_readiness_hold(hold_token)
+		return false
+	var build := Callable(self, "_build_chunk_from_snapshot").bind(after_snapshot, _asset_scenes)
+	var streamer_lease := streamer.stage_factory_replacements(changed_cells, build)
+	if streamer_lease.is_empty():
+		var feature_rollback_ok := true
+		if feature_lease != null:
+			feature_rollback_ok = adapter.rollback_patch(self, feature_lease)
+		_release_readiness_hold(hold_token)
+		if not feature_rollback_ok:
+			push_error("Authored world could not roll back a rejected feature stage.")
+		return false
+	var lease_id := _handoff_serial
+	_handoff_serial += 1
+	var lease := {
+		"id": lease_id,
+		"handoff_kind": &"feature",
+		"feature_kind": feature_kind,
+		"feature_adapter": adapter,
+		"feature_lease": feature_lease,
+		"state": &"staged",
+		"workspace_id": workspace_id,
+		"hold_token": hold_token,
+		"snapshot_before": before_snapshot,
+		"snapshot_after": after_snapshot,
+		"changed_cells": changed_cells,
+		"touched_cells": touched_cells,
 		"streamer_lease": streamer_lease,
 	}
 	_handoff_leases[lease_id] = lease
@@ -658,11 +769,27 @@ func _commit_authoring_handoff(lease_value: Variant) -> bool:
 		return false
 	var lease: Dictionary = lease_value
 	var lease_id := int(lease.get("id", 0))
-	if not _handoff_leases.has(lease_id) or lease.get("state") != &"staged":
+	if not _handoff_leases.has(lease_id) or lease.get("state") != &"staged" \
+			or _active_edits == null \
+			or int(lease.get("workspace_id", 0)) != _active_edits.get_instance_id():
 		return false
+	if lease.get("handoff_kind", &"move") == &"feature":
+		var adapter := lease.get("feature_adapter") as WorldAuthoringFeatureAdapter
+		var feature_lease: Variant = lease.get("feature_lease")
+		if adapter == null:
+			return false
+		lease["feature_commit_attempted"] = feature_lease != null
+		_handoff_leases[lease_id] = lease
+		if feature_lease != null and not adapter.commit_patch(self, feature_lease):
+			return false
+		lease["feature_committed"] = feature_lease != null
+		_handoff_leases[lease_id] = lease
 	var streamer_lease: Dictionary = lease.get("streamer_lease", {})
+	lease["streamer_commit_attempted"] = true
+	_handoff_leases[lease_id] = lease
 	if not streamer.commit_factory_replacements(streamer_lease):
 		return false
+	lease["streamer_committed"] = true
 	lease["state"] = &"committed"
 	_handoff_leases[lease_id] = lease
 	_committing_handoff_id = lease_id
@@ -678,8 +805,21 @@ func _rollback_authoring_handoff(lease_value: Variant) -> bool:
 		return true
 	var stored: Dictionary = _handoff_leases[lease_id]
 	var streamer_lease: Dictionary = stored.get("streamer_lease", {})
-	var rolled_back := is_instance_valid(streamer) \
-		and streamer.rollback_factory_replacements(streamer_lease)
+	var rolled_back := true
+	if stored.get("handoff_kind", &"move") == &"feature":
+		var adapter := stored.get("feature_adapter") as WorldAuthoringFeatureAdapter
+		var feature_lease: Variant = stored.get("feature_lease")
+		if adapter == null:
+			rolled_back = false
+		elif feature_lease != null:
+			rolled_back = adapter.rollback_patch(self, feature_lease) and rolled_back
+	if not streamer_lease.is_empty():
+		var streamer_state := StringName(str(streamer_lease.get("state", &"")))
+		var streamer_rollback_ok := streamer_state == &"rolled_back"
+		if not streamer_rollback_ok:
+			streamer_rollback_ok = is_instance_valid(streamer) \
+				and streamer.rollback_factory_replacements(streamer_lease)
+		rolled_back = streamer_rollback_ok and rolled_back
 	if rolled_back:
 		_release_handoff_hold(stored)
 		_handoff_leases.erase(lease_id)
@@ -706,6 +846,11 @@ func _on_authoring_committed(_receipt: WorldAuthoringEdits.Receipt) -> void:
 	if not streamer.finalize_factory_replacements(streamer_lease):
 		push_error("Authored world could not finalize a committed placement handoff.")
 		return
+	if lease.get("handoff_kind", &"move") == &"feature":
+		var adapter := lease.get("feature_adapter") as WorldAuthoringFeatureAdapter
+		var feature_lease: Variant = lease.get("feature_lease")
+		if adapter != null and feature_lease != null:
+			adapter.finalize_patch(self, feature_lease)
 	_release_handoff_hold(lease)
 	_handoff_leases.erase(lease_id)
 	_committing_handoff_id = 0
