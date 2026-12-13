@@ -23,6 +23,8 @@ const FORWARDED: Array[StringName] = [&"close", &"exit", &"background", &"interv
 var scope: SaveScope
 
 var _hub: SaveHubScript
+var _role_has_authority := true
+var _writes_enabled := true
 
 
 func _init(hub: SaveHubScript) -> void:
@@ -34,13 +36,22 @@ static func of(world_session: WorldSession) -> WorldSaveService:
 
 
 func _attach(world_session: WorldSession) -> void:
-	var authority := world_session.role != WorldSession.Role.GUEST
+	_role_has_authority = world_session.role != WorldSession.Role.GUEST
 	if _hub != null:
-		scope = _hub.open_world(world_session.world_id, authority)
+		scope = _hub.open_world(world_session.world_id, _role_has_authority and _writes_enabled)
 		_hub.moment.connect(_on_moment)
 	else:
-		scope = SaveScope.new("user://worlds".path_join(String(world_session.world_id)), authority)
+		scope = SaveScope.new("user://worlds".path_join(String(world_session.world_id)),
+			_role_has_authority and _writes_enabled)
 	world_session.role_changed.connect(_on_role_changed)
+
+
+## Temporarily suppress world-scope writes while a disposable playtest is live.
+## Role changes remain authoritative and are combined with this local gate.
+func set_writes_enabled(enabled: bool) -> void:
+	_writes_enabled = enabled
+	if scope != null:
+		scope.authority = _role_has_authority and _writes_enabled
 
 
 func _save(reason: StringName) -> void:
@@ -67,5 +78,6 @@ func _on_moment(reason: StringName) -> void:
 
 
 func _on_role_changed(role: WorldSession.Role) -> void:
+	_role_has_authority = role != WorldSession.Role.GUEST
 	if scope != null:
-		scope.authority = role != WorldSession.Role.GUEST
+		scope.authority = _role_has_authority and _writes_enabled

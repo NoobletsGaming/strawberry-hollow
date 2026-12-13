@@ -8,9 +8,11 @@ const BUNDLED_ROOT := "res://authored_worlds"
 const LOCAL_ROOT := "user://authored_worlds"
 const ROOT_SCRIPT_PATH := "res://features/world_loading/authored_world_root.gd"
 const MAX_LOCAL_DIRECTORY_LENGTH := 64
+const LOCAL_REVISION_ROOT := "user://authored_worlds/local"
 
 const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
 const WorldCatalog := preload("res://features/world_loading/authored_world_catalog.gd")
+const WorldRevisionStore := preload("res://features/world_authoring/revisions/world_revision_store.gd")
 
 
 ## Fresh plain-data catalog for sh_world_format consumers such as revision
@@ -48,6 +50,57 @@ static func prepare_local(root_path: String) -> WorldFormat.Result:
 			return WorldFormat.Result.failure(local_problem, "The selected local world or its required chunks directory is unavailable.")
 		return WorldFormat.Result.failure(&"linked_source_path", "Local world directories and their manifest/chunk files cannot be symbolic links, junctions, or reparse points.")
 	return _prepare_from_root(normalized, &"local", {})
+
+
+## Compose the game's canonical revision store. The caller supplies the
+## session's write authority; the shared loader always supplies format,
+## catalog, and containment policy.
+static func local_revision_store(authorize_write: Callable = Callable()) -> WorldRevisionStore:
+	var write_authority := authorize_write
+	if not write_authority.is_valid():
+		write_authority = Callable(AuthoredWorldLoader, "_deny_revision_write")
+	var codec := {
+		&"read_manifest": Callable(WorldFormat, "read_manifest"),
+		&"read_level": Callable(WorldFormat, "read_level"),
+		&"encode_manifest": Callable(WorldFormat, "encode_manifest"),
+		&"encode_chunk": Callable(WorldFormat, "encode_chunk"),
+	}
+	return WorldRevisionStore.new(codec, WorldCatalog.format_catalog(), write_authority,
+		Callable(AuthoredWorldLoader, "_revision_path_guard"), LOCAL_REVISION_ROOT)
+
+
+## Resolve a local working head or a selected seed/named revision through the
+## same v1 validator and asset preparation used by curated and legacy sources.
+## Returned revision fields are loader metadata, never additions to the format
+## manifest. An empty `revision_id` selects the effective working head.
+static func prepare_local_revision(level_id: String,
+		expected: WorldRevisionStore.Head = null,
+		revision_id: String = "") -> WorldFormat.Result:
+	if not WorldFormat.is_canonical_uuid(level_id):
+		return WorldFormat.Result.failure(&"invalid_level_id", "Local revision IDs must be canonical UUIDs.")
+	var store := local_revision_store()
+	var resolved: WorldRevisionStore.Result = store.resolve_local(level_id, expected, revision_id)
+	if not resolved.ok:
+		return WorldFormat.Result.failure(resolved.code, resolved.detail)
+	if resolved.source == null or resolved.head == null:
+		return WorldFormat.Result.failure(&"source_unavailable", "The selected local revision has no readable source.")
+	var source: WorldRevisionStore.Source = resolved.source
+	var logical_root := LOCAL_REVISION_ROOT.path_join(level_id)
+	var prepared := _prepare_from_source(source.manifest_bytes, source.read_chunk,
+		&"revision", logical_root, {}, [])
+	if not prepared.ok:
+		return prepared
+	var data: Dictionary = prepared.data.duplicate(false)
+	var working_head := resolved.head.copy()
+	if resolved.details.get("working_head") is Dictionary:
+		working_head = WorldRevisionStore.Head.new(resolved.details.working_head)
+	var selected_kind := &"working" if revision_id.is_empty() else resolved.head.kind
+	data["revision_head"] = resolved.head.copy()
+	data["revision_recovered"] = resolved.head.recovered
+	data["revision_source_kind"] = selected_kind
+	data["revision_working_head"] = working_head
+	data["revision_working_recovered"] = working_head.recovered
+	return WorldFormat.Result.success(data)
 
 
 ## Build a complete inactive candidate inside a private physics/render world.
@@ -192,15 +245,6 @@ static func _prepare_from_root(source_root: String, source_kind: StringName,
 		var expected_hash: String = pin.manifest_sha256
 		if WorldFormat.sha256_hex(manifest_bytes) != expected_hash:
 			return WorldFormat.Result.failure(&"manifest_hash_mismatch", "Pinned manifest bytes do not match the trusted SHA-256.")
-	var manifest_result: WorldFormat.Result = WorldFormat.read_manifest(manifest_bytes)
-	if not manifest_result.ok:
-		return manifest_result
-	var manifest: Dictionary = manifest_result.data.manifest
-	if source_kind == &"pinned" and (manifest.level_id != pin.level_id or manifest.revision_id != pin.revision_id):
-		return WorldFormat.Result.failure(&"pin_identity_mismatch", "Pinned level or revision identity does not match the manifest.")
-	if manifest.chunks.size() > 64:
-		return WorldFormat.Result.failure(&"world_runtime_limit", "This runtime supports up to 64 resident Terrain3D cells per authored world.")
-
 	var read_errors: Array = []
 	var read_chunk := func(relative_path: String) -> PackedByteArray:
 		var full_path := source_root.path_join(relative_path)
@@ -212,6 +256,23 @@ static func _prepare_from_root(source_root: String, source_kind: StringName,
 			read_errors.append(WorldFormat.Result.failure(&"chunk_unavailable", "Could not read an indexed chunk under the approved source root."))
 			return PackedByteArray()
 		return read_result.bytes
+	return _prepare_from_source(manifest_bytes, read_chunk, source_kind,
+		source_root, pin, read_errors)
+
+
+## The single trusted parsing, v1 validation, catalog resolution, and runtime
+## resource-preparation path for every source backend.
+static func _prepare_from_source(manifest_bytes: PackedByteArray,
+		read_chunk: Callable, source_kind: StringName, source_root: String,
+		pin: Dictionary, read_errors: Array) -> WorldFormat.Result:
+	var manifest_result: WorldFormat.Result = WorldFormat.read_manifest(manifest_bytes)
+	if not manifest_result.ok:
+		return manifest_result
+	var manifest: Dictionary = manifest_result.data.manifest
+	if source_kind == &"pinned" and (manifest.level_id != pin.level_id or manifest.revision_id != pin.revision_id):
+		return WorldFormat.Result.failure(&"pin_identity_mismatch", "Pinned level or revision identity does not match the manifest.")
+	if manifest.chunks.size() > 64:
+		return WorldFormat.Result.failure(&"world_runtime_limit", "This runtime supports up to 64 resident Terrain3D cells per authored world.")
 	var catalog := WorldCatalog.format_catalog()
 	var level_result: WorldFormat.Result = WorldFormat.read_level(manifest_bytes, read_chunk, catalog)
 	if not read_errors.is_empty():
@@ -240,6 +301,46 @@ static func _prepare_from_root(source_root: String, source_kind: StringName,
 	data["environment_resources"] = environment_result.resources
 	data["validation_complete"] = true
 	return WorldFormat.Result.success(data)
+
+
+static func _deny_revision_write(_operation: StringName, _level_id: String) -> bool:
+	return false
+
+
+## Refuse all paths outside the fixed local revision root and reject links in
+## every existing component from user:// through the candidate file/directory.
+## This supplements the store's lexical containment with the same app-root and
+## reparse/link protection used for direct-child local sources.
+static func _revision_path_guard(root_absolute: String, candidate_absolute: String,
+		_for_write: bool) -> bool:
+	var expected_root := ProjectSettings.globalize_path(LOCAL_REVISION_ROOT).simplify_path()
+	var root := root_absolute.simplify_path()
+	var candidate := candidate_absolute.simplify_path()
+	if root != expected_root or (candidate != root
+			and not candidate.begins_with(root.trim_suffix("/") + "/")):
+		return false
+	var user_directory := DirAccess.open("user://")
+	if user_directory == null or user_directory.is_link("authored_worlds"):
+		return false
+	var worlds_directory := DirAccess.open("user://authored_worlds")
+	if worlds_directory != null and worlds_directory.is_link("local"):
+		return false
+	var local_directory := DirAccess.open(LOCAL_REVISION_ROOT)
+	if local_directory == null:
+		return true
+	if candidate == root:
+		return true
+	var relative := candidate.trim_prefix(root.trim_suffix("/") + "/")
+	var current := local_directory
+	var current_path := LOCAL_REVISION_ROOT
+	for component: String in relative.split("/", false):
+		if current.is_link(component):
+			return false
+		current_path = current_path.path_join(component)
+		current = DirAccess.open(current_path)
+		if current == null:
+			break
+	return true
 
 
 static func _has_exact_pin_keys(pin: Dictionary) -> bool:
