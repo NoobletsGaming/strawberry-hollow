@@ -830,7 +830,7 @@ func _physics_process(delta: float) -> void:
 	if camera_ctrl != null and chibi_input != null:
 		camera_ctrl.apply_look(chibi_input.look_delta)
 	_swim_controller.prepare_physics()
-	_sample_wind_field()
+	ParkourWindMode._sample_wind_field(self)
 
 	_tick_cooldowns(delta)
 	ParkourAirMode._handle_global_actions(self)
@@ -881,7 +881,7 @@ func _physics_process(delta: float) -> void:
 	ParkourSwingMode._update_rope_swing_backflip(self, delta)
 
 	var attribution_decel := 0.0
-	if not _is_scarf_wind_glide_active():
+	if not ParkourWindMode._is_scarf_wind_glide_active(self):
 		attribution_decel = maxf(config.air_decel, 0.0)
 		if is_on_floor():
 			attribution_decel = maxf(config.ground_decel, 0.0)
@@ -902,7 +902,7 @@ func _physics_process(delta: float) -> void:
 
 	_swim_controller.finish_physics(delta)
 	ParkourSwimMode._update_swim_recovery(self, delta)
-	_sample_wind_field()
+	ParkourWindMode._sample_wind_field(self)
 	_update_ledge_gaze()
 	_sync_pose_modifier(delta)
 
@@ -974,148 +974,27 @@ func _tick_cooldowns(delta: float) -> void:
 
 
 func _sample_wind_field() -> void:
-	var sample_position := get_capsule_center()
-	var field := wind_field if is_instance_valid(wind_field) else null
-	var inside := field != null and field.contains_point(sample_position)
-	_wind_field_inside = inside
-	if inside:
-		wind_velocity = field.flow_velocity_at(sample_position)
-		wind_velocity.y = 0.0
-		if current_state == "Slide" and not _wind_field_slide_latched:
-			_wind_field_slide_latched = true
-			_wind_slide_elapsed = 0.0
-	else:
-		wind_velocity = Vector3.ZERO
-		if _wind_field_slide_latched:
-			_wind_field_slide_latched = false
-			_wind_slide_elapsed = 0.0
-			if current_state == "Slide":
-				_try_end_slide()
-	_update_scarf_wind_readouts()
-	_update_wind_pose_weights()
+	ParkourWindMode._sample_wind_field(self)
 
 
-func _is_scarf_wind_glide_active() -> bool:
-	return current_state == "Locomotion" and not is_on_floor() \
-		and scarf_glide_phase in [&"deploy", &"glide"]
 
 
-func _update_scarf_wind_readouts() -> void:
-	scarf_wind_load = 0.0
-	scarf_wind_velocity = Vector3.ZERO
-	if not _is_scarf_wind_glide_active():
-		return
-	var opening := _scarf_glide_open_amount()
-	if opening <= 0.0:
-		return
-	scarf_wind_load = _wind_gust_weight() * opening
-	scarf_wind_velocity = wind_velocity * opening
 
 
-func _wind_flow_direction() -> Vector3:
-	if not is_instance_valid(wind_field):
-		return Vector3.ZERO
-	var direction := wind_field.get_flow_direction()
-	direction.y = 0.0
-	return direction.normalized() if direction.length_squared() > 1e-5 else Vector3.ZERO
 
 
-func _wind_gust_weight() -> float:
-	if not _wind_field_inside or not is_instance_valid(wind_field):
-		return 0.0
-	# Lull flow remains gameplay-relevant: it braces and slows an upwind walk,
-	# while the peak still brings a full push to the specified 0.8 m/s backstep.
-	return clampf(wind_velocity.length() / maxf(wind_field.get_reference_speed(), 0.001), 0.0, 1.0)
 
 
 func _run_speed_limit(sprinting: bool) -> float:
-	var flow_speed := lerpf(config.base_run_speed, config.max_flow_speed, flow_level)
-	if sprinting:
-		flow_speed = config.max_flow_speed
-	if _adaptive_ducking:
-		flow_speed = minf(flow_speed, config.base_run_speed)
-	return minf(flow_speed, external_walk_speed_cap)
+	return ParkourWindMode._run_speed_limit(self, sprinting)
 
 
-func _adaptive_duck_speed_cap() -> float:
-	return maxf(0.0, minf(config.base_run_speed, external_walk_speed_cap))
 
 
-func _update_wind_pose_weights() -> void:
-	wind_brace_weight = 0.0
-	wind_recoil_weight = 0.0
-	if not _wind_field_inside or current_state != "Locomotion" or not is_on_floor() \
-		or chibi_input == null:
-		return
-	var gust_weight := _wind_gust_weight()
-	if gust_weight <= 0.001:
-		return
-	var flow_direction := _wind_flow_direction()
-	if flow_direction.is_zero_approx():
-		return
-	var move_in := chibi_input.move_vec
-	var camera_forward := camera_ctrl.get_forward_xz() if camera_ctrl != null else -global_transform.basis.z
-	var camera_right := camera_ctrl.get_right_xz() if camera_ctrl != null else global_transform.basis.x
-	var wish := camera_right * move_in.x - camera_forward * move_in.y
-	var input_strength := minf(wish.length(), 1.0)
-	if input_strength <= 0.01:
-		return
-	var move_direction := wish.normalized()
-	var headwind_alignment := clampf(-move_direction.dot(flow_direction), 0.0, 1.0)
-	if headwind_alignment <= 0.001:
-		return
-	wind_brace_weight = gust_weight * headwind_alignment * input_strength
-	var sprinting := chibi_input.sprint_held and chibi_input.move_vec.length_squared() > 1e-4
-	var requested_speed := _run_speed_limit(sprinting) * input_strength
-	var actual_planar := Vector3(get_real_velocity().x, 0.0, get_real_velocity().z)
-	var actual_progress := actual_planar.dot(move_direction)
-	var progress_loss := clampf(
-		(requested_speed - actual_progress) / maxf(requested_speed + WIND_MAX_BACKSTEP_SPEED, 0.01),
-		0.0,
-		1.0
-	)
-	wind_recoil_weight = wind_brace_weight * progress_loss
 
 
-func _wind_tailwind_bonus(max_speed: float, heading_alignment: float, input_strength: float) -> float:
-	return max_speed * WIND_TAILWIND_BONUS_RATIO * _wind_gust_weight() \
-		* clampf(heading_alignment, 0.0, 1.0) * clampf(input_strength, 0.0, 1.0)
 
 
-func _wind_adjusted_flow_speed(
-	actual_planar_speed: float, actual_velocity: Vector3, wish: Vector3, sprinting: bool = false
-) -> float:
-	var player_velocity := actual_velocity - _scarf_wind_flow_attribution_velocity
-	var player_planar_speed := Vector2(player_velocity.x, player_velocity.z).length()
-	if not _wind_field_inside or not is_on_floor():
-		return player_planar_speed
-	var gust_weight := _wind_gust_weight()
-	if gust_weight <= 0.001:
-		return player_planar_speed
-	var flow_direction := _wind_flow_direction()
-	if flow_direction.is_zero_approx():
-		return player_planar_speed
-	var planar_velocity := Vector3(player_velocity.x, 0.0, player_velocity.z)
-	var input_strength := minf(wish.length(), 1.0)
-	var assistance_speed := 0.0
-	if input_strength <= 0.01:
-		assistance_speed = minf(
-			WIND_IDLE_CARRY_SPEED * gust_weight,
-			maxf(planar_velocity.dot(flow_direction), 0.0)
-		)
-	else:
-		var alignment := wish.normalized().dot(flow_direction)
-		var max_speed := _run_speed_limit(sprinting)
-		if alignment > 0.0:
-			assistance_speed = _wind_tailwind_bonus(max_speed, alignment, input_strength)
-			if sprinting:
-				var bonus_room := maxf(external_walk_speed_cap - max_speed * input_strength, 0.0)
-				assistance_speed = minf(assistance_speed, bonus_room)
-		elif alignment < 0.0:
-			var headwind_push := (max_speed + WIND_MAX_BACKSTEP_SPEED) * gust_weight \
-				* -alignment * input_strength
-			assistance_speed = minf(maxf(planar_velocity.dot(flow_direction), 0.0), headwind_push)
-	return maxf(0.0, player_planar_speed - assistance_speed)
 
 
 
@@ -2856,10 +2735,10 @@ func _update_slide(delta: float) -> void:
 
 	var slide_velocity := _slide_dir * _slide_speed
 	if wind_field_slide:
-		var flow_direction := _wind_flow_direction()
+		var flow_direction := ParkourWindMode._wind_flow_direction(self)
 		if not flow_direction.is_zero_approx():
 			var side_direction := flow_direction.cross(Vector3.UP).normalized()
-			var target_speed := WIND_SLIDE_MIN_SPEED + WIND_SLIDE_CARRY_SPEED * _wind_gust_weight()
+			var target_speed := WIND_SLIDE_MIN_SPEED + WIND_SLIDE_CARRY_SPEED * ParkourWindMode._wind_gust_weight(self)
 			var target_side_speed := _slide_dir.dot(side_direction) * target_speed * 0.65
 			var downwind_target := flow_direction * target_speed + side_direction * target_side_speed
 			var turn_weight := smoothstep(0.0, WIND_SLIDE_TURN_DURATION, _wind_slide_elapsed)

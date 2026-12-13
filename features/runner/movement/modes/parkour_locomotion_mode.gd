@@ -16,7 +16,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 	var has_move_input := wish.length_squared() > 1e-4
 	var sprinting := on_floor and _actor.chibi_input != null and _actor.chibi_input.sprint_held and has_move_input
 
-	var max_speed := _actor._run_speed_limit(sprinting)
+	var max_speed := ParkourWindMode._run_speed_limit(_actor, sprinting)
 	var prior_horizontal := Vector3(_actor.velocity.x, 0.0, _actor.velocity.z)
 	if _actor.adaptive_grounded_movement or _actor._adaptive_ducking:
 		_update_adaptive_duck_state(_actor, wish, prior_horizontal, max_speed, on_floor)
@@ -30,7 +30,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 	if on_floor:
 		_actor._scarf_wind_carry_velocity = Vector3.ZERO
 		var snap_sprint_speed := sprinting and _can_snap_sprint_speed(_actor, horiz, wish)
-		if _actor._wind_field_inside and _actor._wind_gust_weight() > 0.001:
+		if _actor._wind_field_inside and ParkourWindMode._wind_gust_weight(_actor) > 0.001:
 			horiz = _steer_ground_with_wind(_actor, horiz, wish, max_speed, delta, snap_sprint_speed)
 		else:
 			horiz = _steer_ground(_actor, horiz, wish, max_speed, delta, snap_sprint_speed)
@@ -60,8 +60,8 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 			_actor._update_scarf_bank(move_in.x, delta, glide_open)
 
 			if inside_wind_field:
-				var wind_target := _actor._wind_flow_direction() * ParkourController.WIND_SCARF_GLIDE_MAX_CARRY_SPEED \
-					* _actor._wind_gust_weight() * glide_open
+				var wind_target := ParkourWindMode._wind_flow_direction(_actor) * ParkourController.WIND_SCARF_GLIDE_MAX_CARRY_SPEED \
+					* ParkourWindMode._wind_gust_weight(_actor) * glide_open
 				var carry_accel := ParkourController.WIND_SCARF_GLIDE_CARRY_ACCEL
 				if wind_target.length_squared() < _actor._scarf_wind_carry_velocity.length_squared():
 					carry_accel = ParkourController.WIND_SCARF_GLIDE_RELEASE_ACCEL
@@ -71,7 +71,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 				_actor._scarf_wind_flow_attribution_velocity = _actor._scarf_wind_carry_velocity
 				scarf_glide_control_velocity = horiz
 				scarf_wind_carry_requested = _actor._scarf_wind_carry_velocity
-				scarf_wind_carry_direction = _actor._wind_flow_direction()
+				scarf_wind_carry_direction = ParkourWindMode._wind_flow_direction(_actor)
 				horiz += _actor._scarf_wind_carry_velocity
 		else:
 			# Cancelling/stowing stops assistance at once but leaves the horizontal
@@ -100,7 +100,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 				scarf_wind_carry_requested = direction * carried
 				scarf_glide_control_velocity = horiz - scarf_wind_carry_requested
 	if _actor._adaptive_ducking:
-		horiz = horiz.limit_length(_actor._adaptive_duck_speed_cap())
+		horiz = horiz.limit_length(ParkourWindMode._adaptive_duck_speed_cap(_actor))
 
 	_actor.velocity.x = horiz.x
 	_actor.velocity.z = horiz.z
@@ -266,7 +266,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 			_actor.jump_buffer_timer = maxf(0.0, _actor.jump_buffer_timer - delta)
 
 	# Flow build / decay
-	var flow_scoring_speed := _actor._wind_adjusted_flow_speed(planar_speed, actual_velocity, wish, sprinting)
+	var flow_scoring_speed := ParkourWindMode._wind_adjusted_flow_speed(_actor, planar_speed, actual_velocity, wish, sprinting)
 	if flow_scoring_speed > 3.0:
 		_actor.flow_level = clampf(_actor.flow_level + _actor.config.flow_build_rate * delta, 0.0, 1.0)
 	elif flow_scoring_speed < 1.2 and not now_falling:
@@ -346,8 +346,8 @@ static func _steer_ground_with_wind(
 	_actor: ParkourController,
 	horizontal: Vector3, wish: Vector3, max_speed: float, delta: float, sprint_immediate: bool = false
 ) -> Vector3:
-	var flow_direction := _actor._wind_flow_direction()
-	var gust_weight := _actor._wind_gust_weight()
+	var flow_direction := ParkourWindMode._wind_flow_direction(_actor)
+	var gust_weight := ParkourWindMode._wind_gust_weight(_actor)
 	if flow_direction.is_zero_approx() or gust_weight <= 0.001:
 		return _steer_ground(_actor, horizontal, wish, max_speed, delta, sprint_immediate)
 	var input_strength := minf(wish.length(), 1.0)
@@ -358,7 +358,7 @@ static func _steer_ground_with_wind(
 	var input_direction := wish.normalized()
 	var wind_alignment := input_direction.dot(flow_direction)
 	var headwind_alignment := maxf(-wind_alignment, 0.0)
-	var tailwind_bonus := _actor._wind_tailwind_bonus(max_speed, wind_alignment, input_strength)
+	var tailwind_bonus := ParkourWindMode._wind_tailwind_bonus(_actor, max_speed, wind_alignment, input_strength)
 	var desired_velocity := input_direction * max_speed * input_strength
 	if tailwind_bonus > 0.0:
 		desired_velocity += input_direction * tailwind_bonus
