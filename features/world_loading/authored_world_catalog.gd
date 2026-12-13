@@ -6,8 +6,10 @@ extends RefCounted
 
 const CATALOG_ID := "sh.chibi"
 const CATALOG_MAJOR := 1
-const CATALOG_MINOR := 1
+const CATALOG_MINOR := 2
 const PLACEMENT_CATALOG_PATH := "res://config/designer_placement_catalog.json"
+const BALANCE_ROPE_ROUTE_KIND := "station.balance_rope_route"
+const BALANCE_ROPE_ROUTE_CATALOG_MINOR := 2
 const TERRAIN_TEXTURE_NAMES: Array[String] = [
 	"Meadow Grass", "Warm Path", "Creek Earth", "Mossy Stone", "Interactive Meadow",
 ]
@@ -20,7 +22,10 @@ const TERRAIN_RESOURCE_PATHS: Dictionary = {
 
 const ASSET_SCENE_PATHS: Dictionary = {
 	"scenery.fungus_block": "res://features/vegetation/fungus_block/fungus_block.tscn",
+	"scenery.autumn_leaf_bridge": "res://assets/environment/woodland/forest/autumn_leaf_bridge.glb",
 	"station.balance_beam": "res://features/stations/balance_beam/parkour_balance_beam.tscn",
+	"station.balance_rope": "res://features/stations/balance_rope/balance_rope.tscn",
+	"station.balance_rope_post": "res://features/stations/balance_rope/balance_rope_post.tscn",
 	"nature.tree.ancient_oak": "res://features/world_editor/placement_assets/life_oak_tree/life_oak_tree.tscn",
 	"nature.tree.ancient_trunk": "res://assets/environment/woodland/life_oak/ancient_trunk.glb",
 	"nature.tree.crown_lobes": "res://assets/environment/woodland/life_oak/crown_lobes.glb",
@@ -121,13 +126,52 @@ const ASSET_DEFINITIONS: Dictionary = {
 		"terrain_contact": &"ground",
 		"overrides": {},
 	},
+	"scenery.autumn_leaf_bridge": {
+		"scale_min": 0.5,
+		"scale_max": 2.0,
+		"terrain_contact": &"ground",
+		"min_catalog_minor": 2,
+		"overrides": {
+			"collision_mode": {
+				"type": "number",
+				"min": 0.0,
+				"max": 2.0,
+				"values": [0, 1, 2],
+				"min_catalog_minor": 2,
+			},
+		},
+	},
 	"station.balance_beam": {
 		"scale_min": 0.5,
 		"scale_max": 2.0,
 		"terrain_contact": &"fixed",
 		"overrides": {
 			"beam_length": {"type": "number", "min": 1.0, "max": 32.0},
+			"beam_radius": {"type": "number", "min": 0.05, "max": 1.0, "min_catalog_minor": 2},
 		},
+	},
+	"station.balance_rope": {
+		"scale_min": 1.0,
+		"scale_max": 1.0,
+		"terrain_contact": &"fixed",
+		"min_catalog_minor": 2,
+		"overrides": {},
+		"feature_kinds": {
+			BALANCE_ROPE_ROUTE_KIND: {
+				"type": "ordered_refs",
+				"min_count": 2,
+				"max_count": 32,
+				"target_asset_ids": ["station.balance_rope_post"],
+				"min_catalog_minor": BALANCE_ROPE_ROUTE_CATALOG_MINOR,
+			},
+		},
+	},
+	"station.balance_rope_post": {
+		"scale_min": 0.5,
+		"scale_max": 2.0,
+		"terrain_contact": &"fixed",
+		"min_catalog_minor": 2,
+		"overrides": {},
 	},
 	"nature.stone.bank_boulder": {
 		"scale_min": 0.5,
@@ -169,8 +213,20 @@ const ASSET_FOOTPRINTS: Dictionary = {
 		"origin": Vector3(-0.75, 0.0, -0.75),
 		"size": Vector3(1.5, 1.1, 1.5),
 	},
+	"scenery.autumn_leaf_bridge": {
+		"origin": Vector3(-0.93, -0.11, -2.59),
+		"size": Vector3(1.86, 0.73, 5.82),
+	},
 	"station.balance_beam": {
 		"radius": 0.18,
+	},
+	"station.balance_rope": {
+		"origin": Vector3(-0.10, -0.10, -0.10),
+		"size": Vector3(0.20, 0.20, 0.20),
+	},
+	"station.balance_rope_post": {
+		"origin": Vector3(-0.135, 0.0, -0.135),
+		"size": Vector3(0.27, 1.58, 0.27),
 	},
 }
 
@@ -192,16 +248,26 @@ static func format_catalog() -> Dictionary:
 		var runtime_overrides: Dictionary = {}
 		for override_name: String in definition.overrides:
 			var override_rule: Dictionary = definition.overrides[override_name]
-			runtime_overrides[override_name] = {
+			var format_rule := {
 				"type": str(override_rule.get("type", "number")),
 				"min": float(override_rule.get("min", 0.0)),
 				"max": float(override_rule.get("max", 0.0)),
 			}
-		assets[asset_id] = {
+			if override_rule.has("values"):
+				format_rule["values"] = override_rule.values.duplicate(true)
+			if override_rule.has("min_catalog_minor"):
+				format_rule["min_catalog_minor"] = int(override_rule.min_catalog_minor)
+			runtime_overrides[override_name] = format_rule
+		var format_definition := {
 			"scale_min": definition.scale_min,
 			"scale_max": definition.scale_max,
 			"overrides": runtime_overrides,
 		}
+		if definition.has("min_catalog_minor"):
+			format_definition["min_catalog_minor"] = int(definition.min_catalog_minor)
+		if definition.has("feature_kinds"):
+			format_definition["feature_data"] = definition.feature_kinds.duplicate(true)
+		assets[asset_id] = format_definition
 	return {
 		"id": CATALOG_ID,
 		"major": CATALOG_MAJOR,
@@ -339,13 +405,17 @@ static func footprint_local_bounds(placement: Dictionary) -> AABB:
 	if not ASSET_FOOTPRINTS.has(asset_id):
 		return _computed_asset_footprint(asset_id)
 	if asset_id == "station.balance_beam":
-		var radius := float(ASSET_FOOTPRINTS[asset_id].radius)
 		var overrides: Dictionary = placement.get("overrides", {})
 		var length := float(overrides.get("beam_length", 8.0))
-		if not is_finite(length) or length <= 0.0:
+		var radius := float(overrides.get("beam_radius", ASSET_FOOTPRINTS[asset_id].radius))
+		if not is_finite(length) or length <= 0.0 \
+				or not is_finite(radius) or radius <= 0.0:
 			return AABB(Vector3.ZERO, Vector3(-1.0, -1.0, -1.0))
 		return AABB(Vector3(-radius, -radius, -length),
 			Vector3(radius * 2.0, radius * 2.0, length))
+	if asset_id == "station.balance_rope":
+		var route_footprint: Dictionary = ASSET_FOOTPRINTS[asset_id]
+		return AABB(route_footprint.origin, route_footprint.size)
 	var footprint: Dictionary = ASSET_FOOTPRINTS[asset_id]
 	return AABB(footprint.origin, footprint.size)
 
