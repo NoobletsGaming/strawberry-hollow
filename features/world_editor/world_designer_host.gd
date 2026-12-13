@@ -11,6 +11,10 @@ signal edit_result(result: WorldDesignerEditResult)
 signal edit_preview_ready(result: WorldDesignerEditResult)
 
 const CONSOLE_RESULT := preload("res://addons/sh_console/types/sh_console_result.gd")
+const CONSOLE_PERMISSION := preload("res://addons/sh_console/types/sh_console_permission_result.gd")
+const AUTHORING_CONSOLE_HANDLER := preload("res://features/world_editor/world_authoring_console_handler.gd")
+const PLACEMENT_OPERATION := preload("res://addons/sh_placement/types/sh_placement_operation.gd")
+const TERRAIN_STROKE_INTENT := preload("res://features/terrain/authoring/terrain_stroke_intent.gd")
 const WorldClockScript := preload("res://features/world_time/world_clock.gd")
 const EDITOR_SCENE := preload("res://addons/sh_world_editor/sh_world_editor_session.tscn")
 const EDITOR_THEME := preload("res://ui/menu/berry_journal_theme.tres")
@@ -23,6 +27,7 @@ const DESIGNER_BUTTON_DISABLED_COLOR := Color("#b9a99a")
 
 var _context: WorldDesignerContext
 var _editor: ShWorldEditorSession
+var _authoring_console_handler: RefCounted
 var _support_lease: Variant
 var _has_support_lease := false
 var _is_closing := false
@@ -32,6 +37,10 @@ var _edit_generation := 0
 var _edit_stage: StringName = &""
 var _active_preview_token := -1
 var _active_preview_stamp: WorldAuthoringEdits.Stamp
+var _console_preview_token := -1
+var _console_preview_stamp: WorldAuthoringEdits.Stamp
+var _console_preview_port: WorldDesignerEditPort
+var _console_preview_authority: RefCounted
 var _pending_apply_requested := false
 var _pending_apply_token := -1
 var _pending_apply_generation := -1
@@ -55,7 +64,15 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	if not is_open():
-		set_process(false)
+		if _console_preview_token >= 0 or _edit_stage == &"preparing":
+			var denial := _active_session_denial_reason()
+			if denial.is_empty():
+				denial = _console_write_denial_reason()
+			if not denial.is_empty():
+				_cancel_console_preview()
+			_sync_process_state()
+		else:
+			set_process(false)
 		return
 	var active_denial := _active_session_denial_reason()
 	if not active_denial.is_empty():
@@ -67,6 +84,7 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_cancel_console_preview()
 	if is_open():
 		close(&"scene_teardown")
 
@@ -83,6 +101,12 @@ func bind_hud(hud: Node) -> bool:
 	if not is_instance_valid(hud) or not hud.has_method("bind_world_designer_entry"):
 		return false
 	hud.call("bind_world_designer_entry", entry_callable())
+	if hud.has_method("bind_world_authoring_commands"):
+		_authoring_console_handler = AUTHORING_CONSOLE_HANDLER.new()
+		_authoring_console_handler.call("bind", self)
+		hud.call("bind_world_authoring_commands",
+			Callable(self, "authoring_console_permission"),
+			Callable(_authoring_console_handler, "execute"))
 	return true
 
 
@@ -110,6 +134,212 @@ func get_authority_context() -> RefCounted:
 	return _context.authority_context if _context != null else null
 
 
+## Gate developer authoring queries and writes before the console handler runs.
+## The handler performs a strict argument parse, then mutating operations repeat
+## the local-world and permission checks in the methods below.
+func authoring_console_permission(arguments: PackedStringArray) -> ShConsolePermissionResult:
+	var active_reason := _active_session_denial_reason()
+	if not active_reason.is_empty():
+		_cancel_console_preview()
+		return CONSOLE_PERMISSION.deny(active_reason)
+	if arguments.is_empty():
+		return CONSOLE_PERMISSION.deny("Usage: /author catalog | cell | position | dry-run | apply | cancel")
+	var command := StringName(arguments[0])
+	if command not in [&"catalog", &"cell", &"position", &"dry-run", &"apply", &"cancel"]:
+		return CONSOLE_PERMISSION.deny("Unknown /author subcommand. Use catalog, cell, position, dry-run, apply, or cancel.")
+	if command not in [&"dry-run", &"apply", &"cancel"]:
+		return CONSOLE_PERMISSION.allow()
+	if is_open():
+		return CONSOLE_PERMISSION.deny("Close Designer Mode before using /author write commands.")
+	if _edit_stage != &"":
+		return CONSOLE_PERMISSION.deny("Another authored-world edit is in progress.")
+	if command == &"cancel":
+		if arguments.size() != 2 or not arguments[1].is_valid_int():
+			return CONSOLE_PERMISSION.deny("Usage: /author cancel <preview_token>")
+		if _console_preview_token < 0 or int(arguments[1]) != _console_preview_token:
+			return CONSOLE_PERMISSION.deny("That /author preview token is not active.")
+		return CONSOLE_PERMISSION.allow()
+	var write_reason := _console_write_denial_reason()
+	if not write_reason.is_empty():
+		_cancel_console_preview()
+		return CONSOLE_PERMISSION.deny(write_reason)
+	if command == &"dry-run":
+		if _console_preview_token >= 0 or _active_preview_token >= 0:
+			return CONSOLE_PERMISSION.deny("Apply or cancel the active preview before starting another dry run.")
+		return CONSOLE_PERMISSION.allow()
+	if arguments.size() != 2 or not arguments[1].is_valid_int():
+		return CONSOLE_PERMISSION.deny("Usage: /author apply <preview_token>")
+	if _console_preview_token < 0 or int(arguments[1]) != _console_preview_token:
+		return CONSOLE_PERMISSION.deny("That /author preview token is stale or unavailable.")
+	return CONSOLE_PERMISSION.allow()
+
+
+## Read-only immutable snapshot used by the bounded catalog-coordinate handler.
+func authoring_console_snapshot() -> Dictionary:
+	if _context == null or not is_instance_valid(_context.world_root):
+		return {}
+	if _context.world_root.has_method("authoring_snapshot"):
+		var snapshot_value: Variant = _context.world_root.call("authoring_snapshot")
+		return snapshot_value if snapshot_value is Dictionary else {}
+	var port := get_edit_port()
+	return port.snapshot() if port != null else {}
+
+
+func prepare_authoring_command(intent: Variant) -> WorldDesignerEditResult:
+	if not intent is PLACEMENT_OPERATION and not intent is TERRAIN_STROKE_INTENT:
+		return WorldDesignerEditResult.failure(&"invalid", "Only typed placement and terrain intents are supported.")
+	var denial := _console_write_denial_reason()
+	if not denial.is_empty():
+		return WorldDesignerEditResult.failure(&"denied", denial)
+	if is_open() or _edit_stage != &"" or _console_preview_token >= 0 \
+			or _active_preview_token >= 0:
+		return WorldDesignerEditResult.failure(&"unavailable", "Finish or cancel the active world edit before another dry run.")
+	var port := _context.edit_port
+	var authority := _context.authority_context
+	if port == null or authority == null:
+		return WorldDesignerEditResult.failure(&"denied", "This world is read-only.")
+	var expected := port.workspace_stamp()
+	if expected == null:
+		return WorldDesignerEditResult.failure(&"unavailable", "The world editing workspace is unavailable.")
+	_edit_generation += 1
+	var generation := _edit_generation
+	_edit_stage = &"preparing"
+	_sync_process_state()
+	_console_preview_stamp = expected
+	_console_preview_port = port
+	_console_preview_authority = authority
+	var preview: WorldDesignerEditResult = await port.preview_intent_async(intent, expected, authority)
+	if generation != _edit_generation or _context.edit_port != port \
+			or _context.authority_context != authority:
+		if preview != null and preview.token >= 0:
+			port.cancel_preview(preview.token, authority)
+		return WorldDesignerEditResult.failure(&"cancelled", "The authored world changed during dry run.")
+	if preview == null or not preview.succeeded:
+		_edit_stage = &""
+		_clear_console_preview_fields()
+		_sync_process_state()
+		return preview if preview != null else WorldDesignerEditResult.failure(
+			&"unavailable", "The authored-world edit service is unavailable.")
+	if preview.token < 0:
+		_edit_stage = &""
+		_clear_console_preview_fields()
+		_sync_process_state()
+		return WorldDesignerEditResult.failure(&"unavailable", "The edit authority returned no preview token.")
+	_console_preview_token = preview.token
+	var prepared: WorldDesignerEditResult = await port.prepare_preview(preview.token, authority)
+	if generation != _edit_generation or _context.edit_port != port \
+			or _context.authority_context != authority:
+		port.cancel_preview(preview.token, authority)
+		return WorldDesignerEditResult.failure(&"cancelled", "The authored world changed during dry run.")
+	if prepared == null or not prepared.succeeded:
+		port.cancel_preview(preview.token, authority)
+		_edit_stage = &""
+		_clear_console_preview_fields()
+		_sync_process_state()
+		return prepared if prepared != null else WorldDesignerEditResult.failure(
+			&"unavailable", "The authored-world preview could not be prepared.")
+	denial = _console_write_denial_reason()
+	if not denial.is_empty():
+		port.cancel_preview(preview.token, authority)
+		_edit_stage = &""
+		_clear_console_preview_fields()
+		_sync_process_state()
+		return WorldDesignerEditResult.failure(&"denied", denial)
+	_edit_stage = &""
+	_sync_process_state()
+	return WorldDesignerEditResult.success("Dry-run prepared.", _console_preview_token,
+		-1, "", prepared.affected_cells)
+
+
+func apply_authoring_command(token: int) -> WorldDesignerEditResult:
+	var permission := authoring_console_permission(PackedStringArray(["apply", str(token)]))
+	if not permission.allowed:
+		return WorldDesignerEditResult.failure(&"denied", permission.reason)
+	var port := _console_preview_port
+	var authority := _console_preview_authority
+	var expected := _console_preview_stamp
+	if port == null or authority == null or expected == null \
+			or port != _context.edit_port or authority != _context.authority_context:
+		_cancel_console_preview()
+		return WorldDesignerEditResult.failure(&"stale", "The authored-world edit binding changed after dry run.")
+	_edit_stage = &"applying"
+	_sync_process_state()
+	var generation := _edit_generation
+	var applied: WorldDesignerEditResult = await port.apply(token, expected, authority)
+	if generation != _edit_generation:
+		return WorldDesignerEditResult.failure(&"cancelled", "The authored-world edit was cancelled.")
+	port.cancel_preview(token, authority)
+	_clear_console_preview_fields()
+	_edit_stage = &""
+	_sync_process_state()
+	if applied != null and applied.succeeded:
+		if applied.receipt_id < 0:
+			applied = WorldDesignerEditResult.failure(&"unavailable",
+				"The edit authority returned no history receipt.")
+		else:
+			_undo_receipts.append(applied.receipt_id)
+			_redo_receipts.clear()
+			_update_history_state()
+			_report_success(applied)
+	if applied == null:
+		return WorldDesignerEditResult.failure(&"unavailable", "The authored-world edit service is unavailable.")
+	if not applied.succeeded:
+		_report_failure(applied.code, applied.message)
+	return applied
+
+
+func cancel_authoring_command(token: int) -> WorldDesignerEditResult:
+	var permission := authoring_console_permission(PackedStringArray(["cancel", str(token)]))
+	if not permission.allowed:
+		return WorldDesignerEditResult.failure(&"denied", permission.reason)
+	_cancel_console_preview()
+	return WorldDesignerEditResult.success("Authoring preview cancelled.")
+
+
+func _console_write_denial_reason() -> String:
+	if _context == null or not is_instance_valid(_context.world_root) \
+			or not _context.world_root.has_method("authoring_context"):
+		return "An editable local authored world is unavailable."
+	var state_value: Variant = _context.world_root.call("authoring_context")
+	if not state_value is Dictionary:
+		return "The authored-world state is unavailable."
+	var state: Dictionary = state_value
+	if state.get("source_kind") != &"working" or state.get("authoring_service") == null \
+			or state.get("playtest") != null:
+		return "/author writes require a local working revision outside playtest."
+	return _write_denial_reason(&"preview")
+
+
+func _cancel_console_preview() -> void:
+	if _edit_stage == &"applying":
+		return
+	var port := _console_preview_port
+	var authority := _console_preview_authority
+	var token := _console_preview_token
+	var preparing := _edit_stage == &"preparing"
+	if port != null and preparing:
+		port.cancel_pending_plans()
+	if port != null and authority != null and token >= 0:
+		port.cancel_preview(token, authority)
+	if token >= 0 or preparing:
+		_edit_generation += 1
+	if preparing:
+		_edit_stage = &""
+	_clear_console_preview_fields()
+	_sync_process_state()
+
+
+func _clear_console_preview_fields() -> void:
+	_console_preview_token = -1
+	_console_preview_stamp = null
+	_console_preview_port = null
+	_console_preview_authority = null
+
+
+func _sync_process_state() -> void:
+	set_process(is_open() or _console_preview_token >= 0 or _edit_stage != &"")
+
+
 ## Replace a workspace capability when the authored root publishes a different
 ## workspace or authority. Same-identity commit notifications retain history.
 func update_edit_binding(port: WorldDesignerEditPort, authority: RefCounted) -> void:
@@ -120,6 +350,7 @@ func update_edit_binding(port: WorldDesignerEditPort, authority: RefCounted) -> 
 		return
 	if is_open():
 		_editor.cancel_active_tool(&"workspace_replaced")
+	_cancel_console_preview()
 	_cancel_active_preview(&"workspace_replaced")
 	_edit_generation += 1
 	_edit_stage = &""
@@ -137,6 +368,7 @@ func update_edit_binding(port: WorldDesignerEditPort, authority: RefCounted) -> 
 	_context.authority_context = authority
 	_update_history_state()
 	_refresh_write_access()
+	_sync_process_state()
 
 
 func refresh_edit_permissions() -> void:
@@ -148,6 +380,10 @@ func refresh_edit_permissions() -> void:
 func request_open() -> ShConsoleResult:
 	if is_open():
 		return CONSOLE_RESULT.success("Designer Mode is already open.")
+	if _edit_stage != &"":
+		return CONSOLE_RESULT.failure("Wait for the current authored-world edit to finish.")
+	if _console_preview_token >= 0:
+		return CONSOLE_RESULT.failure("Apply or cancel the pending /author preview before opening Designer Mode.")
 	var reason := _entry_denial_reason()
 	if not reason.is_empty():
 		return CONSOLE_RESULT.failure(reason)
@@ -172,8 +408,6 @@ func request_open() -> ShConsoleResult:
 	_editor = editor
 	_is_closing = false
 	_preclose_complete = false
-	_undo_receipts.clear()
-	_redo_receipts.clear()
 	_preview_playing = false
 	_set_streaming_focus(_runner_position())
 	_acquire_runner_support_lease()
@@ -182,6 +416,7 @@ func request_open() -> ShConsoleResult:
 		_cleanup_before_restore(&"begin_failed")
 		_finish_close(&"begin_failed")
 		return CONSOLE_RESULT.failure("Designer Mode could not start its camera session.")
+	_update_history_state()
 	# begin() establishes the editor camera before the modal HUD hides gameplay UI.
 	_claim_hud_and_runner_input()
 	_refresh_write_access()
