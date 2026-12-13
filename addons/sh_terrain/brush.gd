@@ -12,7 +12,12 @@ const CONTROL_TEXTURE_MASK := 0x1F
 const CONTROL_BLEND_MASK := 0xFF
 const CONTROL_AUTO_MASK := 0x1
 const MAX_RADIUS_M := 64.0
-const MAX_PATH_POINTS := 2048
+const MAX_PATH_POINTS := 256
+const MAX_WORLD_COORD_M := 1000000.0
+const MAX_STROKE_LENGTH_M := 4096.0
+const MAX_STROKE_STAMPS := 4096
+const MAX_STROKE_WORK := 500000
+const MAX_PATH_DISTANCE_WORK := 8000000
 const MAX_HEIGHT_M := 100000.0
 
 const RAISE := &"raise"
@@ -85,7 +90,10 @@ static func build_patch(snapshot: Dictionary, baseline: Dictionary,
 				or float(settings.height_rate_m_per_m) > 10.0:
 			return Result.failure(&"invalid_settings", "Height rate must be in (0, 10] metres per metre.")
 		height_rate = float(settings.height_rate_m_per_m)
-	var allowed_ids: Array = settings.get("allowed_texture_ids", [])
+	var allowed_ids_variant: Variant = settings.get("allowed_texture_ids", [])
+	if operation_name == PAINT and not allowed_ids_variant is Array:
+		return Result.failure(&"invalid_settings", "Paint requires an allowed_texture_ids array.")
+	var allowed_ids: Array = allowed_ids_variant if allowed_ids_variant is Array else []
 	var target_texture_id := -1
 	if operation_name == PAINT:
 		if not _is_integral(settings.get("texture_id")):
@@ -95,15 +103,41 @@ static func build_patch(snapshot: Dictionary, baseline: Dictionary,
 			return Result.failure(&"texture_not_allowed", "Paint texture is not in the caller's allowed palette.")
 		if target_texture_id < 0 or target_texture_id > CONTROL_TEXTURE_MASK:
 			return Result.failure(&"invalid_settings", "Terrain texture IDs must fit the 5-bit Terrain3D field.")
-	var sample_bounds := _sample_bounds(path, radius)
-	var min_x: int = sample_bounds.position.x
-	var min_z: int = sample_bounds.position.y
-	var max_x := sample_bounds.position.x + sample_bounds.size.x - 1
-	var max_z := sample_bounds.position.y + sample_bounds.size.y - 1
+	var world_bounds := _world_sample_bounds(chunks)
+	if world_bounds.size.x <= 0 or world_bounds.size.y <= 0:
+		return Result.failure(&"invalid_snapshot", "Brush snapshot has no signed sample bounds.")
+	for point in path:
+		if absf(point.x) > MAX_WORLD_COORD_M or absf(point.y) > MAX_WORLD_COORD_M \
+				or point.x < float(world_bounds.position.x) - radius \
+				or point.x > float(world_bounds.position.x + world_bounds.size.x - 1) + radius \
+				or point.y < float(world_bounds.position.y) - radius \
+				or point.y > float(world_bounds.position.y + world_bounds.size.y - 1) + radius:
+			return Result.failure(&"path_outside_world", "Brush stroke exceeds the resident world bounds.")
+	var stroke_length := _path_length(path)
+	if stroke_length > MAX_STROKE_LENGTH_M:
+		return Result.failure(&"stroke_too_long", "Brush path exceeds the %d m work limit." % int(MAX_STROKE_LENGTH_M))
+	var raw_bounds := _sample_bounds(path, radius)
+	var min_x := maxi(raw_bounds.position.x, world_bounds.position.x)
+	var min_z := maxi(raw_bounds.position.y, world_bounds.position.y)
+	var max_x := mini(raw_bounds.position.x + raw_bounds.size.x - 1,
+		world_bounds.position.x + world_bounds.size.x - 1)
+	var max_z := mini(raw_bounds.position.y + raw_bounds.size.y - 1,
+		world_bounds.position.y + world_bounds.size.y - 1)
+	if min_x > max_x or min_z > max_z:
+		return Result.failure(&"path_outside_world", "Brush stroke does not overlap resident terrain samples.")
+	var bounded_sample_count := (max_x - min_x + 1) * (max_z - min_z + 1)
+	if operation_name in [RAISE, LOWER]:
+		var stamp_count := _estimated_stamp_count(path, radius)
+		var stamp_side := ceili(radius * 2.0) + 3
+		if stamp_count > MAX_STROKE_STAMPS \
+				or stamp_count * stamp_side * stamp_side > MAX_STROKE_WORK:
+			return Result.failure(&"stroke_work_limit", "Raise/lower stroke exceeds its bounded sample work limit.")
+	elif bounded_sample_count * maxi(1, path.size() - 1) > MAX_PATH_DISTANCE_WORK \
+			or bounded_sample_count * (10 if operation_name == SMOOTH else 1) > MAX_STROKE_WORK:
+		return Result.failure(&"stroke_work_limit", "Brush stroke exceeds its bounded sample work limit.")
 	var deltas: Dictionary = {}
 	var weights: Dictionary = {}
 	var reads: Dictionary = {}
-	var baseline_height_cache: Dictionary = {}
 	var height_rate_sign := -1.0 if operation_name == LOWER else 1.0
 	if operation_name in [RAISE, LOWER]:
 		var stamps := _resample_path(path, radius)
@@ -111,8 +145,10 @@ static func build_patch(snapshot: Dictionary, baseline: Dictionary,
 			var stamp_x: float = stamp.position.x
 			var stamp_z: float = stamp.position.y
 			var stamp_length: float = stamp.length
-			for sample_z in range(floori(stamp_z - radius), ceili(stamp_z + radius) + 1):
-				for sample_x in range(floori(stamp_x - radius), ceili(stamp_x + radius) + 1):
+			for sample_z in range(maxi(world_bounds.position.y, floori(stamp_z - radius)),
+					mini(world_bounds.position.y + world_bounds.size.y - 1, ceili(stamp_z + radius)) + 1):
+				for sample_x in range(maxi(world_bounds.position.x, floori(stamp_x - radius)),
+						mini(world_bounds.position.x + world_bounds.size.x - 1, ceili(stamp_x + radius)) + 1):
 					var owner := _cell_for_sample(sample_x, sample_z)
 					if not chunks.has(owner):
 						continue
@@ -235,6 +271,14 @@ static func build_patch(snapshot: Dictionary, baseline: Dictionary,
 static func sample_height(snapshot: Dictionary, world_xz: Vector2) -> Result:
 	if not world_xz.is_finite() or not snapshot.get("chunks", {}) is Dictionary:
 		return Result.failure(&"invalid_sample", "Height sampling requires finite world X/Z and a chunk snapshot.")
+	if absf(world_xz.x) > MAX_WORLD_COORD_M or absf(world_xz.y) > MAX_WORLD_COORD_M:
+		return Result.failure(&"sample_outside_world", "Height sample exceeds the supported world-coordinate limit.")
+	var bounds := _world_sample_bounds(snapshot.chunks)
+	if world_xz.x < float(bounds.position.x) - 1.0 \
+			or world_xz.x > float(bounds.position.x + bounds.size.x) \
+			or world_xz.y < float(bounds.position.y) - 1.0 \
+			or world_xz.y > float(bounds.position.y + bounds.size.y):
+		return Result.failure(&"sample_outside_world", "Height sample lies outside resident terrain cells.")
 	var x0 := floori(world_xz.x)
 	var z0 := floori(world_xz.y)
 	var x1 := x0 + 1
@@ -255,7 +299,8 @@ static func sample_height(snapshot: Dictionary, world_xz: Vector2) -> Result:
 ## Reads the nearest packed material word, using the supplied seed baseline
 ## when a local v2 chunk omits its material override.
 static func sample_control(snapshot: Dictionary, baseline: Dictionary, world_xz: Vector2) -> Result:
-	if not world_xz.is_finite():
+	if not world_xz.is_finite() or absf(world_xz.x) > MAX_WORLD_COORD_M \
+			or absf(world_xz.y) > MAX_WORLD_COORD_M:
 		return Result.failure(&"invalid_sample", "Control sampling requires finite world X/Z.")
 	var chunks: Variant = snapshot.get("chunks")
 	var baseline_chunks: Variant = baseline.get("chunks", {})
@@ -399,6 +444,43 @@ static func _sample_bounds(path: Array[Vector2], radius: float) -> Rect2i:
 	return Rect2i(floori(min_x - radius), floori(min_z - radius),
 		ceili(max_x + radius) - floori(min_x - radius) + 1,
 		ceili(max_z + radius) - floori(min_z - radius) + 1)
+
+
+static func _world_sample_bounds(chunks: Dictionary) -> Rect2i:
+	if chunks.is_empty():
+		return Rect2i()
+	var min_cell_x := 2147483647
+	var max_cell_x := -2147483648
+	var min_cell_z := 2147483647
+	var max_cell_z := -2147483648
+	for cell_variant: Variant in chunks.keys():
+		if not cell_variant is Vector2i:
+			return Rect2i()
+		var cell: Vector2i = cell_variant
+		min_cell_x = mini(min_cell_x, cell.x)
+		max_cell_x = maxi(max_cell_x, cell.x)
+		min_cell_z = mini(min_cell_z, cell.y)
+		max_cell_z = maxi(max_cell_z, cell.y)
+	return Rect2i(min_cell_x * REGION_SIZE, min_cell_z * REGION_SIZE,
+		(max_cell_x - min_cell_x + 1) * REGION_SIZE,
+		(max_cell_z - min_cell_z + 1) * REGION_SIZE)
+
+
+static func _path_length(path: Array[Vector2]) -> float:
+	var total := 0.0
+	for index in range(path.size() - 1):
+		total += path[index].distance_to(path[index + 1])
+	return total
+
+
+static func _estimated_stamp_count(path: Array[Vector2], radius: float) -> int:
+	var step := maxf(0.5, radius * 0.25)
+	var count := 0
+	for index in range(path.size() - 1):
+		var length := path[index].distance_to(path[index + 1])
+		if length > 0.0001:
+			count += ceili(length / step) + 1
+	return maxi(count, 1)
 
 
 static func _resample_path(path: Array[Vector2], radius: float) -> Array[Dictionary]:

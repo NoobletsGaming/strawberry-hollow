@@ -51,12 +51,14 @@ the complete stroke path, keeping fast mouse and touch motion continuous.
 
 ## Terrain3D adapter
 
-`SHTerrain3DAdapter.stage_patch(terrain, before, after, cells)` temporarily
-replaces only the specified Terrain3D regions and returns a lease. The caller
-must commit, roll back, or finalize that lease through the matching adapter
-method. Staging updates maps, height range, and collision before returning;
-the caller can then validate spawn support before committing its authoritative
-workspace. A rollback restores the original region resources and collision.
+`SHTerrain3DAdapter.stage_patch(terrain, before, after, cells)` builds
+replacement region resources without touching the live Terrain3D and returns a
+lease. The caller must commit, roll back, or finalize that lease through the
+matching adapter method. `commit_patch` synchronously installs the regions,
+refreshes maps, height range, and collision, then returns for the caller's
+spawn-support check and authoritative receipt commit. A rollback restores the
+original region resources and collision. Cancelling before commit discards the
+staged resources without changing the live terrain.
 
 The adapter packs raw `control_samples_u32` through a `PackedByteArray` and
 `Image.FORMAT_RF` backing data. It never converts control words through

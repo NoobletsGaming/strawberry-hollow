@@ -96,6 +96,17 @@ func _run() -> void:
 			"allowed_texture_ids": [0, 1, 2, 3, 4]})
 	_check(not too_wide.ok and too_wide.code == &"invalid_settings",
 		"brush size remains bounded to a reviewable world-space footprint")
+	var extreme := Brush.build_patch(baseline, baseline, Brush.RAISE,
+		[Vector3(1.0e30, 0.0, -1.0e30)], {"radius_m": 6.0, "strength": 1.0})
+	_check(not extreme.ok and extreme.code == &"path_outside_world",
+		"extreme finite world coordinates are rejected before integer conversion")
+	var long_path: Array[Vector3] = []
+	for index in 130:
+		long_path.append(Vector3(0.0 if index % 2 == 0 else 63.0, 0.0, 0.0))
+	var excessive := Brush.build_patch(baseline, baseline, Brush.RAISE, long_path,
+		{"radius_m": 1.0, "strength": 1.0})
+	_check(not excessive.ok and excessive.code == &"stroke_too_long",
+		"long zigzag paths are rejected before resampling or cell scans")
 	print("=== SH_TERRAIN_BRUSH: %d checks, %s ===" % [_checks, "FAILED" if _failed else "passed"])
 	quit(1 if _failed else 0)
 
