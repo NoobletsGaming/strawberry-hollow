@@ -885,7 +885,7 @@ func _launch_authored_world(
 			AuthoredWorldLoader.user_message(stage_code), restore_focus_key
 		)
 		return
-	if is_local_source and not _set_local_atlas_return(staged.data, return_destination_id):
+	if is_local_source and not _set_local_atlas_return(staged.data):
 		AuthoredWorldLoader.discard_staged(staged.data)
 		await _restore_atlas_after_launch_failure(
 			preview, restore_focus_path, source_label,
@@ -942,18 +942,9 @@ func _user_message_for_world_failure(code: StringName, is_local_source: bool) ->
 	return AuthoredWorldLoader.user_message(code)
 
 
-func _set_local_atlas_return(staged: Dictionary, destination_id: StringName) -> bool:
-	var staged_root: Object = staged.get("root") as Object
-	if not is_instance_valid(staged_root):
-		return false
-	var runner: Object = staged_root.get("runner") as Object
-	if not is_instance_valid(runner):
-		return false
-	var pause_hud: Object = runner.get("touch_hud") as Object
-	if not is_instance_valid(pause_hud):
-		return false
-	pause_hud.set("pause_atlas_return_destination", destination_id)
-	return StringName(pause_hud.get("pause_atlas_return_destination")) == destination_id
+func _set_local_atlas_return(staged: Dictionary) -> bool:
+	var staged_root := staged.get("root") as AuthoredWorldRoot
+	return is_instance_valid(staged_root) and staged_root.configure_pause_atlas_return()
 
 
 func _restore_atlas_after_launch_failure(

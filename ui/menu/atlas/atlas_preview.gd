@@ -1091,20 +1091,24 @@ func _update_focus_links() -> void:
 	if destination_order.is_empty():
 		back_button.focus_neighbor_right = back_button.get_path_to(_zoom_slider)
 		back_button.focus_neighbor_bottom = back_button.get_path_to(_zoom_slider)
-		back_button.focus_previous = back_button.get_path_to(_zoom_slider)
+		back_button.focus_previous = back_button.get_path_to(
+			_my_worlds_button if my_worlds_available else _zoom_slider
+		)
 		if my_worlds_available:
-			back_button.focus_next = back_button.get_path_to(_my_worlds_button)
+			back_button.focus_next = back_button.get_path_to(_zoom_slider)
 			_my_worlds_button.focus_neighbor_left = _my_worlds_button.get_path_to(back_button)
 			_my_worlds_button.focus_neighbor_right = _my_worlds_button.get_path_to(_zoom_slider)
 			_my_worlds_button.focus_neighbor_top = _my_worlds_button.get_path_to(back_button)
 			_my_worlds_button.focus_neighbor_bottom = _my_worlds_button.get_path_to(_zoom_slider)
-			_my_worlds_button.focus_previous = _my_worlds_button.get_path_to(back_button)
-			_my_worlds_button.focus_next = _my_worlds_button.get_path_to(_zoom_slider)
-			_zoom_slider.focus_previous = _zoom_slider.get_path_to(_my_worlds_button)
 		else:
 			back_button.focus_next = back_button.get_path_to(_zoom_slider)
 			_zoom_slider.focus_previous = _zoom_slider.get_path_to(back_button)
-		_zoom_slider.focus_next = _zoom_slider.get_path_to(back_button)
+		_zoom_slider.focus_next = _zoom_slider.get_path_to(
+			_my_worlds_button if my_worlds_available else back_button
+		)
+		if my_worlds_available:
+			_my_worlds_button.focus_previous = _my_worlds_button.get_path_to(_zoom_slider)
+			_my_worlds_button.focus_next = _my_worlds_button.get_path_to(back_button)
 		_zoom_slider.focus_neighbor_left = _zoom_slider.get_path_to(map_viewport)
 		_zoom_slider.focus_neighbor_right = _zoom_slider.get_path_to(back_button)
 		return
@@ -1116,16 +1120,12 @@ func _update_focus_links() -> void:
 	back_button.focus_neighbor_left = back_button.get_path_to(back_button)
 	back_button.focus_neighbor_top = back_button.get_path_to(back_button)
 	back_button.focus_previous = back_button.get_path_to(_zoom_slider)
+	back_button.focus_next = back_button.get_path_to(selected_pin)
 	if my_worlds_available:
-		back_button.focus_next = back_button.get_path_to(_my_worlds_button)
 		_my_worlds_button.focus_neighbor_left = _my_worlds_button.get_path_to(back_button)
 		_my_worlds_button.focus_neighbor_right = _my_worlds_button.get_path_to(map_viewport)
 		_my_worlds_button.focus_neighbor_top = _my_worlds_button.get_path_to(back_button)
 		_my_worlds_button.focus_neighbor_bottom = _my_worlds_button.get_path_to(selected_pin)
-		_my_worlds_button.focus_previous = _my_worlds_button.get_path_to(back_button)
-		_my_worlds_button.focus_next = _my_worlds_button.get_path_to(selected_pin)
-	else:
-		back_button.focus_next = back_button.get_path_to(selected_pin)
 	if not is_instance_valid(_postcard):
 		return
 	var launch_button := _postcard.get_node_or_null("LaunchButton") as BaseButton
@@ -1163,8 +1163,7 @@ func _update_focus_links() -> void:
 		pin.focus_next = pin.get_path_to(next_node)
 		pin.focus_previous = pin.get_path_to(previous_node)
 	if my_worlds_available:
-		selected_pin.focus_previous = selected_pin.get_path_to(_my_worlds_button)
-		map_viewport.focus_previous = map_viewport.get_path_to(_my_worlds_button)
+		selected_pin.focus_previous = selected_pin.get_path_to(back_button)
 	launch_button.focus_neighbor_left = launch_button.get_path_to(_portrait_button)
 	launch_button.focus_neighbor_top = launch_button.get_path_to(join_button if join_enabled else selected_pin)
 	launch_button.focus_neighbor_right = launch_button.get_path_to(_zoom_slider)
@@ -1173,12 +1172,19 @@ func _update_focus_links() -> void:
 	launch_button.focus_next = launch_button.get_path_to(join_button if join_enabled else _zoom_slider)
 	var last_card_action: Control = join_button if join_enabled else (launch_button if launch_enabled else _portrait_button)
 	_zoom_slider.focus_previous = _zoom_slider.get_path_to(last_card_action)
-	_zoom_slider.focus_next = _zoom_slider.get_path_to(back_button)
+	_zoom_slider.focus_next = _zoom_slider.get_path_to(
+		_my_worlds_button if my_worlds_available else back_button
+	)
 	_zoom_slider.focus_neighbor_left = _zoom_slider.get_path_to(selected_pin)
 	_zoom_slider.focus_neighbor_right = _zoom_slider.get_path_to(back_button)
 	_zoom_slider.focus_neighbor_top = _zoom_slider.get_path_to(_zoom_slider)
 	_zoom_slider.focus_neighbor_bottom = _zoom_slider.get_path_to(_zoom_slider)
-	back_button.focus_previous = back_button.get_path_to(_zoom_slider)
+	back_button.focus_previous = back_button.get_path_to(
+		_my_worlds_button if my_worlds_available else _zoom_slider
+	)
+	if my_worlds_available:
+		_my_worlds_button.focus_previous = _my_worlds_button.get_path_to(_zoom_slider)
+		_my_worlds_button.focus_next = _my_worlds_button.get_path_to(back_button)
 	_portrait_button.focus_neighbor_left = _portrait_button.get_path_to(selected_pin)
 	_portrait_button.focus_neighbor_right = _portrait_button.get_path_to(launch_button if launch_enabled else back_button)
 	_portrait_button.focus_previous = _portrait_button.get_path_to(selected_pin)
