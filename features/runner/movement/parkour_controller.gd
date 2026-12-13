@@ -868,9 +868,9 @@ func _physics_process(delta: float) -> void:
 		"BalanceRope":
 			ParkourBalanceMode._update_balance_rope(self, delta)
 		"RopeLine":
-			_update_rope_line(delta)
+			ParkourLineMode._update_rope_line(self, delta)
 		"ZipLine":
-			_update_zip_line(delta)
+			ParkourLineMode._update_zip_line(self, delta)
 		"RopeSwing":
 			_update_rope_swing(delta)
 		"PoolSwim":
@@ -1256,9 +1256,9 @@ func request_jump() -> void:
 		"BalanceBeam", "BalanceRope":
 			ParkourBalanceMode._jump_off_beam(self)
 		"RopeLine":
-			_jump_off_rope_line()
+			ParkourLineMode._jump_off_rope_line(self)
 		"ZipLine":
-			_jump_off_zip_line()
+			ParkourLineMode._jump_off_zip_line(self)
 		"RopeSwing":
 			_jump_off_rope_swing()
 		"Climbing":
@@ -1297,7 +1297,7 @@ func request_slide_or_roll() -> void:
 			_drop_ledge_traversal(carry + outward * 1.4 + Vector3.DOWN * 1.2)
 			_play_adaptive_air_beat(&"release", "FallLoop", 0.23, 0.35)
 		"RopeLine", "ZipLine":
-			_drop_from_parkour_line()
+			ParkourLineMode._drop_from_parkour_line(self)
 		"Climbing":
 			if is_wall_climbing():
 				_drop_from_wall(_wall_climb.frame.z * 1.05 + Vector3.DOWN * 0.5)
@@ -3901,7 +3901,7 @@ func _commit_station_offer(offer: ParkourStationOffer) -> bool:
 		ParkourStationOffer.Mode.BALANCE_BEAM, ParkourStationOffer.Mode.BALANCE_ROPE:
 			return ParkourBalanceMode._commit_balance_entry(self, offer, offer.support as ParkourStationBalanceSupport)
 		ParkourStationOffer.Mode.SLOTH_LINE, ParkourStationOffer.Mode.ZIP_LINE:
-			return _commit_line_entry(offer, offer.support as ParkourStationLineSupport)
+			return ParkourLineMode._commit_line_entry(self, offer, offer.support as ParkourStationLineSupport)
 		ParkourStationOffer.Mode.ROPE_SWING:
 			return _commit_swing_entry(offer, offer.support as ParkourStationSwingSupport)
 	return false
@@ -3950,41 +3950,6 @@ func _commit_trampoline_bounce(base_velocity: float, super_multiplier: float) ->
 
 
 
-func _commit_line_entry(
-	offer: ParkourStationOffer, support: ParkourStationLineSupport
-) -> bool:
-	if support == null:
-		return false
-	var plan := support.make_line_entry_plan(offer.contact)
-	if not plan.valid or not traversal_segment_clear(global_position, plan.target_feet):
-		return false
-	_active_line = support
-	_line_is_zip = offer.mode == ParkourStationOffer.Mode.ZIP_LINE
-	_line_length = plan.length
-	_line_distance = clampf(plan.progress * _line_length, 0.28, maxf(0.28, _line_length - 0.28))
-	_line_time = 0.0
-	_rope_climb_sfx_timer = 0.0
-	var line_xz := Vector3(plan.direction.x, 0.0, plan.direction.z).normalized()
-	var facing := Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z).normalized()
-	_line_facing_sign = 1.0 if facing.dot(line_xz) >= 0.0 else -1.0
-	_zip_min = plan.speed_limits.x
-	_zip_max = plan.speed_limits.y
-	_zip_speed = clampf(Vector2(velocity.x, velocity.z).length(), _zip_min, _zip_max)
-	coyote_timer = 0.0
-	jump_buffer_timer = 0.0
-	velocity = Vector3.ZERO
-	support.notify_rider_attach(clampf(_line_distance / _line_length, 0.0, 1.0))
-	add_flow_boost(0.08)
-	if juice:
-		juice.trigger_squash(0.92, 1.10)
-		juice.play_sfx("LedgeGrab")
-	if _line_is_zip:
-		_play_anim("ZipGlide")
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"ZipLine"))
-	else:
-		_play_anim("RopeHang")
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"RopeLine"))
-	return true
 
 
 func _commit_swing_entry(
@@ -4093,155 +4058,27 @@ func get_balance_rope_grip_normal(wrist: Vector3) -> Vector3:
 
 
 func _line_feet_at(line: ParkourStationLineSupport, progress: float, is_zip: bool) -> Vector3:
-	return line.get_line_feet_at(progress, is_zip)
+	return ParkourLineMode._line_feet_at(self, line, progress, is_zip)
 
 
-func _move_line_rider(progress: float, is_zip: bool, delta: float) -> bool:
-	var target := _line_feet_at(_active_line, progress, is_zip)
-	var settle_time := 0.08 if is_zip else 0.10
-	if _line_time < settle_time:
-		var settle_rate := 30.0 if is_zip else 24.0
-		target = global_position.lerp(target, 1.0 - exp(-settle_rate * delta))
-	if not try_move_traversal(target):
-		_drop_from_parkour_line()
-		velocity = Vector3.DOWN
-		return false
-	_active_line.set_rider_progress(progress)
-	return true
 
 
-func _update_rope_line(delta: float) -> void:
-	if not is_instance_valid(_active_line) or not _active_line.is_available():
-		_release_parkour_line()
-		line_cooldown = 0.50
-		suppress_auto_roll = true
-		_finish_traversal(Vector3.DOWN * 1.5)
-		return
-	var line_dir := _active_line.get_line_direction()
-	var line_xz := Vector3(line_dir.x, 0.0, line_dir.z).normalized()
-	var move_in := chibi_input.move_vec if chibi_input else Vector2.ZERO
-	var wish := Vector3.ZERO
-	if move_in.length() > 0.1 and camera_ctrl != null:
-		wish = camera_ctrl.get_right_xz() * move_in.x - camera_ctrl.get_forward_xz() * move_in.y
-	var along := clampf(wish.dot(line_xz), -1.0, 1.0)
-	var step_dir := 1.0 if along > 0.22 else (-1.0 if along < -0.22 else 0.0)
-
-	_line_time += delta
-	_rope_climb_sfx_timer -= delta
-	if step_dir != 0.0:
-		_line_facing_sign = step_dir
-
-	_line_distance = clampf(_line_distance + step_dir * 0.92 * delta, 0.0, _line_length)
-
-	# End-of-line dismount launch (matches Unreal UpdateRopeLine at 0.24 m from ends)
-	if _line_distance <= 0.24 or _line_distance >= _line_length - 0.24:
-		var exit_sign := 1.0 if _line_distance >= _line_length - 0.24 else -1.0
-		_release_parkour_line()
-		suppress_auto_roll = true
-		line_cooldown = 0.50
-		velocity = line_xz * (exit_sign * 2.10) + Vector3(0.0, 2.30, 0.0)
-		add_flow_boost(0.08)
-		if juice:
-			juice.play_sfx("Jump")
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-		_start_air_animation("RopeDrop", 0.28)
-		return
-
-	var t := clampf(_line_distance / _line_length, 0.0, 1.0)
-	if not _move_line_rider(t, false, delta):
-		return
-
-	if absf(step_dir) > 0.5:
-		_play_anim("RopeClimb")
-		if _rope_climb_sfx_timer <= 0.0:
-			_rope_climb_sfx_timer = 0.25
-			if juice:
-				juice.play_sfx("Shimmy")
-	else:
-		_play_anim("RopeHang")
-
-	var face := line_xz * _line_facing_sign
-	rotation.y = lerp_angle(rotation.y, atan2(-face.x, -face.z), 1.0 - exp(-18.0 * delta))
 
 
-func _release_parkour_line() -> void:
-	if is_instance_valid(_active_line):
-		_active_line.notify_rider_release()
-	_active_line = null
 
 
-func _drop_from_parkour_line() -> void:
-	var was_on_zipline := current_state == "ZipLine"
-	var drop_velocity := Vector3.ZERO
-	if was_on_zipline and is_instance_valid(_active_line):
-		var line_dir := _active_line.get_line_direction()
-		drop_velocity = Vector3(line_dir.x, 0.0, line_dir.z) * _zip_speed
-	_release_parkour_line()
-	line_cooldown = 0.50
-	suppress_auto_roll = true
-	velocity = drop_velocity
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-	if was_on_zipline:
-		_play_anim("FallLoop")
-	else:
-		_start_air_animation("RopeDrop", 0.28)
 
 
 func _jump_off_rope_line() -> void:
-	_release_parkour_line()
-	line_cooldown = 0.45
-	var fwd := (-global_transform.basis.z).normalized()
-	velocity = fwd * 3.2 + Vector3(0.0, 2.8, 0.0)
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-	_start_air_animation("RopeDrop", 0.28)
+	ParkourLineMode._jump_off_rope_line(self)
 
 
-func _update_zip_line(delta: float) -> void:
-	if not is_instance_valid(_active_line) or not _active_line.is_available():
-		_release_parkour_line()
-		line_cooldown = 0.50
-		suppress_auto_roll = true
-		_finish_traversal(Vector3.DOWN * 1.5)
-		return
-	var line_dir := _active_line.get_line_direction()
-	var line_xz := Vector3(line_dir.x, 0.0, line_dir.z).normalized()
-	_line_time += delta
-	_zip_speed = clampf(_zip_speed + 3.6 * delta, _zip_min, _zip_max)
-	_line_distance += _zip_speed * delta
-	var t := clampf(_line_distance / _line_length, 0.0, 1.0)
-	if _line_distance >= _line_length - 0.36:
-		_finish_zip_line(false)
-		return
-	if not _move_line_rider(t, true, delta):
-		return
-	rotation.y = lerp_angle(rotation.y, atan2(-line_xz.x, -line_xz.z), 1.0 - exp(-22.0 * delta))
-	_play_anim("ZipGlide")
 
 
 func _jump_off_zip_line() -> void:
-	_finish_zip_line(true)
+	ParkourLineMode._jump_off_zip_line(self)
 
 
-func _finish_zip_line(jumped_off: bool) -> void:
-	var dir := (-global_transform.basis.z).normalized()
-	if is_instance_valid(_active_line):
-		var ld := _active_line.get_line_direction()
-		dir = Vector3(ld.x, 0.0, ld.z).normalized()
-	_release_parkour_line()
-	line_cooldown = 0.50 if jumped_off else 0.55
-	suppress_auto_roll = true
-	# Exact Unreal JumpOffZipLine (0.85x + 4.40 m/s up) vs UpdateZipLine end dismount (0.72x + 1.90 m/s up)
-	var fwd_mult := 0.85 if jumped_off else 0.72
-	var up_vel := 4.40 if jumped_off else 1.90
-	velocity = Vector3(dir.x * _zip_speed * fwd_mult, up_vel, dir.z * _zip_speed * fwd_mult)
-	add_flow_boost(0.14 if jumped_off else 0.22)
-	if juice:
-		juice.trigger_squash(0.88 if jumped_off else 0.90, 1.18 if jumped_off else 1.14)
-		juice.spawn_dust(global_position)
-		juice.spawn_flow_sparkle(get_capsule_center())
-		juice.play_sfx("Jump" if jumped_off else "Whee")
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-	_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
 
 
 func _update_rope_swing(delta: float) -> void:
