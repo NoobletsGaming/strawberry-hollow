@@ -440,7 +440,7 @@ func _update_colony_lan_summary() -> void:
 				button_hint = " Try opening to LAN again."
 			_:
 				if status.is_empty():
-					status = "Playing solo."
+					status = "Not open to LAN."
 				button_text = "Open to LAN"
 				button_hint = " Let one friend on your local network join."
 	if role == &"host" and bool(_colony_lan_details.get("transfer_pending", false)):
