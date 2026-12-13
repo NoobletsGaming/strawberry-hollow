@@ -59,6 +59,11 @@ var _nudge_panel: GridContainer
 var _more_panel: GridContainer
 var _preview_actions: HBoxContainer
 var _catalog_selection_label: Label
+var _expanded_scroll: ScrollContainer
+var _expanded_content: VBoxContainer
+var _search_row: HBoxContainer
+var _select_button: Button
+var _favorites_button: Button
 
 
 func bind(host: WorldDesignerHost, world_root: AuthoredWorldRoot,
@@ -174,42 +179,65 @@ func _build_ui() -> void:
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(heading)
-	var select_button := _button("Select", func() -> void: _enter_select_mode(), Vector2(90, 44))
-	header.add_child(select_button)
+	_select_button = _button("Select", func() -> void: _enter_select_mode(), Vector2(90, 44))
+	_select_button.name = "PlacementSelectButton"
+	header.add_child(_select_button)
 	_multi_button = _button("Multi: Off", func() -> void: _toggle_multi_select(), Vector2(100, 44))
+	_multi_button.name = "PlacementMultiSelectButton"
 	header.add_child(_multi_button)
-	var favorites_button := _button("★", func() -> void: _toggle_favorites_only(), Vector2(48, 44))
-	favorites_button.tooltip_text = "Show favorites"
-	header.add_child(favorites_button)
-	var snap_row := HBoxContainer.new()
-	snap_row.add_theme_constant_override("separation", 8)
-	tray_column.add_child(snap_row)
+	_favorites_button = _button("★", func() -> void: _toggle_favorites_only(), Vector2(48, 44))
+	_favorites_button.name = "PlacementFavoritesButton"
+	_favorites_button.tooltip_text = "Show favorites"
+	header.add_child(_favorites_button)
+	_expanded_scroll = ScrollContainer.new()
+	_expanded_scroll.name = "PlacementCatalogScroll"
+	_expanded_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_expanded_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_expanded_scroll.custom_minimum_size.y = 0.0
+	_expanded_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_expanded_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_expanded_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	tray_column.add_child(_expanded_scroll)
+	_expanded_content = VBoxContainer.new()
+	_expanded_content.name = "PlacementCatalogContent"
+	_expanded_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_expanded_scroll.add_child(_expanded_content)
+	_search_row = HBoxContainer.new()
+	_search_row.add_theme_constant_override("separation", 8)
+	_expanded_content.add_child(_search_row)
 	_search = LineEdit.new()
+	_search.name = "CatalogSearch"
 	_search.placeholder_text = "Search plants, trees, stones…"
 	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_search.custom_minimum_size.y = 42
 	_search.text_changed.connect(func(value: String) -> void:
 		_current_filter = value.strip_edges().to_lower()
 		_refresh_catalog())
-	snap_row.add_child(_search)
+	_search_row.add_child(_search)
 	_snap_button = _button("Snap: 0.5 m", func() -> void: _toggle_snap(), Vector2(132, 42))
-	snap_row.add_child(_snap_button)
+	_snap_button.name = "CatalogSnapButton"
+	_search_row.add_child(_snap_button)
 	_category_row = HBoxContainer.new()
+	_category_row.name = "CatalogCategories"
 	_category_row.add_theme_constant_override("separation", 6)
-	tray_column.add_child(_category_row)
+	_expanded_content.add_child(_category_row)
 	_folder_row = HBoxContainer.new()
+	_folder_row.name = "CatalogFolders"
 	_folder_row.add_theme_constant_override("separation", 6)
-	tray_column.add_child(_folder_row)
+	_expanded_content.add_child(_folder_row)
 	_body = HBoxContainer.new()
+	_body.name = "CatalogBody"
 	_body.custom_minimum_size.y = 236
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tray_column.add_child(_body)
+	_expanded_content.add_child(_body)
 	var browser := ScrollContainer.new()
+	browser.name = "CatalogItemList"
 	browser.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	browser.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	browser.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_body.add_child(browser)
 	_grid = GridContainer.new()
+	_grid.name = "CatalogItemsGrid"
 	_grid.columns = 3
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid.add_theme_constant_override("h_separation", 8)
@@ -262,10 +290,11 @@ func _build_ui() -> void:
 	_preview_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.add_child(_preview_meta)
 	_catalog_selection_label = Label.new()
+	_catalog_selection_label.name = "CatalogSelectionStatus"
 	_catalog_selection_label.text = "Tap an item, then tap the garden to place it."
 	_catalog_selection_label.add_theme_color_override("font_color", Color("#64564a"))
 	_catalog_selection_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tray_column.add_child(_catalog_selection_label)
+	_expanded_content.add_child(_catalog_selection_label)
 	_build_bubble()
 	_set_collapsed(true)
 
@@ -771,12 +800,22 @@ func _set_collapsed(value: bool) -> void:
 		_collapse_button.text = "⌄" if value else "⌃"
 	if _body != null:
 		_body.visible = not value
+	if _expanded_scroll != null:
+		_expanded_scroll.visible = not value
+	if _select_button != null:
+		_select_button.visible = not value
+	if _multi_button != null:
+		_multi_button.visible = not value
+	if _favorites_button != null:
+		_favorites_button.visible = not value
 	if _category_row != null:
 		_category_row.visible = not value
 	if _folder_row != null:
 		_folder_row.visible = not value
 	if _search != null:
 		_search.visible = not value
+	if _search_row != null:
+		_search_row.visible = not value
 	if _catalog_selection_label != null:
 		_catalog_selection_label.visible = not value
 	_layout_controls()
@@ -786,10 +825,14 @@ func _layout_controls() -> void:
 	if not is_inside_tree() or not is_instance_valid(_tray):
 		return
 	var viewport_size := get_viewport_rect().size
-	var width := minf(960.0, maxf(340.0, viewport_size.x - 24.0))
+	var available_width := maxf(1.0, viewport_size.x - 24.0)
+	var width := minf(320.0 if _collapsed else 960.0, available_width)
+	var expanded_height := minf(410.0, maxf(96.0, (viewport_size.y - 24.0) * 0.4))
+	var tray_height := 64.0 if _collapsed else expanded_height
+	var bottom_clearance := 12.0 if _collapsed else 96.0
 	_tray.position = Vector2((viewport_size.x - width) * 0.5,
-		viewport_size.y - (90.0 if _collapsed else minf(420.0, viewport_size.y - 32.0)) - 12.0)
-	_tray.size = Vector2(width, 82.0 if _collapsed else minf(410.0, viewport_size.y - 24.0))
+		viewport_size.y - tray_height - bottom_clearance)
+	_tray.size = Vector2(width, tray_height)
 	if _bubble != null and _bubble.visible:
 		var anchor := _bubble_anchor
 		call_deferred("_show_bubble", anchor)
