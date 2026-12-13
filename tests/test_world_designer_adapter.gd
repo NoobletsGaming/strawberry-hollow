@@ -186,6 +186,9 @@ func _run() -> void:
 	context.set_streaming_focus = func(position: Vector3) -> void:
 		streamed_focus.append(position)
 		events.append("focus_runner" if position.is_equal_approx(runner.global_position) else "focus_far")
+	context.restore_runner_streaming_focus = func() -> void:
+		streamed_focus.append(runner.global_position)
+		events.append("focus_runner")
 	context.retain_runner_support = func(position: Vector3) -> Variant:
 		events.append("retain_support")
 		return &"runner_cell"

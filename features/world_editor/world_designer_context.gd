@@ -15,6 +15,7 @@ var runner_position_query: Callable
 ## Primary streaming interest changes to the editor camera while the editor is
 ## open. The opaque support lease keeps the runner's current cell ready.
 var set_streaming_focus: Callable
+var restore_runner_streaming_focus: Callable
 var retain_runner_support: Callable
 var release_runner_support: Callable
 
@@ -42,6 +43,7 @@ func has_required_scene_bindings() -> bool:
 		and focus_query.is_valid() \
 		and runner_position_query.is_valid() \
 		and set_streaming_focus.is_valid() \
+		and restore_runner_streaming_focus.is_valid() \
 		and retain_runner_support.is_valid() \
 		and release_runner_support.is_valid() \
 		and entry_denial_reason.is_valid() \

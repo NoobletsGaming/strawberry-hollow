@@ -22,6 +22,7 @@ var pan_button: Button
 var undo_button: Button
 var redo_button: Button
 var lighting_slider: HSlider
+var lighting_hour_label: Label
 var lighting_play_button: Button
 var exit_button: Button
 var status_label: Label
@@ -266,11 +267,11 @@ func _build_controls() -> void:
 	lighting_slider.value_changed.connect(_on_lighting_hour_changed)
 	lighting.add_child(lighting_slider)
 
-	var hour_label := Label.new()
-	hour_label.name = "HourLabel"
-	hour_label.custom_minimum_size.x = 48.0
-	hour_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lighting.add_child(hour_label)
+	lighting_hour_label = Label.new()
+	lighting_hour_label.name = "HourLabel"
+	lighting_hour_label.custom_minimum_size.x = 48.0
+	lighting_hour_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lighting.add_child(lighting_hour_label)
 
 	lighting_play_button = _make_button("Play", "Resume the local lighting preview.")
 	lighting_play_button.toggle_mode = true
@@ -365,11 +366,10 @@ func _on_lighting_play_toggled(playing: bool) -> void:
 
 
 func _update_hour_label() -> void:
-	var label := get_node_or_null("ShellMargin/Rows/TopRow/LightingPanel/HBoxContainer/HourLabel") as Label
-	if label == null or lighting_slider == null:
+	if lighting_hour_label == null or lighting_slider == null:
 		return
 	var minutes := int(round(fposmod(lighting_slider.value, 24.0) * 60.0)) % (24 * 60)
-	label.text = "%02d:%02d" % [minutes / 60, minutes % 60]
+	lighting_hour_label.text = "%02d:%02d" % [minutes / 60, minutes % 60]
 
 
 func _update_status() -> void:

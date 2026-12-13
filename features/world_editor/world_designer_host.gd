@@ -15,6 +15,10 @@ const EDITOR_SCENE := preload("res://addons/sh_world_editor/sh_world_editor_sess
 const EDITOR_THEME := preload("res://ui/menu/berry_journal_theme.tres")
 const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const HOURS_PER_DAY := 24.0
+const DESIGNER_LABEL_COLOR := Color("#f7e8d5")
+const DESIGNER_BUTTON_HOVER_COLOR := Color("#fff4e5")
+const DESIGNER_BUTTON_PRESSED_COLOR := Color("#ffe0a8")
+const DESIGNER_BUTTON_DISABLED_COLOR := Color("#b9a99a")
 
 var _context: WorldDesignerContext
 var _editor: ShWorldEditorSession
@@ -86,6 +90,14 @@ func entry_callable() -> Callable:
 
 func is_open() -> bool:
 	return is_instance_valid(_editor) and not _is_closing
+
+
+func get_editor_session() -> ShWorldEditorSession:
+	return _editor if is_open() else null
+
+
+func is_read_only() -> bool:
+	return not is_open() or not _write_denial_reason(&"preview").is_empty()
 
 
 ## The console checks developer opt-in and solo policy before dispatch. Repeat
@@ -181,7 +193,7 @@ func _begin_edit_preview(intent: Variant) -> void:
 		_cancel_active_preview(&"access_revoked")
 		return
 	if _context.edit_port == null or _context.authority_context == null:
-		_report_failure(&"denied", "This curated world is read-only.")
+		_report_failure(&"denied", "This world is read-only.")
 		return
 
 	_cancel_active_preview(&"preview_replaced")
@@ -243,7 +255,7 @@ func _apply_edit_preview() -> void:
 		_cancel_active_preview(&"access_revoked")
 		return
 	if _context.edit_port == null or _context.authority_context == null:
-		_report_failure(&"denied", "This curated world is read-only.")
+		_report_failure(&"denied", "This world is read-only.")
 		return
 	var token := _active_preview_token
 	if token < 0:
@@ -392,9 +404,10 @@ func _connect_editor_signals(editor: ShWorldEditorSession) -> void:
 
 
 func _configure_options(options: ShWorldEditorSessionOptions) -> void:
-	options.theme = EDITOR_THEME
+	options.theme = _make_designer_theme()
 	options.focus_query = _context.focus_query
 	options.runner_position_query = _context.runner_position_query
+	options.default_zoom_distance = 24.0
 	options.return_button_label = "Return to Chibi"
 	options.show_lighting_controls = true
 	options.show_history_controls = true
@@ -411,6 +424,20 @@ func _configure_options(options: ShWorldEditorSessionOptions) -> void:
 			maxf(0.0, visible.end.x - safe.end.x),
 			maxf(0.0, visible.end.y - safe.end.y)
 		)
+
+
+func _make_designer_theme() -> Theme:
+	var theme := EDITOR_THEME.duplicate(true) as Theme
+	if theme == null:
+		return EDITOR_THEME
+	theme.set_color("font_color", "Label", DESIGNER_LABEL_COLOR)
+	theme.set_color("font_color", "Button", DESIGNER_LABEL_COLOR)
+	theme.set_color("font_hover_color", "Button", DESIGNER_BUTTON_HOVER_COLOR)
+	theme.set_color("font_pressed_color", "Button", DESIGNER_BUTTON_PRESSED_COLOR)
+	theme.set_color("font_hover_pressed_color", "Button", DESIGNER_BUTTON_HOVER_COLOR)
+	theme.set_color("font_disabled_color", "Button", DESIGNER_BUTTON_DISABLED_COLOR)
+	theme.set_color("font_focus_color", "Button", DESIGNER_BUTTON_HOVER_COLOR)
+	return theme
 
 
 func _entry_denial_reason() -> String:
@@ -443,7 +470,7 @@ func _write_denial_reason(action: StringName) -> String:
 	if not active_reason.is_empty():
 		return active_reason
 	if _context == null or _context.edit_port == null or _context.authority_context == null:
-		return "This curated world is read-only."
+		return "This world is read-only."
 	if not _context.write_denial_reason.is_valid():
 		return "The world edit permission check is unavailable."
 	return str(_context.write_denial_reason.call(action))
@@ -515,7 +542,7 @@ func _cleanup_before_restore(reason: StringName) -> void:
 	if _context == null:
 		return
 	# Restore runner interest before releasing its support lease or restoring input.
-	_set_streaming_focus(_runner_position())
+	_call_no_args(_context.restore_runner_streaming_focus)
 	_release_runner_support_lease()
 	_restore_sky_preview()
 	if reason in [&"system_back", &"ui_cancel"]:

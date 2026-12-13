@@ -135,7 +135,9 @@ func _run() -> void:
 	_check(session.toolbar.lighting_slider.value > before_native_slider,
 		"native touch drag and release reach the default lighting slider")
 	session.toolbar.lighting_slider.value = 19.25
-	_check(is_equal_approx(_light_hours.back(), 19.25), "daylight slider emits a preview hour")
+	_check(is_equal_approx(_light_hours.back(), 19.25)
+		and session.toolbar.lighting_hour_label.text == "19:15",
+		"daylight slider emits a preview hour and displays HH:MM")
 	session.toolbar.lighting_play_button.set_pressed_no_signal(true)
 	session.toolbar.lighting_play_button.emit_signal("toggled", true)
 	_check(_light_playback.back(), "lighting play control emits a local playback intent")
