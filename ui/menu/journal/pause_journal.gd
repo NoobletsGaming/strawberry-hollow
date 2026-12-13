@@ -45,6 +45,7 @@ const GEAR_DESCRIPTIONS := [
 const INK := Color("#4f1939")
 
 var _mobile := false
+var returns_to_atlas := false
 var _active_page := Page.GEAR
 var _touch_enabled := false
 var _inspector_enabled := false
@@ -579,6 +580,7 @@ func _build_settings_page() -> void:
 	_settings_control.compact = _mobile
 	_settings_control.modal_host = self
 	_settings_control.settings = get_node("/root/GameSettings") as SettingsStore
+	_settings_control.returns_to_atlas = returns_to_atlas
 	_settings_control.leave_requested.connect(quit_to_main_menu_requested.emit)
 	_settings_control.toggle_touch_requested.connect(_forward_touch_toggle)
 	_settings_control.toggle_inspector_requested.connect(_forward_inspector_toggle)

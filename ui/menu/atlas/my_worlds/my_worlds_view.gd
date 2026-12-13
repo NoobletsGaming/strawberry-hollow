@@ -43,9 +43,17 @@ var _entries_by_id: Dictionary = {}
 var _row_controls: Dictionary = {}
 var _template_options: Array[Dictionary] = []
 var _status_message := "Looking for your worlds…"
+var _launch_error_message := ""
 var _pending_focus_key := ""
+var _restore_requested_selection := false
 var _form_return_focus_key := ""
 var _form_world_id := ""
+var _interaction_enabled := true
+var _launch_pending := false
+var _panel_home_position := Vector2.ZERO
+var _panel_offscreen_position := Vector2.ZERO
+var _panel_sliding_out := false
+var _panel_tween: Tween
 var _name_dialog: MyWorldsNameDialog
 
 var _background: ColorRect
@@ -67,8 +75,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_shell()
 	_create_name_dialog()
+	_panel.minimum_size_changed.connect(_queue_layout)
 	resized.connect(_queue_layout)
 	get_viewport().size_changed.connect(_queue_layout)
+	visibility_changed.connect(_queue_layout)
 	SAFE_AREA.watch(self, _queue_layout)
 	_render_state()
 	_queue_layout()
@@ -76,6 +86,7 @@ func _ready() -> void:
 
 func set_library_loading(message: String = "Looking for your worlds…") -> void:
 	library_state = LibraryState.DISCOVERING
+	_launch_error_message = ""
 	_status_message = message.strip_edges()
 	if _status_message.is_empty():
 		_status_message = "Looking for your worlds…"
@@ -84,7 +95,7 @@ func set_library_loading(message: String = "Looking for your worlds…") -> void
 
 func set_world_entries(entries: Array[EntrySummary]) -> void:
 	var focus_key := _focused_control_key()
-	if not focus_key.is_empty() and not _is_name_dialog_open():
+	if not _restore_requested_selection and not focus_key.is_empty() and not _is_name_dialog_open():
 		_pending_focus_key = focus_key
 
 	_entry_summaries.clear()
@@ -98,6 +109,10 @@ func set_world_entries(entries: Array[EntrySummary]) -> void:
 		_entries_by_id[entry.world_id] = entry
 	if not _entries_by_id.has(selected_world_id):
 		selected_world_id = _entry_summaries[0].world_id if not _entry_summaries.is_empty() else ""
+	_launch_error_message = ""
+	if _restore_requested_selection and not _is_name_dialog_open():
+		_pending_focus_key = "entry:%s:play" % selected_world_id if not selected_world_id.is_empty() else ""
+		_restore_requested_selection = false
 	library_state = LibraryState.READY
 	_status_message = ""
 	_render_state()
@@ -107,10 +122,15 @@ func set_world_entries(entries: Array[EntrySummary]) -> void:
 
 func set_discovery_unavailable(message: String = "Your local worlds could not be read.") -> void:
 	library_state = LibraryState.UNAVAILABLE
+	if _restore_requested_selection and not _is_name_dialog_open():
+		_pending_focus_key = FOCUS_RETRY
+		_restore_requested_selection = false
 	_status_message = message.strip_edges()
 	if _status_message.is_empty():
 		_status_message = "Your local worlds could not be read."
 	_render_state()
+	if not _is_name_dialog_open():
+		_restore_focus.call_deferred()
 
 
 func set_template_options(options: Array[Dictionary]) -> void:
@@ -139,7 +159,7 @@ func set_template_options(options: Array[Dictionary]) -> void:
 
 
 func show_create_form() -> void:
-	if library_state != LibraryState.READY or _template_options.is_empty():
+	if not _actions_allowed() or library_state != LibraryState.READY or _template_options.is_empty():
 		return
 	_form_return_focus_key = _focused_control_key()
 	if _form_return_focus_key.is_empty():
@@ -151,6 +171,8 @@ func show_create_form() -> void:
 
 
 func show_rename_form(world_id: String) -> void:
+	if not _actions_allowed():
+		return
 	var entry := _entries_by_id.get(world_id) as EntrySummary
 	if entry == null or not entry.can_rename or entry.busy:
 		return
@@ -191,6 +213,76 @@ func select_world(world_id: String) -> bool:
 	selected_world_id = world_id
 	_update_row_styles()
 	return true
+
+
+func prepare_open(world_id: String = "") -> void:
+	var requested_id := world_id.strip_edges()
+	if not requested_id.is_empty():
+		selected_world_id = requested_id
+		_pending_focus_key = "entry:%s:play" % requested_id
+	else:
+		_pending_focus_key = ""
+	_restore_requested_selection = true
+	_launch_pending = false
+	_launch_error_message = ""
+	_panel_sliding_out = false
+	_kill_panel_tween()
+	_queue_layout()
+
+
+func get_selected_world_name() -> String:
+	var entry := _entries_by_id.get(selected_world_id) as EntrySummary
+	if entry != null and not entry.display_name.strip_edges().is_empty():
+		return entry.display_name.strip_edges()
+	return "My Worlds"
+
+
+func set_interaction_enabled(enabled: bool) -> void:
+	_interaction_enabled = enabled
+	_apply_action_states()
+
+
+func set_launch_pending(pending: bool) -> void:
+	_launch_pending = pending
+	if pending:
+		_launch_error_message = ""
+	_apply_action_states()
+
+
+func show_launch_error(message: String) -> void:
+	_launch_error_message = message.strip_edges()
+	if _launch_error_message.is_empty():
+		_launch_error_message = "Could not open this world. Press Play to try again."
+	_render_state()
+
+
+func slide_right(duration: float = 0.3) -> Tween:
+	if not is_instance_valid(_panel):
+		return null
+	_kill_panel_tween()
+	_panel_sliding_out = true
+	_panel_offscreen_position = _panel_home_position + Vector2(_panel.size.x + 24.0, 0.0)
+	_panel_tween = create_tween()
+	_panel_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_panel_tween.tween_property(_panel, "position", _panel_offscreen_position, duration)
+	return _panel_tween
+
+
+func restore_panel(duration: float = 0.2) -> Tween:
+	if not is_instance_valid(_panel):
+		return null
+	_kill_panel_tween()
+	_panel_sliding_out = false
+	show()
+	_panel_tween = create_tween()
+	_panel_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_panel_tween.tween_property(_panel, "position", _panel_home_position, duration)
+	return _panel_tween
+
+
+func _kill_panel_tween() -> void:
+	if is_instance_valid(_panel_tween) and _panel_tween.is_running():
+		_panel_tween.kill()
 
 
 func focus_back() -> void:
@@ -373,6 +465,10 @@ func _render_state() -> void:
 					_status_label.text = ""
 				_render_entries()
 	_update_create_availability()
+	if not _launch_error_message.is_empty():
+		_status_label.show()
+		_status_label.text = _launch_error_message
+		_status_label.add_theme_color_override("font_color", Color("#a33154"))
 
 
 func _render_entries() -> void:
@@ -487,7 +583,7 @@ func _make_entry_row(entry: EntrySummary) -> Control:
 	var play_button := _make_button("PlayButton", "Play", Vector2(148, 72))
 	play_button.accessibility_name = "Play %s" % title.text
 	play_button.accessibility_description = "Play this local world using its saved revision."
-	play_button.disabled = not entry.can_open or entry.busy
+	play_button.disabled = not _actions_allowed() or not entry.can_open or entry.busy
 	var play_key := "entry:%s:play" % entry.world_id
 	_register_focus(play_button, play_key, entry.world_id)
 	play_button.pressed.connect(_on_open_world_pressed.bind(entry.world_id))
@@ -495,7 +591,7 @@ func _make_entry_row(entry: EntrySummary) -> Control:
 	var rename_button := _make_button("RenameButton", "Rename", Vector2(148, 64))
 	rename_button.accessibility_name = "Rename %s" % title.text
 	rename_button.accessibility_description = "Change this world's display name without changing its identity."
-	rename_button.disabled = not entry.can_rename or entry.busy
+	rename_button.disabled = not _actions_allowed() or not entry.can_rename or entry.busy
 	var rename_key := "entry:%s:rename" % entry.world_id
 	_register_focus(rename_button, rename_key, entry.world_id)
 	rename_button.pressed.connect(show_rename_form.bind(entry.world_id))
@@ -525,6 +621,9 @@ func _close_name_form() -> void:
 
 
 func _on_back_pressed() -> void:
+	if not _interaction_enabled or _launch_pending:
+		get_viewport().set_input_as_handled()
+		return
 	if _is_name_dialog_open():
 		if _name_dialog.is_submission_busy():
 			get_viewport().set_input_as_handled()
@@ -535,7 +634,7 @@ func _on_back_pressed() -> void:
 
 
 func _on_open_world_pressed(world_id: String) -> void:
-	if not _entries_by_id.has(world_id):
+	if not _actions_allowed() or not _entries_by_id.has(world_id):
 		return
 	var entry := _entries_by_id[world_id] as EntrySummary
 	if entry == null or not entry.can_open or entry.busy:
@@ -545,12 +644,33 @@ func _on_open_world_pressed(world_id: String) -> void:
 
 
 func _update_create_availability() -> void:
+	_apply_action_states()
+
+
+func _actions_allowed() -> bool:
+	return _interaction_enabled and not _launch_pending
+
+
+func _apply_action_states() -> void:
 	if not is_instance_valid(_create_button):
 		return
-	var available := library_state == LibraryState.READY and not _template_options.is_empty()
-	_create_button.disabled = not available
+	var create_available := library_state == LibraryState.READY and not _template_options.is_empty()
+	_create_button.disabled = not _actions_allowed() or not create_available
 	if is_instance_valid(_empty_create_button):
-		_empty_create_button.disabled = not available
+		_empty_create_button.disabled = not _actions_allowed() or not create_available
+	if is_instance_valid(_retry_button):
+		_retry_button.disabled = not _actions_allowed()
+	for world_id in _row_controls:
+		var entry := _entries_by_id.get(world_id) as EntrySummary
+		if entry == null:
+			continue
+		var controls: Dictionary = _row_controls[world_id]
+		var play_button := controls.get("play") as Button
+		var rename_button := controls.get("rename") as Button
+		if play_button != null:
+			play_button.disabled = not _actions_allowed() or not entry.can_open or entry.busy
+		if rename_button != null:
+			rename_button.disabled = not _actions_allowed() or not entry.can_rename or entry.busy
 
 
 func _update_row_styles() -> void:
@@ -705,11 +825,18 @@ func _layout() -> void:
 	if not padded.has_area():
 		return
 	_panel.size = Vector2(minf(PANEL_MAX_SIZE.x, padded.size.x), minf(PANEL_MAX_SIZE.y, padded.size.y))
-	_panel.position = padded.get_center() - _panel.size * 0.5
+	_panel_home_position = padded.get_center() - _panel.size * 0.5
+	_panel_offscreen_position = _panel_home_position + Vector2(_panel.size.x + 24.0, 0.0)
+	_panel.position = _panel_offscreen_position if _panel_sliding_out else _panel_home_position
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
 	if not event.is_action_pressed(&"ui_cancel") or event.is_echo():
+		return
+	if not _interaction_enabled or _launch_pending:
+		get_viewport().set_input_as_handled()
 		return
 	if _is_name_dialog_open():
 		if _name_dialog.is_submission_busy():

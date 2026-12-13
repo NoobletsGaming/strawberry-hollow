@@ -11,6 +11,9 @@ const SafeArea := preload("res://ui/layout/safe_area.gd")
 const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
 const RunnerAppearance := preload("res://features/runner/appearance/runner_appearance.gd")
 const AuthoredWorldLoader := preload("res://features/world_loading/authored_world_loader.gd")
+const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
+const LocalWorldLibraryScript := preload("res://features/world_library/local_world_library.gd")
+const MyWorldsViewScript := preload("res://ui/menu/atlas/my_worlds/my_worlds_view.gd")
 const MOBILE_CROP_TOP_FRACTION := 0.10
 static var _pending_atlas_return_destination: StringName = &""
 static var _pending_atlas_return_notice := ""
@@ -246,6 +249,8 @@ var _lan_connection_reason: StringName = &""
 var _join_flow_pending := false
 var _join_attempt_owned := false
 static var _last_join_address := ""
+var _local_world_library: LocalWorldLibraryScript
+var _my_worlds_requested_selection_id := ""
 
 @onready var artwork_canvas: Control = $ArtworkCanvas
 @onready var title_art: Control = $ArtworkCanvas/TitleArt
@@ -255,6 +260,8 @@ static var _last_join_address := ""
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _local_world_library == null:
+		_local_world_library = LocalWorldLibraryScript.new()
 	_bind_lan_session()
 	if OS.get_cmdline_user_args().has("--mobile-menu"):
 		get_window().title = "Strawberry Hollow · Mobile preview"
@@ -275,7 +282,9 @@ func _ready() -> void:
 static func request_atlas_return(destination_id: StringName, notice: String = "") -> void:
 	var catalog := AtlasCatalog.new()
 	catalog.read_catalog()
-	_pending_atlas_return_destination = destination_id if catalog.destinations.has(destination_id) else catalog.default_id
+	var is_curated_destination := catalog.destinations.has(destination_id)
+	var is_local_world := WorldFormat.is_canonical_uuid(String(destination_id))
+	_pending_atlas_return_destination = destination_id if is_curated_destination or is_local_world else catalog.default_id
 	_pending_atlas_return_notice = notice
 
 
@@ -287,6 +296,14 @@ static func cancel_atlas_return() -> void:
 ## Public access for app-root overlays that survive gameplay scene replacement.
 func get_atlas_preview() -> Control:
 	return _atlas_preview
+
+
+## Inject the game-owned library adapter. Tests and alternate entry roots can
+## provide a fake while production uses the unconfigured or #162-backed adapter.
+func set_local_world_library(library: LocalWorldLibraryScript) -> void:
+	_local_world_library = library if is_instance_valid(library) else LocalWorldLibraryScript.new()
+	if _is_my_worlds_open():
+		_refresh_my_worlds_view()
 
 
 func show_atlas_session_notice(message: String) -> void:
@@ -363,12 +380,14 @@ func _close_options(options: Control) -> void:
 func _open_atlas(destination_id: StringName = &"") -> void:
 	if _transitioning or is_instance_valid(_atlas_preview):
 		return
+	var returning_to_local_world := WorldFormat.is_canonical_uuid(String(destination_id))
 	_transitioning = true
 	_atlas_preview = ATLAS_PREVIEW_SCENE.instantiate() as Control
 	_atlas_preview.modulate.a = 0.0
 	_atlas_preview.connect("back_requested", _return_to_title)
 	_atlas_preview.connect("launch_requested", _launch_scene)
 	_atlas_preview.connect("world_launch_requested", _launch_world)
+	_atlas_preview.connect("my_worlds_opened", _on_my_worlds_opened)
 	_atlas_preview.connect("join_requested", _on_join_requested)
 	_atlas_preview.connect("join_cancelled", _on_join_cancelled)
 	_atlas_preview.connect("continue_guest_requested", _continue_guest_session)
@@ -377,7 +396,7 @@ func _open_atlas(destination_id: StringName = &"") -> void:
 	if not _pending_session_notice.is_empty():
 		_atlas_preview.call("show_session_notice", _pending_session_notice)
 		_pending_session_notice = ""
-	if not destination_id.is_empty():
+	if not destination_id.is_empty() and not returning_to_local_world:
 		_atlas_preview.call("_set_selected_destination", destination_id)
 	_atlas_preview.call("set_interaction_enabled", false)
 	_atlas_preview.call("fit_to_visible_area")
@@ -395,7 +414,13 @@ func _open_atlas(destination_id: StringName = &"") -> void:
 	_atlas_preview.modulate.a = 1.0
 	_transitioning = false
 	_atlas_preview.call("set_interaction_enabled", true)
-	_atlas_preview.call("focus_back")
+	if returning_to_local_world:
+		_atlas_preview.call("open_my_worlds", String(destination_id))
+		var local_view := _my_worlds_view()
+		if is_instance_valid(local_view):
+			local_view.focus_stable_key("entry:%s:play" % String(destination_id))
+	else:
+		_atlas_preview.call("focus_back")
 
 
 func _return_to_title() -> void:
@@ -419,6 +444,107 @@ func _return_to_title() -> void:
 	_atlas_preview = null
 	_transitioning = false
 	title_controls.get_node("PlayButton").grab_focus.call_deferred()
+
+
+func _on_my_worlds_opened(selected_world_id: String) -> void:
+	_my_worlds_requested_selection_id = selected_world_id.strip_edges()
+	var view := _my_worlds_view()
+	if not is_instance_valid(view):
+		return
+	if not view.open_world_requested.is_connected(_launch_local_world):
+		view.open_world_requested.connect(_launch_local_world)
+	if not view.create_world_requested.is_connected(_create_local_world):
+		view.create_world_requested.connect(_create_local_world)
+	if not view.rename_world_requested.is_connected(_rename_local_world):
+		view.rename_world_requested.connect(_rename_local_world)
+	if not view.retry_requested.is_connected(_retry_my_worlds):
+		view.retry_requested.connect(_retry_my_worlds)
+	_refresh_my_worlds_view()
+
+
+func _my_worlds_view() -> MyWorldsViewScript:
+	if not is_instance_valid(_atlas_preview) or not _atlas_preview.has_method("get_my_worlds_view"):
+		return null
+	return _atlas_preview.call("get_my_worlds_view") as MyWorldsViewScript
+
+
+func _is_my_worlds_open() -> bool:
+	return is_instance_valid(_atlas_preview) and _atlas_preview.has_method("is_my_worlds_open") \
+		and bool(_atlas_preview.call("is_my_worlds_open"))
+
+
+func _refresh_my_worlds_view() -> void:
+	var view := _my_worlds_view()
+	if not is_instance_valid(view) or not is_instance_valid(_local_world_library):
+		return
+	view.set_template_options(_local_world_library.template_options())
+	var result: WorldFormat.Result = _local_world_library.refresh()
+	if not result.ok:
+		view.set_discovery_unavailable(_local_world_user_message(result.code))
+		return
+	var entries: Array[MyWorldsViewScript.EntrySummary] = []
+	for source_entry: LocalWorldLibraryScript.Entry in result.data.get("entries", []):
+		var entry := MyWorldsViewScript.EntrySummary.new()
+		entry.world_id = source_entry.world_id
+		entry.display_name = source_entry.display_name
+		entry.bounds_text = source_entry.bounds_text
+		entry.environment_text = source_entry.environment_text
+		entry.status_text = source_entry.status_text
+		entry.can_open = source_entry.can_open
+		entry.can_rename = source_entry.can_rename
+		entries.append(entry)
+	view.set_world_entries(entries)
+	if not _my_worlds_requested_selection_id.is_empty() \
+			and view.select_world(_my_worlds_requested_selection_id):
+		view.focus_stable_key("entry:%s:play" % _my_worlds_requested_selection_id)
+
+
+func _retry_my_worlds() -> void:
+	var view := _my_worlds_view()
+	if is_instance_valid(view):
+		view.set_library_loading()
+	_refresh_my_worlds_view()
+
+
+func _create_local_world(world_name: String, size_id: int) -> void:
+	var view := _my_worlds_view()
+	if not is_instance_valid(view) or not is_instance_valid(_local_world_library):
+		return
+	view.set_name_submission_state(true)
+	var result: WorldFormat.Result = _local_world_library.create(world_name, size_id)
+	if not result.ok:
+		view.set_name_submission_state(false, _local_world_user_message(result.code))
+		return
+	var world_id := str(result.data.get("world_id", ""))
+	if not WorldFormat.is_canonical_uuid(world_id):
+		view.set_name_submission_state(false, _local_world_user_message(&"invalid_store_result"))
+		return
+	_my_worlds_requested_selection_id = world_id
+	view.complete_name_submission(world_id)
+	_refresh_my_worlds_view()
+
+
+func _rename_local_world(world_id: String, new_name: String) -> void:
+	var view := _my_worlds_view()
+	if not is_instance_valid(view) or not is_instance_valid(_local_world_library):
+		return
+	view.set_name_submission_state(true)
+	var result: WorldFormat.Result = _local_world_library.rename(world_id, new_name)
+	if not result.ok:
+		if result.code == &"stale_head":
+			_my_worlds_requested_selection_id = world_id
+			_refresh_my_worlds_view()
+		view.set_name_submission_state(false, _local_world_user_message(result.code))
+		return
+	_my_worlds_requested_selection_id = world_id
+	view.complete_name_submission(world_id)
+	_refresh_my_worlds_view()
+
+
+func _local_world_user_message(code: StringName) -> String:
+	if is_instance_valid(_local_world_library):
+		return _local_world_library.user_message(code)
+	return "Your local worlds could not be read. Try again."
 
 
 func _bind_lan_session() -> void:
@@ -641,6 +767,34 @@ func _launch_scene(scene_path: String) -> void:
 
 
 func _launch_world(pin: Dictionary, destination_id: StringName) -> void:
+	if not is_instance_valid(_atlas_preview):
+		return
+	var prepare := Callable(AuthoredWorldLoader, "prepare_pinned").bind(pin)
+	_launch_authored_world(
+		prepare,
+		destination_id,
+		"pinned world %s" % str(pin.get("source_key", "")),
+		str(_atlas_preview.call("get_selected_destination_name")),
+		false
+	)
+
+
+func _launch_local_world(world_id: String) -> void:
+	if not WorldFormat.is_canonical_uuid(world_id):
+		return
+	var prepare := Callable(_local_world_library, "prepare_launch").bind(world_id)
+	_launch_authored_world(
+		prepare, StringName(world_id), "local world %s" % world_id, "My Worlds", true
+	)
+
+
+func _launch_authored_world(
+	prepare: Callable,
+	return_destination_id: StringName,
+	source_label: String,
+	transition_title: String,
+	is_local_source: bool
+) -> void:
 	if _transitioning or not is_instance_valid(_atlas_preview):
 		return
 	var preview := _atlas_preview
@@ -648,6 +802,13 @@ func _launch_world(pin: Dictionary, destination_id: StringName) -> void:
 	var restore_focus_path := NodePath()
 	if focus_owner != null and preview.is_ancestor_of(focus_owner):
 		restore_focus_path = preview.get_path_to(focus_owner)
+	var restore_focus_key := ""
+	if is_local_source:
+		var local_view := _my_worlds_view()
+		if is_instance_valid(local_view):
+			restore_focus_key = local_view.get_stable_focus_key()
+		if restore_focus_key.is_empty():
+			restore_focus_key = "entry:%s:play" % String(return_destination_id)
 	_transitioning = true
 	preview.call("set_interaction_enabled", false)
 	preview.call("set_launch_pending", true)
@@ -655,7 +816,7 @@ func _launch_world(pin: Dictionary, destination_id: StringName) -> void:
 	transition_layer.name = "AtlasCloudTransition"
 	transition_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().root.add_child(transition_layer)
-	transition_layer.call("cover", str(preview.call("get_selected_destination_name")))
+	transition_layer.call("cover", transition_title)
 	transition_layer.call("set_progress", 0.0)
 	var postcard_tween: Tween = preview.call("slide_postcard_right", TRANSITION_DURATION)
 	var scene_tree := get_tree()
@@ -665,31 +826,42 @@ func _launch_world(pin: Dictionary, destination_id: StringName) -> void:
 		await RenderingServer.frame_post_draw
 	if not is_instance_valid(preview) or not is_instance_valid(transition_layer):
 		await _restore_atlas_after_launch_failure(
-			preview, restore_focus_path, "pinned world %s" % pin.source_key,
+			preview, restore_focus_path, source_label,
 			"Atlas launch transition was interrupted before preparation.", transition_layer,
-			"World loading was interrupted. Press Retry to try again."
+			"World loading was interrupted. Press Retry to try again.", restore_focus_key
 		)
 		return
 
-	var prepared: Variant = AuthoredWorldLoader.prepare_pinned(pin)
+	var prepared: Variant = prepare.call()
 	if prepared == null or not prepared.ok:
-		var prepared_code: StringName = prepared.code if prepared != null else &"invalid_pin"
+		var prepared_code: StringName = prepared.code if prepared != null else &"source_unavailable"
+		if is_local_source and prepared_code == &"stale_head":
+			_my_worlds_requested_selection_id = String(return_destination_id)
+			_refresh_my_worlds_view()
 		await _restore_atlas_after_launch_failure(
-			preview, restore_focus_path, "pinned world %s" % pin.source_key,
+			preview, restore_focus_path, source_label,
 			"world preparation failed (%s)" % prepared_code, transition_layer,
-			AuthoredWorldLoader.user_message(prepared_code)
+			_user_message_for_world_failure(prepared_code, is_local_source), restore_focus_key
 		)
 		return
 	transition_layer.call("set_progress", 0.35)
 	var stage_input: Dictionary = prepared.data.duplicate()
-	stage_input["atlas_destination_id"] = String(destination_id)
+	stage_input["atlas_destination_id"] = String(return_destination_id)
 	var staged: Variant = await AuthoredWorldLoader.stage(stage_input, scene_tree)
 	if staged == null or not staged.ok:
 		var stage_code: StringName = staged.code if staged != null else &"stage_failed"
 		await _restore_atlas_after_launch_failure(
-			preview, restore_focus_path, "pinned world %s" % pin.source_key,
+			preview, restore_focus_path, source_label,
 			"world staging failed (%s)" % stage_code, transition_layer,
-			AuthoredWorldLoader.user_message(stage_code)
+			AuthoredWorldLoader.user_message(stage_code), restore_focus_key
+		)
+		return
+	if is_local_source and not _set_local_atlas_return(staged.data, return_destination_id):
+		AuthoredWorldLoader.discard_staged(staged.data)
+		await _restore_atlas_after_launch_failure(
+			preview, restore_focus_path, source_label,
+			"the staged local runner has no Atlas return HUD", transition_layer,
+			"This world could not be opened. Your current world is unchanged. Try again.", restore_focus_key
 		)
 		return
 	transition_layer.call("set_progress", 1.0)
@@ -708,9 +880,9 @@ func _launch_world(pin: Dictionary, destination_id: StringName) -> void:
 		AuthoredWorldLoader.discard_staged(staged.data)
 		if is_instance_valid(preview):
 			await _restore_atlas_after_launch_failure(
-				preview, restore_focus_path, "pinned world %s" % pin.source_key,
+				preview, restore_focus_path, source_label,
 				"Atlas launch transition was interrupted after staging.", transition_layer,
-				"World loading was interrupted. Press Retry to try again."
+				"World loading was interrupted. Press Retry to try again.", restore_focus_key
 			)
 		elif is_instance_valid(transition_layer):
 			await transition_layer.call("reveal")
@@ -723,9 +895,9 @@ func _launch_world(pin: Dictionary, destination_id: StringName) -> void:
 	if activate_result != OK:
 		AuthoredWorldLoader.discard_staged(staged.data)
 		await _restore_atlas_after_launch_failure(
-			preview, restore_focus_path, "pinned world %s" % pin.source_key,
+			preview, restore_focus_path, source_label,
 			"world activation failed (%s)" % error_string(activate_result), transition_layer,
-			AuthoredWorldLoader.user_message(&"world_activation_failed")
+			AuthoredWorldLoader.user_message(&"world_activation_failed"), restore_focus_key
 		)
 		return
 	var reveal_owner := TransitionRevealOwner.new()
@@ -735,9 +907,29 @@ func _launch_world(pin: Dictionary, destination_id: StringName) -> void:
 	reveal_owner.begin_after_scene_change("authored_world")
 
 
+func _user_message_for_world_failure(code: StringName, is_local_source: bool) -> String:
+	if is_local_source and is_instance_valid(_local_world_library):
+		return _local_world_library.user_message(code)
+	return AuthoredWorldLoader.user_message(code)
+
+
+func _set_local_atlas_return(staged: Dictionary, destination_id: StringName) -> bool:
+	var staged_root: Object = staged.get("root") as Object
+	if not is_instance_valid(staged_root):
+		return false
+	var runner: Object = staged_root.get("runner") as Object
+	if not is_instance_valid(runner):
+		return false
+	var pause_hud: Object = runner.get("touch_hud") as Object
+	if not is_instance_valid(pause_hud):
+		return false
+	pause_hud.set("pause_atlas_return_destination", destination_id)
+	return StringName(pause_hud.get("pause_atlas_return_destination")) == destination_id
+
+
 func _restore_atlas_after_launch_failure(
 	preview: Control, focus_path: NodePath, scene_path: String, failure_detail: String,
-	transition_layer: CanvasLayer, safe_message: String = ""
+	transition_layer: CanvasLayer, safe_message: String = "", focus_key: String = ""
 ) -> void:
 	push_warning("Could not launch atlas destination %s: %s" % [scene_path, failure_detail])
 	if not is_instance_valid(preview):
@@ -763,6 +955,12 @@ func _restore_atlas_after_launch_failure(
 	preview.call("set_launch_pending", false)
 	preview.call("set_interaction_enabled", true)
 	_transitioning = false
+	if not focus_key.is_empty() and preview.has_method("is_my_worlds_open") \
+			and bool(preview.call("is_my_worlds_open")):
+		var local_view: MyWorldsViewScript = preview.call("get_my_worlds_view")
+		if is_instance_valid(local_view):
+			local_view.focus_stable_key(focus_key)
+			return
 	var restore_focus := preview.get_node_or_null(focus_path) as Control if not focus_path.is_empty() else null
 	if restore_focus != null and restore_focus.is_visible_in_tree() and restore_focus.focus_mode != Control.FOCUS_NONE:
 		restore_focus.grab_focus.call_deferred()
