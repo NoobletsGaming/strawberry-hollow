@@ -11,6 +11,7 @@ class PlacementTool extends ShWorldEditorTool:
 const SessionScene := preload("res://addons/sh_world_editor/sh_world_editor_session.tscn")
 const TerrainToolScript := preload("res://features/world_editor/world_designer_terrain_tool.gd")
 const TerrainPanelScript := preload("res://features/world_editor/world_designer_terrain_panel.gd")
+const ToolSelectorScript := preload("res://features/world_editor/world_designer_tool_selector.gd")
 const Pointer := preload("res://addons/sh_world_editor/types/sh_world_editor_pointer_intent.gd")
 const FocusResult := preload("res://addons/sh_world_editor/types/sh_world_editor_focus_result.gd")
 const Operation := preload("res://addons/sh_world_editor/types/sh_world_editor_operation.gd")
@@ -41,26 +42,47 @@ func _run() -> void:
 	terrain_panel.call("_build_ui")
 	session.get_node("CanvasLayer").add_child(terrain_panel)
 	var terrain_tray := terrain_panel.find_child("TerrainToolTray", true, false) as Control
-	var tool_switcher := terrain_panel.find_child("TerrainToolSwitcher", true, false) as Control
+	var tool_selector := ToolSelectorScript.new() as WorldDesignerToolSelector
+	var selected_features: Array[StringName] = []
+	_check(tool_selector.register_feature(&"placement", "Place")
+		and tool_selector.register_feature(&"terrain", "Terrain")
+		and tool_selector.register_feature(&"foliage", "Foliage")
+		and tool_selector.register_feature(&"water", "Water"),
+		"the shared selector registers four independent designer tools")
+	tool_selector.feature_selected.connect(func(feature_kind: StringName) -> void:
+		selected_features.append(feature_kind)
+	)
+	_check(tool_selector.attach_to_editor(session), "attach the selector to the shared canvas")
+	var tool_selector_control := tool_selector.control_for_input()
 	var footer := session.toolbar.get_node("ShellMargin/Rows/BottomRow") as Control
 	var navigation := session.toolbar.get_node("ShellMargin/Rows/TopRow/NavigationPanel") as Control
-	_check(session.register_interactive_control(terrain_tray)
-		and session.register_interactive_control(tool_switcher),
-		"register both terrain controls with the shared input shell")
+	_check(session.register_interactive_control(terrain_tray),
+		"register the terrain tray with the shared input shell")
 	terrain_panel.call("set_active_feature", &"terrain")
 	await process_frame
 	terrain_panel.call("_layout_controls")
+	tool_selector.call("_layout_controls")
 	_check(not terrain_tray.get_global_rect().intersects(footer.get_global_rect())
-		and not tool_switcher.get_global_rect().intersects(navigation.get_global_rect()),
-		"the real landscape touch layout clears Undo/status/Exit and top navigation")
+		and not tool_selector_control.get_global_rect().intersects(navigation.get_global_rect()),
+		"the four-tool landscape selector clears Undo/status/Exit and top navigation")
+	var water_button := tool_selector.button_for_feature(&"water")
+	water_button.pressed.emit()
+	_check(selected_features == [&"water"],
+		"the selector emits feature requests without activating feature tools")
+	tool_selector.set_active_feature(&"foliage")
+	_check(tool_selector.active_feature() == &"foliage"
+		and tool_selector.button_for_feature(&"foliage").button_pressed,
+		"the binder can reflect a newly activated feature without re-emitting")
 	root.size = Vector2i(1280, 720)
 	await process_frame
 	terrain_panel.call("_layout_controls")
+	tool_selector.call("_layout_controls")
 	_check(not terrain_tray.get_global_rect().intersects(footer.get_global_rect()),
 		"the real 1280x720 desktop layout leaves the shell footer clear")
 	root.size = Vector2i(844, 390)
 	await process_frame
 	terrain_panel.call("_layout_controls")
+	tool_selector.call("_layout_controls")
 
 	var terrain_tool: WorldDesignerTerrainTool = TerrainToolScript.new()
 	terrain_tool.set_confirmation(true)
@@ -89,7 +111,7 @@ func _run() -> void:
 
 	session.close(&"test_complete")
 	session.unregister_interactive_control(terrain_tray)
-	session.unregister_interactive_control(tool_switcher)
+	tool_selector.detach_from_editor()
 	terrain_panel.queue_free()
 	host.queue_free()
 	await process_frame

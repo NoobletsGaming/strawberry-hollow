@@ -8,8 +8,6 @@ const CREAM := Color("#f7e8d5")
 const BERRY := Color("#a33647")
 const INK := Color("#3b342f")
 const GOLD := Color("#e2b85f")
-const SWITCHER_TOP_OFFSET_M := 76.0
-const SWITCHER_HEIGHT_M := 54.0
 const TOP_CONTROLS_RESERVE_M := 140.0
 const FOOTER_CONTROLS_RESERVE_M := 96.0
 const EXPANDED_TRAY_HEIGHT_M := 250.0
@@ -41,12 +39,8 @@ var _host: WorldDesignerHost
 var _world_root: AuthoredWorldRoot
 var _editor: ShWorldEditorSession
 var _tool: Variant
-var _placement_selector: Callable
 var _active_feature: StringName = &"placement"
 var _tray: PanelContainer
-var _switcher: PanelContainer
-var _place_tool_button: Button
-var _terrain_tool_button: Button
 var _body: ScrollContainer
 var _body_content: VBoxContainer
 var _collapse_button: Button
@@ -73,14 +67,13 @@ var _collapsed := OS.has_feature("mobile") or DisplayServer.is_touchscreen_avail
 
 func bind(host: WorldDesignerHost, world_root: AuthoredWorldRoot,
 		editor: ShWorldEditorSession,
-		placement_selector: Callable = Callable()) -> bool:
+		_placement_selector: Callable = Callable()) -> bool:
 	if not is_instance_valid(host) or not is_instance_valid(world_root) \
 			or not is_instance_valid(editor):
 		return false
 	_host = host
 	_world_root = world_root
 	_editor = editor
-	_placement_selector = placement_selector
 	_read_only = host.is_read_only()
 	_tool = TerrainToolScript.new()
 	_tool.operation_requested.connect(_on_tool_operation_requested)
@@ -96,17 +89,14 @@ func bind(host: WorldDesignerHost, world_root: AuthoredWorldRoot,
 
 
 func attach_to_editor() -> bool:
-	if not is_instance_valid(_editor) or not is_instance_valid(_tray) \
-			or not is_instance_valid(_switcher) or get_parent() != null:
+	if not is_instance_valid(_editor) or not is_instance_valid(_tray) or get_parent() != null:
 		return false
 	var canvas := _editor.get_node_or_null("CanvasLayer") as CanvasLayer
 	if canvas == null:
 		return false
 	canvas.add_child(self)
-	if not _editor.register_interactive_control(_tray) \
-			or not _editor.register_interactive_control(_switcher):
+	if not _editor.register_interactive_control(_tray):
 		_editor.unregister_interactive_control(_tray)
-		_editor.unregister_interactive_control(_switcher)
 		canvas.remove_child(self)
 		return false
 	_layout_controls()
@@ -118,7 +108,6 @@ func detach_from_editor() -> void:
 		_tool.cancel(&"designer_closed")
 	if is_instance_valid(_editor):
 		_editor.unregister_interactive_control(_tray)
-		_editor.unregister_interactive_control(_switcher)
 		if _tool != null and _tool.is_active() and _editor.has_method("set_active_tool"):
 			_editor.set_active_tool(null)
 	if is_instance_valid(_host) and _host.edit_result.is_connected(_on_edit_result):
@@ -139,15 +128,11 @@ func select_terrain_tool() -> bool:
 
 
 func set_active_feature(feature_kind: StringName) -> void:
-	if feature_kind not in [&"placement", &"terrain"]:
+	if feature_kind not in [&"placement", &"terrain", &"foliage", &"water"]:
 		return
 	_active_feature = feature_kind
 	if _tray != null:
 		_tray.visible = feature_kind == &"terrain"
-	if _place_tool_button != null:
-		_place_tool_button.set_pressed_no_signal(feature_kind == &"placement")
-	if _terrain_tool_button != null:
-		_terrain_tool_button.set_pressed_no_signal(feature_kind == &"terrain")
 
 
 func _ready() -> void:
@@ -167,7 +152,6 @@ func _build_ui() -> void:
 	_tray.mouse_filter = Control.MOUSE_FILTER_STOP
 	_tray.add_theme_stylebox_override("panel", _panel_style(CREAM, Color("#9b7450")))
 	add_child(_tray)
-	_build_switcher()
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 7)
 	_tray.add_child(column)
@@ -187,25 +171,6 @@ func _build_ui() -> void:
 	_build_actions(_body_content)
 	_set_collapsed(_collapsed)
 	set_active_feature(_active_feature)
-
-
-func _build_switcher() -> void:
-	_switcher = PanelContainer.new()
-	_switcher.name = "TerrainToolSwitcher"
-	_switcher.mouse_filter = Control.MOUSE_FILTER_STOP
-	_switcher.add_theme_stylebox_override("panel", _panel_style(CREAM, Color("#9b7450")))
-	add_child(_switcher)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
-	_switcher.add_child(row)
-	_place_tool_button = _button("Place", _on_place_tool_pressed, Vector2(88, 42))
-	_place_tool_button.toggle_mode = true
-	_place_tool_button.tooltip_text = "Switch to placement tools"
-	row.add_child(_place_tool_button)
-	_terrain_tool_button = _button("Terrain", _on_terrain_tool_pressed, Vector2(88, 42))
-	_terrain_tool_button.toggle_mode = true
-	_terrain_tool_button.tooltip_text = "Switch to sculpt and paint tools"
-	row.add_child(_terrain_tool_button)
 
 
 func _build_header(parent: VBoxContainer) -> void:
@@ -368,28 +333,6 @@ func _on_operation_selected(index: int) -> void:
 	_update_operation_view()
 
 
-func _on_place_tool_pressed() -> void:
-	if _active_feature == &"placement":
-		set_active_feature(&"placement")
-		return
-	if not _placement_selector.is_valid():
-		set_active_feature(_active_feature)
-		return
-	var selected: Variant = _placement_selector.call()
-	if selected is bool and selected:
-		set_active_feature(&"placement")
-	else:
-		set_active_feature(_active_feature)
-
-
-func _on_terrain_tool_pressed() -> void:
-	if _active_feature == &"terrain":
-		set_active_feature(&"terrain")
-		return
-	if not select_terrain_tool():
-		set_active_feature(_active_feature)
-
-
 func _on_brush_changed(_value: float) -> void:
 	if _tool == null:
 		return
@@ -479,8 +422,6 @@ func _update_palette_selection() -> void:
 
 func _refresh_access() -> void:
 	_read_only = _host.is_read_only()
-	_place_tool_button.disabled = _read_only
-	_terrain_tool_button.disabled = _read_only
 	_operation_picker.disabled = _read_only
 	_radius_spin.editable = not _read_only
 	_strength_spin.editable = not _read_only
@@ -505,10 +446,6 @@ func _layout_controls() -> void:
 		_operation_picker.custom_minimum_size.x = 92.0 if compact else 120.0
 	_tray.position = tray_rect.position
 	_tray.size = tray_rect.size
-	if _switcher != null:
-		var switcher_rect := switcher_rect_for_bounds(safe)
-		_switcher.position = switcher_rect.position
-		_switcher.size = switcher_rect.size
 
 
 static func tray_rect_for_bounds(safe: Rect2, collapsed: bool) -> Rect2:
@@ -520,11 +457,6 @@ static func tray_rect_for_bounds(safe: Rect2, collapsed: bool) -> Rect2:
 	var y := maxf(safe.position.y + TOP_CONTROLS_RESERVE_M, bottom - height)
 	return Rect2(Vector2(safe.position.x + (safe.size.x - width) * 0.5, y),
 		Vector2(width, height))
-
-
-static func switcher_rect_for_bounds(safe: Rect2) -> Rect2:
-	return Rect2(Vector2(safe.position.x + 12.0, safe.position.y + SWITCHER_TOP_OFFSET_M),
-		Vector2(196.0, SWITCHER_HEIGHT_M))
 
 
 func _set_collapsed(value: bool) -> void:

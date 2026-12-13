@@ -11,6 +11,7 @@ const WorldFixtureAuthoringAdapterScript := preload("res://features/world_editor
 const WorldFixturePanelScript := preload("res://features/world_editor/fixtures/world_fixture_panel.gd")
 const TerrainAuthoringAdapterScript := preload("res://features/terrain/authoring/terrain_authoring_adapter.gd")
 const TerrainPanelScript := preload("res://features/world_editor/world_designer_terrain_panel.gd")
+const ToolSelectorScript := preload("res://features/world_editor/world_designer_tool_selector.gd")
 
 var _authored_root: AuthoredWorldRoot
 var _runner_read: ChibiRunnerReadView
@@ -30,6 +31,9 @@ var _placement_panel: WorldDesignerPlacementPanel
 var _fixture_panel: WorldFixturePanel
 var _terrain_authoring_adapter: WorldAuthoringFeatureAdapter
 var _terrain_panel: WorldDesignerTerrainPanel
+var _tool_selector: WorldDesignerToolSelector
+var _active_tool_feature: StringName = &"placement"
+var _tool_activations: Dictionary = {}
 
 
 func bind_authored_world(
@@ -334,6 +338,12 @@ func _on_editor_opened() -> void:
 		if _terrain_panel.tool_selected.is_connected(_on_editor_tool_selected):
 			_terrain_panel.tool_selected.disconnect(_on_editor_tool_selected)
 		_terrain_panel.detach_from_editor()
+	if _tool_selector != null and is_instance_valid(_tool_selector):
+		if _tool_selector.feature_selected.is_connected(_on_tool_selector_feature_selected):
+			_tool_selector.feature_selected.disconnect(_on_tool_selector_feature_selected)
+		_tool_selector.detach_from_editor()
+	_tool_selector = null
+	_tool_activations.clear()
 	_placement_panel = PlacementPanelScript.new() as WorldDesignerPlacementPanel
 	if _placement_panel == null or not _placement_panel.bind(
 		self, _authored_root, editor, Callable(self, "_placement_id_at_screen_position")
@@ -352,8 +362,7 @@ func _on_editor_opened() -> void:
 			_fixture_panel = null
 			push_warning("Designer fixture settings could not be attached.")
 		_terrain_panel = TerrainPanelScript.new() as WorldDesignerTerrainPanel
-		if _terrain_panel == null or not _terrain_panel.bind(self, _authored_root, editor,
-				Callable(_placement_panel, "select_placement_tool")) \
+		if _terrain_panel == null or not _terrain_panel.bind(self, _authored_root, editor) \
 				or not _terrain_panel.attach_to_editor():
 			if is_instance_valid(_terrain_panel):
 				_terrain_panel.detach_from_editor()
@@ -364,6 +373,20 @@ func _on_editor_opened() -> void:
 		if _terrain_panel != null \
 				and not _terrain_panel.tool_selected.is_connected(_on_editor_tool_selected):
 			_terrain_panel.tool_selected.connect(_on_editor_tool_selected)
+			_tool_selector = ToolSelectorScript.new() as WorldDesignerToolSelector
+			var selector_ready := _tool_selector != null \
+				and _tool_selector.register_feature(&"placement", "Place") \
+				and _tool_selector.register_feature(&"terrain", "Terrain") \
+				and _tool_selector.attach_to_editor(editor)
+			if selector_ready:
+				_tool_selector.feature_selected.connect(_on_tool_selector_feature_selected)
+				_tool_activations[&"placement"] = Callable(_placement_panel, "select_placement_tool")
+				_tool_activations[&"terrain"] = Callable(_terrain_panel, "select_terrain_tool")
+			else:
+				if is_instance_valid(_tool_selector):
+					_tool_selector.detach_from_editor()
+				_tool_selector = null
+				push_warning("Designer tool selector could not be attached.")
 		_placement_panel.select_placement_tool()
 
 
@@ -381,6 +404,13 @@ func _on_editor_closed(_reason: StringName) -> void:
 			_placement_panel.tool_selected.disconnect(_on_editor_tool_selected)
 		_placement_panel.detach_from_editor()
 	_placement_panel = null
+	if _tool_selector != null and is_instance_valid(_tool_selector):
+		if _tool_selector.feature_selected.is_connected(_on_tool_selector_feature_selected):
+			_tool_selector.feature_selected.disconnect(_on_tool_selector_feature_selected)
+		_tool_selector.detach_from_editor()
+	_tool_selector = null
+	_tool_activations.clear()
+	_active_tool_feature = &"placement"
 	if _clipmap_override_active:
 		if is_instance_valid(_terrain):
 			_terrain.set("clipmap_target", _prior_clipmap_target)
@@ -389,8 +419,11 @@ func _on_editor_closed(_reason: StringName) -> void:
 
 
 func _on_editor_tool_selected(feature_kind: StringName) -> void:
-	if feature_kind not in [&"placement", &"terrain"]:
+	if feature_kind not in [&"placement", &"terrain", &"foliage", &"water"]:
 		return
+	_active_tool_feature = feature_kind
+	if _tool_selector != null and is_instance_valid(_tool_selector):
+		_tool_selector.set_active_feature(feature_kind)
 	if _fixture_panel != null and is_instance_valid(_fixture_panel) \
 			and feature_kind == &"placement":
 		_fixture_panel.refresh_selection()
@@ -398,6 +431,39 @@ func _on_editor_tool_selected(feature_kind: StringName) -> void:
 		_terrain_panel.set_active_feature(feature_kind)
 	if _placement_panel != null and is_instance_valid(_placement_panel):
 		_placement_panel.visible = feature_kind == &"placement"
+
+
+## Add a feature label and its activation callback to the shared selector.
+## Feature adapters and tools stay owned by their own game-side composition.
+func register_tool_feature(
+	feature_kind: StringName,
+	label: String,
+	activation: Callable
+) -> bool:
+	if _tool_selector == null or not is_instance_valid(_tool_selector) \
+			or feature_kind.is_empty() or not activation.is_valid() \
+			or _tool_activations.has(feature_kind):
+		return false
+	if not _tool_selector.register_feature(feature_kind, label):
+		return false
+	_tool_activations[feature_kind] = activation
+	return true
+
+
+func tool_selector() -> WorldDesignerToolSelector:
+	return _tool_selector
+
+
+func _on_tool_selector_feature_selected(feature_kind: StringName) -> void:
+	var activation: Variant = _tool_activations.get(feature_kind)
+	if not activation is Callable or not activation.is_valid():
+		if _tool_selector != null:
+			_tool_selector.set_active_feature(_active_tool_feature)
+		return
+	var result: Variant = activation.call()
+	if not result is bool or not result:
+		if _tool_selector != null and is_instance_valid(_tool_selector):
+			_tool_selector.set_active_feature(_active_tool_feature)
 
 
 func _placement_id_at_screen_position(screen_position: Vector2) -> Variant:
