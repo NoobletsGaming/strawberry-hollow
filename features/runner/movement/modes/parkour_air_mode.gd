@@ -107,7 +107,7 @@ static func request_jump(_actor: ParkourController) -> void:
 				_actor._request_motion_transition_to(ParkourController.ParkourMotionGraph.state_id(&"Locomotion"))
 				_execute_ground_jump(_actor)
 		"WallRun":
-			_actor._start_wall_kick()
+			ParkourWallRunMode._start_wall_kick(_actor)
 		"LedgeHang", "LedgeShimmy":
 			_actor._request_ledge_traversal_jump()
 		"LedgeTransfer":

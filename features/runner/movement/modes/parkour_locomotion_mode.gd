@@ -254,7 +254,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 			if not auto_traversal_regrab_suppressed and _actor.velocity.y < 2.4:
 				if _actor.try_grab_ledge():
 					return
-			if _actor._wall_run_entry_armed and _actor._try_start_wall_run(wish):
+			if _actor._wall_run_entry_armed and ParkourWallRunMode._try_start_wall_run(_actor, wish):
 				return
 
 	# Buffered jump on touchdown

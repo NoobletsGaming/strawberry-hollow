@@ -854,7 +854,7 @@ func _physics_process(delta: float) -> void:
 		"MantleUp":
 			_update_mantle(delta)
 		"WallRun":
-			_update_wall_run(delta)
+			ParkourWallRunMode._update_wall_run(self, delta)
 		"Slide":
 			ParkourSlideMode._update_slide(self, delta)
 		"LandRoll":
@@ -2402,140 +2402,10 @@ func _finish_traversal(exit_velocity: Vector3) -> void:
 # ---------------------------------------------------------------------------
 # WALL RUN & WALL KICK
 # ---------------------------------------------------------------------------
-func _try_start_wall_run(wish: Vector3) -> bool:
-	if wall_run_cooldown > 0.0 or air_time <= 0.06 or air_time > config.wall_run_entry_window:
-		return false
-	if wish.length_squared() < config.wall_run_entry_min_input * config.wall_run_entry_min_input:
-		return false
-	var horiz := Vector3(velocity.x, 0.0, velocity.z)
-	if horiz.length_squared() < config.wall_run_entry_min_speed * config.wall_run_entry_min_speed or velocity.y < -7.80:
-		return false
-	var horiz_dir := horiz.normalized()
-	var space := get_world_3d().direct_space_state
-	var exc: Array[RID] = [get_rid()]
-	var center := get_capsule_center()
-	var right := global_transform.basis.x.normalized()
-	var fwd := (-global_transform.basis.z).normalized()
-	var d := config.wall_run_entry_distance
-
-	var probes := [
-		[right, d],
-		[(right + fwd * 0.6).normalized(), d + 0.08],
-		[-right, d],
-		[(-right + fwd * 0.6).normalized(), d + 0.08],
-	]
-	for p in probes:
-		var dir: Vector3 = p[0]
-		var dist: float = p[1]
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-			center, center + dir * dist, WORLD_MASK, exc
-		))
-		if hit.is_empty():
-			continue
-		var wn: Vector3 = hit["normal"]
-		if absf(wn.y) >= 0.28:
-			continue
-		var wn_xz := Vector3(wn.x, 0.0, wn.z).normalized()
-		var wall_point: Vector3 = hit["position"]
-		if (center - wall_point).dot(wn_xz) > d or absf(horiz_dir.dot(wn_xz)) >= 0.78:
-			continue
-		var tangent := Vector3.UP.cross(wn_xz).normalized()
-		var along_speed := horiz.dot(tangent)
-		if absf(along_speed) < config.wall_run_entry_min_speed:
-			continue
-		var run_dir := tangent * signf(along_speed)
-		if wish.dot(run_dir) < config.wall_run_entry_min_input:
-			continue
-		# Confirm wall extends upward (+0.58 m)
-		var hi_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-			center + Vector3.UP * 0.58, center + Vector3.UP * 0.58 - wn_xz * (d + 0.16), WORLD_MASK, exc
-		))
-		if hi_hit.is_empty():
-			continue
-
-		# Wall is on Chibi's RIGHT if right_of_run.dot(-wn) > 0
-		var run_right := run_dir.cross(Vector3.UP).normalized()
-		var wall_on_right := 1.0 if run_right.dot(-wn_xz) > 0.0 else -1.0
-
-		_wall_run_normal = wn_xz
-		_wall_run_dir = run_dir
-		_wall_run_side = wall_on_right
-		_wall_run_timer = 0.0
-		air_time = 0.0
-		peak_fall_speed = 0.0
-		coyote_timer = 0.0
-		jump_buffer_timer = 0.0
-		if camera_ctrl:
-			camera_ctrl.target_roll_deg = config.wall_run_camera_roll_deg * wall_on_right
-		add_flow_boost(0.10)
-		_play_anim("WallRunR" if wall_on_right > 0.0 else "WallRunL")
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"WallRun"))
-		return true
-	return false
 
 
-func _update_wall_run(delta: float) -> void:
-	_wall_run_timer += delta
-	var speed := lerpf(config.wall_run_base_speed, config.wall_run_base_speed * 1.28, flow_level)
-	var arc_y := lerpf(0.85, -1.15, clampf(_wall_run_timer / config.wall_run_max_duration, 0.0, 1.0))
-	var move_y := chibi_input.move_vec.y if chibi_input else 0.0
-	var space := get_world_3d().direct_space_state
-	var center := get_capsule_center()
-	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		center, center - _wall_run_normal * config.wall_run_detect_distance, WORLD_MASK, [get_rid()]
-	))
-	if hit.is_empty() or _wall_run_timer >= config.wall_run_max_duration or move_y > 0.55:
-		wall_run_cooldown = 0.28
-		velocity = _wall_run_dir * speed + Vector3(0.0, arc_y, 0.0)
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-		return
-
-	var hit_n: Vector3 = hit["normal"]
-	if absf(hit_n.y) >= 0.28:
-		wall_run_cooldown = 0.28
-		velocity = _wall_run_dir * speed + Vector3(0.0, arc_y, 0.0)
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-		return
-
-	var wn := Vector3(hit_n.x, 0.0, hit_n.z).normalized()
-	var tangent := Vector3.UP.cross(wn).normalized()
-	var run_dir := tangent * (1.0 if tangent.dot(_wall_run_dir) >= 0.0 else -1.0)
-	_wall_run_normal = wn
-	_wall_run_dir = run_dir
-
-	# Keep the capsule clear of the wall and approach over several physics ticks.
-	var hit_pt: Vector3 = hit["position"]
-	var wall_distance := (global_position - hit_pt).dot(wn)
-	var capsule := collision_shape.shape as CapsuleShape3D if collision_shape != null else null
-	var clearance := (capsule.radius if capsule != null else config.capsule_radius) + maxf(safe_margin, 0.015)
-	var approach := (clearance - wall_distance) * (1.0 - exp(-24.0 * delta)) / delta
-	velocity = run_dir * speed + Vector3.UP * arc_y + wn * clampf(approach, -3.0, 3.0)
-	move_and_slide()
-	rotation.y = lerp_angle(rotation.y, atan2(-run_dir.x, -run_dir.z), 1.0 - exp(-16.0 * delta))
-	add_flow_boost(0.24 * delta)
-	if is_on_floor():
-		wall_run_cooldown = 0.25
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
-func _start_wall_kick() -> void:
-	wall_run_cooldown = 0.16
-	air_time = 0.0
-	peak_fall_speed = 0.0
-	var run_spd := lerpf(config.wall_run_base_speed, config.max_flow_speed, flow_level) * 0.94
-	var kick_horiz := _wall_run_normal * config.wall_kick_side_force + _wall_run_dir * run_spd
-	velocity = Vector3(kick_horiz.x, config.wall_kick_up_force, kick_horiz.z)
-	add_flow_boost(config.wall_run_flow_boost)
-	if juice:
-		juice.trigger_squash(0.86, 1.18)
-		juice.play_sfx("WallKick")
-		juice.spawn_dust(get_capsule_center() - _wall_run_normal * 0.28)
-		juice.spawn_flow_sparkle(get_capsule_center())
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-	_wall_run_entry_armed = true
-	var beat := &"wallrun_jump_r" if _wall_run_side > 0.0 else &"wallrun_jump_l"
-	if not ParkourAirMode._play_adaptive_air_beat(self, beat, "WallKick", 0.42):
-		ParkourAirMode._start_air_animation(self, "WallKick", 0.42)
 
 
 # ---------------------------------------------------------------------------
