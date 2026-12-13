@@ -152,6 +152,10 @@ func _ready() -> void:
 		var gear := ChibiDiveGear.new()
 		if appearance != null:
 			gear.use_wardrobe_eyewear(appearance.find_children("eyewear | *", "MeshInstance3D", false, false))
+		else:
+			var embedded_eyewear := model_root.find_children("eyewear | *", "MeshInstance3D", true, false)
+			if not embedded_eyewear.is_empty():
+				gear.use_wardrobe_eyewear(embedded_eyewear)
 		if gear.attach_to(skeleton):
 			pose_mod.dive_gear = gear
 			if juice != null:
@@ -333,11 +337,12 @@ func _is_expression_mesh(instance: MeshInstance3D) -> bool:
 
 
 func _mesh_has_blend_shapes(mesh: Mesh, required_shapes: Array[StringName]) -> bool:
-	if mesh == null:
+	if not mesh is ArrayMesh:
 		return false
+	var array_mesh := mesh as ArrayMesh
 	var present: Dictionary = {}
-	for shape_index in range(mesh.get_blend_shape_count()):
-		present[StringName(mesh.get_blend_shape_name(shape_index))] = true
+	for shape_index in range(array_mesh.get_blend_shape_count()):
+		present[StringName(array_mesh.get_blend_shape_name(shape_index))] = true
 	for required_name in required_shapes:
 		if not present.has(required_name):
 			return false

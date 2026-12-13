@@ -20,6 +20,7 @@ var _face_index := -1
 var _cloud_index := -1
 var _face = null
 var _cloud = null
+var _face_setup_attempted := false
 
 
 func _ready() -> void:
@@ -47,17 +48,18 @@ func release_expression(handle: int) -> void:
 
 
 func prepare_shared_transitions() -> void:
-	_ensure_face()
-	_face.prepare_shared_transitions()
+	if _ensure_face():
+		_face.prepare_shared_transitions()
 
 
 func prepare_rooftop() -> void:
-	_ensure_face()
-	_face.prepare_rooftop_transitions()
+	if _ensure_face():
+		_face.prepare_rooftop_transitions()
 
 
 func begin_giggle_eye_fade_warmup() -> int:
-	_ensure_face()
+	if not _ensure_face():
+		return -1
 	return _face.begin_giggle_eye_fade_warmup()
 
 
@@ -66,12 +68,22 @@ func end_giggle_eye_fade_warmup(token: int) -> void:
 		_face.end_giggle_eye_fade_warmup(token)
 
 
-func _ensure_face() -> void:
-	if _face == null:
-		_face = preload("res://features/runner/expressions/scripts/expression_face.gd").new()
-		_face.name = "ExpressionFace"
-		add_child(_face)
-		_face.setup(get_parent())
+func _ensure_face() -> bool:
+	if is_instance_valid(_face):
+		return _face.is_setup_complete()
+	if _face_setup_attempted:
+		return false
+	_face_setup_attempted = true
+	var face = preload("res://features/runner/expressions/scripts/expression_face.gd").new()
+	face.name = "ExpressionFace"
+	add_child(face)
+	face.setup(get_parent())
+	if not face.is_setup_complete():
+		remove_child(face)
+		face.free()
+		return false
+	_face = face
+	return true
 
 
 func set_automatic(face_index: int) -> void:
@@ -132,16 +144,16 @@ func _refresh() -> void:
 	var face_handle := _winner(&"face")
 	var face_index := _automatic_face if face_handle < 0 else int(_requests[face_handle].index)
 	if face_index != _face_index or (face_handle >= 0 and not _face_manual):
-		_ensure_face()
-		if face_handle >= 0:
-			_face.show_pose(face_index)
-		else:
-			var duration := 0.22
-			if face_index in [11, 14]:
-				duration = 0.11
-			elif face_index in [0, 1, 9, -1]:
-				duration = 0.32
-			_face.blend_to_pose(face_index, duration)
+		if _ensure_face():
+			if face_handle >= 0:
+				_face.show_pose(face_index)
+			else:
+				var duration := 0.22
+				if face_index in [11, 14]:
+					duration = 0.11
+				elif face_index in [0, 1, 9, -1]:
+					duration = 0.32
+				_face.blend_to_pose(face_index, duration)
 		_face_index = face_index
 	_face_manual = face_handle >= 0
 	var cloud_handle := _winner(&"cloud")

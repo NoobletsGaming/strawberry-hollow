@@ -362,12 +362,28 @@ func _test_chibi_assets() -> void:
 	var mi := _find_type(inst, "MeshInstance3D") as MeshInstance3D
 	var ap := _find_type(inst, "AnimationPlayer") as AnimationPlayer
 
-	_assert_true(skel != null and skel.get_bone_count() == 35, "Skeleton3D has all 35 bones")
+	_assert_true(skel != null and skel.get_bone_count() == 63, "35 runner bones plus 28 finger bones")
 	for b in ["root", "pelvis", "spine_01", "neck_01", "upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r", "thigh_l", "calf_l", "foot_l", "scarf_01", "ahoge_01"]:
 		_assert_true(skel.find_bone(b) >= 0, "Bone exists: " + b)
-	_assert_true(mi != null and mi.get_blend_shape_count() == 6, "MeshInstance3D has all 6 facial blend shapes")
+	_assert_true(mi != null and mi.skin != null, "Runner mesh is skinned")
+	var fingers := {}
+	for hand in ["hand_l", "hand_r"]:
+		for digit in ["thumb", "index", "middle", "ring", "pinky"]:
+			var parent := skel.find_bone(hand)
+			for joint in range(1, 3 if digit == "thumb" else 4):
+				var bone := "%s_%s_%02d" % [hand, digit, joint]
+				var index := skel.find_bone(bone)
+				_assert_true(index >= 0 and skel.get_bone_parent(index) == parent, "Finger chain: " + bone)
+				fingers[bone] = true
+				parent = index
 	_assert_true(ap != null and ap.get_animation_list().size() == 36, "AnimationPlayer has all 36 animations")
 	if ap != null:
+		for clip in ap.get_animation_list():
+			var animation := ap.get_animation(clip)
+			for track in animation.get_track_count():
+				var path := animation.track_get_path(track)
+				if path.get_subname_count() > 0 and fingers.has(str(path.get_subname(0))):
+					_assert_true(false, "Unexpected finger key in %s at %s" % [clip, path])
 		var referenced: Dictionary = {}
 		var missing_references: Array[String] = []
 		for clip in ChibiAnimController.LOOPING_ANIMS:

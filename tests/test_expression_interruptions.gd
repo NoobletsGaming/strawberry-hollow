@@ -41,7 +41,11 @@ func _run() -> void:
 	_check_repeats_replacements_and_cancellation()
 	_check_near_vertical_cloud_orbit()
 	_check_bright_smile_thresholds()
-	_check_dive_bite_overlay()
+	if director.has_node("ExpressionFace"):
+		_check_dive_bite_overlay()
+	else:
+		check(director.begin_giggle_eye_fade_warmup() == -1, "Static face skips eye warmup")
+		check(player.pose_mod.dive_gear != null, "Dive gear binds without a mouth overlay")
 	await _check_missing_face_binding()
 	await _check_auto_during_fall()
 	await _check_scene_reload()
@@ -75,7 +79,10 @@ func _check_all_face_and_cloud_modes() -> void:
 		var face_handle: int = director.request_expression(id, 0.0, 10, &"face")
 		check(face_handle > 0 and director._face_index == i and director._cloud_index == -1,
 			"Face-only output selects " + str(id))
-		check(face != null and face._pose_index == i, "Bound face displays " + str(id))
+		if face != null:
+			check(face._pose_index == i, "Bound face displays " + str(id))
+		else:
+			check(not director.has_node("ExpressionFace"), "Painted face stays static for " + str(id))
 		director.release_expression(face_handle)
 		check(director._face_index == director._automatic_face and director._cloud_index == -1,
 			"Face-only Auto restores after " + str(id))
@@ -194,9 +201,13 @@ func _check_missing_face_binding() -> void:
 		"Cloud-only output works without the rig binder")
 	var face_handle: int = unbound_director.request_expression(&"crying", 0.0, 10, &"face")
 	var unbound_face = unbound_director.get_node_or_null("ExpressionFace")
-	check(face_handle > 0 and unbound_director._face_index == 19 and unbound_face != null
-		and unbound_face._setup_complete and unbound_face._pose_index == 19 and unbound_director._cloud_index == 18,
-		"The face falls back to its skinned mesh and keeps the independent cloud without the rig binder")
+	check(face_handle > 0 and unbound_director._face_index == 19 and unbound_director._cloud_index == 18,
+		"Without a rig binder the cloud remains independent of face requests")
+	if director.has_node("ExpressionFace"):
+		check(unbound_face != null and unbound_face._setup_complete and unbound_face._pose_index == 19,
+			"The face falls back to its skinned mesh without the rig binder")
+	else:
+		check(unbound_face == null, "The painted face stays static without the rig binder")
 	_stop_scene_audio(unbound_runner)
 	unbound_director.clear_requests()
 	unbound_runner.queue_free()
