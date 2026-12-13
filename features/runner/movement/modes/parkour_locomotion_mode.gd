@@ -118,7 +118,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 
 	var vertical_speed_before_slide := _actor.velocity.y
 	_actor.move_and_slide()
-	var auto_traversal_regrab_suppressed := _actor._tick_auto_traversal_regrab_suppression()
+	var auto_traversal_regrab_suppressed := ParkourLedgeHangMode._tick_auto_traversal_regrab_suppression(_actor)
 
 	var now_falling := not _actor.is_on_floor()
 	if not now_falling:
@@ -252,7 +252,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 				if _actor._try_mount_wall(approach, false):
 					return
 			if not auto_traversal_regrab_suppressed and _actor.velocity.y < 2.4:
-				if _actor.try_grab_ledge():
+				if ParkourLedgeHangMode.try_grab_ledge(_actor):
 					return
 			if _actor._wall_run_entry_armed and ParkourWallRunMode._try_start_wall_run(_actor, wish):
 				return

@@ -72,7 +72,7 @@ static func _try_manual_drop_recatch(_actor: ParkourController) -> bool:
 		approach = _actor._air_wall_approach if not _actor._air_wall_approach.is_zero_approx() else -_actor.global_basis.z
 	if _actor.velocity.y < 2.6 and _actor._try_mount_wall(approach, false, false, true):
 		return true
-	if _actor.velocity.y < 2.4 and _actor.try_grab_ledge(true):
+	if _actor.velocity.y < 2.4 and ParkourLedgeHangMode.try_grab_ledge(_actor, true):
 		return true
 	return false
 

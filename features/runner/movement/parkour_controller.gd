@@ -844,7 +844,7 @@ func _physics_process(delta: float) -> void:
 		"SpeedVault":
 			ParkourVaultMode._update_speed_vault(self, delta)
 		"LedgeHang":
-			_update_ledge_hang(delta)
+			ParkourLedgeHangMode._update_ledge_hang(self, delta)
 		"LedgeShimmy":
 			_update_ledge_shimmy(delta)
 		"LedgeCorner":
@@ -1046,7 +1046,7 @@ func request_slide_or_roll() -> void:
 			var carry := _ledge_travel_velocity.slide(outward)
 			_ledge_drop_coast_axis = carry.normalized()
 			_ledge_drop_coast_time = LEDGE_DROP_COAST_DURATION if not carry.is_zero_approx() else 0.0
-			_drop_ledge_traversal(carry + outward * 1.4 + Vector3.DOWN * 1.2)
+			ParkourLedgeHangMode._drop_ledge_traversal(self, carry + outward * 1.4 + Vector3.DOWN * 1.2)
 			ParkourAirMode._play_adaptive_air_beat(self, &"release", "FallLoop", 0.23, 0.35)
 		"RopeLine", "ZipLine":
 			ParkourLineMode._drop_from_parkour_line(self)
@@ -1148,118 +1148,19 @@ func _try_start_speed_vault() -> bool:
 # LEDGE GRAB, HANG, SHIMMY, CORNER TURN & MANTLE
 # ---------------------------------------------------------------------------
 func try_grab_ledge(manual_drop_recatch: bool = false) -> bool:
-	if current_state != "Locomotion" \
-			or (not manual_drop_recatch and (ledge_grab_cooldown > 0.0 or _auto_traversal_regrab_suppressed)):
-		return false
-	var maximum_edge_y := ParkourAirMode._manual_drop_max_target_height(self) if manual_drop_recatch else INF
-	var ledge := _find_ledge(maximum_edge_y)
-	if ledge.is_empty() or not _try_move_to_ledge(ledge["edge"], ledge["normal"]):
-		return false
-	ledge_edge_point = ledge["edge"]
-	ledge_wall_normal = ledge["normal"]
-	ledge_support = ledge.get("support") as Node3D
-	_ledge_transfer.clear_blocked_shimmy_direction()
-	_capture_ledge_local_frame()
-	ledge_capsule_pad = 0.0
-	ledge_shimmy_cooldown = 0.0
-	shimmy_path_is_curved = false
-	ledge_hang_time = 0.0
-	_ledge_travel_velocity = Vector3.ZERO
-	_ledge_catch_snapshot = null
-	_ledge_catch_snapshot_time = 0.0
-	shimmy_phase = 0.0
-	coyote_timer = 0.0
-	jump_buffer_timer = 0.0
-	velocity = Vector3.ZERO
-	add_flow_boost(0.06)
-	if juice:
-		juice.play_sfx("LedgeGrab")
-	_play_ledge_catch_animation()
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
-	return true
+	return ParkourLedgeHangMode.try_grab_ledge(self, manual_drop_recatch)
 
 
-func _find_ledge(maximum_edge_y: float = INF) -> Dictionary:
-	var space := get_world_3d().direct_space_state
-	var exc: Array[RID] = [get_rid()]
-	var center := get_capsule_center()
-	var fwd := Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z).normalized()
-
-	for offset_y in [0.16, -0.02, -0.20, -0.57]:
-		var ray_start := center + Vector3(0.0, offset_y, 0.0)
-		var hit_wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-			ray_start, ray_start + fwd * config.ledge_detect_distance, WORLD_MASK, exc
-		))
-		if hit_wall.is_empty():
-			continue
-		if _has_dedicated_traversal(hit_wall["collider"], int(hit_wall.get("shape", -1))):
-			continue
-		var wn: Vector3 = hit_wall["normal"]
-		if absf(wn.y) >= 0.35:
-			continue
-		var wn_xz := Vector3(wn.x, 0.0, wn.z).normalized()
-		if fwd.dot(wn_xz) >= -0.35:
-			continue
-
-		var wp: Vector3 = hit_wall["position"]
-		var top_xz := wp - wn_xz * 0.10
-		var top_hi := minf(center.y + 0.52, wp.y + 0.48)
-		var hit_top := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-			Vector3(top_xz.x, top_hi, top_xz.z),
-			Vector3(top_xz.x, wp.y - 0.04, top_xz.z),
-			WORLD_MASK, exc
-		))
-		if hit_top.is_empty():
-			continue
-		var tn: Vector3 = hit_top["normal"]
-		var tp: Vector3 = hit_top["position"]
-		if tn.y <= 0.7:
-			continue
-		if tp.y > maximum_edge_y:
-			continue
-		var dy := tp.y - center.y
-		var in_band := (dy >= -0.18 and dy <= 0.44) or (dy >= -0.575 and dy < -0.18 and velocity.y <= 1.5)
-		if not in_band:
-			continue
-
-		var edge := Vector3(wp.x, tp.y, wp.z)
-		if traversal_segment_clear(global_position, _ledge_feet(edge, wn_xz)):
-			return {"edge": edge, "normal": wn_xz, "support": hit_wall["collider"] as Node3D}
-	return {}
 
 
 func _ledge_feet(edge: Vector3, wn: Vector3) -> Vector3:
-	return edge + wn * (config.capsule_radius + 0.015) + Vector3.UP * (0.06 - _current_half_height())
+	return ParkourLedgeHangMode._ledge_feet(self, edge, wn)
 
 
-func _try_move_to_ledge(edge: Vector3, wn: Vector3, capsule_pad: float = 0.0) -> bool:
-	var target_edge := edge + wn.normalized() * capsule_pad
-	if not try_move_traversal(_ledge_feet(target_edge, wn)):
-		return false
-	var face := (-wn).normalized()
-	rotation.y = atan2(-face.x, -face.z)
-	return true
 
 
-func _capture_ledge_local_frame() -> void:
-	if not is_instance_valid(ledge_support):
-		_ledge_local_frame_valid = false
-		return
-	_ledge_local_edge = ledge_support.to_local(ledge_edge_point)
-	_ledge_local_normal = (ledge_support.global_basis.inverse() * ledge_wall_normal).normalized()
-	_ledge_local_frame_valid = true
 
 
-func _refresh_ledge_local_frame() -> bool:
-	if not _ledge_local_frame_valid:
-		if is_instance_valid(ledge_support):
-			_capture_ledge_local_frame()
-		return true
-	if not is_instance_valid(ledge_support):
-		return false
-	ledge_edge_point = ledge_support.to_global(_ledge_local_edge)
-	ledge_wall_normal = (ledge_support.global_basis * _ledge_local_normal).slide(Vector3.UP).normalized()
-	return not ledge_wall_normal.is_zero_approx()
 
 
 func _ledge_move_direction(move_input: Vector2) -> Vector3:
@@ -1318,7 +1219,7 @@ func _request_ledge_traversal_jump() -> void:
 	)
 	if target.is_empty():
 		if current_state == "LedgeShimmy":
-			_hold_current_ledge()
+			ParkourLedgeHangMode._hold_current_ledge(self)
 		return
 	if not _ledge_transfer.begin(
 		self, ledge_support, ledge_edge_point, ledge_wall_normal, global_position, target, direction,
@@ -1331,16 +1232,6 @@ func _request_ledge_traversal_jump() -> void:
 	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeTransfer"))
 
 
-func _hold_current_ledge() -> void:
-	if not _try_move_to_ledge(ledge_edge_point, ledge_wall_normal, ledge_capsule_pad):
-		_drop_ledge_traversal()
-		return
-	shimmy_path_samples.clear()
-	shimmy_phase = 0.0
-	_shimmy_direction_sign = 0.0
-	_shimmy_returning = false
-	_play_anim("LedgeHang")
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 
 
 func _update_ledge_transfer(delta: float) -> void:
@@ -1358,13 +1249,13 @@ func _update_ledge_transfer(delta: float) -> void:
 	)
 	var kind: StringName = result.get("kind", &"lost")
 	if kind == &"lost" or kind == &"missed":
-		_arm_auto_traversal_regrab_suppression()
-		_drop_ledge_traversal(result.get("velocity", _ledge_transfer.get_airborne_velocity()))
+		ParkourLedgeHangMode._arm_auto_traversal_regrab_suppression(self)
+		ParkourLedgeHangMode._drop_ledge_traversal(self, result.get("velocity", _ledge_transfer.get_airborne_velocity()))
 		return
 	if kind == &"hold" or kind == &"move":
 		var target_feet: Vector3 = result.get("feet", global_position)
 		if not try_move_traversal(target_feet):
-			_drop_ledge_traversal(_ledge_transfer.get_airborne_velocity())
+			ParkourLedgeHangMode._drop_ledge_traversal(self, _ledge_transfer.get_airborne_velocity())
 			return
 		if _ledge_transfer.committed:
 			velocity = _ledge_transfer.get_airborne_velocity()
@@ -1376,10 +1267,10 @@ func _update_ledge_transfer(delta: float) -> void:
 		ledge_edge_point = result["edge"]
 		ledge_wall_normal = result["normal"]
 		ledge_support = result["support"]
-		_capture_ledge_local_frame()
+		ParkourLedgeHangMode._capture_ledge_local_frame(self)
 		velocity = Vector3.ZERO
 		if not try_move_traversal(result["feet"]):
-			_drop_ledge_traversal()
+			ParkourLedgeHangMode._drop_ledge_traversal(self)
 			return
 		shimmy_path_samples.clear()
 		_shimmy_returning = false
@@ -1391,9 +1282,9 @@ func _update_ledge_transfer(delta: float) -> void:
 		ledge_wall_normal = result["normal"]
 		ledge_support = result["support"]
 		ledge_capsule_pad = 0.0
-		_capture_ledge_local_frame()
+		ParkourLedgeHangMode._capture_ledge_local_frame(self)
 		if not try_move_traversal(result["feet"]):
-			_drop_ledge_traversal(_ledge_transfer.get_airborne_velocity())
+			ParkourLedgeHangMode._drop_ledge_traversal(self, _ledge_transfer.get_airborne_velocity())
 			return
 		rotation.y = _ledge_transfer.get_facing_yaw()
 		velocity = Vector3.ZERO
@@ -1447,36 +1338,6 @@ func _update_adaptive_ledge_flight(was_committed: bool, previous_progress: float
 	anim_ctrl.set_adaptive_traversal_phase(&"jump_flight", flight_pose)
 
 
-func _update_ledge_hang(delta: float) -> void:
-	ledge_hang_time += delta
-	_ledge_travel_velocity = Vector3.ZERO
-	if not _refresh_ledge_local_frame():
-		_drop_ledge_traversal()
-		return
-	if adaptive_grounded_movement and not _ledge_supports_current_edge(true):
-		_drop_ledge_traversal()
-		return
-	if not _try_move_to_ledge(ledge_edge_point, ledge_wall_normal, ledge_capsule_pad):
-		_drop_ledge_traversal()
-		return
-	if ledge_hang_time >= _adaptive_ledge_entry_duration:
-		_play_anim("LedgeHang")
-
-	var move_in := chibi_input.move_vec if chibi_input else Vector2.ZERO
-	if not is_zero_approx(_ledge_one_hand_horizontal_release_sign):
-		if absf(move_in.x) <= 0.35 or signf(move_in.x) != _ledge_one_hand_horizontal_release_sign:
-			_ledge_one_hand_horizontal_release_sign = 0.0
-		else:
-			move_in.x = 0.0
-	if _ledge_catch_settle_time > 0.0:
-		move_in.x = 0.0
-	if absf(move_in.x) > 0.35 and ledge_shimmy_cooldown <= 0.0:
-		var sign_x := 1.0 if move_in.x > 0.0 else -1.0
-		if not _try_start_shimmy(sign_x):
-			_ledge_transfer.remember_blocked_shimmy_direction(sign_x)
-			_ledge_transfer.remember_direction(move_in)
-			if corner_turn_cooldown <= 0.0 and _try_start_ledge_corner(sign_x):
-				return
 
 
 func _try_start_shimmy(dir_sign: float) -> bool:
@@ -1680,7 +1541,7 @@ func _sample_ledge_shimmy_candidate(
 				var score := base_score + pad * 0.65
 				if score >= best_score:
 					break
-				var target_feet := _ledge_feet(edge + smooth_normal * pad, smooth_normal)
+				var target_feet := ParkourLedgeHangMode._ledge_feet(self, edge + smooth_normal * pad, smooth_normal)
 				if not traversal_segment_clear(previous_feet, target_feet):
 					continue
 				best_score = score
@@ -1730,7 +1591,7 @@ func _resolve_ledge_shimmy_sample(sample: Dictionary) -> Dictionary:
 	resolved["edge"] = edge
 	resolved["raw_normal"] = raw_normal
 	resolved["normal"] = normal
-	resolved["feet"] = _ledge_feet(edge + normal * pad, normal)
+	resolved["feet"] = ParkourLedgeHangMode._ledge_feet(self, edge + normal * pad, normal)
 	return resolved
 
 
@@ -1753,7 +1614,7 @@ func _ledge_support_transition_is_continuous(
 		return false
 	var direction := planar_delta.normalized()
 	var steps := maxi(2, ceili(planar_delta.length() / 0.005))
-	var previous_feet := _ledge_feet(from_edge, normal)
+	var previous_feet := ParkourLedgeHangMode._ledge_feet(self, from_edge, normal)
 	for step_index in range(1, steps + 1):
 		var amount := float(step_index) / float(steps)
 		var expected_edge := from_edge.lerp(to_edge, amount)
@@ -1802,7 +1663,7 @@ func _ledge_support_transition_is_continuous(
 		if top_hit.is_empty() \
 				or absf((top_hit["position"] as Vector3).y - expected_edge.y) > 0.10:
 			return false
-		var sample_feet := _ledge_feet(
+		var sample_feet := ParkourLedgeHangMode._ledge_feet(self,
 			Vector3(wall_point.x, (top_hit["position"] as Vector3).y, wall_point.z), raw_normal
 		)
 		if not traversal_segment_clear(previous_feet, sample_feet):
@@ -1836,7 +1697,7 @@ func _update_ledge_shimmy(delta: float) -> void:
 	var from_sample := _resolve_ledge_shimmy_sample(shimmy_path_samples[sample_index])
 	var to_sample := _resolve_ledge_shimmy_sample(shimmy_path_samples[sample_index + 1])
 	if from_sample.is_empty() or to_sample.is_empty():
-		_drop_ledge_traversal()
+		ParkourLedgeHangMode._drop_ledge_traversal(self)
 		return
 	var from_support := from_sample["support"] as Node3D
 	var to_support := to_sample["support"] as Node3D
@@ -1848,7 +1709,7 @@ func _update_ledge_shimmy(delta: float) -> void:
 		if _settle_ledge_shimmy_after_block():
 			_ledge_transfer.remember_blocked_shimmy_direction(blocked_direction_sign)
 			return
-		_drop_ledge_traversal()
+		ParkourLedgeHangMode._drop_ledge_traversal(self)
 		return
 	var edge: Vector3 = (from_sample["edge"] as Vector3).lerp(to_sample["edge"], sample_weight)
 	var normal: Vector3 = (from_sample["normal"] as Vector3).slerp(to_sample["normal"], sample_weight).normalized()
@@ -1860,7 +1721,7 @@ func _update_ledge_shimmy(delta: float) -> void:
 		if _settle_ledge_shimmy_after_block():
 			_ledge_transfer.remember_blocked_shimmy_direction(blocked_direction_sign)
 			return
-		_drop_ledge_traversal()
+		ParkourLedgeHangMode._drop_ledge_traversal(self)
 		return
 	var face := (-normal).normalized()
 	rotation.y = atan2(-face.x, -face.z)
@@ -1870,17 +1731,17 @@ func _update_ledge_shimmy(delta: float) -> void:
 	ledge_edge_point = edge
 	ledge_wall_normal = normal
 	ledge_capsule_pad = capsule_pad
-	_capture_ledge_local_frame()
+	ParkourLedgeHangMode._capture_ledge_local_frame(self)
 	if _shimmy_returning and shimmy_phase <= 0.0:
 		var start_sample := _resolve_ledge_shimmy_sample(shimmy_path_samples[0])
 		if start_sample.is_empty():
-			_drop_ledge_traversal()
+			ParkourLedgeHangMode._drop_ledge_traversal(self)
 			return
 		ledge_support = start_sample["support"]
 		ledge_edge_point = start_sample["edge"]
 		ledge_wall_normal = start_sample["normal"]
 		ledge_capsule_pad = float(start_sample.get("pad", 0.0))
-		_capture_ledge_local_frame()
+		ParkourLedgeHangMode._capture_ledge_local_frame(self)
 		_shimmy_returning = false
 		_shimmy_direction_sign = 0.0
 		shimmy_path_samples.clear()
@@ -1892,13 +1753,13 @@ func _update_ledge_shimmy(delta: float) -> void:
 			shimmy_path_samples[shimmy_path_samples.size() - 1]
 		)
 		if end_sample.is_empty():
-			_drop_ledge_traversal()
+			ParkourLedgeHangMode._drop_ledge_traversal(self)
 			return
 		ledge_support = end_sample["support"]
 		ledge_edge_point = end_sample["edge"]
 		ledge_wall_normal = end_sample["normal"]
 		ledge_capsule_pad = float(end_sample.get("pad", 0.0))
-		_capture_ledge_local_frame()
+		ParkourLedgeHangMode._capture_ledge_local_frame(self)
 		_play_anim("LedgeHang")
 		_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 
@@ -1949,7 +1810,7 @@ func _settle_ledge_shimmy_after_block() -> bool:
 		return false
 	var normal := ledge_wall_normal.normalized()
 	var hang_edge := ledge_edge_point + normal * ledge_capsule_pad
-	var hang_feet := _ledge_feet(hang_edge, normal)
+	var hang_feet := ParkourLedgeHangMode._ledge_feet(self, hang_edge, normal)
 	if not traversal_segment_clear(global_position, hang_feet) or not try_move_traversal(hang_feet):
 		return false
 	var face := (-normal).normalized()
@@ -1997,7 +1858,7 @@ func _try_start_ledge_corner(dir_sign: float) -> bool:
 	_corner_new_normal = new_wn_xz
 	_corner_new_support = hit_side["collider"] as Node3D
 	_corner_start_pos = global_position
-	_corner_end_pos = _ledge_feet(_corner_new_edge, _corner_new_normal)
+	_corner_end_pos = ParkourLedgeHangMode._ledge_feet(self, _corner_new_edge, _corner_new_normal)
 	var away_from_corner := (ledge_wall_normal + _corner_new_normal).normalized()
 	_corner_ctrl_pos = _corner_start_pos.lerp(_corner_end_pos, 0.5) + away_from_corner * (config.capsule_radius * 2.2)
 	_corner_start_yaw = rotation.y
@@ -2021,7 +1882,7 @@ func _update_ledge_corner(delta: float) -> void:
 	var s := _corner_alpha * _corner_alpha * (3.0 - 2.0 * _corner_alpha)
 	var previous := global_position
 	if not try_move_traversal(_ledge_corner_position(_corner_alpha)):
-		_drop_ledge_traversal()
+		ParkourLedgeHangMode._drop_ledge_traversal(self)
 		return
 	_remember_ledge_travel(previous, delta)
 	rotation.y = lerp_angle(_corner_start_yaw, _corner_end_yaw, s)
@@ -2030,7 +1891,7 @@ func _update_ledge_corner(delta: float) -> void:
 		ledge_wall_normal = _corner_new_normal
 		ledge_support = _corner_new_support
 		ledge_capsule_pad = 0.0
-		_capture_ledge_local_frame()
+		ParkourLedgeHangMode._capture_ledge_local_frame(self)
 		shimmy_path_is_curved = false
 		corner_turn_cooldown = 0.16
 		shimmy_phase = 0.0
@@ -2051,21 +1912,10 @@ func _remember_ledge_travel(previous: Vector3, delta: float) -> void:
 		_ledge_travel_velocity = travel.normalized() * speed
 
 
-func _drop_ledge_traversal(exit_velocity: Vector3 = Vector3.DOWN) -> void:
-	ledge_grab_cooldown = 0.42
-	ledge_capsule_pad = 0.0
-	_ledge_transfer.clear_blocked_shimmy_direction()
-	_finish_traversal(exit_velocity)
 
 
-func _arm_auto_traversal_regrab_suppression() -> void:
-	_auto_traversal_regrab_suppressed = true
 
 
-func _tick_auto_traversal_regrab_suppression() -> bool:
-	if _auto_traversal_regrab_suppressed and is_on_floor():
-		_auto_traversal_regrab_suppressed = false
-	return _auto_traversal_regrab_suppressed
 
 
 func get_contact_snapshot() -> ParkourContactSnapshot:
@@ -2124,7 +1974,7 @@ func _try_ledge_mantle(edge: Vector3, normal: Vector3, grip_support: Node3D) -> 
 	var hang_edge := edge
 	if edge.distance_squared_to(ledge_edge_point) <= 0.000001:
 		hang_edge += normal.normalized() * ledge_capsule_pad
-	_mantle_hang = _ledge_feet(hang_edge, normal)
+	_mantle_hang = ParkourLedgeHangMode._ledge_feet(self, hang_edge, normal)
 	for inset in [0.44, 0.32, 0.24, 0.16]:
 		var landing_probe: Vector3 = edge - normal * inset
 		var floor := space.intersect_ray(PhysicsRayQueryParameters3D.create(
@@ -2244,7 +2094,7 @@ func _update_mantle(delta: float) -> void:
 	var phase := minf(1.0, mantle_alpha + delta / _mantle_duration)
 	if not _refresh_mantle_anchors() or not try_move_traversal(_mantle_position(phase)):
 		if not _try_recover_mantle_grip():
-			_drop_ledge_traversal()
+			ParkourLedgeHangMode._drop_ledge_traversal(self)
 		return
 	mantle_alpha = phase
 	if anim_ctrl != null:
@@ -2258,11 +2108,11 @@ func _update_mantle(delta: float) -> void:
 
 func _try_recover_mantle_grip() -> bool:
 	if _mantle_anchors == null or mantle_alpha >= 0.20 or _wall_mantle_active \
-			or not _refresh_ledge_local_frame() or not _ledge_supports_current_edge():
+			or not ParkourLedgeHangMode._refresh_ledge_local_frame(self) or not _ledge_supports_current_edge():
 		return false
-	var hang_offset := _mantle_hang - _ledge_feet(ledge_edge_point, ledge_wall_normal)
+	var hang_offset := _mantle_hang - ParkourLedgeHangMode._ledge_feet(self, ledge_edge_point, ledge_wall_normal)
 	var source_pad := maxf(0.0, hang_offset.dot(ledge_wall_normal))
-	if not _try_move_to_ledge(ledge_edge_point, ledge_wall_normal, source_pad):
+	if not ParkourLedgeHangMode._try_move_to_ledge(self, ledge_edge_point, ledge_wall_normal, source_pad):
 		return false
 	ledge_capsule_pad = source_pad
 	_play_anim("LedgeHang")
@@ -2555,7 +2405,7 @@ func _update_wall_climb(delta: float) -> void:
 		_wall_lateral_gap_intent_pending = _wall_climb.has_route_profile()
 	if result == WallClimbMotion.Result.FALL:
 		if _wall_climb.did_lateral_gap_miss():
-			_arm_auto_traversal_regrab_suppression()
+			ParkourLedgeHangMode._arm_auto_traversal_regrab_suppression(self)
 		_drop_from_wall(_wall_climb.outward_velocity)
 		return
 	if before != WallClimbMotion.Phase.JUMP and _wall_climb.phase == WallClimbMotion.Phase.JUMP:
