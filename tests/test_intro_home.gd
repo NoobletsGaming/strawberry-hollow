@@ -68,9 +68,6 @@ func _check_catalog() -> void:
 		"First Steps Valley keeps its pin but cannot launch.")
 	var rooftop: Dictionary = catalog.destinations.get(&"rooftop_gym", {})
 	_expect(Catalog.supports_lan(rooftop), "Rooftop Gym keeps LAN hosting and joining.")
-	var nature: Dictionary = catalog.destinations.get(&"nature_obstacle_course", {})
-	_expect(nature.get("enabled", false) and nature.get("solo", false)
-		and not Catalog.supports_lan(nature), "Nature Obstacle Course remains solo.")
 
 
 func _check_transfer_gate() -> void:

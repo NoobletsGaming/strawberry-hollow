@@ -35,7 +35,7 @@ Use Terrain3D for a level's sculpted landform, painted surface distribution, and
 
 ## Review the terrain in play
 
-Start with the [swatch preview](../../features/terrain/woodland/terrain_swatches_preview.tscn), then check the same materials in Nature Obstacle Course. Compare a close view and the gameplay view at landscape-touch size. Include a path-to-creek transition over a region edge, the existing Interactive Meadow behavior, and a Moss Boulder beside Chibi. Check the route in neutral light and a grey-overcast or low-light preview. Verify Terrain3D collision, paint and erase, undo and redo, save and reopen, and the meadow's response when a rock moves.
+Start with the [swatch preview](../../features/terrain/woodland/terrain_swatches_preview.tscn), then check the same materials in First Steps Valley. Compare a close view and the gameplay view at landscape-touch size. Include a path-to-creek transition over a region edge, the existing Interactive Meadow behavior, and a Moss Boulder beside Chibi. Check the route in neutral light and a grey-overcast or low-light preview. Verify Terrain3D collision, paint and erase, undo and redo, save and reopen, and the meadow's response when a rock moves.
 
 Measure the authored surface and moss prop against the same Forward Mobile scene and camera. Record the renderer, viewport and render scale, region count, visible terrain and prop triangles, materials, texture memory estimate, meadow instance count, draw calls, and the time spent refreshing vegetation. Use a physical Android or iOS device to set device budgets.
 

@@ -28,7 +28,7 @@ Change the owning page when a mechanic changes. Cross-link related rules and upd
 
 [Gameplay camera](gameplay/camera.md) describes mouse-wheel zoom during play.
 
-[First Steps Valley](gameplay/first-steps-valley.md) reserves the Atlas entry for the future main world. Use Nature Obstacle Course and Rooftop Gym to test movement and shared features.
+[First Steps Valley](gameplay/first-steps-valley.md) reserves the Atlas entry for the future main world. Use Rooftop Gym to test movement and shared features.
 
 [Expressions](gameplay/expressions.md) describes how to open the shared picker and use manual expressions during play.
 

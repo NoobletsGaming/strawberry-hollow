@@ -61,7 +61,7 @@ Publishing is an explicit promotion of a reviewed revision. Validate its format,
 
 ## Coordinates and chunks
 
-Expose a single world-space X/Y/Z coordinate and the equivalent signed chunk coordinate and within-chunk position. The woodland Terrain3D starter and Nature Obstacle Course use 64-metre regions at one-metre vertex spacing. The current gameplay chunk streamer also defaults to 64 metres. The proposed rule is `chunk = floor(world / 64)` and `local = world - 64 × chunk` on each horizontal axis. For example, X = −64 belongs to chunk −1 at local X = 0. Confirm the coordinate convention and persistence format before making it a public API.
+Expose a single world-space X/Y/Z coordinate and the equivalent signed chunk coordinate and within-chunk position. The woodland Terrain3D starter uses 64-metre regions at one-metre vertex spacing. The current gameplay chunk streamer also defaults to 64 metres. The proposed rule is `chunk = floor(world / 64)` and `local = world - 64 × chunk` on each horizontal axis. For example, X = −64 belongs to chunk −1 at local X = 0. Confirm the coordinate convention and persistence format before making it a public API.
 
 Use floor division for signed X/Z chunk indices, so positions on the negative side of the origin map consistently. With 64-metre cells, world position `(145.25, 8.40, -12.50)` maps to chunk `(2, -1)` and local position `(17.25, 8.40, 51.50)`. Preserve world Y in the local result. Support copying a coordinate and navigating to a level plus coordinate. Verify negative positions and exact cell boundaries.
 

@@ -1,7 +1,6 @@
 extends SceneTree
 
 const GYM_SCENE_PATH := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
-const NATURE_SCENE_PATH := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
 const EXPRESSION_DIRECTOR := preload("res://features/runner/expressions/scripts/expression_director.gd")
 
 var failures := 0
@@ -46,7 +45,6 @@ func _run() -> void:
 	await _check_missing_face_binding()
 	await _check_auto_during_fall()
 	await _check_scene_reload()
-	await _check_course_fall_and_reset()
 
 	if is_instance_valid(gym):
 		_stop_scene_audio(gym)
@@ -257,38 +255,6 @@ func _check_scene_reload() -> void:
 		"A scene reload clears held expressions and cloud visibility")
 	await physics_frame
 	check(director._face_index != 17, "The reloaded runner does not inherit the old manual face")
-
-
-func _check_course_fall_and_reset() -> void:
-	var course := (load(NATURE_SCENE_PATH) as PackedScene).instantiate() as Node3D
-	var result := change_scene_to_node(course)
-	check(result == OK, "The Nature Obstacle Course accepts scene launch")
-	if result != OK:
-		course.free()
-		return
-	await scene_changed
-	var course_runner := course.get_node("Runner") as ParkourController
-	var course_director := course_runner.expression_director
-	var drop := course_runner.global_position + Vector3.UP * 16.0
-	course_runner.reset_for_respawn(drop)
-	var reacted := false
-	for tick in 120:
-		await physics_frame
-		if course_director._automatic_face in [11, 14]:
-			reacted = true
-			break
-	check(reacted, "The Adaptive course uses the same Auto reaction on a real fall")
-	var picker_priority := 100
-	var handle := course_director.request_expression(&"surprised", 0.0, picker_priority, &"both")
-	check(handle > 0 and course_director._face_manual,
-		"A deliberate expression can override the course's automatic fall face")
-	course.restart_from_checkpoint()
-	await physics_frame
-	check(not course_director.has_request(handle) and not course_director._face_manual
-		and course_director._cloud_index == -1 and course_director._automatic_face not in [11, 14],
-		"Course reset clears fall reaction and manual expression history")
-	_stop_scene_audio(course)
-	course.queue_free()
 
 
 func _stop_scene_audio(scene: Node) -> void:

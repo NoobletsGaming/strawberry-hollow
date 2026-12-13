@@ -253,9 +253,6 @@ func _test_counts_only_in_playable_levels() -> void:
 		var state := (load(level_path) as PackedScene).get_state()
 		var groups := state.get_node_groups(0)
 		_check(ClockScript.LEVEL_GROUP in groups, "%s counts world time" % level_path.get_file())
-	var nature_state := (load("res://levels/nature_obstacle_course/nature_obstacle_course.tscn") as PackedScene).get_state()
-	_check(ClockScript.LEVEL_GROUP not in nature_state.get_node_groups(0),
-		"Nature's solo course remains outside shared world-time progression")
 	await process_frame
 
 

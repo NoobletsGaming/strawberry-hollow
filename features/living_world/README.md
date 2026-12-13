@@ -19,9 +19,9 @@ Call this once, at the start of the level root's `_ready()`:
 world_session = LivingWorld.open(self, &"rooftop_gym", runner, true)
 ```
 
-- `world_id` is the level's stable id: `intro`, `rooftop_gym`, `nature_obstacle_course`.
+- `world_id` is the level's stable id, such as `intro` or `rooftop_gym`.
 - `runner` is tracked as the `runner` interest source.
-- `simulated` adds `SimService`, driven by `WorldClock` through `WorldClockTime`. Pass false for levels without the world clock. `nature_obstacle_course` does this: it has a session without `SimService`.
+- `simulated` adds `SimService`, driven by `WorldClock` through `WorldClockTime`. Pass false for levels without the world clock.
 
 One session exists per level visit. It is a child of the level and is freed with it on any scene change.
 

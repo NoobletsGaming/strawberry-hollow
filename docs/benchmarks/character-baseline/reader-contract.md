@@ -2,7 +2,7 @@
 
 [Issue #26](https://github.com/NoobletsGaming/strawberry-hollow/issues/26) · Frozen source [cda4c6c](https://github.com/NoobletsGaming/strawberry-hollow/commit/cda4c6c0286a6068181b6d2441a07abe8dbae69f)
 
-The inventory covers 34 production scripts outside `features/runner` at the frozen revision. It expands the #126 dependency inventory with untyped and dynamic access, including debug diagnostics. Tests and editor or replay tools are excluded. The final list of permitted direct accesses lives in `tests/test_runner_read_boundary.gd`.
+The frozen inventory covered 34 production scripts outside `features/runner`. This copy omits consumers in subsequently removed level-specific files. It expands the #126 dependency inventory with untyped and dynamic access, including debug diagnostics. Tests and editor or replay tools are excluded. The final list of permitted direct accesses lives in `tests/test_runner_read_boundary.gd`.
 
 ## Approved interface
 
@@ -58,9 +58,6 @@ Files are sorted by path. `Q` marks observations, `R` marks requests or writes, 
 | `levels/first_steps/scripts/grove_opening_framing.gd` | `global_position` | — | `chibi_input.look_delta`, `camera_ctrl.yaw/pitch/reset_after_teleport()` | typed runner path binding |
 | `levels/first_steps/terrain/valley_footsteps.gd` | `current_state`, `is_on_floor()`, `resolved_planar_speed`, `config.run_anim_threshold`, `get_active_water()` (passed to water selection, result tested only for null), `get_rid()` | — | `pose_mod` sole/contact queries; `visual_pivot.global_basis` | `ground_footstep_planted`, `ground_footsteps_reset`; typed runner argument |
 | `levels/intro_home/intro_home.gd` | `global_position` | writes `collision_mask`, `global_position`, `rotation`, `velocity`; `reset_physics_interpolation()` | `camera_ctrl.yaw/reset_after_teleport()` | typed runner binding; opens world session with runner |
-| `levels/nature_obstacle_course/controls/course_controls.gd` | `touch_hud.menu_open` | — | `touch_hud` | typed runner binding |
-| `levels/nature_obstacle_course/fixtures/placement_spot.gd` | `is_inside_tree()` | `inventory.try_remove()` | — | `inventory.get_quantity()`; typed runner binding |
-| `levels/nature_obstacle_course/nature_obstacle_course.gd` | `global_rotation`, `adaptive_grounded_movement` | changes `collision_shape`, profile flag, `global_rotation`, `reset_for_respawn()`, `wind_field`; consumes/removes `inventory` | `chibi_input`, `anim_ctrl`, `touch_hud`, `camera_ctrl`, `expression_director` | `get_node_or_null("ChibiRigBinder/ChibiCarryPresenter")`; `get_map_character_marker` is not used here; typed runner binding |
 | `levels/rooftop_gym/scripts/rooftop_gym_controller.gd` | `global_position`, `global_transform`, `get_rid()`, `get_map_character_marker()` | assigns `wind_field`, `reset_for_respawn()` | `chibi_input`, `camera_ctrl`, `touch_hud`, `juice`; connects runner footstep signals | `find_children()`, `get_children()` and `get_parent()` in this file walk rooftop geometry, not runner children; typed runner binding |
 | `levels/rooftop_gym/scripts/tower_fall_meter.gd` | `global_position`, `is_on_floor()`, `current_state` | — | `chibi_input.dive_held` | resolves a runner path and casts it |
 | `settings/debug_bug_diagnostics.gd` | `current_state` (state event and snapshot), `global_position` (player position and map cell), `is_on_floor()`, `velocity`, `current_anim_label`, `flow_level` | — | `camera_ctrl`, `touch_hud` | player-group lookup, runner state signal, carry-presenter child lookup |
@@ -72,11 +69,11 @@ Files are sorted by path. `Q` marks observations, `R` marks requests or writes, 
 
 ### Runner scene placement
 
-Production/playable scene references to `features/runner/chibi_runner.tscn` are in `features/water/examples/rocky_basin.tscn`, `levels/first_steps/blockout/grove_scale_study.tscn`, `levels/first_steps/first_steps_valley.tscn`, `levels/first_steps/grove_neutral_review.tscn`, `levels/intro_home/intro_home.tscn`, `levels/nature_obstacle_course/nature_obstacle_course.tscn`, and `levels/rooftop_gym/rooftop_parkour_gym.tscn`. The project also has runner scene instances in three `tests/fixtures/` scenes; those are not production readers.
+Production/playable scene references to `features/runner/chibi_runner.tscn` are in `features/water/examples/rocky_basin.tscn`, `levels/first_steps/blockout/grove_scale_study.tscn`, `levels/first_steps/first_steps_valley.tscn`, `levels/first_steps/grove_neutral_review.tscn`, `levels/intro_home/intro_home.tscn`, and `levels/rooftop_gym/rooftop_parkour_gym.tscn`. The project also has runner scene instances in three `tests/fixtures/` scenes; those are not production readers.
 
 The issue checklist’s example `levels/rooftop_gym/scripts/rooftop_reactions.gd` is stale: no such production script exists. Automatic reaction logic currently lives in `features/runner/expressions/scripts/runner_automatic_reactions.gd`, inside the runner boundary; it directly observes movement state and uses the runner-owned expression director.
 
-The parallel camera and HUD change in #27 limits direct `camera_ctrl` and `touch_hud` access to the four level binding sites it names: First Steps Valley, Intro Home, Rooftop Gym, and Nature Obstacle Course. This #26 checkpoint records those dependencies and does not implement #27.
+The parallel camera and HUD change in #27 limits direct `camera_ctrl` and `touch_hud` access to the level binding sites it names. This #26 checkpoint records those frozen dependencies and does not implement #27.
 
 ## Boundary test design and exceptions
 

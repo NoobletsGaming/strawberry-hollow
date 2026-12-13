@@ -24,7 +24,7 @@ func _run() -> void:
 	if not _check(parser.parse(config_text) == OK and parser.data is Dictionary, "The default atlas catalog should contain valid JSON."):
 		return
 	var fixture_data: Dictionary = parser.data.duplicate(true)
-	if not _check_production_nature_destination():
+	if not _check_production_catalog():
 		return
 	var fixture_destinations: Array = fixture_data.get("destinations", [])
 	if not _check(not fixture_destinations.is_empty(), "The production catalog should contain destinations before the synthetic marker."):
@@ -111,7 +111,7 @@ func _run() -> void:
 	quit(0)
 
 
-func _check_production_nature_destination() -> bool:
+func _check_production_catalog() -> bool:
 	var production_catalog = ATLAS_CATALOG.new()
 	production_catalog.read_catalog()
 	if not _check(production_catalog.default_id == &"rooftop_gym", "Rooftop Gym should be the fresh Atlas default."):
@@ -130,21 +130,7 @@ func _check_production_nature_destination() -> bool:
 		"The retired Valley keeps its Atlas postcard and location but has no launch scene."
 	):
 		return false
-	var nature: Dictionary = production_catalog.destinations.get(&"nature_obstacle_course", {})
-	var position: Array = nature.get("position", [])
-	if not _check(
-		nature.get("enabled") == true
-		and nature.get("solo") == true
-		and nature.get("scene") == "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
-		and position.size() == 2
-		and is_equal_approx(float(position[0]), 1370.0)
-		and is_equal_approx(float(position[1]), 335.0),
-		"The Nature Obstacle Course should be enabled, solo, and placed at the approved map tip."
-	):
-		return false
-	if not _check(ATLAS_CATALOG.launch_scene(nature) == nature.get("scene"), "The Nature Obstacle Course postcard should resolve its playable scene."):
-		return false
-	return _check(not ATLAS_CATALOG.supports_lan(nature), "The solo Nature Obstacle Course should not support Join by IP or party region transfer.")
+	return true
 
 
 func _check_scene_gates(record: Dictionary) -> bool:
