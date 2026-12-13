@@ -14,6 +14,9 @@ const LEVEL_ID := "9b92ecba-85bc-496e-b0cc-96dce0954e02"
 const REVISION_ID := "98010111-8e8e-400c-9a9f-24b9bd35effa"
 const MARKER_ID := "589d921e-5bc1-422c-8d69-000000000001"
 const BEAM_ID := "589d921e-5bc1-422c-8d69-000000000005"
+const AUTHORING_PLACEMENT_ASSET_ID := "nature.stone.creek_skimmer"
+const AUTHORING_PLACEMENT_POSITION := Vector3(20.0, 0.5, 20.0)
+const HAND_EDITED_PLACEMENT_POSITION := Vector3(18.0, 0.5, 18.0)
 const BEAM_SOURCE_POSITION := Vector3(8.0, 0.5, 2.0)
 const BEAM_SEAM_POSITION := Vector3(-1.0, 0.5, 2.0)
 const RUNNER_CELL := Vector2i(0, 0)
@@ -336,6 +339,11 @@ func _verify_live_fixture(label: String, submit_denial: bool) -> bool:
 	if submit_denial:
 		var is_opted_in := bool(root.get_node("DeveloperConsolePolicy").call("is_developer_mode_enabled"))
 		_check(not is_opted_in, "%s begins the denied command probe without developer opt-in" % label)
+		var authoring_denial := await _submit_game_console_command(hud, console_hud,
+			registry, "/author catalog", "%s submits /author before strawberry opt-in" % label)
+		_check(not authoring_denial.succeeded
+			and authoring_denial.message.contains("Enable developer mode"),
+			"%s keeps authored-world queries behind developer opt-in" % label)
 		await _submit_designer_by_keyboard(hud, console_hud, registry, host, false,
 			"%s denies /designer before strawberry opt-in" % label)
 		_check(not bool(host.call("is_open")) and root.get_camera_3d() == gameplay_camera,
@@ -573,6 +581,67 @@ func _submit_designer_by_touch(hud: Node, console_hud: Control, registry: Object
 	var result: Object = log_after.back()
 	_check(bool(result.get("succeeded")) and bool(host.call("is_open")),
 		"touch Send dispatches /designer into the real world host")
+
+
+func _submit_game_console_command(hud: Node, console_hud: Control, registry: Object,
+		line: String, description: String) -> ShConsoleResult:
+	var log_before: Array = registry.call("get_log")
+	var console_button := hud.get_node("HUDRoot/TouchConsole") as Button
+	var use_touch_console := _mobile_menu and console_button.visible
+	if use_touch_console:
+		await _tap_control(console_button, 212)
+	else:
+		_push_key(KEY_SLASH, "/".unicode_at(0), true)
+		await process_frame
+		_push_key(KEY_SLASH, 0, false)
+		await process_frame
+	var command_input := console_hud.find_child("CommandInput", true, false) as LineEdit
+	if not _check(is_instance_valid(command_input) and bool(console_hud.call("is_editor_open")),
+			"%s uses the visible gameplay command composer" % description):
+		return ShConsoleResult.failure("The gameplay console composer is unavailable.")
+	command_input.text = line
+	command_input.text_changed.emit(line)
+	if use_touch_console:
+		var composer := console_hud.find_child("EditorComposer", true, false) as HBoxContainer
+		var send := composer.get_node("SendCommand") as Button
+		await _tap_control(send, 213)
+	else:
+		_push_key(KEY_ENTER, 13, true)
+		await process_frame
+		_push_key(KEY_ENTER, 0, false)
+	var deadline := Time.get_ticks_msec() + 10_000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		var log_now: Array = registry.call("get_log")
+		if log_now.size() > log_before.size():
+			var latest: ShConsoleResult = log_now.back() as ShConsoleResult
+			if latest.input_line == line:
+				_check(true, description)
+				return latest
+	_check(false, "%s returns a result through the real game console" % description)
+	return ShConsoleResult.failure("No console result was recorded.")
+
+
+func _authoring_preview_token(message: String) -> int:
+	var marker := message.find("token=")
+	if marker < 0:
+		return -1
+	var token_text := message.substr(marker + 6).split(";")[0]
+	return int(token_text) if token_text.is_valid_int() else -1
+
+
+func _wait_for_placement(world: Node, placement_id: String,
+		expected_position: Vector3) -> bool:
+	var deadline := Time.get_ticks_msec() + 15_000
+	while Time.get_ticks_msec() < deadline:
+		await physics_frame
+		var placements := world.get_node_or_null("StreamedPlacementCells")
+		var placement := _find_placement_node(placements, placement_id) as Node3D \
+			if is_instance_valid(placements) else null
+		if is_instance_valid(placement) \
+				and placement.global_position.distance_to(expected_position) < 0.05:
+			return true
+	return false
 
 
 func _exercise_toolbar_camera_gestures(editor: Node, toolbar: Node, rig: Node, label: String) -> void:
@@ -885,6 +954,104 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 	var edit_result_callback := func(result: WorldDesignerEditResult) -> void:
 		edit_results.append(result)
 	host.connect("edit_result", edit_result_callback)
+	var catalog_result := await _submit_game_console_command(hud, console_hud, registry,
+		"/author catalog creek", "the gameplay UI submits a bounded trusted catalog query")
+	_check(catalog_result.succeeded
+		and catalog_result.message.contains(AUTHORING_PLACEMENT_ASSET_ID),
+		"the catalog query returns the trusted creek skimmer asset ID")
+	var position_result := await _submit_game_console_command(hud, console_hud, registry,
+		"/author position -1 2", "the gameplay UI resolves signed world coordinates")
+	_check(position_result.succeeded and position_result.message.contains("cell (-1, 0)"),
+		"the coordinate query maps negative X to signed cell (-1,0)")
+	var cell_result := await _submit_game_console_command(hud, console_hud, registry,
+		"/author cell -1 0", "the gameplay UI inspects a signed authored cell")
+	_check(cell_result.succeeded and cell_result.message.contains("589d921e-5bc1-422c-8d69-000000000002"),
+		"the bounded cell query returns the existing placement ID")
+	var authoring_before: Dictionary = edits.call("snapshot")
+	var placement_dry_run := await _submit_game_console_command(hud, console_hud, registry,
+		"/author dry-run place %s 20 0.5 20" % AUTHORING_PLACEMENT_ASSET_ID,
+		"the gameplay UI prepares a typed placement dry run")
+	var placement_token := _authoring_preview_token(placement_dry_run.message)
+	_check(placement_dry_run.succeeded and placement_token >= 0
+		and placement_dry_run.message.contains("footprint=")
+		and placement_dry_run.message.contains("bounds_xz=(19.")
+		and placement_dry_run.message.contains(", 19.")
+		and placement_dry_run.message.contains(", 20.")
+		and placement_dry_run.message.contains("writes cells")
+		and edits.call("snapshot") == authoring_before,
+		"placement dry run reports its footprint without changing authored data")
+	var designer_while_pending := await _submit_game_console_command(hud, console_hud, registry,
+		"/designer", "the gameplay UI checks Designer entry while an AI preview is pending")
+	_check(not designer_while_pending.succeeded and not bool(host.call("is_open"))
+		and designer_while_pending.message.contains("pending /author preview"),
+		"Designer waits for explicit Apply or Cancel before opening")
+	var wrong_token_result := await _submit_game_console_command(hud, console_hud, registry,
+		"/author apply %d" % (placement_token + 1),
+		"the gameplay UI submits a mismatched authoring token")
+	_check(not wrong_token_result.succeeded
+		and (wrong_token_result.message.contains("stale")
+			or wrong_token_result.message.contains("active"))
+		and edits.call("snapshot") == authoring_before,
+		"a stale or mismatched token cannot alter the current workspace")
+	var placement_apply := await _submit_game_console_command(hud, console_hud, registry,
+		"/author apply %d" % placement_token,
+		"the gameplay UI explicitly applies the prepared placement")
+	var authored_placement_id := ""
+	var placement_marker := placement_apply.message.find("Placement ID ")
+	if placement_marker >= 0:
+		authored_placement_id = placement_apply.message.substr(placement_marker + 13).split(" ")[0].trim_suffix(".")
+	var placed_snapshot: Dictionary = edits.call("snapshot")
+	_check(placement_apply.succeeded and Format.is_canonical_uuid(authored_placement_id)
+		and _count_placement(placed_snapshot.chunks, authored_placement_id) == 1
+		and _placement_cell(placed_snapshot.chunks, authored_placement_id) == RUNNER_CELL,
+		"typed Apply creates exactly one stable placement ID in cell (0,0)")
+	_check(await _wait_for_placement(world, authored_placement_id, AUTHORING_PLACEMENT_POSITION),
+		"the placement adapter publishes the AI-created asset at its requested position")
+	var reused_token_result := await _submit_game_console_command(hud, console_hud, registry,
+		"/author apply %d" % placement_token,
+		"the gameplay UI rejects reuse of a completed authoring token")
+	_check(not reused_token_result.succeeded
+		and (reused_token_result.message.contains("stale")
+			or reused_token_result.message.contains("active"))
+		and edits.call("snapshot") == placed_snapshot,
+		"a completed preview token cannot be reused")
+	var eligibility_dry_run := await _submit_game_console_command(hud, console_hud, registry,
+		"/author dry-run terrain raise 24 24 2 0.5",
+		"the gameplay UI prepares a preview for the eligibility-loss check")
+	var eligibility_token := _authoring_preview_token(eligibility_dry_run.message)
+	var pending_port := host.call("get_edit_port") as WorldDesignerEditPort
+	var previews_while_pending: Dictionary = edits.get("_previews")
+	_check(eligibility_dry_run.succeeded and eligibility_token >= 0
+		and previews_while_pending.has(eligibility_token)
+		and host.get("_console_preview_token") == eligibility_token,
+		"the prepared token owns one staged typed preview before permission changes")
+	policy.set("developer_mode_enabled_state", false)
+	var permission_loss_deadline := Time.get_ticks_msec() + 5_000
+	while Time.get_ticks_msec() < permission_loss_deadline \
+			and int(host.get("_console_preview_token")) >= 0:
+		await process_frame
+	var remaining_preview_authorities: Dictionary = pending_port.get("_preview_authorities")
+	var remaining_workspace_previews: Dictionary = edits.get("_previews")
+	_check(int(host.get("_console_preview_token")) < 0
+		and remaining_preview_authorities.is_empty()
+		and remaining_workspace_previews.is_empty()
+		and edits.call("snapshot") == placed_snapshot,
+		"losing developer eligibility cancels the staged token and releases preview resources")
+	policy.set("developer_mode_enabled_state", true)
+	var revoked_token_result := await _submit_game_console_command(hud, console_hud, registry,
+		"/author apply %d" % eligibility_token,
+		"the gameplay UI checks the token after developer eligibility returns")
+	_check(not revoked_token_result.succeeded
+		and (revoked_token_result.message.contains("stale")
+			or revoked_token_result.message.contains("active"))
+		and edits.call("snapshot") == placed_snapshot,
+		"the revoked preview stays stale and does not alter authored data")
+	var recovered_designer := await _submit_game_console_command(hud, console_hud, registry,
+		"/designer", "the gameplay UI retries Designer after eligibility returns")
+	_check(recovered_designer.succeeded and bool(host.call("is_open")),
+		"Designer access resumes once developer eligibility returns and the token is cleared")
+	var recovered_editor := host.call("get_editor_session") as Node
+	await _tap_control(recovered_editor.get("toolbar").get("exit_button") as BaseButton, 519)
 	if _mobile_menu:
 		await _submit_designer_by_touch(hud, console_hud, registry, host,
 			"writable fixture touch Console enters through the live HUD")
@@ -904,12 +1071,37 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 			and is_instance_valid(authority) and is_instance_valid(toolbar),
 			"the game adapter supplies its live edit port, opaque authority and shell toolbar"):
 		return false
+	var hand_edit_tool := FixtureMoveTool.new()
+	hand_edit_tool.configure_move(StringName(authored_placement_id), HAND_EDITED_PLACEMENT_POSITION)
+	if not _check(editor.call("set_active_tool", hand_edit_tool),
+			"Designer accepts a hand edit of the AI-created stable placement"):
+		return false
+	hand_edit_tool.request_move_preview()
+	if not await _wait_for_toolbar_status(toolbar, "Preview ready.", 15_000):
+		_check(false, "the manual placement move prepares through the Designer port")
+		return false
+	_check(edits.call("snapshot") == placed_snapshot,
+		"the hand-edit preview stays transient until the Designer requests Apply")
+	var hand_edit_result_start := edit_results.size()
+	hand_edit_tool.request_apply()
+	if not await _wait_for_edit_result_count(edit_results, hand_edit_result_start + 1, 15_000):
+		_check(false, "the real host returns the Designer hand-edit receipt")
+		return false
+	var hand_edit_result: WorldDesignerEditResult = edit_results.back()
+	var hand_edited_snapshot: Dictionary = edits.call("snapshot")
+	_check(hand_edit_result.succeeded and hand_edit_result.receipt_id >= 0
+		and _count_placement(hand_edited_snapshot.chunks, authored_placement_id) == 1
+		and hand_edited_snapshot != placed_snapshot,
+		"Designer commits a typed hand edit without replacing the AI placement ID")
+	_check(await _wait_for_placement(world, authored_placement_id, HAND_EDITED_PLACEMENT_POSITION),
+		"the streamed AI-created placement follows its hand-edited position")
 	var seed_snapshot: Dictionary = edits.call("snapshot")
 	var seed_stamp: Variant = port.workspace_stamp()
 	var seed_current_head: RefCounted = service.call("current_head")
+	var seed_dirty_cells: Array = edits.call("dirty_cells")
 	_check(seed_current_head.get("revision_id") == seed_head.get("revision_id")
 		and seed_snapshot.manifest.get("revision_id") == seed_head.get("revision_id"),
-		"Designer starts from the exact #162 working revision and optimistic stamp")
+		"the hand edit remains on the exact #162 working revision and workspace stamp")
 
 	var cancelled_tool := FixtureMoveTool.new()
 	cancelled_tool.configure_move(StringName(BEAM_ID), BEAM_SEAM_POSITION)
@@ -939,8 +1131,8 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 	if await _wait_for_loaded_cells(streamer, [RUNNER_CELL], 15_000):
 		_check(edits.call("snapshot") == seed_snapshot
 			and service.call("current_head").same_stamp(seed_current_head)
-			and edits.call("dirty_cells").is_empty(),
-			"cancelled pending preview releases its held cell without changing content or the revision head")
+			and edits.call("dirty_cells") == seed_dirty_cells,
+			"cancelled pending preview releases its held cell without adding dirty cells or changing the revision head")
 	else:
 		_check(false, "cancelled preview releases its destination readiness lease after prepare unwinds")
 	if not _check(_workspace_stamps_equal(port.workspace_stamp(), seed_stamp),
@@ -1062,6 +1254,59 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 		"Redo applies a distinct inverse receipt and restores the committed seam payload")
 	_check(await _wait_for_fixture_beam(world, BEAM_SEAM_POSITION),
 		"Redo restores the destination transform and collision")
+	await _tap_control(toolbar.get("exit_button") as BaseButton, 516)
+	_check(not bool(host.call("is_open")),
+		"closing Designer restores the gameplay console for the next AI patch")
+	var terrain_before: Dictionary = edits.call("snapshot")
+	var terrain_dry_run := await _submit_game_console_command(hud, console_hud, registry,
+		"/author dry-run terrain raise 40 40 3 0.75",
+		"the gameplay UI prepares a bounded typed terrain stroke")
+	var terrain_token := _authoring_preview_token(terrain_dry_run.message)
+	_check(terrain_dry_run.succeeded and terrain_token >= 0
+		and terrain_dry_run.message.contains("candidate cells=")
+		and terrain_dry_run.message.contains("writes cells")
+		and edits.call("snapshot") == terrain_before,
+		"terrain dry run reports brush and write cells without changing terrain")
+	var terrain_apply := await _submit_game_console_command(hud, console_hud, registry,
+		"/author apply %d" % terrain_token,
+		"the gameplay UI explicitly applies the terrain patch")
+	var terrain_after: Dictionary = edits.call("snapshot")
+	_check(terrain_apply.succeeded and terrain_after != terrain_before
+		and _height_samples_changed(terrain_before, terrain_after, RUNNER_CELL),
+		"typed terrain Apply changes only the current local workspace payload")
+	_check(_count_placement(terrain_after.chunks, authored_placement_id) == 1
+		and await _wait_for_placement(world, authored_placement_id, HAND_EDITED_PLACEMENT_POSITION),
+		"the later AI terrain patch preserves the hand-edited placement ID and position")
+	var terrain_history_open := await _submit_game_console_command(hud, console_hud, registry,
+		"/designer", "the gameplay UI reopens Designer to verify terrain history")
+	_check(terrain_history_open.succeeded and bool(host.call("is_open")),
+		"Designer reopens with the terrain command receipt in shared history")
+	editor = host.call("get_editor_session") as Node
+	toolbar = editor.get("toolbar") as Node
+	undo_button = toolbar.get("undo_button") as BaseButton
+	_check(is_instance_valid(undo_button) and not undo_button.disabled,
+		"the explicit terrain command receipt enables Designer Undo")
+	var terrain_undo_start := edit_results.size()
+	await _tap_control(undo_button, 517)
+	if not await _wait_for_edit_result_count(edit_results, terrain_undo_start + 1, 15_000):
+		_check(false, "Designer Undo handles the terrain command receipt")
+		return false
+	var terrain_undo_result: WorldDesignerEditResult = edit_results.back()
+	_check(terrain_undo_result.succeeded and edits.call("snapshot") == terrain_before,
+		"Designer Undo rolls back the typed terrain patch while retaining prior hand edits")
+	var terrain_redo_button := toolbar.get("redo_button") as BaseButton
+	_check(is_instance_valid(terrain_redo_button) and not terrain_redo_button.disabled,
+		"the terrain inverse receipt enables Designer Redo")
+	var terrain_redo_start := edit_results.size()
+	await _tap_control(terrain_redo_button, 518)
+	if not await _wait_for_edit_result_count(edit_results, terrain_redo_start + 1, 15_000):
+		_check(false, "Designer Redo restores the AI terrain patch")
+		return false
+	var terrain_redo_result: WorldDesignerEditResult = edit_results.back()
+	_check(terrain_redo_result.succeeded and edits.call("snapshot") == terrain_after,
+		"Designer Redo restores the terrain patch through the shared history service")
+	_check(await _wait_for_placement(world, authored_placement_id, HAND_EDITED_PLACEMENT_POSITION),
+		"terrain undo and redo preserve the hand-edited placement transform")
 
 	var pre_save_head: RefCounted = service.call("current_head")
 	var named_outcome = service.call("save_named", "Designer Fixture Seam")
@@ -1085,6 +1330,11 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 			and reopened.data.manifest.revision_id == named_head.get("revision_id"),
 			"the shared loader resolves the exact named revision ID: %s" % reopened.detail):
 		return false
+	var reopened_terrain_chunk: Dictionary = reopened.data.chunks.get(RUNNER_CELL, {})
+	var saved_terrain_chunk: Dictionary = terrain_after.chunks.get(RUNNER_CELL, {})
+	_check(reopened.ok and reopened_terrain_chunk.get("height_samples_m", [])
+		== saved_terrain_chunk.get("height_samples_m", []),
+		"the exact named revision retains the AI-authored terrain samples")
 	if host.is_connected("edit_result", edit_result_callback):
 		host.disconnect("edit_result", edit_result_callback)
 	var exit_button := toolbar.get("exit_button") as BaseButton
@@ -1108,6 +1358,9 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 		"loader reopens the exact saved revision as a read-only named source")
 	_check(await _wait_for_fixture_beam(reopened_world, BEAM_SEAM_POSITION),
 		"reopened revision restores the committed beam transform and collision")
+	_check(await _wait_for_placement(reopened_world, authored_placement_id,
+		HAND_EDITED_PLACEMENT_POSITION),
+		"reopened named revision retains the stable hand-edited placement ID and position")
 	var reopened_host := reopened_world.get_node_or_null("WorldDesignerHost")
 	var reopened_runner := reopened_world.get("runner") as Node3D
 	var reopened_hud := reopened_runner.get("touch_hud") as Node
@@ -1125,6 +1378,22 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 	if bool(reopened_host.call("is_open")):
 		var reopened_editor := reopened_host.call("get_editor_session") as Node
 		await _tap_control(reopened_editor.get("toolbar").get("exit_button") as BaseButton, 515)
+	var read_only_edits: Object = reopened_context.get("edits") as Object
+	var read_only_snapshot: Dictionary = read_only_edits.call("snapshot") if is_instance_valid(read_only_edits) else {}
+	var read_only_cell := await _submit_game_console_command(reopened_hud,
+		reopened_console, reopened_registry, "/author cell 0 0",
+		"the gameplay UI reads coordinates from the reopened named source")
+	_check(read_only_cell.succeeded
+		and read_only_cell.message.contains(authored_placement_id),
+		"read-only named sources keep bounded placement queries available (%s)" % read_only_cell.message)
+	var read_only_denial := await _submit_game_console_command(reopened_hud, reopened_console,
+		reopened_registry, "/author dry-run place %s 28 0.5 28" % AUTHORING_PLACEMENT_ASSET_ID,
+		"the gameplay UI attempts a write in the reopened named source")
+	_check(not read_only_denial.succeeded
+		and read_only_denial.message.contains("local working revision")
+		and (not is_instance_valid(read_only_edits)
+			or read_only_edits.call("snapshot") == read_only_snapshot),
+		"named source permissions reject AI writes without changing saved content")
 	var source_hashes_after := _fixture_hashes(fixture)
 	var input_hashes_after := _fixture_hashes(temp_root)
 	_check(source_hashes_after == source_hashes_before,
@@ -1251,6 +1520,22 @@ func _placement_cell(chunks: Dictionary, placement_id: String) -> Vector2i:
 			if str(placement.get("placement_id", "")) == placement_id:
 				return cell_value
 	return Vector2i(2147483647, 2147483647)
+
+
+func _height_samples_changed(before: Dictionary, after: Dictionary, cell: Vector2i) -> bool:
+	var before_chunks: Variant = before.get("chunks", {})
+	var after_chunks: Variant = after.get("chunks", {})
+	if not before_chunks is Dictionary or not after_chunks is Dictionary:
+		return false
+	var before_chunk: Variant = before_chunks.get(cell)
+	var after_chunk: Variant = after_chunks.get(cell)
+	if not before_chunk is Dictionary or not after_chunk is Dictionary:
+		return false
+	var before_heights: Variant = before_chunk.get("height_samples_m", [])
+	var after_heights: Variant = after_chunk.get("height_samples_m", [])
+	return before_heights is Array and after_heights is Array \
+		and before_heights.size() == after_heights.size() \
+		and before_heights != after_heights
 
 
 func _release_probe_leases(world: Node, leases: Array[Vector2i]) -> void:

@@ -35,6 +35,14 @@ func workspace_stamp() -> WorldAuthoringEdits.Stamp:
 	return _workspace.workspace_stamp()
 
 
+## Immutable authored data for bounded developer queries. Callers can inspect
+## the snapshot but edits still go through typed intents and preview tokens.
+func snapshot() -> Dictionary:
+	if _closed or _workspace == null:
+		return {}
+	return _workspace.snapshot()
+
+
 func preview(
 	intent: WorldAuthoringEdits.MovePlacement,
 	expected: WorldAuthoringEdits.Stamp,

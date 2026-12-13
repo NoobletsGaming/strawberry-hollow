@@ -57,6 +57,8 @@ var _console_session: Node
 var _console_hud: Control
 var _console_touch_button: Button
 var _world_designer_entry := Callable()
+var _world_authoring_permission := Callable()
+var _world_authoring_command := Callable()
 var _console_open := false
 var _console_prior_focus: Control
 var _console_prior_mouse_mode := Input.MOUSE_MODE_CAPTURED
@@ -210,6 +212,9 @@ func setup_console(runner: Node) -> void:
 	_console_session.call("setup", self, runner)
 	if _world_designer_entry.is_valid():
 		_console_session.call("bind_world_designer_entry", _world_designer_entry)
+	if _world_authoring_permission.is_valid() and _world_authoring_command.is_valid():
+		_console_session.call("bind_world_authoring_commands",
+			_world_authoring_permission, _world_authoring_command)
 	var mode_changed := Callable(self, "_on_console_developer_mode_changed")
 	if _console_session.has_signal("developer_mode_changed") \
 			and not _console_session.is_connected("developer_mode_changed", mode_changed):
@@ -228,6 +233,15 @@ func bind_world_designer_entry(entry: Callable) -> void:
 		_console_session.call("bind_world_designer_entry", entry)
 	if is_node_ready() and is_instance_valid(_root):
 		_sync_visibility()
+
+
+## Injects the authored-world command policy and dispatcher without making the
+## gameplay HUD load Designer implementation files.
+func bind_world_authoring_commands(permission: Callable, command: Callable) -> void:
+	_world_authoring_permission = permission
+	_world_authoring_command = command
+	if is_instance_valid(_console_session):
+		_console_session.call("bind_world_authoring_commands", permission, command)
 
 
 func is_solo_console_session() -> bool:

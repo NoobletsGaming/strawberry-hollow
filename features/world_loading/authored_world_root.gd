@@ -312,6 +312,14 @@ func authoring_context() -> Dictionary:
 	}
 
 
+## Snapshot source for read-only developer inspection. Mutable workspaces supply
+## their current transaction view; pinned and named worlds use the validated
+## published snapshot.
+func authoring_snapshot() -> Dictionary:
+	var snapshot := _active_edits.snapshot() if _active_edits != null else _render_snapshot
+	return snapshot.duplicate(true)
+
+
 ## Register one trusted game-owned feature bridge for this authored world.
 ## The manifest cannot select a script or resource; only runtime composition
 ## code can register an adapter.

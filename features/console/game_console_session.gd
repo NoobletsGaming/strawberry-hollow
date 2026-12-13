@@ -18,6 +18,8 @@ var _time_handler: Object
 var _lan_handler: Object
 var _developer_policy: Node
 var _world_designer_entry := Callable()
+var _world_authoring_permission := Callable()
+var _world_authoring_command := Callable()
 
 
 func setup(hud: TouchControlsHUD, runner: Node) -> void:
@@ -32,6 +34,7 @@ func setup(hud: TouchControlsHUD, runner: Node) -> void:
 	registry = RegistryScript.new()
 	_register_time_commands()
 	_register_world_designer_command()
+	_register_world_authoring_command()
 	_register_lan_command()
 	if runner != null:
 		_register_teleport_command()
@@ -75,6 +78,13 @@ func bind_world_designer_entry(entry: Callable) -> void:
 	_world_designer_entry = entry
 
 
+## The authored-world composition injects this without coupling the console to
+## its editor host. Both callbacks are rechecked at command execution time.
+func bind_world_authoring_commands(permission: Callable, command: Callable) -> void:
+	_world_authoring_permission = permission
+	_world_authoring_command = command
+
+
 func is_touch_console_available() -> bool:
 	return _developer_mode_enabled() and is_solo_console_session()
 
@@ -98,6 +108,50 @@ func _register_world_designer_command() -> void:
 	))
 	if not registered:
 		push_error("Could not register the world designer command.")
+
+
+func _register_world_authoring_command() -> void:
+	var registered := bool(registry.call(
+		"register_command",
+		&"author",
+		Callable(self, "_execute_world_authoring_command"),
+		Callable(self, "_check_world_authoring_permission"),
+		"catalog [filter] | cell <x> <z> | position <x> <z> | dry-run place|terrain ... | apply <token> | cancel <token>",
+		"Inspect or explicitly edit a bounded local authored world in a solo developer session."
+	))
+	if not registered:
+		push_error("Could not register the world authoring command.")
+
+
+func _check_world_authoring_permission(
+	_context: Variant, _command: StringName, arguments: PackedStringArray
+) -> Object:
+	var reason := developer_command_denial_reason()
+	if not reason.is_empty():
+		return PermissionResultScript.deny(reason)
+	if not _world_authoring_permission.is_valid():
+		return PermissionResultScript.deny("Authored-world commands are unavailable in this world.")
+	var decision: Variant = _world_authoring_permission.call(arguments)
+	if not decision is ShConsolePermissionResult:
+		return PermissionResultScript.deny("The authored-world permission check returned no valid decision.")
+	return decision
+
+
+func _execute_world_authoring_command(
+	_context: Variant, arguments: PackedStringArray
+) -> Object:
+	var reason := developer_command_denial_reason()
+	if not reason.is_empty():
+		return ShConsoleResult.failure(reason)
+	if not _world_authoring_command.is_valid():
+		return ShConsoleResult.failure("Authored-world commands are unavailable in this world.")
+	var permission: Variant = _check_world_authoring_permission(null, &"author", arguments)
+	if not permission.allowed:
+		return ShConsoleResult.failure(permission.reason)
+	var outcome: Variant = await _world_authoring_command.call(arguments)
+	if outcome is ShConsoleResult:
+		return outcome
+	return ShConsoleResult.failure("The authored-world command did not return a command result.")
 
 
 func _check_world_designer_permission(
