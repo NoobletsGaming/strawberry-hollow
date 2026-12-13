@@ -73,9 +73,10 @@ func configure(runner: ParkourController, camera_ctrl: ChibiCameraController,
 	if attach_error != OK and _guest:
 		_show_status("LAN session could not attach to this region.")
 		return false
+	# A host-side attach only fails for a region that is not a LAN
+	# destination; the level still plays solo and the Strawberry tab simply
+	# has nothing to open.
 	_attached = true
-	if attach_error != OK:
-		_show_status("Solo play · waiting for a local network", 8.0)
 	if is_instance_valid(_hud):
 		_update_lan_pause_mode()
 	_refresh_details()
@@ -208,6 +209,7 @@ func _connect_runtime_signals() -> void:
 		&"host_mode_changed", &"connection_state_changed", &"roster_changed",
 		&"region_transfer_offered", &"region_transfer_offer_cancelled", &"region_transfer_started",
 		&"region_transfer_rollback", &"guest_session_ended", &"state_packet_received",
+		&"hosting_state_changed",
 	]:
 		_connect_signal(_lan, signal_name, Callable(self, "_on_" + String(signal_name)))
 
@@ -220,6 +222,7 @@ func _disconnect_runtime_signals() -> void:
 		&"host_mode_changed", &"connection_state_changed", &"roster_changed",
 		&"region_transfer_offered", &"region_transfer_offer_cancelled", &"region_transfer_started",
 		&"region_transfer_rollback", &"guest_session_ended", &"state_packet_received",
+		&"hosting_state_changed",
 	]:
 		_disconnect_signal(_lan, signal_name, Callable(self, "_on_" + String(signal_name)))
 
@@ -227,8 +230,8 @@ func _disconnect_runtime_signals() -> void:
 func _connect_hud_signals() -> void:
 	if not is_instance_valid(_hud):
 		return
-	_connect_signal(_hud, &"colony_lan_access_mode_requested",
-		Callable(self, "_on_colony_lan_access_mode_requested"))
+	_connect_signal(_hud, &"lan_hosting_requested",
+		Callable(self, "_on_lan_hosting_requested"))
 	_connect_signal(_hud, &"lan_change_region_requested",
 		Callable(self, "_on_lan_change_region_requested"))
 	_connect_signal(_hud, &"lan_transfer_response_requested",
@@ -238,8 +241,8 @@ func _connect_hud_signals() -> void:
 func _disconnect_hud_signals() -> void:
 	if not is_instance_valid(_hud):
 		return
-	_disconnect_signal(_hud, &"colony_lan_access_mode_requested",
-		Callable(self, "_on_colony_lan_access_mode_requested"))
+	_disconnect_signal(_hud, &"lan_hosting_requested",
+		Callable(self, "_on_lan_hosting_requested"))
 	_disconnect_signal(_hud, &"lan_change_region_requested",
 		Callable(self, "_on_lan_change_region_requested"))
 	_disconnect_signal(_hud, &"lan_transfer_response_requested",
@@ -285,10 +288,31 @@ func _on_remote_peer_left(peer_id: int) -> void:
 	_refresh_details()
 
 
-func _on_host_availability_changed(available: bool, _port: int, reason: StringName) -> void:
+func _on_host_availability_changed(_available: bool, _port: int, _reason: StringName) -> void:
 	_refresh_details()
-	if not available and reason == &"listener_unavailable":
-		_show_status("Solo play · waiting for a local network", 8.0)
+
+
+func _on_hosting_state_changed(state: StringName, reason: StringName) -> void:
+	_refresh_details()
+	if _guest:
+		return
+	match state:
+		&"starting":
+			_show_status("Opening %s to LAN…" % _region_name(_region_id))
+		&"open":
+			_show_status("%s is open to LAN · share your IP from the Strawberry tab" % _region_name(_region_id))
+		&"failed":
+			_show_status(_hosting_failure_text(reason), 8.0)
+		&"solo":
+			if reason == &"closed":
+				_show_status("LAN closed · playing solo")
+
+
+func _hosting_failure_text(reason: StringName) -> String:
+	var port := int(ProjectSettings.get_setting("chibi/lan/port", 24777))
+	if reason == &"port_unavailable":
+		return "Couldn't open to LAN: port %d is in use. Close the other game and retry." % port
+	return "Couldn't open to LAN. Check your network and retry."
 
 
 func _on_host_mode_changed(_mode: StringName) -> void:
@@ -465,10 +489,14 @@ func _on_guest_session_ended(reason: StringName) -> void:
 	_return_to_atlas(_region_id, notice)
 
 
-func _on_colony_lan_access_mode_requested(mode: StringName) -> void:
-	if not _guest and is_instance_valid(_lan) and bool(_lan.call("set_host_mode", mode)):
-		_refresh_details()
-		_show_status("%s is now %s" % [_region_name(_region_id), String(mode).capitalize()])
+func _on_lan_hosting_requested(open: bool) -> void:
+	if _guest or not is_instance_valid(_lan):
+		return
+	if open:
+		if int(_lan.call("open_to_lan")) != OK:
+			_refresh_details()
+	elif not bool(_lan.call("close_lan")):
+		_show_status("Wait for the region change to finish before closing LAN.")
 
 
 func _on_lan_change_region_requested() -> void:
@@ -695,7 +723,10 @@ func _refresh_details() -> void:
 	if not is_instance_valid(_lan) or not is_instance_valid(_hud) \
 			or not _hud.has_method("set_colony_lan_details"):
 		return
-	var host := not _guest
+	var hosting: Dictionary = _lan.call("hosting_snapshot") if _lan.has_method("hosting_snapshot") else {}
+	var hosting_state := StringName(str(hosting.get("state", &"solo")))
+	var host := not _guest and bool(_lan.call("is_host"))
+	var role: StringName = &"guest" if _guest else (&"host" if host else &"solo")
 	var players: Array[Dictionary] = []
 	if _lan.has_method("roster_snapshot"):
 		var roster: Variant = _lan.call("roster_snapshot")
@@ -704,7 +735,7 @@ func _refresh_details() -> void:
 				if entry is Dictionary:
 					players.append(entry.duplicate(true))
 	var port := int(ProjectSettings.get_setting("chibi/lan/port", 24777))
-	var available := bool(_lan.call("is_host")) if host else false
+	var available := host
 	var addresses: Array[String] = []
 	if host and _lan.has_method("host_addresses"):
 		var address_result: Variant = _lan.call("host_addresses")
@@ -712,7 +743,11 @@ func _refresh_details() -> void:
 			for address: Variant in address_result:
 				addresses.append(str(address))
 	_hud.call("set_colony_lan_details", {
-		"role": &"host" if host else &"guest",
+		"role": role,
+		"hosting_state": &"" if _guest else hosting_state,
+		"hosting_reason": StringName(str(hosting.get("reason", &""))),
+		"hosting_failure_text": _hosting_failure_text(StringName(str(hosting.get("reason", &"")))) \
+			if hosting_state == &"failed" else "",
 		"mode": StringName(str(_lan.get("host_mode"))) if host else &"",
 		"port": port,
 		"available": available,

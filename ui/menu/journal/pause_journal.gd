@@ -4,7 +4,7 @@ signal resume_requested
 signal quit_to_main_menu_requested
 signal toggle_touch_requested
 signal toggle_inspector_requested
-signal colony_lan_access_mode_requested(mode: StringName)
+signal lan_hosting_requested(open: bool)
 signal lan_change_region_requested
 signal lan_transfer_response_requested(follow: bool)
 
@@ -247,6 +247,9 @@ func set_colony_lan_details(details: Dictionary) -> void:
 	_update_session_content()
 	if is_instance_valid(_colony_lan_access_dialog):
 		_colony_lan_access_dialog.call("set_details", _colony_lan_details)
+		if _colony_lan_access_dialog.visible \
+				and StringName(_colony_lan_details.get("role", &"")) != &"host":
+			_close_colony_lan_access_dialog()
 
 
 ## Forward current HUD toggles so the Options controls guide shows live state.
@@ -406,33 +409,52 @@ func _update_colony_lan_summary() -> void:
 	var status := _colony_lan_status_message
 	var role := StringName(_colony_lan_details.get("role", &""))
 	var region_name := _session_region_name()
+	var hosting_state := StringName(_colony_lan_details.get("hosting_state", &""))
+	var button_text := ""
+	var button_hint := ""
+	var button_disabled := false
 	if role == &"host":
-		var mode := StringName(_colony_lan_details.get("mode", &"private"))
-		if mode == &"private":
-			status = "Private · guest joins are closed."
+		var addresses: Array = _colony_lan_details.get("addresses", [])
+		var first_address := ""
+		for value in addresses:
+			first_address = str(value).strip_edges()
+			if not first_address.is_empty():
+				break
+		if bool(_colony_lan_details.get("available", false)) and not first_address.is_empty():
+			status = "Open to LAN · Join by IP: %s" % first_address
 		else:
-			var addresses: Array = _colony_lan_details.get("addresses", [])
-			var first_address := ""
-			for value in addresses:
-				first_address = str(value).strip_edges()
-				if not first_address.is_empty():
-					break
-			if bool(_colony_lan_details.get("available", false)) and not first_address.is_empty():
-				status = "Public · Join by IP: %s" % first_address
-			else:
-				status = "Public · no local IPv4 address is available."
+			status = "Open to LAN · no local IPv4 address is available."
+		button_text = "Session access"
+		button_hint = " Open session access settings and Close LAN."
 	elif role == &"guest":
 		status = "Connected as a guest to %s." % region_name
+	elif role == &"solo":
+		match hosting_state:
+			&"starting":
+				status = "Opening to LAN…"
+				button_text = "Opening…"
+				button_disabled = true
+			&"failed":
+				status = str(_colony_lan_details.get("hosting_failure_text", "Couldn't open to LAN."))
+				button_text = "Retry"
+				button_hint = " Try opening to LAN again."
+			_:
+				if status.is_empty():
+					status = "Playing solo."
+				button_text = "Open to LAN"
+				button_hint = " Let one friend on your local network join."
 	if role == &"host" and bool(_colony_lan_details.get("transfer_pending", false)):
 		status = "Waiting for your guest to choose. " + status
 	_colony_lan_status_label.text = status
 	_colony_lan_status_label.accessibility_description = status
-	_colony_lan_access_button.visible = role == &"host"
+	_colony_lan_access_button.visible = not button_text.is_empty()
+	_colony_lan_access_button.text = button_text
+	_colony_lan_access_button.disabled = button_disabled
 	_session_change_region_button.visible = role == &"host" \
 		and bool(_colony_lan_details.get("has_alternate_lan_region", false))
-	_colony_lan_status_panel.visible = role in [&"host", &"guest"] or not status.is_empty()
+	_colony_lan_status_panel.visible = role in [&"host", &"guest", &"solo"] or not status.is_empty()
 	if _colony_lan_access_button.visible:
-		_colony_lan_access_button.accessibility_description = status + " Open session access settings."
+		_colony_lan_access_button.accessibility_description = status + button_hint
 	_layout_colony_lan_status()
 	_wire_navigation()
 
@@ -515,13 +537,20 @@ func _show_colony_lan_access_dialog() -> void:
 			push_error("Could not load session access settings.")
 			return
 		_colony_lan_access_dialog = dialog_script.new() as Control
-		_colony_lan_access_dialog.name = "ValleyAccessDialog"
+		_colony_lan_access_dialog.name = "LanAccessDialog"
 		add_child(_colony_lan_access_dialog)
 		_colony_lan_access_dialog.connect(
-			"access_mode_requested", colony_lan_access_mode_requested.emit
+			"close_lan_requested", lan_hosting_requested.emit.bind(false)
 		)
 		_colony_lan_access_dialog.connect("close_requested", _close_colony_lan_access_dialog)
 	_colony_lan_access_dialog.call("present", _colony_lan_details)
+
+
+func _on_lan_access_button_pressed() -> void:
+	if StringName(_colony_lan_details.get("role", &"")) == &"host":
+		_show_colony_lan_access_dialog()
+	else:
+		lan_hosting_requested.emit(true)
 
 
 func _close_colony_lan_access_dialog() -> void:
@@ -593,13 +622,13 @@ func _build_navigation() -> void:
 	_colony_lan_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_colony_lan_status_label.clip_text = true
 	_colony_lan_status_label.add_theme_color_override("font_color", INK)
-	_colony_lan_access_button = _new_button("ValleyAccessButton", lan_status_row, "Session access settings")
-	_colony_lan_access_button.text = "Session access"
+	_colony_lan_access_button = _new_button("LanAccessButton", lan_status_row, "Open to LAN")
+	_colony_lan_access_button.text = "Open to LAN"
 	_colony_lan_access_button.custom_minimum_size = Vector2(136.0, 32.0)
 	_colony_lan_access_button.add_theme_font_size_override("font_size", 15)
 	_colony_lan_access_button.hide()
 	BUTTON_STYLE.apply(_colony_lan_access_button, BUTTON_STYLE.Role.ACTION)
-	_colony_lan_access_button.pressed.connect(_show_colony_lan_access_dialog)
+	_colony_lan_access_button.pressed.connect(_on_lan_access_button_pressed)
 	_session_change_region_button = _new_button("ChangeRegionButton", _session_overlay, "Change region")
 	_session_change_region_button.text = "Change Region"
 	_session_change_region_button.add_theme_font_size_override("font_size", 18)

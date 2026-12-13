@@ -16,6 +16,9 @@ signal region_transfer_offer_cancelled(destination_id: StringName)
 signal region_transfer_started(destination_id: StringName)
 signal region_transfer_rollback(region_id: StringName)
 signal guest_session_ended(reason: StringName)
+## Opt-in hosting moved between solo, starting, open and failed. Read
+## `hosting_snapshot()` for the current value; this only prompts a refresh.
+signal hosting_state_changed(state: StringName, reason: StringName)
 
 const DEFAULT_PORT := 24777
 ## Setting this environment variable to a port number replaces the
@@ -28,7 +31,12 @@ const MAX_PEERS := 8
 const MAX_AUTHENTICATED_GUESTS := 1
 const HOST_MODE_PRIVATE := &"private"
 const HOST_MODE_PUBLIC := &"public"
-const HOST_RETRY_INTERVAL := 1.0
+## Hosting lifecycle. A level attaches solo; the player opts in with
+## `open_to_lan()` and leaves with `close_lan()`.
+const HOSTING_SOLO := &"solo"
+const HOSTING_STARTING := &"starting"
+const HOSTING_OPEN := &"open"
+const HOSTING_FAILED := &"failed"
 const CHANNEL_COUNT := 3
 const RELIABLE_CHANNEL := 1
 const PRESENCE_CHANNEL := 2
@@ -51,6 +59,8 @@ var identity_path_override := ""
 var connection_state: StringName = &"disconnected"
 var guest_actor_id: StringName = &""
 var host_mode: StringName = HOST_MODE_PRIVATE
+var hosting_state: StringName = HOSTING_SOLO
+var hosting_reason: StringName = &""
 var current_region_id: StringName = &""
 var region_transfer_pending: bool:
 	get:
@@ -71,7 +81,7 @@ var _join_address := ""
 var _join_port := DEFAULT_PORT
 var _host_port := DEFAULT_PORT
 var _guest_peer_id := 0
-var _host_retry_timer := -1.0
+var _open_pending := false
 var _identity_token := PackedByteArray()
 var _guest_cache := LanClientState.new()
 var _authenticated_peers: Dictionary[int, Dictionary] = {}
@@ -155,9 +165,94 @@ func host(bridge: Object = null, port: int = DEFAULT_PORT) -> Error:
 	_set_host_mode(HOST_MODE_PRIVATE)
 	var error := _start_host_listener()
 	if error != OK:
-		_host_retry_timer = HOST_RETRY_INTERVAL
+		# Hosting is opt-in, so a failed bind returns to solo instead of
+		# retrying in the background. The caller decides whether to retry.
+		_host_requested = false
+		_session_id = ""
 		host_availability_changed.emit(false, port, &"listener_unavailable")
 	return error
+
+
+## Opens the attached solo region to one LAN guest. The listener binds on the
+## next frame (after any earlier listener has finished closing), so callers see
+## `starting` first and then `open` or `failed` through `hosting_state_changed`.
+func open_to_lan() -> Error:
+	if _is_guest_session:
+		return ERR_UNAVAILABLE
+	if _is_host or _host_requested or _open_pending:
+		return ERR_ALREADY_IN_USE
+	if current_region_id.is_empty() or _bridge == null or not _bridge_supports_transport(_bridge):
+		return ERR_UNCONFIGURED
+	_open_pending = true
+	_set_hosting_state(HOSTING_STARTING, &"")
+	return OK
+
+
+## Ends hosting and keeps the current region attached for solo play. A
+## connected guest is told the host left and returns to their Atlas. Refused
+## while a region transfer is committing.
+func close_lan() -> bool:
+	if _open_pending and not _is_host:
+		_open_pending = false
+		_set_hosting_state(HOSTING_SOLO, &"closed")
+		return true
+	if _is_guest_session or not (_is_host or _host_requested):
+		return false
+	if _transfer_commit_pending_attach or _transfer_guest_waiting_for_region:
+		return false
+	if not _pending_transfer_destination.is_empty():
+		cancel_region_transfer()
+	var region_id := current_region_id
+	var bridge := _bridge
+	var port := _host_port
+	stop()
+	current_region_id = region_id
+	_bridge = bridge
+	_host_port = port
+	_set_hosting_state(HOSTING_SOLO, &"closed")
+	return true
+
+
+## Current opt-in hosting state for views that bind late.
+func hosting_snapshot() -> Dictionary:
+	return {
+		"state": hosting_state,
+		"reason": hosting_reason,
+		"port": _host_port,
+		"region_id": current_region_id,
+	}
+
+
+func _finish_open_to_lan() -> void:
+	_open_pending = false
+	if _is_guest_session or current_region_id.is_empty() or _bridge == null:
+		_set_hosting_state(HOSTING_SOLO, &"detached")
+		return
+	var error := host(_bridge, _host_port)
+	if error != OK:
+		_set_hosting_state(HOSTING_FAILED, _host_failure_reason(error))
+		return
+	_set_host_mode(HOST_MODE_PUBLIC)
+	_emit_host_session_state()
+	roster_changed.emit()
+	_set_hosting_state(HOSTING_OPEN, &"listening")
+
+
+static func _host_failure_reason(error: Error) -> StringName:
+	match error:
+		ERR_CANT_CREATE, ERR_ALREADY_IN_USE:
+			return &"port_unavailable"
+		ERR_INVALID_PARAMETER:
+			return &"invalid_port"
+	return &"listener_failed"
+
+
+func _set_hosting_state(state: StringName, reason: StringName) -> void:
+	if hosting_state == state and hosting_reason == reason:
+		return
+	hosting_state = state
+	hosting_reason = reason
+	hosting_state_changed.emit(state, reason)
 
 
 func attach_region(region_id: StringName, bridge: Object, port: int = DEFAULT_PORT) -> Error:
@@ -170,8 +265,6 @@ func attach_region(region_id: StringName, bridge: Object, port: int = DEFAULT_PO
 			current_region_id = region_id
 			_bridge = bridge
 			_host_port = port
-			if not _is_host and _host_requested:
-				_host_retry_timer = 0.0
 			return OK
 		if region_id != current_region_id:
 			return ERR_UNAUTHORIZED
@@ -203,9 +296,14 @@ func attach_region(region_id: StringName, bridge: Object, port: int = DEFAULT_PO
 		return OK
 	if bridge == null or not _bridge_supports_transport(bridge):
 		return ERR_INVALID_PARAMETER
+	# Every local launch starts solo: remember the region so the player can
+	# open it to LAN later, but bind nothing yet.
 	current_region_id = region_id
-	var error := host(bridge, port)
-	return OK if error != OK and _host_requested else error
+	_bridge = bridge
+	_host_port = port
+	if hosting_state == HOSTING_FAILED:
+		_set_hosting_state(HOSTING_SOLO, &"")
+	return OK
 
 
 func detach_region(region_id: StringName) -> void:
@@ -223,6 +321,8 @@ func detach_region(region_id: StringName) -> void:
 	else:
 		current_region_id = &""
 		_bridge = null
+		_open_pending = false
+		_set_hosting_state(HOSTING_SOLO, &"")
 
 
 func fail_region_transfer(reason: StringName = &"destination_load_failed") -> StringName:
@@ -418,7 +518,7 @@ func stop() -> void:
 		return
 	_stopping = true
 	_reconnect_timer = -1.0
-	_host_retry_timer = -1.0
+	_open_pending = false
 	var was_host := _host_requested or _is_host
 	var was_guest := _is_guest_session
 	if was_host:
@@ -467,6 +567,7 @@ func stop() -> void:
 	_remote_profiles.clear()
 	_reset_transfer_state()
 	roster_changed.emit()
+	_set_hosting_state(HOSTING_SOLO, &"stopped")
 	_stopping = false
 
 
@@ -531,14 +632,8 @@ func _process(delta: float) -> void:
 		_final_close_timer -= delta
 		if _final_close_timer <= 0.0:
 			_finish_deferred_host_close()
-	if _host_requested and not _is_host:
-		_host_retry_timer -= delta
-		if _host_retry_timer <= 0.0:
-			var host_error := _start_host_listener()
-			if host_error != OK:
-				_host_retry_timer = HOST_RETRY_INTERVAL
-	if _host_requested and not _is_host:
-		return
+	if _open_pending and _closing_network_peer == null:
+		_finish_open_to_lan()
 	if _is_host:
 		if not _pending_transfer_destination.is_empty() and _pending_transfer_timer >= 0.0:
 			_pending_transfer_timer -= delta
@@ -579,7 +674,6 @@ func _start_host_listener() -> Error:
 		return error
 	_network_peer = peer
 	_is_host = true
-	_host_retry_timer = -1.0
 	_connect_multiplayer_signals()
 	multiplayer.multiplayer_peer = peer
 	_set_connection_state(&"connected", &"listening")

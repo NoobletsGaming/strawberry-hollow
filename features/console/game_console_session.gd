@@ -15,6 +15,7 @@ var _runner: Node
 var _level_root: Node
 var _teleport_handler: Object
 var _time_handler: Object
+var _lan_handler: Object
 var _developer_policy: Node
 var _world_designer_entry := Callable()
 
@@ -31,6 +32,7 @@ func setup(hud: TouchControlsHUD, runner: Node) -> void:
 	registry = RegistryScript.new()
 	_register_time_commands()
 	_register_world_designer_command()
+	_register_lan_command()
 	if runner != null:
 		_register_teleport_command()
 
@@ -187,6 +189,39 @@ func _register_time_commands() -> void:
 	))
 	if not time_registered or not moon_registered:
 		push_error("Could not register the time and moon developer commands.")
+
+
+func _register_lan_command() -> void:
+	var handler_script := load("res://features/console/lan_handler.gd") as Script
+	if handler_script == null:
+		push_error("The LAN command handler could not be loaded.")
+		return
+	_lan_handler = handler_script.new()
+	_lan_handler.call("bind", _hud, get_node_or_null(^"/root/ColonyLan"))
+	var registered := bool(registry.call(
+		"register_command",
+		&"lan",
+		Callable(_lan_handler, "execute"),
+		Callable(self, "_check_lan_permission"),
+		"status | open | close",
+		"Inspect, open or close LAN hosting, like the Strawberry tab."
+	))
+	if not registered:
+		push_error("Could not register the LAN developer command.")
+
+
+## Unlike /time, /lan stays usable while a guest is connected so the host can
+## close LAN; guests are refused at execution time by the handler too.
+func _check_lan_permission(
+	_context: Variant, _command: StringName, _arguments: PackedStringArray
+) -> Object:
+	if not _developer_mode_enabled():
+		return PermissionResultScript.deny(
+			"Enable developer mode on the title screen by pressing the strawberry three times.")
+	var reason := str(_lan_handler.call("denial_reason")) if _lan_handler != null else "LAN is unavailable."
+	if not reason.is_empty():
+		return PermissionResultScript.deny(reason)
+	return PermissionResultScript.allow()
 
 
 func _check_developer_permission(
