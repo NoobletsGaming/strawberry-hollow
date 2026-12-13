@@ -66,13 +66,14 @@ static func local_revision_store(authorize_write: Callable = Callable()) -> Worl
 		&"encode_chunk": Callable(WorldFormat, "encode_chunk"),
 		&"required_catalog_minor_for_chunk": Callable(WorldCatalog,
 			"required_catalog_minor_for_chunk"),
+		&"required_schema_version_for_chunk": Callable(WorldFormat, "required_schema_version_for_chunk"),
 	}
 	return WorldRevisionStore.new(codec, WorldCatalog.format_catalog(), write_authority,
 		Callable(AuthoredWorldLoader, "_revision_path_guard"), LOCAL_REVISION_ROOT)
 
 
 ## Resolve a local working head or a selected seed/named revision through the
-## same v1 validator and asset preparation used by curated and legacy sources.
+## same versioned validator and asset preparation used by curated sources.
 ## Returned revision fields are loader metadata, never additions to the format
 ## manifest. An empty `revision_id` selects the effective working head.
 static func prepare_local_revision(level_id: String,
@@ -96,6 +97,11 @@ static func prepare_local_revision(level_id: String,
 	var working_head := resolved.head.copy()
 	if resolved.details.get("working_head") is Dictionary:
 		working_head = WorldRevisionStore.Head.new(resolved.details.working_head)
+	var baseline := prepare_local_seed(level_id, working_head)
+	if not baseline.ok:
+		return baseline
+	data["terrain_baseline_snapshot"] = baseline.data.snapshot
+	data["terrain_seed_revision_id"] = baseline.data.seed_revision_id
 	var selected_kind := &"working" if revision_id.is_empty() else resolved.head.kind
 	data["revision_head"] = resolved.head.copy()
 	data["revision_recovered"] = resolved.head.recovered
@@ -103,6 +109,44 @@ static func prepare_local_revision(level_id: String,
 	data["revision_working_head"] = working_head
 	data["revision_working_recovered"] = working_head.recovered
 	return WorldFormat.Result.success(data)
+
+
+## Resolve the immutable generation-zero source by its explicit revision UUID.
+## This is a read-only helper; it never makes the current head the baseline.
+static func prepare_local_seed(level_id: String,
+		expected_working_head: WorldRevisionStore.Head = null) -> WorldFormat.Result:
+	if not WorldFormat.is_canonical_uuid(level_id):
+		return WorldFormat.Result.failure(&"invalid_level_id", "Local seed lookup requires a canonical level UUID.")
+	var store := local_revision_store()
+	var inspected: WorldRevisionStore.Result = store.inspect_local(level_id)
+	if not inspected.ok or inspected.head == null:
+		return WorldFormat.Result.failure(inspected.code, inspected.detail)
+	if expected_working_head != null and not expected_working_head.same_stamp(inspected.head):
+		return WorldFormat.Result.failure(&"stale_head", "The local world changed before its immutable seed was resolved.")
+	var seed_revision_id := ""
+	for revision_variant: Variant in inspected.details.get("available_revisions", []):
+		if revision_variant is Dictionary and StringName(revision_variant.get("kind", &"")) == &"seed":
+			seed_revision_id = str(revision_variant.get("revision_id", ""))
+			break
+	if not WorldFormat.is_canonical_uuid(seed_revision_id):
+		return WorldFormat.Result.failure(&"baseline_unavailable", "The local world has no selectable immutable seed revision.")
+	var resolved: WorldRevisionStore.Result = store.resolve_local(level_id,
+		inspected.head, seed_revision_id)
+	if not resolved.ok:
+		return WorldFormat.Result.failure(resolved.code, resolved.detail)
+	if resolved.head == null or resolved.head.kind != &"seed" \
+			or resolved.head.revision_id != seed_revision_id:
+		return WorldFormat.Result.failure(&"baseline_unavailable", "Explicit seed resolution returned a different revision.")
+	var source_data: Dictionary = resolved.details.get("data", {})
+	if not source_data.get("manifest") is Dictionary or not source_data.get("chunks") is Dictionary:
+		return WorldFormat.Result.failure(&"baseline_unavailable", "The immutable seed did not return a validated snapshot.")
+	return WorldFormat.Result.success({
+		"seed_revision_id": seed_revision_id,
+		"snapshot": {
+			"manifest": source_data.manifest,
+			"chunks": source_data.chunks.duplicate(false),
+		},
+	})
 
 
 ## Build a complete inactive candidate inside a private physics/render world.
@@ -281,6 +325,9 @@ static func _prepare_from_source(manifest_bytes: PackedByteArray,
 		return read_errors[0]
 	if not level_result.ok:
 		return level_result
+	if not WorldCatalog.validate_terrain_control_samples(level_result.data.chunks):
+		return WorldFormat.Result.failure(&"invalid_chunk",
+			"A terrain control sample references a texture slot outside the registered woodland palette.")
 	var loaded_manifest: Dictionary = level_result.data.manifest
 	var compatibility_error := _catalog_compatibility_error(loaded_manifest,
 		level_result.data.chunks)

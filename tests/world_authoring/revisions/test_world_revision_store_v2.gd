@@ -103,8 +103,18 @@ func _remove_tree(path: String) -> void:
 	var directory := DirAccess.open(path)
 	if directory == null:
 		return
-	for child: String in DirAccess.get_files_at(path):
-		DirAccess.remove_absolute(path.path_join(child))
-	for child: String in DirAccess.get_directories_at(path):
-		_remove_tree(path.path_join(child))
+	directory.include_hidden = true
+	if directory.list_dir_begin() != OK:
+		return
+	var child := directory.get_next()
+	while child != "":
+		if child != "." and child != "..":
+			var child_path := path.path_join(child)
+			if directory.current_is_dir():
+				_remove_tree(child_path)
+			else:
+				DirAccess.remove_absolute(child_path)
+		child = directory.get_next()
+	directory.list_dir_end()
+	directory = null
 	DirAccess.remove_absolute(path)

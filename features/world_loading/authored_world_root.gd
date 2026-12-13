@@ -24,6 +24,9 @@ const WorldChunkStreamerScript: Script = preload("res://features/world_streaming
 const WorldFormatScript: Script = preload("res://addons/sh_world_format/world_format.gd")
 const WorldAuthoringEditsScript: Script = preload("res://features/world_authoring/edits/world_authoring_edits.gd")
 const WorldAuthoringFeatureAdapterScript: Script = preload("res://features/world_authoring/world_authoring_feature_adapter.gd")
+const TerrainAuthoringAdapterScript: Script = preload("res://features/terrain/authoring/terrain_authoring_adapter.gd")
+const Terrain3DAdapterScript: Script = preload("res://addons/sh_terrain/terrain3d_adapter.gd")
+const TerrainBrushScript: Script = preload("res://addons/sh_terrain/brush.gd")
 const WorldAuthoringServiceScript: Script = preload("res://features/world_authoring/world_authoring_service.gd")
 const WorldAuthoringPlaytestScript: Script = preload("res://features/world_authoring/world_authoring_playtest.gd")
 const WorldSaveServiceScript: Script = preload("res://features/living_world/world_save_service.gd")
@@ -49,6 +52,8 @@ var authoring_service: WorldAuthoringService
 
 var _world_data: Dictionary = {}
 var _render_snapshot: Dictionary = {}
+var _terrain_baseline_snapshot: Dictionary = {}
+var _terrain_seed_revision_id := ""
 var _runner_entry := RunnerLevelEntry.new()
 var _runner_read: ChibiRunnerReadView
 var _asset_scenes: Dictionary = {}
@@ -95,6 +100,10 @@ func configure_candidate(prepared: Dictionary) -> void:
 	_environment_resources = prepared.get("environment_resources", {}).duplicate()
 	_atlas_destination_id = StringName(str(prepared.get("atlas_destination_id", "")))
 	_render_snapshot = _canonical_snapshot(prepared)
+	var baseline_value: Variant = prepared.get("terrain_baseline_snapshot")
+	_terrain_baseline_snapshot = _canonical_snapshot(baseline_value) \
+		if baseline_value is Dictionary else _canonical_snapshot(prepared)
+	_terrain_seed_revision_id = str(prepared.get("terrain_seed_revision_id", ""))
 	_source_kind = StringName(str(prepared.get("source_kind", "")))
 	_revision_source_kind = StringName(str(prepared.get("revision_source_kind", "")))
 	_edit_authority = AuthoringAuthority.new(get_instance_id())
@@ -271,6 +280,8 @@ func authoring_context() -> Dictionary:
 		"streamer": streamer,
 		"edits": edits,
 		"feature_adapters": _authoring_feature_adapters.values(),
+		"terrain_baseline_snapshot": _terrain_baseline_snapshot,
+		"terrain_seed_revision_id": _terrain_seed_revision_id,
 		"authoring_service": null if _playtest != null else authoring_service,
 		"revision_store": null if _playtest != null else _revision_store,
 		"revision_head": current_head.copy() if current_head != null else null,
@@ -901,7 +912,7 @@ func _snapshot_after_move(snapshot: Dictionary, before: Dictionary, after: Dicti
 
 func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) -> bool:
 	var target := _canonical_snapshot(snapshot)
-	if target.is_empty() or not _snapshot_geometry_matches(target):
+	if target.is_empty() or not _snapshot_world_matches(target):
 		return false
 	var changed: Array[Vector2i] = []
 	var all_cells := _sorted_unique_cells(_render_snapshot.get("chunks", {}).keys() \
@@ -909,28 +920,66 @@ func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) 
 	for cell: Vector2i in all_cells:
 		if _render_snapshot.get("chunks", {}).get(cell, {}) != target.get("chunks", {}).get(cell, {}):
 			changed.append(cell)
-	if changed.is_empty():
+	var terrain_cells := _terrain_cells_changed(_render_snapshot, target)
+	if changed.is_empty() and terrain_cells.is_empty():
 		_render_snapshot = target
 		_asset_scenes = asset_scenes.duplicate()
 		return true
-	if not is_instance_valid(streamer):
+	var terrain_lease: Dictionary = {}
+	var runner_adjustment: Dictionary = {"ok": true, "adjust": false}
+	if not terrain_cells.is_empty():
+		if not is_instance_valid(terrain):
+			return false
+		var terrain_target := _terrain_render_snapshot(target)
+		terrain_lease = Terrain3DAdapterScript.stage_patch(terrain,
+			_render_snapshot, terrain_target, terrain_cells)
+		if terrain_lease.is_empty():
+			return false
+		runner_adjustment = TerrainAuthoringAdapterScript.prepare_runner_adjustment(
+			self, _render_snapshot, target)
+		if not bool(runner_adjustment.get("ok", false)):
+			Terrain3DAdapterScript.rollback_patch(terrain_lease)
+			return false
+	var streamer_lease: Dictionary = {}
+	if not changed.is_empty():
+		if not is_instance_valid(streamer):
+			if not terrain_lease.is_empty():
+				Terrain3DAdapterScript.rollback_patch(terrain_lease)
+			return false
+		var build := Callable(self, "_build_chunk_from_snapshot").bind(target, asset_scenes)
+		streamer_lease = streamer.stage_factory_replacements(changed, build)
+		if streamer_lease.is_empty():
+			if not terrain_lease.is_empty():
+				Terrain3DAdapterScript.rollback_patch(terrain_lease)
+			return false
+	if not terrain_lease.is_empty() and not Terrain3DAdapterScript.commit_patch(terrain_lease):
+		if not streamer_lease.is_empty():
+			streamer.rollback_factory_replacements(streamer_lease)
+		Terrain3DAdapterScript.rollback_patch(terrain_lease)
 		return false
-	var build := Callable(self, "_build_chunk_from_snapshot").bind(target, asset_scenes)
-	var streamer_lease := streamer.stage_factory_replacements(changed, build)
-	if streamer_lease.is_empty():
-		return false
-	if not streamer.commit_factory_replacements(streamer_lease):
+	if not streamer_lease.is_empty() and not streamer.commit_factory_replacements(streamer_lease):
 		streamer.rollback_factory_replacements(streamer_lease)
+		if not terrain_lease.is_empty():
+			Terrain3DAdapterScript.rollback_patch(terrain_lease)
+		return false
+	if not TerrainAuthoringAdapterScript.apply_runner_adjustment(runner_adjustment):
+		if not runner_adjustment.is_empty():
+			TerrainAuthoringAdapterScript.restore_runner_adjustment(runner_adjustment)
+		if not streamer_lease.is_empty():
+			streamer.rollback_factory_replacements(streamer_lease)
+		if not terrain_lease.is_empty():
+			Terrain3DAdapterScript.rollback_patch(terrain_lease)
 		return false
 	_render_snapshot = target
 	_asset_scenes = asset_scenes.duplicate()
-	if not streamer.finalize_factory_replacements(streamer_lease):
+	if not terrain_lease.is_empty() and not Terrain3DAdapterScript.finalize_patch(terrain_lease):
+		push_error("Authored world could not finalize a terrain snapshot replacement.")
+	if not streamer_lease.is_empty() and not streamer.finalize_factory_replacements(streamer_lease):
 		push_error("Authored world could not finalize a snapshot replacement.")
-		return false
 	return true
 
 
-func _snapshot_geometry_matches(candidate: Dictionary) -> bool:
+func _snapshot_world_matches(candidate: Dictionary) -> bool:
 	var manifest: Dictionary = candidate.get("manifest", {})
 	var current: Dictionary = _render_snapshot.get("manifest", {})
 	if str(manifest.get("level_id", "")) != str(current.get("level_id", "")) \
@@ -946,11 +995,43 @@ func _snapshot_geometry_matches(candidate: Dictionary) -> bool:
 		var cell: Vector2i = cell_value
 		if not candidate_chunks.has(cell):
 			return false
-		var current_heights: Array = current_chunks[cell].get("height_samples_m", [])
-		var candidate_heights: Array = candidate_chunks[cell].get("height_samples_m", [])
-		if current_heights != candidate_heights:
-			return false
 	return true
+
+
+func _terrain_cells_changed(before_snapshot: Dictionary,
+		after_snapshot: Dictionary) -> Array[Vector2i]:
+	var changed: Array[Vector2i] = []
+	var before_chunks: Dictionary = before_snapshot.get("chunks", {})
+	var after_chunks: Dictionary = after_snapshot.get("chunks", {})
+	for cell: Vector2i in _sorted_unique_cells(before_chunks.keys() + after_chunks.keys()):
+		if not before_chunks.has(cell) or not after_chunks.has(cell):
+			continue
+		var before_chunk: Dictionary = before_chunks[cell]
+		var after_chunk: Dictionary = after_chunks[cell]
+		var before_height: Variant = before_chunk.get("height_samples_m")
+		var after_height: Variant = after_chunk.get("height_samples_m")
+		if before_height != after_height:
+			changed.append(cell)
+			continue
+		var before_controls: Array = TerrainAuthoringAdapterScript.effective_control_samples(
+			cell, before_chunk, _terrain_baseline_snapshot)
+		var after_controls: Array = TerrainAuthoringAdapterScript.effective_control_samples(
+			cell, after_chunk, _terrain_baseline_snapshot)
+		if before_controls != after_controls:
+			changed.append(cell)
+	return changed
+
+
+func _terrain_render_snapshot(snapshot: Dictionary) -> Dictionary:
+	var result := _canonical_snapshot(snapshot)
+	if result.is_empty():
+		return {}
+	var chunks: Dictionary = result.chunks.duplicate(false)
+	for cell: Vector2i in _sorted_cells(chunks.keys()):
+		chunks[cell] = TerrainAuthoringAdapterScript.runtime_render_chunk(
+			cell, chunks[cell], _terrain_baseline_snapshot)
+	result["chunks"] = chunks
+	return result
 
 
 func _prepared_playtest_is_compatible(prepared: Dictionary) -> bool:
@@ -960,7 +1041,7 @@ func _prepared_playtest_is_compatible(prepared: Dictionary) -> bool:
 		return false
 	var current_manifest: Dictionary = _render_snapshot.get("manifest", {})
 	var candidate: Dictionary = _canonical_snapshot(prepared)
-	if candidate.is_empty() or not _snapshot_geometry_matches(candidate):
+	if candidate.is_empty() or not _snapshot_world_matches(candidate):
 		return false
 	var candidate_manifest: Dictionary = candidate.manifest
 	return str(candidate_manifest.get("level_id", "")) == str(current_manifest.get("level_id", ""))
@@ -1116,7 +1197,8 @@ func _build_terrain(chunks: Dictionary) -> bool:
 
 	var cells := _sorted_cells(chunks.keys())
 	for cell: Vector2i in cells:
-		var chunk: Dictionary = chunks[cell]
+		var chunk: Dictionary = TerrainAuthoringAdapterScript.runtime_render_chunk(
+			cell, chunks[cell], _terrain_baseline_snapshot)
 		var sample_values: Array = chunk.get("height_samples_m", [])
 		if sample_values.size() != HEIGHT_SAMPLES_PER_CELL:
 			return false
@@ -1133,6 +1215,11 @@ func _build_terrain(chunks: Dictionary) -> bool:
 		region.set("location", cell)
 		region.set("vertex_spacing", TERRAIN_VERTEX_SPACING)
 		region.set("height_map", height_map)
+		var control_map: Image = Terrain3DAdapterScript.control_image_from_samples(
+			chunk.get("control_samples_u32"))
+		if control_map == null:
+			return false
+		region.set("control_map", control_map)
 		terrain_data.call("add_region", region, false)
 	if terrain_data.call("get_regions_active").size() != chunks.size():
 		return false
@@ -1343,7 +1430,15 @@ func _spawn_position(manifest: Dictionary) -> Vector3:
 	var position: Array = spawn.get("position_m", [0.0, 1.5, 0.0])
 	if position.size() != 3:
 		return Vector3.ZERO
-	return Vector3(float(position[0]), float(position[1]), float(position[2]))
+	var world_position := Vector3(float(position[0]), float(position[1]), float(position[2]))
+	var xz := Vector2(world_position.x, world_position.z)
+	var baseline_height: TerrainBrushScript.Result = TerrainBrushScript.sample_height(
+		_terrain_baseline_snapshot, xz)
+	var current_height: TerrainBrushScript.Result = TerrainBrushScript.sample_height(_render_snapshot, xz)
+	if baseline_height.ok and current_height.ok:
+		world_position.y = float(current_height.data.height_m) \
+			+ (world_position.y - float(baseline_height.data.height_m))
+	return world_position
 
 
 func _sorted_cells(keys: Array) -> Array[Vector2i]:
