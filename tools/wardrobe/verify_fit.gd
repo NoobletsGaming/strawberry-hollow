@@ -248,8 +248,10 @@ func _run() -> void:
 	sloth_line._update_rope_visual()
 	var rope_mid := sloth_line.get_rope_world_pos_at_t(0.5)
 	player.reset_for_respawn(rope_mid - Vector3.UP * 0.616)
-	await physics_frame
-	if not player.try_enter_parkour_line(sloth_line, false, 0.5, 9.0, 3.8, 7.4) or player.current_state != "RopeLine":
+	var line_contact := player.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB)
+	var line_offer := sloth_line.make_grab_offer(line_contact)
+	if line_offer == null or not player.request_station_entry(line_offer).accepted \
+		or player.current_state != "RopeLine":
 		_fail("Gameplay runner failed to enter the real overhead SlothLine hang.")
 		return
 

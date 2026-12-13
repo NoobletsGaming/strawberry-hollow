@@ -1,11 +1,9 @@
-class_name RopeSwingSolver
+class_name ParkourSwingSolver
 extends RefCounted
 
-## 120Hz substepped energy-capped pendulum solver ported verbatim from ChibiRopeSwing.cpp
-## (converted to meters: g = 9.8 m/s^2).
+## 120Hz substepped energy-capped pendulum solver used by the shared runner.
 
 
-## Returns Vector2(next_angle_rad, next_angular_velocity_rad_s)
 static func advance(
 	delta_seconds: float,
 	angle: float,
@@ -36,5 +34,10 @@ static func advance(
 
 
 static func maximum_arc(max_angle: float) -> float:
-	## Return the solver's energy-capped swing arc for a station's authored angle.
 	return clampf(max_angle + deg_to_rad(20.0), 0.1, deg_to_rad(85.0))
+
+
+static func feet_at(plane_forward: Vector3, knot: Vector3, lean: float) -> Vector3:
+	var forward := plane_forward * cos(lean) + Vector3.UP * sin(lean)
+	var up := -plane_forward * sin(lean) + Vector3.UP * cos(lean)
+	return knot - forward * 0.41 - up * 0.74

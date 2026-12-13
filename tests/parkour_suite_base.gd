@@ -9,6 +9,7 @@ var _passed: int = 0
 var _failed: int = 0
 
 const LEVEL_PROGRESS_PROVIDER := preload("res://ui/hud/journal_level_progress_provider.gd")
+const ParkourSwingSolver := preload("res://features/runner/movement/parkour_swing_solver.gd")
 
 
 func _init() -> void:
@@ -444,12 +445,12 @@ func _test_rope_swing_solver() -> void:
 	var max_seen := 0.0
 	for _i in 240:
 		var pump := 1.0 if vel >= 0.0 else -1.0
-		var r := RopeSwingSolver.advance(1.0 / 60.0, angle, vel, rope_len, pump, 3.4, max_ang)
+		var r := ParkourSwingSolver.advance(1.0 / 60.0, angle, vel, rope_len, pump, 3.4, max_ang)
 		angle = r.x
 		vel = r.y
 		max_seen = maxf(max_seen, absf(angle))
-	_assert_true(is_finite(angle) and is_finite(vel), "RopeSwingSolver remains finite over 240 pumping steps")
-	_assert_true(max_seen > deg_to_rad(15.0) and max_seen < deg_to_rad(86.0), "RopeSwingSolver builds swing arc (%.1f deg) and stays energy-bounded" % rad_to_deg(max_seen))
+	_assert_true(is_finite(angle) and is_finite(vel), "ParkourSwingSolver remains finite over 240 pumping steps")
+	_assert_true(max_seen > deg_to_rad(15.0) and max_seen < deg_to_rad(86.0), "ParkourSwingSolver builds swing arc (%.1f deg) and stays energy-bounded" % rad_to_deg(max_seen))
 
 
 func _test_full_gym_and_physics() -> void:
@@ -550,7 +551,7 @@ func _test_full_gym_and_physics() -> void:
 			_assert_true(mid_rope.distance_to(resting_midpoint) < 0.002, "SlothLine phase %d uses the same settled rope start point" % phase_offset)
 			chibi.reset_for_respawn(mid_rope - Vector3.UP * 0.616)
 			var entry_tick := Engine.get_physics_frames()
-			var entered := chibi.try_enter_parkour_line(sloth_line, false, 0.5, 9.0, 3.8, 7.4)
+			var entered := _request_station_line_entry(chibi, sloth_line)
 			_assert_true(entered and chibi.current_state == "RopeLine", "Chibi attaches cleanly to SlothLine_01 at phase %d" % phase_offset)
 			_assert_true(entry_tick % 2 == phase_offset, "SlothLine phase %d enters on physics tick %d" % [phase_offset, entry_tick])
 
@@ -668,7 +669,7 @@ func _test_full_gym_and_physics() -> void:
 		var zip_start_rope := zip_line.get_rope_world_pos_at_t(0.10)
 		chibi.global_position = zip_start_rope - Vector3(0.0, 1.325, 0.0)
 		chibi.velocity = Vector3(0.0, -0.5, -4.5)
-		var z_ok := chibi.try_enter_parkour_line(zip_line, true, 0.10, zip_len, zip_line.zip_speed_min, zip_line.zip_speed_max)
+		var z_ok := _request_station_line_entry(chibi, zip_line)
 		_assert_true(z_ok and chibi.current_state == "ZipLine", "Chibi attaches cleanly to ZipLine_01")
 		var start_pulley_pos := zip_line.get_pulley_handle_world_pos()
 		for _zf in 25:
@@ -690,7 +691,7 @@ func _test_full_gym_and_physics() -> void:
 		var reset_pulley_dist := zip_line.get_pulley_handle_world_pos().distance_to(zip_line.get_rope_world_pos_at_t(0.0) - Vector3(0.0, 0.76, 0.0))
 		_assert_true(reset_pulley_dist < 0.02, "ZipLine pulley resets to cable start on release (err=%.3f m)" % reset_pulley_dist)
 		chibi.reset_for_respawn(zip_start_rope - Vector3(0.0, 1.325, 0.0))
-		var reattached := chibi.try_enter_parkour_line(zip_line, true, 0.10, zip_len, zip_line.zip_speed_min, zip_line.zip_speed_max)
+		var reattached := _request_station_line_entry(chibi, zip_line)
 		var new_spawn := Vector3(4.0, 0.06, 21.0)
 		chibi.reset_for_respawn(new_spawn)
 		_assert_true(reattached and chibi._active_line == null and not zip_line._has_rider and chibi.current_state == "Locomotion"
@@ -1562,6 +1563,12 @@ func _wait_physics_frames(count: int) -> void:
 		await physics_frame
 
 
+func _request_station_line_entry(player: ParkourController, line: ParkourStationLineSupport) -> bool:
+	var contact := player.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB)
+	var offer := line.make_grab_offer(contact)
+	return offer != null and player.request_station_entry(offer).accepted
+
+
 func _test_station_overlap_after_respawn(gym: Node3D, chibi: ParkourController) -> void:
 	var pole := gym.get_node("Zone4_AerialCircuit/ParkourPole_01") as ParkourPole
 	var beam := gym.get_node("Zone4_AerialCircuit/BalanceBeam_01") as ParkourBalanceBeam
@@ -1571,7 +1578,10 @@ func _test_station_overlap_after_respawn(gym: Node3D, chibi: ParkourController) 
 
 	chibi.reset_for_respawn(beam.to_global(Vector3(0.0, 0.24, -1.0)))
 	# A callback carrying a contact from before the teleport must reject the new position.
-	var stale_contact_rejected := not pole.land_on_top(chibi, -1.0, false)
+	var stale_contact := chibi.capture_station_contact(ParkourStationContact.Opportunity.LANDING, -1.0, false)
+	var stale_offer := pole.make_landing_offer(stale_contact)
+	var stale_contact_rejected := stale_offer == null \
+		or not chibi.request_station_entry(stale_offer).accepted
 	await _wait_physics_frames(12)
 	_assert_true(perched and stale_contact_rejected and chibi.current_state == "BalanceBeam",
 		"Respawning from a pole can mount the beam without the old pole recapturing Chibi")

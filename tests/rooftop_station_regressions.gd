@@ -3,6 +3,7 @@ extends RefCounted
 ## Input-driven regression coverage for the generated rooftop aerial stations.
 
 const OPEN_DECK := Vector3(4.0, 0.08, 21.0)
+const ParkourSwingSolver := preload("res://features/runner/movement/parkour_swing_solver.gd")
 
 var _tree: SceneTree
 var _gym: Node3D
@@ -64,11 +65,19 @@ func _test_trampoline_landings_and_rejections() -> void:
 
 	_reset(trampoline.global_position + Vector3.UP * ParkourTrampoline.PAD_TOP)
 	_chibi.velocity = Vector3.UP * 2.0
-	var rising_rejected := not trampoline.land_on_top(_chibi, _chibi.velocity.y, false)
+	var rising_contact := _chibi.capture_station_contact(
+		ParkourStationContact.Opportunity.LANDING, _chibi.velocity.y, false
+	)
+	var rising_offer: ParkourStationOffer = trampoline.make_landing_offer(rising_contact)
+	var rising_rejected := rising_offer == null or not _chibi.request_station_entry(rising_offer).accepted
 	var rising_unchanged := _chibi.trampoline_cooldown <= 0.001 and not _chibi.super_bounce_active
 	_reset(trampoline.global_position + Vector3(ParkourTrampoline.PAD_RADIUS + _chibi.config.capsule_radius + 0.20,
 		ParkourTrampoline.PAD_TOP, 0.0))
-	var flyby_rejected := not trampoline.land_on_top(_chibi, -6.0, false)
+	var flyby_contact := _chibi.capture_station_contact(
+		ParkourStationContact.Opportunity.LANDING, -6.0, false
+	)
+	var flyby_offer: ParkourStationOffer = trampoline.make_landing_offer(flyby_contact)
+	var flyby_rejected := flyby_offer == null or not _chibi.request_station_entry(flyby_offer).accepted
 	_check.call(rising_rejected and rising_unchanged and flyby_rejected,
 		"Rising contacts and high-speed edge flybys do not activate the trampoline")
 
@@ -185,7 +194,9 @@ func _test_sloth_line_release() -> void:
 	var line := _gym.get_node("Zone4_AerialCircuit/SlothLine_01") as ParkourLine
 	var start_t := 0.60
 	_reset(_chibi._line_feet_at(line, start_t, false))
-	var attached := _chibi.try_enter_parkour_line(line, false, start_t, line.end_offset.length(), 3.8, 7.4)
+	var line_contact := _chibi.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB)
+	var line_offer := line.make_grab_offer(line_contact)
+	var attached := line_offer != null and _chibi.request_station_entry(line_offer).accepted
 	for tick in 50:
 		await _tree.physics_frame
 	var middle: MeshInstance3D = line._seg_meshes[line.SEGMENTS / 2]
@@ -433,7 +444,7 @@ func _test_swing_backflip_release_timing() -> void:
 
 	_test_swing_backflip_release_gate_directions()
 	var reached_early_rising_arc := await _pump_to_swing_backflip_window()
-	var swing_cap := RopeSwingSolver.maximum_arc(_chibi._swing_max_angle)
+	var swing_cap := ParkourSwingSolver.maximum_arc(_chibi._swing_max_angle)
 	var release_angle := _chibi._swing_angle
 	var release_angular_speed := _chibi._swing_ang_vel
 	_chibi.chibi_input.set_touch_move(Vector2.UP)
@@ -536,7 +547,7 @@ func _test_swing_backflip_release_timing() -> void:
 
 func _test_swing_neutral_jump_releases() -> void:
 	var swing := _gym.get_node("Zone4_AerialCircuit/RopeSwing_01") as ParkourRopeSwing
-	var full_arc := RopeSwingSolver.maximum_arc(deg_to_rad(swing.max_swing_angle_deg))
+	var full_arc := ParkourSwingSolver.maximum_arc(swing.get_swing_max_angle())
 	var low_neutral := await _run_controlled_swing_release(full_arc * 0.20, 1.1, Vector2.ZERO)
 	var flip_neutral := await _run_controlled_swing_release(full_arc * 0.70, 1.2, Vector2.ZERO)
 	var late_forward := await _run_controlled_swing_release(full_arc * 0.85, -0.4, Vector2.UP)
@@ -553,7 +564,7 @@ func _test_swing_neutral_jump_releases() -> void:
 
 
 func _pump_to_swing_backflip_window() -> bool:
-	var swing_cap := RopeSwingSolver.maximum_arc(_chibi._swing_max_angle)
+	var swing_cap := ParkourSwingSolver.maximum_arc(_chibi._swing_max_angle)
 	var release_threshold := swing_cap * ParkourController.ROPE_SWING_BACKFLIP_ARC_RATIO
 	var release_arc_limit := swing_cap * ParkourController.ROPE_SWING_BACKFLIP_ARC_MAX_RATIO
 	for _tick in 400:
@@ -570,7 +581,7 @@ func _pump_to_swing_backflip_window() -> bool:
 
 func _test_swing_double_jump_release_window() -> void:
 	var swing := _gym.get_node("Zone4_AerialCircuit/RopeSwing_01") as ParkourRopeSwing
-	var full_arc := RopeSwingSolver.maximum_arc(deg_to_rad(swing.max_swing_angle_deg))
+	var full_arc := ParkourSwingSolver.maximum_arc(swing.get_swing_max_angle())
 
 	await _run_controlled_swing_release(full_arc * 0.20, 1.1, Vector2.UP)
 	var early_release_y := _chibi.velocity.y
@@ -648,7 +659,7 @@ func _run_controlled_swing_release(angle: float, angular_speed: float, move: Vec
 func _test_swing_backflip_release_gate_directions() -> void:
 	var saved_angle := _chibi._swing_angle
 	var saved_velocity := _chibi._swing_ang_vel
-	var full_arc := RopeSwingSolver.maximum_arc(_chibi._swing_max_angle)
+	var full_arc := ParkourSwingSolver.maximum_arc(_chibi._swing_max_angle)
 	var threshold := full_arc * ParkourController.ROPE_SWING_BACKFLIP_ARC_RATIO
 	var upper_limit := full_arc * ParkourController.ROPE_SWING_BACKFLIP_ARC_MAX_RATIO
 	var angle := threshold * 1.02

@@ -1,5 +1,5 @@
 class_name ParkourPole
-extends Node3D
+extends ParkourPerchCapability
 
 ## Perchable parkour pole with a collision-confirmed top mount and hop target group.
 
@@ -11,18 +11,46 @@ const CAP_HEIGHT := 0.06
 @export var pole_radius: float = 0.16
 
 func _ready() -> void:
-	add_to_group("parkour_poles")
+	if not _pole_dimensions_are_valid():
+		update_configuration_warnings()
+		return
+	usable_radius = pole_radius * 1.18 + 0.025
 	_build_pole()
 
 
+func _station_configuration_is_valid() -> bool:
+	return super._station_configuration_is_valid() and _pole_dimensions_are_valid()
+
+
+func _pole_dimensions_are_valid() -> bool:
+	return is_finite(pole_height) and pole_height > 0.0 \
+		and is_finite(pole_radius) and pole_radius > 0.0
+
+
 func get_top_world_position() -> Vector3:
-	return global_position + Vector3(0.0, pole_height, 0.0)
+	return to_global(Vector3.UP * pole_height)
+
+
+func get_perch_attachment_world() -> Vector3:
+	return get_top_world_position()
+
+
+func creates_support_collision_at_runtime() -> bool:
+	return true
+
+
+func _get_configuration_warnings() -> PackedStringArray:
+	var warnings := super._get_configuration_warnings()
+	if not is_finite(pole_height) or pole_height <= 0.0:
+		warnings.append("Pole Height must be finite and greater than zero.")
+	if not is_finite(pole_radius) or pole_radius <= 0.0:
+		warnings.append("Pole Radius must be finite and greater than zero.")
+	return warnings
 
 
 func _build_pole() -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
-	body.set_meta(&"parkour_top_station", self)
 	var col := CollisionShape3D.new()
 	var cyl_shape := CylinderShape3D.new()
 	cyl_shape.radius = pole_radius
@@ -68,20 +96,4 @@ func _build_pole() -> void:
 	cap.material_override = cap_mat
 	body.add_child(cap)
 	add_child(body)
-
-
-func land_on_top(player: ParkourController, impact_velocity: float, was_on_floor: bool) -> bool:
-	if not is_instance_valid(player):
-		return false
-	var read_view := player.get_read_view()
-	if not read_view.is_available() or read_view.get_movement_mode() != "Locomotion":
-		return false
-	if not was_on_floor and impact_velocity > 1.8:
-		return false
-	var local_feet := to_local(read_view.get_world_position())
-	var lateral_distance := Vector2(local_feet.x, local_feet.z).length()
-	if absf(local_feet.y - pole_height) > TOP_HEIGHT_TOLERANCE:
-		return false
-	if lateral_distance > pole_radius * 1.18 + player.config.capsule_radius + 0.025:
-		return false
-	return player.try_enter_pole_perch(get_top_world_position())
+	bind_support_body(body)
