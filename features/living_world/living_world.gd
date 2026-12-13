@@ -27,7 +27,7 @@ const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 ## `WorldSaveService.of(session).scope` after this returns.
 ## `runner` is tracked as the `runner` interest source.
 static func open(level: Node, world_id: StringName, runner: Node3D = null,
-		simulated := true) -> WorldSession:
+		simulated := true, additional_services: Array[WorldService] = []) -> WorldSession:
 	var root := level.get_tree().root
 	var session := WorldSession.new()
 	session.name = "WorldSession"
@@ -42,6 +42,9 @@ static func open(level: Node, world_id: StringName, runner: Node3D = null,
 		var catalog := PlantCatalog.default()
 		PlantRules.install(sim.scheduler, catalog)
 		sim.add_keep_check(PlantRules.keep_check(catalog))
+	for service: WorldService in additional_services:
+		if service != null:
+			session.add_service(service)
 	# Added last so it closes first, while the services whose records it
 	# writes still hold them.
 	var saves := WorldSaveService.new(root.get_node_or_null(^"SaveHub") as WorldSaveService.SaveHubScript)

@@ -45,29 +45,19 @@ The proposed entry command is `/designer` through the existing developer console
 
 Keep player homes and designer levels separate. Begin the redesigned First Steps pilot after the art direction and level contract are available. The former Valley scene was retired in [#151](https://github.com/NoobletsGaming/strawberry-hollow/issues/151). Designers can create additional levels locally and find them in a separate Atlas section. Curated levels can be loaded by the game from approved, pinned level revisions. The game should also ship a validated copy so an exported build can load its selected level offline. The First Steps Git repository is the intended home for its authored level data.
 
-**Proposed world format:** a versioned manifest identifies the stable level ID, format and catalog requirements, spawn data, world bounds, and chunk index. Chunk records hold terrain data and placements that reference approved asset IDs. A placement has a stable ID, transform, and validated per-instance settings. Arbitrary scripts and scene paths are not authored world content. Keep player saves separate from the curated baseline, working revisions, and disposable playtest changes.
-
-The suggested repository layout is a review aid. The format issue decides filenames and encoding.
-
-```text
-world.json
-preview.png
-environment/
-regions/
-chunks/x2_z-1/
-  terrain/
-  placements.json
-  foliage/
-  water/
-```
+The [portable world format](../../addons/sh_world_format/README.md) defines `world.json` and content-addressed chunk payloads. The manifest identifies the level, revision, catalog requirements, spawn and bounds. Chunk records hold height samples and placements with stable IDs, transforms and validated settings from the game catalog. Player progress uses separate save records.
 
 Keep the personal brush library separate from any recipe data needed to reproduce a published patch. Saved object arrangements remain a proposal. The art bible guides presentation. Ownership of editable art masters remains open.
 
-The [existing Atlas](../../config/README.md) launches configured scenes. Introduce a shared entry scene that resolves an approved level revision. Leave the retired First Steps pin unavailable until a reviewed release is ready. Local creation should produce an independent level from a template and list it under My Worlds. A broken level should explain the problem without blocking other destinations.
+The [Atlas](../../config/README.md) can launch a pinned revision through the [shared authored-world entry](../../features/world_loading/README.md). The retired First Steps pin remains unavailable until a reviewed release is ready. My Worlds will use the same entry for independent local worlds created from templates and report unavailable worlds on their own cards.
 
-Autosave protects the working copy. A named revision provides a recovery point. Playtest in a disposable copy and return to the same camera and selection. Resetting a playtest leaves the working revision and player home intact.
+### Local revisions
 
-Publishing is an explicit promotion of a reviewed revision. Validate its format, asset references, chunk completeness, collision data, and level entry before publishing. Incomplete writes must not replace the last complete revision. The precise file layout, revision encoding, and GitHub publication workflow remain open decisions.
+The local store places each level under `user://authored_worlds/local/<level-uuid>/`. A seed has its own manifest and chunk payloads. After an edit, autosave protects the working copy. An explicit named save gives the designer a selectable recovery point. Each save stages a manifest and the newly needed payloads together, checks the expected working head, then publishes the complete generation in one directory rename. Unchanged chunk digests keep referring to existing payloads.
+
+An interrupted stage leaves the previous complete revision available. If a committed generation is damaged, the store can reopen an earlier compatible revision and asks for acknowledgement before saving from that recovered head. A newer format or catalog requirement needs a compatible game version. Select a pinned or named source for a disposable playtest. Reset restores the starting snapshot and discards the playtest's edits.
+
+Publishing is an explicit promotion of a reviewed revision. Validate its format, asset references, chunk completeness, collision data, and level entry before publishing. The GitHub publication workflow remains an open decision.
 
 ## Coordinates and chunks
 
@@ -77,7 +67,7 @@ Use floor division for signed X/Z chunk indices, so positions on the negative si
 
 Chunk boundaries organize files and work areas. They must not break the visible world or the tools. A terrain stroke, smoothing sample, paint stroke, foliage brush, or connected water may touch neighbouring chunks. Preview and validate the complete world-space operation, identify every affected chunk, commit it as one undo step, and update the affected terrain and placements together. A placement crossing a boundary retains one stable ID and one owning chunk, selected by a documented anchor rule.
 
-Only changed chunks should be written. Write the changed data first and publish a new manifest only when the complete revision is ready. Detect stale revisions before replacing work. Keep temporary preview and streaming state out of authored records and undo history. The Terrain3D version documented in this project keeps allocated terrain regions resident. Terrain memory and gameplay-object streaming are separate budgets. See [world streaming and time](world-streaming-and-time.md).
+For a placement move, preview the old and new footprint, retain the touched neighbours while preparing the edit, and transfer the placement between its old and new anchor cells in one transaction. The receipt supplies one undo step and checks that its placement and touched cells still match before applying the inverse. A conflict leaves later edits intact. Temporary preview and streaming state live outside revision data. Terrain3D keeps allocated terrain regions resident. See [world streaming and time](world-streaming-and-time.md) for the separate terrain and gameplay streaming budgets.
 
 Named work areas can group chunks for planning and review. They label the same coordinate grid. Their naming, notes, assignment, and overlay design remain to be specified.
 

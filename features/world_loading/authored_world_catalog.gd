@@ -33,6 +33,20 @@ const ASSET_DEFINITIONS: Dictionary = {
 	},
 }
 
+## Conservative local-space footprints used by move validation. These bounds
+## are intentionally independent of a loaded preview node: transactions stay
+## data-only until their staged chunk handoff. Uniform placement scale and
+## rotation are applied by WorldAuthoringEdits.
+const ASSET_FOOTPRINTS: Dictionary = {
+	"scenery.fungus_block": {
+		"origin": Vector3(-0.75, 0.0, -0.75),
+		"size": Vector3(1.5, 1.1, 1.5),
+	},
+	"station.balance_beam": {
+		"radius": 0.18,
+	},
+}
+
 const ENVIRONMENT_PRESETS: Dictionary = {
 	"environment.woodland": {"id": "environment.woodland"},
 }
@@ -81,6 +95,24 @@ static func asset_ids() -> Array[String]:
 		ids.append(asset_id)
 	ids.sort()
 	return ids
+
+
+## Game-owned placement bounds in asset-local metres. A balance beam runs from
+## local Z 0 to -beam_length, matching its reusable feature scene.
+static func footprint_local_bounds(placement: Dictionary) -> AABB:
+	var asset_id := str(placement.get("asset_id", ""))
+	if not ASSET_FOOTPRINTS.has(asset_id):
+		return AABB(Vector3.ZERO, Vector3(-1.0, -1.0, -1.0))
+	if asset_id == "station.balance_beam":
+		var radius := float(ASSET_FOOTPRINTS[asset_id].radius)
+		var overrides: Dictionary = placement.get("overrides", {})
+		var length := float(overrides.get("beam_length", 8.0))
+		if not is_finite(length) or length <= 0.0:
+			return AABB(Vector3.ZERO, Vector3(-1.0, -1.0, -1.0))
+		return AABB(Vector3(-radius, -radius, -length),
+			Vector3(radius * 2.0, radius * 2.0, length))
+	var footprint: Dictionary = ASSET_FOOTPRINTS[asset_id]
+	return AABB(footprint.origin, footprint.size)
 
 
 static func has_environment(preset_id: String) -> bool:
