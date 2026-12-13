@@ -648,9 +648,9 @@ func _cleanup_motion_exit(new_state: String) -> void:
 		_scarf_wind_carry_velocity = Vector3.ZERO
 		_scarf_wind_flow_attribution_velocity = Vector3.ZERO
 	if new_state == "PoolSwim":
-		_clear_scarf_glide_phase()
+		ParkourScarfMode._clear_scarf_glide_phase(self)
 	elif new_state != "Locomotion":
-		_stow_scarf_glide()
+		ParkourScarfMode._stow_scarf_glide(self)
 		scarf_glide_touchdown = false
 	# Cleanup previous state visuals/collision
 	if current_state == "Slide":
@@ -834,7 +834,7 @@ func _physics_process(delta: float) -> void:
 
 	_tick_cooldowns(delta)
 	ParkourAirMode._handle_global_actions(self)
-	_advance_scarf_glide(delta)
+	ParkourScarfMode._advance_scarf_glide(self, delta)
 	if _adaptive_ducking and current_state != "Locomotion" and current_state != "Slide":
 		ParkourLocomotionMode._update_adaptive_duck_state(self, Vector3.ZERO, Vector3.ZERO, 0.0, is_on_floor())
 
@@ -888,7 +888,7 @@ func _physics_process(delta: float) -> void:
 	elif not _wind_field_inside:
 		# Outside the field the carry becomes normal glide momentum. Let the usual
 		# steering/coast rates dissolve its Flow attribution instead of braking it.
-		var opening := _scarf_glide_open_amount()
+		var opening := ParkourScarfMode._scarf_glide_open_amount(self)
 		attribution_decel = config.scarf_glide_coast_decel * maxf(opening, 0.10)
 		if chibi_input != null and chibi_input.move_vec.length_squared() > 0.0001:
 			attribution_decel = config.scarf_glide_steer_accel * opening
@@ -913,7 +913,7 @@ func _physics_process(delta: float) -> void:
 		juice.update_juice(delta, current_state, current_anim_label, flow_level, planar_speed, super_bounce_active, bounce_anim_timer)
 	if touch_hud != null:
 		touch_hud.update_hud(
-			current_state, flow_level, planar_speed, is_wall_climbing(), can_deploy_scarf(),
+			current_state, flow_level, planar_speed, is_wall_climbing(), ParkourScarfMode.can_deploy_scarf(self),
 			scarf_glide_phase in [&"deploy", &"glide"]
 		)
 		var nearest_pickup := _nearest_pickup()
@@ -1031,7 +1031,7 @@ func request_jump() -> void:
 
 
 func request_slide_or_roll() -> void:
-	if _consume_scarf_glide_cancel_action():
+	if ParkourScarfMode._consume_scarf_glide_cancel_action(self):
 		return
 	match current_state:
 		"Locomotion":
@@ -1064,151 +1064,25 @@ func _execute_ground_jump() -> void:
 
 ## Read-only eligibility check shared by Jump input and the touch HUD.
 func can_deploy_scarf() -> bool:
-	if not is_inside_tree() or config == null or current_state != "Locomotion":
-		return false
-	if is_on_floor() or coyote_timer > 0.0 or _jump_sequence == JumpSequence.FIRST_JUMP or _scarf_glide_used_this_airtime:
-		return false
-	if scarf_glide_phase != &"stowed":
-		return false
-	if velocity.y >= 0.0 and _jump_sequence != JumpSequence.SECOND_JUMP:
-		return false
-	if _swim_recovery_time > 0.0:
-		return false
-	if pose_mod != null and is_instance_valid(pose_mod.dive_gear) and pose_mod.dive_gear.gesture_weight > 0.001:
-		return false
-	var space := get_world_3d().direct_space_state
-	# After the double jump, a quick third tap can deploy during the second rise.
-	# Always check directly below Chibi so a nearby deck also blocks an ascent.
-	var floor_clearance := PhysicsRayQueryParameters3D.create(
-		global_position + Vector3.UP * 0.04,
-		global_position - Vector3.UP * config.scarf_glide_floor_buffer,
-		WORLD_MASK,
-		[get_rid()]
-	)
-	if not space.intersect_ray(floor_clearance).is_empty():
-		return false
-	var capsule_height := _current_half_height() * 2.0
-	# Allow the cloth to pass over both hands and inflate above the capsule.
-	var clearance_size := Vector3(1.9, maxf(config.scarf_glide_headroom, 0.01), 1.30)
-	if _scarf_glide_clearance.size != clearance_size:
-		_scarf_glide_clearance.size = clearance_size
-	var overhead_clearance := PhysicsShapeQueryParameters3D.new()
-	overhead_clearance.shape = _scarf_glide_clearance
-	overhead_clearance.transform = Transform3D(
-		global_basis.orthonormalized(), global_position + Vector3.UP * (capsule_height + clearance_size.y * 0.5)
-	)
-	overhead_clearance.collision_mask = WORLD_MASK
-	overhead_clearance.exclude = [get_rid()]
-	return space.intersect_shape(overhead_clearance, 1).is_empty()
+	return ParkourScarfMode.can_deploy_scarf(self)
 
 
-func _start_scarf_deploy() -> void:
-	_jump_sequence = JumpSequence.NONE
-	_wall_run_entry_armed = false
-	_scarf_glide_used_this_airtime = true
-	scarf_glide_phase = &"deploy"
-	scarf_glide_progress = 0.0
-	scarf_glide_stow_open = 0.0
 
 
-func _consume_scarf_glide_cancel_action() -> bool:
-	var physics_frame := Engine.get_physics_frames()
-	if _scarf_glide_cancel_action_frame == physics_frame:
-		return true
-	if current_state != "Locomotion" or is_on_floor():
-		return false
-	if scarf_glide_phase not in [&"deploy", &"glide"]:
-		return false
-
-	if scarf_glide_phase == &"deploy":
-		scarf_glide_stow_open = clampf(scarf_glide_progress, 0.0, 1.0)
-	else:
-		scarf_glide_stow_open = 1.0
-	scarf_glide_phase = &"cancel"
-	scarf_glide_progress = 0.0
-	_scarf_glide_cancel_action_frame = physics_frame
-	return true
 
 
 func _consume_registered_station_offers() -> bool:
 	return ParkourStationEntryMode._consume_registered_station_offers(self)
 
 
-func _stow_scarf_glide() -> void:
-	if scarf_glide_phase == &"deploy":
-		scarf_glide_stow_open = clampf(scarf_glide_progress, 0.0, 1.0)
-	elif scarf_glide_phase == &"glide":
-		scarf_glide_stow_open = 1.0
-	else:
-		return
-	scarf_glide_phase = &"stow"
-	scarf_glide_progress = 0.0
 
 
-func _clear_scarf_glide_phase(preserve_stow_open: bool = false, reset_used: bool = false) -> void:
-	if preserve_stow_open and scarf_glide_phase == &"deploy":
-		scarf_glide_stow_open = clampf(scarf_glide_progress, 0.0, 1.0)
-	elif preserve_stow_open and scarf_glide_phase == &"glide":
-		scarf_glide_stow_open = 1.0
-	elif preserve_stow_open and scarf_glide_phase == &"cancel":
-		scarf_glide_stow_open = 0.0
-	elif not preserve_stow_open:
-		scarf_glide_stow_open = 0.0
-	scarf_glide_phase = &"stowed"
-	scarf_glide_progress = 0.0
-	scarf_glide_bank = 0.0
-	scarf_glide_touchdown = false
-	if reset_used:
-		_scarf_glide_used_this_airtime = false
 
 
-func _advance_scarf_glide(delta: float) -> void:
-	if current_state != "Locomotion" and scarf_glide_phase in [&"deploy", &"glide"]:
-		_stow_scarf_glide()
-	match scarf_glide_phase:
-		&"deploy":
-			scarf_glide_progress = minf(
-				scarf_glide_progress + delta / maxf(config.scarf_glide_deploy_duration, 0.001), 1.0
-			)
-			if scarf_glide_progress >= 1.0:
-				scarf_glide_phase = &"glide"
-				scarf_glide_progress = 1.0
-		&"glide":
-			scarf_glide_progress = 1.0
-		&"stow":
-			scarf_glide_progress = minf(
-				scarf_glide_progress + delta / maxf(config.scarf_glide_stow_duration, 0.001), 1.0
-			)
-			if scarf_glide_progress >= 1.0:
-				scarf_glide_phase = &"stowed"
-				scarf_glide_progress = 0.0
-				scarf_glide_touchdown = false
-		&"cancel":
-			scarf_glide_progress = minf(
-				scarf_glide_progress + delta / maxf(config.scarf_glide_cancel_duration, 0.001), 1.0
-			)
-			if scarf_glide_progress >= 1.0:
-				scarf_glide_phase = &"stowed"
-				scarf_glide_progress = 0.0
-				scarf_glide_stow_open = 0.0
-	if current_state != "Locomotion" or scarf_glide_phase in [&"stowed", &"stow", &"cancel"]:
-		_update_scarf_bank(0.0, delta, 0.0)
 
 
-func _scarf_glide_open_amount() -> float:
-	if scarf_glide_phase == &"glide":
-		return 1.0
-	if scarf_glide_phase == &"deploy":
-		return clampf(scarf_glide_progress, 0.0, 1.0)
-	return 0.0
 
 
-func _update_scarf_bank(lateral_input: float, delta: float, glide_open: float) -> void:
-	var target := clampf(lateral_input, -1.0, 1.0) * clampf(glide_open, 0.0, 1.0)
-	var response := maxf(config.scarf_glide_bank_response, 0.0)
-	scarf_glide_bank = clampf(
-		lerpf(scarf_glide_bank, target, 1.0 - exp(-response * delta)), -1.0, 1.0
-	)
 
 
 # ---------------------------------------------------------------------------

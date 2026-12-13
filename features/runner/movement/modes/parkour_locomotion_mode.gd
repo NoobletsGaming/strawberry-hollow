@@ -26,7 +26,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 	var scarf_glide_control_velocity := Vector3.ZERO
 	var scarf_wind_carry_requested := Vector3.ZERO
 	var scarf_wind_carry_direction := Vector3.ZERO
-	var glide_open := _actor._scarf_glide_open_amount()
+	var glide_open := ParkourScarfMode._scarf_glide_open_amount(_actor)
 	if on_floor:
 		_actor._scarf_wind_carry_velocity = Vector3.ZERO
 		var snap_sprint_speed := sprinting and _can_snap_sprint_speed(_actor, horiz, wish)
@@ -38,7 +38,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 			# Keep the environment cap hard while allowing the authored tailwind bonus.
 			horiz = horiz.limit_length(_actor.external_walk_speed_cap)
 		if glide_open > 0.0:
-			_actor._update_scarf_bank(0.0, delta, 0.0)
+			ParkourScarfMode._update_scarf_bank(_actor, 0.0, delta, 0.0)
 	else:
 		if glide_open > 0.0:
 			var inside_wind_field := _actor._wind_field_inside
@@ -57,7 +57,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 				horiz = horiz.move_toward(target_v, _actor.config.scarf_glide_steer_accel * glide_open * delta)
 			else:
 				horiz = horiz.move_toward(Vector3.ZERO, _actor.config.scarf_glide_coast_decel * maxf(glide_open, 0.10) * delta)
-			_actor._update_scarf_bank(move_in.x, delta, glide_open)
+			ParkourScarfMode._update_scarf_bank(_actor, move_in.x, delta, glide_open)
 
 			if inside_wind_field:
 				var wind_target := ParkourWindMode._wind_flow_direction(_actor) * ParkourController.WIND_SCARF_GLIDE_MAX_CARRY_SPEED \
@@ -179,7 +179,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 		_actor.air_time = 0.0
 		var dry_scarf_touchdown := false
 		if _actor.was_falling and _actor.scarf_glide_phase in [&"deploy", &"glide"]:
-			_actor._stow_scarf_glide()
+			ParkourScarfMode._stow_scarf_glide(_actor)
 			dry_scarf_touchdown = ParkourSwimMode.get_active_water(_actor) == null
 			_actor.scarf_glide_touchdown = dry_scarf_touchdown
 		_actor._scarf_glide_used_this_airtime = false

@@ -89,7 +89,7 @@ static func request_jump(_actor: ParkourController) -> void:
 			_actor.juice.play_sfx("Whee")
 			_actor.juice.spawn_super_bounce_wind(_actor.global_position)
 		return
-	if _actor._consume_scarf_glide_cancel_action():
+	if ParkourScarfMode._consume_scarf_glide_cancel_action(_actor):
 		return
 
 	match _actor.current_state:
@@ -98,8 +98,8 @@ static func request_jump(_actor: ParkourController) -> void:
 				_execute_ground_jump(_actor)
 			elif _actor._jump_sequence == ParkourController.JumpSequence.FIRST_JUMP:
 				_execute_midair_jump(_actor)
-			elif _actor.can_deploy_scarf():
-				_actor._start_scarf_deploy()
+			elif ParkourScarfMode.can_deploy_scarf(_actor):
+				ParkourScarfMode._start_scarf_deploy(_actor)
 			else:
 				_actor.jump_buffer_timer = _actor.config.jump_buffer_duration
 		"Slide":

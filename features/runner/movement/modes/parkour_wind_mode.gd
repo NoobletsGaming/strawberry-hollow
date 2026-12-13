@@ -31,7 +31,7 @@ static func _update_scarf_wind_readouts(_actor: ParkourController) -> void:
 	_actor.scarf_wind_velocity = Vector3.ZERO
 	if not _is_scarf_wind_glide_active(_actor):
 		return
-	var opening := _actor._scarf_glide_open_amount()
+	var opening := ParkourScarfMode._scarf_glide_open_amount(_actor)
 	if opening <= 0.0:
 		return
 	_actor.scarf_wind_load = _wind_gust_weight(_actor) * opening

@@ -172,7 +172,7 @@ static func _balance_entry_progress(
 
 static func _commit_trampoline_bounce(_actor: ParkourController, base_velocity: float, super_multiplier: float) -> bool:
 	_actor._wall_run_entry_armed = false
-	_actor._clear_scarf_glide_phase(true, true)
+	ParkourScarfMode._clear_scarf_glide_phase(_actor, true, true)
 	_actor.trampoline_cooldown = 0.25
 	_actor._jump_sequence = ParkourController.JumpSequence.NONE
 	_actor.coyote_timer = 0.0
