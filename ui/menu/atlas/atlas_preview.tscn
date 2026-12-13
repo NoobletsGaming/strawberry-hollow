@@ -58,6 +58,17 @@ texture_pressed = ExtResource("4_back")
 texture_hover = ExtResource("4_back")
 texture_disabled = ExtResource("4_back")
 
+[node name="MyWorldsButton" type="Button" parent="DesignCanvas"]
+offset_left = 1090.0
+offset_top = 10.0
+offset_right = 1270.0
+offset_bottom = 74.0
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "My Worlds"
+accessibility_name = "My Worlds"
+accessibility_description = "Open your saved local worlds."
+
 [node name="DragHint" type="TextureRect" parent="DesignCanvas"]
 offset_left = 5.0
 offset_top = 643.0

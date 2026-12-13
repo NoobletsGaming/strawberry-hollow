@@ -272,6 +272,15 @@ func _check_runtime_atlas(record: Dictionary, expected_order: Array[StringName])
 	var back_button := atlas.get_node_or_null("DesignCanvas/BackButton") as Control
 	if not _check(back_button != null and back_button.get_node_or_null(back_button.focus_next) == pin, "Back focus should enter the configured default pin."):
 		return false
+	var my_worlds_button := atlas.get_node_or_null("DesignCanvas/MyWorldsButton") as Control
+	var zoom_slider := atlas.get_node_or_null("DesignCanvas/MapZoomControl/MapZoomSlider") as Control
+	if not _check(my_worlds_button != null and zoom_slider != null
+			and back_button.get_node_or_null(back_button.focus_next) == pin
+			and zoom_slider.get_node_or_null(zoom_slider.focus_next) == my_worlds_button
+			and my_worlds_button.get_node_or_null(my_worlds_button.focus_previous) == zoom_slider
+			and my_worlds_button.get_node_or_null(my_worlds_button.focus_next) == back_button,
+			"Tab should retain Back → default pin and include My Worlds between zoom and Back."):
+		return false
 	var character_button := postcard.get_node_or_null("CharacterPortrait") as Control
 	if not _check(character_button != null and character_button.get_node_or_null(character_button.focus_next) == launch_button, "Tab should reach Play from the character portrait."):
 		return false

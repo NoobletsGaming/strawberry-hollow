@@ -6,6 +6,7 @@ signal world_launch_requested(pin: Dictionary, destination_id: StringName)
 signal join_requested(address: String)
 signal join_cancelled
 signal continue_guest_requested
+signal my_worlds_opened(selected_world_id: String)
 
 const DESIGN_SIZE := Vector2(1280.0, 720.0)
 const MAP_DESIGN_SIZE := Vector2(1550.0, 720.0)
@@ -36,6 +37,8 @@ const POSTCARD_SCENE_PATH := "res://ui/menu/atlas/atlas_postcard.tscn"
 const AtlasWardrobeFlow := preload("res://ui/menu/atlas/atlas_wardrobe_flow.gd")
 const SettingsStore := preload("res://settings/game_settings.gd")
 const JoinDialog := preload("res://ui/menu/atlas/atlas_join_dialog.gd")
+const MyWorldsViewScene: PackedScene = preload("res://ui/menu/atlas/my_worlds/my_worlds_view.tscn")
+const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
 
 @export_file("*.json") var catalog_path: String = CATALOG.DEFAULT_PATH
 
@@ -44,6 +47,7 @@ const JoinDialog := preload("res://ui/menu/atlas/atlas_join_dialog.gd")
 @onready var landscape: Sprite2D = $DesignCanvas/Landscape
 @onready var world_map: Control = $DesignCanvas/MapViewport/WorldMap
 @onready var back_button: TextureButton = $DesignCanvas/BackButton
+@onready var _my_worlds_button: Button = $DesignCanvas/MyWorldsButton
 @onready var drag_hint: TextureRect = $DesignCanvas/DragHint
 @onready var _zoom_control: Panel = $DesignCanvas/MapZoomControl
 @onready var _zoom_slider: VSlider = $DesignCanvas/MapZoomControl/MapZoomSlider
@@ -105,6 +109,7 @@ var _postcard: Control
 var _pin_nodes: Dictionary = {}
 var _pin_tips_world: Dictionary = {}
 var _postcard_motion: Tween
+var _my_worlds_view: MyWorldsView
 var _pointer_down := false
 var _pointer_dragging := false
 var _slider_pointer_down := false
@@ -146,11 +151,18 @@ func _ready() -> void:
 	drag_hint.set("accessibility_description", "Drag or swipe across the map to explore the illustrated world.")
 	back_button.pressed.connect(_on_back_pressed)
 	StitchedBorder.attach(back_button, StitchedBorder.Profile.BACK_RIBBON, back_button.texture_normal)
+	_my_worlds_button.accessibility_name = "My Worlds"
+	_my_worlds_button.accessibility_description = "Open your saved local worlds."
+	_my_worlds_button.tooltip_text = "My Worlds"
+	_my_worlds_button.add_theme_font_size_override("font_size", 18)
+	BUTTON_STYLE.apply(_my_worlds_button, BUTTON_STYLE.Role.ACTION)
+	_my_worlds_button.pressed.connect(_on_my_worlds_button_pressed)
 	get_viewport().size_changed.connect(_fit_design_canvas)
 	resized.connect(_fit_design_canvas)
 	SafeArea.watch(self, _fit_design_canvas)
 	catalog.read_catalog(catalog_path)
 	_setup_postcard()
+	_setup_my_worlds_view()
 	_setup_pins()
 	if destination_order.is_empty():
 		if is_instance_valid(_postcard):
@@ -302,13 +314,75 @@ func _layout_session_notice() -> void:
 
 
 func set_region_transfer_mode(active: bool) -> void:
+	if active and is_my_worlds_open():
+		_close_my_worlds()
 	_region_transfer_mode = active
 	back_button.accessibility_name = "Back to game" if active else "Back"
 	back_button.accessibility_description = "Cancel the destination choice and return to the current region." if active else "Return to the title screen."
 	back_button.tooltip_text = "Back to game" if active else "Back to title"
 	if is_instance_valid(_postcard) and _postcard.has_method("set_region_transfer_mode"):
 		_postcard.call("set_region_transfer_mode", active)
+	_my_worlds_button.visible = not active
 	_update_focus_links()
+	if _interaction_enabled:
+		set_interaction_enabled(true)
+
+
+func _setup_my_worlds_view() -> void:
+	if is_instance_valid(_my_worlds_view):
+		return
+	_my_worlds_view = MyWorldsViewScene.instantiate() as MyWorldsView
+	if _my_worlds_view == null:
+		push_error("Could not instantiate the My Worlds view.")
+		return
+	_my_worlds_view.name = "MyWorldsView"
+	_my_worlds_view.z_index = 50
+	_my_worlds_view.hide()
+	add_child(_my_worlds_view)
+	_my_worlds_view.back_requested.connect(_close_my_worlds)
+
+
+func get_my_worlds_view() -> MyWorldsView:
+	if not is_instance_valid(_my_worlds_view):
+		_setup_my_worlds_view()
+	return _my_worlds_view
+
+
+func open_my_worlds(selected_world_id: String = "") -> void:
+	if _region_transfer_mode or is_instance_valid(_join_dialog) or is_instance_valid(_wardrobe_flow):
+		return
+	var view := get_my_worlds_view()
+	if view == null:
+		return
+	var restore_id := selected_world_id.strip_edges()
+	if restore_id.is_empty():
+		restore_id = view.selected_world_id
+	view.prepare_open(restore_id)
+	view.show()
+	cancel_touch_gesture()
+	_cancel_wheel_zoom()
+	_slider_pointer_down = false
+	set_interaction_enabled(_interaction_enabled)
+	view.focus_back()
+	my_worlds_opened.emit(restore_id)
+
+
+func is_my_worlds_open() -> bool:
+	return is_instance_valid(_my_worlds_view) and _my_worlds_view.is_visible_in_tree()
+
+
+func _close_my_worlds() -> void:
+	if not is_my_worlds_open():
+		return
+	_my_worlds_view.hide()
+	set_interaction_enabled(_interaction_enabled)
+	_update_focus_links()
+	if _interaction_enabled and _my_worlds_button.is_visible_in_tree():
+		_my_worlds_button.grab_focus.call_deferred()
+
+
+func _on_my_worlds_button_pressed() -> void:
+	open_my_worlds()
 
 
 func _setup_postcard() -> void:
@@ -379,7 +453,7 @@ func set_last_join_address(address: String) -> void:
 
 
 func launch_selected_destination() -> void:
-	if not _launch_is_enabled():
+	if is_my_worlds_open() or not _launch_is_enabled():
 		return
 	if is_instance_valid(_join_dialog):
 		_dispose_join_dialog()
@@ -391,7 +465,7 @@ func launch_selected_destination() -> void:
 
 
 func _open_join_dialog() -> void:
-	if not _interaction_enabled or _region_transfer_mode or not _launch_is_enabled() \
+	if not _interaction_enabled or is_my_worlds_open() or _region_transfer_mode or not _launch_is_enabled() \
 			or is_instance_valid(_join_dialog):
 		return
 	_pointer_down = false
@@ -480,6 +554,7 @@ func _fit_design_canvas() -> void:
 		design_canvas.size = viewport_bounds.size / _layout_scale
 		design_canvas.scale = Vector2.ONE * _layout_scale
 		_layout_zoom_control()
+		_layout_my_worlds_button(safe_local)
 		_layout_session_notice()
 		return
 	_cancel_wheel_zoom()
@@ -515,6 +590,7 @@ func _fit_design_canvas() -> void:
 		_layout_side_postcard(safe_local, postcard_scale)
 	_map_scale = minf(1.0, _map_bounds.size.y / MAP_DESIGN_SIZE.y)
 	_layout_zoom_control()
+	_layout_my_worlds_button(safe_local)
 	var display_scale := _effective_map_scale()
 	var map_geometry_changed := not _layout_initialized or previous_map_bounds != _map_bounds \
 		or not is_equal_approx(previous_map_scale, display_scale)
@@ -593,6 +669,24 @@ func _layout_zoom_control() -> void:
 	_update_zoom_controls()
 
 
+func _layout_my_worlds_button(safe_local: Rect2) -> void:
+	if not is_instance_valid(_my_worlds_button) or not safe_local.has_area():
+		return
+	var postcard_is_visible := is_instance_valid(_postcard) and _postcard.is_visible_in_tree()
+	var button_bounds := _map_bounds if postcard_is_visible and _map_bounds.has_area() else safe_local
+	var window_scale := _design_to_window_scale()
+	var width := minf(
+		maxf(184.0, 112.0 / window_scale.x),
+		maxf(1.0, safe_local.size.x - 24.0 / window_scale.x)
+	)
+	var height := maxf(60.0, 48.0 / window_scale.y)
+	_my_worlds_button.size = Vector2(width, height)
+	_my_worlds_button.position = Vector2(
+		button_bounds.end.x - width - 12.0 / window_scale.x,
+		safe_local.position.y + 10.0 / window_scale.y
+	)
+
+
 func _design_to_window_scale() -> Vector2:
 	var final_scale := get_viewport().get_final_transform().get_scale()
 	return Vector2(
@@ -636,10 +730,15 @@ func fit_to_visible_area() -> void:
 
 
 func focus_back() -> void:
+	if is_my_worlds_open():
+		_my_worlds_view.focus_back()
+		return
 	back_button.grab_focus()
 
 
 func get_selected_destination_name() -> String:
+	if is_my_worlds_open():
+		return _my_worlds_view.get_selected_world_name()
 	var record: Variant = catalog.destinations.get(selected_destination_id)
 	if record is Dictionary:
 		var title := str(record.get("title", ""))
@@ -649,6 +748,8 @@ func get_selected_destination_name() -> String:
 
 
 func slide_postcard_right(duration: float = 0.3) -> Tween:
+	if is_my_worlds_open():
+		return _my_worlds_view.slide_right(duration)
 	if not is_instance_valid(_postcard):
 		return null
 	_kill_postcard_motion()
@@ -660,6 +761,8 @@ func slide_postcard_right(duration: float = 0.3) -> Tween:
 
 
 func restore_postcard(duration: float = 0.2) -> Tween:
+	if is_my_worlds_open():
+		return _my_worlds_view.restore_panel(duration)
 	if not is_instance_valid(_postcard):
 		return null
 	_kill_postcard_motion()
@@ -677,12 +780,18 @@ func _kill_postcard_motion() -> void:
 
 
 func set_launch_pending(pending: bool) -> void:
+	if is_my_worlds_open():
+		_my_worlds_view.set_launch_pending(pending)
+		return
 	if is_instance_valid(_postcard) and _postcard.has_method("set_launch_pending"):
 		_postcard.call("set_launch_pending", pending)
 	_update_focus_links()
 
 
 func show_launch_error(message: String) -> void:
+	if is_my_worlds_open():
+		_my_worlds_view.show_launch_error(message)
+		return
 	if is_instance_valid(_postcard) and _postcard.has_method("show_launch_error"):
 		_postcard.call("show_launch_error", message)
 	_update_focus_links()
@@ -698,30 +807,35 @@ func set_interaction_enabled(enabled: bool) -> void:
 		cancel_touch_gesture()
 		_cancel_wheel_zoom()
 		_slider_pointer_down = false
-	_android_map_touch.set_active(enabled)
 	_interaction_enabled = enabled
-	back_button.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
-	back_button.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
-	map_viewport.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
-	_zoom_slider.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
-	_zoom_slider.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+	var atlas_enabled := enabled and not is_my_worlds_open()
+	_android_map_touch.set_active(atlas_enabled)
+	back_button.mouse_filter = Control.MOUSE_FILTER_STOP if atlas_enabled else Control.MOUSE_FILTER_IGNORE
+	back_button.focus_mode = Control.FOCUS_ALL if atlas_enabled else Control.FOCUS_NONE
+	_my_worlds_button.mouse_filter = Control.MOUSE_FILTER_STOP if atlas_enabled and not _region_transfer_mode else Control.MOUSE_FILTER_IGNORE
+	_my_worlds_button.focus_mode = Control.FOCUS_ALL if atlas_enabled and not _region_transfer_mode else Control.FOCUS_NONE
+	map_viewport.focus_mode = Control.FOCUS_ALL if atlas_enabled else Control.FOCUS_NONE
+	_zoom_slider.mouse_filter = Control.MOUSE_FILTER_STOP if atlas_enabled else Control.MOUSE_FILTER_IGNORE
+	_zoom_slider.focus_mode = Control.FOCUS_ALL if atlas_enabled else Control.FOCUS_NONE
 	for pin in _pin_nodes.values():
-		pin.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
-		pin.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+		pin.mouse_filter = Control.MOUSE_FILTER_STOP if atlas_enabled else Control.MOUSE_FILTER_IGNORE
+		pin.focus_mode = Control.FOCUS_ALL if atlas_enabled else Control.FOCUS_NONE
 	if is_instance_valid(_portrait_button):
-		_portrait_button.disabled = not enabled
-		_portrait_button.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+		_portrait_button.disabled = not atlas_enabled
+		_portrait_button.focus_mode = Control.FOCUS_ALL if atlas_enabled else Control.FOCUS_NONE
 	if is_instance_valid(_postcard):
 		var launch_button := _postcard.get_node_or_null("LaunchButton") as BaseButton
 		if launch_button != null:
-			launch_button.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
-			launch_button.focus_mode = Control.FOCUS_ALL if enabled and _launch_is_enabled() else Control.FOCUS_NONE
+			launch_button.mouse_filter = Control.MOUSE_FILTER_STOP if atlas_enabled else Control.MOUSE_FILTER_IGNORE
+			launch_button.focus_mode = Control.FOCUS_ALL if atlas_enabled and _launch_is_enabled() else Control.FOCUS_NONE
 		var join_button := _postcard.get_node_or_null("JoinByIPButton") as BaseButton
 		if join_button != null:
-			join_button.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
-			join_button.focus_mode = Control.FOCUS_ALL if enabled and _join_is_enabled() else Control.FOCUS_NONE
-			join_button.disabled = not enabled or not _join_is_enabled()
-	if enabled:
+			join_button.mouse_filter = Control.MOUSE_FILTER_STOP if atlas_enabled else Control.MOUSE_FILTER_IGNORE
+			join_button.focus_mode = Control.FOCUS_ALL if atlas_enabled and _join_is_enabled() else Control.FOCUS_NONE
+			join_button.disabled = not atlas_enabled or not _join_is_enabled()
+	if is_instance_valid(_my_worlds_view):
+		_my_worlds_view.set_interaction_enabled(enabled)
+	if atlas_enabled:
 		_update_focus_links()
 
 
@@ -749,7 +863,7 @@ func handle_raw_touch_event(event: InputEvent) -> bool:
 		return false
 	if event.device == InputEvent.DEVICE_ID_EMULATION or Input.emulate_mouse_from_touch:
 		return false
-	if not _interaction_enabled or is_instance_valid(_join_dialog) \
+	if is_my_worlds_open() or not _interaction_enabled or is_instance_valid(_join_dialog) \
 			or is_instance_valid(_wardrobe_flow):
 		return false
 	if _slider_pointer_down:
@@ -856,12 +970,13 @@ func _clear_touch_tracking() -> void:
 
 
 func _is_interactive_map_position(screen_position: Vector2) -> bool:
-	if not _interaction_enabled or not is_instance_valid(map_viewport) or not map_viewport.is_visible_in_tree():
+	if is_my_worlds_open() or not _interaction_enabled or not is_instance_valid(map_viewport) \
+			or not map_viewport.is_visible_in_tree():
 		return false
 	var map_rect := map_viewport.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, map_viewport.size)
 	if not map_rect.has_point(screen_position):
 		return false
-	for control in [back_button, _postcard, _zoom_control]:
+	for control in [back_button, _my_worlds_button, _postcard, _zoom_control]:
 		if not is_instance_valid(control) or not control.is_visible_in_tree():
 			continue
 		var control_rect: Rect2 = control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
@@ -965,14 +1080,35 @@ func _reveal_focused_pin(destination_id: StringName) -> void:
 
 
 func _update_focus_links() -> void:
+	var atlas_enabled := _interaction_enabled and not is_my_worlds_open()
+	var my_worlds_available := atlas_enabled and not _region_transfer_mode
+	_my_worlds_button.focus_mode = Control.FOCUS_ALL if my_worlds_available else Control.FOCUS_NONE
+	_my_worlds_button.mouse_filter = Control.MOUSE_FILTER_STOP if my_worlds_available else Control.MOUSE_FILTER_IGNORE
+	_my_worlds_button.disabled = not my_worlds_available
+	if not atlas_enabled:
+		return
 	_zoom_slider.focus_mode = Control.FOCUS_ALL if _interaction_enabled else Control.FOCUS_NONE
 	if destination_order.is_empty():
 		back_button.focus_neighbor_right = back_button.get_path_to(_zoom_slider)
 		back_button.focus_neighbor_bottom = back_button.get_path_to(_zoom_slider)
-		back_button.focus_previous = back_button.get_path_to(_zoom_slider)
-		back_button.focus_next = back_button.get_path_to(_zoom_slider)
-		_zoom_slider.focus_previous = _zoom_slider.get_path_to(back_button)
-		_zoom_slider.focus_next = _zoom_slider.get_path_to(back_button)
+		back_button.focus_previous = back_button.get_path_to(
+			_my_worlds_button if my_worlds_available else _zoom_slider
+		)
+		if my_worlds_available:
+			back_button.focus_next = back_button.get_path_to(_zoom_slider)
+			_my_worlds_button.focus_neighbor_left = _my_worlds_button.get_path_to(back_button)
+			_my_worlds_button.focus_neighbor_right = _my_worlds_button.get_path_to(_zoom_slider)
+			_my_worlds_button.focus_neighbor_top = _my_worlds_button.get_path_to(back_button)
+			_my_worlds_button.focus_neighbor_bottom = _my_worlds_button.get_path_to(_zoom_slider)
+		else:
+			back_button.focus_next = back_button.get_path_to(_zoom_slider)
+			_zoom_slider.focus_previous = _zoom_slider.get_path_to(back_button)
+		_zoom_slider.focus_next = _zoom_slider.get_path_to(
+			_my_worlds_button if my_worlds_available else back_button
+		)
+		if my_worlds_available:
+			_my_worlds_button.focus_previous = _my_worlds_button.get_path_to(_zoom_slider)
+			_my_worlds_button.focus_next = _my_worlds_button.get_path_to(back_button)
 		_zoom_slider.focus_neighbor_left = _zoom_slider.get_path_to(map_viewport)
 		_zoom_slider.focus_neighbor_right = _zoom_slider.get_path_to(back_button)
 		return
@@ -983,8 +1119,13 @@ func _update_focus_links() -> void:
 	back_button.focus_neighbor_bottom = back_button.get_path_to(selected_pin)
 	back_button.focus_neighbor_left = back_button.get_path_to(back_button)
 	back_button.focus_neighbor_top = back_button.get_path_to(back_button)
-	back_button.focus_next = back_button.get_path_to(selected_pin)
 	back_button.focus_previous = back_button.get_path_to(_zoom_slider)
+	back_button.focus_next = back_button.get_path_to(selected_pin)
+	if my_worlds_available:
+		_my_worlds_button.focus_neighbor_left = _my_worlds_button.get_path_to(back_button)
+		_my_worlds_button.focus_neighbor_right = _my_worlds_button.get_path_to(map_viewport)
+		_my_worlds_button.focus_neighbor_top = _my_worlds_button.get_path_to(back_button)
+		_my_worlds_button.focus_neighbor_bottom = _my_worlds_button.get_path_to(selected_pin)
 	if not is_instance_valid(_postcard):
 		return
 	var launch_button := _postcard.get_node_or_null("LaunchButton") as BaseButton
@@ -1021,6 +1162,8 @@ func _update_focus_links() -> void:
 		var previous_node: Control = _pin_nodes[previous_id]
 		pin.focus_next = pin.get_path_to(next_node)
 		pin.focus_previous = pin.get_path_to(previous_node)
+	if my_worlds_available:
+		selected_pin.focus_previous = selected_pin.get_path_to(back_button)
 	launch_button.focus_neighbor_left = launch_button.get_path_to(_portrait_button)
 	launch_button.focus_neighbor_top = launch_button.get_path_to(join_button if join_enabled else selected_pin)
 	launch_button.focus_neighbor_right = launch_button.get_path_to(_zoom_slider)
@@ -1029,12 +1172,19 @@ func _update_focus_links() -> void:
 	launch_button.focus_next = launch_button.get_path_to(join_button if join_enabled else _zoom_slider)
 	var last_card_action: Control = join_button if join_enabled else (launch_button if launch_enabled else _portrait_button)
 	_zoom_slider.focus_previous = _zoom_slider.get_path_to(last_card_action)
-	_zoom_slider.focus_next = _zoom_slider.get_path_to(back_button)
+	_zoom_slider.focus_next = _zoom_slider.get_path_to(
+		_my_worlds_button if my_worlds_available else back_button
+	)
 	_zoom_slider.focus_neighbor_left = _zoom_slider.get_path_to(selected_pin)
 	_zoom_slider.focus_neighbor_right = _zoom_slider.get_path_to(back_button)
 	_zoom_slider.focus_neighbor_top = _zoom_slider.get_path_to(_zoom_slider)
 	_zoom_slider.focus_neighbor_bottom = _zoom_slider.get_path_to(_zoom_slider)
-	back_button.focus_previous = back_button.get_path_to(_zoom_slider)
+	back_button.focus_previous = back_button.get_path_to(
+		_my_worlds_button if my_worlds_available else _zoom_slider
+	)
+	if my_worlds_available:
+		_my_worlds_button.focus_previous = _my_worlds_button.get_path_to(_zoom_slider)
+		_my_worlds_button.focus_next = _my_worlds_button.get_path_to(back_button)
 	_portrait_button.focus_neighbor_left = _portrait_button.get_path_to(selected_pin)
 	_portrait_button.focus_neighbor_right = _portrait_button.get_path_to(launch_button if launch_enabled else back_button)
 	_portrait_button.focus_previous = _portrait_button.get_path_to(selected_pin)
@@ -1089,6 +1239,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if is_instance_valid(_wardrobe_flow):
 		return
+	if is_my_worlds_open():
+		return
 	if not _interaction_enabled:
 		return
 	if event is InputEventMouseButton:
@@ -1110,7 +1262,7 @@ func _notification(what: int) -> void:
 		_cancel_wheel_zoom()
 		_slider_pointer_down = false
 		_android_map_touch.set_active(false)
-	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and _interaction_enabled:
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and _interaction_enabled and not is_my_worlds_open():
 		_android_map_touch.set_active(true)
 
 
@@ -1230,6 +1382,16 @@ func _handle_navigation_action(event: InputEvent) -> void:
 		return
 	if focus_owner == back_button:
 		if direction in [&"ui_right", &"ui_down"]:
+			_focus_selected_pin()
+		else:
+			map_viewport.grab_focus()
+			_pan_from_direction(direction)
+		get_viewport().set_input_as_handled()
+		return
+	if focus_owner == _my_worlds_button:
+		if direction in [&"ui_left", &"ui_up"]:
+			back_button.grab_focus()
+		elif direction == &"ui_down":
 			_focus_selected_pin()
 		else:
 			map_viewport.grab_focus()
@@ -1454,7 +1616,7 @@ func _selected_world_pin() -> Dictionary:
 
 
 func _on_postcard_launch_requested() -> void:
-	if not _interaction_enabled or not _launch_is_enabled():
+	if is_my_worlds_open() or not _interaction_enabled or not _launch_is_enabled():
 		return
 	var pin := _selected_world_pin()
 	if not pin.is_empty():

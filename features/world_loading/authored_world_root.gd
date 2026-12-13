@@ -242,6 +242,16 @@ func return_to_atlas(destination_id: StringName = &"", notice: String = "") -> v
 	_runner_entry.hud.return_to_atlas(target_id, notice)
 
 
+## Enable the local-world Pause → Options route through this root's typed entry.
+func configure_pause_atlas_return() -> bool:
+	if not WorldFormatScript.is_canonical_uuid(String(_atlas_destination_id)):
+		return false
+	if not is_instance_valid(_runner_entry.hud):
+		return false
+	_runner_entry.hud.pause_atlas_return_destination = _atlas_destination_id
+	return _runner_entry.hud.pause_atlas_return_destination == _atlas_destination_id
+
+
 ## The editor-facing service bundle for this live shared entry. Pinned and
 ## historical sources have no durable writer; a disposable playtest exposes
 ## only its isolated transaction workspace.

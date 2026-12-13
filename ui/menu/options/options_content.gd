@@ -40,6 +40,7 @@ const TOUCH_BINDINGS := [
 
 var host := Host.TITLE
 var compact := false
+var returns_to_atlas := false
 var settings: SettingsStore
 var modal_host: Control
 var section := Section.AUDIO
@@ -82,8 +83,14 @@ func _ready() -> void:
 	_build_pages()
 	var caption := "Quit to Main Menu" if host == Host.PAUSE else "Back"
 	var control_name := "QuitToMainMenuButton" if host == Host.PAUSE else "BackButton"
+	if host == Host.PAUSE and returns_to_atlas:
+		caption = "Return to Atlas"
+		control_name = "ReturnToAtlasButton"
 	var role := BUTTON_STYLE.Role.ACTION if host == Host.PAUSE else BUTTON_STYLE.Role.RESUME
 	_footer = _button(self, control_name, caption, role)
+	if control_name == "ReturnToAtlasButton":
+		_footer.accessibility_name = "Return to Atlas"
+		_footer.accessibility_description = "Return to this local world in the Atlas."
 	_footer.pressed.connect(leave_requested.emit)
 	if settings != null:
 		settings.setting_changed.connect(_refresh_setting)

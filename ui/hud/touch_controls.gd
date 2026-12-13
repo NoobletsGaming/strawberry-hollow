@@ -42,6 +42,7 @@ signal lan_transfer_response_requested(follow: bool)
 
 var _mobile := false
 var _previously_paused := false
+var pause_atlas_return_destination: StringName = &""
 var _menu_owner_tree: SceneTree
 var _quit_policy_tree: SceneTree
 var _root: Control
@@ -491,6 +492,7 @@ func _prepare_journal() -> void:
 		_journal = Journal.new()
 		_journal.name = "Journal"
 		_journal.configure(_mobile)
+		_journal.returns_to_atlas = not pause_atlas_return_destination.is_empty()
 		_menu_root.add_child(_journal)
 		_journal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_journal.resume_requested.connect(set_menu_open.bind(false))
@@ -931,6 +933,9 @@ func _restore_quit_on_back() -> void:
 
 func _quit_to_main_menu() -> void:
 	if not menu_open or not is_inside_tree():
+		return
+	if not pause_atlas_return_destination.is_empty():
+		return_to_atlas(pause_atlas_return_destination)
 		return
 	var tree := get_tree()
 	if tree == null:
