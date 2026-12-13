@@ -26,6 +26,7 @@ const WorldFormatScript: Script = preload("res://addons/sh_world_format/world_fo
 const WorldAuthoringEditsScript: Script = preload("res://features/world_authoring/edits/world_authoring_edits.gd")
 const WorldAuthoringFeatureAdapterScript: Script = preload("res://features/world_authoring/world_authoring_feature_adapter.gd")
 const TerrainAuthoringAdapterScript: Script = preload("res://features/terrain/authoring/terrain_authoring_adapter.gd")
+const TerrainWaterRuntimeScript: Script = preload("res://features/water/authoring/authored_terrain_water_runtime.gd")
 const Terrain3DAdapterScript: Script = preload("res://addons/sh_terrain/terrain3d_adapter.gd")
 const TerrainBrushScript: Script = preload("res://addons/sh_terrain/brush.gd")
 const WorldFixtureRuntimeScript: Script = preload("res://features/world_editor/fixtures/world_fixture_runtime.gd")
@@ -50,6 +51,7 @@ var runner: ParkourController
 var plant_proximity_response: PlantProximityResponse
 var streamer: WorldChunkStreamer
 var terrain: Node3D
+var terrain_water_runtime: AuthoredTerrainWaterRuntime
 var world_sky: Node
 var authoring_service: WorldAuthoringService
 var fixture_runtime: WorldFixtureRuntime
@@ -948,6 +950,7 @@ func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) 
 		if _render_snapshot.get("chunks", {}).get(cell, {}) != target.get("chunks", {}).get(cell, {}):
 			changed.append(cell)
 	var terrain_cells := _terrain_cells_changed(_render_snapshot, target)
+	var water_cells := _water_cells_changed(_render_snapshot, target)
 	if changed.is_empty() and terrain_cells.is_empty():
 		_render_snapshot = target
 		_asset_scenes = asset_scenes.duplicate()
@@ -956,6 +959,7 @@ func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) 
 			push_error("Authored world could not synchronize fixture views for an unchanged snapshot.")
 		return true
 	var terrain_lease: Dictionary = {}
+	var water_lease: Dictionary = {}
 	var runner_adjustment: Dictionary = {"ok": true, "adjust": false}
 	if not terrain_cells.is_empty():
 		if not is_instance_valid(terrain):
@@ -970,25 +974,48 @@ func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) 
 		if not bool(runner_adjustment.get("ok", false)):
 			Terrain3DAdapterScript.rollback_patch(terrain_lease)
 			return false
+	if not water_cells.is_empty():
+		if not is_instance_valid(terrain_water_runtime):
+			if not terrain_lease.is_empty():
+				Terrain3DAdapterScript.rollback_patch(terrain_lease)
+			return false
+		water_lease = terrain_water_runtime.stage_patch(target, water_cells)
+		if water_lease.is_empty():
+			if not terrain_lease.is_empty():
+				Terrain3DAdapterScript.rollback_patch(terrain_lease)
+			return false
 	var streamer_lease: Dictionary = {}
 	if not changed.is_empty():
 		if not is_instance_valid(streamer):
+			if not water_lease.is_empty():
+				terrain_water_runtime.rollback_patch(water_lease)
 			if not terrain_lease.is_empty():
 				Terrain3DAdapterScript.rollback_patch(terrain_lease)
 			return false
 		var build := Callable(self, "_build_chunk_from_snapshot").bind(target, asset_scenes)
 		streamer_lease = streamer.stage_factory_replacements(changed, build)
 		if streamer_lease.is_empty():
+			if not water_lease.is_empty():
+				terrain_water_runtime.rollback_patch(water_lease)
 			if not terrain_lease.is_empty():
 				Terrain3DAdapterScript.rollback_patch(terrain_lease)
 			return false
 	if not terrain_lease.is_empty() and not Terrain3DAdapterScript.commit_patch(terrain_lease):
 		if not streamer_lease.is_empty():
 			streamer.rollback_factory_replacements(streamer_lease)
+		if not water_lease.is_empty():
+			terrain_water_runtime.rollback_patch(water_lease)
 		Terrain3DAdapterScript.rollback_patch(terrain_lease)
+		return false
+	if not water_lease.is_empty() and not terrain_water_runtime.commit_patch(water_lease):
+		terrain_water_runtime.rollback_patch(water_lease)
+		if not terrain_lease.is_empty():
+			Terrain3DAdapterScript.rollback_patch(terrain_lease)
 		return false
 	if not streamer_lease.is_empty() and not streamer.commit_factory_replacements(streamer_lease):
 		streamer.rollback_factory_replacements(streamer_lease)
+		if not water_lease.is_empty():
+			terrain_water_runtime.rollback_patch(water_lease)
 		if not terrain_lease.is_empty():
 			Terrain3DAdapterScript.rollback_patch(terrain_lease)
 		return false
@@ -997,6 +1024,8 @@ func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) 
 			TerrainAuthoringAdapterScript.restore_runner_adjustment(runner_adjustment)
 		if not streamer_lease.is_empty():
 			streamer.rollback_factory_replacements(streamer_lease)
+		if not water_lease.is_empty():
+			terrain_water_runtime.rollback_patch(water_lease)
 		if not terrain_lease.is_empty():
 			Terrain3DAdapterScript.rollback_patch(terrain_lease)
 		return false
@@ -1004,6 +1033,8 @@ func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) 
 	_asset_scenes = asset_scenes.duplicate()
 	if not terrain_lease.is_empty() and not Terrain3DAdapterScript.finalize_patch(terrain_lease):
 		push_error("Authored world could not finalize a terrain snapshot replacement.")
+	if not water_lease.is_empty() and not terrain_water_runtime.finalize_patch(water_lease):
+		push_error("Authored world could not finalize a water snapshot replacement.")
 	if not streamer_lease.is_empty() and not streamer.finalize_factory_replacements(streamer_lease):
 		push_error("Authored world could not finalize a snapshot replacement.")
 	if fixture_runtime != null and not fixture_runtime.synchronize_snapshot(
@@ -1051,6 +1082,23 @@ func _terrain_cells_changed(before_snapshot: Dictionary,
 		var after_controls: Array = TerrainAuthoringAdapterScript.effective_control_samples(
 			cell, after_chunk, _terrain_baseline_snapshot)
 		if before_controls != after_controls:
+			changed.append(cell)
+	return changed
+
+
+func _water_cells_changed(before_snapshot: Dictionary,
+		after_snapshot: Dictionary) -> Array[Vector2i]:
+	var changed: Array[Vector2i] = []
+	var before_chunks: Dictionary = before_snapshot.get("chunks", {})
+	var after_chunks: Dictionary = after_snapshot.get("chunks", {})
+	for cell: Vector2i in _sorted_unique_cells(before_chunks.keys() + after_chunks.keys()):
+		if not before_chunks.has(cell) or not after_chunks.has(cell):
+			continue
+		var before_chunk: Dictionary = before_chunks[cell]
+		var after_chunk: Dictionary = after_chunks[cell]
+		if before_chunk.get("height_samples_m") != after_chunk.get("height_samples_m") \
+				or before_chunk.get("water_volume_samples_m3", []) \
+				!= after_chunk.get("water_volume_samples_m3", []):
 			changed.append(cell)
 	return changed
 
@@ -1268,6 +1316,13 @@ func _build_terrain(chunks: Dictionary) -> bool:
 	interactive_meadow.set("terrain", terrain)
 	interactive_meadow.set("authored_clearings", [])
 	add_child(interactive_meadow)
+	terrain_water_runtime = TerrainWaterRuntimeScript.new() as AuthoredTerrainWaterRuntime
+	if terrain_water_runtime == null:
+		return false
+	terrain_water_runtime.name = "AuthoredTerrainWaterRuntime"
+	add_child(terrain_water_runtime)
+	if not terrain_water_runtime.configure_snapshot(_render_snapshot):
+		return false
 	return true
 
 

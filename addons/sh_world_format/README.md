@@ -11,9 +11,10 @@ runtime catalog.
 
 - Godot 4.7.2 or later in the Godot 4.7 API line.
 - No addon or runtime dependencies.
-- Format `sh_world`, schema versions 1 and 2. Version 2 adds terrain material
-  samples and one catalog-declared ordered-reference record; version 1 remains
-  byte-for-byte stable for legacy revisions.
+- Format `sh_world`, schema versions 1, 2, and 3. Version 2 adds terrain
+  material samples and catalog-declared ordered-reference records. Version 3
+  adds connected-water volume samples. Existing version 1 and version 2 chunk
+  bytes remain unchanged when those chunks do not contain water.
 - The addon has no runtime files to write. Callers decide where verified bytes
   are stored and when a fully validated revision becomes active.
 - Asset and environment aliases are reserved for a later schema version. In
@@ -216,7 +217,28 @@ There is no arbitrary placement extension bag. Future data remains a strict
 schema addition with catalog-declared policy. `encode_chunk(chunk)` chooses
 the minimum schema required by the chunk, while
 `encode_chunk(chunk, version)` can select one explicitly. The v1 chunk field
-order and bytes are unchanged.
+order and bytes are unchanged. Existing v2 chunk field order and bytes also
+remain unchanged.
+
+## Version 3 records
+
+Version 3 adds an optional per-sample water volume field to chunks:
+
+```json
+{
+  "cell": [0, 0],
+  "height_samples_m": [0.0],
+  "water_volume_samples_m3": [0.25],
+  "placements": []
+}
+```
+
+`water_volume_samples_m3`, when present, contains exactly 4,096 finite values
+in cubic metres in the same Z-row order as terrain heights. Every value must be
+between 0 and 10,000 inclusive. Water is absent from versions 1 and 2; those
+readers fail closed with `unsupported_version` when they encounter the field.
+Chunks with controls or ordered references still require only version 2, and
+unchanged version 1 and version 2 records keep their original canonical bytes.
 
 ## Cell math
 
@@ -252,8 +274,9 @@ negative boundary remainder may be clamped to the largest float32 below 64 m
   order; `-1` selects the minimum schema required by the chunk. It returns
   empty bytes for invalid input. Registered asset checks happen in `read_level`.
 - `required_schema_version_for_chunk(chunk: Dictionary) -> int`: reports the
-  minimum version implied by explicit v2 fields so revision stores can promote
-  the manifest before writing. Strict validation remains in `encode_chunk`.
+  minimum version implied by controls, ordered references, or water fields so
+  revision stores can promote the manifest before writing. Strict validation
+  remains in `encode_chunk`.
 - `required_catalog_minor_for_chunk(chunk: Dictionary, catalog: Dictionary = {}) -> int`:
   reports the minimum catalog minor required by a typed feature record so
   revision stores can promote the manifest requirement before writing.
@@ -264,7 +287,9 @@ negative boundary remainder may be clamped to the largest float32 below 64 m
 - `local_for_position(world_position: Vector3) -> Vector3`.
 - `world_for_position(cell: Vector2i, local_position: Vector3) -> Vector3`.
 - Constants: `FORMAT_NAME`, `LEGACY_SCHEMA_VERSION`, `SCHEMA_VERSION` (latest,
-  currently 2), `CELL_SIZE_M`, `HEIGHT_SAMPLE_COUNT`,
+  currently 3), named thresholds `SCHEMA_VERSION_WITH_TERRAIN_CONTROLS`,
+  `SCHEMA_VERSION_WITH_PLACEMENT_FEATURE_DATA`, and
+  `SCHEMA_VERSION_WITH_WATER_VOLUME`, `CELL_SIZE_M`, `HEIGHT_SAMPLE_COUNT`,
   `CONTROL_SAMPLE_COUNT`, and input/count limits.
 
 ### `SHWorldFormat.Result`

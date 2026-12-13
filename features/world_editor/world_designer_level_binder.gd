@@ -15,6 +15,8 @@ const ToolSelectorScript := preload("res://features/world_editor/world_designer_
 const FoliageAuthoringAdapterScript := preload("res://features/vegetation/brush_authoring/foliage_world_authoring_adapter.gd")
 const FoliagePanelScript := preload("res://features/world_editor/world_designer_foliage_panel.gd")
 const BrushLibraryScript := preload("res://features/vegetation/brush_authoring/my_brushes_library.gd")
+const WaterAuthoringAdapterScript := preload("res://features/water/authoring/water_authoring_adapter.gd")
+const WaterPanelScript := preload("res://features/world_editor/world_designer_water_panel.gd")
 
 var _authored_root: AuthoredWorldRoot
 var _runner_read: ChibiRunnerReadView
@@ -36,6 +38,8 @@ var _terrain_authoring_adapter: WorldAuthoringFeatureAdapter
 var _terrain_panel: WorldDesignerTerrainPanel
 var _foliage_authoring_adapter: WorldAuthoringFeatureAdapter
 var _foliage_panel: WorldDesignerFoliagePanel
+var _water_authoring_adapter: WorldAuthoringFeatureAdapter
+var _water_panel: WorldDesignerWaterPanel
 var _brush_library: MyBrushesLibrary
 var _brush_library_scope: SaveScope
 var _tool_selector: WorldDesignerToolSelector
@@ -91,6 +95,10 @@ func bind_authored_world(
 	_foliage_authoring_adapter = FoliageAuthoringAdapterScript.new() as WorldAuthoringFeatureAdapter
 	if _foliage_authoring_adapter == null \
 			or not world_root.register_authoring_feature_adapter(_foliage_authoring_adapter):
+		return false
+	_water_authoring_adapter = WaterAuthoringAdapterScript.new() as WorldAuthoringFeatureAdapter
+	if _water_authoring_adapter == null \
+			or not world_root.register_authoring_feature_adapter(_water_authoring_adapter):
 		return false
 	var context := WorldDesignerContext.new()
 	context.world_root = world_root
@@ -405,6 +413,19 @@ func _on_editor_opened() -> void:
 			_foliage_panel.detach_from_editor()
 		_foliage_panel = null
 		push_warning("Designer foliage controls could not be attached.")
+	_water_panel = WaterPanelScript.new() as WorldDesignerWaterPanel
+	if _water_panel == null or not _water_panel.bind(self, _authored_root,
+			editor, _authored_root.terrain_water_runtime):
+		if is_instance_valid(_water_panel):
+			_water_panel.detach_from_editor()
+		_water_panel = null
+		push_warning("Designer water controls could not be prepared.")
+	else:
+		_water_panel.set_active_feature(&"placement")
+		if not _water_panel.attach_to_editor():
+			_water_panel.detach_from_editor()
+			_water_panel = null
+			push_warning("Designer water controls could not be attached.")
 	if placement_ready and _placement_panel != null:
 		if not _placement_panel.tool_selected.is_connected(_on_editor_tool_selected):
 			_placement_panel.tool_selected.connect(_on_editor_tool_selected)
@@ -414,6 +435,9 @@ func _on_editor_opened() -> void:
 	if _foliage_panel != null:
 		if not _foliage_panel.tool_selected.is_connected(_on_editor_tool_selected):
 			_foliage_panel.tool_selected.connect(_on_editor_tool_selected)
+	if _water_panel != null:
+		if not _water_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_water_panel.tool_selected.connect(_on_editor_tool_selected)
 	_tool_selector = ToolSelectorScript.new() as WorldDesignerToolSelector
 	var selector_ready := _tool_selector != null
 	if selector_ready and placement_ready:
@@ -424,6 +448,9 @@ func _on_editor_opened() -> void:
 		selector_ready = _tool_selector.register_feature(&"foliage", "Foliage")
 	if selector_ready:
 		selector_ready = _tool_selector.attach_to_editor(editor)
+	if selector_ready and _water_panel != null:
+		selector_ready = register_tool_feature(&"water", "Water",
+			Callable(_water_panel, "select_water_tool"))
 	if selector_ready:
 		_tool_selector.feature_selected.connect(_on_tool_selector_feature_selected)
 		if placement_ready and _placement_panel != null:
@@ -460,6 +487,11 @@ func _detach_editor_panels() -> void:
 			_foliage_panel.tool_selected.disconnect(_on_editor_tool_selected)
 		_foliage_panel.detach_from_editor()
 	_foliage_panel = null
+	if _water_panel != null and is_instance_valid(_water_panel):
+		if _water_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_water_panel.tool_selected.disconnect(_on_editor_tool_selected)
+		_water_panel.detach_from_editor()
+	_water_panel = null
 
 
 func _on_editor_closed(_reason: StringName) -> void:
@@ -481,6 +513,11 @@ func _on_editor_closed(_reason: StringName) -> void:
 			_foliage_panel.tool_selected.disconnect(_on_editor_tool_selected)
 		_foliage_panel.detach_from_editor()
 	_foliage_panel = null
+	if _water_panel != null and is_instance_valid(_water_panel):
+		if _water_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_water_panel.tool_selected.disconnect(_on_editor_tool_selected)
+		_water_panel.detach_from_editor()
+	_water_panel = null
 	if _tool_selector != null and is_instance_valid(_tool_selector):
 		if _tool_selector.feature_selected.is_connected(_on_tool_selector_feature_selected):
 			_tool_selector.feature_selected.disconnect(_on_tool_selector_feature_selected)
@@ -510,6 +547,8 @@ func _on_editor_tool_selected(feature_kind: StringName) -> void:
 		_placement_panel.visible = feature_kind == &"placement"
 	if _foliage_panel != null and is_instance_valid(_foliage_panel):
 		_foliage_panel.set_active_feature(feature_kind)
+	if _water_panel != null and is_instance_valid(_water_panel):
+		_water_panel.set_active_feature(feature_kind)
 
 
 ## Add a feature label and its activation callback to the shared selector.

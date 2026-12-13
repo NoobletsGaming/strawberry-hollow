@@ -90,7 +90,8 @@ func _run() -> void:
 	_check(saved.ok, "save material paint promotes the local manifest to v2: %s" % saved.detail)
 	if saved.ok:
 		var reopened := store.inspect_local(seed.head.level_id)
-		_check(reopened.ok and reopened.details.data.manifest.schema_version == Format.SCHEMA_VERSION,
+		_check(reopened.ok and reopened.details.data.manifest.schema_version \
+			== Format.SCHEMA_VERSION_WITH_TERRAIN_CONTROLS,
 			"reopened local revision keeps the promoted v2 schema")
 		_check(reopened.ok and reopened.details.data.chunks[Vector2i.ZERO].control_samples_u32[0] == 0xF8000001,
 			"reopened local revision preserves high-bit material words")

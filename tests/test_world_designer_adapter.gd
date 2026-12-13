@@ -14,9 +14,12 @@ class FakeEditPort:
 
 	signal release_prepare
 	signal release_inverse
+	signal release_plan
+	signal plan_started
 
 	var hold_prepare := false
 	var hold_inverse := false
+	var hold_plan := false
 	var revision := 1
 	var next_token := 1
 	var next_receipt := 100
@@ -25,6 +28,7 @@ class FakeEditPort:
 	var applied_tokens: Array[int] = []
 	var cancelled_tokens: Array[int] = []
 	var inverse_receipts: Array[int] = []
+	var planning_intents: Array[Variant] = []
 
 
 	func workspace_stamp() -> WorldAuthoringEdits.Stamp:
@@ -48,7 +52,22 @@ class FakeEditPort:
 		prepared_tokens.append(token)
 		if hold_prepare:
 			await release_prepare
-		return WorldDesignerEditResult.success("Preview is ready.")
+		return WorldDesignerEditResult.success("Preview is ready.", token)
+
+
+	func preview_intent_async(
+		intent: Variant,
+		_expected: WorldAuthoringEdits.Stamp,
+		_authority: RefCounted
+	) -> WorldDesignerEditResult:
+		planning_intents.append(intent)
+		if hold_plan:
+			plan_started.emit()
+			await release_plan
+		var token := next_token
+		next_token += 1
+		preview_tokens.append(token)
+		return WorldDesignerEditResult.success("Preview accepted.", token, -1, "Water edit")
 
 
 	func apply(
@@ -90,6 +109,10 @@ class FakeTool:
 
 	func start_apply() -> void:
 		request_operation(ShWorldEditorOperation.apply(null))
+
+
+	func start_typed_preview(payload: Variant) -> void:
+		request_operation(ShWorldEditorOperation.preview(payload))
 
 
 class FakeHUD:
@@ -324,6 +347,13 @@ func _run() -> void:
 	context.edit_port = port
 	context.authority_context = RefCounted.new()
 	state["write_reason"] = ""
+	var prepared_feedback := {"count": 0, "before_apply": false, "token": -1}
+	host.edit_preview_ready.connect(func(result: WorldDesignerEditResult) -> void:
+		if int(prepared_feedback.count) == 0:
+			prepared_feedback.before_apply = port.applied_tokens.is_empty()
+			prepared_feedback.token = result.token
+		prepared_feedback.count = int(prepared_feedback.count) + 1
+	)
 	var writable_entry: ShConsoleResult = await fake_hud.designer_entry.call()
 	editor = world_root.get_node(^"ShWorldEditorSession") as ShWorldEditorSession
 	_check(writable_entry.succeeded and editor != null and editor.is_open,
@@ -343,6 +373,9 @@ func _run() -> void:
 	await _wait_frames(3)
 	_check(port.applied_tokens == [fast_token],
 		"The queued Apply consumes the same token after prepare completes")
+	_check(int(prepared_feedback.count) == 1 and bool(prepared_feedback.before_apply)
+		and int(prepared_feedback.token) == fast_token,
+		"Prepared preview feedback emits once with its token before queued Apply")
 	_check(not editor.toolbar.undo_button.disabled,
 		"A committed transaction enables host history")
 
@@ -387,6 +420,26 @@ func _run() -> void:
 	await _wait_frames(3)
 	_check(port.applied_tokens.size() == applies_before_cancel,
 		"A cancelled prepare cannot apply after its async wait returns")
+
+	port.hold_plan = true
+	var token_count_before_plan := port.preview_tokens.size()
+	var plan_started_state := {"started": false}
+	port.plan_started.connect(func() -> void:
+		plan_started_state.started = true
+	)
+	tool.start_typed_preview(RefCounted.new())
+	await _wait_frames(1)
+	_check(bool(plan_started_state.started),
+		"The typed edit plan yields before workspace preview registration")
+	tool.cancel(&"tool_switched")
+	port.hold_plan = false
+	port.release_plan.emit()
+	await _wait_frames(3)
+	var stale_plan_token := int(port.preview_tokens.back()) \
+		if port.preview_tokens.size() > token_count_before_plan else -1
+	_check(stale_plan_token >= 0 and port.cancelled_tokens.has(stale_plan_token)
+		and host._active_preview_token < 0 and host._edit_stage == &"",
+		"A late plan token is disposed when a tool switch supersedes planning")
 
 	tool.start_preview(WorldAuthoringEdits.MovePlacement.new(&"revoked-before-apply", Vector3.ZERO))
 	await _wait_frames(3)

@@ -7,6 +7,9 @@ const Terrain3DAdapterScript := preload("res://addons/sh_terrain/terrain3d_adapt
 const WorldFormatScript := preload("res://addons/sh_world_format/world_format.gd")
 const WorldCatalogScript := preload("res://features/world_loading/authored_world_catalog.gd")
 const StrokeIntentScript := preload("res://features/terrain/authoring/terrain_stroke_intent.gd")
+const WaterModelScript := preload("res://addons/sh_water/water_model.gd")
+const PatchBuildJobScript := preload("res://features/world_authoring/edits/world_authoring_patch_build_job.gd")
+const WaterRuntimeScript := preload("res://features/water/authoring/authored_terrain_water_runtime.gd")
 
 const FEATURE_KIND: StringName = &"terrain"
 const HEIGHT_OPERATIONS: Array[StringName] = [
@@ -82,10 +85,46 @@ func build_patch_plan(
 			return null
 		read_cells.append_array(reanchor_result.get("read_cells", []))
 		diagnostics["reanchored_placements"] = int(reanchor_result.get("count", 0))
+		var height_cells: Array[Vector2i] = []
+		var source_chunks: Dictionary = snapshot.get("chunks", {})
+		for cell_variant: Variant in replacements.keys():
+			var cell: Vector2i = cell_variant
+			var before_chunk: Dictionary = source_chunks.get(cell, {})
+			var after_chunk: Dictionary = replacements[cell]
+			if before_chunk.get("height_samples_m") != after_chunk.get("height_samples_m"):
+				height_cells.append(cell)
+		if not height_cells.is_empty():
+			var after_chunks := source_chunks.duplicate(false)
+			for cell_variant: Variant in replacements.keys():
+				after_chunks[cell_variant] = replacements[cell_variant]
+			var after_snapshot := {"manifest": snapshot.get("manifest", {}),
+				"chunks": after_chunks}
+			var water_result := WaterModelScript.reconcile_terrain_patch(snapshot,
+				after_snapshot, height_cells)
+			if not water_result.ok:
+				_last_build_code = water_result.code
+				_last_build_detail = water_result.detail
+				return null
+			for cell_variant: Variant in water_result.data.changed_chunks:
+				replacements[cell_variant] = water_result.data.changed_chunks[cell_variant]
+			read_cells.append_array(water_result.data.read_cells)
+			bounds.append_array(water_result.data.bounds)
+			diagnostics["water_reconciliation"] = water_result.data.diagnostics.duplicate(true)
 	var plan := WorldAuthoringEdits.PatchPlan.new(FEATURE_KIND,
 		replacements, read_cells, bounds, diagnostics)
 	plan._bind_adapter(self)
 	return plan
+
+
+func build_patch_plan_async(intent: Variant,
+		snapshot: Dictionary) -> WorldAuthoringEdits.PatchPlan:
+	if not accepts_intent(intent):
+		return build_patch_plan(intent, snapshot)
+	var stroke: Variant = intent
+	var frozen_intent := StrokeIntentScript.new(stroke.operation,
+		stroke.points, stroke.settings)
+	return await PatchBuildJobScript.build_async(self, frozen_intent,
+		snapshot, self)
 
 
 func last_build_code() -> StringName:
@@ -395,8 +434,33 @@ func stage_patch(
 		before_snapshot, render_snapshot, plan.changed_cells)
 	if lease.is_empty():
 		return false
+	var water_runtime_value: Variant = root.get("terrain_water_runtime")
+	var water_lease: Dictionary = {}
+	if is_instance_valid(water_runtime_value) \
+			and water_runtime_value is WaterRuntimeScript:
+		var water_cells: Array[Vector2i] = []
+		for cell in plan.changed_cells:
+			var before_chunk: Dictionary = before_snapshot.chunks.get(cell, {})
+			var after_chunk: Dictionary = after_snapshot.chunks.get(cell, {})
+			if before_chunk.get("height_samples_m") != after_chunk.get("height_samples_m") \
+					or before_chunk.get("water_volume_samples_m3", []) \
+					!= after_chunk.get("water_volume_samples_m3", []):
+				water_cells.append(cell)
+		if not water_cells.is_empty():
+			water_lease = water_runtime_value.stage_patch(after_snapshot, water_cells)
+			if not water_lease.is_empty():
+				return {"terrain_lease": lease, "water_runtime": water_runtime_value,
+					"water_lease": water_lease, "before_snapshot": before_snapshot,
+					"after_snapshot": after_snapshot, "runner_committed": false,
+					"runner_before": Vector3.ZERO, "closed": false}
+			if not water_lease.is_empty():
+				water_runtime_value.rollback_patch(water_lease)
+			Terrain3DAdapterScript.rollback_patch(lease)
+			return false
 	return {
 		"terrain_lease": lease,
+		"water_runtime": water_runtime_value,
+		"water_lease": water_lease,
 		"before_snapshot": before_snapshot,
 		"after_snapshot": after_snapshot,
 		"runner_committed": false,
@@ -416,8 +480,18 @@ func commit_patch(root: Node, lease: Variant) -> bool:
 	var terrain_lease: Dictionary = lease.get("terrain_lease", {})
 	if not Terrain3DAdapterScript.commit_patch(terrain_lease):
 		return false
+	var water_runtime_value: Variant = lease.get("water_runtime")
+	var water_lease: Dictionary = lease.get("water_lease", {})
+	if not water_lease.is_empty() and (not is_instance_valid(water_runtime_value) \
+			or not water_runtime_value.commit_patch(water_lease)):
+		Terrain3DAdapterScript.rollback_patch(terrain_lease)
+		if is_instance_valid(water_runtime_value):
+			water_runtime_value.rollback_patch(water_lease)
+		return false
 	if not apply_runner_adjustment(adjustment):
 		Terrain3DAdapterScript.rollback_patch(terrain_lease)
+		if not water_lease.is_empty() and is_instance_valid(water_runtime_value):
+			water_runtime_value.rollback_patch(water_lease)
 		return false
 	if bool(adjustment.get("adjust", false)):
 		lease["runner"] = weakref(adjustment.runner)
@@ -434,6 +508,10 @@ func rollback_patch(_root: Node, lease: Variant) -> bool:
 		return true
 	var terrain_lease: Dictionary = lease.get("terrain_lease", {})
 	var rolled_back := Terrain3DAdapterScript.rollback_patch(terrain_lease)
+	var water_runtime_value: Variant = lease.get("water_runtime")
+	var water_lease: Dictionary = lease.get("water_lease", {})
+	if not water_lease.is_empty() and is_instance_valid(water_runtime_value):
+		rolled_back = water_runtime_value.rollback_patch(water_lease) and rolled_back
 	if bool(lease.get("runner_committed", false)):
 		var adjustment := {
 			"ok": true,
@@ -452,6 +530,10 @@ func rollback_patch(_root: Node, lease: Variant) -> bool:
 func finalize_patch(_root: Node, lease: Variant) -> void:
 	if lease is Dictionary:
 		Terrain3DAdapterScript.finalize_patch(lease.terrain_lease)
+		var water_runtime_value: Variant = lease.get("water_runtime")
+		var water_lease: Dictionary = lease.get("water_lease", {})
+		if not water_lease.is_empty() and is_instance_valid(water_runtime_value):
+			water_runtime_value.finalize_patch(water_lease)
 		lease["closed"] = true
 		lease.erase("runner")
 		lease.erase("before_snapshot")

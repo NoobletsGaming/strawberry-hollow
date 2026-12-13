@@ -35,6 +35,13 @@ func handle_pointer(intent: ShWorldEditorPointerIntent) -> void:
 		_on_pointer_intent(intent)
 
 
+## Let an active world tool claim a wheel gesture before the camera zooms.
+func handle_wheel(screen_position: Vector2, steps: int) -> bool:
+	if not _active or not screen_position.is_finite() or steps == 0:
+		return false
+	return _on_wheel_intent(screen_position, steps)
+
+
 func cancel(reason: StringName) -> void:
 	if not _active:
 		return
@@ -91,6 +98,10 @@ func _on_activate(_context: ShWorldEditorToolContext) -> void:
 
 func _on_pointer_intent(_intent: ShWorldEditorPointerIntent) -> void:
 	pass
+
+
+func _on_wheel_intent(_screen_position: Vector2, _steps: int) -> bool:
+	return false
 
 
 func _on_cancel(_reason: StringName) -> void:

@@ -7,6 +7,7 @@ const Pointer := preload("res://addons/sh_world_editor/types/sh_world_editor_poi
 const ToolContext := preload("res://addons/sh_world_editor/types/sh_world_editor_tool_context.gd")
 const FocusResult := preload("res://addons/sh_world_editor/types/sh_world_editor_focus_result.gd")
 const StrokeIntent := preload("res://features/terrain/authoring/terrain_stroke_intent.gd")
+const ToolSelector := preload("res://features/world_editor/world_designer_tool_selector.gd")
 
 var _failed := false
 var _checks := 0
@@ -15,7 +16,6 @@ var _operations: Array = []
 var _sampled_height := INF
 var _miss_after_x := INF
 var _last_status := ""
-var _placement_selections := 0
 
 
 func _initialize() -> void:
@@ -34,12 +34,11 @@ func _run() -> void:
 		var touch_bounds := Rect2(Vector2.ZERO, Vector2(844.0, 390.0))
 		var desktop_tray: Rect2 = panel_script.call("tray_rect_for_bounds", desktop_bounds, false)
 		var touch_tray: Rect2 = panel_script.call("tray_rect_for_bounds", touch_bounds, false)
-		var touch_switcher: Rect2 = panel_script.call("switcher_rect_for_bounds", touch_bounds)
 		_check(desktop_tray.end.y <= 624.0 and desktop_tray.size.y == 250.0,
 			"the 1280x720 tray clears the shell Undo/status/Exit footer")
 		_check(touch_tray.position.y >= 140.0 and touch_tray.end.y <= 294.0
-			and touch_switcher.end.y <= touch_tray.position.y,
-			"the 844x390 tray fits above the footer and below the shared switcher")
+			and touch_tray.size.y == 154.0,
+			"the 844x390 tray fits between the top controls and shell footer")
 	if panel_script != null and panel_script.can_instantiate():
 		var panel := panel_script.new() as Control
 		panel.call("_build_ui")
@@ -48,8 +47,14 @@ func _run() -> void:
 		var scroll := panel.find_child("TerrainToolSettingsScroll", true, false) as ScrollContainer
 		_check(scroll != null,
 			"expanded controls scroll within the compact tray")
-		_check(panel.find_child("TerrainToolSwitcher", true, false) != null,
-			"the common Place and Terrain selector stays separate from the bottom tray")
+		var shared_selector: WorldDesignerToolSelector = ToolSelector.new()
+		var selectors_registered := shared_selector.register_feature(&"placement", "Place") \
+			and shared_selector.register_feature(&"terrain", "Terrain") \
+			and shared_selector.register_feature(&"foliage", "Foliage") \
+			and shared_selector.register_feature(&"water", "Water")
+		_check(panel.find_child("TerrainToolSwitcher", true, false) == null
+			and selectors_registered,
+			"the shared feature selector stays outside the terrain tray")
 		var tray := panel.get_node_or_null("TerrainToolTray") as Control
 		panel.call("set_active_feature", &"terrain")
 		_check(tray != null and tray.visible,
@@ -57,25 +62,10 @@ func _run() -> void:
 		panel.call("set_active_feature", &"placement")
 		_check(tray != null and not tray.visible,
 			"returning to placement hides the terrain tray")
-		panel.set("_placement_selector", Callable(self, "_select_placement"))
-		panel.call("set_active_feature", &"terrain")
-		panel.call("_on_place_tool_pressed")
-		_check(_placement_selections == 1 and tray != null and not tray.visible,
-			"the common selector invokes the placement consumer and switches back")
-		var place_button := panel.get("_place_tool_button") as Button
-		place_button.set_pressed_no_signal(false)
-		panel.call("_on_place_tool_pressed")
-		_check(place_button.button_pressed,
-			"the common selector keeps the active Placement choice selected")
-		panel.call("set_active_feature", &"terrain")
-		var terrain_button := panel.get("_terrain_tool_button") as Button
-		terrain_button.set_pressed_no_signal(false)
-		panel.call("_on_terrain_tool_pressed")
-		_check(terrain_button.button_pressed,
-			"the common selector keeps the active Terrain choice selected")
 		panel.call("_set_collapsed", true)
 		_check(scroll != null and not scroll.visible,
 			"the controls can collapse to leave the landscape view clear")
+		shared_selector.free()
 		panel.free()
 	if tool_script == null or not tool_script.can_instantiate():
 		quit(1)
@@ -193,11 +183,6 @@ func _on_height_sampled(height_m: float) -> void:
 
 func _on_status_changed(message: String) -> void:
 	_last_status = message
-
-
-func _select_placement() -> bool:
-	_placement_selections += 1
-	return true
 
 
 func _check(condition: bool, message: String) -> void:

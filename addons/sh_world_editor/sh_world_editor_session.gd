@@ -643,6 +643,10 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		return
 	if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 		if event.pressed and not _is_over_interactive_ui(event.position):
+			var wheel_steps := 1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
+			if _active_tool != null and _write_access \
+					and _active_tool.handle_wheel(event.position, wheel_steps):
+				return
 			_camera_rig.zoom_by_factor(0.88 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.14)
 		return
 	if event.pressed:
