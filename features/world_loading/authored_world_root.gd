@@ -408,6 +408,12 @@ func end_playtest() -> bool:
 
 
 func _exit_tree() -> void:
+	# AuthoredWorldLoader temporarily detaches a validated candidate from its
+	# staging SubViewport before publishing it as current_scene. Preserve its
+	# route index across that handoff; the runtime is a child and needs explicit
+	# cleanup only when this world is genuinely leaving the SceneTree.
+	if fixture_runtime != null and not is_instance_valid(_staging_world_host):
+		fixture_runtime.close()
 	for token_value: Variant in _readiness_holds.keys():
 		_release_readiness_hold(int(token_value))
 	for lease_value: Variant in _handoff_leases.values():
@@ -1339,12 +1345,14 @@ func _build_chunk_from_snapshot(cell: Vector2i, snapshot: Dictionary,
 		instance.scale = Vector3.ONE * uniform_scale
 		if AuthoredWorldCatalog.is_meadow_vegetation_blocker(asset_id):
 			instance.add_to_group(&"meadow_vegetation_blocker")
-		_add_designer_selection_proxy(instance, placement)
 		chunk_root.add_child(instance)
 		if fixture_runtime != null and not fixture_runtime.build_placement_runtime(
 				self, cell, placement, instance, _prepared_chunk_world_transform(cell)):
 			chunk_root.free()
 			return null
+		# Preflight asset-owned collision before adding the transient editor pick
+		# proxy, which the generic static-mesh builder correctly rejects.
+		_add_designer_selection_proxy(instance, placement)
 	return chunk_root
 
 

@@ -299,10 +299,6 @@ func close() -> void:
 	last_error_detail = ""
 
 
-func _exit_tree() -> void:
-	close()
-
-
 func _index_snapshot_records(snapshot: Dictionary) -> StringName:
 	var chunks: Dictionary = snapshot.get("chunks", {})
 	if chunks.is_empty():

@@ -43,6 +43,7 @@ func _run() -> void:
 		"A bounded cross-cell rope route configures before cells stream")
 	_check(_runtime.validate_snapshot(snapshot).is_empty(),
 		"The full route geometry validates from durable placement records")
+	_verify_temporary_detach_preserves_runtime(snapshot)
 	await _verify_route_residency_and_regeneration(snapshot)
 	_verify_static_bridge_modes()
 	await _verify_required_beam_collision()
@@ -53,6 +54,16 @@ func _run() -> void:
 	await process_frame
 	print("World fixture runtime check: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _verify_temporary_detach_preserves_runtime(snapshot: Dictionary) -> void:
+	var original_index := _runtime._index
+	_world.remove_child(_runtime)
+	_check(_runtime._index == original_index and _runtime.validate_snapshot(snapshot).is_empty(),
+		"A temporary staging-tree detach preserves the configured route index")
+	_world.add_child(_runtime)
+	_check(_runtime._index == original_index and _runtime.validate_snapshot(snapshot).is_empty(),
+		"The published runtime remains configured after re-entering the world tree")
 
 
 func _verify_route_residency_and_regeneration(snapshot: Dictionary) -> void:
