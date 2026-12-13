@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const RUNNER_SCENE: PackedScene = preload("res://features/runner/chibi_runner.tscn")
 const LIBRARY_PATH := "res://assets/characters/animations/chibi_ual_library.tres"

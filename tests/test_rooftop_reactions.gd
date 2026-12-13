@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const RUNNER_APPEARANCE := preload("res://features/runner/appearance/runner_appearance.gd")
 

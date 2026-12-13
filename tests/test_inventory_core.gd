@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Inventory := preload("res://features/items/inventory/player_inventory.gd")
 const Hotbar := preload("res://features/items/inventory/player_hotbar.gd")

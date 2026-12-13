@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Keeps res://addons/sh_sim/core/ pure: no scene nodes, no UI or level
 ## references, no global randomness. Also keeps the whole sh_sim addon
 ## self-contained: nothing in it may name a path outside the addon or one of

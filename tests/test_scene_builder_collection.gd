@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const COLLECTION_NAMES_PATH := "res://Data/scene_builder/collection_names.tres"
 const DATABASE_PATH := "res://Data/scene_builder/scene_builder_database.tres"

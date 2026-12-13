@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Checks that one successful station request commits at most once per tick.
 

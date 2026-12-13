@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Standalone entry point for the shared continuous-river regressions.
 

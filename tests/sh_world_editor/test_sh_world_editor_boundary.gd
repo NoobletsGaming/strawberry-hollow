@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Verifies the portable editor shell has no game paths, autoloads, or classes.
 
 const ADDON_DIR := "res://addons/sh_world_editor/"

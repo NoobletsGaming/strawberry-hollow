@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const STARTER_SCENE_PATH := "res://features/terrain/woodland/woodland_terrain_starter.tscn"
 

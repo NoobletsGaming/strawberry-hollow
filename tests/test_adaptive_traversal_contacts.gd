@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const RUNNER := preload("res://features/runner/chibi_runner.tscn")
 const MAX_HAND_ERROR := 0.03

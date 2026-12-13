@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Imports sh_console and its example in clean projects containing only the addon.
 ## godot --headless --path . --script res://tests/sh_console/test_sh_console_portability.gd
 
@@ -59,6 +59,8 @@ func _prepare_project(project_path: String) -> bool:
 	if not _copy_tree(ADDON_SOURCE, project_path.path_join("addons/sh_console")):
 		return false
 	if not _copy_tree(EXAMPLES_SOURCE, project_path.path_join("tests/sh_console/examples")):
+		return false
+	if not _copy_file("res://tests/sandboxed_test.gd", project_path.path_join("tests/sandboxed_test.gd")):
 		return false
 	if not _copy_file(BOUNDARY_SOURCE, project_path.path_join("tests/sh_console/test_sh_console_boundary.gd")):
 		return false

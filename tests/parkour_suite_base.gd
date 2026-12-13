@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Shared base for the parkour gym tests. It holds the checks and helpers that
 ## used to live in one long script. Each test that extends it overrides

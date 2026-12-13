@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Integrated regression for Title/Atlas loading, local revision editing,
 ## live placement handoff, SaveHub isolation, playtest reset, and process reopen.
 ##

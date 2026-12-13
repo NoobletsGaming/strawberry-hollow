@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## The sh_save addon on its own: round trip at full precision, register
 ## loading straight away, migrations from a checked-in fixture, quarantine,

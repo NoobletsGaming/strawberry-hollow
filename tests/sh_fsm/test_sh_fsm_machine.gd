@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Checks explicit lifecycle, ordered guards, exact accepted/refused traces,
 ## safe reentry, time accounting, snapshots, and independent owners.
 ##

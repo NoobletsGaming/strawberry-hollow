@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Checks post-lifecycle observation order, detached bounded history, late
 ## readers, observer reentry, replay, per-machine isolation, and payload release.
 ##

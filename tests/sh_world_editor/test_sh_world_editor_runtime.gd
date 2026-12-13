@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Scene-level and input lifecycle coverage for a clean copy of sh_world_editor.
 
 class PreviewTool extends ShWorldEditorTool:

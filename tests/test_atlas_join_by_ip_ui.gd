@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const ATLAS_SCENE := preload("res://ui/menu/atlas/atlas_preview.tscn")
 const JOIN_DIALOG := preload("res://ui/menu/atlas/atlas_join_dialog.gd")

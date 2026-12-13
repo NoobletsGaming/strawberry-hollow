@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Standalone test-runner entrypoint for sh_console.
 ## godot --headless --path . --script res://tests/test_sh_console.gd
 

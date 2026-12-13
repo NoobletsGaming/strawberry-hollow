@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const STARTUP_SCENE_PATH := "res://ui/menu/startup/startup_loader.tscn"
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"

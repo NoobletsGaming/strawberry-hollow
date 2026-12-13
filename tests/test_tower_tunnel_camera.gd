@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Focused end-to-end checks for the roofed swim tunnel and the real gameplay camera.
 ## Run with the Godot 4.7 console executable using --headless --path <project> --script

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const RuntimeScript := preload("res://features/network/session_lan/lan_runtime.gd")
 const PresenceBridge := preload("res://features/network/session_lan/lan_presence_bridge.gd")

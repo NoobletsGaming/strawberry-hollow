@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const ATLAS_CATALOG = preload("res://ui/menu/atlas/atlas_catalog.gd")
 const ATLAS_SCENE = preload("res://ui/menu/atlas/atlas_preview.tscn")

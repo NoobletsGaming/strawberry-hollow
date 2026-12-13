@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const FIXTURE := "res://tests/fixtures/interactive_meadow_fixture.tscn"
 const MEADOW := NodePath("InteractiveMeadow")

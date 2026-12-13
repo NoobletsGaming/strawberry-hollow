@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Lights that follow the shared sky: the mushroom lamp glows only after dusk,
 ## window bounce fades out at night, and a lamp in a catalogue picture ignores

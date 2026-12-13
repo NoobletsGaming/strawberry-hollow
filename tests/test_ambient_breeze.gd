@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Exercises the shared woodland breeze in a small test-only runner fixture.
 ## Movement uses a fixed 60 Hz touch-input replay; optional visual captures

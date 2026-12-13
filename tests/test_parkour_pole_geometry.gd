@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Guards Rooftop Gym fixtures against coplanar faces that z-fight. The pole
 ## shaft's top disc and the cap ring's top used to share one plane, the slide

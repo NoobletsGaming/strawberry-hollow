@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## SimColumns: a component stored as packed columns behaves like dictionary
 ## rows through every SimWorld method, and the batch writes keep the change list.
 

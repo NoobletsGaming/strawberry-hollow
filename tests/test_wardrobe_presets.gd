@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const TITLE := preload("res://ui/menu/main_menu.tscn")

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Standalone transaction checks. Run in a scratch copy with:
 ## godot --headless --path <scratch> --script res://tests/world_authoring/edits/test_world_authoring_edits.gd

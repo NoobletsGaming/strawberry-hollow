@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## The living world survives leaving and coming back. A real `LivingWorld`
 ## session saves its simulation as the world record `sim` on exit. The next

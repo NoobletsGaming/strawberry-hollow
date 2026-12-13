@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Run with CHIBI_BALANCE_ROPE_CAPTURE_DIR set to save fixed-camera screenshots.
 const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")

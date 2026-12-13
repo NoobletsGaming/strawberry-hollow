@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## The catalogue tabs and every flat-surface item: where each may go, picking
 ## things off a bench, and a furnished room. `-- --capture <dir>` saves shots.

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Characterizes a refused swing entry without treating its guard as a commit.
 

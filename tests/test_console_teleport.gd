@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const HANDLER := preload("res://features/console/teleport_handler.gd")
 const PARKOUR_CONFIG := preload("res://features/runner/movement/parkour_config.gd")

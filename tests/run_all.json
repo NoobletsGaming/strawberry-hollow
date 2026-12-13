@@ -6,7 +6,8 @@
     "res://tests/test_gym_parkour.gd": 158,
     "res://tests/test_tower_climb.gd": 133,
     "res://tests/test_shared_vegetation_response.gd": 66,
-    "res://tests/test_intro_home.gd": 63
+    "res://tests/test_intro_home.gd": 63,
+    "res://tests/test_save_isolation.gd": 32
   },
   "two_process": {
     "res://tests/test_rooftop_lan_game.gd": {

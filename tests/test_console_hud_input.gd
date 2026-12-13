@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const ChibiInputScript := preload("res://features/runner/movement/chibi_input.gd")
 const TouchHUDScript := preload("res://ui/hud/touch_controls.gd")

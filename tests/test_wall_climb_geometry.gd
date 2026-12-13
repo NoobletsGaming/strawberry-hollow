@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const WALL_GEOMETRY = preload("res://features/runner/climbing/wall_climb_geometry.gd")
 

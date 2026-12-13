@@ -15,7 +15,7 @@ addons/sh_save/
   save_file.gd         SaveFile: safe JSON writing (temporary file, check, backup, set aside)
 ```
 
-Tests live in `tests/sh_save/`. `tests/test_world_save_scope.gd` covers the world scope inside a world session.
+Tests live in `tests/sh_save/` (`test_save_root.gd` covers the save root). `tests/test_world_save_scope.gd` covers the world scope inside a world session.
 
 ## Quick start
 
@@ -61,6 +61,20 @@ Each participant has its own file, `<folder>/<key>.json`, so a damaged record ne
 
 In Chibi the world scope belongs to the level's `WorldSession`: `features/living_world/world_save_service.gd` opens it when the session starts and closes it when the session closes. Register world records through `WorldSaveService.of(session).scope`.
 
+## Save root
+
+Every scope folder and path override that starts with `user://` is resolved against a save root, so one setting moves all of the addon's saves, the way a testing environment file points an app at another database.
+
+| Set by | Example | Effect |
+| --- | --- | --- |
+| nothing (default) | | Saves stay in `user://`. |
+| environment variable `SH_SAVE_ROOT` | `SH_SAVE_ROOT=/tmp/run-42 godot ...` | `user://app/clock.json` is written to `/tmp/run-42/app/clock.json`. |
+| `SaveScope.root_override` in code | `SaveScope.root_override = "user://playtest"` | Wins over the environment variable. Set it before any scope opens, such as in the first autoload. |
+
+The root may be an absolute folder or another `user://` folder. Paths that do not start with `user://`, and paths already under the root, are left alone. A scope resolves its folder when it is created, so `SaveHub.app_dir` and the other hub folders still read `user://...` while `SaveHub.app.dir` shows the real one.
+
+`SaveScope.root()` returns the root in use and `SaveScope.resolve(path)` applies it. The root covers only what is saved through the addon; other `user://` files (engine logs, files a game writes itself) stay where they are. To isolate a whole run, start the process with its own platform data folder instead (HOME, APPDATA or XDG_DATA_HOME).
+
 ## SaveParticipant: what a record implements
 
 Set these in `_init`:
@@ -70,7 +84,7 @@ Set these in `_init`:
 | `key: StringName` | The record's stable name and file name. Never rename one that has shipped. |
 | `version: int` | The schema version this build writes, from 1. |
 | `host_only: bool` | Skipped in a scope without authority (a LAN guest's world): neither read nor written. |
-| `path_override: String` | Use this file instead of `<folder>/<key>.json`. For tests and isolated runs. |
+| `path_override: String` | Use this file instead of `<folder>/<key>.json`. For tests and isolated runs. A `user://` path follows the save root. |
 | `compact: bool` | Write without indentation, for large records. |
 
 Override what you need:
@@ -101,7 +115,7 @@ Helpers: `scope()`, `save_now() -> bool`, `request_save()`, and `load_result` (h
 
 ## SaveScope: what an owner calls
 
-`SaveScope.new(folder: String, authority := true)`
+`SaveScope.new(folder: String, authority := true)`: `folder` is resolved against the save root.
 
 | Member | Meaning |
 | --- | --- |
@@ -116,6 +130,7 @@ Helpers: `scope()`, `save_now() -> bool`, `request_save()`, and `load_result` (h
 | `dir`, `participants()`, `has(key)`, `path_of(p)`, `is_closed()` | Lookups. |
 | signals `loaded(p, result)`, `written(p, ok)`, `closed` | For HUD messages and tests. |
 | `static live_participants() -> int` | Records registered anywhere, for leak tests. |
+| `static root()`, `static resolve(path)`, `static root_override`, `ROOT_ENV` | The save root; see [Save root](#save-root). |
 
 A record that has not changed since it was loaded or last written is not rewritten.
 
@@ -131,7 +146,7 @@ Register `res://addons/sh_save/save_hub.gd` as the autoload `SaveHub`, first in 
 | `open_world(world_id, authority := true) -> SaveScope` / `close_world(scope)` | A world's scope. Its owner decides which moments reach it. |
 | `world_scopes()` | World scopes open now. |
 | `open_player(player_id, authority := true)` / `close_player(scope)` | Reserved for inventory, XP and unlocks. |
-| `interval_sec`, `app_dir`, `worlds_dir`, `players_dir` | Settable. Set the folders before scopes open. |
+| `interval_sec`, `app_dir`, `worlds_dir`, `players_dir` | Settable. Set the folders before scopes open. Folders under `user://` follow the [save root](#save-root). |
 
 ## On disk
 

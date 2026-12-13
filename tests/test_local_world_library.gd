@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Library := preload("res://features/world_library/local_world_library.gd")
 const Format := preload("res://addons/sh_world_format/world_format.gd")

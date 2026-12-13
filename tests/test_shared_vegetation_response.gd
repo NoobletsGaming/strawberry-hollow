@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Rooftop runtime coverage for shared woodland vegetation responses.
 ## Run with: godot --headless --path . --script res://tests/test_shared_vegetation_response.gd

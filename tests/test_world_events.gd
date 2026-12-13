@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## The world's event bus inside a world session: a plant that reaches its last
 ## stage announces `plant_bloomed` once, after the frame's ticks; catch-up
 ## announces nothing; a pickup in a level opened with `LivingWorld.open`

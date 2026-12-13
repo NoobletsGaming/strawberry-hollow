@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Imports and exercises only sh_world_editor in fresh, game-free Godot projects.
 ## Run with: godot --headless --path . --script res://tests/sh_world_editor/test_sh_world_editor_portability.gd
 
@@ -57,6 +57,8 @@ func _prepare_project(project_path: String) -> bool:
 	if not _copy_tree(ADDON_SOURCE, project_path.path_join("addons/sh_world_editor")):
 		return false
 	if not _copy_tree(EXAMPLE_SOURCE, project_path.path_join("tests/sh_world_editor/examples")):
+		return false
+	if not _copy_file("res://tests/sandboxed_test.gd", project_path.path_join("tests/sandboxed_test.gd")):
 		return false
 	for source in [BOUNDARY_SOURCE, RUNTIME_SOURCE]:
 		var relative: String = str(source).trim_prefix("res://")

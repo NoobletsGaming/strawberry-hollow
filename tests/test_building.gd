@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Arranging the intro home with real mouse and key events: book, tray and desk.
 ## Run windowed with `-- --capture <dir>` to also save screenshots.

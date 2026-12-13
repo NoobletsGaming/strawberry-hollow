@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## WorldSession: service order, refusal rules, save de-duplication, teardown
 ## order, leak counts, SimService ticking and WorldInterest sources.
 

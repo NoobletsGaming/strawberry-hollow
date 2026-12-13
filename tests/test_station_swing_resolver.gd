@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Verifies real post-motion swing offers resolve together before the next tick.
 

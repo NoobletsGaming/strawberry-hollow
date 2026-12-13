@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Exercises the reusable offer ordering and scene-scoped capability lifetime.
 

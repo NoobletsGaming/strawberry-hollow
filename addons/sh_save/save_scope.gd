@@ -31,6 +31,13 @@ signal closed
 
 ## The envelope's own format.
 const FORMAT := 1
+## The environment variable that moves every save under another folder.
+const ROOT_ENV := "SH_SAVE_ROOT"
+
+## Where `user://` save folders really go. Empty: the environment variable
+## `SH_SAVE_ROOT` decides, and without it they stay in `user://`. Set it in
+## code before any scope opens; it applies to scopes created afterwards.
+static var root_override := ""
 
 ## Participants registered in any scope in this process, for leak tests.
 static var _live := 0
@@ -52,8 +59,27 @@ static func live_participants() -> int:
 	return _live
 
 
+## The save root in use: `root_override`, else `SH_SAVE_ROOT`, else `user://`.
+static func root() -> String:
+	var chosen := root_override if root_override != "" else OS.get_environment(ROOT_ENV)
+	return chosen if chosen.strip_edges() != "" else "user://"
+
+
+## `path` moved under the save root when it starts with `user://`. Any other
+## path, and one already under the root, is returned as it is.
+static func resolve(path: String) -> String:
+	var base := root()
+	if base == "user://" or not path.begins_with("user://"):
+		return path
+	base = base.trim_suffix("/")
+	if path == base or path.begins_with(base + "/"):
+		return path
+	return base.path_join(path.trim_prefix("user://"))
+
+
+## `folder` is resolved against the save root (see `resolve`).
 func _init(folder: String, has_authority := true) -> void:
-	dir = folder
+	dir = resolve(folder)
 	authority = has_authority
 
 
@@ -75,7 +101,7 @@ func has(key: StringName) -> bool:
 ## The file a participant reads and writes in this scope.
 func path_of(participant: SaveParticipant) -> String:
 	if participant.path_override != "":
-		return participant.path_override
+		return resolve(participant.path_override)
 	return dir.path_join(String(participant.key) + ".json")
 
 

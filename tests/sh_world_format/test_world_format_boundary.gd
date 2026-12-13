@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Keeps sh_world_format generic and data-only: no Chibi references, project
 ## content paths, scene nodes, tree lookups, or resource loading.
 ##

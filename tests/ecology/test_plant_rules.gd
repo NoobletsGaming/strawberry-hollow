@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Plant moisture, growth and nectar rules and the water command, headless.
 
 const DEF := preload("res://features/ecology/plants/defs/meadow_flower.tres")
