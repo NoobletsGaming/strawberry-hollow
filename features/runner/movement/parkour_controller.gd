@@ -864,9 +864,9 @@ func _physics_process(delta: float) -> void:
 		"PoleHop":
 			ParkourPerchHopMode._update_pole_hop(self, delta)
 		"BalanceBeam":
-			_update_balance_beam(delta)
+			ParkourBalanceMode._update_balance_beam(self, delta)
 		"BalanceRope":
-			_update_balance_rope(delta)
+			ParkourBalanceMode._update_balance_rope(self, delta)
 		"RopeLine":
 			_update_rope_line(delta)
 		"ZipLine":
@@ -1254,7 +1254,7 @@ func request_jump() -> void:
 		"PolePerch":
 			ParkourPerchHopMode._jump_or_hop_off_pole(self)
 		"BalanceBeam", "BalanceRope":
-			_jump_off_beam()
+			ParkourBalanceMode._jump_off_beam(self)
 		"RopeLine":
 			_jump_off_rope_line()
 		"ZipLine":
@@ -1644,7 +1644,7 @@ func _update_locomotion(delta: float) -> void:
 		_ledge_drop_coast_time = 0.0
 		if _try_land_top_station(vertical_speed_before_slide, on_floor):
 			return
-		if _try_mount_balance_rope_from_approach(wish, vertical_speed_before_slide, on_floor):
+		if ParkourBalanceMode._try_mount_balance_rope_from_approach(self, wish, vertical_speed_before_slide, on_floor):
 			return
 	var scarf_glide_was_used := _scarf_glide_used_this_airtime
 	resolved_planar_speed = Vector2(actual_velocity.x, actual_velocity.z).length()
@@ -3899,7 +3899,7 @@ func _commit_station_offer(offer: ParkourStationOffer) -> bool:
 		ParkourStationOffer.Mode.PERCH:
 			return ParkourPerchHopMode._commit_perch_entry(self, offer, offer.support as ParkourStationPerchSupport)
 		ParkourStationOffer.Mode.BALANCE_BEAM, ParkourStationOffer.Mode.BALANCE_ROPE:
-			return _commit_balance_entry(offer, offer.support as ParkourStationBalanceSupport)
+			return ParkourBalanceMode._commit_balance_entry(self, offer, offer.support as ParkourStationBalanceSupport)
 		ParkourStationOffer.Mode.SLOTH_LINE, ParkourStationOffer.Mode.ZIP_LINE:
 			return _commit_line_entry(offer, offer.support as ParkourStationLineSupport)
 		ParkourStationOffer.Mode.ROPE_SWING:
@@ -3948,28 +3948,6 @@ func _commit_trampoline_bounce(base_velocity: float, super_multiplier: float) ->
 
 
 
-func _commit_balance_entry(
-	offer: ParkourStationOffer, support: ParkourStationBalanceSupport
-) -> bool:
-	if support == null:
-		return false
-	var progress := _balance_entry_progress(offer.mode, support, offer.contact.actor_position)
-	var target := support.get_balance_feet_at(progress)
-	if not try_move_traversal(target):
-		return false
-	_balance_support = support
-	_beam_progress = progress
-	_rope_previous_progress = progress
-	_beam_direction = 1.0 if (-global_basis.z).dot(support.get_balance_axis_at(progress)) >= 0.0 else -1.0
-	_beam_footing.reset(progress, _beam_direction, support.get_balance_length())
-	_rope_guide_bend = null
-	velocity = Vector3.ZERO
-	_play_anim("BeamIdle")
-	var target_id := ParkourMotionGraph.state_id(
-		&"BalanceBeam" if offer.mode == ParkourStationOffer.Mode.BALANCE_BEAM else &"BalanceRope"
-	)
-	_request_motion_transition_to(target_id)
-	return true
 
 
 func _commit_line_entry(
@@ -4078,29 +4056,6 @@ func _try_land_top_station(impact_velocity: float, was_on_floor: bool) -> bool:
 	return request_station_entry(winner).accepted if winner != null else false
 
 
-func _try_mount_balance_rope_from_approach(
-	wish: Vector3, impact_velocity: float, was_on_floor: bool
-) -> bool:
-	if wish.length_squared() < 0.16 or (not was_on_floor and impact_velocity > 1.5):
-		return false
-	if _station_registry == null:
-		return false
-	var contact := capture_station_contact(
-		ParkourStationContact.Opportunity.ENDPOINT,
-		impact_velocity,
-		was_on_floor,
-		Vector3(wish.x, 0.0, wish.z).normalized()
-	)
-	var offers: Array[ParkourStationOffer] = []
-	for candidate in _station_registry.get_balance_endpoint_capabilities():
-		var support := candidate as ParkourStationBalanceSupport
-		if support == null or support.get_station_mode() != ParkourStationOffer.Mode.BALANCE_ROPE:
-			continue
-		for offer in support.make_endpoint_offers(contact):
-			if offer != null:
-				offers.append(offer)
-	var winner := choose_station_offer(offers)
-	return request_station_entry(winner).accepted if winner != null else false
 
 
 
@@ -4116,143 +4071,25 @@ func _pole_hop_position(phase: float, start: Vector3, finish: Vector3, arc: floa
 
 
 func has_balance_footing() -> bool:
-	return current_state in ["BalanceBeam", "BalanceRope"] and is_instance_valid(_balance_support) \
-		and _balance_support.is_available()
+	return ParkourBalanceMode.has_balance_footing(self)
 
 
 func get_balance_foot_target(side: int) -> Transform3D:
-	var foot := _beam_footing.foot_at(side, Engine.get_physics_interpolation_fraction())
-	return _balance_support.get_balance_foot_surface(foot) if is_instance_valid(_balance_support) else Transform3D.IDENTITY
+	return ParkourBalanceMode.get_balance_foot_target(self, side)
 
 
-func _update_balance_rope(delta: float) -> void:
-	if not is_instance_valid(_balance_support) or not _balance_support.is_available() \
-		or _balance_support.get_balance_length() <= 0.0:
-		_finish_traversal(Vector3.DOWN * 1.5)
-		return
-	_rope_previous_progress = _beam_progress
-	var move_input := chibi_input.move_vec if chibi_input else Vector2.ZERO
-	var wish := Vector3.ZERO
-	if move_input.length() > 0.1 and camera_ctrl != null:
-		wish = camera_ctrl.get_right_xz() * move_input.x - camera_ctrl.get_forward_xz() * move_input.y
-	var axis := _balance_support.get_balance_axis_at(_beam_progress)
-	var along := wish.dot(axis)
-	var bend := _balance_support.get_balance_bend_at(
-		_beam_progress, _balance_support.get_balance_bend_exit_distance()
-	)
-	var bend_identity := bend.identity if bend != null else -1
-	if bend_identity != _rope_guide_bend_identity:
-		_rope_guide_bend = bend
-		_rope_guide_bend_identity = bend_identity
-		if bend != null:
-			var entry := bend.start - 0.14 if _beam_direction > 0.0 else bend.end + 0.14
-			_rope_guide_axis = _balance_support.get_balance_axis_at(entry)
-	if bend != null:
-		var guide := wish.dot(_rope_guide_axis)
-		if absf(guide) >= absf(along):
-			along = guide
-	var speed := 0.0
-	if absf(along) > 0.12:
-		_beam_direction = signf(along)
-		speed = clampf(along, -1.0, 1.0) * BALANCE_WALK_SPEED
-	var face := axis * _beam_direction
-	var yaw := atan2(-face.x, -face.z)
-	var turn_angle := absf(angle_difference(rotation.y, yaw))
-	if turn_angle > 0.65:
-		if _beam_footing.prepare_turn(_beam_progress):
-			rotation.y = rotate_toward(rotation.y, yaw, BALANCE_TURN_SPEED * delta)
-		speed = 0.0
-	else:
-		rotation.y = rotate_toward(rotation.y, yaw, BALANCE_TURN_SPEED * delta)
-	if _beam_footing.is_settling():
-		speed = 0.0
-	var balance_length := _balance_support.get_balance_length()
-	var next := clampf(_beam_progress + speed * delta, 0.0, balance_length)
-	if not is_zero_approx(speed) and try_move_traversal(_balance_support.get_balance_feet_at(next)):
-		_beam_progress = next
-	_beam_footing.advance(_rope_previous_progress, _beam_progress, delta)
-	if not is_equal_approx(_beam_progress, _rope_previous_progress):
-		if anim_ctrl != null:
-			anim_ctrl.set_balance_walk_phase(_beam_footing.walk_phase(), current_anim_label != "BeamWalk")
-		_play_anim("BeamWalk")
-		if _beam_progress <= 0.001 or _beam_progress >= balance_length - 0.001:
-			beam_cooldown = 0.35
-			velocity = _balance_support.get_balance_axis_at(_beam_progress) * speed
-			_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-	else:
-		_play_anim("BeamIdle")
 
 
 func get_balance_rope_grip(side: int) -> Vector4:
-	if current_state != "BalanceRope" or not is_instance_valid(_balance_support):
-		return Vector4.ZERO
-	var progress := lerpf(_rope_previous_progress, _beam_progress, Engine.get_physics_interpolation_fraction())
-	return _balance_support.get_balance_grip(side, _rope_previous_progress, progress, _beam_direction)
+	return ParkourBalanceMode.get_balance_rope_grip(self, side)
 
 
 func get_balance_rope_grip_normal(wrist: Vector3) -> Vector3:
-	if not is_instance_valid(_balance_support):
-		return global_basis.x
-	return _balance_support.get_balance_grip_normal(wrist, _beam_progress)
+	return ParkourBalanceMode.get_balance_rope_grip_normal(self, wrist)
 
 
-func _update_balance_beam(delta: float) -> void:
-	if not is_instance_valid(_balance_support) or not _balance_support.is_available() \
-		or _balance_support.get_balance_length() <= 0.0:
-		_finish_traversal(Vector3.DOWN * 1.5)
-		return
-	var axis := _balance_support.get_balance_axis_at(_beam_progress)
-	var move_in := chibi_input.move_vec if chibi_input else Vector2.ZERO
-	var wish := Vector3.ZERO
-	if move_in.length() > 0.1 and camera_ctrl != null:
-		wish = camera_ctrl.get_right_xz() * move_in.x - camera_ctrl.get_forward_xz() * move_in.y
-	var along := clampf(wish.dot(axis), -1.0, 1.0)
-	var speed := 0.0
-	if absf(along) > 0.12:
-		_beam_direction = signf(along)
-		speed = along * BALANCE_WALK_SPEED
-	var face := axis * _beam_direction
-	var yaw := atan2(-face.x, -face.z)
-	var turn_angle := absf(angle_difference(rotation.y, yaw))
-	if turn_angle > 0.01:
-		# Give the swing foot time to settle, then turn over two fixed contacts.
-		var ready := _beam_footing.prepare_turn(_beam_progress) if turn_angle > 0.65 else _beam_footing.is_settled()
-		if ready:
-			rotation.y = rotate_toward(rotation.y, yaw, BALANCE_TURN_SPEED * delta)
-		speed = 0.0
-	elif _beam_footing.is_settling():
-		speed = 0.0
-
-	var previous_progress := _beam_progress
-	var balance_length := _balance_support.get_balance_length()
-	var next_progress := clampf(_beam_progress + speed * delta, 0.0, balance_length)
-	if not try_move_traversal(_balance_support.get_balance_feet_at(next_progress)):
-		speed = 0.0
-	else:
-		_beam_progress = next_progress
-	_beam_footing.advance(previous_progress, _beam_progress, delta)
-
-	if not is_zero_approx(speed):
-		if anim_ctrl != null:
-			anim_ctrl.set_balance_walk_phase(_beam_footing.walk_phase(), current_anim_label != "BeamWalk")
-		_play_anim("BeamWalk")
-	else:
-		_play_anim("BeamIdle")
-
-	if not is_zero_approx(speed) and (_beam_progress <= 0.05 or _beam_progress >= balance_length - 0.05):
-		beam_cooldown = 0.35
-		velocity = axis * speed
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
-func _jump_off_beam() -> void:
-	beam_cooldown = 0.35
-	var fwd := (-global_transform.basis.z).normalized()
-	velocity = fwd * 3.8 + Vector3(0.0, config.jump_velocity, 0.0)
-	if juice:
-		juice.play_sfx("Jump")
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-	_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
 
 
 func _line_feet_at(line: ParkourStationLineSupport, progress: float, is_zip: bool) -> Vector3:
