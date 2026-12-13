@@ -9,6 +9,15 @@ class BreezeInputFixture extends WoodlandAmbientBreeze:
 	func _ready() -> void:
 		pass
 
+
+class DesignerEntryFixture extends RefCounted:
+	var calls := 0
+
+	func request_open() -> ShConsoleResult:
+		calls += 1
+		return ShConsoleResult.success("Designer opened.")
+
+
 var _passed := 0
 var _failed := 0
 
@@ -27,10 +36,42 @@ func _assert(condition: bool, message: String) -> void:
 
 
 func _run() -> void:
+	await _test_touch_console_requires_opt_in()
 	_test_title_berry_opt_in()
+	await _test_designer_touch_entry_and_system_back()
 	await _test_console_focus_and_input()
 	print("=== CONSOLE HUD INPUT: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+
+
+func _test_touch_console_requires_opt_in() -> void:
+	var policy := root.get_node_or_null("DeveloperConsolePolicy")
+	var hud := TouchHUDScript.new()
+	root.add_child(hud)
+	hud.call("setup_console", null)
+	hud.set_touch_visible(true)
+	await process_frame
+	var button := hud.get_node_or_null("HUDRoot/TouchConsole") as Button
+	_assert(button != null and not button.visible,
+		"The touch Console opener stays hidden until title-screen opt-in")
+	var session: Node = hud.get("_console_session")
+	var registry: Object = session.get("registry")
+	var result: ShConsoleResult = await registry.call("execute_line", "/designer", session)
+	_assert(not result.succeeded and result.message.contains("Enable developer mode"),
+		"The designer command denies an unopted-in session with the title-screen instructions")
+	if policy != null:
+		for _press in 3:
+			policy.call("record_title_berry_press")
+		_assert(button.visible,
+			"The opted-in signal reveals the touch opener during an active HUD session")
+		policy.set("developer_mode_enabled_state", false)
+		policy.set("title_berry_press_count", 0)
+		hud.call("_sync_visibility")
+	hud.queue_free()
+	await process_frame
+	if policy != null:
+		_assert(not bool(policy.call("is_developer_mode_enabled")),
+			"Checking the touch opener does not change the app-session opt-in")
 
 
 func _test_title_berry_opt_in() -> void:
@@ -62,6 +103,138 @@ func _test_title_berry_opt_in() -> void:
 	_assert(bool(policy.call("is_developer_mode_enabled")),
 		"Additional strawberry presses leave the enabled session active")
 	title_art.queue_free()
+
+
+func _test_designer_touch_entry_and_system_back() -> void:
+	var controls := ChibiInputScript.new()
+	root.add_child(controls)
+	var hud := TouchHUDScript.new()
+	hud.chibi_input = controls
+	root.add_child(hud)
+	hud.set_touch_visible(true)
+	hud.call("setup_console", null)
+	var prior_quit_on_back := quit_on_go_back
+	quit_on_go_back = true
+	await process_frame
+
+	var button := hud.get_node("HUDRoot/TouchConsole") as Button
+	var session: Node = hud.get("_console_session")
+	var registry: Object = session.get("registry")
+	var entry := DesignerEntryFixture.new()
+	_assert(button.visible,
+		"The touch Console opener appears for an opted-in solo session")
+	_assert(bool(registry.call("has_command", &"designer")),
+		"The game console always registers the zero-argument designer command")
+	var result: ShConsoleResult = await registry.call("execute_line", "/designer", session)
+	_assert(not result.succeeded and result.message.contains("unavailable in this world")
+		and entry.calls == 0,
+		"An unbound designer entry returns a useful denial without calling the shell")
+	result = await registry.call("execute_line", "/designer extra", session)
+	_assert(not result.succeeded and result.message == "Usage: /designer" and entry.calls == 0,
+		"The designer command rejects arguments before entering the shell")
+	hud.bind_world_designer_entry(Callable(entry, "request_open"))
+	result = await registry.call("execute_line", "/designer", session)
+	_assert(result.succeeded and result.message == "Designer opened." and entry.calls == 1,
+		"An injected designer entry runs once and returns its command outcome")
+
+	var policy := root.get_node("DeveloperConsolePolicy")
+	policy.set("developer_mode_enabled_state", false)
+	hud.call("_sync_visibility")
+	result = await registry.call("execute_line", "/designer", session)
+	_assert(not result.succeeded and result.message.contains("Enable developer mode")
+		and entry.calls == 1 and not button.visible,
+		"A revoked opt-in denies the command and hides the touch opener at execution")
+	policy.set("developer_mode_enabled_state", true)
+	hud.call("_sync_visibility")
+	hud.set_lan_multiplayer_active(true)
+	result = await registry.call("execute_line", "/designer", session)
+	_assert(not result.succeeded and result.message.contains("solo session")
+		and entry.calls == 1 and not button.visible,
+		"A live LAN session denies the command and hides the touch opener")
+	hud.set_lan_multiplayer_active(false)
+
+	var touch_center := button.get_global_rect().get_center()
+	_push_touch(71, touch_center, true)
+	_push_touch(71, touch_center, false)
+	await process_frame
+	await process_frame
+	var console := hud.get_node("HUDRoot/GameConsoleHUD") as Control
+	var command_input := console.find_child("CommandInput", true, false) as LineEdit
+	_assert(bool(hud.get("_console_open")) and command_input.has_focus(),
+		"A raw touch on Console opens the existing composer and focuses its input")
+
+	command_input.text = "/designer"
+	command_input.emit_signal("text_changed", command_input.text)
+	var editor_composer := console.find_child("EditorComposer", true, false)
+	var send := editor_composer.get_node("SendCommand") as Button
+	var send_center := send.get_global_rect().get_center()
+	_push_touch(72, send_center, true)
+	_push_touch(72, send_center, false)
+	await process_frame
+	await process_frame
+	_assert(not bool(hud.get("_console_open")) and entry.calls == 2,
+		"A raw touch is forwarded to the existing Send button and runs one designer request")
+
+	touch_center = button.get_global_rect().get_center()
+	_push_touch(73, touch_center, true)
+	_push_touch(73, touch_center, false)
+	await process_frame
+	_assert(bool(hud.get("_console_open")) and not quit_on_go_back,
+		"Opening the touch composer suppresses app quit-on-Back")
+	hud.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	_assert(not bool(hud.get("_console_open")) and not bool(hud.get("menu_open"))
+		and not paused and not quit_on_go_back,
+		"Native system Back closes the console once without opening pause or quitting")
+	var duplicate_back := InputEventKey.new()
+	duplicate_back.keycode = KEY_ESCAPE
+	duplicate_back.physical_keycode = KEY_ESCAPE
+	duplicate_back.pressed = true
+	root.push_input(duplicate_back, true)
+	await process_frame
+	_assert(not bool(hud.get("menu_open")) and not quit_on_go_back,
+		"The duplicate key Back is consumed by the existing native Back guard")
+	touch_center = button.get_global_rect().get_center()
+	_push_touch(74, touch_center, true)
+	_push_touch(74, touch_center, false)
+	await process_frame
+	_assert(bool(hud.get("_console_open")) and not quit_on_go_back,
+		"The composer can reopen while its prior native Back guard is active")
+	_push_key(KEY_ESCAPE, 0, true)
+	await process_frame
+	_push_key(KEY_ESCAPE, 0, false)
+	await process_frame
+	_assert(not bool(hud.get("_console_open")) and not bool(hud.get("menu_open"))
+		and not quit_on_go_back,
+		"Closing the reopened composer leaves the pending quit policy owned")
+	button.grab_focus()
+	await process_frame
+	hud.set_world_modal(true, true)
+	await create_timer(0.25).timeout
+	_assert(not quit_on_go_back,
+		"The pending Back timer does not restore quit-on-Back over a second modal")
+	hud.set_world_modal(false)
+	await process_frame
+	_assert(quit_on_go_back,
+		"The original quit-on-Back policy returns when the second modal exits")
+	_assert(root.gui_get_focus_owner() == button,
+		"Closing the world modal restores the HUD focus that was visible on entry")
+	var early_hud := TouchHUDScript.new()
+	var early_entry := DesignerEntryFixture.new()
+	early_hud.bind_world_designer_entry(Callable(early_entry, "request_open"))
+	root.add_child(early_hud)
+	early_hud.call("setup_console", null)
+	await process_frame
+	var early_session: Node = early_hud.get("_console_session")
+	var early_registry: Object = early_session.get("registry")
+	result = await early_registry.call("execute_line", "/designer", early_session)
+	_assert(result.succeeded and early_entry.calls == 1,
+		"A world entry bound before HUD setup is retained for command dispatch")
+	early_hud.queue_free()
+	hud.queue_free()
+	controls.queue_free()
+	await process_frame
+	quit_on_go_back = prior_quit_on_back
 
 
 func _test_console_focus_and_input() -> void:

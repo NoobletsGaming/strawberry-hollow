@@ -1,0 +1,273 @@
+extends WorldDesignerHost
+
+## Game-owned composition for a published AuthoredWorldRoot. This binder is
+## loaded by ChibiRunnerLevelEntry only after the world has been published.
+
+const WORLD_COLLISION_MASK := AuthoredWorldRoot.TERRAIN_COLLISION_MASK
+const WORLD_FOCUS_RAY_LENGTH_M := 4096.0
+
+var _authored_root: AuthoredWorldRoot
+var _runner_read: ChibiRunnerReadView
+var _runner_input: ChibiInput
+var _touch_hud: TouchControlsHUD
+var _runner_collision_rid: RID
+var _terrain: Node
+var _prior_clipmap_target: Variant
+var _clipmap_override_active := false
+var _authoring_workspace: WorldAuthoringEdits
+var _authoring_authority: RefCounted
+var _authoring_edit_port: WorldDesignerEditPort
+
+
+func bind_authored_world(
+	world_root: AuthoredWorldRoot,
+	runner: Node3D,
+	runner_input: ChibiInput,
+	touch_hud: TouchControlsHUD,
+	runner_read: ChibiRunnerReadView,
+	runner_collision_rid: RID
+) -> bool:
+	if not is_instance_valid(world_root) or not is_instance_valid(runner) \
+			or not is_instance_valid(runner_read) \
+			or not is_instance_valid(runner_input) or not is_instance_valid(touch_hud):
+		return false
+	var sky := world_root.world_sky as WorldSky
+	if not is_instance_valid(sky):
+		return false
+	_authored_root = world_root
+	_runner_read = runner_read
+	_runner_input = runner_input
+	_touch_hud = touch_hud
+	_runner_collision_rid = runner_collision_rid
+	_terrain = world_root.terrain
+	var context := WorldDesignerContext.new()
+	context.world_root = world_root
+	context.runner = runner
+	context.sky = sky
+	context.focus_query = Callable(self, "_query_authored_world_focus")
+	context.runner_position_query = Callable(_runner_read, "get_world_position")
+	context.set_streaming_focus = Callable(world_root, "set_streaming_focus")
+	context.restore_runner_streaming_focus = Callable(world_root, "restore_runner_streaming_focus")
+	context.retain_runner_support = Callable(self, "_retain_runner_support")
+	context.release_runner_support = Callable(self, "_release_runner_support")
+	context.entry_denial_reason = Callable(self, "_check_designer_entry_policy")
+	context.active_denial_reason = Callable(self, "_active_denial_reason")
+	context.set_world_modal = Callable(touch_hud, "set_world_modal")
+	context.guard_system_back = Callable(touch_hud, "guard_system_back")
+	context.clear_gameplay_input = Callable(self, "_clear_runner_input")
+	var authoring_state := world_root.authoring_context()
+	_set_authoring_binding(authoring_state, false)
+	context.edit_port = _authoring_edit_port
+	context.authority_context = _authoring_authority
+	context.write_denial_reason = Callable(self, "_write_denial_reason")
+	bind(context)
+	if not bind_hud(touch_hud):
+		return false
+	opened.connect(_on_editor_opened)
+	closed.connect(_on_editor_closed)
+	if not world_root.authoring_context_changed.is_connected(_on_authoring_context_changed):
+		world_root.authoring_context_changed.connect(_on_authoring_context_changed)
+	return true
+
+
+func _on_authoring_context_changed(authoring_state: Dictionary) -> void:
+	_set_authoring_binding(authoring_state, true)
+
+
+func _set_authoring_binding(authoring_state: Dictionary, update_host: bool) -> void:
+	var workspace_value: Variant = authoring_state.get("edits")
+	var workspace := workspace_value as WorldAuthoringEdits if workspace_value is WorldAuthoringEdits else null
+	var authority_value: Variant = authoring_state.get("authority")
+	var authority := authority_value as RefCounted if authority_value is RefCounted else null
+	if workspace == _authoring_workspace and authority == _authoring_authority:
+		if update_host:
+			refresh_edit_permissions()
+		return
+	var next_port: WorldDesignerEditPort
+	if workspace != null and authority != null:
+		next_port = WorldDesignerEditPort.new(workspace)
+	_authoring_workspace = workspace
+	_authoring_authority = authority
+	_authoring_edit_port = next_port
+	if update_host:
+		update_edit_binding(_authoring_edit_port, _authoring_authority)
+
+
+func _write_denial_reason(_action: StringName) -> String:
+	if not is_instance_valid(_authored_root) or not _authored_root.is_inside_tree():
+		return "The authored world is changing."
+	var authoring_state := _authored_root.authoring_context()
+	if bool(authoring_state.get("can_edit", false)):
+		return ""
+	var reason := StringName(str(authoring_state.get("edit_block_reason", &"read_only_source")))
+	match reason:
+		&"developer_mode_required":
+			return "Developer access is disabled."
+		&"guest":
+			return "World editing is unavailable to guests."
+		&"recovery_ack_required":
+			return "World recovery must be acknowledged before editing."
+		&"session_not_running", &"world_not_ready":
+			return "The authored world is not ready for editing."
+		&"workspace_unavailable":
+			return "The world editing workspace is unavailable."
+		&"read_only_source":
+			return "This world is read-only."
+		_:
+			return "World editing is unavailable right now."
+
+
+func _check_designer_entry_policy() -> String:
+	var world_reason := _published_world_denial_reason()
+	if not world_reason.is_empty():
+		return world_reason
+	if not is_instance_valid(_touch_hud) or not _touch_hud.is_inside_tree():
+		return "Designer Mode is unavailable because the HUD is changing."
+	var tree := _authored_root.get_tree()
+	if tree == null or tree.paused or _touch_hud.menu_open \
+			or _touch_hud.is_gameplay_input_suppressed():
+		return "Close the current menu before opening Designer Mode."
+	if _runner_input.is_menu_open():
+		return "Close the current world preview before opening Designer Mode."
+	var console_session := _touch_hud.get_node_or_null(^"GameConsoleSession")
+	if console_session == null or not console_session.has_method("is_developer_mode_enabled"):
+		return "Designer Mode is unavailable because developer access is missing."
+	if not bool(console_session.call("is_developer_mode_enabled")):
+		return "Enable developer mode on the title screen by pressing the strawberry three times."
+	if not _touch_hud.is_solo_console_session():
+		return "Designer Mode is only available in a solo session."
+	if not _runner_read.is_grounded():
+		return "Designer Mode is unavailable until Chibi is grounded."
+	return ""
+
+
+func _active_denial_reason() -> String:
+	var world_reason := _published_world_denial_reason()
+	if not world_reason.is_empty():
+		return world_reason
+	if not is_instance_valid(_touch_hud):
+		return "Designer Mode is unavailable because the HUD is changing."
+	var console_session := _touch_hud.get_node_or_null(^"GameConsoleSession")
+	if console_session == null or not console_session.has_method("is_developer_mode_enabled") \
+			or not bool(console_session.call("is_developer_mode_enabled")):
+		return "Developer access changed while Designer Mode was open."
+	if not _touch_hud.is_solo_console_session():
+		return "Designer Mode ended because this is no longer a solo session."
+	return ""
+
+
+func _published_world_denial_reason() -> String:
+	if not is_instance_valid(_authored_root) or not _authored_root.is_inside_tree():
+		return "The authored world is changing."
+	var tree := _authored_root.get_tree()
+	if tree == null or tree.current_scene != _authored_root or not _authored_root.is_publication_ready():
+		return "Designer Mode is available only in the current published world."
+	if not is_instance_valid(_runner_read) or not _runner_read.is_available():
+		return "The runner is no longer available in this world."
+	return ""
+
+
+func _query_authored_world_focus(screen_position: Vector2) -> ShWorldEditorFocusResult:
+	var editor := get_editor_session()
+	if editor == null or not is_instance_valid(editor.camera):
+		return ShWorldEditorFocusResult.miss("The editor camera is unavailable.")
+	var world := editor.camera.get_world_3d()
+	if world == null:
+		return ShWorldEditorFocusResult.miss("The world viewport is unavailable.")
+	var origin := editor.camera.project_ray_origin(screen_position)
+	var direction := editor.camera.project_ray_normal(screen_position)
+	if not origin.is_finite() or not direction.is_finite() or direction.is_zero_approx():
+		return ShWorldEditorFocusResult.miss("The selected screen point is unavailable.")
+	var query := PhysicsRayQueryParameters3D.create(
+		origin, origin + direction * WORLD_FOCUS_RAY_LENGTH_M, WORLD_COLLISION_MASK
+	)
+	var excluded: Array[RID] = [_runner_collision_rid] if _runner_collision_rid.is_valid() else []
+	query.exclude = excluded
+	var hit := world.direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return ShWorldEditorFocusResult.miss("No authored world surface was found.")
+	var world_position: Vector3 = hit.get("position", Vector3.ZERO)
+	if not world_position.is_finite():
+		return ShWorldEditorFocusResult.miss("The selected world point is invalid.")
+	var cell := _authored_root.cell_for_world_position(world_position)
+	if not _authored_root.is_streaming_cell_ready(cell):
+		return ShWorldEditorFocusResult.not_ready("That world cell is still loading.")
+	return ShWorldEditorFocusResult.hit(world_position)
+
+
+func _retain_runner_support(world_position: Vector3) -> Array[Vector2i]:
+	var retained_cells: Array[Vector2i] = []
+	var runner_cell := _authored_root.cell_for_world_position(world_position)
+	_authored_root.retain_streaming_cell(runner_cell)
+	retained_cells.append(runner_cell)
+	var floor_owner_value: Variant = _floor_support_owner_cell()
+	if floor_owner_value is Vector2i and not retained_cells.has(floor_owner_value):
+		var floor_owner: Vector2i = floor_owner_value
+		_authored_root.retain_streaming_cell(floor_owner)
+		retained_cells.append(floor_owner)
+	return retained_cells
+
+
+func _release_runner_support(lease: Variant) -> void:
+	if not is_instance_valid(_authored_root) or not lease is Array:
+		return
+	for cell: Vector2i in lease:
+		_authored_root.release_streaming_cell(cell)
+
+
+func _floor_support_owner_cell() -> Variant:
+	if not is_instance_valid(_runner_read) or not _runner_read.is_grounded():
+		return null
+	var world_position := _runner_read.get_world_position()
+	var capsule_center := _runner_read.get_capsule_center_world()
+	if not world_position.is_finite() or not capsule_center.is_finite():
+		return null
+	var world := _authored_root.get_world_3d()
+	var streamer := _authored_root.streamer
+	if world == null or not is_instance_valid(streamer):
+		return null
+	var query := PhysicsRayQueryParameters3D.create(
+		capsule_center + Vector3.UP * 0.08,
+		world_position - Vector3.UP * 0.2,
+		WORLD_COLLISION_MASK
+	)
+	query.exclude = [_runner_collision_rid] if _runner_collision_rid.is_valid() else []
+	var hit := world.direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return null
+	var collider_value: Variant = hit.get("collider")
+	if not collider_value is Node:
+		return null
+	var collider := collider_value as Node
+	for cell: Vector2i in streamer.get_loaded_cells():
+		var chunk := streamer.get_chunk(cell)
+		if is_instance_valid(chunk) and (chunk == collider or chunk.is_ancestor_of(collider)):
+			return cell
+	return null
+
+
+func _clear_runner_input() -> void:
+	if is_instance_valid(_runner_input):
+		_runner_input.clear_touch_input()
+
+
+func _on_editor_opened() -> void:
+	var editor := get_editor_session()
+	if editor == null or not is_instance_valid(_terrain):
+		return
+	var prior: Variant = _terrain.get("clipmap_target")
+	_prior_clipmap_target = prior
+	_terrain.set("clipmap_target", editor.camera)
+	if _terrain.get("clipmap_target") == editor.camera:
+		_clipmap_override_active = true
+	else:
+		_terrain.set("clipmap_target", _prior_clipmap_target)
+
+
+func _on_editor_closed(_reason: StringName) -> void:
+	if not _clipmap_override_active:
+		return
+	if is_instance_valid(_terrain):
+		_terrain.set("clipmap_target", _prior_clipmap_target)
+	_clipmap_override_active = false
+	_prior_clipmap_target = null
