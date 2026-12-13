@@ -171,7 +171,10 @@ func setup(player: Node3D) -> void:
 		if surface_material != null and surface_material.resource_name.contains("M_Chibi_Mouth"):
 			_mouth_surface_index = surface_index
 	if _mouth_surface_index < 0:
-		push_error("ChibiExpressionFace could not locate the original mouth surface.")
+		# Painted static faces have no separate mouth surface for the expression
+		# overlay to replace. Leave the authored face untouched and let the
+		# director continue with cloud-only expression cues.
+		_release_setup()
 		return
 	_native_mouth_visible = _face.visible
 
@@ -183,6 +186,10 @@ func setup(player: Node3D) -> void:
 	if _juice != null:
 		_juice.expression_face = self
 	_setup_complete = true
+
+
+func is_setup_complete() -> bool:
+	return _setup_complete
 
 
 func _is_shared_bake_compatible(rig_binder: ChibiRigBinder) -> bool:
