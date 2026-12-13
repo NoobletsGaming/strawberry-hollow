@@ -296,12 +296,6 @@ func cancel_authoring_command(token: int) -> WorldDesignerEditResult:
 	return WorldDesignerEditResult.success("Authoring preview cancelled.")
 
 
-func execute_authoring_console_command(arguments: PackedStringArray) -> ShConsoleResult:
-	if _authoring_console_handler == null or not is_instance_valid(_authoring_console_handler):
-		return CONSOLE_RESULT.failure("The authored-world command handler is unavailable.")
-	return await _authoring_console_handler.call("execute", arguments)
-
-
 func _console_write_denial_reason() -> String:
 	if _context == null or not is_instance_valid(_context.world_root) \
 			or not _context.world_root.has_method("authoring_context"):
