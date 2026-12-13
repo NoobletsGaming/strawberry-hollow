@@ -12,6 +12,9 @@ const WorldFixturePanelScript := preload("res://features/world_editor/fixtures/w
 const TerrainAuthoringAdapterScript := preload("res://features/terrain/authoring/terrain_authoring_adapter.gd")
 const TerrainPanelScript := preload("res://features/world_editor/world_designer_terrain_panel.gd")
 const ToolSelectorScript := preload("res://features/world_editor/world_designer_tool_selector.gd")
+const FoliageAuthoringAdapterScript := preload("res://features/vegetation/brush_authoring/foliage_world_authoring_adapter.gd")
+const FoliagePanelScript := preload("res://features/world_editor/world_designer_foliage_panel.gd")
+const BrushLibraryScript := preload("res://features/vegetation/brush_authoring/my_brushes_library.gd")
 
 var _authored_root: AuthoredWorldRoot
 var _runner_read: ChibiRunnerReadView
@@ -31,6 +34,10 @@ var _placement_panel: WorldDesignerPlacementPanel
 var _fixture_panel: WorldFixturePanel
 var _terrain_authoring_adapter: WorldAuthoringFeatureAdapter
 var _terrain_panel: WorldDesignerTerrainPanel
+var _foliage_authoring_adapter: WorldAuthoringFeatureAdapter
+var _foliage_panel: WorldDesignerFoliagePanel
+var _brush_library: MyBrushesLibrary
+var _brush_library_scope: SaveScope
 var _tool_selector: WorldDesignerToolSelector
 var _active_tool_feature: StringName = &"placement"
 var _tool_activations: Dictionary = {}
@@ -50,6 +57,8 @@ func bind_authored_world(
 		return false
 	var sky := world_root.world_sky as WorldSky
 	if not is_instance_valid(sky):
+		return false
+	if not _bind_brush_library(world_root):
 		return false
 	_authored_root = world_root
 	_runner_read = runner_read
@@ -79,6 +88,10 @@ func bind_authored_world(
 	if _terrain_authoring_adapter == null \
 			or not world_root.register_authoring_feature_adapter(_terrain_authoring_adapter):
 		return false
+	_foliage_authoring_adapter = FoliageAuthoringAdapterScript.new() as WorldAuthoringFeatureAdapter
+	if _foliage_authoring_adapter == null \
+			or not world_root.register_authoring_feature_adapter(_foliage_authoring_adapter):
+		return false
 	var context := WorldDesignerContext.new()
 	context.world_root = world_root
 	context.runner = runner
@@ -107,6 +120,30 @@ func bind_authored_world(
 	if not world_root.authoring_context_changed.is_connected(_on_authoring_context_changed):
 		world_root.authoring_context_changed.connect(_on_authoring_context_changed)
 	return true
+
+
+func _bind_brush_library(world_root: AuthoredWorldRoot) -> bool:
+	var tree := world_root.get_tree()
+	var scene_root := tree.root if tree != null else null
+	var save_hub := scene_root.get_node_or_null(^"SaveHub") if scene_root != null else null
+	var app_value: Variant = save_hub.get("app") if is_instance_valid(save_hub) else null
+	_brush_library_scope = app_value as SaveScope if app_value is SaveScope else null
+	if _brush_library_scope == null or _brush_library_scope.is_closed():
+		push_warning("My Brushes is unavailable because the app save scope is missing.")
+		return false
+	for participant: SaveParticipant in _brush_library_scope.participants():
+		if participant.key == &"my_brushes" and participant is MyBrushesLibrary:
+			_brush_library = participant as MyBrushesLibrary
+			return true
+	_brush_library = BrushLibraryScript.new() as MyBrushesLibrary
+	if _brush_library == null or not _brush_library_scope.register(_brush_library):
+		push_warning("My Brushes could not register with the app save scope.")
+		return false
+	return true
+
+
+func _exit_tree() -> void:
+	super._exit_tree()
 
 
 func _on_authoring_context_changed(authoring_state: Dictionary) -> void:
@@ -328,16 +365,7 @@ func _on_editor_opened() -> void:
 			_clipmap_override_active = true
 		else:
 			_terrain.set("clipmap_target", _prior_clipmap_target)
-	if _placement_panel != null and is_instance_valid(_placement_panel):
-		if _placement_panel.tool_selected.is_connected(_on_editor_tool_selected):
-			_placement_panel.tool_selected.disconnect(_on_editor_tool_selected)
-		_placement_panel.detach_from_editor()
-	if _fixture_panel != null and is_instance_valid(_fixture_panel):
-		_fixture_panel.detach_from_editor()
-	if _terrain_panel != null and is_instance_valid(_terrain_panel):
-		if _terrain_panel.tool_selected.is_connected(_on_editor_tool_selected):
-			_terrain_panel.tool_selected.disconnect(_on_editor_tool_selected)
-		_terrain_panel.detach_from_editor()
+	_detach_editor_panels()
 	if _tool_selector != null and is_instance_valid(_tool_selector):
 		if _tool_selector.feature_selected.is_connected(_on_tool_selector_feature_selected):
 			_tool_selector.feature_selected.disconnect(_on_tool_selector_feature_selected)
@@ -345,9 +373,10 @@ func _on_editor_opened() -> void:
 	_tool_selector = null
 	_tool_activations.clear()
 	_placement_panel = PlacementPanelScript.new() as WorldDesignerPlacementPanel
-	if _placement_panel == null or not _placement_panel.bind(
-		self, _authored_root, editor, Callable(self, "_placement_id_at_screen_position")
-	) or not _placement_panel.attach_to_editor():
+	var placement_ready := _placement_panel != null and _placement_panel.bind(
+		self, _authored_root, editor, Callable(self, "_placement_id_at_screen_position")) \
+		and _placement_panel.attach_to_editor()
+	if not placement_ready:
 		if is_instance_valid(_placement_panel):
 			_placement_panel.detach_from_editor()
 		_placement_panel = null
@@ -361,33 +390,76 @@ func _on_editor_opened() -> void:
 				_fixture_panel.detach_from_editor()
 			_fixture_panel = null
 			push_warning("Designer fixture settings could not be attached.")
-		_terrain_panel = TerrainPanelScript.new() as WorldDesignerTerrainPanel
-		if _terrain_panel == null or not _terrain_panel.bind(self, _authored_root, editor) \
-				or not _terrain_panel.attach_to_editor():
-			if is_instance_valid(_terrain_panel):
-				_terrain_panel.detach_from_editor()
-			_terrain_panel = null
-			push_warning("Designer terrain tools could not be attached.")
+	_terrain_panel = TerrainPanelScript.new() as WorldDesignerTerrainPanel
+	if _terrain_panel == null or not _terrain_panel.bind(self, _authored_root, editor) \
+			or not _terrain_panel.attach_to_editor():
+		if is_instance_valid(_terrain_panel):
+			_terrain_panel.detach_from_editor()
+		_terrain_panel = null
+		push_warning("Designer terrain tools could not be attached.")
+	_foliage_panel = FoliagePanelScript.new() as WorldDesignerFoliagePanel
+	if _foliage_panel == null or not _foliage_panel.bind(
+		self, _authored_root, editor, _brush_library) \
+			or not _foliage_panel.attach_to_editor():
+		if is_instance_valid(_foliage_panel):
+			_foliage_panel.detach_from_editor()
+		_foliage_panel = null
+		push_warning("Designer foliage controls could not be attached.")
+	if placement_ready and _placement_panel != null:
 		if not _placement_panel.tool_selected.is_connected(_on_editor_tool_selected):
 			_placement_panel.tool_selected.connect(_on_editor_tool_selected)
-		if _terrain_panel != null \
-				and not _terrain_panel.tool_selected.is_connected(_on_editor_tool_selected):
+	if _terrain_panel != null:
+		if not _terrain_panel.tool_selected.is_connected(_on_editor_tool_selected):
 			_terrain_panel.tool_selected.connect(_on_editor_tool_selected)
-			_tool_selector = ToolSelectorScript.new() as WorldDesignerToolSelector
-			var selector_ready := _tool_selector != null \
-				and _tool_selector.register_feature(&"placement", "Place") \
-				and _tool_selector.register_feature(&"terrain", "Terrain") \
-				and _tool_selector.attach_to_editor(editor)
-			if selector_ready:
-				_tool_selector.feature_selected.connect(_on_tool_selector_feature_selected)
-				_tool_activations[&"placement"] = Callable(_placement_panel, "select_placement_tool")
-				_tool_activations[&"terrain"] = Callable(_terrain_panel, "select_terrain_tool")
-			else:
-				if is_instance_valid(_tool_selector):
-					_tool_selector.detach_from_editor()
-				_tool_selector = null
-				push_warning("Designer tool selector could not be attached.")
+	if _foliage_panel != null:
+		if not _foliage_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_foliage_panel.tool_selected.connect(_on_editor_tool_selected)
+	_tool_selector = ToolSelectorScript.new() as WorldDesignerToolSelector
+	var selector_ready := _tool_selector != null
+	if selector_ready and placement_ready:
+		selector_ready = _tool_selector.register_feature(&"placement", "Place")
+	if selector_ready and _terrain_panel != null:
+		selector_ready = _tool_selector.register_feature(&"terrain", "Terrain")
+	if selector_ready and _foliage_panel != null:
+		selector_ready = _tool_selector.register_feature(&"foliage", "Foliage")
+	if selector_ready:
+		selector_ready = _tool_selector.attach_to_editor(editor)
+	if selector_ready:
+		_tool_selector.feature_selected.connect(_on_tool_selector_feature_selected)
+		if placement_ready and _placement_panel != null:
+			_tool_activations[&"placement"] = Callable(_placement_panel, "select_placement_tool")
+		if _terrain_panel != null:
+			_tool_activations[&"terrain"] = Callable(_terrain_panel, "select_terrain_tool")
+		if _foliage_panel != null:
+			_tool_activations[&"foliage"] = Callable(_foliage_panel, "select_foliage_tool")
+	else:
+		if is_instance_valid(_tool_selector):
+			_tool_selector.detach_from_editor()
+		_tool_selector = null
+		push_warning("Designer tool selector could not be attached.")
+	if placement_ready and _placement_panel != null:
 		_placement_panel.select_placement_tool()
+
+
+func _detach_editor_panels() -> void:
+	if _placement_panel != null and is_instance_valid(_placement_panel):
+		if _placement_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_placement_panel.tool_selected.disconnect(_on_editor_tool_selected)
+		_placement_panel.detach_from_editor()
+	_placement_panel = null
+	if _fixture_panel != null and is_instance_valid(_fixture_panel):
+		_fixture_panel.detach_from_editor()
+		_fixture_panel = null
+	if _terrain_panel != null and is_instance_valid(_terrain_panel):
+		if _terrain_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_terrain_panel.tool_selected.disconnect(_on_editor_tool_selected)
+		_terrain_panel.detach_from_editor()
+	_terrain_panel = null
+	if _foliage_panel != null and is_instance_valid(_foliage_panel):
+		if _foliage_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_foliage_panel.tool_selected.disconnect(_on_editor_tool_selected)
+		_foliage_panel.detach_from_editor()
+	_foliage_panel = null
 
 
 func _on_editor_closed(_reason: StringName) -> void:
@@ -404,6 +476,11 @@ func _on_editor_closed(_reason: StringName) -> void:
 			_placement_panel.tool_selected.disconnect(_on_editor_tool_selected)
 		_placement_panel.detach_from_editor()
 	_placement_panel = null
+	if _foliage_panel != null and is_instance_valid(_foliage_panel):
+		if _foliage_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_foliage_panel.tool_selected.disconnect(_on_editor_tool_selected)
+		_foliage_panel.detach_from_editor()
+	_foliage_panel = null
 	if _tool_selector != null and is_instance_valid(_tool_selector):
 		if _tool_selector.feature_selected.is_connected(_on_tool_selector_feature_selected):
 			_tool_selector.feature_selected.disconnect(_on_tool_selector_feature_selected)
@@ -431,6 +508,8 @@ func _on_editor_tool_selected(feature_kind: StringName) -> void:
 		_terrain_panel.set_active_feature(feature_kind)
 	if _placement_panel != null and is_instance_valid(_placement_panel):
 		_placement_panel.visible = feature_kind == &"placement"
+	if _foliage_panel != null and is_instance_valid(_foliage_panel):
+		_foliage_panel.set_active_feature(feature_kind)
 
 
 ## Add a feature label and its activation callback to the shared selector.

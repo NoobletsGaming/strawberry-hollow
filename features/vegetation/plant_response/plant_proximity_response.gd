@@ -44,11 +44,15 @@ var _excluded_roots: Array[Node3D] = []
 
 func _ready() -> void:
 	process_priority = -1
-	var tree := get_tree()
-	if not tree.node_removed.is_connected(_on_node_removed):
-		tree.node_removed.connect(_on_node_removed)
+	_connect_tree_signals()
 	response_enabled = not OS.get_cmdline_user_args().has("--vegetation-response=off")
 	set_physics_process(response_enabled and is_instance_valid(runner))
+
+
+func _enter_tree() -> void:
+	_connect_tree_signals()
+	if is_instance_valid(_level_root):
+		call_deferred("_register_level_subtree")
 
 
 func bind_runner(target_runner: ParkourController) -> void:
@@ -64,10 +68,23 @@ func bind_level(level_root: Node3D, target_runner: ParkourController,
 	_level_root = level_root
 	_excluded_roots = excluded_roots.duplicate()
 	bind_runner(target_runner)
-	var tree := get_tree()
-	if tree != null and not tree.node_added.is_connected(_on_node_added):
-		tree.node_added.connect(_on_node_added)
+	_connect_tree_signals()
 	if is_instance_valid(_level_root):
+		_register_subtree(_level_root)
+
+
+func _connect_tree_signals() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	if not tree.node_removed.is_connected(_on_node_removed):
+		tree.node_removed.connect(_on_node_removed)
+	if not tree.node_added.is_connected(_on_node_added):
+		tree.node_added.connect(_on_node_added)
+
+
+func _register_level_subtree() -> void:
+	if is_inside_tree() and is_instance_valid(_level_root) and _level_root.is_inside_tree():
 		_register_subtree(_level_root)
 
 

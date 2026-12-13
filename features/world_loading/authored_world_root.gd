@@ -19,6 +19,7 @@ const RunnerLevelEntry := preload("res://features/runner/movement/chibi_runner_l
 const SKY_SHADER: Shader = preload("res://features/sky/world_sky.gdshader")
 const WORLD_SKY_SCRIPT: Script = preload("res://features/sky/world_sky.gd")
 const INTERACTIVE_MEADOW_SCRIPT: Script = preload("res://features/vegetation/interactive_meadow/interactive_meadow.gd")
+const PLANT_RESPONSE_SCRIPT: Script = preload("res://features/vegetation/plant_response/plant_proximity_response.gd")
 const LIVING_WORLD_SCRIPT: Script = preload("res://features/living_world/living_world.gd")
 const WorldChunkStreamerScript: Script = preload("res://features/world_streaming/world_chunk_streamer.gd")
 const WorldFormatScript: Script = preload("res://addons/sh_world_format/world_format.gd")
@@ -46,6 +47,7 @@ class AuthoringAuthority extends RefCounted:
 
 var world_session: WorldSession
 var runner: ParkourController
+var plant_proximity_response: PlantProximityResponse
 var streamer: WorldChunkStreamer
 var terrain: Node3D
 var world_sky: Node
@@ -1458,6 +1460,7 @@ func _publish_after_scene_swap() -> void:
 	if not is_in_group("world_time_level"):
 		add_to_group("world_time_level")
 	_runner_entry.mount(self)
+	_mount_plant_proximity_response()
 	terrain.set("clipmap_target", NodePath("../Runner/MainCamera3D"))
 	world_session = LIVING_WORLD_SCRIPT.open(self, StringName(str(manifest.level_id)),
 		runner, true, _session_authoring_services())
@@ -1471,6 +1474,17 @@ func _publish_after_scene_swap() -> void:
 	if _activation_complete:
 		_release_staging_world_host_after_physics()
 		_set_active_workspace(_persistent_edits)
+
+
+func _mount_plant_proximity_response() -> void:
+	if plant_proximity_response == null or not is_instance_valid(plant_proximity_response):
+		plant_proximity_response = PLANT_RESPONSE_SCRIPT.new() as PlantProximityResponse
+		if plant_proximity_response == null:
+			push_warning("The authored world could not load rooted plant reactions.")
+			return
+		plant_proximity_response.name = "PlantProximityResponse"
+		add_child(plant_proximity_response)
+	plant_proximity_response.bind_level(self, runner)
 
 
 func _release_staging_world_host_after_physics() -> void:
