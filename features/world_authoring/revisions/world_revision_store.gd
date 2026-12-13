@@ -194,7 +194,7 @@ func resolve_local(level_id: String, expected: Head = null,
 	return resolved
 
 
-## Create a new UUID child from validated metadata and v1-shaped chunk records.
+## Create a new UUID child from validated metadata and chunk records.
 ## The seed directory is published by a same-volume nonempty directory rename.
 func create_local(seed_manifest: Dictionary, chunks: Dictionary) -> Result:
 	if not _is_configured():
@@ -209,6 +209,9 @@ func create_local(seed_manifest: Dictionary, chunks: Dictionary) -> Result:
 	for cell: Variant in chunks.keys():
 		if not cell is Vector2i or not chunks[cell] is Dictionary:
 			return _failure(&"invalid_seed", "Seed chunks must map Vector2i cells to dictionaries.")
+	var seed_schema: Variant = seed_manifest.get("schema_version", 1)
+	if not _is_schema_version_number(seed_schema):
+		return _failure(&"invalid_seed", "Seed manifest schema_version must be a supported whole number.")
 	var level_id := _new_uuid()
 	var revision_id := _new_uuid()
 	var parent := _root_path
@@ -231,6 +234,7 @@ func create_local(seed_manifest: Dictionary, chunks: Dictionary) -> Result:
 	if not _promote_manifest_catalog_minor(manifest, chunks):
 		return _failure(&"invalid_catalog_requirement",
 			"The catalog requirement callback returned an invalid minor version.")
+	manifest["schema_version"] = maxi(int(seed_schema), _required_schema_version_for_chunks(chunks))
 	var index: Array[Dictionary] = []
 	var payloads: Dictionary = {}
 	for cell: Vector2i in _sorted_cells(chunks.keys()):
@@ -387,6 +391,12 @@ func _publish_snapshot(level_id: String, current: Result, snapshot: Dictionary,
 	var previous: Dictionary = current.details.data
 	var previous_manifest: Dictionary = previous.manifest
 	var previous_chunks: Dictionary = previous.chunks
+	var requested_schema: Variant = manifest.get("schema_version", 1)
+	var previous_schema: Variant = previous_manifest.get("schema_version", 1)
+	if not _is_schema_version_number(requested_schema) or not _is_schema_version_number(previous_schema):
+		return _failure(&"invalid_snapshot", "Manifest schema_version must be a supported whole number.", current.head)
+	manifest["schema_version"] = maxi(maxi(int(requested_schema), int(previous_schema)),
+		_required_schema_version_for_chunks(chunks))
 	var dirty_set: Dictionary = {}
 	for cell: Vector2i in dirty_cells:
 		dirty_set[cell] = true
@@ -1143,6 +1153,33 @@ func _is_configured() -> bool:
 		if not codec_callable is Callable or not codec_callable.is_valid():
 			return false
 	return true
+
+
+func _required_schema_version_for_chunks(chunks: Dictionary) -> int:
+	var required := 1
+	var helper_variant: Variant = _codec.get(&"required_schema_version_for_chunk", Callable())
+	var helper := Callable()
+	if helper_variant is Callable:
+		helper = helper_variant
+	for chunk_variant: Variant in chunks.values():
+		if not chunk_variant is Dictionary:
+			continue
+		var chunk: Dictionary = chunk_variant
+		var version := 1
+		if helper.is_valid():
+			var helper_result: Variant = helper.call(chunk)
+			if _is_schema_version_number(helper_result):
+				version = int(helper_result)
+		required = maxi(required, version)
+	return required
+
+
+func _is_schema_version_number(value: Variant) -> bool:
+	if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+		return false
+	var numeric := float(value)
+	return is_finite(numeric) and floorf(numeric) == numeric \
+		and numeric >= 1.0 and numeric <= 65535.0
 
 
 func _world_path(level_id: String) -> String:

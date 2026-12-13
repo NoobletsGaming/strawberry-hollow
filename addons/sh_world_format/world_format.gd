@@ -4,10 +4,14 @@ extends RefCounted
 ## This addon never resolves a resource path or creates a scene.
 
 const FORMAT_NAME := "sh_world"
-const SCHEMA_VERSION := 1
+const LEGACY_SCHEMA_VERSION := 1
+const SCHEMA_VERSION := 2
 const CELL_SIZE_M := 64.0
 const MAX_LOCAL_COORDINATE_M := 63.999996185302734
 const HEIGHT_SAMPLE_COUNT := 4096
+const CONTROL_SAMPLE_COUNT := HEIGHT_SAMPLE_COUNT
+const MAX_CONTROL_WORD := 0xFFFFFFFF
+const CONTROL_FORBIDDEN_LOW_BITS_MASK := 0x00003FFE
 
 ## Bounds that keep a revision and each eager decode finite on constrained devices.
 const MAX_MANIFEST_BYTES := 1_048_576
@@ -109,7 +113,7 @@ static func read_level(manifest_bytes: PackedByteArray, read_chunk: Callable, ca
 		if not chunk_parse.data.value is Dictionary:
 			return Result.failure(&"invalid_chunk", "Chunk root must be a JSON object.")
 		var normalized_result := _normalize_chunk(chunk_parse.data.value, expected_cell,
-			catalog_data.assets, true)
+			catalog_data.assets, true, int(manifest.schema_version))
 		if not normalized_result.ok:
 			return normalized_result
 		var normalized_chunk: Dictionary = normalized_result.data.chunk
@@ -139,15 +143,27 @@ static func encode_manifest(manifest_data: Dictionary) -> PackedByteArray:
 ## Validates and emits a chunk in fixed field order and placement-ID order.
 ## Asset registration is checked by read_level; this local codec checks the
 ## data-only shape and transforms. Returns empty bytes for invalid input.
-static func encode_chunk(chunk_data: Dictionary) -> PackedByteArray:
+static func encode_chunk(chunk_data: Dictionary, schema_version: int = -1) -> PackedByteArray:
 	var cell: Vector2i = Vector2i.ZERO
 	if chunk_data.get("cell") is Array and _is_int_pair(chunk_data.cell):
 		cell = Vector2i(int(chunk_data.cell[0]), int(chunk_data.cell[1]))
-	var validation := _normalize_chunk(chunk_data, cell, {}, false)
+	var resolved_schema := schema_version
+	if resolved_schema == -1:
+		resolved_schema = required_schema_version_for_chunk(chunk_data)
+	var validation := _normalize_chunk(chunk_data, cell, {}, false, resolved_schema)
 	if not validation.ok:
 		return PackedByteArray()
 	var bytes := _json_bytes(_ordered_chunk(validation.data.chunk))
 	return bytes if bytes.size() <= MAX_CHUNK_BYTES else PackedByteArray()
+
+
+## Returns the minimum schema needed to represent fields in one chunk. The
+## encoder still performs strict validation; this helper only lets a revision
+## store promote its manifest before it writes the payloads.
+static func required_schema_version_for_chunk(chunk_data: Dictionary) -> int:
+	if chunk_data.has("control_samples_u32"):
+		return SCHEMA_VERSION
+	return LEGACY_SCHEMA_VERSION
 
 
 ## SHA-256 of raw bytes as 64 lowercase hexadecimal characters.
@@ -218,7 +234,8 @@ static func _normalize_manifest(value: Dictionary) -> Result:
 		return Result.failure(&"invalid_manifest", "Manifest format must be %s." % FORMAT_NAME)
 	if not _is_integral_number(value.schema_version, 0, 65535):
 		return Result.failure(&"invalid_manifest", "schema_version must be a bounded whole number.")
-	if int(value.schema_version) != SCHEMA_VERSION:
+	if int(value.schema_version) < LEGACY_SCHEMA_VERSION \
+			or int(value.schema_version) > SCHEMA_VERSION:
 		return Result.failure(&"unsupported_version", "Manifest schema version %s is not supported." % str(value.schema_version))
 	if not _has_exact_keys(value, ["format", "schema_version", "level_id", "revision_id",
 			"parent_revision_id", "display_name", "catalog", "bounds_cells", "spawn",
@@ -432,11 +449,18 @@ static func _normalize_asset_definition(value: Dictionary) -> Result:
 
 
 static func _normalize_chunk(value: Dictionary, expected_cell: Vector2i,
-		assets: Dictionary, require_registered_assets: bool) -> Result:
-	if not _has_exact_keys(value, ["cell", "height_samples_m", "placements"]) \
+		assets: Dictionary, require_registered_assets: bool,
+		schema_version: int = LEGACY_SCHEMA_VERSION) -> Result:
+	if schema_version < LEGACY_SCHEMA_VERSION or schema_version > SCHEMA_VERSION:
+		return Result.failure(&"unsupported_version", "Chunk schema version %s is not supported." % str(schema_version))
+	var has_control_samples := value.has("control_samples_u32")
+	var allowed_chunk_keys: Array[String] = ["cell", "height_samples_m", "placements"]
+	if has_control_samples and schema_version >= SCHEMA_VERSION:
+		allowed_chunk_keys = ["cell", "height_samples_m", "control_samples_u32", "placements"]
+	if not _has_exact_keys(value, allowed_chunk_keys) \
 			or not _is_int_pair(value.cell) or not value.height_samples_m is Array \
 			or not value.placements is Array:
-		return Result.failure(&"invalid_chunk", "Chunk fields or types do not match schema version 1.")
+		return Result.failure(&"invalid_chunk", "Chunk fields or types do not match schema version %d." % schema_version)
 	var cell: Array = [int(value.cell[0]), int(value.cell[1])]
 	if cell[0] < -MAX_CELL_COORDINATE or cell[0] > MAX_CELL_COORDINATE \
 			or cell[1] < -MAX_CELL_COORDINATE or cell[1] > MAX_CELL_COORDINATE:
@@ -455,6 +479,24 @@ static func _normalize_chunk(value: Dictionary, expected_cell: Vector2i,
 		if not is_finite(height) or absf(height) > MAX_HEIGHT_METERS:
 			return Result.failure(&"invalid_chunk", "Height sample %d is not finite or exceeds the supported range." % index)
 		heights[index] = height
+	var controls: Array[int] = []
+	if has_control_samples:
+		if schema_version < SCHEMA_VERSION:
+			return Result.failure(&"invalid_chunk", "control_samples_u32 requires schema version 2.")
+		if not value.control_samples_u32 is Array \
+				or value.control_samples_u32.size() != CONTROL_SAMPLE_COUNT:
+			return Result.failure(&"invalid_chunk", "control_samples_u32 must contain exactly %d values." % CONTROL_SAMPLE_COUNT)
+		controls.resize(CONTROL_SAMPLE_COUNT)
+		for index in CONTROL_SAMPLE_COUNT:
+			var control_variant: Variant = value.control_samples_u32[index]
+			# JSON numbers decode as float64 in Godot. Every uint32 is exactly
+			# representable there, so accept only whole values in the uint32 range.
+			if not _is_integral_number(control_variant, 0, MAX_CONTROL_WORD):
+				return Result.failure(&"invalid_chunk", "Packed sample word %d must be an exact unsigned 32-bit integer." % index)
+			var control_word := int(control_variant)
+			if control_word & CONTROL_FORBIDDEN_LOW_BITS_MASK:
+				return Result.failure(&"invalid_chunk", "Packed sample word %d contains a hole, navigation, or reserved flag." % index)
+			controls[index] = control_word
 	if value.placements.size() > MAX_PLACEMENTS_PER_CHUNK:
 		return Result.failure(&"too_many_placements", "Chunk exceeds the %d placement limit." % MAX_PLACEMENTS_PER_CHUNK)
 	var placements: Array[Dictionary] = []
@@ -476,6 +518,8 @@ static func _normalize_chunk(value: Dictionary, expected_cell: Vector2i,
 		"height_samples_m": heights,
 		"placements": placements,
 	}
+	if has_control_samples:
+		normalized_chunk.control_samples_u32 = controls
 	return Result.success({"chunk": normalized_chunk})
 
 
@@ -587,11 +631,21 @@ static func _ordered_chunk(value: Dictionary) -> Dictionary:
 	)
 	var heights: Array = []
 	heights.assign(value.height_samples_m)
-	return {
+	var ordered := {
 		"cell": [int(value.cell[0]), int(value.cell[1])],
 		"height_samples_m": heights,
 		"placements": placements,
 	}
+	if value.has("control_samples_u32"):
+		var controls: Array = []
+		controls.assign(value.control_samples_u32)
+		ordered = {
+			"cell": [int(value.cell[0]), int(value.cell[1])],
+			"height_samples_m": heights,
+			"control_samples_u32": controls,
+			"placements": placements,
+		}
+	return ordered
 
 
 static func _json_bytes(value: Variant) -> PackedByteArray:
