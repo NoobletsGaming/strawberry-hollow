@@ -16,7 +16,6 @@ const MainMenuScript := preload("res://ui/menu/scripts/main_menu.gd")
 const AtlasPreviewScript := preload("res://ui/menu/atlas/atlas_preview.gd")
 const MyWorldsViewScript := preload("res://ui/menu/atlas/my_worlds/my_worlds_view.gd")
 const PauseJournalScript := preload("res://ui/menu/journal/pause_journal.gd")
-const MenuTouchPointer := preload("res://ui/hud/menu_touch_pointer.gd")
 
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const LOCAL_ROOT := "user://authored_worlds/local"
@@ -28,7 +27,6 @@ const STANDARD_BOUNDS := {"min": [-1, -1], "max": [0, 0]}
 const STORE_WRITE_TIMEOUT_MSEC := 15000
 const SCENE_LOAD_TIMEOUT_MSEC := 90000
 
-var _touch_pointer := MenuTouchPointer.new()
 var _menu: MainMenuScript
 var _atlas: AtlasPreviewScript
 var _view: MyWorldsViewScript
@@ -749,13 +747,12 @@ func _tap_with_raw_touch(control: Control) -> void:
 	press.index = 0
 	press.position = position
 	press.pressed = true
-	_touch_pointer.forward(root, press)
-	await process_frame
+	root.push_input(press, true)
 	var release := InputEventScreenTouch.new()
 	release.index = 0
 	release.position = position
 	release.pressed = false
-	_touch_pointer.forward(root, release)
+	root.push_input(release, true)
 	await process_frame
 
 
