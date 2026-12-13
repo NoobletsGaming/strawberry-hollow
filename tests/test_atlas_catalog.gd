@@ -7,6 +7,7 @@ const PIN_SCENE = preload("res://ui/menu/atlas/atlas_map_pin.tscn")
 const CUSTOM_ID: StringName = &"synthetic_marker"
 const CUSTOM_SCENE := "res://ui/menu/options/options.tscn"
 const CUSTOM_IMAGE := "res://ui/menu/art/atlas/pins/intro.png"
+const WORLD_ID: StringName = &"synthetic_world"
 
 var _fixture_path := ""
 
@@ -47,6 +48,26 @@ func _run() -> void:
 	fixture_destinations.append(synthetic)
 	fixture_data["default_destination"] = String(CUSTOM_ID)
 	expected_order.append(CUSTOM_ID)
+	var world_record := {
+		"id": String(WORLD_ID),
+		"position": [470, 320],
+		"pin": {"image": CUSTOM_IMAGE, "scale": 0.75},
+		"sticker": "res://ui/menu/art/atlas/postcards/lake.png",
+		"title": "Origin Fixture",
+		"tagline": "A four-cell authored-world smoke target.",
+		"description": "A scene-less curated revision resolved by the trusted source key.",
+		"enabled": true,
+		"scene": "",
+		"solo": true,
+		"world": {
+			"source_key": "origin_fixture",
+			"level_id": "11111111-1111-4111-8111-111111111111",
+			"revision_id": "22222222-2222-4222-8222-222222222222",
+			"manifest_sha256": "a".repeat(64),
+		},
+	}
+	fixture_destinations.append(world_record)
+	expected_order.append(WORLD_ID)
 	_fixture_path = OS.get_user_data_dir().path_join("chibi_synthetic_atlas_catalog_%d.json" % OS.get_process_id())
 	var fixture := FileAccess.open(_fixture_path, FileAccess.WRITE)
 	if not _check(fixture != null, "The synthetic atlas catalog fixture should be writable."):
@@ -76,13 +97,17 @@ func _run() -> void:
 
 	if not _check_scene_gates(synthetic_record):
 		return
+	if not _check_world_pin(world_record):
+		return
 	if not await _check_ribbon_sizing(synthetic_record):
 		return
 	if not await _check_runtime_atlas(synthetic_record, expected_order):
 		return
+	if not await _check_runtime_world_atlas(world_record):
+		return
 
 	_cleanup_fixture()
-	print("PASS: Atlas defaults, solo Nature destination, JSON focus order, synthetic marker data, generic launches, scene gates, and dynamic ribbon sizing")
+	print("PASS: Atlas defaults, scene and pinned world launches, solo rules, focus order, gates, and marker presentation")
 	quit(0)
 
 
@@ -138,6 +163,54 @@ func _check_scene_gates(record: Dictionary) -> bool:
 	var absent := record.duplicate(true)
 	absent.erase("scene")
 	return _check(ATLAS_CATALOG.launch_scene(absent).is_empty(), "A destination with no scene field should remain unavailable.")
+
+
+func _check_world_pin(record: Dictionary) -> bool:
+	var expected: Dictionary = record.world.duplicate(true)
+	if not _check(ATLAS_CATALOG.launch_scene(record).is_empty()
+			and ATLAS_CATALOG.world_pin(record) == expected
+			and ATLAS_CATALOG.can_launch(record)
+			and not ATLAS_CATALOG.supports_lan(record),
+			"A scene-less curated world pin is launchable but solo-only and keeps its exact trusted identity fields."):
+		return false
+	var invalid := record.duplicate(true)
+	invalid.world.manifest_sha256 = "A".repeat(64)
+	if not _check(ATLAS_CATALOG.world_pin(invalid).is_empty(), "Uppercase or malformed world hashes are not accepted as a launch pin."):
+		return false
+	invalid = record.duplicate(true)
+	invalid.world.source_key = "../origin_fixture"
+	if not _check(ATLAS_CATALOG.world_pin(invalid).is_empty(), "World source keys cannot contain paths."):
+		return false
+	invalid = record.duplicate(true)
+	invalid.scene = "res://levels/intro_home/intro_home.tscn"
+	return _check(ATLAS_CATALOG.world_pin(invalid).is_empty(), "A world pin cannot pair with a scene path.")
+
+
+func _check_runtime_world_atlas(record: Dictionary) -> bool:
+	var atlas := ATLAS_SCENE.instantiate() as Control
+	atlas.set("catalog_path", _fixture_path)
+	root.add_child(atlas)
+	await process_frame
+	await process_frame
+	atlas.call("_set_selected_destination", WORLD_ID)
+	await process_frame
+	var postcard := atlas.get_node_or_null("DesignCanvas/Postcard") as Control
+	var launch_button := postcard.get_node_or_null("LaunchButton") as BaseButton if postcard != null else null
+	var join_button := postcard.get_node_or_null("JoinByIPButton") as BaseButton if postcard != null else null
+	if not _check(launch_button != null and not launch_button.disabled
+			and bool(postcard.get("launch_available")) and join_button != null and not join_button.visible,
+			"A world-only Atlas card exposes Play without Join by IP."):
+		return false
+	var events: Array[Dictionary] = []
+	atlas.connect("world_launch_requested", func(pin: Dictionary, destination_id: StringName) -> void:
+		events.append({"pin": pin, "destination_id": destination_id})
+	)
+	atlas.call("launch_selected_destination")
+	await process_frame
+	var expected_pin: Dictionary = record.world.duplicate(true)
+	return _check(events.size() == 1 and events[0].get("pin") == expected_pin
+			and events[0].get("destination_id") == WORLD_ID,
+			"Play emits the four trusted pin fields and the separate Atlas destination identity.")
 
 
 func _check_ribbon_sizing(record: Dictionary) -> bool:
