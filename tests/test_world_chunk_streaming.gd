@@ -33,6 +33,7 @@ func _run() -> void:
 		return
 	_check_fixture_contents(fixture)
 	_check_cell_mapping()
+	await _exercise_factory_source(fixture)
 
 	if _has_user_arg("--eager"):
 		await _run_eager_control(fixture)
@@ -96,6 +97,50 @@ func _check_cell_mapping() -> void:
 		and probe.cell_for_position(Vector3(64, 0, -64)) == Vector2i(1, -1),
 		"cell mapping floors negative coordinates and assigns exact boundaries consistently")
 	probe.free()
+
+
+func _exercise_factory_source(fixture: Node3D) -> void:
+	var script := load(STREAMER_SCRIPT)
+	if script == null:
+		_check(false, "in-memory source uses the production WorldChunkStreamer script")
+		return
+	var chunk_root := _new_chunk_root(fixture, "FactoryRoot")
+	var build_frames: Array[int] = []
+	var build_cells: Array[Vector2i] = []
+	var factory := func(cell: Vector2i) -> Node3D:
+		build_frames.append(Engine.get_process_frames())
+		build_cells.append(cell)
+		var chunk := Node3D.new()
+		chunk.name = "FactoryChunk_%d_%d" % [cell.x, cell.y]
+		return chunk
+	var streamer = script.new()
+	streamer.load_distance = 40.0
+	streamer.unload_distance = 56.0
+	fixture.add_child(streamer)
+	var cells: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(0, 0)]
+	streamer.configure_factory(chunk_root, cells, factory, CELL_SIZE)
+	streamer.update_interest(Vector3(0.0, 3.0, 32.0))
+	var west_ready := await _wait_ready(streamer, Vector2i(-1, 0), 120, chunk_root)
+	var east_ready := await _wait_ready(streamer, Vector2i(0, 0), 120, chunk_root)
+	var west_chunk: Node3D = streamer.get_chunk(Vector2i(-1, 0))
+	var east_chunk: Node3D = streamer.get_chunk(Vector2i(0, 0))
+	_check(west_ready and east_ready and west_chunk != null and east_chunk != null,
+		"factory cells attach and publish after the normal physics readiness gate")
+	_check(west_chunk != null and west_chunk.position == Vector3(-CELL_SIZE, 0.0, 0.0)
+		and east_chunk != null and east_chunk.position == Vector3.ZERO,
+		"factory chunks use the same signed-cell origin positioning as scene chunks")
+	_check(build_cells.size() == 2 and build_cells.has(Vector2i(-1, 0)) and build_cells.has(Vector2i(0, 0))
+		and build_frames.size() == 2 and build_frames[0] != build_frames[1],
+		"factory construction is bounded to one cell per process frame")
+	_check(chunk_root.get_child_count() == 2 and streamer.interested_cells(Vector3(0.0, 0.0, 32.0)).size() == 2,
+		"factory cells share the same interest and transient residency view")
+	streamer.update_interest(Vector3(512.0, 0.0, 512.0))
+	await _ticks(8)
+	_check(chunk_root.get_child_count() == 0,
+		"factory chunks retire when streaming interest leaves their cells")
+	streamer.queue_free()
+	chunk_root.queue_free()
+	await process_frame
 
 
 func _run_streaming(fixture: Node3D) -> Node3D:

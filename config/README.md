@@ -12,7 +12,8 @@ Edit [roaming_atlas.json](roaming_atlas.json) and reopen the atlas to see change
 | `sticker` | Project texture path for the larger postcard illustration. The UI crops it to fill the stamp. |
 | `title`, `tagline` | First and second parts of the quote. The title heads the postcard and the tagline appears in italics. |
 | `description` | Story or gameplay description below the divider. |
-| `enabled`, `scene` | Set `enabled` to `true` and supply a playable Godot scene path to show **Play**. Use `false` and an empty scene path for a future location. An unavailable destination stays inspectable with **Coming soon**. |
+| `enabled`, `scene` | Set `enabled` to `true` and supply a playable Godot scene path to show **Play**, or use the scene-less `world` target described below. Use `false` and an empty scene path for a future location. An unavailable destination stays inspectable with **Coming soon**. |
 | `solo` | Optional, default `false`. A solo destination offers **Play** only: no **Join by IP**, and a LAN host cannot move the party there. |
+| `world` | Optional curated world pin. It must be enabled, solo, and use an empty `scene`; the object contains only `source_key`, `level_id`, `revision_id`, and lowercase `manifest_sha256`. The game resolves `source_key` through its trusted bundled source map. The pin contains no file or resource path. |
 
 The order of the `destinations` array sets the tab order. Directional navigation uses map positions. Set `default_destination` to the ID that should open first. Godot reports malformed entries in its output with the catalog path and entry number.

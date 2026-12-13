@@ -1,0 +1,223 @@
+# sh_world_format
+
+`sh_world_format` is a small, data-only codec for portable level revisions. It
+validates manifest and chunk JSON, checks a supplied asset catalog, verifies
+content-addressed chunk bytes, and provides the signed 64 m X/Z grid helpers.
+It does not load Godot resources, execute scripts, write files, or create scene
+nodes. Strawberry Hollow and other games supply the chunk byte reader and
+runtime catalog.
+
+## Compatibility
+
+- Godot 4.7.2 or later in the Godot 4.7 API line.
+- No addon or runtime dependencies.
+- Format `sh_world`, schema version 1.
+- The addon has no runtime files to write. Callers decide where verified bytes
+  are stored and when a fully validated revision becomes active.
+- Asset and environment aliases are reserved for a later schema version. In
+  version 1, IDs are canonical and stable; renaming presentation labels does
+  not change `level_id`, `revision_id`, `placement_id`, or `asset_id`.
+
+Copy `addons/sh_world_format/` into a Godot project. The public entry point is
+`res://addons/sh_world_format/world_format.gd`, with global class
+`SHWorldFormat`.
+
+## Read a revision
+
+```gdscript
+const WorldFormat = preload("res://addons/sh_world_format/world_format.gd")
+
+var catalog := {
+	"id": "strawberryhollow.worldassets",
+	"major": 1,
+	"minor": 2,
+	"environments": {"woodland.spring": true},
+	"assets": {
+		"scenery.fungus_block": {
+			"scale_min": 0.5,
+			"scale_max": 2.0,
+			"overrides": {"saturation": {"type": "number", "min": 0.0, "max": 1.0}},
+		},
+		"station.balance_beam": {
+			"scale_min": 0.5,
+			"scale_max": 2.0,
+			"overrides": {},
+		},
+	},
+}
+
+var result := WorldFormat.read_level(manifest_bytes, func(relative_path: String) -> PackedByteArray:
+	return directory_reader.read_bytes(relative_path), catalog)
+if not result.ok:
+	push_warning("World revision rejected (%s): %s" % [result.code, result.detail])
+	return
+
+var manifest: Dictionary = result.data.manifest
+var chunks: Dictionary = result.data.chunks # Vector2i -> normalized chunk Dictionary
+```
+
+`read_manifest(manifest_bytes)` validates only the manifest and returns
+`data.manifest`; it never invokes a chunk reader. `read_level(...)` validates
+the manifest and catalog before calling the reader. Every reader path is
+canonical `chunks/<64 lowercase hex digits>.json`. The returned chunk map is
+keyed by `Vector2i`; its record keeps JSON coordinate arrays so runtime code can
+convert transforms once at its boundary.
+
+The runtime catalog has exactly these fields. IDs use lowercase ASCII letters
+and digits in dot-separated components; single internal underscores or hyphens
+may separate alphanumeric groups, as in `scenery.fungus_block` and
+`station.balance_beam`.
+
+- `id: String`, `major: int`, `minor: int`
+- `environments: Dictionary` keyed by lowercase dotted preset ID
+- `assets: Dictionary` keyed by lowercase dotted asset ID; each value has
+  `scale_min`, `scale_max`, and `overrides`
+- Each override definition has exactly `type: "number"`, `min`, and `max`.
+
+The manifest requires the same catalog ID and major version, and runtime minor
+version greater than or equal to manifest `min_minor`. Referenced environments
+and assets must exist. Placement scale and numeric overrides must be in their
+registered ranges. Script names, resource paths, nonnumeric overrides, and
+unknown fields are rejected.
+
+## Version 1 records
+
+The manifest has exactly these fields:
+
+```json
+{
+  "format": "sh_world",
+  "schema_version": 1,
+  "level_id": "00000000-0000-4000-8000-000000000001",
+  "revision_id": "00000000-0000-4000-8000-000000000002",
+  "parent_revision_id": null,
+  "display_name": "Sample Woodland",
+  "catalog": {"id": "strawberryhollow.worldassets", "major": 1, "min_minor": 0},
+  "bounds_cells": {"min": [-1, -1], "max": [0, 0]},
+  "spawn": {"position_m": [0.0, 0.0, 0.0], "yaw_deg": 0.0},
+  "environment": {"preset_id": "woodland.spring"},
+  "chunks": [
+    {"cell": [-1, -1], "file": "chunks/0000000000000000000000000000000000000000000000000000000000000000.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"},
+    {"cell": [-1, 0], "file": "chunks/1111111111111111111111111111111111111111111111111111111111111111.json", "sha256": "1111111111111111111111111111111111111111111111111111111111111111"},
+    {"cell": [0, -1], "file": "chunks/2222222222222222222222222222222222222222222222222222222222222222.json", "sha256": "2222222222222222222222222222222222222222222222222222222222222222"},
+    {"cell": [0, 0], "file": "chunks/3333333333333333333333333333333333333333333333333333333333333333.json", "sha256": "3333333333333333333333333333333333333333333333333333333333333333"}
+  ]
+}
+```
+
+`bounds_cells` is an inclusive dense rectangle. Its manifest index must contain
+every cell exactly once. In this example, it contains the four cells around the
+origin: `[-1, -1]`, `[-1, 0]`, `[0, -1]`, and `[0, 0]`. A chunk index path must
+match its digest exactly; the reader never receives an arbitrary path.
+
+Each chunk has exactly `cell`, `height_samples_m`, and `placements`. Heights
+contain exactly 4,096 finite metres in Z-row order with X varying fastest.
+Each placement has exactly:
+
+```json
+{
+  "placement_id": "00000000-0000-4000-8000-000000000003",
+  "asset_id": "scenery.fungus_block",
+  "position_m": [12.0, 3.5, 6.0],
+  "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+  "scale": 1.0,
+  "overrides": {"saturation": 0.6}
+}
+```
+
+Placement X/Z are local to the indexed cell and must be in `[0, 64)` after
+conversion to engine `Vector3` precision. Y remains a world-space metre value.
+Quaternion order is X, Y, Z, W and the quaternion must be unit length within
+`0.0001`. Placement UUIDs are unique across the entire revision.
+
+## Cell math
+
+Cells use floor division by 64 m on X and Z; Y is never used in the cell index.
+`local_for_position` preserves Y, and `world_for_position` reverses the X/Z
+offset. Since Godot `Vector3` uses float32 components, an infinitesimal
+negative boundary remainder may be clamped to the largest float32 below 64 m
+(`63.999996185302734`) so the result remains in its indexed owner cell.
+
+| World X or Z | Cell | Local coordinate |
+| ---: | ---: | ---: |
+| `-64.001` | `-2` | about `63.999` |
+| `-64.0` | `-1` | `0.0` |
+| `-0.001` | `-1` | about `63.999` |
+| `0.0` | `0` | `0.0` |
+| `63.999` | `0` | `63.999` |
+| `64.0` | `1` | `0.0` |
+
+## Public API
+
+### `SHWorldFormat`
+
+- `read_manifest(manifest_bytes: PackedByteArray) -> Result`: validate a
+  manifest without reading chunks.
+- `read_level(manifest_bytes: PackedByteArray, read_chunk: Callable,
+  catalog: Dictionary) -> Result`: validate catalog compatibility, read and
+  verify chunks, and return normalized data. `read_chunk` accepts one canonical
+  relative path and returns its bytes; empty bytes mean unreadable.
+- `encode_manifest(manifest: Dictionary) -> PackedByteArray`: validate then
+  encode with fixed field and cell order; returns empty bytes for invalid input.
+- `encode_chunk(chunk: Dictionary) -> PackedByteArray`: validate local data
+  shape then encode with fixed field and placement UUID order; returns empty
+  bytes for invalid input. Registered asset checks happen in `read_level`.
+- `sha256_hex(bytes: PackedByteArray) -> String`: lowercase SHA-256 digest.
+- `is_canonical_uuid(value: Variant) -> bool` and
+  `is_sha256_hex(value: Variant) -> bool`: shared spelling checks.
+- `cell_for_position(world_position: Vector3) -> Vector2i`.
+- `local_for_position(world_position: Vector3) -> Vector3`.
+- `world_for_position(cell: Vector2i, local_position: Vector3) -> Vector3`.
+- Constants: `FORMAT_NAME`, `SCHEMA_VERSION`, `CELL_SIZE_M`,
+  `HEIGHT_SAMPLE_COUNT`, and input/count limits.
+
+### `SHWorldFormat.Result`
+
+The nested `RefCounted` result exposes `ok: bool`, `code: StringName`,
+`detail: String`, and `data: Dictionary`. Use
+`SHWorldFormat.Result.success(data)` or
+`SHWorldFormat.Result.failure(code, detail)` when adapting the codec in a
+caller. Common failure codes include `unsupported_version`,
+`catalog_incompatible`, `missing_environment`, `missing_asset`,
+`invalid_chunk_path`, `chunk_hash_mismatch`, and `chunk_unavailable`.
+
+### Encoding workflow
+
+1. Call `encode_chunk(chunk)` for each chunk.
+2. Hash the exact returned bytes with `sha256_hex(bytes)`.
+3. Put `file: "chunks/<digest>.json"` and the same `sha256` in its manifest
+   entry.
+4. Call `encode_manifest(manifest)` after the complete dense index is ready.
+
+The encoder does not touch the filesystem. Its dictionaries use a fixed field
+order, chunk cells sort by X then Z, placement arrays sort by UUID, and override
+keys sort lexically. These properties make identical validated input bytes
+reproducible.
+
+## Limits and validation
+
+- Manifest: 1 MiB maximum.
+- Chunk: 4 MiB maximum; manifest plus all chunk input: 128 MiB maximum.
+- At most 4,096 chunks, with each bounds dimension also capped at 4,096 cells.
+- At most 10,000 placements per chunk and 100,000 across one revision.
+- Cell coordinates are limited to signed `[-1,000,000, 1,000,000]`.
+- Position magnitudes are at most 1,000,000 m; height magnitudes at most
+  100,000 m; scale is positive and at most 1,000.
+- Manifest and chunk objects reject unknown or missing fields. Numeric schema
+  integers must be finite whole numbers and are normalized to `int`.
+- Catalog definitions allow only numeric overrides and bounded numeric ranges.
+- No filesystem paths other than the canonical content-addressed chunk path
+  enter the codec. It never evaluates content as code or passes content to
+  `ResourceLoader`.
+
+## Standalone example and tests
+
+The example at `tests/sh_world_format/examples/round_trip.gd` runs using only
+this addon. From the game repository root:
+
+```sh
+godot --headless --path . --script res://tests/sh_world_format/examples/round_trip.gd
+godot --headless --path . --script res://tests/sh_world_format/test_world_format.gd
+godot --headless --path . --script res://tests/sh_world_format/test_world_format_boundary.gd
+godot --headless --path . --script res://tests/sh_world_format/test_world_format_portability.gd
+```

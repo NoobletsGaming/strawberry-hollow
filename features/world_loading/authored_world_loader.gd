@@ -1,0 +1,314 @@
+class_name AuthoredWorldLoader
+extends RefCounted
+## Reads a complete, data-only revision and hands it to one shared Chibi entry.
+## Every source is resolved through a fixed caller-owned root; world bytes can
+## name stable catalog IDs but never Godot resources, scripts, or directories.
+
+const BUNDLED_ROOT := "res://authored_worlds"
+const LOCAL_ROOT := "user://authored_worlds"
+const ROOT_SCRIPT_PATH := "res://features/world_loading/authored_world_root.gd"
+const MAX_LOCAL_DIRECTORY_LENGTH := 64
+
+const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
+const WorldCatalog := preload("res://features/world_loading/authored_world_catalog.gd")
+
+
+## Fresh plain-data catalog for sh_world_format consumers such as revision
+## composition. It intentionally does not load the catalog's game resources.
+static func game_catalog() -> Dictionary:
+	return WorldCatalog.format_catalog()
+
+
+## Resolve the exact trusted bundle root for a curated Atlas pin. Pinned
+## resource files are read with FileAccess so the same code works from a PCK.
+static func prepare_pinned(pin: Dictionary) -> WorldFormat.Result:
+	if not _has_exact_pin_keys(pin):
+		return WorldFormat.Result.failure(&"invalid_pin", "Curated pin fields must be source_key, level_id, revision_id, and manifest_sha256.")
+	var source_key: String = pin.source_key
+	if not _valid_source_key(source_key):
+		return WorldFormat.Result.failure(&"invalid_pin", "Curated source key is not a safe bundle identifier.")
+	var source_root := BUNDLED_ROOT.path_join(source_key)
+	return _prepare_from_root(source_root, &"pinned", pin)
+
+
+## Opens only user://authored_worlds/<one-directory>. No caller-selected
+## absolute paths or additional path components are accepted.
+static func prepare_local(root_path: String) -> WorldFormat.Result:
+	var normalized := root_path.strip_edges().replace("\\", "/")
+	if normalized.ends_with("/"):
+		normalized = normalized.trim_suffix("/")
+	var matcher := RegEx.new()
+	matcher.compile("^user://authored_worlds/([a-z0-9_][a-z0-9_-]{0,%d})$" % (MAX_LOCAL_DIRECTORY_LENGTH - 1))
+	var match_result := matcher.search(normalized)
+	if match_result == null:
+		return WorldFormat.Result.failure(&"source_outside_allowed_root", "Local worlds must be a single directory directly under user://authored_worlds/.")
+	var local_problem := _local_source_problem(normalized)
+	if local_problem != &"ok":
+		if local_problem == &"source_unavailable":
+			return WorldFormat.Result.failure(local_problem, "The selected local world or its required chunks directory is unavailable.")
+		return WorldFormat.Result.failure(&"linked_source_path", "Local world directories and their manifest/chunk files cannot be symbolic links, junctions, or reparse points.")
+	return _prepare_from_root(normalized, &"local", {})
+
+
+## Build a complete inactive candidate inside a private physics/render world.
+## A failed stage always removes its host and never creates a WorldSession.
+static func stage(prepared: Dictionary, tree: SceneTree) -> WorldFormat.Result:
+	if tree == null or tree.root == null:
+		return WorldFormat.Result.failure(&"tree_unavailable", "The SceneTree is unavailable.")
+	var manifest: Variant = prepared.get("manifest")
+	var chunks: Variant = prepared.get("chunks")
+	if not manifest is Dictionary or not chunks is Dictionary or chunks.is_empty():
+		return WorldFormat.Result.failure(&"invalid_prepared_world", "Stage requires a validated manifest and chunk snapshot.")
+	if chunks.size() > 64:
+		return WorldFormat.Result.failure(&"world_runtime_limit", "This runtime supports up to 64 resident Terrain3D cells per authored world.")
+	if not prepared.get("asset_scenes") is Dictionary or not prepared.get("environment_resources") is Dictionary:
+		return WorldFormat.Result.failure(&"invalid_prepared_world", "Stage requires the resources resolved during preparation.")
+
+	var original_scene := tree.current_scene
+	var original_mouse_mode := Input.mouse_mode
+	var staging_host := SubViewport.new()
+	staging_host.name = "AuthoredWorldStagingWorld"
+	staging_host.size = Vector2i(64, 64)
+	staging_host.own_world_3d = true
+	staging_host.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	staging_host.process_mode = Node.PROCESS_MODE_ALWAYS
+	tree.root.add_child(staging_host)
+	var staging_camera := Camera3D.new()
+	staging_host.add_child(staging_camera)
+	staging_camera.make_current()
+
+	var root_script := load(ROOT_SCRIPT_PATH) as Script
+	if root_script == null:
+		staging_host.queue_free()
+		Input.mouse_mode = original_mouse_mode
+		return WorldFormat.Result.failure(&"world_entry_unavailable", "The shared authored-world entry script could not be loaded.")
+	var candidate := root_script.new() as AuthoredWorldRoot
+	if candidate == null:
+		staging_host.queue_free()
+		Input.mouse_mode = original_mouse_mode
+		return WorldFormat.Result.failure(&"world_entry_unavailable", "The shared authored-world entry could not be instantiated.")
+	candidate.name = "AuthoredWorldCandidate"
+	candidate.process_mode = Node.PROCESS_MODE_INHERIT
+	staging_host.add_child(candidate)
+	candidate.configure_candidate(prepared)
+	# Preserve the outgoing input mode during the isolated staging step.
+	Input.mouse_mode = original_mouse_mode
+	var stage_result: WorldFormat.Result = await candidate.stage_world()
+	if not stage_result.ok:
+		_release_candidate(candidate, staging_host)
+		if tree.current_scene == original_scene:
+			Input.mouse_mode = original_mouse_mode
+		return stage_result
+	var stage_data: Dictionary = stage_result.data.duplicate(false)
+	stage_data["staging_host"] = staging_host
+	stage_data["origin_scene"] = original_scene
+	stage_data["origin_tree_id"] = tree.get_instance_id()
+	stage_data["original_mouse_mode"] = original_mouse_mode
+	stage_data["activated"] = false
+	return WorldFormat.Result.success(stage_data)
+
+
+## Atomically publish a candidate already prepared by stage(). The active
+## scene identity is checked again because callers may await while covered.
+## The candidate opens LivingWorld only after SceneTree accepts the swap.
+static func activate(staged: Dictionary, tree: SceneTree) -> Error:
+	if tree == null or tree.root == null:
+		discard_staged(staged)
+		return ERR_UNCONFIGURED
+	var candidate := staged.get("root") as AuthoredWorldRoot
+	var staging_host := staged.get("staging_host") as SubViewport
+	if not is_instance_valid(candidate) or not is_instance_valid(staging_host) \
+			or int(staged.get("origin_tree_id", -1)) != tree.get_instance_id():
+		discard_staged(staged)
+		return ERR_INVALID_PARAMETER
+	if tree.current_scene != staged.get("origin_scene"):
+		discard_staged(staged)
+		return ERR_BUSY
+	if staging_host.get_parent() != tree.root or candidate.get_parent() != staging_host \
+			or not candidate.is_publication_stage_valid():
+		discard_staged(staged)
+		return ERR_UNCONFIGURED
+	var terrain_collision: Object = candidate.terrain.get("collision") if is_instance_valid(candidate.terrain) else null
+	if terrain_collision == null or not terrain_collision.has_method("destroy") \
+			or not terrain_collision.has_method("build"):
+		discard_staged(staged)
+		return ERR_UNCONFIGURED
+
+	candidate.request_publication()
+	# Terrain3D owns native PhysicsServer bodies tied to the staged World3D.
+	# Destroy those bodies before reparenting the terrain so its native teardown
+	# never runs after that physics space has disappeared.
+	terrain_collision.call("destroy")
+	candidate.retain_staging_world_host(staging_host)
+	staging_host.remove_child(candidate)
+	var change_error := tree.change_scene_to_node(candidate)
+	if change_error != OK:
+		discard_staged(staged)
+		return change_error
+	staged["activated"] = true
+	return OK
+
+
+## Cancel an inactive candidate. This is safe to call more than once and never
+## touches an active root, a session, SaveHub, or source files.
+static func discard_staged(staged: Dictionary) -> void:
+	if bool(staged.get("activated", false)):
+		return
+	var candidate := staged.get("root") as AuthoredWorldRoot
+	var staging_host := staged.get("staging_host") as SubViewport
+	_release_candidate(candidate, staging_host)
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and int(staged.get("origin_tree_id", -1)) == tree.get_instance_id() \
+			and tree.current_scene == staged.get("origin_scene"):
+		Input.mouse_mode = int(staged.get("original_mouse_mode", Input.mouse_mode))
+
+
+## User-facing text is deliberately generic. Parser and filesystem detail stays
+## in the structured Result for logs and tests, not in the Atlas message.
+static func user_message(code: StringName) -> String:
+	match code:
+		&"source_unavailable", &"manifest_unavailable", &"chunk_unavailable":
+			return "This world is unavailable. Your current world is unchanged. Try again."
+		&"unsupported_version", &"catalog_incompatible", &"missing_asset", &"missing_environment":
+			return "This world uses content this version cannot open."
+		&"manifest_hash_mismatch", &"pin_identity_mismatch", &"chunk_hash_mismatch":
+			return "This world failed its integrity check. Your current world is unchanged."
+		&"source_outside_allowed_root", &"linked_source_path":
+			return "Choose a world inside your authored worlds folder."
+		&"world_runtime_limit":
+			return "This world is larger than this version can open."
+		_:
+			return "This world could not be opened. Your current world is unchanged. Try again."
+
+
+static func _prepare_from_root(source_root: String, source_kind: StringName,
+		pin: Dictionary) -> WorldFormat.Result:
+	var manifest_path := source_root.path_join("world.json")
+	var manifest_read := _read_bounded_file(manifest_path, WorldFormat.MAX_MANIFEST_BYTES)
+	if not bool(manifest_read.ok):
+		return WorldFormat.Result.failure(&"source_unavailable", "Could not read the source manifest at %s." % manifest_path)
+	var manifest_bytes: PackedByteArray = manifest_read.bytes
+	if source_kind == &"pinned":
+		var expected_hash: String = pin.manifest_sha256
+		if WorldFormat.sha256_hex(manifest_bytes) != expected_hash:
+			return WorldFormat.Result.failure(&"manifest_hash_mismatch", "Pinned manifest bytes do not match the trusted SHA-256.")
+	var manifest_result: WorldFormat.Result = WorldFormat.read_manifest(manifest_bytes)
+	if not manifest_result.ok:
+		return manifest_result
+	var manifest: Dictionary = manifest_result.data.manifest
+	if source_kind == &"pinned" and (manifest.level_id != pin.level_id or manifest.revision_id != pin.revision_id):
+		return WorldFormat.Result.failure(&"pin_identity_mismatch", "Pinned level or revision identity does not match the manifest.")
+	if manifest.chunks.size() > 64:
+		return WorldFormat.Result.failure(&"world_runtime_limit", "This runtime supports up to 64 resident Terrain3D cells per authored world.")
+
+	var read_errors: Array = []
+	var read_chunk := func(relative_path: String) -> PackedByteArray:
+		var full_path := source_root.path_join(relative_path)
+		if source_kind == &"local" and _local_chunk_is_link(source_root, relative_path):
+			read_errors.append(WorldFormat.Result.failure(&"linked_source_path", "A chunk file cannot be a symbolic link, junction, or reparse point."))
+			return PackedByteArray()
+		var read_result := _read_bounded_file(full_path, WorldFormat.MAX_CHUNK_BYTES)
+		if not bool(read_result.ok):
+			read_errors.append(WorldFormat.Result.failure(&"chunk_unavailable", "Could not read an indexed chunk under the approved source root."))
+			return PackedByteArray()
+		return read_result.bytes
+	var catalog := WorldCatalog.format_catalog()
+	var level_result: WorldFormat.Result = WorldFormat.read_level(manifest_bytes, read_chunk, catalog)
+	if not read_errors.is_empty():
+		return read_errors[0]
+	if not level_result.ok:
+		return level_result
+	var loaded_manifest: Dictionary = level_result.data.manifest
+	var used_asset_ids: Array[String] = []
+	for chunk: Dictionary in level_result.data.chunks.values():
+		for placement: Dictionary in chunk.placements:
+			var asset_id := str(placement.asset_id)
+			if not used_asset_ids.has(asset_id):
+				used_asset_ids.append(asset_id)
+	used_asset_ids.sort()
+	var assets_result: Dictionary = WorldCatalog.resolve_asset_scenes(used_asset_ids)
+	if not bool(assets_result.get("ok", false)):
+		return WorldFormat.Result.failure(StringName(str(assets_result.get("code", &"missing_game_asset"))), str(assets_result.get("detail", "A registered placement asset could not be loaded.")))
+	var environment_result: Dictionary = WorldCatalog.resolve_environment(loaded_manifest.environment.preset_id)
+	if not bool(environment_result.get("ok", false)):
+		return WorldFormat.Result.failure(StringName(str(environment_result.get("code", &"missing_environment_asset"))), str(environment_result.get("detail", "A registered environment asset could not be loaded.")))
+	var data: Dictionary = level_result.data.duplicate(false)
+	data["source_root"] = source_root
+	data["source_kind"] = source_kind
+	data["catalog"] = catalog
+	data["asset_scenes"] = assets_result.assets
+	data["environment_resources"] = environment_result.resources
+	data["validation_complete"] = true
+	return WorldFormat.Result.success(data)
+
+
+static func _has_exact_pin_keys(pin: Dictionary) -> bool:
+	if pin.size() != 4:
+		return false
+	for key in ["source_key", "level_id", "revision_id", "manifest_sha256"]:
+		if not pin.has(key) or typeof(pin[key]) != TYPE_STRING:
+			return false
+	return _valid_source_key(pin.source_key) \
+		and WorldFormat.is_canonical_uuid(pin.level_id) \
+		and WorldFormat.is_canonical_uuid(pin.revision_id) \
+		and WorldFormat.is_sha256_hex(pin.manifest_sha256)
+
+
+static func _valid_source_key(value: String) -> bool:
+	if value.is_empty() or value.length() > 64 or not value.is_valid_ascii_identifier():
+		return false
+	return value == value.to_snake_case()
+
+
+static func _local_source_problem(source_root: String) -> StringName:
+	var user_directory := DirAccess.open("user://")
+	if user_directory == null:
+		return &"source_unavailable"
+	if user_directory.is_link("authored_worlds"):
+		return &"linked_source_path"
+	var worlds_directory := DirAccess.open(LOCAL_ROOT)
+	if worlds_directory == null:
+		return &"source_unavailable"
+	var directory_name := source_root.get_file()
+	if worlds_directory.is_link(directory_name):
+		return &"linked_source_path"
+	var source_directory := DirAccess.open(source_root)
+	if source_directory == null:
+		return &"source_unavailable"
+	if source_directory.is_link("world.json") or source_directory.is_link("chunks"):
+		return &"linked_source_path"
+	if not source_directory.file_exists("world.json") or not source_directory.dir_exists("chunks"):
+		return &"source_unavailable"
+	return &"ok"
+
+
+static func _local_chunk_is_link(source_root: String, relative_path: String) -> bool:
+	var chunks_directory := DirAccess.open(source_root.path_join("chunks"))
+	return chunks_directory == null or chunks_directory.is_link(relative_path.get_file())
+
+
+static func _read_bounded_file(path: String, maximum_bytes: int) -> Dictionary:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {"ok": false, "bytes": PackedByteArray()}
+	var byte_count := file.get_length()
+	if byte_count <= 0 or byte_count > maximum_bytes:
+		file.close()
+		return {"ok": false, "bytes": PackedByteArray()}
+	var bytes := file.get_buffer(byte_count)
+	file.close()
+	if bytes.size() != byte_count:
+		return {"ok": false, "bytes": PackedByteArray()}
+	return {"ok": true, "bytes": bytes}
+
+
+static func _release_candidate(candidate: AuthoredWorldRoot, staging_host: SubViewport) -> void:
+	if is_instance_valid(candidate) and candidate.get_parent() == staging_host:
+		staging_host.remove_child(candidate)
+	if is_instance_valid(candidate) and not candidate.is_inside_tree():
+		candidate.free()
+	if is_instance_valid(staging_host):
+		if staging_host.is_inside_tree():
+			staging_host.queue_free()
+		else:
+			staging_host.free()

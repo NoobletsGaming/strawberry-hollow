@@ -226,8 +226,9 @@ func present(record: Dictionary) -> void:
 
 	_launch_scene = str(AtlasCatalog.launch_scene(record))
 	_lan_is_supported = AtlasCatalog.supports_lan(record)
-	var solo_only := _region_transfer_mode and not _launch_scene.is_empty() and not _lan_is_supported
-	_launch_is_available = not _launch_scene.is_empty() and not solo_only
+	var has_launch_target := AtlasCatalog.can_launch(record)
+	var solo_only := _region_transfer_mode and has_launch_target and not _lan_is_supported
+	_launch_is_available = has_launch_target and not solo_only
 	_launch_error_label.hide()
 	_transfer_countdown_label.hide()
 	var unavailable_text := "Solo only" if solo_only else "Coming soon"
@@ -507,7 +508,7 @@ func _update_launch_highlight() -> void:
 
 
 func _on_launch_pressed() -> void:
-	if not _launch_is_available or _launch_scene.is_empty():
+	if not _launch_is_available:
 		return
 	launch_requested.emit()
 
