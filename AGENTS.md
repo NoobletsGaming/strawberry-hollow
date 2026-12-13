@@ -86,6 +86,8 @@ godot --headless --path . --script res://tests/run_all.gd
 
 Run this from the Godot project root using the installed Godot executable if `godot` is unavailable on PATH. It runs every standalone `tests/test_*.gd`, each in its own process with a time limit and a temporary `user://` folder, several at once (CPU cores minus two, at most six), and exits non-zero on any failure, hang or script error. Add `-- --filter <text>` to run a subset, or `-- --jobs 1` to run one at a time. Record expected failures (with their issue), longer time limits, slow tests to start first, and host-plus-guest LAN tests in `tests/run_all.json`. Name new standalone tests `test_*.gd` so the runner finds them.
 
+Never start a test, probe, capture or scene with a plain `godot --script` or scene launch, headless or not: Godot would use the real `user://` folder and can overwrite saves. Run tests through the runner, even one at a time: `godot --headless --path . --script res://tests/run_all.gd -- --only <test>` (arguments after a second `--` go to the test). Start probes, captures and playtests through the launcher: `godot --headless --path . --script res://tools/launch.gd -- [--save-profile <name>] -- <godot arguments>`, which uses a throwaway profile unless you name one. Start every new test with `extends "res://tests/sandboxed_test.gd"`; it refuses to run outside the runner or launcher.
+
 ## Editable game content
 
 - Prefer a checked-in configuration file for designer-authored collections such as atlas destinations. Keep presentation and gameplay behavior in their respective scripts. Verify that the same configuration and referenced assets load from an exported pack.
