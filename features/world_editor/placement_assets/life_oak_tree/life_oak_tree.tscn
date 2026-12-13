@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/ancient_trunk.glb" id="1_trunk"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/life_oak/crown_lobes.glb" id="2_crowns"]
+
+[node name="LifeOakPlacement" type="Node3D"]
+
+[node name="AuthoredScaleAssembly" type="Node3D" parent="."]
+scale = Vector3(0.14, 0.14, 0.14)
+
+[node name="AncientTrunk" parent="AuthoredScaleAssembly" instance=ExtResource("1_trunk")]
+
+[node name="CrownLobes" parent="AuthoredScaleAssembly" instance=ExtResource("2_crowns")]

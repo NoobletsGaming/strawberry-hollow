@@ -2,6 +2,7 @@ extends "res://tests/sandboxed_test.gd"
 
 const Format := preload("res://addons/sh_world_format/world_format.gd")
 const Loader := preload("res://features/world_loading/authored_world_loader.gd")
+const InteractiveMeadowScript := preload("res://features/vegetation/interactive_meadow/interactive_meadow.gd")
 const SOURCE_FIXTURE := "res://tests/fixtures/authored_world"
 const BUNDLED_FIXTURE := "res://authored_worlds/origin_fixture"
 const LEVEL_ID := "9b92ecba-85bc-496e-b0cc-96dce0954e02"
@@ -135,6 +136,11 @@ func _verify_world(label: String) -> bool:
 	var runner := _find_first(world, &"runner") as ParkourController
 	if not _check(is_instance_valid(streamer) and is_instance_valid(runner), "%s uses shared streamer and Chibi" % label):
 		return false
+	var interactive_meadow := world.get_node_or_null("InteractiveMeadow") as Node3D
+	_check(is_instance_valid(interactive_meadow)
+		and interactive_meadow.get_script() == InteractiveMeadowScript
+		and interactive_meadow.get("terrain") == world.get("terrain"),
+		"%s mounts Interactive Meadow on the authored Terrain3D runtime" % label)
 	_check(root.get_camera_3d() == runner.camera_ctrl.active_camera
 		and root.size_changed.is_connected(Callable(runner.touch_hud, "_layout")),
 		"%s binds Chibi's camera and HUD to the live viewport" % label)

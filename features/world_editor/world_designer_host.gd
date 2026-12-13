@@ -235,9 +235,6 @@ func _begin_edit_preview(intent: Variant) -> void:
 	if _context.edit_port == null or _context.authority_context == null:
 		_report_failure(&"denied", "This world is read-only.")
 		return
-	if not intent is WorldAuthoringEdits.MovePlacement:
-		_report_failure(&"invalid", "That move request is invalid.")
-		return
 
 	_cancel_active_preview(&"preview_replaced")
 	_edit_generation += 1
@@ -250,8 +247,7 @@ func _begin_edit_preview(intent: Variant) -> void:
 		_edit_stage = &""
 		_report_failure(&"unavailable", "The world editing workspace is unavailable.")
 		return
-	var move_intent: WorldAuthoringEdits.MovePlacement = intent
-	var preview: WorldDesignerEditResult = port.preview(move_intent, expected, authority)
+	var preview: WorldDesignerEditResult = port.preview_intent(intent, expected, authority)
 	if generation != _edit_generation or not is_open():
 		return
 	if not _consume_edit_result(preview):

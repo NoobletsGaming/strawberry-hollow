@@ -64,6 +64,8 @@ static func local_revision_store(authorize_write: Callable = Callable()) -> Worl
 		&"read_level": Callable(WorldFormat, "read_level"),
 		&"encode_manifest": Callable(WorldFormat, "encode_manifest"),
 		&"encode_chunk": Callable(WorldFormat, "encode_chunk"),
+		&"required_catalog_minor_for_chunk": Callable(WorldCatalog,
+			"required_catalog_minor_for_chunk"),
 	}
 	return WorldRevisionStore.new(codec, WorldCatalog.format_catalog(), write_authority,
 		Callable(AuthoredWorldLoader, "_revision_path_guard"), LOCAL_REVISION_ROOT)
@@ -280,6 +282,10 @@ static func _prepare_from_source(manifest_bytes: PackedByteArray,
 	if not level_result.ok:
 		return level_result
 	var loaded_manifest: Dictionary = level_result.data.manifest
+	var compatibility_error := _catalog_compatibility_error(loaded_manifest,
+		level_result.data.chunks)
+	if not compatibility_error.is_empty():
+		return WorldFormat.Result.failure(&"catalog_incompatible", compatibility_error)
 	var used_asset_ids: Array[String] = []
 	for chunk: Dictionary in level_result.data.chunks.values():
 		for placement: Dictionary in chunk.placements:
@@ -301,6 +307,17 @@ static func _prepare_from_source(manifest_bytes: PackedByteArray,
 	data["environment_resources"] = environment_result.resources
 	data["validation_complete"] = true
 	return WorldFormat.Result.success(data)
+
+
+static func _catalog_compatibility_error(manifest: Dictionary, chunks: Dictionary) -> String:
+	var marker: Dictionary = manifest.get("catalog", {})
+	var minimum_reader_minor := int(marker.get("min_minor", 0))
+	for chunk: Dictionary in chunks.values():
+		var required_minor := WorldCatalog.required_catalog_minor_for_chunk(chunk)
+		if minimum_reader_minor < required_minor:
+			return "A registered world feature requires catalog minor %d, but the world declares minor %d." \
+				% [required_minor, minimum_reader_minor]
+	return ""
 
 
 static func _deny_revision_write(_operation: StringName, _level_id: String) -> bool:

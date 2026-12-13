@@ -45,8 +45,10 @@ class Fixture extends RefCounted:
 			"cell_in_scope": cell_in_scope,
 			"footprint_local_bounds": footprint_local_bounds,
 			"validate_move": validate_move,
+			"validate_patch": validate_patch,
 			"cells_ready": cells_ready,
 			"stage_handoff": stage_handoff,
+			"stage_patch": stage_patch,
 			"commit_handoff": commit_handoff,
 			"rollback_handoff": rollback_handoff,
 			"max_footprint_cells": 128,
@@ -92,6 +94,14 @@ class Fixture extends RefCounted:
 	) -> StringName:
 		return validation_reason
 
+	func validate_patch(
+		_feature_kind: StringName,
+		_before_snapshot: Dictionary,
+		_after_snapshot: Dictionary,
+		_plan: EditsScript.PatchPlan
+	) -> StringName:
+		return validation_reason
+
 	func cells_ready(_cells: Array[Vector2i]) -> bool:
 		await tree.process_frame
 		if cancel_after_ready_token > 0 and reentrant_edits != null:
@@ -117,6 +127,21 @@ class Fixture extends RefCounted:
 			return false
 		last_changed = changed.duplicate()
 		last_touched = touched.duplicate()
+		staged += 1
+		active_leases += 1
+		var lease := {"id": _next_lease, "active": true}
+		_next_lease += 1
+		return lease
+
+	func stage_patch(
+		_before_snapshot: Dictionary,
+		_after_snapshot: Dictionary,
+		plan: EditsScript.PatchPlan
+	) -> Variant:
+		if not stage_ok:
+			return false
+		last_changed = plan.changed_cells
+		last_touched = plan.touched_cells
 		staged += 1
 		active_leases += 1
 		var lease := {"id": _next_lease, "active": true}
@@ -151,6 +176,10 @@ func _run() -> void:
 	await _cross_origin_move_tracks_sparse_cells()
 	await _footprint_bounds_are_inclusive_and_bounded()
 	await _no_op_does_not_create_history()
+	await _feature_patches_share_causal_history()
+	await _feature_patch_same_cell_undo_is_causal()
+	await _feature_patch_undo_preserves_other_cells()
+	await _feature_patch_inverse_failures_are_retryable()
 	await _undo_redo_is_one_inverse_receipt()
 	await _cancel_and_faults_release_leases()
 	await _reentrancy_and_pending_cancel_are_safe()
@@ -243,6 +272,171 @@ func _no_op_does_not_create_history() -> void:
 	_check(edits.workspace_stamp().sequence == stamp.sequence, "No-op does not advance the workspace sequence")
 	_check(edits.dirty_cells().is_empty(), "No-op does not dirty the source chunk")
 	_check(fixture.staged == 0 and fixture.active_leases == 0, "No-op creates no preview lease")
+
+
+func _feature_patches_share_causal_history() -> void:
+	var fixture := _fixture()
+	var authority := FakeAuthority.new()
+	var edits: Variant = _new_edits(fixture, _world_snapshot(true))
+	var adapter := RefCounted.new()
+	var changed_cell := Vector2i(-1, -1)
+
+	var initial: Dictionary = edits.snapshot()
+	var placement_chunk: Dictionary = initial.chunks[changed_cell].duplicate(true)
+	for placement: Dictionary in placement_chunk.placements:
+		if placement.placement_id == "placement-z":
+			placement.scale = 1.25
+	var placement_a: Variant = await _commit_patch(edits, authority, adapter, &"placement",
+		{changed_cell: placement_chunk}, [])
+	_check(placement_a.succeeded and placement_a.receipt.feature_kind == &"placement",
+		"A typed placement patch commits to the shared receipt history")
+
+	var after_placement: Dictionary = edits.snapshot()
+	var terrain_chunk: Dictionary = after_placement.chunks[changed_cell].duplicate(true)
+	var heights: Array = terrain_chunk.height_samples_m.duplicate()
+	heights[1] = 77.0
+	terrain_chunk.height_samples_m = heights
+	var controls: Array = terrain_chunk.get("control_samples_u32", []).duplicate()
+	controls[1] = 88
+	terrain_chunk["control_samples_u32"] = controls
+	var terrain_b: Variant = await _commit_patch(edits, authority, adapter, &"terrain",
+		{changed_cell: terrain_chunk}, [])
+	_check(terrain_b.succeeded and terrain_b.receipt.feature_kind == &"terrain",
+		"A terrain patch commits beside the placement patch")
+
+	var same_cell_after_terrain: Dictionary = edits.snapshot().chunks[changed_cell]
+	_check(same_cell_after_terrain.height_samples_m[1] == 77.0
+		and same_cell_after_terrain.control_samples_u32[1] == 88
+		and _placement_scale(same_cell_after_terrain, &"placement-z") == 1.25,
+		"Placement and multiple terrain channels coexist in one complete chunk")
+	_check(terrain_b.receipt.before_chunks.is_read_only()
+		and terrain_b.receipt.after_chunks.is_read_only()
+		and terrain_b.receipt.after_chunks[changed_cell].height_samples_m.is_read_only(),
+		"Patch receipts expose frozen full payloads without copying every read")
+
+	var terrain_undo: Variant = await edits.apply_inverse(terrain_b.receipt.id,
+		edits.workspace_stamp(), authority)
+	var placement_undo: Variant = await edits.apply_inverse(placement_a.receipt.id,
+		edits.workspace_stamp(), authority)
+	var after_undo: Dictionary = edits.snapshot().chunks[changed_cell]
+	_check(terrain_undo.succeeded and placement_undo.succeeded
+		and after_undo.height_samples_m[1] == float(changed_cell.x)
+		and after_undo.control_samples_u32[1] == 18
+		and _placement_scale(after_undo, &"placement-z") == 1.0,
+		"Undo restores every terrain channel then placement through the same history")
+
+	var placement_redo: Variant = await edits.apply_inverse(placement_undo.receipt.id,
+		edits.workspace_stamp(), authority)
+	var terrain_redo: Variant = await edits.apply_inverse(terrain_undo.receipt.id,
+		edits.workspace_stamp(), authority)
+	var after_redo: Dictionary = edits.snapshot().chunks[changed_cell]
+	_check(placement_redo.succeeded and terrain_redo.succeeded
+		and _placement_scale(after_redo, &"placement-z") == 1.25
+		and after_redo.height_samples_m[1] == 77.0
+		and after_redo.control_samples_u32[1] == 88,
+		"Redo restores every terrain channel and placement in reverse commit order")
+
+
+func _feature_patch_same_cell_undo_is_causal() -> void:
+	var fixture := _fixture()
+	var authority := FakeAuthority.new()
+	var edits: Variant = _new_edits(fixture, _world_snapshot(true))
+	var adapter := RefCounted.new()
+	var cell := Vector2i(-1, -1)
+	var initial: Dictionary = edits.snapshot()
+	var first_chunk: Dictionary = initial.chunks[cell].duplicate(true)
+	for placement: Dictionary in first_chunk.placements:
+		if placement.placement_id == "placement-z":
+			placement.scale = 1.5
+	var first: Variant = await _commit_patch(edits, authority, adapter, &"placement",
+		{cell: first_chunk}, [])
+	var second_chunk: Dictionary = edits.snapshot().chunks[cell].duplicate(true)
+	for placement: Dictionary in second_chunk.placements:
+		if placement.placement_id == "placement-a":
+			placement.scale = 1.75
+	var second: Variant = await _commit_patch(edits, authority, adapter, &"placement",
+		{cell: second_chunk}, [])
+	var first_undo: Variant = await edits.apply_inverse(first.receipt.id,
+		edits.workspace_stamp(), authority)
+	_check(second.succeeded and first_undo.code == EditsScript.Code.INVERSE_CONFLICT,
+		"A same-cell patch cannot be undone across a later cell write")
+	var second_undo: Variant = await edits.apply_inverse(second.receipt.id,
+		edits.workspace_stamp(), authority)
+	first_undo = await edits.apply_inverse(first.receipt.id,
+		edits.workspace_stamp(), authority)
+	var after_undo: Dictionary = edits.snapshot().chunks[cell]
+	_check(second_undo.succeeded and first_undo.succeeded
+		and _placement_scale(after_undo, &"placement-z") == 1.0
+		and _placement_scale(after_undo, &"placement-a") == 1.0,
+		"Undoing same-cell patches in reverse order restores their complete payloads")
+	var first_redo: Variant = await edits.apply_inverse(first_undo.receipt.id,
+		edits.workspace_stamp(), authority)
+	var second_redo: Variant = await edits.apply_inverse(second_undo.receipt.id,
+		edits.workspace_stamp(), authority)
+	var after_redo: Dictionary = edits.snapshot().chunks[cell]
+	_check(first_redo.succeeded and second_redo.succeeded
+		and _placement_scale(after_redo, &"placement-z") == 1.5
+		and _placement_scale(after_redo, &"placement-a") == 1.75,
+		"Redo follows the same causal order and restores both records")
+
+
+func _feature_patch_undo_preserves_other_cells() -> void:
+	var fixture := _fixture()
+	var authority := FakeAuthority.new()
+	var edits: Variant = _new_edits(fixture, _world_snapshot(true))
+	var adapter := RefCounted.new()
+	var first_cell := Vector2i(-1, -1)
+	var second_cell := Vector2i(-1, 0)
+	var first_chunk: Dictionary = edits.snapshot().chunks[first_cell].duplicate(true)
+	for placement: Dictionary in first_chunk.placements:
+		if placement.placement_id == "placement-z":
+			placement.scale = 1.5
+	var first: Variant = await _commit_patch(edits, authority, adapter, &"placement",
+		{first_cell: first_chunk}, [])
+	var second_chunk: Dictionary = edits.snapshot().chunks[second_cell].duplicate(true)
+	for placement: Dictionary in second_chunk.placements:
+		if placement.placement_id == "placement-b":
+			placement.scale = 1.75
+	var second: Variant = await _commit_patch(edits, authority, adapter, &"placement",
+		{second_cell: second_chunk}, [])
+	var first_undo: Variant = await edits.apply_inverse(first.receipt.id,
+		edits.workspace_stamp(), authority)
+	_check(first.succeeded and second.succeeded and first_undo.succeeded
+		and _placement_scale(edits.snapshot().chunks[second_cell], &"placement-b") == 1.75,
+		"Undo restores a changed cell while preserving a later write in another cell")
+	var second_undo: Variant = await edits.apply_inverse(second.receipt.id,
+		edits.workspace_stamp(), authority)
+	_check(second_undo.succeeded
+		and _placement_scale(edits.snapshot().chunks[second_cell], &"placement-b") == 1.0,
+		"An unaffected later cell remains independently undoable")
+
+
+func _feature_patch_inverse_failures_are_retryable() -> void:
+	var fixture := _fixture()
+	var authority := FakeAuthority.new()
+	var edits: Variant = _new_edits(fixture, _world_snapshot())
+	var adapter := RefCounted.new()
+	var cell := Vector2i(-1, -1)
+	var changed_chunk: Dictionary = edits.snapshot().chunks[cell].duplicate(true)
+	changed_chunk.placements[0].scale = 1.25
+	var committed: Variant = await _commit_patch(edits, authority, adapter, &"placement",
+		{cell: changed_chunk}, [])
+	authority.admitted = false
+	var denied: Variant = await edits.apply_inverse(committed.receipt.id,
+		edits.workspace_stamp(), authority)
+	authority.admitted = true
+	fixture.stage_ok = false
+	var stage_failed: Variant = await edits.apply_inverse(committed.receipt.id,
+		edits.workspace_stamp(), authority)
+	fixture.stage_ok = true
+	var retried: Variant = await edits.apply_inverse(committed.receipt.id,
+		edits.workspace_stamp(), authority)
+	var redone: Variant = await edits.apply_inverse(retried.receipt.id,
+		edits.workspace_stamp(), authority)
+	_check(denied.code == EditsScript.Code.NOT_AUTHORIZED
+		and stage_failed.code == EditsScript.Code.STAGE_FAILED
+		and retried.succeeded and redone.succeeded,
+		"Authorization and stage failures leave a patch receipt available for retry and redo")
 
 
 func _undo_redo_is_one_inverse_receipt() -> void:
@@ -499,6 +693,31 @@ func _move(edits: Variant, authority: FakeAuthority, id: StringName, target: Vec
 	return await edits.apply(pending.preview.token, expected, authority)
 
 
+func _commit_patch(
+	edits: Variant,
+	authority: FakeAuthority,
+	adapter: RefCounted,
+	kind: StringName,
+	changed_chunks: Dictionary,
+	read_cells: Array[Vector2i]
+) -> Variant:
+	var plan := EditsScript.PatchPlan.new(kind, changed_chunks, read_cells)
+	plan._bind_adapter(adapter)
+	var expected = edits.workspace_stamp()
+	var pending = edits.preview_patch(plan, expected, authority)
+	if not pending.succeeded:
+		printerr("Patch preview failed: ", pending.reason, " ", pending.diagnostics)
+		return pending
+	var ready = await edits.prepare_preview(pending.preview.token, authority)
+	if not ready.succeeded:
+		printerr("Patch prepare failed: ", ready.reason, " ", ready.diagnostics)
+		return ready
+	var applied: Variant = await edits.apply(pending.preview.token, expected, authority)
+	if not applied.succeeded:
+		printerr("Patch apply failed: ", applied.reason, " ", applied.diagnostics)
+	return applied
+
+
 func _fixture() -> Fixture:
 	var value := Fixture.new()
 	value.tree = self
@@ -529,6 +748,7 @@ func _world_snapshot(include_second := false) -> Dictionary:
 		chunks[cell] = {
 			"cell": [cell.x, cell.y],
 			"height_samples_m": [float(cell.x), float(cell.y), 4.0, 5.0],
+			"control_samples_u32": [17, 18, 19, 20],
 			"placements": placements,
 		}
 	return {
@@ -560,6 +780,13 @@ func _contains(snapshot: Dictionary, cell: Vector2i, id: StringName) -> bool:
 		if StringName(placement.get("placement_id", "")) == id:
 			return true
 	return false
+
+
+func _placement_scale(chunk: Dictionary, id: StringName) -> float:
+	for placement: Dictionary in chunk.get("placements", []):
+		if StringName(placement.get("placement_id", "")) == id:
+			return float(placement.get("scale", 1.0))
+	return -1.0
 
 
 func _check(condition: bool, message: String) -> void:

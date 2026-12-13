@@ -8,10 +8,23 @@ var _workspace: WorldAuthoringEdits
 var _generation := 1
 var _closed := false
 var _preview_authorities: Dictionary = {}
+var _preview_history_labels: Dictionary = {}
+var _feature_adapters: Dictionary = {}
 
 
-func _init(workspace: WorldAuthoringEdits = null) -> void:
+func _init(workspace: WorldAuthoringEdits = null, feature_adapters: Array = []) -> void:
 	_workspace = workspace
+	set_feature_adapters(feature_adapters)
+
+
+func set_feature_adapters(feature_adapters: Array) -> void:
+	_feature_adapters.clear()
+	for adapter_value: Variant in feature_adapters:
+		if not adapter_value is WorldAuthoringFeatureAdapter:
+			continue
+		var adapter := adapter_value as WorldAuthoringFeatureAdapter
+		if not adapter.feature_kind.is_empty():
+			_feature_adapters[adapter.feature_kind] = adapter
 
 
 func workspace_stamp() -> WorldAuthoringEdits.Stamp:
@@ -34,7 +47,40 @@ func preview(
 		return WorldDesignerEditResult.failure(&"unavailable", "That move makes no change.")
 	var token := result.preview.token
 	_preview_authorities[token] = authority
+	_preview_history_labels[token] = "Move placement"
 	var translated := _translate_result(result, "Move preview created.")
+	translated.token = token
+	translated.affected_cells = result.preview.changed_cells
+	return translated
+
+
+## Dispatch an already-typed tool intent through the registered game adapters.
+## Plain dictionaries and unregistered feature intents are never accepted.
+func preview_intent(
+	intent: Variant,
+	expected: WorldAuthoringEdits.Stamp,
+	authority: RefCounted
+) -> WorldDesignerEditResult:
+	if intent is WorldAuthoringEdits.MovePlacement:
+		return preview(intent as WorldAuthoringEdits.MovePlacement, expected, authority)
+	if not _is_available() or authority == null:
+		return _unavailable_result()
+	var adapter := _adapter_for_intent(intent)
+	if adapter == null:
+		return WorldDesignerEditResult.failure(&"invalid", "That world tool request is not supported.")
+	var plan := adapter.build_patch_plan(intent, _workspace.snapshot())
+	if plan == null or plan.feature_kind != adapter.feature_kind:
+		return WorldDesignerEditResult.failure(&"invalid", "That world tool request could not be prepared.")
+	plan._bind_adapter(adapter)
+	var result: WorldAuthoringEdits.Result = _workspace.preview_patch(plan, expected, authority)
+	if not result.succeeded:
+		return _translate_result(result, "")
+	if result.code == WorldAuthoringEdits.Code.NO_OP or result.preview == null:
+		return WorldDesignerEditResult.failure(&"unavailable", "That edit makes no change.")
+	var token := result.preview.token
+	_preview_authorities[token] = authority
+	_preview_history_labels[token] = _history_label_for(result.preview.feature_kind)
+	var translated := _translate_result(result, "Edit preview created.")
 	translated.token = token
 	translated.affected_cells = result.preview.changed_cells
 	return translated
@@ -67,10 +113,12 @@ func apply(
 		return WorldDesignerEditResult.failure(&"cancelled", "The edit workspace changed.")
 	var translated := _translate_result(result, "Placement moved.")
 	if result != null and result.succeeded and result.receipt != null:
+		var history_label := str(_preview_history_labels.get(token, "Move placement"))
 		_preview_authorities.erase(token)
+		_preview_history_labels.erase(token)
 		translated.receipt_id = result.receipt.id
 		translated.affected_cells = result.receipt.changed_cells
-		translated.history_label = "Move placement"
+		translated.history_label = history_label
 	return translated
 
 
@@ -80,6 +128,7 @@ func cancel_preview(token: int, authority: RefCounted) -> void:
 		return
 	# Remove the locally owned token first so a late prepare result cannot be reused.
 	_preview_authorities.erase(token)
+	_preview_history_labels.erase(token)
 	_workspace.cancel_preview(token, authority)
 
 
@@ -99,7 +148,7 @@ func apply_inverse(
 	if result != null and result.succeeded and result.receipt != null:
 		translated.receipt_id = result.receipt.id
 		translated.affected_cells = result.receipt.changed_cells
-		translated.history_label = "Move placement"
+		translated.history_label = _history_label_for(result.receipt.feature_kind)
 	return translated
 
 
@@ -117,11 +166,29 @@ func close() -> void:
 			var authority: RefCounted = _preview_authorities[token]
 			workspace.cancel_preview(token, authority)
 	_preview_authorities.clear()
+	_preview_history_labels.clear()
+	_feature_adapters.clear()
 	_workspace = null
 
 
 func _is_available() -> bool:
 	return not _closed and _workspace != null
+
+
+func _adapter_for_intent(intent: Variant) -> WorldAuthoringFeatureAdapter:
+	for adapter_value: Variant in _feature_adapters.values():
+		var adapter := adapter_value as WorldAuthoringFeatureAdapter
+		if adapter != null and adapter.accepts_intent(intent):
+			return adapter
+	return null
+
+
+func _history_label_for(feature_kind: StringName) -> String:
+	if feature_kind == &"placement":
+		return "Edit placement"
+	if feature_kind == &"terrain":
+		return "Edit terrain"
+	return "Edit %s" % String(feature_kind).replace("_", " ")
 
 
 func _unavailable_result() -> WorldDesignerEditResult:
