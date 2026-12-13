@@ -1,10 +1,10 @@
 # Colony building
 
-These design rules define reusable foundations for future colony and planting systems. The First Steps colony prototype was retired when the Valley became a nature and movement test level. Scene Builder remains the editor placement catalog, and Terrain3D region data holds authored terrain. See [current Valley gameplay](../gameplay/first-steps-valley.md), [Colony Craft prototype balance](../player-skils/colony-craft.md#retired-prototype-balance-evidence), and [world architecture](world-architecture.md).
+These design rules define reusable foundations for future colony and planting systems. The First Steps colony prototype was retired when the Valley became a nature and movement test level. Designer Mode is the in-game placement catalog for local authored worlds, and Terrain3D region data holds authored terrain. See [current Valley gameplay](../gameplay/first-steps-valley.md), [Colony Craft prototype balance](../player-skils/colony-craft.md#retired-prototype-balance-evidence), and [world architecture](world-architecture.md).
 
 ## Shared definitions and eligibility
 
-Give each reusable placeable or plant a stable definition ID and a shared feature scene. Keep the Scene Builder catalog for editor placements. Build player-facing options from the same reusable definitions plus the current player's unlocks, available materials, and colony permissions. A palette entry by itself does not grant a player permission or unlock.
+Give each reusable placeable or plant a stable definition ID and a shared feature scene. Keep Designer catalog cards for in-game placements. Build player-facing options from the same reusable definitions plus the current player's unlocks, available materials, and colony permissions. A catalog entry by itself does not grant a player permission or unlock.
 
 Definitions should include the feature scene, footprint and clearance data, allowed terrain surfaces, material costs, upgrade paths, and planting or growth parameters where needed. Keep definitions editable and versioned so designers can review changes without changing player records.
 

@@ -1,4 +1,7 @@
 # Engineering and level cutover
+
+> Historical planning draft for the First Steps cutover. Its plugin and scene references record the setup used by that plan; see [current world-authoring guidance](../../references/world-authoring-and-editor.md) for present workflows.
+
 ## Reference configuration
 Game [NoobletsGaming/strawberry-hollow](https://github.com/NoobletsGaming/strawberry-hollow), sibling [NoobletsGaming/source-art](https://github.com/NoobletsGaming/source-art) with LFS assets. Game README specifies Godot 4.7.2; project.godot selects 4.7 Mobile and startup_loader.tscn. Windows Desktop and Android presets exist. Reuse vendored Terrain3D for sculpt/paint/collision, Scene Builder for reusable placements, existing actor and HUD code for movement/input. These are already part of the game's tested version and licence set. No extra plugin is necessary for this plan. If proposing one, show the specific missing capability, 4.7.2/Mobile support, licence, maintenance and export test first.
 

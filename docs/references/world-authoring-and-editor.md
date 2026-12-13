@@ -1,12 +1,12 @@
 # World Authoring and Editor Previews
 
-This reference sets ownership rules for shared world content and describes a bounded editor preview workflow. It builds on Chibi’s current Scene Builder palette, Terrain3D starter, and Interactive Meadow preview.
+This reference sets ownership rules for shared world content and describes current Designer Mode, Godot scene-authoring, and bounded editor-preview workflows. It builds on the trusted placement catalog, Terrain3D starter, and Interactive Meadow preview.
 
 ## Shared content and level ownership
 
 Keep reusable feature scenes and assets in shared libraries. Each new placeable feature gets one entry scene at the root of its feature folder. Put helper scenes, shaders, and implementation details in folders beneath that entry scene. Levels and gameplay chunks own placements and local tuning such as dimensions, terrain data, lighting, and encounter layout.
 
-Use the same library across levels. A reusable feature should open without its containing level. The Rooftop Gym is also the fixture scene for checking reusable mechanics. Reuse the playable feature scene there when possible. Add gym fixtures to the editor placement catalog when they are introduced. A catalog entry grants editor placement and test access. Runtime build options still apply their own unlock and permission checks.
+Use the same library across levels. A reusable feature should open without its containing level. The Rooftop Gym is also the fixture scene for checking reusable mechanics. Reuse the playable feature scene there when possible. Add a fixture to the Designer catalog when it needs to be placed in a local authored world. For level-specific composition and test setups, instance the shared scene directly in Godot and keep placement and tuning with the level. Designer catalog membership does not grant player build permissions or unlocks.
 
 Current examples include [the shared water feature](../../features/water/water_body_3d.tscn), [the runner feature](../../features/runner/chibi_runner.tscn), [the station feature directory](../../features/stations/), and [the Rooftop Gym](../../levels/rooftop_gym/). Course geometry and instance settings remain with the level.
 
@@ -28,13 +28,15 @@ The standard Chibi runner’s HUD discovers the adjacent resource. The mesh and 
 
 Use a `journal_map.json` in the level folder for optional `area_name`, `bounds_xz` (minimum X, minimum Z, width, and depth in metres), `chunks_index`, and `landmarks`. Each landmark has an `id`, `label`, and node `path` relative to the level root. Include `chunk_cell` when the node path is relative to a chunk root. Verify the generated view through the normal Atlas route at opening scale and zoomed in, and compare the pin positions with their locations in play. [Rooftop map settings](../../levels/rooftop_gym/journal_map.json)
 
-## Scene Builder catalog
+## Designer catalog and direct scene placement
 
-The checked-in [Scene Builder collection guide](../../Data/scene_builder/README.md) documents the First Steps palette. The [database](../../Data/scene_builder/scene_builder_database.tres) describes editor items and the [collection names](../../Data/scene_builder/collection_names.tres) group them for the dock. Catalog membership is an authoring choice. It does not grant a player permission or unlock.
+In-game placement cards are listed in [`designer_placement_catalog.json`](../../config/designer_placement_catalog.json) and resolved through [`AuthoredWorldCatalog`](../../features/world_loading/authored_world_catalog.gd). Each card points to an existing reusable scene and uses a stable asset ID. Catalog membership does not grant player build permissions or unlocks.
 
-Scene Builder entries point directly to their shared placeable feature scenes. The [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) provides a tunable editor preview that follows its length, radius, and `show_default_mesh` setting. In play, the shared scene continues to build the same collision and default mesh and keeps the same balance interaction. An authored beam can hide the default visual and add its own dressing. The **Still Water** entry also points directly to the shared [water scene](../../features/water/water_body_3d.tscn).
+When authoring a level or a reusable fixture in Godot, instance the feature's root scene directly from the FileSystem dock or Scene dock. Save the instance in the level-owned scene and keep its placement and local overrides there. For example, the [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) exposes length, radius, and `show_default_mesh`; those settings build the same collision and balance interaction in play. An authored beam can hide its default visual and add level-owned dressing.
 
-After changing the checked-in collections, use **Reload all items** in the Scene Builder dock. Placement depends on collision surfaces. Rebuild Terrain3D collision after sculpting before placing terrain props.
+The two former water placements remain available as shared scenes. For a still-water body, instance [`water_body_3d.tscn`](../../features/water/water_body_3d.tscn), then edit its local `outline`, `max_depth`, and `profile` in the Inspector. It supports both flat water and authored river links. For an open-area Rooftop Pool, instance [`chibi_pool.tscn`](../../levels/rooftop_gym/stations/chibi_pool.tscn); its standalone scene keeps `fit_existing_deck` disabled so the basin and collision are placed without the Rooftop Gym deck infill. The shipped Gym pool enables that setting for its authored deck opening. The Chibi Water **Still** tool remains another editor workflow for drawing a water outline, while Designer **Water** edits connected basins in local authored worlds.
+
+Placement on sculpted terrain depends on current collision surfaces. Rebuild Terrain3D collision after sculpting before positioning terrain props or water scenes that rely on terrain contact.
 
 ## Designer Mode fixtures
 
@@ -98,7 +100,7 @@ through explicit asset settings instead of scaling their physics nodes.
 
 ## Water Placement
 
-Open the **Chibi Water** dock to place or edit water. Both modes use the [shared water scene](../../features/water/water_body_3d.tscn) and accept a water appearance profile.
+Use the **Chibi Water** dock's **Still** tool to draw a water outline at a chosen surface height, or instance the [shared water scene](../../features/water/water_body_3d.tscn) directly in a Godot level scene and edit its `outline`, `max_depth`, and `profile` in the Inspector. Both workflows use the same reusable scene. The open-area [Rooftop Pool fixture](../../levels/rooftop_gym/stations/chibi_pool.tscn) is also a direct scene instance; its saved defaults keep the basin sealed and its host-deck infill disabled. Both workflows keep authored water with the level scene.
 
 - **Still** works in scenes with or without Terrain3D and has zero directional current. Set the surface height, start placement, and click in the 3D viewport. Select the resulting water node to edit height and depth in the dock or change the shoreline using **Outline** in the Inspector. Select the Rooftop Gym pool directly to change its water profile and see the height and depth derived from the basin.
 - **Flowing** creates a water body connected to a terrain-fitted path. Select Terrain3D and draw the sections in downstream order. Select the river, its water body, or a section to resume editing. The gizmo shows flow direction and lets you move the center, banks, and waterline. Use **Refit to Terrain** to resample the bed. The river path's **Terrain Fit Water Depth** sets the depth used when placing or refitting sections. For an older draft path, **Connect Water Body** creates the runtime link when you are ready.
@@ -157,13 +159,13 @@ river or fill beyond the indexed authored area.
 
 ## Bounded editor previews
 
-The current Scene Builder dock handles object placement in the editor. [Interactive Meadow](../../features/vegetation/interactive_meadow/interactive_meadow.gd) reads paint across Terrain3D regions. It samples grass and flowers on a deterministic world grid and groups them into small batches. Brush and height edits queue nearby batches, and moving a stone refreshes its old and new footprints. The [terrain guide](../../features/terrain/woodland/README.md#painting-interactive-meadow) explains the designer workflow.
+Designer Mode handles object placement in local authored worlds. For curated level scenes and reusable fixtures, Godot's scene editor places feature instances directly. [Interactive Meadow](../../features/vegetation/interactive_meadow/interactive_meadow.gd) reads paint across Terrain3D regions. It samples grass and flowers on a deterministic world grid and groups them into small batches. Brush and height edits queue nearby batches, and moving a stone refreshes its old and new footprints. The [terrain guide](../../features/terrain/woodland/README.md#painting-interactive-meadow) explains the designer workflow.
 
 For a future world authoring preview, use lightweight map metadata for browsing and center the full-detail working set on the editor camera. Start with the two adjoining chunks in the [streaming prototype](world-streaming-and-time.md#two-region-prototype-acceptance). Let the author pin chunks for boundary work and count pinned chunks toward the preview budget. Prioritize the camera chunk and nearby or pinned work. Set larger working-set limits from measurements.
 
 Request scene resources with Godot’s [background loading API](https://docs.godotengine.org/en/4.7/tutorials/io/background_loading.html). Cap concurrent and queued requests. Poll their status and retrieve resources once ready. Discard results for chunks that are no longer wanted. Add scene instances to the editor tree on the main thread in measured batches.
 
-Treat each preview as derived, disposable data. Authored placements and edits go through the editor undo history. A preview refresh reads those records and the current camera selection, then replaces only the dirty cell and its direct dependents. The preview cache itself does not enter undo history and does not mark the source scene changed. Godot’s [EditorUndoRedoManager](https://docs.godotengine.org/en/4.7/classes/class_editorundoredomanager.html) associates edits with the right scene. The existing Scene Builder dock and the [river editor plugin](../../addons/chibi_river/) already use this manager for authored changes.
+Treat each preview as derived, disposable data. Authored placements and edits go through the editor undo history. A preview refresh reads those records and the current camera selection, then replaces only the dirty cell and its direct dependents. The preview cache itself does not enter undo history and does not mark the source scene changed. Godot’s [EditorUndoRedoManager](https://docs.godotengine.org/en/4.7/classes/class_editorundoredomanager.html) associates edits with the right scene. The [Chibi Water editor plugin](../../addons/chibi_river/) already uses this manager for authored changes.
 
 Keep the default preview inexpensive. An isolated time preview can evaluate the same growth and lighting rules at a designer-selected time. During a placement drag, move the preview. On release, commit the placement as one undoable change and refresh the affected patch. Preserve unsaved edits when preview nodes leave the working set.
 
@@ -172,8 +174,7 @@ Verify the workflow with a stone near a two-chunk boundary. Move it, pan away un
 ## Current entry points
 
 - [Designer placement cards](../../config/designer_placement_catalog.json) and [trusted asset registry](../../features/world_loading/authored_world_catalog.gd) for in-game placement choices.
-- [Scene Builder collection guide](../../Data/scene_builder/README.md) for catalog changes and terrain placement setup.
-- [Scene Builder database](../../Data/scene_builder/scene_builder_database.tres) and [collection names](../../Data/scene_builder/collection_names.tres) for the checked-in editor catalog.
+- [Shared water scene](../../features/water/water_body_3d.tscn) and [Rooftop Pool fixture](../../levels/rooftop_gym/stations/chibi_pool.tscn) for direct Godot scene placement.
 - [Woodland terrain guide](../../features/terrain/woodland/README.md) for terrain copies, paint slots, local preview behavior, and regeneration tools.
 - [Interactive Meadow script](../../features/vegetation/interactive_meadow/interactive_meadow.gd) for local dirty refresh and stable procedural previews.
 - [Rooftop Gym](../../levels/rooftop_gym/) for reusable mechanics and test fixtures.

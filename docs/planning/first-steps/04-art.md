@@ -1,4 +1,7 @@
 # Art production and Blender handoff
+
+> Historical planning draft for an earlier First Steps slice. Its editor-catalog instructions describe the tooling used for that plan; see [current world-authoring guidance](../../references/world-authoring-and-editor.md) for present workflows.
+
 The asset register is a bill of work for this slice. A row may be a rig with several clips or an assembly with several pieces. Split such rows into child IDs when assigning work. The source and runtime family columns are proposed homes. Fill the actual fields from repo inspection. For reuse rows cite existing paths and any licence dependencies. For adaptations create new variants beside the approved source and preserve existing consumers. Geometry, rigs and supplementary model assets are authored in Blender. FX, audio and UI have their own appropriate authoring tools.
 
 ### Style anchors already on disk

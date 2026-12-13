@@ -1,4 +1,7 @@
-# First Steps Valley replacement · living tracker
+# First Steps Valley replacement · historical tracker
+
+> Historical verification record last updated 8 December 2026. Checkpoints and test paths record the earlier First Steps pilot; for current authoring tools, see [World Authoring and Editor Previews](../../references/world-authoring-and-editor.md).
+
 **Implementation owner** Antigravity. **Creative approval / playtests** project owner. **Active** CP6 Tasks `6.1–6.2` complete, verified, and bringing to `main` for parallel refactors; `6.3–6.6` paused for art pipeline assets ([RESUME_CP6_AFTER_ASSETS.md](RESUME_CP6_AFTER_ASSETS.md)). **Implementation tasks completed in active checkpoint** 2/6. **Checkpoints explicitly accepted** 5/6. **Last update** 8 December 2026. **Next action** merge CP1–5 + `6.1–6.2` to `main` for refactors; resume at Pre-6.3 asset drop & `6.3–6.6` when assets arrive.
 
 | Done | Checkpoint / plan and dated verification record | Owner | Current state | Tasks | User acceptance | Published revision(s) |
