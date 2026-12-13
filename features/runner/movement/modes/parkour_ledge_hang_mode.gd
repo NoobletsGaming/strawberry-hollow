@@ -149,7 +149,7 @@ static func _update_ledge_hang(_actor: ParkourController, delta: float) -> void:
 		if not ParkourLedgeShimmyMode._try_start_shimmy(_actor, sign_x):
 			_actor._ledge_transfer.remember_blocked_shimmy_direction(sign_x)
 			_actor._ledge_transfer.remember_direction(move_in)
-			if _actor.corner_turn_cooldown <= 0.0 and _actor._try_start_ledge_corner(sign_x):
+			if _actor.corner_turn_cooldown <= 0.0 and ParkourLedgeCornerMode._try_start_ledge_corner(_actor, sign_x):
 				return
 
 static func _drop_ledge_traversal(_actor: ParkourController, exit_velocity: Vector3 = Vector3.DOWN) -> void:

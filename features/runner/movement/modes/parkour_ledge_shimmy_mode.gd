@@ -382,7 +382,7 @@ static func _update_ledge_shimmy(_actor: ParkourController, delta: float) -> voi
 	var face := (-normal).normalized()
 	_actor.rotation.y = atan2(-face.x, -face.z)
 	if not _actor._shimmy_returning or absf(move_in.x) >= 0.18:
-		_actor._remember_ledge_travel(previous, delta)
+		ParkourLedgeCornerMode._remember_ledge_travel(_actor, previous, delta)
 	_actor.ledge_support = from_support if sample_weight < 0.5 else to_support
 	_actor.ledge_edge_point = edge
 	_actor.ledge_wall_normal = normal

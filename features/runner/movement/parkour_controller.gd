@@ -848,7 +848,7 @@ func _physics_process(delta: float) -> void:
 		"LedgeShimmy":
 			ParkourLedgeShimmyMode._update_ledge_shimmy(self, delta)
 		"LedgeCorner":
-			_update_ledge_corner(delta)
+			ParkourLedgeCornerMode._update_ledge_corner(self, delta)
 		"LedgeTransfer":
 			ParkourLedgeTransferMode._update_ledge_transfer(self, delta)
 		"MantleUp":
@@ -1203,91 +1203,12 @@ func _ledge_feet(edge: Vector3, wn: Vector3) -> Vector3:
 
 
 
-func _try_start_ledge_corner(dir_sign: float) -> bool:
-	var space := get_world_3d().direct_space_state
-	var exc: Array[RID] = [get_rid()]
-	var inward := (-ledge_wall_normal).normalized()
-	var side := inward.cross(Vector3.UP).normalized() * dir_sign
-
-	# Outer 90-degree corner probe: step past edge and trace back toward side face
-	var around := ledge_edge_point + side * 0.34 + inward * 0.34
-	var hit_side := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		around + side * 0.25 - Vector3.UP * 0.14,
-		around - side * 0.45 - Vector3.UP * 0.14,
-		WORLD_MASK, exc
-	))
-	if hit_side.is_empty():
-		return false
-	var new_wn: Vector3 = hit_side["normal"]
-	var new_wn_xz := Vector3(new_wn.x, 0.0, new_wn.z).normalized()
-	if absf(new_wn_xz.dot(ledge_wall_normal)) > 0.45:
-		return false
-	var sp: Vector3 = hit_side["position"]
-	var top_xz := sp - new_wn_xz * 0.10
-	var hit_top := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		Vector3(top_xz.x, ledge_edge_point.y + 0.30, top_xz.z),
-		Vector3(top_xz.x, ledge_edge_point.y - 0.30, top_xz.z),
-		WORLD_MASK, exc
-	))
-	if hit_top.is_empty() or (hit_top["normal"] as Vector3).y < 0.65:
-		return false
-
-	_corner_new_edge = Vector3(sp.x, (hit_top["position"] as Vector3).y, sp.z)
-	_corner_new_normal = new_wn_xz
-	_corner_new_support = hit_side["collider"] as Node3D
-	_corner_start_pos = global_position
-	_corner_end_pos = ParkourLedgeHangMode._ledge_feet(self, _corner_new_edge, _corner_new_normal)
-	var away_from_corner := (ledge_wall_normal + _corner_new_normal).normalized()
-	_corner_ctrl_pos = _corner_start_pos.lerp(_corner_end_pos, 0.5) + away_from_corner * (config.capsule_radius * 2.2)
-	_corner_start_yaw = rotation.y
-	var end_face := (-_corner_new_normal).normalized()
-	_corner_end_yaw = atan2(-end_face.x, -end_face.z)
-	_corner_alpha = 0.0
-	if not _traversal_path_clear(_ledge_corner_position):
-		return false
-
-	_ledge_travel_velocity = (_corner_ctrl_pos - _corner_start_pos).normalized() * config.ledge_shimmy_speed
-	_ledge_transfer.clear_blocked_shimmy_direction()
-	if juice:
-		juice.play_sfx("Shimmy")
-	_play_anim("CornerR" if dir_sign > 0.0 else "CornerL")
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeCorner"))
-	return true
 
 
-func _update_ledge_corner(delta: float) -> void:
-	_corner_alpha = minf(1.0, _corner_alpha + delta / config.ledge_corner_duration)
-	var s := _corner_alpha * _corner_alpha * (3.0 - 2.0 * _corner_alpha)
-	var previous := global_position
-	if not try_move_traversal(_ledge_corner_position(_corner_alpha)):
-		ParkourLedgeHangMode._drop_ledge_traversal(self)
-		return
-	_remember_ledge_travel(previous, delta)
-	rotation.y = lerp_angle(_corner_start_yaw, _corner_end_yaw, s)
-	if _corner_alpha >= 1.0:
-		ledge_edge_point = _corner_new_edge
-		ledge_wall_normal = _corner_new_normal
-		ledge_support = _corner_new_support
-		ledge_capsule_pad = 0.0
-		ParkourLedgeHangMode._capture_ledge_local_frame(self)
-		shimmy_path_is_curved = false
-		corner_turn_cooldown = 0.16
-		shimmy_phase = 0.0
-		_shimmy_direction_sign = 0.0
-		_shimmy_returning = false
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 
 
-func _ledge_corner_position(phase: float) -> Vector3:
-	return _quad_bezier(_corner_start_pos, _corner_ctrl_pos, _corner_end_pos, smoothstep(0.0, 1.0, phase))
 
 
-func _remember_ledge_travel(previous: Vector3, delta: float) -> void:
-	var travel := (global_position - previous).slide(Vector3.UP)
-	# Keep the direction through the brief planted poses at each end of a step.
-	if not travel.is_zero_approx():
-		var speed := maxf(config.ledge_shimmy_speed, travel.length() / delta)
-		_ledge_travel_velocity = travel.normalized() * speed
 
 
 

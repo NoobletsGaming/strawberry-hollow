@@ -32,7 +32,7 @@ static func _request_ledge_traversal_jump(_actor: ParkourController) -> void:
 		direction_sign = signf(raw_input.x)
 		if ParkourLedgeShimmyMode._try_start_shimmy(_actor, direction_sign):
 			return
-		if _actor.corner_turn_cooldown <= 0.0 and _actor._try_start_ledge_corner(direction_sign):
+		if _actor.corner_turn_cooldown <= 0.0 and ParkourLedgeCornerMode._try_start_ledge_corner(_actor, direction_sign):
 			return
 		_actor._ledge_transfer.remember_blocked_shimmy_direction(direction_sign)
 		return
@@ -43,7 +43,7 @@ static func _request_ledge_traversal_jump(_actor: ParkourController) -> void:
 	if samples.size() >= 2:
 		ParkourLedgeShimmyMode._try_start_shimmy(_actor, direction_sign)
 		return
-	if _actor.corner_turn_cooldown <= 0.0 and _actor._try_start_ledge_corner(direction_sign):
+	if _actor.corner_turn_cooldown <= 0.0 and ParkourLedgeCornerMode._try_start_ledge_corner(_actor, direction_sign):
 		return
 	var direction := -_actor.ledge_wall_normal.cross(Vector3.UP).normalized() * direction_sign
 	if direction.is_zero_approx():
