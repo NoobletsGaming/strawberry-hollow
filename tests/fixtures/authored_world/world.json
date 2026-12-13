@@ -1,0 +1,68 @@
+{
+  "format": "sh_world",
+  "schema_version": 1,
+  "level_id": "9b92ecba-85bc-496e-b0cc-96dce0954e02",
+  "revision_id": "98010111-8e8e-400c-9a9f-24b9bd35effa",
+  "parent_revision_id": null,
+  "display_name": "Origin Fixture",
+  "catalog": {
+    "id": "sh.chibi",
+    "major": 1,
+    "min_minor": 0
+  },
+  "bounds_cells": {
+    "min": [
+      -1,
+      -1
+    ],
+    "max": [
+      0,
+      0
+    ]
+  },
+  "spawn": {
+    "position_m": [
+      4,
+      1.5,
+      4
+    ],
+    "yaw_deg": 0
+  },
+  "environment": {
+    "preset_id": "environment.woodland"
+  },
+  "chunks": [
+    {
+      "cell": [
+        -1,
+        -1
+      ],
+      "file": "chunks/f07ee869b7cc11243095d6437ede1efc74f93629c4d650c36ecf93f24fcab522.json",
+      "sha256": "f07ee869b7cc11243095d6437ede1efc74f93629c4d650c36ecf93f24fcab522"
+    },
+    {
+      "cell": [
+        -1,
+        0
+      ],
+      "file": "chunks/2e79a550d21b1aed14934a3250d47fc72747767af299c3a2b3f5c97ea4439e69.json",
+      "sha256": "2e79a550d21b1aed14934a3250d47fc72747767af299c3a2b3f5c97ea4439e69"
+    },
+    {
+      "cell": [
+        0,
+        -1
+      ],
+      "file": "chunks/c968918c446030ed3c2bf263a74b3102577878402280d97bae2dfa367f9fe29e.json",
+      "sha256": "c968918c446030ed3c2bf263a74b3102577878402280d97bae2dfa367f9fe29e"
+    },
+    {
+      "cell": [
+        0,
+        0
+      ],
+      "file": "chunks/7b14561de21682db8bc20a9a9ec4a2cfd4ddf3c4c76863dc5a56854253ca2536.json",
+      "sha256": "7b14561de21682db8bc20a9a9ec4a2cfd4ddf3c4c76863dc5a56854253ca2536"
+    }
+  ]
+}
