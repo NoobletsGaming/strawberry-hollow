@@ -27,35 +27,48 @@ Run the sandboxed regression from the Strawberry Hollow project root:
 godot --headless --path . --script res://tests/run_all.gd -- --only test_first_steps_pilot
 ```
 
-For a scratch export, include this fixture under
-`res://authored_worlds/first_steps_review/`, then run the same test with
-`--exercise-atlas` to verify Title → Atlas → valid pinned launch, rejected hash
-recovery, disposable edits, and reset. The exporter owns its temporary Atlas
-catalog overlay. The production Atlas configuration remains untouched.
+For a scratch PCK, include this fixture under
+`res://authored_worlds/first_steps_review/`. Run the scripted pinned-launch,
+edit, reset, and exit replay through the sandbox launcher:
+
+```sh
+godot --path . --script res://tools/launch.gd -- \
+  -- --headless --main-pack /absolute/path/to/review.pck \
+  --script res://tests/run_all.gd \
+  -- --only test_first_steps_pilot -- --exercise-atlas
+```
+
+The test creates its Atlas catalog overlay under `user://tests` and checks
+Title → Atlas → valid pinned launch, rejected hash recovery, disposable edits,
+and reset. The production Atlas configuration remains untouched.
 
 The test writes a copied fixture and all playtest edits only to its runner
 sandbox under `user://`. Reset discards the in-memory terrain, paint, foliage,
 and placement changes. No fixture or revision is written to the external
 `level-first_steps` repository.
 
-For a hands-on designer review, open the postcard in the scratch build, enter
-Developer Mode with three Berry presses on Title, and enter a playtest. Raise
-and paint the signed origin, brush a Forest Floor foliage layer near the creek's
-south bank, and move the oversized leaf shrub. Reset the playtest and check the
-beam, bridge collision, terrain, plants, and transforms return to their authored
-state. End the playtest without saving.
+The current UI has no controls for the authored root's `begin_playtest`,
+`reset_playtest`, or `end_playtest` methods. The `--exercise-atlas` regression
+above drives those APIs in its disposable sandbox: it raises terrain across
+`(x=0, z=0)`, paints around `(x=6, z=6)`, brushes a Forest Floor foliage layer
+near `(x=12, z=12)`, and moves the oversized leaf shrub. It resets and verifies
+the authored terrain, plants, beam, bridges, and transforms return, then ends
+playtest without publishing a revision.
 
-For a player walkthrough, launch the scratch build with a throwaway profile:
+For an interactive player walkthrough, the scratch PCK needs a review-only
+Atlas entry named `first_steps_review`. Launch it with a throwaway profile:
 
 ```sh
-godot --path . --script res://tools/launch.gd -- --save-profile first_steps_pilot_review
+godot --path . --script res://tools/launch.gd -- \
+  -- --main-pack /absolute/path/to/review.pck
 ```
 
-Open the `first_steps_review` postcard and follow the warm path from the start
-clearing to the creek at `x=-16, z=20`. Cross the walkable leaf bridge north to
-the signed-origin cells, continue east to `x=32`, loop south around the creek
-tip, and finish beside the ancient oak at `x=34, z=-10`. Desktop uses the
-standard keyboard controls; landscape touch uses the on-screen movement pad.
+Open the `first_steps_review` postcard. From the start at `(x=-4, z=-4)`, follow
+the warm path to the walkable leaf bridge near `(x=-16, z=20)`. Continue along
+the path to `(x=-16, z=28)`, then follow `z=28` through `(x=8, z=28)` to
+`(x=32, z=28)`. Follow the path from there to `(x=32, z=-10)` and finish beside
+the ancient oak at `(x=34, z=-10)`. Desktop uses the standard keyboard
+controls; landscape touch uses the on-screen movement pad.
 
 Rollback is limited to discarding the throwaway playtest. The pilot fixture is
 read-only content under `tests/fixtures/first_steps_pilot`; the public Atlas
