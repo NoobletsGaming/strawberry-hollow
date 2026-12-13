@@ -14,6 +14,8 @@ The [living-world architecture audit](architecture/ecs-strategy/README.md) propo
 
 The [world and scene architecture](references/world-architecture.md) records Chibi's current ownership and command boundaries, including streaming and LAN. It also records design defaults for future shared-world features.
 
+[World authoring](references/world-authoring.md) records the proposed in-game level creation direction, chunk and coordinate model, collaboration, and review gates for #103. The current editor workflows are documented separately in [World Authoring and Editor Previews](references/world-authoring-and-editor.md).
+
 Change the owning page when a mechanic changes. Cross-link related rules and update any affected pages in the same change. If approved direction and observed behavior diverge, record the discrepancy and its resolution on the GitHub issue for the work.
 
 [World time](gameplay/world-time.md) describes the shared time of day, when it passes, and how it is kept between sessions.
