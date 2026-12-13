@@ -8,6 +8,8 @@ var input: ChibiInput
 var hud: TouchControlsHUD
 
 var _actor: ParkourController
+var _authored_world_root: Node3D
+var _world_designer_host: Node
 
 
 func prepare(position: Vector3, yaw_radians: float) -> ParkourController:
@@ -29,6 +31,7 @@ func prepare(position: Vector3, yaw_radians: float) -> ParkourController:
 
 func mount(parent: Node3D) -> void:
 	# Initialise camera, station registry and HUD against the live scene.
+	_authored_world_root = parent
 	parent.add_child(_actor)
 	if is_instance_valid(input):
 		input.set_gameplay_input_suppressed(true)
@@ -40,6 +43,34 @@ func activate() -> void:
 	_actor.process_mode = Node.PROCESS_MODE_INHERIT
 	if is_instance_valid(input):
 		input.set_gameplay_input_suppressed(false)
+	_bind_world_designer()
+
+
+func _bind_world_designer() -> void:
+	if not is_instance_valid(_authored_world_root) or not is_instance_valid(hud):
+		return
+	if is_instance_valid(_world_designer_host):
+		return
+	var binder_script := load("res://features/world_editor/world_designer_level_binder.gd") as Script
+	if binder_script == null:
+		push_error("The world designer level binder could not be loaded for this authored world.")
+		return
+	var binder := binder_script.new() as Node
+	if binder == null or not binder.has_method("bind_authored_world"):
+		if is_instance_valid(binder):
+			binder.free()
+		push_error("The world designer level binder could not be initialized for this authored world.")
+		return
+	binder.name = "WorldDesignerHost"
+	if not bool(binder.call(
+		"bind_authored_world", _authored_world_root, _actor, input, hud,
+		_actor.get_read_view(), _actor.get_rid()
+	)):
+		binder.free()
+		push_error("The world designer entry could not bind to the authored-world HUD.")
+		return
+	_authored_world_root.add_child(binder)
+	_world_designer_host = binder
 
 
 ## Capture visit-local runner state for a disposable world-authoring playtest.

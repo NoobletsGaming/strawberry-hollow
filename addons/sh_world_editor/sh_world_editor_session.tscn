@@ -1,0 +1,19 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://addons/sh_world_editor/sh_world_editor_session.gd" id="1_session"]
+[ext_resource type="Script" path="res://addons/sh_world_editor/sh_world_editor_camera_rig.gd" id="2_camera_rig"]
+
+[node name="ShWorldEditorSession" type="Node3D"]
+script = ExtResource("1_session")
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("2_camera_rig")
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+current = false
+fov = 55.0
+near = 0.05
+far = 4096.0
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+layer = 90
