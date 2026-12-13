@@ -159,23 +159,22 @@ func _create_chibi() -> void:
 	_preview_viewport.get_node("PreviewWorld").add_child(_chibi_model)
 
 	var mesh := _find_mesh(_chibi_model)
+	var scarf_mesh := ChibiScarfGlider.find_body_scarf_mesh(_chibi_model, mesh)
 	if mesh != null and mesh.mesh != null:
 		var bounds := mesh.get_aabb()
 		_model_width = maxf(bounds.size.x, 0.3)
 		_model_height = maxf(bounds.size.y, 0.8)
 		_model_center_y = bounds.position.y + bounds.size.y * 0.53
-		var scarf_surface_found := false
-		for surface_index in mesh.mesh.get_surface_count():
-			var material := mesh.mesh.surface_get_material(surface_index)
-			if material != null and String(material.resource_name).contains("ScarfPeach"):
-				scarf_surface_found = true
-				break
-		if not scarf_surface_found:
+		if not ChibiScarfGlider.has_body_scarf_surface(scarf_mesh):
 			push_warning("The Chibi runner mesh does not expose its Peach Scarf material surface.")
 
 	var skeleton := _find_skeleton(_chibi_model)
 	if skeleton != null:
 		var dive_gear := DIVE_GEAR_SCRIPT.new() as ChibiDiveGear
+		if dive_gear != null:
+			var embedded_eyewear := _chibi_model.find_children("eyewear | *", "MeshInstance3D", true, false)
+			if not embedded_eyewear.is_empty():
+				dive_gear.use_wardrobe_eyewear(embedded_eyewear)
 		if dive_gear != null and bool(dive_gear.call("attach_to", skeleton)):
 			_dive_gear = dive_gear
 		else:
@@ -183,7 +182,7 @@ func _create_chibi() -> void:
 				dive_gear.free()
 			push_warning("The journal Chibi preview could not attach its gameplay dive goggles.")
 		_create_lantern_preview(skeleton)
-		_create_glide_preview(skeleton, mesh)
+		_create_glide_preview(skeleton, scarf_mesh)
 		_create_preview_springs(skeleton)
 	else:
 		push_warning("The journal Chibi preview model has no skeleton for gear attachments.")

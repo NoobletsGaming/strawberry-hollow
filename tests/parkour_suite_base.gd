@@ -362,10 +362,33 @@ func _test_chibi_assets() -> void:
 	var mi := _find_type(inst, "MeshInstance3D") as MeshInstance3D
 	var ap := _find_type(inst, "AnimationPlayer") as AnimationPlayer
 
-	_assert_true(skel != null and skel.get_bone_count() == 63, "35 runner bones plus 28 finger bones")
-	for b in ["root", "pelvis", "spine_01", "neck_01", "upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r", "thigh_l", "calf_l", "foot_l", "scarf_01", "ahoge_01"]:
+	_assert_true(skel != null and skel.get_bone_count() == 64, "35 runner bones, belly, plus 28 finger bones")
+	for b in ["root", "pelvis", "spine_01", "neck_01", "upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r", "thigh_l", "calf_l", "foot_l", "scarf_01", "ahoge_01", "belly"]:
 		_assert_true(skel.find_bone(b) >= 0, "Bone exists: " + b)
 	_assert_true(mi != null and mi.skin != null, "Runner mesh is skinned")
+	var vertex_color_materials := {"Chibi Skin": false, "Hazelnut satin": false}
+	var vertex_color_materials_valid := {"Chibi Skin": true, "Hazelnut satin": true}
+	for node in inst.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		var array_mesh := mesh_instance.mesh as ArrayMesh
+		if array_mesh == null:
+			continue
+		for surface in range(array_mesh.get_surface_count()):
+			var material := mesh_instance.get_active_material(surface) as StandardMaterial3D
+			if material == null or not vertex_color_materials.has(material.resource_name):
+				continue
+			vertex_color_materials[material.resource_name] = true
+			var has_color_array := (array_mesh.surface_get_format(surface) & Mesh.ARRAY_FORMAT_COLOR) != 0
+			vertex_color_materials_valid[material.resource_name] = (
+				vertex_color_materials_valid[material.resource_name]
+				and has_color_array
+				and material.vertex_color_use_as_albedo
+			)
+	for material_name in vertex_color_materials:
+		_assert_true(
+			vertex_color_materials[material_name] and vertex_color_materials_valid[material_name],
+			"Runner material %s uses its vertex color array as albedo" % material_name
+		)
 	var fingers := {}
 	for hand in ["hand_l", "hand_r"]:
 		for digit in ["thumb", "index", "middle", "ring", "pinky"]:

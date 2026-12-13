@@ -18,9 +18,10 @@ var _skeleton: Skeleton3D
 var _canopy_root: Node3D
 var _canopy_mesh: MeshInstance3D
 var _canopy_material: ShaderMaterial
-var _body_scarf_material: StandardMaterial3D
 var _body_scarf_surface := -1
 var _body_scarf_color := Color.WHITE
+var _body_scarf_materials: Array[BaseMaterial3D] = []
+var _body_scarf_colors: Array[Color] = []
 var _source_pin_points := PackedVector3Array()
 var _hand_pin_offsets := PackedVector3Array()
 var _hand_bones := PackedInt32Array([-1, -1])
@@ -92,6 +93,30 @@ static func touchdown_hand_release(progress: float, side: int) -> float:
 	if side == 1:
 		return smoothstep(THROW_HAND_RELEASE_START, 0.88, progress)
 	return smoothstep(0.49, 1.0, progress)
+
+
+## Finds the dedicated peach scarf mesh, keeping support for older merged runner meshes.
+static func find_body_scarf_mesh(root: Node, fallback: MeshInstance3D = null) -> MeshInstance3D:
+	if root != null:
+		for candidate in root.find_children("scarf | *", "MeshInstance3D", true, false):
+			var mesh_instance := candidate as MeshInstance3D
+			if has_body_scarf_surface(mesh_instance):
+				return mesh_instance
+	return fallback
+
+
+static func has_body_scarf_surface(mesh_instance: MeshInstance3D) -> bool:
+	return _find_body_scarf_surface(mesh_instance) >= 0
+
+
+static func _find_body_scarf_surface(mesh_instance: MeshInstance3D) -> int:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return -1
+	for surface in mesh_instance.mesh.get_surface_count():
+		var material := mesh_instance.get_active_material(surface) as StandardMaterial3D
+		if material != null and material.resource_name.contains("M_Chibi_ScarfPeach"):
+			return surface
+	return -1
 
 
 func update_pose(
@@ -268,33 +293,47 @@ func _load_layout() -> bool:
 
 
 func _bind_body_scarf() -> bool:
-	if _runner_mesh.mesh == null:
+	_body_scarf_surface = _find_body_scarf_surface(_runner_mesh)
+	if _body_scarf_surface < 0:
+		push_error("Could not find the separate M_Chibi_ScarfPeach mesh surface.")
 		return false
-	for surface in _runner_mesh.mesh.get_surface_count():
-		var material := _runner_mesh.get_active_material(surface) as StandardMaterial3D
-		if material == null:
-			continue
-		var material_name := String(material.resource_name)
-		if material_name != "M_Chibi_ScarfPeach" and not material_name.contains("M_Chibi_ScarfPeach"):
-			continue
-		_body_scarf_surface = surface
-		_body_scarf_material = material.duplicate(true) as StandardMaterial3D
-		_body_scarf_color = _body_scarf_material.albedo_color
-		if _runner_mesh.get_surface_override_material(surface) != null:
-			_canopy_material.set_shader_parameter("peach_cloth", _body_scarf_color)
-		_body_scarf_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_runner_mesh.set_surface_override_material(surface, _body_scarf_material)
-		return true
-	push_error("Could not find the separate M_Chibi_ScarfPeach mesh surface.")
-	return false
+	var peach_material := _runner_mesh.get_active_material(_body_scarf_surface) as StandardMaterial3D
+	_body_scarf_color = peach_material.albedo_color
+	_canopy_material.set_shader_parameter("peach_cloth", _body_scarf_color)
+	var dedicated_scarf := String(_runner_mesh.name).begins_with("scarf | ")
+	var surfaces_to_fade: Array[int] = []
+	if dedicated_scarf:
+		for surface in range(_runner_mesh.mesh.get_surface_count()):
+			surfaces_to_fade.append(surface)
+	else:
+		surfaces_to_fade.append(_body_scarf_surface)
+	var duplicated_materials: Array[BaseMaterial3D] = []
+	var base_colors: Array[Color] = []
+	for surface in surfaces_to_fade:
+		var original := _runner_mesh.get_active_material(surface) as BaseMaterial3D
+		if original == null:
+			push_error("Scarf surface %d needs a BaseMaterial3D material." % surface)
+			return false
+		var duplicate := original.duplicate(true) as BaseMaterial3D
+		if duplicate == null:
+			push_error("Could not duplicate scarf surface %d material." % surface)
+			return false
+		duplicate.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		duplicated_materials.append(duplicate)
+		base_colors.append(original.albedo_color)
+	for index in surfaces_to_fade.size():
+		_runner_mesh.set_surface_override_material(surfaces_to_fade[index], duplicated_materials[index])
+	_body_scarf_materials = duplicated_materials
+	_body_scarf_colors = base_colors
+	return true
 
 
 func _set_body_scarf_alpha(amount: float) -> void:
-	if _body_scarf_material == null:
-		return
-	var tint := _body_scarf_color
-	tint.a = _body_scarf_color.a * clampf(amount, 0.0, 1.0)
-	_body_scarf_material.albedo_color = tint
+	var opacity := clampf(amount, 0.0, 1.0)
+	for index in _body_scarf_materials.size():
+		var tint := _body_scarf_colors[index]
+		tint.a *= opacity
+		_body_scarf_materials[index].albedo_color = tint
 
 
 func _find_mesh(node: Node) -> MeshInstance3D:
