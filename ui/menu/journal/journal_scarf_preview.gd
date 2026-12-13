@@ -160,13 +160,19 @@ func _create_chibi() -> void:
 
 	var mesh := _find_mesh(_chibi_model)
 	var scarf_mesh := ChibiScarfGlider.find_body_scarf_mesh(_chibi_model, mesh)
-	if mesh != null and mesh.mesh != null:
-		var bounds := mesh.get_aabb()
+	var bounds := AABB()
+	var model_from_world := _chibi_model.global_transform.affine_inverse()
+	for part: MeshInstance3D in _chibi_model.find_children("*", "MeshInstance3D", true, false):
+		if part.mesh == null or not part.is_visible_in_tree():
+			continue
+		var part_bounds := (model_from_world * part.global_transform) * part.get_aabb()
+		bounds = bounds.merge(part_bounds) if bounds.has_surface() else part_bounds
+	if bounds.has_surface():
 		_model_width = maxf(bounds.size.x, 0.3)
 		_model_height = maxf(bounds.size.y, 0.8)
 		_model_center_y = bounds.position.y + bounds.size.y * 0.53
-		if not ChibiScarfGlider.has_body_scarf_surface(scarf_mesh):
-			push_warning("The Chibi runner mesh does not expose its Peach Scarf material surface.")
+	if not ChibiScarfGlider.has_body_scarf_surface(scarf_mesh):
+		push_warning("The Chibi runner mesh does not expose its Peach Scarf material surface.")
 
 	var skeleton := _find_skeleton(_chibi_model)
 	if skeleton != null:
