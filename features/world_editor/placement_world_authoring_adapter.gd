@@ -8,12 +8,20 @@ const OperationScript := preload("res://addons/sh_placement/types/sh_placement_o
 const TransformScript := preload("res://addons/sh_placement/scripts/sh_placement_transform.gd")
 const PreviewScript := preload("res://addons/sh_placement/scripts/sh_placement_preview.gd")
 const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
+const FixturePolicy := preload("res://features/world_editor/fixtures/world_fixture_policy.gd")
+const PlacementReference := preload("res://features/world_editor/types/world_placement_reference.gd")
 const CELL_SIZE_M := 64.0
 const FOOTPRINT_CELL_LIMIT := 64
+
+var _fixture_adapter: WorldFixtureAuthoringAdapter
 
 
 func _init() -> void:
 	super(&"placement")
+
+
+func setup_fixture_adapter(adapter: WorldFixtureAuthoringAdapter) -> void:
+	_fixture_adapter = adapter
 
 
 func accepts_intent(intent: Variant) -> bool:
@@ -112,7 +120,8 @@ func build_patch_plan(
 				bounds.append(_world_bounds(changed))
 		_:
 			return null
-	return _patch_plan(chunks, removals, additions, reads, bounds, operation.kind)
+	return _patch_plan(snapshot, index, removals, additions, reads, bounds,
+		operation.kind)
 
 
 func validate_patch(
@@ -172,13 +181,31 @@ func stage_patch(
 	root.add_child(container)
 	var before_index := _placement_index(before_snapshot.get("chunks", {}))
 	var after_index := _placement_index(after_snapshot.get("chunks", {}))
+	var level_id := StringName(str(after_snapshot.get("manifest", {}).get("level_id", "")))
 	for placement_id: String in after_index:
 		var candidate: Dictionary = after_index[placement_id]
 		var previous: Dictionary = before_index.get(placement_id, {})
-		if not previous.is_empty() and previous.record == candidate.record \
-				and previous.cell == candidate.cell:
-			continue
 		var asset_id := str(candidate.record.get("asset_id", ""))
+		var route_geometry_changed := false
+		var route_reference: WorldPlacementReference
+		if asset_id == String(FixturePolicy.BALANCE_ROPE_ASSET):
+			route_reference = PlacementReference.new(level_id,
+				StringName(placement_id), FixturePolicy.BALANCE_ROPE_ASSET) \
+				as WorldPlacementReference
+			if _fixture_adapter == null or route_reference == null:
+				container.queue_free()
+				return false
+			route_geometry_changed = not _fixture_adapter.route_geometry_matches(
+				before_snapshot, after_snapshot, route_reference)
+		if not previous.is_empty() and previous.record == candidate.record \
+				and previous.cell == candidate.cell and not route_geometry_changed:
+			continue
+		if asset_id == String(FixturePolicy.BALANCE_ROPE_ASSET):
+			if not _fixture_adapter.build_linked_route_preview(container,
+					candidate.record, candidate.cell, after_snapshot):
+				container.queue_free()
+				return false
+			continue
 		var loaded := AuthoredWorldCatalog.resolve_asset_scenes([asset_id])
 		if not bool(loaded.get("ok", false)):
 			container.queue_free()
@@ -223,9 +250,10 @@ func _release_preview_lease(lease: Variant) -> bool:
 	return true
 
 
-func _patch_plan(chunks: Dictionary, removals: Dictionary,
-		additions: Array[Dictionary], reads: Dictionary, bounds: Array[AABB],
-		kind: int) -> WorldAuthoringEdits.PatchPlan:
+func _patch_plan(snapshot: Dictionary, placement_index: Dictionary,
+		removals: Dictionary, additions: Array[Dictionary], reads: Dictionary,
+		bounds: Array[AABB], kind: int) -> WorldAuthoringEdits.PatchPlan:
+	var chunks: Dictionary = snapshot.get("chunks", {})
 	var changed_cells: Dictionary = {}
 	for cell_value: Variant in removals.keys():
 		changed_cells[cell_value] = true
@@ -251,13 +279,93 @@ func _patch_plan(chunks: Dictionary, removals: Dictionary,
 				placements.append(entry.record.duplicate(true))
 		chunk["placements"] = placements
 		replacements[cell] = chunk
+	var changed_posts: Array[WorldPlacementReference] = []
+	var level_id := StringName(str(snapshot.get("manifest", {}).get("level_id", "")))
+	for remove_cell: Variant in removals:
+		var remove_ids: Dictionary = removals[remove_cell]
+		for placement_id_value: Variant in remove_ids.keys():
+			var placement_id := str(placement_id_value)
+			var original: Dictionary = placement_index.get(placement_id, {})
+			if original.is_empty() or str(original.record.get("asset_id", "")) \
+					!= String(FixturePolicy.BALANCE_ROPE_POST_ASSET):
+				continue
+			var post_reference := PlacementReference.new(level_id,
+				StringName(placement_id), FixturePolicy.BALANCE_ROPE_POST_ASSET) \
+				as WorldPlacementReference
+			if post_reference == null or not post_reference.is_valid():
+				return null
+			changed_posts.append(post_reference)
+	var route_read_cells: Array[Vector2i] = []
+	if not changed_posts.is_empty():
+		if _fixture_adapter == null:
+			return null
+		var preview_chunks: Dictionary = chunks.duplicate(false)
+		for cell_value: Variant in replacements.keys():
+			preview_chunks[cell_value] = replacements[cell_value]
+		var after_snapshot := snapshot.duplicate(false)
+		after_snapshot["chunks"] = preview_chunks
+		var route_changes := _fixture_adapter.route_change_set_for_posts(
+			changed_posts, snapshot, after_snapshot)
+		if not route_changes.get("ok", false):
+			return null
+		for route_change: Dictionary in route_changes.get("routes", []):
+			if not _apply_route_change(chunks, replacements, route_change):
+				return null
+		for cell: Vector2i in route_changes.get("changed_cells", []):
+			changed_cells[cell] = true
+		route_read_cells.assign(route_changes.get("read_cells", []))
+		bounds.append_array(route_changes.get("bounds", []))
+		for cell_value: Variant in replacements.keys():
+			changed_cells[cell_value] = true
 	var read_cells: Array[Vector2i] = []
 	for cell_value: Variant in reads.keys():
 		var cell: Vector2i = cell_value
 		if not changed_cells.has(cell):
 			read_cells.append(cell)
+	for cell: Vector2i in route_read_cells:
+		if not changed_cells.has(cell) and not read_cells.has(cell):
+			read_cells.append(cell)
 	return WorldAuthoringEdits.PatchPlan.new(&"placement", replacements,
 		read_cells, bounds, {"operation_kind": kind})
+
+
+func _apply_route_change(chunks: Dictionary, replacements: Dictionary,
+		route_change: Dictionary) -> bool:
+	var before_cell: Variant = route_change.get("before_cell")
+	var after_cell: Variant = route_change.get("after_cell")
+	var before_record: Dictionary = route_change.get("before_record", {})
+	var after_record: Dictionary = route_change.get("after_record", {})
+	var route_id := str(before_record.get("placement_id", ""))
+	if not before_cell is Vector2i or route_id.is_empty() \
+			or not chunks.has(before_cell):
+		return false
+	var cells: Array[Vector2i] = [before_cell]
+	if not after_record.is_empty():
+		if not after_cell is Vector2i or not chunks.has(after_cell):
+			return false
+		if not cells.has(after_cell):
+			cells.append(after_cell)
+	for cell in cells:
+		var source: Dictionary = replacements.get(cell, chunks[cell])
+		var chunk := source.duplicate(false)
+		var placements: Array = source.get("placements", []).duplicate(true)
+		if cell == before_cell:
+			var route_index := -1
+			for index in placements.size():
+				if str(placements[index].get("placement_id", "")) == route_id:
+					route_index = index
+					break
+			if route_index < 0:
+				return false
+			if cell == after_cell and not after_record.is_empty():
+				placements[route_index] = after_record.duplicate(true)
+			else:
+				placements.remove_at(route_index)
+		if cell == after_cell and cell != before_cell and not after_record.is_empty():
+			placements.append(after_record.duplicate(true))
+		chunk["placements"] = placements
+		replacements[cell] = chunk
+	return true
 
 
 func _new_placement(operation: ShPlacementOperation) -> Dictionary:

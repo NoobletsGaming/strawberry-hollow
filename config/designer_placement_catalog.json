@@ -43,6 +43,9 @@
     {"asset_id": "garden.berry", "category": "Lantern Garden", "folder": "Pots & Flowers", "name": "Potted Berry"},
     {"asset_id": "garden.flower.daisy", "category": "Lantern Garden", "folder": "Pots & Flowers", "name": "Daisy Plug"},
     {"asset_id": "garden.flower.lavender", "category": "Lantern Garden", "folder": "Pots & Flowers", "name": "Lavender Plug"},
-    {"asset_id": "garden.lantern", "category": "Lantern Garden", "folder": "Lighting", "name": "Mushroom Lamp"}
+    {"asset_id": "garden.lantern", "category": "Lantern Garden", "folder": "Lighting", "name": "Mushroom Lamp"},
+    {"asset_id": "scenery.autumn_leaf_bridge", "category": "Scenery", "folder": "Crossings", "name": "Autumn Leaf Bridge"},
+    {"asset_id": "station.balance_beam", "category": "Stations", "folder": "Balance", "name": "Balance Beam"},
+    {"asset_id": "station.balance_rope_post", "category": "Stations", "folder": "Balance", "name": "Balance Rope Post"}
   ]
 }

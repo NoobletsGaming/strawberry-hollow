@@ -116,6 +116,14 @@ func _verify_catalog_policy() -> void:
 	_check(not format_catalog.assets["scenery.autumn_leaf_bridge"].has("terrain_contact")
 		and not format_catalog.assets["station.balance_rope"].has("terrain_contact"),
 		"Terrain contact remains game-owned catalog policy, outside the portable format")
+	var placeable_ids: Array[String] = []
+	for item: Dictionary in Catalog.placement_items():
+		placeable_ids.append(str(item.asset_id))
+	_check(placeable_ids.has(String(Policy.BALANCE_BEAM_ASSET))
+		and placeable_ids.has(String(Policy.STATIC_BRIDGE_ASSET))
+		and placeable_ids.has(String(Policy.BALANCE_ROPE_POST_ASSET))
+		and not placeable_ids.has(String(Policy.BALANCE_ROPE_ASSET)),
+		"Beam, bridge, and rope posts are placeable cards while linked routes stay contextual")
 
 
 func _reference(placement_id: String, asset_id: StringName) -> WorldPlacementReference:

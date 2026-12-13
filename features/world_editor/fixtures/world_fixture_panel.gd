@@ -20,7 +20,7 @@ const PANEL_GAP := 14.0
 var _host: WorldDesignerHost
 var _world_root: AuthoredWorldRoot
 var _editor: Node
-var _placement_tool: Node
+var _placement_tool: WorldDesignerPlacementTool
 var _selected_ids: Array[StringName] = []
 var _form: VBoxContainer
 var _status: Label
@@ -28,7 +28,7 @@ var _pending_route_creation := false
 
 
 func bind(host: WorldDesignerHost, world_root: AuthoredWorldRoot,
-		editor: Node, placement_tool: Node) -> bool:
+		editor: Node, placement_tool: WorldDesignerPlacementTool) -> bool:
 	if not is_instance_valid(host) or not is_instance_valid(world_root) \
 			or not is_instance_valid(editor) or not is_instance_valid(placement_tool) \
 			or not placement_tool.has_signal("selection_changed") \
@@ -63,6 +63,10 @@ func attach_to_editor() -> bool:
 		return false
 	_layout_panel()
 	return true
+
+
+func refresh_selection() -> void:
+	_refresh_selection()
 
 
 func detach_from_editor() -> void:
@@ -287,6 +291,7 @@ func _submit_intent(intent: WorldFixtureIntent) -> void:
 	# Let the active tool own its preview lifecycle. This routes the operation
 	# through the existing session to the host and reveals its Apply/Cancel UI.
 	if not bool(_placement_tool.call("request_operation", OperationScript.preview(intent))):
+		_pending_route_creation = false
 		_status.text = "Select the placement tool before previewing fixture settings."
 
 
@@ -439,6 +444,7 @@ func _layout_panel() -> void:
 		return
 	var viewport_size := get_viewport_rect().size
 	var width := minf(PANEL_WIDTH, maxf(200.0, viewport_size.x - 24.0))
+	var top := 76.0
 	size = Vector2(width, minf(maxf(1.0, get_combined_minimum_size().y),
-		maxf(160.0, viewport_size.y - 132.0)))
-	position = Vector2(12.0, maxf(12.0, viewport_size.y - size.y - 108.0))
+		maxf(160.0, viewport_size.y - top - 12.0)))
+	position = Vector2(maxf(12.0, viewport_size.x - size.x - 12.0), top)

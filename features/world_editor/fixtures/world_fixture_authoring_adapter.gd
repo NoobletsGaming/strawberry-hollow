@@ -24,6 +24,27 @@ func setup_runtime(runtime: WorldFixtureRuntime) -> void:
 	_fixture_runtime = runtime
 
 
+func route_change_set_for_posts(changed_posts: Array[WorldPlacementReference],
+		before_snapshot: Dictionary, after_snapshot: Dictionary) -> Dictionary:
+	if _fixture_runtime == null:
+		return {"ok": false, "code": &"fixture_runtime_unavailable"}
+	return _fixture_runtime.route_change_set_for_posts(changed_posts,
+		before_snapshot, after_snapshot)
+
+
+func route_geometry_matches(before_snapshot: Dictionary, after_snapshot: Dictionary,
+		route_reference: WorldPlacementReference) -> bool:
+	return _fixture_runtime != null and _fixture_runtime.route_geometry_matches(
+		before_snapshot, after_snapshot, route_reference)
+
+
+func build_linked_route_preview(container: Node3D, record: Dictionary,
+		cell: Vector2i, snapshot: Dictionary) -> bool:
+	if str(record.get("asset_id", "")) != String(FixturePolicy.BALANCE_ROPE_ASSET):
+		return false
+	return _build_fixture_preview(container, record, cell, snapshot)
+
+
 func accepts_intent(intent: Variant) -> bool:
 	return intent is FixtureIntent
 
