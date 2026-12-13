@@ -10,6 +10,7 @@ const CLOUD_TRANSITION_SCRIPT := preload("res://ui/menu/atlas/atlas_cloud_transi
 const SafeArea := preload("res://ui/layout/safe_area.gd")
 const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
 const RunnerAppearance := preload("res://features/runner/appearance/runner_appearance.gd")
+const AuthoredWorldLoader := preload("res://features/world_loading/authored_world_loader.gd")
 const MOBILE_CROP_TOP_FRACTION := 0.10
 static var _pending_atlas_return_destination: StringName = &""
 static var _pending_atlas_return_notice := ""
@@ -367,6 +368,7 @@ func _open_atlas(destination_id: StringName = &"") -> void:
 	_atlas_preview.modulate.a = 0.0
 	_atlas_preview.connect("back_requested", _return_to_title)
 	_atlas_preview.connect("launch_requested", _launch_scene)
+	_atlas_preview.connect("world_launch_requested", _launch_world)
 	_atlas_preview.connect("join_requested", _on_join_requested)
 	_atlas_preview.connect("join_cancelled", _on_join_cancelled)
 	_atlas_preview.connect("continue_guest_requested", _continue_guest_session)
@@ -638,8 +640,104 @@ func _launch_scene(scene_path: String) -> void:
 	reveal_owner.begin_after_scene_change(scene_path)
 
 
+func _launch_world(pin: Dictionary, destination_id: StringName) -> void:
+	if _transitioning or not is_instance_valid(_atlas_preview):
+		return
+	var preview := _atlas_preview
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	var restore_focus_path := NodePath()
+	if focus_owner != null and preview.is_ancestor_of(focus_owner):
+		restore_focus_path = preview.get_path_to(focus_owner)
+	_transitioning = true
+	preview.call("set_interaction_enabled", false)
+	preview.call("set_launch_pending", true)
+	var transition_layer := CLOUD_TRANSITION_SCRIPT.new() as CanvasLayer
+	transition_layer.name = "AtlasCloudTransition"
+	transition_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().root.add_child(transition_layer)
+	transition_layer.call("cover", str(preview.call("get_selected_destination_name")))
+	transition_layer.call("set_progress", 0.0)
+	var postcard_tween: Tween = preview.call("slide_postcard_right", TRANSITION_DURATION)
+	var scene_tree := get_tree()
+	if DisplayServer.get_name() == "headless":
+		await scene_tree.process_frame
+	else:
+		await RenderingServer.frame_post_draw
+	if not is_instance_valid(preview) or not is_instance_valid(transition_layer):
+		await _restore_atlas_after_launch_failure(
+			preview, restore_focus_path, "pinned world %s" % pin.source_key,
+			"Atlas launch transition was interrupted before preparation.", transition_layer,
+			"World loading was interrupted. Press Retry to try again."
+		)
+		return
+
+	var prepared: Variant = AuthoredWorldLoader.prepare_pinned(pin)
+	if prepared == null or not prepared.ok:
+		var prepared_code: StringName = prepared.code if prepared != null else &"invalid_pin"
+		await _restore_atlas_after_launch_failure(
+			preview, restore_focus_path, "pinned world %s" % pin.source_key,
+			"world preparation failed (%s)" % prepared_code, transition_layer,
+			AuthoredWorldLoader.user_message(prepared_code)
+		)
+		return
+	transition_layer.call("set_progress", 0.35)
+	var stage_input: Dictionary = prepared.data.duplicate()
+	stage_input["atlas_destination_id"] = String(destination_id)
+	var staged: Variant = await AuthoredWorldLoader.stage(stage_input, scene_tree)
+	if staged == null or not staged.ok:
+		var stage_code: StringName = staged.code if staged != null else &"stage_failed"
+		await _restore_atlas_after_launch_failure(
+			preview, restore_focus_path, "pinned world %s" % pin.source_key,
+			"world staging failed (%s)" % stage_code, transition_layer,
+			AuthoredWorldLoader.user_message(stage_code)
+		)
+		return
+	transition_layer.call("set_progress", 1.0)
+	while is_instance_valid(transition_layer) and (
+			not bool(transition_layer.call("is_covered"))
+			or not bool(transition_layer.call("is_progress_complete"))
+	):
+		await scene_tree.process_frame
+	if postcard_tween != null and postcard_tween.is_running():
+		await postcard_tween.finished
+	if DisplayServer.get_name() == "headless":
+		await scene_tree.process_frame
+	else:
+		await RenderingServer.frame_post_draw
+	if not is_instance_valid(preview) or not is_instance_valid(transition_layer):
+		AuthoredWorldLoader.discard_staged(staged.data)
+		if is_instance_valid(preview):
+			await _restore_atlas_after_launch_failure(
+				preview, restore_focus_path, "pinned world %s" % pin.source_key,
+				"Atlas launch transition was interrupted after staging.", transition_layer,
+				"World loading was interrupted. Press Retry to try again."
+			)
+		elif is_instance_valid(transition_layer):
+			await transition_layer.call("reveal")
+			if is_instance_valid(transition_layer):
+				transition_layer.queue_free()
+		if is_instance_valid(self):
+			_transitioning = false
+		return
+	var activate_result: Error = AuthoredWorldLoader.activate(staged.data, scene_tree)
+	if activate_result != OK:
+		AuthoredWorldLoader.discard_staged(staged.data)
+		await _restore_atlas_after_launch_failure(
+			preview, restore_focus_path, "pinned world %s" % pin.source_key,
+			"world activation failed (%s)" % error_string(activate_result), transition_layer,
+			AuthoredWorldLoader.user_message(&"world_activation_failed")
+		)
+		return
+	var reveal_owner := TransitionRevealOwner.new()
+	reveal_owner.name = "TransitionRevealOwner"
+	reveal_owner.transition_layer = transition_layer
+	scene_tree.root.add_child(reveal_owner)
+	reveal_owner.begin_after_scene_change("authored_world")
+
+
 func _restore_atlas_after_launch_failure(
-	preview: Control, focus_path: NodePath, scene_path: String, failure_detail: String, transition_layer: CanvasLayer
+	preview: Control, focus_path: NodePath, scene_path: String, failure_detail: String,
+	transition_layer: CanvasLayer, safe_message: String = ""
 ) -> void:
 	push_warning("Could not launch atlas destination %s: %s" % [scene_path, failure_detail])
 	if not is_instance_valid(preview):
@@ -650,7 +748,8 @@ func _restore_atlas_after_launch_failure(
 				transition_layer.queue_free()
 		_transitioning = false
 		return
-	preview.call("show_launch_error", "Could not open this level. Press Retry to try again.")
+	var message := safe_message if not safe_message.is_empty() else "Could not open this level. Press Retry to try again."
+	preview.call("show_launch_error", message)
 	var postcard_restore: Tween = preview.call("restore_postcard", TRANSITION_DURATION * 0.75)
 	if is_instance_valid(transition_layer):
 		await transition_layer.call("reveal")

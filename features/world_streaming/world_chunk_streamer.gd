@@ -14,6 +14,9 @@ var unload_distance: float = 128.0
 
 var _chunk_root: Node3D
 var _scene_paths: Dictionary = {}
+var _available_cells: Array[Vector2i] = []
+var _factory_builder: Callable
+var _factory_mode := false
 var _cell_size: float = DEFAULT_CELL_SIZE
 var _tree: SceneTree
 var _records: Dictionary = {}
@@ -35,8 +38,42 @@ func configure(chunk_root: Node3D, scene_paths: Dictionary, cell_size: float = D
 	_disconnect_tree()
 	_chunk_root = chunk_root
 	_scene_paths = scene_paths.duplicate()
+	_available_cells.clear()
+	for cell_variant in _scene_paths.keys():
+		if cell_variant is Vector2i:
+			_available_cells.append(cell_variant)
+	_factory_builder = Callable()
+	_factory_mode = false
+	_finish_configuration(cell_size)
+
+
+## Configure an in-memory source that builds one unattached Node3D per signed cell.
+## Returned nodes use the same origin positioning and physics-readiness gate as
+## scenes passed to configure(); authored data remains owned by the caller.
+func configure_factory(
+	chunk_root: Node3D,
+	cells: Array[Vector2i],
+	build_chunk: Callable,
+	cell_size: float = DEFAULT_CELL_SIZE
+) -> void:
+	_shutting_down = true
+	_discard_pending_requests()
+	_release_owned_chunks()
+	_disconnect_tree()
+	_chunk_root = chunk_root
+	_scene_paths.clear()
+	_available_cells.clear()
+	for cell in cells:
+		if not _available_cells.has(cell):
+			_available_cells.append(cell)
+	_factory_builder = build_chunk
+	_factory_mode = true
+	_finish_configuration(cell_size)
+
+
+func _finish_configuration(cell_size: float) -> void:
 	_cell_size = maxf(cell_size, 0.001)
-	_tree = chunk_root.get_tree() if is_instance_valid(chunk_root) else null
+	_tree = _chunk_root.get_tree() if is_instance_valid(_chunk_root) else null
 	_records.clear()
 	_attach_queue.clear()
 	_waiting_for_physics.clear()
@@ -96,10 +133,7 @@ func _reconcile_interest() -> void:
 	for position: Vector3 in _peer_positions.values():
 		source_positions.append(position)
 
-	for cell_variant in _scene_paths.keys():
-		if not (cell_variant is Vector2i):
-			continue
-		var cell: Vector2i = cell_variant
+	for cell: Vector2i in _available_cells:
 		var record: Dictionary = _records.get(cell, {})
 		var state: String = record.get("state", "")
 		var threshold := unload_distance if state in [
@@ -137,7 +171,7 @@ func _reconcile_interest() -> void:
 
 func interested_cells(position: Vector3) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
-	for cell: Vector2i in _scene_paths:
+	for cell: Vector2i in _available_cells:
 		if _distance_to_cell(position, cell) <= unload_distance:
 			cells.append(cell)
 	return cells
@@ -203,7 +237,7 @@ func get_chunk(cell: Vector2i) -> Node3D:
 	var record: Dictionary = _records.get(cell, {})
 	if record.get("state", "") != "ready":
 		return null
-	var chunk: Node3D = record.get("chunk")
+	var chunk: Node3D = record.get("chunk", record.get("factory_chunk"))
 	return chunk if is_instance_valid(chunk) else null
 
 
@@ -246,6 +280,8 @@ func _request_cell(cell: Vector2i, automatic_retry: bool = false) -> void:
 		"wanted": true,
 	}
 	_records[cell] = record
+	if _factory_mode:
+		return
 	if path.is_empty():
 		_handle_attempt_failure(cell, "No scene path configured for cell %s." % cell, true)
 		return
@@ -269,10 +305,17 @@ func _on_process_frame() -> void:
 
 
 func _poll_requests() -> void:
+	var factory_build_budget := 1
 	for cell_variant in _records.keys():
 		var cell: Vector2i = cell_variant
 		var record: Dictionary = _records.get(cell, {})
 		if record.get("state", "") != "requested":
+			continue
+		if _factory_mode:
+			if factory_build_budget <= 0:
+				continue
+			factory_build_budget -= 1
+			_build_factory_cell(cell)
 			continue
 		var path: String = record["path"]
 		var status := _scene_request_status(path)
@@ -301,6 +344,42 @@ func _poll_requests() -> void:
 				"Threaded load failed for %s (status %d)." % [path, status],
 				status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE or not ResourceLoader.exists(path)
 			)
+
+
+func _build_factory_cell(cell: Vector2i) -> void:
+	if not _factory_builder.is_valid():
+		_fail_cell(cell, "No in-memory chunk factory is configured.", true)
+		return
+	var build_started := Time.get_ticks_usec()
+	var built: Variant = _factory_builder.call(cell)
+	var build_ms := _elapsed_ms(build_started)
+	var current: Dictionary = _records.get(cell, {})
+	if current.get("state", "") != "requested":
+		_free_unattached_factory_value(built)
+		return
+	if not current.get("wanted", false):
+		_records.erase(cell)
+		_free_unattached_factory_value(built)
+		return
+	if not (built is Node3D) or not is_instance_valid(built):
+		_free_unattached_factory_value(built)
+		_fail_cell(cell, "The in-memory chunk factory must return a Node3D.", true)
+		return
+	if built.get_parent() != null:
+		_fail_cell(cell, "The in-memory chunk factory must return an unattached Node3D.", true)
+		return
+	current["factory_chunk"] = built
+	current["request_ms"] = 0.0
+	current["instantiate_ms"] = build_ms
+	current["state"] = "queued"
+	_records[cell] = current
+	if not _attach_queue.has(cell):
+		_attach_queue.append(cell)
+
+
+func _free_unattached_factory_value(value: Variant) -> void:
+	if value is Node and is_instance_valid(value) and value.get_parent() == null:
+		value.queue_free()
 
 
 func _schedule_automatic_retries() -> void:
@@ -346,15 +425,24 @@ func _attach_one_queued_chunk() -> void:
 			continue
 		var instantiate_started := Time.get_ticks_usec()
 		record["state"] = "attaching"
-		var packed_scene: PackedScene = record.get("packed_scene")
-		var instance := packed_scene.instantiate() if packed_scene != null else null
-		var instantiate_ms := float(Time.get_ticks_usec() - instantiate_started) / 1000.0
+		var instance: Variant
+		var instantiate_ms: float
+		if _factory_mode:
+			instance = record.get("factory_chunk")
+			instantiate_ms = float(record.get("instantiate_ms", 0.0))
+		else:
+			var packed_scene: PackedScene = record.get("packed_scene")
+			instance = packed_scene.instantiate() if packed_scene != null else null
+			instantiate_ms = float(Time.get_ticks_usec() - instantiate_started) / 1000.0
 		if not (instance is Node3D):
 			if is_instance_valid(instance):
 				instance.queue_free()
 			_fail_cell(cell, "Chunk root must be a Node3D.", true)
 			return
 		var chunk: Node3D = instance
+		if chunk.get_parent() != null:
+			_fail_cell(cell, "Chunk root must be unattached before streaming.", true)
+			return
 		chunk.position = Vector3(float(cell.x) * _cell_size, 0.0, float(cell.y) * _cell_size)
 		record["chunk"] = chunk
 		record["instantiate_ms"] = instantiate_ms
@@ -428,7 +516,7 @@ func _discard_unpublished_cell(cell: Vector2i) -> void:
 	_records.erase(cell)
 	_attach_queue.erase(cell)
 	_waiting_for_physics.erase(cell)
-	var chunk: Node3D = record.get("chunk")
+	var chunk: Node3D = record.get("chunk", record.get("factory_chunk"))
 	if is_instance_valid(chunk):
 		chunk.queue_free()
 
@@ -440,7 +528,7 @@ func _fail_cell(cell: Vector2i, reason: String, unavailable: bool = false) -> vo
 		return
 	if record.get("state", "") == "failed":
 		return
-	var chunk: Node3D = record.get("chunk")
+	var chunk: Node3D = record.get("chunk", record.get("factory_chunk"))
 	if is_instance_valid(chunk):
 		chunk.queue_free()
 	_attach_queue.erase(cell)
@@ -450,6 +538,7 @@ func _fail_cell(cell: Vector2i, reason: String, unavailable: bool = false) -> vo
 	record["ready_ms"] = -1.0
 	record.erase("chunk")
 	record.erase("packed_scene")
+	record.erase("factory_chunk")
 	_records[cell] = record
 	chunk_failed.emit(cell, reason)
 
@@ -496,7 +585,7 @@ func _release_owned_chunks() -> void:
 	for cell_variant in old_records.keys():
 		var cell: Vector2i = cell_variant
 		var record: Dictionary = old_records[cell]
-		var chunk: Node3D = record.get("chunk")
+		var chunk: Node3D = record.get("chunk", record.get("factory_chunk"))
 		if is_instance_valid(chunk):
 			if record.get("state", "") == "ready":
 				chunk_retiring.emit(cell, chunk)
@@ -516,7 +605,7 @@ func _exit_tree() -> void:
 func _discard_pending_requests() -> void:
 	var paths: Array[String] = []
 	for record: Dictionary in _records.values():
-		if record.get("state", "") == "requested":
+		if record.get("state", "") == "requested" and not String(record.get("path", "")).is_empty():
 			paths.append(record["path"])
 	if not paths.is_empty() and is_instance_valid(_tree):
 		_drain_requests(_tree, paths)

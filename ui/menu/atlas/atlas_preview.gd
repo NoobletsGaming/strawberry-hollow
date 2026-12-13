@@ -2,6 +2,7 @@ extends Control
 
 signal back_requested
 signal launch_requested(scene_path: String)
+signal world_launch_requested(pin: Dictionary, destination_id: StringName)
 signal join_requested(address: String)
 signal join_cancelled
 signal continue_guest_requested
@@ -1428,7 +1429,8 @@ func _launch_is_enabled() -> bool:
 	if not is_instance_valid(_postcard):
 		return false
 	var launch_button := _postcard.get_node_or_null("LaunchButton") as BaseButton
-	return launch_button != null and not launch_button.disabled and not _selected_scene_path().is_empty()
+	return launch_button != null and not launch_button.disabled \
+		and (not _selected_scene_path().is_empty() or not _selected_world_pin().is_empty())
 
 
 func _join_is_enabled() -> bool:
@@ -1444,8 +1446,19 @@ func _selected_scene_path() -> String:
 	return CATALOG.launch_scene(record)
 
 
+func _selected_world_pin() -> Dictionary:
+	var record: Variant = catalog.destinations.get(selected_destination_id)
+	if not record is Dictionary:
+		return {}
+	return CATALOG.world_pin(record)
+
+
 func _on_postcard_launch_requested() -> void:
 	if not _interaction_enabled or not _launch_is_enabled():
+		return
+	var pin := _selected_world_pin()
+	if not pin.is_empty():
+		world_launch_requested.emit(pin, selected_destination_id)
 		return
 	launch_requested.emit(_selected_scene_path())
 

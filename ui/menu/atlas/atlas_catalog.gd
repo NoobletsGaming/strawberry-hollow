@@ -2,6 +2,7 @@ extends RefCounted
 
 const DEFAULT_PATH := "res://config/roaming_atlas.json"
 const TEST_CATALOG_PATH_ENV := "CHIBI_ATLAS_CATALOG_PATH"
+const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
 
 ## Dictionary insertion order follows the designer's tab order in the JSON.
 var destinations: Dictionary[StringName, Dictionary] = {}
@@ -66,6 +67,41 @@ static func launch_scene(record: Dictionary) -> String:
 	return ""
 
 
+## Returns only the four trusted fields used to resolve a curated world pin.
+## World targets deliberately have no Godot scene path.
+static func world_pin(record: Dictionary) -> Dictionary:
+	if not record.get("enabled", false) or not record.get("solo", false):
+		return {}
+	if str(record.get("scene", "")) != "":
+		return {}
+	var world: Variant = record.get("world")
+	if not world is Dictionary or world.size() != 4:
+		return {}
+	var source_key: Variant = world.get("source_key")
+	var level_id: Variant = world.get("level_id")
+	var revision_id: Variant = world.get("revision_id")
+	var manifest_sha256: Variant = world.get("manifest_sha256")
+	if not source_key is String or not source_key.is_valid_ascii_identifier() \
+			or source_key != source_key.to_snake_case():
+		return {}
+	if not WorldFormat.is_canonical_uuid(level_id):
+		return {}
+	if not WorldFormat.is_canonical_uuid(revision_id):
+		return {}
+	if not WorldFormat.is_sha256_hex(manifest_sha256):
+		return {}
+	return {
+		"source_key": source_key,
+		"level_id": level_id,
+		"revision_id": revision_id,
+		"manifest_sha256": manifest_sha256,
+	}
+
+
+static func can_launch(record: Dictionary) -> bool:
+	return not launch_scene(record).is_empty() or not world_pin(record).is_empty()
+
+
 ## Solo destinations offer Play only: no Join by IP and no LAN region transfer.
 static func supports_lan(record: Dictionary) -> bool:
 	return not record.get("solo", false) and not launch_scene(record).is_empty()
@@ -85,6 +121,8 @@ static func _record_problem(record: Variant) -> String:
 		return "expected an enabled boolean and a scene path (or empty string)"
 	if not record.get("solo", false) is bool:
 		return "solo must be a boolean"
+	if record.has("world") and world_pin(record).is_empty():
+		return "world target must be enabled, solo-only, scene-less, and use canonical pin identity fields"
 	var pin: Variant = record.get("pin")
 	if not pin is Dictionary or not _positive(pin.get("scale", 0.75)):
 		return "pin needs a positive scale"
