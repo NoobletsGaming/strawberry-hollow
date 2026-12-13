@@ -7,7 +7,7 @@ static func _commit_balance_entry(
 ) -> bool:
 	if support == null:
 		return false
-	var progress := _actor._balance_entry_progress(offer.mode, support, offer.contact.actor_position)
+	var progress := ParkourStationEntryMode._balance_entry_progress(_actor, offer.mode, support, offer.contact.actor_position)
 	var target := support.get_balance_feet_at(progress)
 	if not _actor.try_move_traversal(target):
 		return false
@@ -33,7 +33,7 @@ static func _try_mount_balance_rope_from_approach(
 		return false
 	if _actor._station_registry == null:
 		return false
-	var contact := _actor.capture_station_contact(
+	var contact := ParkourStationEntryMode.capture_station_contact(_actor,
 		ParkourStationContact.Opportunity.ENDPOINT,
 		impact_velocity,
 		was_on_floor,
@@ -47,8 +47,8 @@ static func _try_mount_balance_rope_from_approach(
 		for offer in support.make_endpoint_offers(contact):
 			if offer != null:
 				offers.append(offer)
-	var winner := _actor.choose_station_offer(offers)
-	return _actor.request_station_entry(winner).accepted if winner != null else false
+	var winner := ParkourStationEntryMode.choose_station_offer(_actor, offers)
+	return ParkourStationEntryMode.request_station_entry(_actor, winner).accepted if winner != null else false
 
 static func has_balance_footing(_actor: ParkourController) -> bool:
 	return _actor.current_state in ["BalanceBeam", "BalanceRope"] and is_instance_valid(_actor._balance_support) \

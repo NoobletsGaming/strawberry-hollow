@@ -76,7 +76,7 @@ static func _jump_or_hop_off_pole(_actor: ParkourController) -> void:
 static func _find_best_pole_target(_actor: ParkourController, aim_dir: Vector3) -> ParkourStationPerchSupport:
 	if _actor._station_registry == null:
 		return null
-	var contact := _actor.capture_station_contact(
+	var contact := ParkourStationEntryMode.capture_station_contact(_actor,
 		ParkourStationContact.Opportunity.HOP_TARGET, 0.0, false, aim_dir
 	)
 	var offers: Array[ParkourStationOffer] = []

@@ -824,7 +824,7 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 func _physics_process(delta: float) -> void:
 	if _motion_machine != null:
 		_motion_machine.advance(delta)
-	_consume_registered_station_offers()
+	ParkourStationEntryMode._consume_registered_station_offers(self)
 	if chibi_input != null:
 		chibi_input.poll(delta)
 	if camera_ctrl != null and chibi_input != null:
@@ -1410,13 +1410,7 @@ func _consume_scarf_glide_cancel_action() -> bool:
 
 
 func _consume_registered_station_offers() -> bool:
-	if not is_instance_valid(_station_registry):
-		return false
-	var offers := _station_registry.take_offers_for_actor(self, Engine.get_physics_frames())
-	if offers.is_empty():
-		return false
-	var winner := choose_station_offer(offers)
-	return request_station_entry(winner).accepted if winner != null else false
+	return ParkourStationEntryMode._consume_registered_station_offers(self)
 
 
 func _stow_scarf_glide() -> void:
@@ -1642,7 +1636,7 @@ func _update_locomotion(delta: float) -> void:
 		_jump_sequence = JumpSequence.NONE
 		_wall_run_entry_armed = false
 		_ledge_drop_coast_time = 0.0
-		if _try_land_top_station(vertical_speed_before_slide, on_floor):
+		if ParkourStationEntryMode._try_land_top_station(self, vertical_speed_before_slide, on_floor):
 			return
 		if ParkourBalanceMode._try_mount_balance_rope_from_approach(self, wish, vertical_speed_before_slide, on_floor):
 			return
@@ -3763,187 +3757,19 @@ func capture_station_contact(
 	position: Vector3 = Vector3.INF,
 	normal: Vector3 = Vector3.UP
 ) -> ParkourStationContact:
-	var contact := ParkourStationContact.new(
-		opportunity, global_position if position == Vector3.INF else position,
-		normal, velocity, approach_direction, impact_velocity, was_on_floor
-	)
-	contact.actor_position = global_position
-	contact.capsule_center = get_capsule_center()
-	contact.actor_velocity = velocity
-	contact.actor_forward = -global_basis.z.normalized()
-	contact.capsule_radius = config.capsule_radius if config != null else 0.32
-	contact.movement_mode = StringName(current_state)
-	contact.physics_frame = Engine.get_physics_frames()
-	return contact
+	return ParkourStationEntryMode.capture_station_contact(self, opportunity, impact_velocity, was_on_floor, approach_direction, position, normal)
 
 
 func choose_station_offer(offers: Array[ParkourStationOffer]) -> ParkourStationOffer:
-	var eligible: Array[ParkourStationOffer] = []
-	var seen_source_modes: Dictionary[int, int] = {}
-	for offer in offers:
-		if offer == null or offer.contact == null or not is_instance_valid(offer.source) \
-			or offer.source.is_queued_for_deletion() or not offer.target.is_finite():
-			continue
-		var source_id := offer.source.get_instance_id()
-		var mode_bit := 1 << int(offer.mode)
-		var seen_modes: int = int(seen_source_modes.get(source_id, 0))
-		if (seen_modes & mode_bit) != 0:
-			continue
-		if evaluate_station_offer(offer).accepted:
-			seen_source_modes[source_id] = seen_modes | mode_bit
-			eligible.append(offer)
-	return ParkourStationArbitrator.select_winner(eligible)
+	return ParkourStationEntryMode.choose_station_offer(self, offers)
 
 
 func evaluate_station_offer(offer: ParkourStationOffer) -> ParkourStationEntryResult:
-	if offer == null or not is_instance_valid(offer.source) or offer.contact == null \
-		or offer.source.is_queued_for_deletion() or not is_instance_valid(offer.support) \
-		or offer.support.is_queued_for_deletion():
-		return ParkourStationEntryResult.reject(&"invalid_offer")
-	if not offer.source.enabled or not offer.source.is_available() \
-		or not offer.support.is_available():
-		return ParkourStationEntryResult.reject(&"invalid_support")
-	if offer.contact.physics_frame != Engine.get_physics_frames() \
-		or offer.contact.movement_mode != StringName(current_state):
-		return ParkourStationEntryResult.reject(&"stale_offer")
-	if _last_station_entry_physics_frame == Engine.get_physics_frames():
-		return ParkourStationEntryResult.reject(&"already_accepted")
-	if current_state != "Locomotion":
-		return ParkourStationEntryResult.reject(&"wrong_state")
-	if not offer.source.accepts_contact(offer.contact):
-		return ParkourStationEntryResult.reject(&"invalid_contact")
-
-	match offer.mode:
-		ParkourStationOffer.Mode.TRAMPOLINE:
-			var support := offer.support as ParkourStationTrampolineSupport
-			if support == null:
-				return ParkourStationEntryResult.reject(&"invalid_support")
-			if trampoline_cooldown > 0.0:
-				return ParkourStationEntryResult.reject(&"cooldown")
-			if offer.contact.was_on_floor or offer.contact.impact_velocity >= -0.1:
-				return ParkourStationEntryResult.reject(&"wrong_contact")
-			return ParkourStationEntryResult.accept()
-		ParkourStationOffer.Mode.PERCH:
-			var support := offer.support as ParkourStationPerchSupport
-			if support == null:
-				return ParkourStationEntryResult.reject(&"invalid_support")
-			if pole_cooldown > 0.0:
-				return ParkourStationEntryResult.reject(&"cooldown")
-			if not offer.contact.was_on_floor and offer.contact.impact_velocity > 1.8:
-				return ParkourStationEntryResult.reject(&"impact_too_fast")
-			if velocity.y > 1.8:
-				return ParkourStationEntryResult.reject(&"moving_up")
-			var target := support.get_perch_attachment_world()
-			if not traversal_segment_clear(global_position, target):
-				return ParkourStationEntryResult.reject(&"blocked")
-			return ParkourStationEntryResult.accept()
-		ParkourStationOffer.Mode.BALANCE_BEAM, ParkourStationOffer.Mode.BALANCE_ROPE:
-			var support := offer.support as ParkourStationBalanceSupport
-			if support == null:
-				return ParkourStationEntryResult.reject(&"invalid_support")
-			if beam_cooldown > 0.0:
-				return ParkourStationEntryResult.reject(&"cooldown")
-			if velocity.y > 1.5 or support.get_balance_length() <= 0.0:
-				return ParkourStationEntryResult.reject(&"wrong_contact")
-			var progress := _balance_entry_progress(offer.mode, support, offer.contact.actor_position)
-			var target := support.get_balance_feet_at(progress)
-			if not traversal_segment_clear(global_position, target):
-				return ParkourStationEntryResult.reject(&"blocked")
-			return ParkourStationEntryResult.accept()
-		ParkourStationOffer.Mode.SLOTH_LINE, ParkourStationOffer.Mode.ZIP_LINE:
-			var support := offer.support as ParkourStationLineSupport
-			if support == null:
-				return ParkourStationEntryResult.reject(&"invalid_support")
-			if line_cooldown > 0.0 or support.is_line_occupied():
-				return ParkourStationEntryResult.reject(&"cooldown_or_occupied")
-			var plan := support.make_line_entry_plan(offer.contact)
-			if not plan.valid:
-				return ParkourStationEntryResult.reject(&"invalid_contact")
-			if global_position.distance_to(plan.target_feet) > 0.65 \
-				or not traversal_segment_clear(global_position, plan.target_feet):
-				return ParkourStationEntryResult.reject(&"blocked")
-			return ParkourStationEntryResult.accept()
-		ParkourStationOffer.Mode.ROPE_SWING:
-			var support := offer.support as ParkourStationSwingSupport
-			if support == null:
-				return ParkourStationEntryResult.reject(&"invalid_support")
-			if swing_cooldown > 0.0 or support.is_swing_occupied():
-				return ParkourStationEntryResult.reject(&"cooldown_or_occupied")
-			var plan := support.make_swing_entry_plan(offer.contact)
-			if not plan.valid or not traversal_segment_clear(global_position, plan.target_feet):
-				return ParkourStationEntryResult.reject(&"blocked")
-			return ParkourStationEntryResult.accept()
-	return ParkourStationEntryResult.reject(&"invalid_mode")
+	return ParkourStationEntryMode.evaluate_station_offer(self, offer)
 
 
 func request_station_entry(offer: ParkourStationOffer) -> ParkourStationEntryResult:
-	var decision := evaluate_station_offer(offer)
-	if not decision.accepted:
-		return decision
-	var previous_accepted_frame := _last_station_entry_physics_frame
-	_last_station_entry_physics_frame = Engine.get_physics_frames()
-	if not _commit_station_offer(offer):
-		_last_station_entry_physics_frame = previous_accepted_frame
-		return ParkourStationEntryResult.reject(&"blocked")
-	return ParkourStationEntryResult.accept()
-
-
-func _commit_station_offer(offer: ParkourStationOffer) -> bool:
-	match offer.mode:
-		ParkourStationOffer.Mode.TRAMPOLINE:
-			var support := offer.support as ParkourStationTrampolineSupport
-			if not _commit_trampoline_bounce(support.get_base_bounce_velocity(), support.get_super_bounce_multiplier()):
-				return false
-			support.on_bounce_accepted()
-			return true
-		ParkourStationOffer.Mode.PERCH:
-			return ParkourPerchHopMode._commit_perch_entry(self, offer, offer.support as ParkourStationPerchSupport)
-		ParkourStationOffer.Mode.BALANCE_BEAM, ParkourStationOffer.Mode.BALANCE_ROPE:
-			return ParkourBalanceMode._commit_balance_entry(self, offer, offer.support as ParkourStationBalanceSupport)
-		ParkourStationOffer.Mode.SLOTH_LINE, ParkourStationOffer.Mode.ZIP_LINE:
-			return ParkourLineMode._commit_line_entry(self, offer, offer.support as ParkourStationLineSupport)
-		ParkourStationOffer.Mode.ROPE_SWING:
-			return ParkourSwingMode._commit_swing_entry(self, offer, offer.support as ParkourStationSwingSupport)
-	return false
-
-
-func _balance_entry_progress(
-	mode: ParkourStationOffer.Mode,
-	support: ParkourStationBalanceSupport,
-	position: Vector3
-) -> float:
-	var length := support.get_balance_length()
-	if mode == ParkourStationOffer.Mode.BALANCE_BEAM:
-		var margin := minf(0.15, length * 0.25)
-		return clampf(support.get_balance_progress(position), margin, length - margin)
-	return clampf(support.get_balance_progress(position), 0.08, length - 0.08)
-
-
-func _commit_trampoline_bounce(base_velocity: float, super_multiplier: float) -> bool:
-	_wall_run_entry_armed = false
-	_clear_scarf_glide_phase(true, true)
-	trampoline_cooldown = 0.25
-	_jump_sequence = JumpSequence.NONE
-	coyote_timer = 0.0
-	last_trampoline_velocity = base_velocity
-	last_trampoline_super_mult = super_multiplier
-	var is_super := jump_buffer_timer > 0.0 or (chibi_input != null and chibi_input.jump_held)
-	jump_buffer_timer = 0.0
-	super_bounce_active = is_super
-	super_bounce_grace_timer = 0.0 if is_super else 0.18
-	velocity.y = base_velocity * (super_multiplier if is_super else 1.0)
-	bounce_anim_timer = 0.72
-	suppress_auto_roll = true
-	add_flow_boost(0.18 if is_super else 0.10)
-	if juice:
-		juice.trigger_squash(0.84, 1.22)
-		juice.play_sfx("Whee" if is_super else "Jump")
-		if is_super:
-			juice.spawn_super_bounce_wind(global_position)
-		else:
-			juice.spawn_dust(global_position)
-	_play_anim("BounceAir")
-	return true
+	return ParkourStationEntryMode.request_station_entry(self, offer)
 
 
 
@@ -3954,43 +3780,12 @@ func _commit_trampoline_bounce(base_velocity: float, super_multiplier: float) ->
 
 
 
-func _try_land_top_station(impact_velocity: float, was_on_floor: bool) -> bool:
-	var offers: Array[ParkourStationOffer] = []
-	for index in get_slide_collision_count():
-		var collision := get_slide_collision(index)
-		for contact_index in collision.get_collision_count():
-			var normal := collision.get_normal(contact_index)
-			if normal.dot(Vector3.UP) < cos(floor_max_angle):
-				continue
-			var collider := collision.get_collider(contact_index)
-			var body := collider as PhysicsBody3D
-			if not is_instance_valid(body) or not is_instance_valid(_station_registry):
-				continue
-			var capabilities := _station_registry.get_capabilities_for_body(body)
-			if capabilities.is_empty():
-				continue
-			var station_contact := capture_station_contact(
-				ParkourStationContact.Opportunity.LANDING,
-				impact_velocity,
-				was_on_floor,
-				velocity.slide(Vector3.UP).normalized(),
-				collision.get_position(contact_index),
-				normal
-			)
-			station_contact.support_body = body
-			station_contact.support_shape_index = collision.get_collider_shape_index(contact_index)
-			for candidate in capabilities:
-				var capability := candidate as ParkourStationCapability
-				if not is_instance_valid(capability) or not capability.enabled \
-					or not capability.is_available() or not capability.owns_support_contact(
-						body, station_contact.support_shape_index
-					):
-					continue
-				var offer := capability.make_landing_offer(station_contact)
-				if offer != null:
-					offers.append(offer)
-	var winner := choose_station_offer(offers)
-	return request_station_entry(winner).accepted if winner != null else false
+
+
+
+
+
+
 
 
 
