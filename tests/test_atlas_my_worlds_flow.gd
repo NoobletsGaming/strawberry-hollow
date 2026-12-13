@@ -135,9 +135,10 @@ func _run() -> int:
 	await _activate_button(my_worlds_button)
 	var view := atlas.get_my_worlds_view() as MyWorldsViewScript
 	if not _check(atlas.is_my_worlds_open()
-			and view.library_state == MyWorldsViewScript.LibraryState.UNAVAILABLE
-			and str(view.get_node("LibraryPanel/LibraryShell/LibraryStatus").get("text")).contains("could not be read"),
-			"the unconfigured library should show a clear storage-unavailable state"):
+			and view.library_state == MyWorldsViewScript.LibraryState.READY
+			and view._entry_summaries.is_empty()
+			and view.find_child("EmptyTitle", true, false) != null,
+			"normal startup should bind an empty, readable local revision library"):
 		return _finish()
 	menu.set_local_world_library(library)
 	await process_frame

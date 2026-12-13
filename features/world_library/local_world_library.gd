@@ -3,9 +3,9 @@ extends RefCounted
 ## Game-side projection and commands for committed local world revisions.
 ## The revision store owns authored files; the shared loader owns preparation.
 
-const LOCAL_ROOT := "user://authored_worlds/local"
 const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
 const WorldLoader := preload("res://features/world_loading/authored_world_loader.gd")
+const LOCAL_ROOT := WorldLoader.LOCAL_REVISION_ROOT
 const WorldCatalog := preload("res://features/world_loading/authored_world_catalog.gd")
 const WoodlandTemplate := preload("res://features/world_library/woodland_world_template.gd")
 
@@ -174,6 +174,8 @@ func user_message(code: StringName) -> String:
 			return "This world changed. Refresh the library and try again."
 		&"create_failed", &"rename_failed", &"create_readback_failed", &"rename_readback_failed":
 			return "Saving this world failed. Try again."
+		&"unauthorized":
+			return "Local worlds can only be changed while playing solo."
 		&"invalid_store_result", &"world_loader_unavailable", &"world_identity_mismatch":
 			return "This world could not be prepared. Your current world is unchanged. Try again."
 		&"recovery_ack_required":
@@ -329,7 +331,7 @@ func _failure_from_store(result: Variant, fallback_code: StringName) -> WorldFor
 
 func _operation_failure(result: Variant, operation_code: StringName) -> WorldFormat.Result:
 	var failure := _failure_from_store(result, operation_code)
-	if failure.code in [&"stale_head", &"recovery_ack_required"]:
+	if failure.code in [&"stale_head", &"recovery_ack_required", &"unauthorized"]:
 		return failure
 	var wrapped := WorldFormat.Result.failure(operation_code, failure.detail)
 	wrapped.data["store_code"] = failure.code

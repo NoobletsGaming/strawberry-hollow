@@ -260,9 +260,9 @@ var _my_worlds_requested_selection_id := ""
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if _local_world_library == null:
-		_local_world_library = LocalWorldLibraryScript.new()
 	_bind_lan_session()
+	if _local_world_library == null:
+		_local_world_library = _new_production_local_world_library()
 	if OS.get_cmdline_user_args().has("--mobile-menu"):
 		get_window().title = "Strawberry Hollow · Mobile preview"
 	resized.connect(_fit_canvas)
@@ -298,10 +298,10 @@ func get_atlas_preview() -> Control:
 	return _atlas_preview
 
 
-## Inject the game-owned library adapter. Tests and alternate entry roots can
-## provide a fake while production uses the unconfigured or #162-backed adapter.
+## Inject a library adapter for tests or alternate entry roots. Passing null
+## restores the production adapter backed by the shared loader and local store.
 func set_local_world_library(library: LocalWorldLibraryScript) -> void:
-	_local_world_library = library if is_instance_valid(library) else LocalWorldLibraryScript.new()
+	_local_world_library = library if is_instance_valid(library) else _new_production_local_world_library()
 	if _is_my_worlds_open():
 		_refresh_my_worlds_view()
 
@@ -545,6 +545,35 @@ func _local_world_user_message(code: StringName) -> String:
 	if is_instance_valid(_local_world_library):
 		return _local_world_library.user_message(code)
 	return "Your local worlds could not be read. Try again."
+
+
+func _new_production_local_world_library() -> LocalWorldLibraryScript:
+	var authorize_local_write := Callable(self, "_authorize_local_world_write")
+	var revision_store := AuthoredWorldLoader.local_revision_store(authorize_local_write)
+	return LocalWorldLibraryScript.new(
+		revision_store,
+		Callable(AuthoredWorldLoader, "prepare_local_revision")
+	)
+
+
+## The store rechecks this before publishing create and rename operations. A
+## host with only its local roster entry is still playing solo.
+func _authorize_local_world_write(operation: StringName, _world_id: String) -> bool:
+	if operation not in [&"create", &"rename"]:
+		return false
+	if not is_instance_valid(_lan_session):
+		return true
+	if not _lan_session.has_method("is_guest") or not _lan_session.has_method("roster_snapshot"):
+		return false
+	if bool(_lan_session.call("is_guest")):
+		return false
+	var roster_value: Variant = _lan_session.call("roster_snapshot")
+	if not roster_value is Array:
+		return false
+	for participant_value: Variant in roster_value:
+		if not participant_value is Dictionary or not bool(participant_value.get("local", false)):
+			return false
+	return true
 
 
 func _bind_lan_session() -> void:
