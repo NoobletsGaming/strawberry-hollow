@@ -856,7 +856,7 @@ func _physics_process(delta: float) -> void:
 		"WallRun":
 			_update_wall_run(delta)
 		"Slide":
-			_update_slide(delta)
+			ParkourSlideMode._update_slide(self, delta)
 		"LandRoll":
 			_update_land_roll(delta)
 		"PolePerch":
@@ -1038,7 +1038,7 @@ func request_slide_or_roll() -> void:
 			if is_on_floor():
 				var planar := Vector2(velocity.x, velocity.z).length()
 				if planar >= config.slide_min_speed:
-					_start_slide()
+					ParkourSlideMode._start_slide(self)
 			else:
 				roll_buffer_timer = config.roll_buffer_window
 		"LedgeHang", "LedgeShimmy", "LedgeCorner":
@@ -2542,109 +2542,15 @@ func _start_wall_kick() -> void:
 # SLIDE & LAND ROLL
 # ---------------------------------------------------------------------------
 func _start_slide() -> void:
-	var horiz := Vector3(velocity.x, 0.0, velocity.z)
-	_slide_dir = horiz.normalized() if horiz.length_squared() > 0.01 else (-global_transform.basis.z).normalized()
-	_slide_speed = maxf(horiz.length() + 1.2, config.slide_boost_speed)
-	_slide_timer = config.slide_duration
-	_wind_field_slide_latched = _wind_field_inside
-	_wind_slide_elapsed = 0.0
-	_slide_dive_time = 0.0
-	_set_capsule_slide(true)
-	if pose_mod:
-		pose_mod.slide_dive_active = true
-		pose_mod.slide_dive_phase = 0.0
-	add_flow_boost(config.slide_flow_boost)
-	if juice:
-		juice.trigger_squash(1.15, 0.85)
-		juice.play_sfx("Slide")
-		juice.spawn_dust(global_position)
-	_play_action("Slide", 0.53)
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Slide"))
+	ParkourSlideMode._start_slide(self)
 
 
-func _has_headroom() -> bool:
-	var standing := PhysicsShapeQueryParameters3D.new()
-	standing.shape = _standing_clearance
-	standing.collision_mask = WORLD_MASK
-	standing.exclude = [get_rid()]
-	# A slight lift keeps the floor outside the check at a settled slide height.
-	var center := global_position + Vector3.UP * (_standing_clearance.height * 0.5 + 0.025)
-	standing.transform = Transform3D(Basis.IDENTITY, center)
-	return get_world_3d().direct_space_state.intersect_shape(standing, 1).is_empty()
 
 
 func _try_end_slide() -> void:
-	if _has_headroom():
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
+	ParkourSlideMode._try_end_slide(self)
 
 
-func _update_slide(delta: float) -> void:
-	var wind_field_slide := _wind_field_slide_latched and _wind_field_inside
-	var steer_x := chibi_input.move_vec.x if chibi_input else 0.0
-	_slide_dir = _slide_dir.rotated(Vector3.UP, deg_to_rad(-steer_x * 65.0 * delta)).normalized()
-
-	var space := get_world_3d().direct_space_state
-	var floor_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		global_position + Vector3(0.0, 0.25, 0.0),
-		global_position - Vector3(0.0, 0.45, 0.0),
-		WORLD_MASK, [get_rid()]
-	))
-	var floor_n := (floor_hit["normal"] as Vector3) if not floor_hit.is_empty() else Vector3.UP
-	var slope_dot := _slide_dir.dot(floor_n)
-	var downhill := slope_dot > 0.08
-	if downhill:
-		_slide_speed = clampf(_slide_speed + slope_dot * 5.4 * delta, 2.6, 8.2)
-		if not wind_field_slide:
-			_slide_timer = maxf(_slide_timer, 0.30)
-	else:
-		_slide_speed = clampf(_slide_speed - 3.2 * delta, 1.8, 8.2)
-		if not wind_field_slide:
-			_slide_timer -= delta
-
-	var low_ceiling := not _has_headroom()
-	if low_ceiling:
-		_slide_speed = maxf(_slide_speed, 2.8)
-	if wind_field_slide:
-		_slide_speed = maxf(_slide_speed, WIND_SLIDE_MIN_SPEED)
-
-	var slide_velocity := _slide_dir * _slide_speed
-	if wind_field_slide:
-		var flow_direction := ParkourWindMode._wind_flow_direction(self)
-		if not flow_direction.is_zero_approx():
-			var side_direction := flow_direction.cross(Vector3.UP).normalized()
-			var target_speed := WIND_SLIDE_MIN_SPEED + WIND_SLIDE_CARRY_SPEED * ParkourWindMode._wind_gust_weight(self)
-			var target_side_speed := _slide_dir.dot(side_direction) * target_speed * 0.65
-			var downwind_target := flow_direction * target_speed + side_direction * target_side_speed
-			var turn_weight := smoothstep(0.0, WIND_SLIDE_TURN_DURATION, _wind_slide_elapsed)
-			slide_velocity = slide_velocity.lerp(downwind_target, turn_weight)
-			_wind_slide_elapsed += delta
-		slide_velocity = slide_velocity.limit_length(WIND_SLIDE_SPEED_LIMIT)
-	velocity.x = slide_velocity.x
-	velocity.z = slide_velocity.z
-	velocity.y -= config.gravity * delta
-	move_and_slide()
-
-	var facing_direction := _slide_dir
-	if wind_field_slide and slide_velocity.length_squared() > 0.25 * 0.25:
-		facing_direction = slide_velocity.normalized()
-	var target_yaw := atan2(-facing_direction.x, -facing_direction.z)
-	rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-12.0 * delta))
-
-	# Dive arc progress (0.38s matching ChibiLedgeAnimInstance)
-	_slide_dive_time += delta
-	if pose_mod:
-		pose_mod.slide_dive_phase = clampf(_slide_dive_time / 0.38, 0.0, 1.0)
-		if _slide_dive_time >= 0.38:
-			pose_mod.slide_dive_active = false
-
-	if juice and juice.slide_dust_cooldown <= 0.0:
-		juice.slide_dust_cooldown = 0.11
-		juice.spawn_dust(global_position)
-
-	if not is_on_floor():
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-	elif not wind_field_slide and not low_ceiling and (_slide_timer <= 0.0 or _slide_speed <= 2.1):
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
 func _start_land_roll() -> void:

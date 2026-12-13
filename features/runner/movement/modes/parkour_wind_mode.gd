@@ -18,7 +18,7 @@ static func _sample_wind_field(_actor: ParkourController) -> void:
 			_actor._wind_field_slide_latched = false
 			_actor._wind_slide_elapsed = 0.0
 			if _actor.current_state == "Slide":
-				_actor._try_end_slide()
+				ParkourSlideMode._try_end_slide(_actor)
 	_update_scarf_wind_readouts(_actor)
 	_update_wind_pose_weights(_actor)
 

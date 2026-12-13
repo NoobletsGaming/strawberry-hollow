@@ -22,7 +22,7 @@ static func _handle_global_actions(_actor: ParkourController) -> void:
 	if _actor.chibi_input.slide_just_pressed and not hanging_drop_chord:
 		_actor.request_slide_or_roll()
 	if _actor.chibi_input.slide_just_released and _actor.current_state == "Slide" and not _actor._wind_field_slide_latched:
-		_actor._try_end_slide()
+		ParkourSlideMode._try_end_slide(_actor)
 
 static func _can_drop_with_down_jump(_actor: ParkourController) -> bool:
 	if _actor.chibi_input == null or _actor.chibi_input.move_vec.y <= 0.65:
@@ -103,7 +103,7 @@ static func request_jump(_actor: ParkourController) -> void:
 			else:
 				_actor.jump_buffer_timer = _actor.config.jump_buffer_duration
 		"Slide":
-			if _actor._has_headroom():
+			if ParkourSlideMode._has_headroom(_actor):
 				_actor._request_motion_transition_to(ParkourController.ParkourMotionGraph.state_id(&"Locomotion"))
 				_execute_ground_jump(_actor)
 		"WallRun":
