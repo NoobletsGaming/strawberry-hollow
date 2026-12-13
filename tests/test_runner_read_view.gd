@@ -24,7 +24,7 @@ func _run() -> void:
 	root.add_child(runner)
 	await process_frame
 	runner.global_position = Vector3(2.0, 3.0, -4.0)
-	runner.current_state = "Slide"
+	runner.transition_to("Slide")
 	runner.resolved_planar_speed = 3.25
 	_expect(read_view.is_available(), "view becomes available when the runner enters the tree")
 	_expect(runner.get_read_view() == read_view, "controller returns one cached view")
@@ -36,12 +36,42 @@ func _run() -> void:
 	_expect(not read_view.has_active_water(), "water query is false when no body is active")
 
 	runner.global_position = Vector3(-1.0, 5.0, 7.0)
-	runner.current_state = "Locomotion"
+	runner.transition_to("Locomotion")
 	runner.resolved_planar_speed = 1.75
 	_expect(read_view.get_world_position() == Vector3(-1.0, 5.0, 7.0), "position is not a cached snapshot")
 	_expect(read_view.get_capsule_center_world() == Vector3(-1.0, 5.6, 7.0), "capsule center updates with position")
 	_expect(read_view.get_movement_mode() == "Locomotion", "movement mode updates live")
 	_expect(is_equal_approx(read_view.get_planar_speed(), 1.75), "planar speed updates live")
+
+	var second_runner := RUNNER_SCENE.instantiate() as ParkourController
+	second_runner.position = Vector3(10.0, 3.0, 0.0)
+	root.add_child(second_runner)
+	await process_frame
+	var second_view := second_runner.get_read_view()
+	second_runner.transition_to("Slide")
+	var first_state_while_second_slides := runner.get_motion_state_id()
+	var second_slide_state := second_runner.get_motion_state_id()
+	_expect(second_view.get_movement_mode() == "Slide"
+		and read_view.get_movement_mode() == "Locomotion"
+		and first_state_while_second_slides != null and second_slide_state != null
+		and first_state_while_second_slides.key == &"Locomotion"
+		and second_slide_state.key == &"Slide",
+		"Each runner owns an independent FSM state and accepted movement mode")
+	runner.transition_to("Slide")
+	_expect(read_view.get_movement_mode() == "Slide"
+		and second_view.get_movement_mode() == "Slide"
+		and runner.get_motion_state_id() != null
+		and second_runner.get_motion_state_id() != null
+		and runner.get_motion_state_id().key == &"Slide"
+		and second_runner.get_motion_state_id().key == &"Slide",
+		"Transitions update only their runner while both live views remain current")
+	second_runner.transition_to("Locomotion")
+	_expect(second_view.get_movement_mode() == "Locomotion"
+		and read_view.get_movement_mode() == "Slide",
+		"Returning one runner to Locomotion leaves the other runner's mode unchanged")
+	runner.transition_to("Locomotion")
+	second_runner.queue_free()
+	await process_frame
 
 	var water := WaterBody3D.new()
 	root.add_child(water)

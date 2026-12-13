@@ -15,6 +15,8 @@ class Observer extends RefCounted:
 	var timeline: Array[String] = []
 	var controller_snapshots: Array[Dictionary] = []
 	var chart_event_snapshots: Array[Dictionary] = []
+	var nested_transition_result: ShFsmResult
+	var nested_transition_snapshot: Dictionary = {}
 	var trigger_nested_transition := false
 	var nested_transition_triggered := false
 
@@ -34,6 +36,8 @@ class Observer extends RefCounted:
 		timeline.clear()
 		controller_snapshots.clear()
 		chart_event_snapshots.clear()
+		nested_transition_result = null
+		nested_transition_snapshot.clear()
 
 
 	func _on_controller_state_changed(previous_state: String, new_state: String) -> void:
@@ -44,7 +48,8 @@ class Observer extends RefCounted:
 		controller_snapshots.append(snapshot)
 		if trigger_nested_transition and new_state == "Slide" and not nested_transition_triggered:
 			nested_transition_triggered = true
-			runner.transition_to("WallRun")
+			nested_transition_result = runner.transition_to("WallRun")
+			nested_transition_snapshot = _snapshot()
 
 
 	func _on_chart_event_received(event: StringName) -> void:
@@ -103,21 +108,41 @@ func _run() -> void:
 	observer.bind(runner)
 	await _frames(12)
 
+	var initial_motion_state := runner.get_motion_state_id()
 	_expect(runner.current_state == "Locomotion"
+		and initial_motion_state != null and initial_motion_state.key == &"Locomotion"
 		and observer._state_active("Locomotion")
 		and not observer._state_active("Slide"),
-		"The actual runner and chart begin in Locomotion")
+		"The runner FSM, compatibility getter, and chart initialize in Locomotion")
 	_expect(observer.timeline.count("enter:Locomotion") == 1
 		and not observer.timeline.any(func(item: String) -> bool: return item.begins_with("controller:")),
 		"The initial chart state enters without a controller transition signal")
 
 	observer.clear()
+	runner.land_anim_timer = 0.29
+	runner._air_anim_timer = 0.17
+	var wrong_source_result := runner.request_motion_transition(
+		ShFsmStateId.new(&"WallRun"), ShFsmStateId.new(&"Slide")
+	)
+	_expect(not wrong_source_result.accepted
+		and wrong_source_result.code == ShFsmResult.Code.GUARD_REJECTED
+		and wrong_source_result.reason == &"source_mismatch"
+		and wrong_source_result.guard == &"motion_request_matches_edge"
+		and observer.timeline.is_empty()
+		and runner.current_state == "Locomotion"
+		and is_equal_approx(runner.land_anim_timer, 0.29)
+		and is_equal_approx(runner._air_anim_timer, 0.17)
+		and observer._state_active("Locomotion") and not observer._state_active("Slide"),
+		"A mismatched expected source is refused without mode, timer, signal, or chart effects")
+
+	observer.clear()
 	runner.land_anim_timer = 0.37
-	runner.transition_to("Locomotion")
+	var same_state_result := runner.transition_to("Locomotion")
 	_expect(observer.timeline.is_empty()
+		and same_state_result.accepted and same_state_result.reason == &"same_state"
 		and is_equal_approx(runner.land_anim_timer, 0.37)
 		and observer._state_active("Locomotion"),
-		"A same-state request preserves timers and publishes no controller or chart event")
+		"A same-state request is accepted without callbacks, timer resets, or chart events")
 
 	observer.clear()
 	runner.land_anim_timer = 0.75
@@ -207,24 +232,49 @@ func _run() -> void:
 	observer.clear()
 	observer.trigger_nested_transition = true
 	observer.nested_transition_triggered = false
+	runner._wind_field_slide_latched = true
+	runner._set_capsule_slide(true)
+	var nested_busy_capsule_height := (runner.collision_shape.shape as CapsuleShape3D).height
+	runner.land_anim_timer = 0.21
+	runner._air_anim_timer = 0.11
 	runner.transition_to("Slide")
 	_expect(observer.nested_transition_triggered
+		and observer.nested_transition_result != null
+		and observer.nested_transition_result.code == ShFsmResult.Code.BUSY
+		and observer.nested_transition_snapshot.get("controller_state", "") == "Slide"
+		and is_equal_approx(float(observer.nested_transition_snapshot.get("land_timer", -1.0)), 0.21)
+		and is_equal_approx(float(observer.nested_transition_snapshot.get("air_timer", -1.0)), 0.11)
+		and observer.nested_transition_snapshot.get("locomotion_active", false)
+		and not observer.nested_transition_snapshot.get("slide_active", false)
+		and not observer.nested_transition_snapshot.get("wall_run_active", false)
+		and observer.nested_transition_snapshot.get("wind_slide_latched", false)
+		and is_equal_approx(float(observer.nested_transition_snapshot.get("capsule_height", -1.0)), nested_busy_capsule_height)
 		and observer.timeline == [
 			"controller:Locomotion>Slide",
+			"event:to_slide",
+			"exit:Locomotion",
+			"enter:Slide",
+		], "A nested observer request returns BUSY without effects while the outer Slide publishes normally")
+	_expect(runner.current_state == "Slide"
+		and observer._state_active("Slide") and not observer._state_active("WallRun"),
+		"The outer accepted mode remains in parity with the StateChart after nested rejection")
+	observer.trigger_nested_transition = false
+	var same_tick_wall_run := runner.request_motion_transition(
+		runner.get_motion_state_id(), ShFsmStateId.new(&"WallRun")
+	)
+	_expect(same_tick_wall_run.accepted and runner.current_state == "WallRun"
+		and observer._state_active("WallRun") and not observer._state_active("Slide")
+		and observer.timeline.slice(4) == [
 			"controller:Slide>WallRun",
 			"event:to_wall_run",
-			"exit:Locomotion",
+			"exit:Slide",
 			"enter:WallRun",
-			"event:to_slide",
-			"exit:WallRun",
-			"enter:Slide",
-		], "A synchronous transition request from the controller signal runs before the outer chart event")
-	_expect(runner.current_state == "WallRun"
-		and observer._state_active("Slide") and not observer._state_active("WallRun"),
-		"The current synchronous nested request leaves the controller and chart at different modes")
+		], "A subsequent same-tick transition is accepted and keeps the controller and chart in parity")
 
 	# Exercise the real wall mount so the extra `to_climb_wall` event is observed
 	# after the generic `to_climbing` event that has no chart transition.
+	runner.transition_to("Slide")
+	observer.clear()
 	runner.reset_for_respawn(Vector3(0.0, 0.035, -3.06))
 	runner.rotation.y = 0.0
 	runner.camera_ctrl.yaw = 0.0

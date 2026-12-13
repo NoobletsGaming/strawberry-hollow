@@ -5,6 +5,9 @@ signal ground_footstep_planted(side: StringName, position: Vector3, normal: Vect
 signal ground_footsteps_reset
 signal parkour_state_changed(previous_state: String, new_state: String)
 
+
+const ParkourMotionGraph := preload("res://features/runner/movement/parkour_motion_graph.gd")
+
 const ExpressionDirector := preload("res://features/runner/expressions/scripts/expression_director.gd")
 
 ## Parkour controller coordinated with Godot State Charts, Phantom Camera,
@@ -72,10 +75,17 @@ const LEDGE_CATCH_SNAPSHOT_WINDOW := 0.12
 @export var visual_pivot: Node3D
 @export var touch_hud: TouchControlsHUD
 
-var current_state: String = "Locomotion"
+## Compatibility label for read-only consumers. The accepted mode is stored
+## only by this runner's machine.
+var current_state: String:
+	get:
+		var state_id := get_motion_state_id()
+		return String(state_id.key) if state_id != null else "Locomotion"
 var current_anim_label: String = "Idle"
 var flow_level: float = 0.0
 var _read_view: ChibiRunnerReadView
+var _motion_machine: ShFsmMachine
+var _motion_request_in_progress: bool = false
 var external_walk_speed_cap: float = 99.0 # Used by ChibiPool wading slowdown
 ## Visit-local opt-in for the Nature Obstacle Course. Ordinary production routes
 ## leave this false and keep the shipped grounded movement unchanged.
@@ -347,6 +357,106 @@ func _ready() -> void:
 	if touch_hud != null:
 		touch_hud.bind_player_inventory(inventory, hotbar)
 		touch_hud.setup_expression_picker(self)
+	_ensure_motion_machine_started()
+
+
+## Returns the accepted immutable mode ID for this runner. Before _ready has
+## started its machine, this reports the graph's initial mode without storing
+## a second mutable mode value.
+func get_motion_state_id() -> ShFsmStateId:
+	if _motion_machine != null:
+		var accepted_state := _motion_machine.current_state()
+		if accepted_state != null:
+			return accepted_state
+	return ParkourMotionGraph.initial_state_id()
+
+
+## Requests a transition against an explicitly expected source. The result is
+## direct request feedback; accepted modes are published through one adapter.
+func request_motion_transition(
+	expected_source: ShFsmStateId,
+	target: ShFsmStateId
+) -> ShFsmResult:
+	return _dispatch_motion_transition(expected_source, target, [])
+
+
+## Legacy string entry point kept for tests and setup. Production requests use
+## typed target IDs through _request_motion_transition_to().
+func transition_to(new_state: String) -> ShFsmResult:
+	return _request_motion_transition_to(ParkourMotionGraph.state_id(StringName(new_state)))
+
+
+func _request_motion_transition_to(
+	target: ShFsmStateId,
+	extra_chart_events: Array[StringName] = []
+) -> ShFsmResult:
+	return _dispatch_motion_transition(get_motion_state_id(), target, extra_chart_events)
+
+
+func _dispatch_motion_transition(
+	expected_source: ShFsmStateId,
+	target: ShFsmStateId,
+	extra_chart_events: Array[StringName]
+) -> ShFsmResult:
+	_ensure_motion_machine_started()
+	if _motion_machine == null:
+		return ShFsmResult.new(
+			ShFsmResult.Code.INVALID_INPUT, &"invalid_motion_machine", &"",
+			expected_source, ParkourMotionGraph.request_event_id(target), target
+		)
+	var current_id := get_motion_state_id()
+	var event_id := ParkourMotionGraph.request_event_id(target)
+	if _motion_request_in_progress:
+		return ShFsmResult.new(
+			ShFsmResult.Code.BUSY, &"busy", &"", current_id, null,
+			null, &"", &"", _motion_machine.elapsed_seconds(), _motion_machine.snapshot().revision
+		)
+	if expected_source != null and current_id.key == expected_source.key \
+			and target != null and current_id.key == target.key:
+		return ShFsmResult.new(
+			ShFsmResult.Code.ACCEPTED, &"same_state", &"", current_id, event_id,
+			target, &"same_state", &"", _motion_machine.elapsed_seconds(),
+			_motion_machine.snapshot().revision
+		)
+	_motion_request_in_progress = true
+	var result := _motion_machine.send(
+		ParkourMotionGraph.ParkourMotionRequest.new(expected_source, target)
+	)
+	if result.accepted:
+		for chart_event: StringName in extra_chart_events:
+			if state_chart != null:
+				state_chart.send_event(String(chart_event))
+	_motion_request_in_progress = false
+	return result
+
+
+func _ensure_motion_machine_started() -> void:
+	if _motion_machine == null:
+		var definition := ParkourMotionGraph.definition()
+		if definition == null:
+			return
+		var hooks := ParkourMotionGraph.ParkourMotionHooks.new(_cleanup_motion_exit)
+		_motion_machine = ShFsmMachine.new(definition, hooks)
+		_motion_machine.transitioned.connect(_on_motion_transitioned)
+	if _motion_machine.current_state() == null:
+		_motion_machine.start()
+
+
+func _on_motion_transitioned(change: ShFsmResult) -> void:
+	# StateChart already starts in Locomotion. Its matching initial FSM entry is
+	# intentionally silent to existing controller and chart observers.
+	if change == null or change.source == null or change.target == null:
+		return
+	var previous_state := String(change.source.key)
+	var new_state := String(change.target.key)
+	if parkour_state_changed.has_connections():
+		parkour_state_changed.emit(previous_state, new_state)
+	if new_state != "Locomotion":
+		land_anim_timer = 0.0
+		_air_anim_timer = 0.0
+		_clear_ground_pivot()
+	if state_chart != null:
+		state_chart.send_event("to_" + new_state.to_snake_case())
 
 
 func _find_station_scene_root() -> Node:
@@ -511,9 +621,7 @@ func add_flow_boost(amount: float) -> void:
 		juice.spawn_flow_sparkle(get_capsule_center())
 
 
-func transition_to(new_state: String) -> void:
-	if current_state == new_state:
-		return
+func _cleanup_motion_exit(new_state: String) -> void:
 	if current_state == "PoleHop" and new_state != "PoleHop":
 		_pole_hop_source = null
 		_pole_hop_target = null
@@ -586,16 +694,6 @@ func transition_to(new_state: String) -> void:
 	if _swim_recovery_time > 0.0 and new_state != "Locomotion":
 		_swim_recovery_time = 0.0
 		visual_pivot.transform = _visual_rest_transform
-	var previous_state := current_state
-	current_state = new_state
-	if parkour_state_changed.has_connections():
-		parkour_state_changed.emit(previous_state, new_state)
-	if new_state != "Locomotion":
-		land_anim_timer = 0.0
-		_air_anim_timer = 0.0
-		_clear_ground_pivot()
-	if state_chart != null:
-		state_chart.send_event("to_" + new_state.to_snake_case())
 
 
 func reset_for_respawn(spawn_position: Vector3) -> void:
@@ -633,7 +731,7 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	_active_perch = null
 	_active_water_body = null
 	_adaptive_reset_in_progress = true
-	transition_to("Locomotion")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 	_set_world_collision(true)
 	_set_capsule_slide(false)
 	_adaptive_ducking = false
@@ -724,6 +822,8 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _motion_machine != null:
+		_motion_machine.advance(delta)
 	_consume_registered_station_offers()
 	if chibi_input != null:
 		chibi_input.poll(delta)
@@ -1142,7 +1242,7 @@ func request_jump() -> void:
 				jump_buffer_timer = config.jump_buffer_duration
 		"Slide":
 			if _has_headroom():
-				transition_to("Locomotion")
+				_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 				_execute_ground_jump()
 		"WallRun":
 			_start_wall_kick()
@@ -2202,7 +2302,7 @@ func _try_start_speed_vault() -> bool:
 	if juice:
 		juice.play_sfx("Vault")
 	_play_action("SpeedVault", _vault_duration)
-	transition_to("SpeedVault")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"SpeedVault"))
 	return true
 
 
@@ -2277,7 +2377,7 @@ func try_grab_ledge(manual_drop_recatch: bool = false) -> bool:
 	if juice:
 		juice.play_sfx("LedgeGrab")
 	_play_ledge_catch_animation()
-	transition_to("LedgeHang")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 	return true
 
 
@@ -2430,7 +2530,7 @@ func _request_ledge_traversal_jump() -> void:
 	_ledge_transfer.clear_blocked_shimmy_direction()
 	velocity = Vector3.ZERO
 	_play_anim("LedgeHang")
-	transition_to("LedgeTransfer")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeTransfer"))
 
 
 func _hold_current_ledge() -> void:
@@ -2442,7 +2542,7 @@ func _hold_current_ledge() -> void:
 	_shimmy_direction_sign = 0.0
 	_shimmy_returning = false
 	_play_anim("LedgeHang")
-	transition_to("LedgeHang")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 
 
 func _update_ledge_transfer(delta: float) -> void:
@@ -2486,7 +2586,7 @@ func _update_ledge_transfer(delta: float) -> void:
 		shimmy_path_samples.clear()
 		_shimmy_returning = false
 		_play_anim("LedgeHang")
-		transition_to("LedgeHang")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 		return
 	if kind == &"caught":
 		ledge_edge_point = result["edge"]
@@ -2522,7 +2622,7 @@ func _update_ledge_transfer(delta: float) -> void:
 		_play_ledge_catch_animation()
 		if juice != null:
 			juice.play_sfx("LedgeGrab", 0.03)
-		transition_to("LedgeHang")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 
 
 func _play_ledge_catch_animation() -> void:
@@ -2612,7 +2712,7 @@ func _try_start_shimmy(dir_sign: float) -> bool:
 	if juice:
 		juice.play_sfx("Shimmy")
 	_play_action("ShimmyR" if dir_sign > 0.0 else "ShimmyL", shimmy_step_duration)
-	transition_to("LedgeShimmy")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeShimmy"))
 	return true
 
 
@@ -2987,7 +3087,7 @@ func _update_ledge_shimmy(delta: float) -> void:
 		_shimmy_direction_sign = 0.0
 		shimmy_path_samples.clear()
 		_play_anim("LedgeHang")
-		transition_to("LedgeHang")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 		return
 	if shimmy_phase >= 1.0:
 		var end_sample := _resolve_ledge_shimmy_sample(
@@ -3002,7 +3102,7 @@ func _update_ledge_shimmy(delta: float) -> void:
 		ledge_capsule_pad = float(end_sample.get("pad", 0.0))
 		_capture_ledge_local_frame()
 		_play_anim("LedgeHang")
-		transition_to("LedgeHang")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 
 
 func _ledge_supports_current_edge(check_cap_height: bool = false) -> bool:
@@ -3062,7 +3162,7 @@ func _settle_ledge_shimmy_after_block() -> bool:
 	shimmy_phase = 0.0
 	shimmy_path_samples.clear()
 	_play_anim("LedgeHang")
-	transition_to("LedgeHang")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 	return true
 
 
@@ -3114,7 +3214,7 @@ func _try_start_ledge_corner(dir_sign: float) -> bool:
 	if juice:
 		juice.play_sfx("Shimmy")
 	_play_anim("CornerR" if dir_sign > 0.0 else "CornerL")
-	transition_to("LedgeCorner")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeCorner"))
 	return true
 
 
@@ -3138,7 +3238,7 @@ func _update_ledge_corner(delta: float) -> void:
 		shimmy_phase = 0.0
 		_shimmy_direction_sign = 0.0
 		_shimmy_returning = false
-		transition_to("LedgeHang")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 
 
 func _ledge_corner_position(phase: float) -> Vector3:
@@ -3327,7 +3427,7 @@ func _begin_mantle() -> void:
 		current_anim_label = "MantleUp"
 	else:
 		_play_action("MantleUp", _mantle_duration)
-	transition_to("MantleUp")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"MantleUp"))
 
 
 func _mantle_position(phase: float) -> Vector3:
@@ -3368,7 +3468,7 @@ func _try_recover_mantle_grip() -> bool:
 		return false
 	ledge_capsule_pad = source_pad
 	_play_anim("LedgeHang")
-	transition_to("LedgeHang")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 	return true
 
 
@@ -3377,7 +3477,7 @@ func _finish_traversal(exit_velocity: Vector3) -> void:
 	air_time = 0.0
 	peak_fall_speed = 0.0
 	was_falling = false
-	transition_to("Locomotion")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
 # ---------------------------------------------------------------------------
@@ -3450,7 +3550,7 @@ func _try_start_wall_run(wish: Vector3) -> bool:
 			camera_ctrl.target_roll_deg = config.wall_run_camera_roll_deg * wall_on_right
 		add_flow_boost(0.10)
 		_play_anim("WallRunR" if wall_on_right > 0.0 else "WallRunL")
-		transition_to("WallRun")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"WallRun"))
 		return true
 	return false
 
@@ -3468,14 +3568,14 @@ func _update_wall_run(delta: float) -> void:
 	if hit.is_empty() or _wall_run_timer >= config.wall_run_max_duration or move_y > 0.55:
 		wall_run_cooldown = 0.28
 		velocity = _wall_run_dir * speed + Vector3(0.0, arc_y, 0.0)
-		transition_to("Locomotion")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 		return
 
 	var hit_n: Vector3 = hit["normal"]
 	if absf(hit_n.y) >= 0.28:
 		wall_run_cooldown = 0.28
 		velocity = _wall_run_dir * speed + Vector3(0.0, arc_y, 0.0)
-		transition_to("Locomotion")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 		return
 
 	var wn := Vector3(hit_n.x, 0.0, hit_n.z).normalized()
@@ -3496,7 +3596,7 @@ func _update_wall_run(delta: float) -> void:
 	add_flow_boost(0.24 * delta)
 	if is_on_floor():
 		wall_run_cooldown = 0.25
-		transition_to("Locomotion")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
 func _start_wall_kick() -> void:
@@ -3512,7 +3612,7 @@ func _start_wall_kick() -> void:
 		juice.play_sfx("WallKick")
 		juice.spawn_dust(get_capsule_center() - _wall_run_normal * 0.28)
 		juice.spawn_flow_sparkle(get_capsule_center())
-	transition_to("Locomotion")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 	_wall_run_entry_armed = true
 	var beat := &"wallrun_jump_r" if _wall_run_side > 0.0 else &"wallrun_jump_l"
 	if not _play_adaptive_air_beat(beat, "WallKick", 0.42):
@@ -3540,7 +3640,7 @@ func _start_slide() -> void:
 		juice.play_sfx("Slide")
 		juice.spawn_dust(global_position)
 	_play_action("Slide", 0.53)
-	transition_to("Slide")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Slide"))
 
 
 func _has_headroom() -> bool:
@@ -3556,7 +3656,7 @@ func _has_headroom() -> bool:
 
 func _try_end_slide() -> void:
 	if _has_headroom():
-		transition_to("Locomotion")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
 func _update_slide(delta: float) -> void:
@@ -3623,9 +3723,9 @@ func _update_slide(delta: float) -> void:
 		juice.spawn_dust(global_position)
 
 	if not is_on_floor():
-		transition_to("Locomotion")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 	elif not wind_field_slide and not low_ceiling and (_slide_timer <= 0.0 or _slide_speed <= 2.1):
-		transition_to("Locomotion")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
 func _start_land_roll() -> void:
@@ -3639,7 +3739,7 @@ func _start_land_roll() -> void:
 		juice.play_sfx("Roll")
 		juice.spawn_dust(global_position)
 	_play_action("LandRoll", config.roll_duration, 0.05)
-	transition_to("LandRoll")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LandRoll"))
 
 
 func _update_land_roll(delta: float) -> void:
@@ -3649,7 +3749,7 @@ func _update_land_roll(delta: float) -> void:
 	velocity.y -= config.gravity * delta
 	move_and_slide()
 	if _roll_timer <= 0.0:
-		transition_to("Locomotion")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
 # ---------------------------------------------------------------------------
@@ -3863,7 +3963,7 @@ func _commit_perch_entry(
 		juice.trigger_squash(1.12, 0.88)
 		juice.play_sfx("Land")
 	_play_anim("PolePerch")
-	transition_to("PolePerch")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"PolePerch"))
 	return true
 
 
@@ -3884,8 +3984,10 @@ func _commit_balance_entry(
 	_rope_guide_bend = null
 	velocity = Vector3.ZERO
 	_play_anim("BeamIdle")
-	var state := "BalanceBeam" if offer.mode == ParkourStationOffer.Mode.BALANCE_BEAM else "BalanceRope"
-	transition_to(state)
+	var target_id := ParkourMotionGraph.state_id(
+		&"BalanceBeam" if offer.mode == ParkourStationOffer.Mode.BALANCE_BEAM else &"BalanceRope"
+	)
+	_request_motion_transition_to(target_id)
 	return true
 
 
@@ -3919,10 +4021,10 @@ func _commit_line_entry(
 		juice.play_sfx("LedgeGrab")
 	if _line_is_zip:
 		_play_anim("ZipGlide")
-		transition_to("ZipLine")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"ZipLine"))
 	else:
 		_play_anim("RopeHang")
-		transition_to("RopeLine")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"RopeLine"))
 	return true
 
 
@@ -3952,7 +4054,7 @@ func _commit_swing_entry(
 	if juice:
 		juice.play_sfx("LedgeGrab")
 	_play_anim("RopeSwing")
-	transition_to("RopeSwing")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"RopeSwing"))
 	return true
 
 
@@ -4063,13 +4165,13 @@ func _jump_or_hop_off_pole() -> void:
 			juice.trigger_squash(0.90, 1.15)
 			juice.play_sfx("Jump")
 		_play_action("JumpStart", _pole_hop_duration, 0.055)
-		transition_to("PoleHop")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"PoleHop"))
 	else:
 		pole_cooldown = 0.35
 		velocity = aim_dir * maxf(config.base_run_speed, 5.2) + Vector3(0.0, config.jump_velocity * 1.05, 0.0)
 		if juice:
 			juice.play_sfx("Jump")
-		transition_to("Locomotion")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 		_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
 
 
@@ -4138,7 +4240,7 @@ func _update_pole_hop(delta: float) -> void:
 			juice.trigger_squash(1.12, 0.88)
 			juice.play_sfx("Land")
 		_play_anim("PolePerch")
-		transition_to("PolePerch")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"PolePerch"))
 
 
 func has_balance_footing() -> bool:
@@ -4204,7 +4306,7 @@ func _update_balance_rope(delta: float) -> void:
 		if _beam_progress <= 0.001 or _beam_progress >= balance_length - 0.001:
 			beam_cooldown = 0.35
 			velocity = _balance_support.get_balance_axis_at(_beam_progress) * speed
-			transition_to("Locomotion")
+			_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 	else:
 		_play_anim("BeamIdle")
 
@@ -4268,7 +4370,7 @@ func _update_balance_beam(delta: float) -> void:
 	if not is_zero_approx(speed) and (_beam_progress <= 0.05 or _beam_progress >= balance_length - 0.05):
 		beam_cooldown = 0.35
 		velocity = axis * speed
-		transition_to("Locomotion")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
 func _jump_off_beam() -> void:
@@ -4277,7 +4379,7 @@ func _jump_off_beam() -> void:
 	velocity = fwd * 3.8 + Vector3(0.0, config.jump_velocity, 0.0)
 	if juice:
 		juice.play_sfx("Jump")
-	transition_to("Locomotion")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 	_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
 
 
@@ -4332,7 +4434,7 @@ func _update_rope_line(delta: float) -> void:
 		add_flow_boost(0.08)
 		if juice:
 			juice.play_sfx("Jump")
-		transition_to("Locomotion")
+		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 		_start_air_animation("RopeDrop", 0.28)
 		return
 
@@ -4369,7 +4471,7 @@ func _drop_from_parkour_line() -> void:
 	line_cooldown = 0.50
 	suppress_auto_roll = true
 	velocity = drop_velocity
-	transition_to("Locomotion")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 	if was_on_zipline:
 		_play_anim("FallLoop")
 	else:
@@ -4381,7 +4483,7 @@ func _jump_off_rope_line() -> void:
 	line_cooldown = 0.45
 	var fwd := (-global_transform.basis.z).normalized()
 	velocity = fwd * 3.2 + Vector3(0.0, 2.8, 0.0)
-	transition_to("Locomotion")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 	_start_air_animation("RopeDrop", 0.28)
 
 
@@ -4429,7 +4531,7 @@ func _finish_zip_line(jumped_off: bool) -> void:
 		juice.spawn_dust(global_position)
 		juice.spawn_flow_sparkle(get_capsule_center())
 		juice.play_sfx("Jump" if jumped_off else "Whee")
-	transition_to("Locomotion")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 	_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
 
 
@@ -4529,7 +4631,7 @@ func _jump_off_rope_swing() -> void:
 		velocity.y = minf(velocity.y, 0.0)
 	if juice:
 		juice.play_sfx("Whee")
-	transition_to("Locomotion")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 	if do_backflip:
 		_start_rope_swing_backflip(release_pose)
 	elif do_jump_boost:
@@ -4692,9 +4794,9 @@ func _try_mount_wall(
 	var normal: Vector3 = _wall_climb.frame.z
 	if camera_ctrl != null:
 		camera_ctrl.set_climbing_camera(true, normal, 17.0)
-	transition_to("Climbing")
-	if state_chart != null:
-		state_chart.send_event("to_climb_wall")
+	_request_motion_transition_to(
+		ParkourMotionGraph.state_id(&"Climbing"), [&"to_climb_wall"]
+	)
 	return true
 
 
@@ -4903,7 +5005,7 @@ func _clear_wall_climb(keep_camera: bool) -> void:
 
 func _drop_from_wall(exit_velocity: Vector3) -> void:
 	var push := exit_velocity if exit_velocity.length_squared() > 0.01 else _wall_climb.frame.z * 0.55
-	transition_to("Locomotion")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 	velocity = push
 	air_time = 0.0
 	coyote_timer = 0.0
@@ -4933,7 +5035,7 @@ func enter_pool_swim(water_body: WaterBody3D, surface_y: float) -> void:
 	peak_fall_speed = 0.0
 	air_time = 0.0
 	coyote_timer = 0.0
-	transition_to("PoolSwim")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"PoolSwim"))
 
 
 func update_pool_swim_visuals(
@@ -4963,7 +5065,7 @@ func exit_pool_swim(clear_active_water: bool = true) -> void:
 	if visual_pivot != null:
 		_swim_exit_pose = visual_pivot.transform
 		_swim_recovery_time = ChibiAnimController.SWIM_GAIT_BLEND_TIME
-	transition_to("Locomotion")
+	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
 func _update_swim_recovery(delta: float) -> void:
