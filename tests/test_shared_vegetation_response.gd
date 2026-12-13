@@ -7,8 +7,30 @@ const CATALOG := preload("res://features/world_loading/authored_world_catalog.gd
 const LEVELS := [
 	"res://levels/rooftop_gym/rooftop_parkour_gym.tscn",
 ]
-const LEGACY_FLOWER_COUNT := 14
-const LEGACY_MOSS_COUNT := 6
+const LEGACY_FLOWER_ASSETS := [
+	"nature.flower.arching_bellflowers",
+	"nature.flower.valley_bellflowers",
+	"nature.flower.bellflower_arch",
+	"nature.flower.mixed_bellflowers",
+	"nature.flower.rounded_blossoms",
+	"nature.flower.painted_mixed",
+	"nature.flower.painted_violets",
+	"nature.flower.painted_woodland",
+	"nature.flower.violet_tussock",
+	"nature.flower.woodland_blossoms",
+	"nature.flower.lotus",
+	"nature.flower.forest_cluster",
+	"nature.flower.wildflower_sprout",
+	"nature.flower.floating_petals",
+]
+const LEGACY_MOSS_ASSETS := [
+	"nature.stone.bank_boulder",
+	"nature.stone.creek_skimmer",
+	"nature.stone.olive_boulder",
+	"nature.moss.creek_bank",
+	"nature.moss.olive_mound",
+	"nature.moss.trail_mound",
+]
 const LEGACY_PLANT_ASSETS := [
 	"nature.plant.arch_tuft",
 	"nature.plant.clover",
@@ -45,12 +67,12 @@ func _initialize() -> void:
 func _run() -> void:
 	# Prevent the level's optional LAN host from binding during this offline fixture.
 	ProjectSettings.set_setting("chibi/lan/port", 0)
-	var flowers := _catalog_items("Nature", "Flowers")
-	var stones_and_moss := _catalog_items("Stones & Moss")
+	var flowers := _catalog_items_for_ids(LEGACY_FLOWER_ASSETS)
+	var stones_and_moss := _catalog_items_for_ids(LEGACY_MOSS_ASSETS)
 	var legacy_plants := _catalog_items_for_ids(LEGACY_PLANT_ASSETS)
-	_check(flowers.size() == LEGACY_FLOWER_COUNT,
+	_check(flowers.size() == LEGACY_FLOWER_ASSETS.size(),
 		"trusted Designer catalog contains all 14 legacy flower variants")
-	_check(stones_and_moss.size() == LEGACY_MOSS_COUNT,
+	_check(stones_and_moss.size() == LEGACY_MOSS_ASSETS.size(),
 		"trusted Designer catalog contains all six legacy stone and moss variants")
 	_check(legacy_plants.size() == LEGACY_PLANT_ASSETS.size(),
 		"trusted Designer catalog exposes the legacy plant and crossing placements")
@@ -100,8 +122,8 @@ func _place_catalog_entries(level_path: String, flowers: Array[Dictionary],
 		var item_name := str(entry.get("name", asset_id))
 		var source_path: String = CATALOG.ASSET_SCENE_PATHS.get(asset_id, "")
 		var is_rooted: bool = PLANT_RESPONSE.is_rooted_scene_path(source_path)
-		if str(entry.get("folder", "")) == "Flowers":
-			_check(is_rooted == (item_name != "Floating Petals"),
+		if asset_id in LEGACY_FLOWER_ASSETS:
+			_check(is_rooted == (asset_id != "nature.flower.floating_petals"),
 				"%s/%s has the intended rooted or drift-only role" % [level_path.get_file(), item_name])
 		elif is_rooted:
 			eligible_soft_count += 1
@@ -115,7 +137,7 @@ func _place_catalog_entries(level_path: String, flowers: Array[Dictionary],
 		if is_rooted:
 			_check(bool(_plants.call("is_plant_registered", prop)),
 				"%s/%s registers after trusted-catalog placement" % [level_path.get_file(), item_name])
-			if item_name == "Lotus Bloom":
+			if asset_id == "nature.flower.lotus":
 				_check(_has_standard_material_target(prop),
 					"%s/Lotus Bloom keeps its imported-material compatibility target" % level_path.get_file())
 			else:
@@ -125,7 +147,7 @@ func _place_catalog_entries(level_path: String, flowers: Array[Dictionary],
 		else:
 			_check(not bool(_plants.call("is_plant_registered", prop)),
 				"%s/%s stays outside rooted contact response" % [level_path.get_file(), item_name])
-		if item_name == "Floating Petals":
+		if asset_id == "nature.flower.floating_petals":
 			_check(_has_animated_material(prop),
 				"%s/Floating Petals keeps its drift presentation" % level_path.get_file())
 	_check(eligible_soft_count > 0,
@@ -325,15 +347,6 @@ func _place_catalog_item(item: Dictionary, point: Vector3) -> Node3D:
 	_check(prop.get_parent() == _level,
 		"%s uses the game-owned catalog placement fixture" % item_name)
 	return prop
-
-
-func _catalog_items(category: String, folder: String = "") -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	for item: Dictionary in CATALOG.placement_items():
-		if str(item.get("category", "")) == category \
-				and (folder.is_empty() or str(item.get("folder", "")) == folder):
-			result.append(item)
-	return result
 
 
 func _catalog_items_for_ids(asset_ids: Array) -> Array[Dictionary]:
