@@ -2,6 +2,38 @@ extends "res://tests/sandboxed_test.gd"
 
 const Catalog := preload("res://features/world_loading/authored_world_catalog.gd")
 const SettingsScript := preload("res://settings/game_settings.gd")
+const MIGRATED_RANDOM_YAW_ASSETS := [
+	"nature.flower.arching_bellflowers",
+	"nature.flower.bellflower_arch",
+	"nature.flower.mixed_bellflowers",
+	"nature.flower.rounded_blossoms",
+	"nature.flower.painted_mixed",
+	"nature.flower.painted_violets",
+	"nature.flower.painted_woodland",
+	"nature.flower.violet_tussock",
+	"nature.flower.woodland_blossoms",
+	"nature.flower.lotus",
+	"nature.flower.forest_cluster",
+	"nature.flower.wildflower_sprout",
+	"nature.flower.valley_bellflowers",
+	"nature.plant.arch_tuft",
+	"nature.plant.clover",
+	"nature.plant.satin_grass",
+	"nature.plant.leaf_shrub",
+	"nature.plant.painted_clover",
+	"nature.plant.painted_shrub",
+	"nature.plant.clover_patch",
+	"nature.plant.strawberry",
+	"nature.plant.strawberry_v2",
+	"nature.plant.crossing_strawberry",
+	"nature.plant.valley_strawberry",
+	"nature.stone.bank_boulder",
+	"nature.stone.creek_skimmer",
+	"nature.stone.olive_boulder",
+	"nature.moss.creek_bank",
+	"nature.moss.olive_mound",
+	"nature.moss.trail_mound",
+]
 
 var _checks := 0
 var _failures := 0
@@ -19,7 +51,7 @@ func _run() -> void:
 	var folders: Dictionary = {}
 	var stable_ids: Dictionary = {}
 	var asset_paths: Dictionary = {}
-	var random_yaw_count := 0
+	var random_yaw_assets: Dictionary = {}
 	for item: Dictionary in catalog_items:
 		var asset_id := str(item.get("asset_id", ""))
 		categories[str(item.get("category", ""))] = true
@@ -36,7 +68,7 @@ func _run() -> void:
 			"catalog entries reuse distinct existing assets without duplicate cards: %s" % asset_id)
 		asset_paths[scene_path] = asset_id
 		if bool(item.get("placement_defaults", {}).get("random_yaw", false)):
-			random_yaw_count += 1
+			random_yaw_assets[asset_id] = true
 	_check(categories.has("Nature") and categories.has("Stones & Moss")
 		and categories.has("Lantern Garden"),
 		"the catalog exposes Nature, Stones & Moss, and Lantern Garden")
@@ -56,8 +88,9 @@ func _run() -> void:
 		_check(stable_ids.has(asset_id)
 			and Catalog.ASSET_SCENE_PATHS.get(asset_id, "") == expected_migration_paths[asset_id],
 			"migration card points at the existing shared asset: %s" % asset_id)
-	_check(random_yaw_count == 30,
-		"legacy Scene Builder random-yaw choices carry one-time catalog defaults")
+	for asset_id: String in MIGRATED_RANDOM_YAW_ASSETS:
+		_check(random_yaw_assets.has(asset_id),
+			"migrated random-yaw card keeps its one-time default: %s" % asset_id)
 	var seeded_yaw := Catalog.default_placement_rotation("nature.flower.valley_bellflowers", 173)
 	var same_seed_yaw := Catalog.default_placement_rotation("nature.flower.valley_bellflowers", 173)
 	_check(_rotations_match(seeded_yaw, same_seed_yaw)

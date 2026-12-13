@@ -2,6 +2,8 @@
 
 **Proposed. Only T01 is done.** Each task needs your approval, and under the in-progress issue-first workflow would become a GitHub issue (none was created). [Index](README.md) · [Slice](12-vertical-slice-specification.md) · [Rules](13-agent-architecture-rules.md)
 
+> Historical prototype plan. Its Scene Builder reference describes the editor workflow at the time of this proposal. For current placement guidance, see [World Authoring and Editor Previews](../../references/world-authoring-and-editor.md).
+
 ```mermaid
 flowchart LR
     T01 --> T04

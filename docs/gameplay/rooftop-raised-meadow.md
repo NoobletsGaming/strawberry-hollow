@@ -8,6 +8,6 @@ A solid fungus step sits opposite the ramp. Jump toward the cap to grab its rim,
 
 From a ledge hang, shimmy, or corner, press C or Ctrl to drop while carrying any current sideways motion. C or Ctrl also drops Chibi from a Climb Tower hold. On either kind of ledge, hold S or Down to have Chibi look down past her shoulder while keeping her grip. The camera tilts down to show more below. Press Space while holding Down to drop. Release Space, then press it again near a reachable lower hold to catch it. Hold W or Up to look up while hanging. Press Space while holding Up to pull up or climb to a higher grip.
 
-The bellflowers sway with the breeze, and Chibi can brush through them and the small mushrooms beside them. They lean away and spring back after she passes. Growable stages below Chibi's standing height use the same proximity response. Scene Builder flowers and soft moss placed elsewhere in the gym respond too.
+The bellflowers sway with the breeze, and Chibi can brush through them and the small mushrooms beside them. They lean away and spring back after she passes. Growable stages below Chibi's standing height use the same proximity response. Hand-placed flowers and soft moss elsewhere in the gym use the same response.
 
 [First Steps interactive meadow](first-steps-meadow.md)

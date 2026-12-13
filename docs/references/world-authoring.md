@@ -2,6 +2,8 @@
 
 **Proposed specification for [#103](https://github.com/NoobletsGaming/strawberry-hollow/issues/103)** This page consolidates the owner’s creative direction and interaction studies for in-game world authoring. A design approval records intended experience. It does not approve implementation, a data format, multiplayer protocol, or retirement of an existing tool. Resolve the open decisions below in the relevant issue before implementation.
 
+The owner has since approved the Scene Builder removal checkpoint on [#173](https://github.com/NoobletsGaming/strawberry-hollow/issues/173). The Chibi Water workflow and any separate tool decision remain scoped to [#174](https://github.com/NoobletsGaming/strawberry-hollow/issues/174). Follow [current world authoring and editor workflows](world-authoring-and-editor.md) for implementation guidance.
+
 ## Purpose
 
 Godot is where Nooblets Gaming builds Strawberry Hollow's systems, shared assets, and authoring tools. Designers and AI contributors use Strawberry Hollow to build, refine, and playtest its worlds. A designer should be able to shape a complete level in the game without opening Godot.
@@ -106,9 +108,9 @@ Keep three reviews distinct.
 
 1. **Design approval** covers the specification, world format, permissions, publishing workflow, and migration inventory.
 2. **Pilot review** covers the First Steps slice in-game, save/reopen, cross-boundary editing, collaboration as scoped, and an exported playtest.
-3. **Retirement approval** follows a complete inventory and verification of Scene Builder and Chibi River workflows with the replacements enabled.
+3. **Retirement approval** follows a complete inventory and verification of each editor workflow, with a separate owner decision for Scene Builder under #173 and Chibi Water under #174.
 
-Design prototypes establish interaction direction. They do not verify Godot behavior or replace the required in-game reviews. Keep Scene Builder and Chibi River available until each active workflow has a verified replacement or an explicit owner-approved retirement.
+Design prototypes establish interaction direction. They do not verify Godot behavior or replace the required in-game reviews. The Scene Builder workflow dispositions and removal are tracked on #173. Chibi Water remains within the separate workflow review on #174.
 
 ## Existing work and open decisions
 
@@ -127,7 +129,7 @@ Resolve these questions in delivery issues before implementing dependent behavio
 - Day/night preview semantics and whether any environmental simulation advances during a preview.
 - Water quantity, overflow, sources, rainfall, and persistence. Overflow remains provisional, and player-engineered water systems are later work.
 - How terrain and foliage edits interact with existing authored vegetation, collision refresh, and large-world performance.
-- Which active Scene Builder and Chibi River workflows migrate or receive explicit retirement approval.
+- Which Chibi Water workflows migrate or receive a separate owner decision; #173 records the Scene Builder dispositions.
 
 ## Delivery map
 
@@ -152,7 +154,7 @@ Start with #161. Agree on a sample manifest, stable IDs, catalog compatibility a
 
 After the fixture is agreed, the revision and camera teams can work in parallel. Agree on host authority and undo with collaboration and AI contributors while defining edit commands. Once the shell and commands are stable, placement and sculpting can proceed in separate worktrees. Keep one integrator for the tool registry, shared scenes and test fixtures. Start local Atlas work against the same loader. Water and collaboration can progress independently of the first exported pilot unless the owner adds them to its review.
 
-Keep the detailed migration checklist on [#103](https://github.com/NoobletsGaming/strawberry-hollow/issues/103). Each child needs its own approved implementation plan. A closed child does not authorise removing either editor plugin.
+Keep the detailed migration checklist on [#103](https://github.com/NoobletsGaming/strawberry-hollow/issues/103). Each child needs its own approved implementation plan. A closed child does not authorise changes outside its approved plugin scope; #173 and #174 keep their editor workflows separately tracked.
 
 ## Related references
 

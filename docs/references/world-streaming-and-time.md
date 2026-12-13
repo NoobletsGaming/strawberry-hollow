@@ -4,7 +4,7 @@ The streaming fixture exercises gameplay chunks independently of the resident Te
 
 ## Terrain and gameplay chunks
 
-Keep gameplay chunks as the default content streaming unit over a continuous Terrain3D surface. A gameplay chunk owns its local placements, reusable feature instances, and nearby actors. Shared feature scenes remain in the feature library. The level or chunk owns the placement records and tuning. Scene Builder remains the editor catalog for shared scenes and Rooftop Gym fixtures, while player build eligibility stays in the in-game build rules.
+Keep gameplay chunks as the default content streaming unit over a continuous Terrain3D surface. A gameplay chunk owns its local placements, reusable feature instances, and nearby actors. Shared feature scenes remain in the feature library. The level or chunk owns the placement records and tuning. Designer Mode uses trusted catalog IDs for local authored worlds; Godot level scenes can instance shared features directly. Player build eligibility stays in the in-game build rules.
 
 Keep terrain residency and gameplay object residency as separate budgets. Terrain3D 1.1 stores sparse region data and loads allocated regions into memory and VRAM. Its `max_regions` setting limits the regions rendered by its shader. The installed release has no runtime region-residency streaming workflow. Keep a continuous Terrain3D node while gameplay chunk scenes load and unload, and measure terrain RAM and VRAM separately. Revisit Terrain3D region residency after the project verifies a compatible release and workflow. See the pinned [Terrain3D 1.1 performance guide](https://terrain3d.readthedocs.io/en/1.1/docs/performance.html) and [Terrain3D region model](https://terrain3d.readthedocs.io/en/1.1/docs/introduction.html).
 
@@ -73,7 +73,7 @@ The prototype is ready to guide a larger implementation when it demonstrates all
 
 ## Further reading
 
-- [World authoring and editor previews](world-authoring-and-editor.md) for shared feature ownership, Scene Builder, and editor preview limits.
+- [World authoring and editor previews](world-authoring-and-editor.md) for shared feature ownership, Designer Mode, direct scene placement, and editor preview limits.
 - [Woodland Terrain3D guide](../../features/terrain/woodland/README.md) for region layout, current data directories, and the two current terrain scenes.
 - [Terrain3D vendor record](../../addons/terrain_3d/VENDOR.md) for the installed 1.1.0 release, its declared Godot compatibility, and license.
 - [Godot background loading](https://docs.godotengine.org/en/4.7/tutorials/io/background_loading.html) for threaded resource requests and status polling.

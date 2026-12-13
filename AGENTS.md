@@ -99,7 +99,7 @@ Load the skills relevant to the current target. Their linked references distingu
 
 | Work | Skill |
 | --- | --- |
-| Terrain3D, Scene Builder, shared assets, editor previews, chunks, or world time | [`chibi-world-authoring`](.agents/skills/chibi-world-authoring/SKILL.md) |
+| Terrain3D, Designer authoring, shared assets, editor previews, chunks, or world time | [`chibi-world-authoring`](.agents/skills/chibi-world-authoring/SKILL.md) |
 | XP, skill levels, unlocks, or credit for completed activities | [`chibi-activity-progression`](.agents/skills/chibi-activity-progression/SKILL.md) |
 | Planting, placing or upgrading structures, or saving player edits | [`chibi-colony-building`](.agents/skills/chibi-colony-building/SKILL.md) |
 | Chibi’s motion and reactions, villager jobs, or typed transitions | [`chibi-actor-state-machines`](.agents/skills/chibi-actor-state-machines/SKILL.md) |
@@ -120,7 +120,7 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 
 - Build every system and feature as a global, reusable system that all levels can use, unless the user says otherwise. Do not build one-off versions for a single level. Put shared code, shaders, and resources under `features/`. Levels place the shared feature and keep only their placements and local overrides, such as palettes or tuning. The shared sky and world clock are an example: `features/sky/` and the `WorldClock` autoload.
 - Use one shared library of reusable assets and feature scenes across levels. Levels and chunks own placements and local tuning. Give each new placeable feature one entry scene at its folder root and group private supporting files underneath as needed.
-- Scene Builder is the editor placement catalog for shared scenes. Register Rooftop Gym test fixtures there as they are added. Reuse the playable feature scene when testing a mechanic in the gym. In-game build options can reference the same definitions and apply player unlocks and permissions.
+- Designer Mode is the in-game placement catalog for local authored worlds. Its cards use stable asset IDs and existing reusable feature scenes. Levels own placements and tuning. Instance shared scenes directly in Godot when composing levels or Rooftop Gym fixtures. In-game build options can reference the same definitions and apply player unlocks and permissions.
 - Time-based world systems use one authoritative world clock across players and chunks. Derive growth, schedules, and environmental changes from that clock and saved timestamps. Editor time previews evaluate a chosen time without changing the live clock. See [world streaming and time](docs/references/world-streaming-and-time.md).
 - First-party reusable mechanisms go in `addons/sh_<name>/` and stay generic: no Chibi code, no reads of the game's autoloads or classes, and no paths into `features/`, `levels/` or `ui/`. Chibi content and configuration go in `features/`. `features/living_world/` composes the world session. Each `sh_*` addon has a boundary test in `tests/<addon>/` that fails on a forbidden dependency.
 - Every addon we write (`addons/sh_*`, and our own editor plugins) has a `README.md` at its root. It covers what the addon is for, how to use it with a short example, and everything it exposes: public classes and their methods, signals, the callbacks or overrides a user implements, and any files it writes. Change the README in the same pull request as the code it describes.
@@ -154,7 +154,7 @@ their approved issue scope and enforce game policy at execution time.
 | `features/items/` | Pickups shared across levels, including the strawberry. |
 | `levels/rooftop_gym/` | The gym scene, course layout, spawns, palette, sky, pool, tower, wind tunnel, and rooftop-specific assemblies. |
 | `features/terrain/woodland/` | Shared woodland materials and the [Terrain3D starter guide](features/terrain/woodland/README.md). Each level owns its terrain data. |
-| `Data/scene_builder/` | Editor placement catalog. The current [collection guide](Data/scene_builder/README.md) covers First Steps woodland props and reusable gameplay scenes. Register gym fixtures here when they are added. |
+| `config/designer_placement_catalog.json` and `features/world_loading/authored_world_catalog.gd` | Trusted in-game placement cards and their stable asset IDs. Levels own authored scene placements and tuning; reusable gameplay scenes live under `features/`. |
 | `ui/` and `settings/` | Start at `ui/menu/main_menu.tscn`. The controller lives in `ui/menu/scripts/`. Under `ui/menu/`, use `title/` for title presentation, `atlas/` for destinations and launch transitions, `options/` for title settings, `journal/` for pause and Gear, and `character/` for the editor and thumbnails. Menu art lives in `ui/menu/art/`, touch controls in `ui/hud/`, and persisted preferences in the GameSettings autoload. |
 | `assets/` and sibling `source-art/` | Shared runtime models, audio, fonts, and the self-contained woodland kit live in `assets/`. Editable masters and regeneration inputs live under resources/ in the separate sibling source-art checkout. |
 | `addons/` | Vendored Godot integrations and editor plugins, and first-party `sh_*` addons. Keep upstream files, version information, and licenses together. First-party addons are generic: no game code. |

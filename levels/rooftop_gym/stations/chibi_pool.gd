@@ -51,7 +51,7 @@ const PALETTE := preload("res://levels/rooftop_gym/scripts/rooftop_palette.gd")
 ## Disabled by default so existing pool instances keep their sealed side wall.
 @export var underwater_east_opening: bool = false
 ## Adds the dry deck infill used by the authored Rooftop Gym opening.
-## Keep this disabled for the standalone Scene Builder fixture.
+## Keep this disabled for standalone placement in an open area.
 @export var fit_existing_deck: bool = true
 
 var water_body: WaterBody3D
