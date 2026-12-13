@@ -74,16 +74,30 @@ func _run_host() -> void:
 	if not _check(atlas != null and _press(atlas, "LaunchButton") and await _has_scene(ROOFTOP),
 			"Title and Atlas Play load Rooftop Gym"):
 		return
-	if not _check(await _until(_lan.is_host) and _lan.host_mode == &"private",
-			"Rooftop Gym opens a fresh Private host"):
+	if not await _check_launched_solo("Rooftop Gym"):
 		return
 	if not await _open_session():
 		return
+	_check(await _until(func() -> bool: return _session_shows("Rooftop Gym", "Playing solo")),
+		"The solo Session page shows Rooftop Gym, daytime, and Playing solo")
+	var open_offered := current_scene.find_child("LanAccessButton", true, false) as Button
+	_check(open_offered != null and open_offered.is_visible_in_tree() and open_offered.text == "Open to LAN",
+		"The solo Strawberry tab offers Open to LAN")
+	await _capture("host-solo-session")
+	_check(not _visible_button(current_scene, "ChangeRegionButton"),
+		"Change Region is hidden while playing solo")
+	_mark("host-solo")
+	if not await _wait_mark("guest-refused", 60000):
+		return
+	_check(not _lan.is_host() and _lan.hosting_state == LanRuntime.HOSTING_SOLO,
+		"A refused join leaves the solo host without a listener")
+	if not await _open_to_lan():
+		return
 	_check(await _until(func() -> bool: return _session_shows("Rooftop Gym", HOST_NAME)),
-		"The Session page shows Rooftop Gym, daytime, and the local host")
+		"Once open to LAN, the Session page lists the local host")
+	await _capture("host-open-to-lan")
 	_check(not _visible_button(current_scene, "ChangeRegionButton"),
 		"Change Region is hidden when Rooftop is the only production LAN destination")
-
 	OS.set_environment(CATALOG_ENV, TEST_CATALOG)
 	var lan_session := current_scene.find_child("LanSession", true, false)
 	if lan_session != null:
@@ -92,12 +106,6 @@ func _run_host() -> void:
 		"The test-only second region exposes Change Region for transfer coverage")
 	_check(not _lan.request_region_transfer(&"first_steps"),
 		"A stale request for retired First Steps cannot start a LAN transfer")
-	_mark("host-private")
-	if not await _wait_mark("guest-refused"):
-		return
-	if not await _open_public():
-		return
-	_press(current_scene, "AccessDialogCloseButton")
 	_mark("host-public")
 	if not await _wait_mark("guest-joined"):
 		return
@@ -188,10 +196,33 @@ func _run_host() -> void:
 			and await _has_scene(TITLE) and not _lan.is_host(),
 		"Returning to the title ends the live host session")
 	await _wait_mark("guest-ended")
+	var relaunch_atlas := await _open_atlas()
+	if not _check(relaunch_atlas != null and _select_destination(relaunch_atlas, &"rooftop_gym")
+			and _press(relaunch_atlas, "LaunchButton") and await _has_scene(ROOFTOP),
+			"The host relaunches Rooftop Gym after leaving a LAN session"):
+		return
+	if not await _check_launched_solo("A relaunched Rooftop Gym"):
+		return
+	if not await _open_to_lan():
+		return
+	var close_visible := func() -> bool: return _visible_button(current_scene, "CloseLanButton")
+	var back_to_solo := func() -> bool:
+		return _lan.hosting_state == LanRuntime.HOSTING_SOLO and not _lan.is_host()
+	var dialog_ready := _press(current_scene, "LanAccessButton") and await _until(close_visible)
+	for _frame in 3:
+		await process_frame
+	await _capture("host-session-access")
+	_check(dialog_ready and _press_gui(current_scene, "CloseLanButton") and await _until(back_to_solo),
+		"Close LAN from the Strawberry tab returns the host to solo play")
+	_check(_lan.current_region_id == &"rooftop_gym" and await _port_is_free(),
+		"Closing LAN keeps the region attached and releases the LAN port")
+	var open_button := current_scene.find_child("LanAccessButton", true, false) as Button
+	_check(open_button != null and open_button.text == "Open to LAN",
+		"The Strawberry tab offers Open to LAN again after closing")
 
 
 func _run_guest() -> void:
-	if not await _wait_mark("host-private"):
+	if not await _wait_mark("host-solo"):
 		return
 	var atlas := await _open_atlas()
 	if not _check(atlas != null and StringName(str(atlas.get("selected_destination_id"))) == &"rooftop_gym",
@@ -208,9 +239,9 @@ func _run_guest() -> void:
 		return
 	if not await _submit_join(atlas):
 		return
-	_check(await _until(func() -> bool: return _last_reason == &"host_private")
+	_check(await _until(func() -> bool: return _last_reason == &"host_unavailable", 50000)
 			and current_scene.scene_file_path == TITLE,
-		"Private access rejects the connection and leaves the guest on the Atlas")
+		"A solo host has no listener, so Join by IP fails and the guest stays on the Atlas")
 	_mark("guest-refused")
 	if not await _wait_mark("host-public"):
 		return
@@ -595,13 +626,32 @@ func _drag_map(start: Vector2, finish: Vector2) -> void:
 	await process_frame
 
 
-func _open_public() -> bool:
-	if not _visible_button(current_scene, "PublicAccessButton"):
-		_press(current_scene, "ValleyAccessButton")
-	await process_frame
-	return _check(_press_gui(current_scene, "PublicAccessButton")
-			and await _until(func() -> bool: return _lan.host_mode == &"public"),
-		"The host opens LAN access from the strawberry tab")
+func _open_to_lan() -> bool:
+	if not await _open_session():
+		return false
+	var open_ready := func() -> bool:
+		var button := current_scene.find_child("LanAccessButton", true, false) as Button
+		return button != null and button.is_visible_in_tree() and button.text == "Open to LAN"
+	return _check(await _until(open_ready) and _press_gui(current_scene, "LanAccessButton")
+			and await _until(func() -> bool: return _lan.hosting_state == LanRuntime.HOSTING_OPEN)
+			and _lan.is_host() and _lan.host_mode == LanRuntime.HOST_MODE_PUBLIC,
+		"The host opens to LAN from the Strawberry tab")
+
+
+func _check_launched_solo(label: String) -> bool:
+	for _frame in 10:
+		await process_frame
+	return _check(not _lan.is_host() and _lan.hosting_state == LanRuntime.HOSTING_SOLO
+			and _lan.current_region_id == &"rooftop_gym" and await _port_is_free(),
+		"%s launches solo without binding the LAN port" % label)
+
+
+func _port_is_free() -> bool:
+	var probe := ENetMultiplayerPeer.new()
+	var port := int(ProjectSettings.get_setting("chibi/lan/port", 24791))
+	var error := probe.create_server(port, 1, LanRuntime.CHANNEL_COUNT)
+	probe.close()
+	return error == OK
 
 
 func _resume() -> void:
@@ -740,8 +790,8 @@ func _wait_for_own_atlas() -> bool:
 	return await _until(atlas_restored, 15000)
 
 
-func _wait_mark(name: String) -> bool:
-	return _check(await _until(func() -> bool: return FileAccess.file_exists(_folder.path_join(name)), 45000),
+func _wait_mark(name: String, timeout_ms := 45000) -> bool:
+	return _check(await _until(func() -> bool: return FileAccess.file_exists(_folder.path_join(name)), timeout_ms),
 		"Reached the shared %s checkpoint" % name)
 
 

@@ -124,8 +124,8 @@ var _presentation_frozen := false
 var _frozen_presentation_hour := 0.0
 var _has_presentation_moon_override := false
 var _presentation_moon_override := 0.5
-## Mirrored from the active HUD's solo-session policy. The app-level LAN
-## listener can be hosting in the background during ordinary solo play, so
+## Mirrored from the active HUD's solo-session policy. A host that has opened
+## to LAN with no guest connected is still playing solo, so
 ## `ColonyLan.is_host()` is not an authority for gameplay multiplayer state.
 var _presentation_multiplayer_active := false
 

@@ -36,7 +36,8 @@ const MAIN_MENU_SCRIPT_PATH := "res://ui/menu/scripts/main_menu.gd"
 var touch_visible := false
 var menu_open := false
 
-signal colony_lan_access_mode_requested(mode: StringName)
+## The Strawberry tab asked to open (true) or close (false) LAN hosting.
+signal lan_hosting_requested(open: bool)
 signal lan_change_region_requested
 signal lan_transfer_response_requested(follow: bool)
 
@@ -499,7 +500,7 @@ func _prepare_journal() -> void:
 		_journal.quit_to_main_menu_requested.connect(_quit_to_main_menu, CONNECT_DEFERRED)
 		_journal.toggle_touch_requested.connect(func() -> void: set_touch_visible(not touch_visible))
 		_journal.toggle_inspector_requested.connect(_toggle_state_debugger)
-		_journal.colony_lan_access_mode_requested.connect(colony_lan_access_mode_requested.emit)
+		_journal.lan_hosting_requested.connect(lan_hosting_requested.emit)
 		_journal.lan_change_region_requested.connect(lan_change_region_requested.emit)
 		_journal.lan_transfer_response_requested.connect(lan_transfer_response_requested.emit)
 		if _level_map_geometry != null:

@@ -1,13 +1,13 @@
 extends PaperDialog
 
-signal access_mode_requested(mode: StringName)
+## The host confirmed Close LAN. A connected guest is asked to confirm first.
+signal close_lan_requested
 signal close_requested
 
 var _details: Dictionary = {}
 var _status_label: Label
-var _mode_row: HBoxContainer
-var _private_button: Button
-var _public_button: Button
+var _close_lan_button: Button
+var _confirming_close := false
 var _address_label: Label
 var _address_selector: OptionButton
 var _copy_button: Button
@@ -24,22 +24,6 @@ func _ready() -> void:
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.custom_minimum_size.y = 54.0
 	body.add_child(_status_label)
-	_mode_row = HBoxContainer.new()
-	_mode_row.name = "AccessModeRow"
-	_mode_row.add_theme_constant_override("separation", 10)
-	body.add_child(_mode_row)
-	_private_button = _make_action_button("PrivateAccessButton", "Private")
-	_private_button.accessibility_name = "Private session access"
-	_private_button.accessibility_description = "Close guest joins for this region."
-	_private_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mode_row.add_child(_private_button)
-	_private_button.pressed.connect(access_mode_requested.emit.bind(&"private"))
-	_public_button = _make_action_button("PublicAccessButton", "Public")
-	_public_button.accessibility_name = "Public session access"
-	_public_button.accessibility_description = "Allow one guest to join this region over the local network."
-	_public_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mode_row.add_child(_public_button)
-	_public_button.pressed.connect(access_mode_requested.emit.bind(&"public"))
 	var address_row := HBoxContainer.new()
 	address_row.name = "AddressRow"
 	address_row.add_theme_constant_override("separation", 10)
@@ -61,6 +45,11 @@ func _ready() -> void:
 	_copy_button.custom_minimum_size.x = 112.0
 	_copy_button.pressed.connect(_copy_address)
 	address_row.add_child(_copy_button)
+	_close_lan_button = _make_action_button("CloseLanButton", "Close LAN")
+	_close_lan_button.accessibility_name = "Close LAN"
+	_close_lan_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_close_lan_button.pressed.connect(_on_close_lan_pressed)
+	body.add_child(_close_lan_button)
 	_close_button = add_action("AccessDialogCloseButton", "Back to Journal")
 	_close_button.custom_minimum_size = Vector2(220.0, 50.0)
 	_close_button.pressed.connect(close_requested.emit)
@@ -70,6 +59,7 @@ func _ready() -> void:
 
 func present(details: Dictionary) -> void:
 	_details = details.duplicate(true)
+	_confirming_close = false
 	_render_details()
 	show()
 	call_deferred("focus_initial_control")
@@ -78,7 +68,7 @@ func present(details: Dictionary) -> void:
 func focus_initial_control() -> void:
 	if not is_inside_tree() or not is_visible_in_tree():
 		return
-	var control := _private_button if _mode_row.visible else _close_button
+	var control := _copy_button if _copy_button.visible else _close_button
 	if is_instance_valid(control) and control.is_inside_tree() and control.is_visible_in_tree():
 		control.grab_focus()
 
@@ -94,15 +84,20 @@ func _render_details() -> void:
 	var previous_address := _join_address
 	var role := StringName(_details.get("role", &""))
 	var is_host := role == &"host"
-	var mode := StringName(_details.get("mode", &"private"))
 	var region_name := str(_details.get("region_name", "the current region")).strip_edges()
 	if region_name.is_empty():
 		region_name = "the current region"
-	_mode_row.visible = is_host
-	_private_button.disabled = not is_host
-	_public_button.disabled = not is_host
-	BUTTON_STYLE.apply(_private_button, BUTTON_STYLE.Role.ACTION, mode == &"private")
-	BUTTON_STYLE.apply(_public_button, BUTTON_STYLE.Role.ACTION, mode == &"public")
+	if not is_host or not _has_connected_guest():
+		_confirming_close = false
+	_close_lan_button.visible = is_host
+	if _confirming_close:
+		_close_lan_button.text = "End visit and close LAN"
+		_close_lan_button.accessibility_description = \
+			"Your guest returns to their Atlas and you keep playing solo."
+	else:
+		_close_lan_button.text = "Close LAN"
+		_close_lan_button.accessibility_description = \
+			"Stop hosting and keep playing %s solo." % region_name
 	_join_addresses.clear()
 	_join_address = ""
 	_address_selector.clear()
@@ -114,8 +109,8 @@ func _render_details() -> void:
 		_status_label.text = "Connected as a guest to %s." % region_name
 	elif not is_host:
 		_status_label.text = "Session access is available to the host."
-	elif mode == &"private":
-		_status_label.text = "Private · joins are closed. Only the host can enter this region."
+	elif _confirming_close:
+		_status_label.text = "Closing LAN ends your guest's visit and sends them back to their Atlas."
 	else:
 		var addresses: Array = _details.get("addresses", [])
 		for value in addresses:
@@ -123,9 +118,9 @@ func _render_details() -> void:
 			if not address.is_empty():
 				_join_addresses.append(address)
 		if not bool(_details.get("available", false)) or _join_addresses.is_empty():
-			_status_label.text = "Public is selected, but no local IPv4 address is available."
+			_status_label.text = "Open to LAN, but no local IPv4 address is available."
 		else:
-			_status_label.text = "Public · share one of these local IPv4 addresses with a friend."
+			_status_label.text = "Open to LAN · share one of these local IPv4 addresses with a friend."
 			var selected_index := _join_addresses.find(previous_address)
 			if selected_index < 0:
 				selected_index = 0
@@ -141,6 +136,25 @@ func _render_details() -> void:
 			_copy_button.accessibility_description = "Copy the selected local session IP, %s." % _join_address
 			_copy_button.show()
 	_wire_focus()
+
+
+func _has_connected_guest() -> bool:
+	var players: Array = _details.get("players", [])
+	for entry in players:
+		if entry is Dictionary and not bool(entry.get("local", false)) \
+				and bool(entry.get("connected", false)):
+			return true
+	return false
+
+
+func _on_close_lan_pressed() -> void:
+	if _has_connected_guest() and not _confirming_close:
+		_confirming_close = true
+		_render_details()
+		_close_lan_button.grab_focus()
+		return
+	_confirming_close = false
+	close_lan_requested.emit()
 
 
 func _on_address_selected(index: int) -> void:
@@ -160,13 +174,12 @@ func _copy_address() -> void:
 
 func _wire_focus() -> void:
 	var focusable: Array[Control] = []
-	if _mode_row.visible:
-		focusable.append(_private_button)
-		focusable.append(_public_button)
 	if _address_selector.visible:
 		focusable.append(_address_selector)
 	if _copy_button.visible:
 		focusable.append(_copy_button)
+	if _close_lan_button.visible:
+		focusable.append(_close_lan_button)
 	focusable.append(_close_button)
 	trap_focus(focusable)
 
