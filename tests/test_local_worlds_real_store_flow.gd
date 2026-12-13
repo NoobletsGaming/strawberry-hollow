@@ -32,6 +32,7 @@ var _touch_pointer := MenuTouchPointer.new()
 var _menu: MainMenuScript
 var _atlas: AtlasPreviewScript
 var _view: MyWorldsViewScript
+var _raw_touch_activation_count := 0
 var _mobile := false
 var _checks := 0
 var _failures := 0
@@ -722,7 +723,15 @@ func _activate_button(button: BaseButton) -> void:
 		_check(false, "cannot activate a missing or disabled button")
 		return
 	if _mobile:
+		var button_name := button.name
+		var activations_before := _raw_touch_activation_count
+		var callback := Callable(self, "_record_raw_touch_activation")
+		button.pressed.connect(callback)
 		await _tap_with_raw_touch(button)
+		if is_instance_valid(button) and button.pressed.is_connected(callback):
+			button.pressed.disconnect(callback)
+		_check(_raw_touch_activation_count == activations_before + 1,
+			"landscape raw touch should activate %s" % button_name)
 	else:
 		button.pressed.emit()
 		await process_frame
@@ -730,8 +739,12 @@ func _activate_button(button: BaseButton) -> void:
 
 func _tap_with_raw_touch(control: Control) -> void:
 	control.grab_focus()
-	await process_frame
-	var position := control.get_global_rect().get_center()
+	if not await _wait_for_touch_layout(control):
+		return
+	# InputEventScreenTouch.position is in viewport coordinates. The global rect
+	# omits canvas-layer and viewport transforms, which can diverge on native
+	# high-DPI landscape exports. Use the transformed center of the control.
+	var position := control.get_global_transform_with_canvas() * (control.size * 0.5)
 	var press := InputEventScreenTouch.new()
 	press.index = 0
 	press.position = position
@@ -744,6 +757,39 @@ func _tap_with_raw_touch(control: Control) -> void:
 	release.pressed = false
 	_touch_pointer.forward(root, release)
 	await process_frame
+
+
+func _wait_for_touch_layout(control: Control) -> bool:
+	if not is_instance_valid(control) or not control.is_visible_in_tree():
+		return false
+	var previous_transform := control.get_global_transform_with_canvas()
+	var previous_size := control.size
+	var stable_frames := 0
+	var deadline := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < deadline and stable_frames < 2:
+		await process_frame
+		if not is_instance_valid(control) or not control.is_visible_in_tree():
+			return false
+		var current_transform := control.get_global_transform_with_canvas()
+		var current_size := control.size
+		if _transforms_equal_approximately(current_transform, previous_transform) \
+				and current_size.is_equal_approx(previous_size):
+			stable_frames += 1
+		else:
+			stable_frames = 0
+		previous_transform = current_transform
+		previous_size = current_size
+	return stable_frames >= 2
+
+
+func _transforms_equal_approximately(left: Transform2D, right: Transform2D) -> bool:
+	return left.x.is_equal_approx(right.x) \
+		and left.y.is_equal_approx(right.y) \
+		and left.origin.is_equal_approx(right.origin)
+
+
+func _record_raw_touch_activation() -> void:
+	_raw_touch_activation_count += 1
 
 
 func _argument_value(args: PackedStringArray, key: String, fallback: String) -> String:
