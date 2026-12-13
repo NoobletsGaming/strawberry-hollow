@@ -12,6 +12,7 @@ const HEIGHT_SAMPLES_PER_CELL := 4096
 const TERRAIN_REGION_SIZE := 64
 const TERRAIN_VERTEX_SPACING := 1.0
 const TERRAIN_COLLISION_MASK := 1
+const DESIGNER_SELECTION_COLLISION_LAYER := 1 << 19
 const MAX_STAGE_CELLS := 64
 
 const RunnerLevelEntry := preload("res://features/runner/movement/chibi_runner_level_entry.gd")
@@ -583,9 +584,9 @@ func _validate_authoring_move(before: Dictionary, after: Dictionary,
 	if footprint.size.x <= 0.0 or footprint.size.y <= 0.0 or footprint.size.z <= 0.0:
 		return &"asset_footprint_unavailable"
 	var asset_id := str(after.get("asset_id", ""))
-	if not AuthoredWorldCatalog.ASSET_DEFINITIONS.has(asset_id):
+	var definition := AuthoredWorldCatalog.asset_definition(asset_id)
+	if definition.is_empty():
 		return &"asset_not_registered"
-	var definition: Dictionary = AuthoredWorldCatalog.ASSET_DEFINITIONS[asset_id]
 	var scale := float(after.get("scale", 1.0))
 	if not is_finite(scale) or scale < float(definition.scale_min) \
 			or scale > float(definition.scale_max):
@@ -1173,8 +1174,15 @@ func _build_chunk_from_snapshot(cell: Vector2i, snapshot: Dictionary,
 		var asset_id := str(placement.get("asset_id", ""))
 		var packed: PackedScene = asset_scenes.get(asset_id) as PackedScene
 		if packed == null:
-			chunk_root.free()
-			return null
+			var resolved := AuthoredWorldCatalog.resolve_asset_scenes([asset_id])
+			if not bool(resolved.get("ok", false)):
+				chunk_root.free()
+				return null
+			packed = resolved.assets.get(asset_id) as PackedScene
+			if packed == null:
+				chunk_root.free()
+				return null
+			asset_scenes[asset_id] = packed
 		var instantiated: Node = packed.instantiate()
 		if not instantiated is Node3D:
 			if is_instance_valid(instantiated):
@@ -1194,8 +1202,28 @@ func _build_chunk_from_snapshot(cell: Vector2i, snapshot: Dictionary,
 		instance.scale = Vector3.ONE * uniform_scale
 		if asset_id == "station.balance_beam" and placement.overrides.has("beam_length"):
 			instance.set("beam_length", float(placement.overrides.beam_length))
+		_add_designer_selection_proxy(instance, placement)
 		chunk_root.add_child(instance)
 	return chunk_root
+
+
+func _add_designer_selection_proxy(instance: Node3D, placement: Dictionary) -> void:
+	var bounds := AuthoredWorldCatalog.footprint_local_bounds(placement)
+	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0 or bounds.size.z <= 0.0:
+		return
+	var area := Area3D.new()
+	area.name = "DesignerSelectionProxy"
+	area.collision_layer = DESIGNER_SELECTION_COLLISION_LAYER
+	area.collision_mask = 0
+	area.input_ray_pickable = true
+	var shape := CollisionShape3D.new()
+	shape.name = "Bounds"
+	var box := BoxShape3D.new()
+	box.size = bounds.size
+	shape.shape = box
+	shape.position = bounds.position + bounds.size * 0.5
+	area.add_child(shape)
+	instance.add_child(area)
 
 
 func _wait_for_cells_ready(cells: Array[Vector2i]) -> bool:

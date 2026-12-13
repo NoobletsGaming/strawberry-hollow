@@ -10,7 +10,7 @@ authority, streaming, lighting presentation, catalog content, and saving.
 
 Copy `addons/sh_world_editor/` into a Godot 4.7 project. The addon uses only
 Godot's built-in GDScript, 3D nodes, and Controls. It has no plugin, autoload,
-renderer, or external addon dependency. This release is **0.1.0** (`VERSION`);
+renderer, or external addon dependency. This release is **0.2.0** (`VERSION`);
 the checked project uses Godot 4.7.2 stable.
 
 No project setting is required. If the host enables **Emulate Touch From Mouse**,
@@ -67,7 +67,7 @@ orbit-centred focus, return-to-player, and accepted focus hits.
 
 | Type | Public members |
 | --- | --- |
-| `ShWorldEditorSession` | `VERSION == "0.1.0"`; `configure(options) -> bool`, `begin() -> bool`, `close(reason = &"requested")`, `set_write_access(allowed, reason = "")`, `set_history_state(can_undo, can_redo, undo_label = "", redo_label = "")`, `report_command_result(result)`, `set_active_tool(tool) -> bool`, `cancel_active_tool(reason)`, `focus_at_screen_position(position) -> ShWorldEditorFocusResult`, `focus_view_center()`, `return_to_runner() -> bool`, `toggle_top_view() -> bool`, and `set_lighting_preview_state(hour, playing)`. Read `camera`, `toolbar`, and `is_open`. Emits `focus_requested`, `ground_focus_changed(world_position)`, `top_view_changed(enabled)`, `return_to_runner_requested`, `pan_mode_changed(enabled)`, `undo_requested`, `redo_requested`, `lighting_hour_changed(hour)`, `lighting_playback_changed(playing)`, `exit_requested`, `tool_operation_requested(operation)`, `tool_cancelled(reason)`, `session_started`, `session_closing(reason)`, and `session_closed(reason)`. |
+| `ShWorldEditorSession` | `VERSION == "0.2.0"`; `configure(options) -> bool`, `begin() -> bool`, `close(reason = &"requested")`, `set_write_access(allowed, reason = "")`, `set_history_state(can_undo, can_redo, undo_label = "", redo_label = "")`, `report_command_result(result)`, `set_active_tool(tool) -> bool`, `cancel_active_tool(reason)`, `add_overlay_control(control) -> bool`, `remove_overlay_control(control)`, `register_interactive_control(control) -> bool`, `unregister_interactive_control(control)`, `focus_at_screen_position(position) -> ShWorldEditorFocusResult`, `focus_view_center()`, `return_to_runner() -> bool`, `toggle_top_view() -> bool`, and `set_lighting_preview_state(hour, playing)`. Read `camera`, `toolbar`, and `is_open`. Emits `focus_requested`, `ground_focus_changed(world_position)`, `top_view_changed(enabled)`, `return_to_runner_requested`, `pan_mode_changed(enabled)`, `undo_requested`, `redo_requested`, `lighting_hour_changed(hour)`, `lighting_playback_changed(playing)`, `exit_requested`, `tool_operation_requested(operation)`, `tool_cancelled(reason)`, `session_started`, `session_closing(reason)`, and `session_closed(reason)`. |
 | `ShWorldEditorSessionOptions` | Theme and optional toolbar scene; `show_lighting_controls`, `show_history_controls`, `return_button_label`, safe-area insets (left, top, right, bottom in viewport pixels), initial preview hour/play state, touch Pan default, and bounded camera distance defaults. Set `focus_query(screen_position) -> ShWorldEditorFocusResult` and `runner_position_query() -> Vector3` callables. |
 | `ShWorldEditorFocusResult` | `hit(position)`, `not_ready(reason)`, and `miss(reason)`. Read `status`, `world_position`, and `reason`. `HIT`, `NOT_READY`, and `MISS` are distinct; only `HIT` moves the camera. |
 | `ShWorldEditorOperation` | `preview(payload)`, `apply(payload)`, and `cancel(payload = null, reason = &"cancelled")`; read `kind`, `payload`, and `cancellation_reason`. The payload is opaque to this addon. |
@@ -106,9 +106,12 @@ and pause guards in place through `session_closing` and clear them after
   cancels an active preview immediately, even if that contact begins over a
   toolbar control. Captured fingers cannot start or finish a tool action after
   multitouch takes over. All fingers must lift before the next tool press.
-- UI: controls use native screen-touch events; interactive toolbar contacts are
-  excluded from single-finger camera and tool gestures. The host can pass safe
-  area insets and a theme for the target device and art direction.
+- UI: controls use native screen-touch events; interactive toolbar contacts
+  and registered overlay rectangles are excluded from single-finger camera and
+  tool gestures. `add_overlay_control()` attaches a game-owned Control to the
+  session's CanvasLayer and registers it for touch, wheel, and world-tool
+  isolation. Call `remove_overlay_control()` when the host removes that UI.
+  The host can pass safe area insets and a theme for the target device.
 - Lighting: the slider and Play/Pause buttons emit local preview intents. The
   game binds them to its presentation layer and clears that preview on close.
   They never mutate a world clock or save lighting.

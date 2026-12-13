@@ -19,7 +19,7 @@ signal session_started
 signal session_closing(reason: StringName)
 signal session_closed(reason: StringName)
 
-const VERSION := "0.1.0"
+const VERSION := "0.2.0"
 const DEFAULT_TOOLBAR_SCENE := preload("res://addons/sh_world_editor/sh_world_editor_toolbar.tscn")
 const MOUSE_POINTER_ID := -1
 const TOUCH_POINTER_ID_SCALE := 65536
@@ -42,6 +42,7 @@ var _camera: Camera3D
 var _canvas_layer: CanvasLayer
 var _toolbar: ShWorldEditorToolbar
 var _active_tool: ShWorldEditorTool
+var _interactive_controls: Dictionary = {}
 var _begun: bool = false
 var _closing: bool = false
 var _closed: bool = false
@@ -154,6 +155,7 @@ func close(reason: StringName = &"requested") -> void:
 		_active_tool.preview_active_changed.disconnect(_on_tool_preview_changed)
 		_active_tool.status_changed.disconnect(_on_tool_status_changed)
 		_active_tool = null
+	_interactive_controls.clear()
 	# The game uses this synchronous boundary to restore runner interest, release
 	# streaming leases, and clear input guards before this camera is removed.
 	session_closing.emit(reason)
@@ -227,6 +229,45 @@ func set_active_tool(tool: ShWorldEditorTool) -> bool:
 		_active_tool = null
 		return false
 	return true
+
+
+## Add a scene-scoped overlay and register it so camera and tool gestures stay
+## out of the overlay's interactive area. The caller owns the Control lifetime.
+func add_overlay_control(control: Control) -> bool:
+	if not is_open or control == null or not is_instance_valid(control) \
+			or _canvas_layer == null or control.get_parent() != null:
+		return false
+	if not register_interactive_control(control):
+		return false
+	_canvas_layer.add_child(control)
+	return true
+
+
+## Register an interactive game-owned panel or contextual bubble. Mouse wheel,
+## touch capture and world tools treat its visible rectangle as UI.
+func register_interactive_control(control: Control) -> bool:
+	if control == null or not is_instance_valid(control):
+		return false
+	var viewport := get_viewport()
+	if control.get_viewport() != viewport and control.is_inside_tree():
+		return false
+	_interactive_controls[control.get_instance_id()] = weakref(control)
+	return true
+
+
+func remove_overlay_control(control: Control) -> void:
+	if control == null or not is_instance_valid(control):
+		return
+	unregister_interactive_control(control)
+	if control.get_parent() == _canvas_layer:
+		_canvas_layer.remove_child(control)
+		control.queue_free()
+
+
+func unregister_interactive_control(control: Control) -> void:
+	if control == null or not is_instance_valid(control):
+		return
+	_interactive_controls.erase(control.get_instance_id())
 
 
 func cancel_active_tool(reason: StringName = &"cancelled") -> void:
@@ -721,7 +762,19 @@ func _push_touch_gui_event(event: InputEvent) -> void:
 
 
 func _is_over_interactive_ui(position: Vector2) -> bool:
-	return _toolbar != null and _toolbar.contains_interactive_point(position)
+	if _toolbar != null and _toolbar.contains_interactive_point(position):
+		return true
+	for id_value: Variant in _interactive_controls.keys():
+		var instance_id := int(id_value)
+		var reference: WeakRef = _interactive_controls.get(instance_id)
+		var control := reference.get_ref() as Control if reference != null else null
+		if not is_instance_valid(control):
+			_interactive_controls.erase(instance_id)
+			continue
+		if control.is_visible_in_tree() and control.mouse_filter != Control.MOUSE_FILTER_IGNORE \
+				and control.get_global_rect().has_point(position):
+			return true
+	return false
 
 
 func _is_emulated(event: InputEvent) -> bool:

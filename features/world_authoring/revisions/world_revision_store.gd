@@ -228,6 +228,9 @@ func create_local(seed_manifest: Dictionary, chunks: Dictionary) -> Result:
 	manifest["level_id"] = level_id
 	manifest["revision_id"] = revision_id
 	manifest["parent_revision_id"] = null
+	if not _promote_manifest_catalog_minor(manifest, chunks):
+		return _failure(&"invalid_catalog_requirement",
+			"The catalog requirement callback returned an invalid minor version.")
 	var index: Array[Dictionary] = []
 	var payloads: Dictionary = {}
 	for cell: Vector2i in _sorted_cells(chunks.keys()):
@@ -378,6 +381,9 @@ func _publish_snapshot(level_id: String, current: Result, snapshot: Dictionary,
 	var chunks: Dictionary = snapshot["chunks"]
 	if str(manifest.get("level_id", "")) != level_id:
 		return _failure(&"invalid_snapshot", "The snapshot level ID does not match its local directory.", current.head)
+	if not _promote_manifest_catalog_minor(manifest, chunks):
+		return _failure(&"invalid_catalog_requirement",
+			"The catalog requirement callback returned an invalid minor version.", current.head)
 	var previous: Dictionary = current.details.data
 	var previous_manifest: Dictionary = previous.manifest
 	var previous_chunks: Dictionary = previous.chunks
@@ -1059,6 +1065,38 @@ func _codec_result(method: StringName, arguments: Array) -> Variant:
 	if not maybe_callable is Callable or not maybe_callable.is_valid():
 		return null
 	return maybe_callable.callv(arguments)
+
+
+func _promote_manifest_catalog_minor(manifest: Dictionary, chunks: Dictionary) -> bool:
+	var catalog: Variant = manifest.get("catalog", null)
+	if not catalog is Dictionary:
+		return true # The format codec will return the appropriate manifest error.
+	var required := _required_catalog_minor_for_chunks(chunks)
+	if required < 0:
+		return false
+	var current := int(catalog.get("min_minor", 0))
+	if required <= current:
+		return true
+	var promoted: Dictionary = catalog.duplicate(true)
+	promoted["min_minor"] = required
+	manifest["catalog"] = promoted
+	return true
+
+
+func _required_catalog_minor_for_chunks(chunks: Dictionary) -> int:
+	var callback: Variant = _codec.get(&"required_catalog_minor_for_chunk", Callable())
+	if not callback is Callable or not callback.is_valid():
+		return 0
+	var required := 0
+	for chunk_value: Variant in chunks.values():
+		if not chunk_value is Dictionary:
+			return -1
+		var value: Variant = callback.call(chunk_value)
+		if not (value is int or value is float) or not is_finite(float(value)) \
+				or float(value) < 0.0 or float(value) > 2147483647.0:
+			return -1
+		required = maxi(required, int(value))
+	return required
 
 
 func _codec_bytes(method: StringName, arguments: Array) -> PackedByteArray:

@@ -3,7 +3,7 @@ extends "res://tests/sandboxed_test.gd"
 const StoreScript := preload("res://features/world_authoring/revisions/world_revision_store.gd")
 const FakeCodecScript := preload("res://tests/world_authoring/revisions/fake_world_codec.gd")
 
-const CATALOG := {"id": "fixture.catalog", "major": 1, "minor": 0}
+const CATALOG := {"id": "fixture.catalog", "major": 1, "minor": 2}
 const PLACEMENT_ID := "12345678-1234-4234-8234-123456789abc"
 const LEVEL_CELLS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(0, 0),
@@ -40,6 +40,31 @@ func _run() -> void:
 	var seed_manifest_bytes := FileAccess.get_file_as_bytes(root_manifest_path)
 	var seed_refs := _refs_for(created.details.data.manifest)
 	var seed_hashes := _digest_map(seed_refs)
+	_check(int(created.details.data.manifest.catalog.min_minor) == 0,
+		"a marker-0 seed without newer features keeps its requested catalog marker")
+	var promotion_chunks := _make_chunks()
+	var promotion_seed := store.create_local(_seed_metadata(), promotion_chunks)
+	_check(promotion_seed.ok, "create a second marker-0 seed for catalog promotion coverage")
+	if promotion_seed.ok:
+		var promotion_seed_bytes: PackedByteArray = promotion_seed.source.manifest_bytes
+		var promotion_snapshot := _snapshot(promotion_seed.details.data)
+		var promotion_cell := Vector2i(0, 0)
+		var promotion_chunk: Dictionary = promotion_snapshot.chunks[promotion_cell].duplicate(true)
+		promotion_chunk["required_catalog_minor_for_test"] = 2
+		promotion_snapshot.chunks[promotion_cell] = promotion_chunk
+		var promoted := store.save_local(promotion_seed.head.level_id, promotion_seed.head,
+			promotion_snapshot, [promotion_cell], StoreScript.SaveKind.AUTOSAVE)
+		_check(promoted.ok, "save newer chunk content: %s / %s" % [promoted.code, promoted.detail])
+		if promoted.ok:
+			var promoted_readback := store.inspect_local(promotion_seed.head.level_id)
+			_check(promoted_readback.ok
+				and int(promoted_readback.details.data.manifest.catalog.min_minor) == 2,
+				"saving newer chunk content promotes only the candidate manifest marker")
+			var seed_again := store.resolve_local(promotion_seed.head.level_id,
+				promoted.head, promotion_seed.head.revision_id)
+			_check(seed_again.ok and seed_again.source.manifest_bytes == promotion_seed_bytes
+				and int(seed_again.details.data.manifest.catalog.min_minor) == 0,
+				"catalog promotion preserves byte-identical legacy seed revisions")
 	_check(seed_refs.size() == 4, "the seed indexes all four signed cells")
 	_check(created.details.available_revisions.size() == 1
 		and created.details.available_revisions[0].revision_id == created.head.revision_id,
@@ -242,6 +267,8 @@ func _new_store(codec: RefCounted, fault_injector: Callable = Callable()) -> Wor
 		&"read_level": Callable(codec, "read_level"),
 		&"encode_manifest": Callable(codec, "encode_manifest"),
 		&"encode_chunk": Callable(codec, "encode_chunk"),
+		&"required_catalog_minor_for_chunk": Callable(self,
+			"_required_catalog_minor_for_test_chunk"),
 	}
 	return StoreScript.new(adapters, CATALOG, Callable(self, "_authorize_write"),
 		Callable(self, "_path_guard"), _local_root, fault_injector)
@@ -257,6 +284,10 @@ func _path_guard(root_path: String, candidate_path: String, _for_write: bool) ->
 
 func _inject_fault(point: StringName, _context: Dictionary) -> bool:
 	return point == _fault_at
+
+
+func _required_catalog_minor_for_test_chunk(chunk: Dictionary) -> int:
+	return int(chunk.get("required_catalog_minor_for_test", 0))
 
 
 func _seed_metadata() -> Dictionary:

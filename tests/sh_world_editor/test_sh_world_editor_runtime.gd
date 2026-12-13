@@ -158,6 +158,31 @@ func _run() -> void:
 		"unchanged write access and history refresh preserve the command feedback")
 	var tool := PreviewTool.new()
 	_check(session.set_active_tool(tool), "host-authorised session activates the injected tool")
+	var overlay_button := Button.new()
+	overlay_button.text = "Placement Bubble"
+	# Keep this sample away from the center world gesture and the later camera
+	# navigation positions so it tests UI routing without masking those inputs.
+	overlay_button.position = Vector2(950.0, 300.0)
+	overlay_button.size = Vector2(210.0, 72.0)
+	var overlay_presses := [0]
+	overlay_button.pressed.connect(func() -> void: overlay_presses[0] += 1)
+	_check(session.add_overlay_control(overlay_button),
+		"session attaches and registers a game-owned interactive overlay")
+	var zoom_before_overlay_wheel := rig.distance
+	var overlay_wheel := InputEventMouseButton.new()
+	overlay_wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	overlay_wheel.pressed = true
+	overlay_wheel.position = overlay_button.get_global_rect().get_center()
+	session._input(overlay_wheel)
+	_check(is_equal_approx(rig.distance, zoom_before_overlay_wheel),
+		"wheel input over a registered overlay does not zoom the camera")
+	var pointer_phases_before_overlay := tool.pointer_phases.size()
+	var overlay_center := overlay_button.get_global_rect().get_center()
+	root.push_input(_touch(33, overlay_center, true), true)
+	root.push_input(_touch(33, overlay_center, false), true)
+	await process_frame
+	_check(overlay_presses[0] == 1 and tool.pointer_phases.size() == pointer_phases_before_overlay,
+		"native touch activates the overlay without forwarding a world-tool pointer")
 	var fake_touch := _touch(32, focus_button_position, true, -1)
 	root.push_input(fake_touch, true)
 	root.push_input(_touch(32, focus_button_position, false, -1), true)

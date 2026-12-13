@@ -5,6 +5,8 @@ extends WorldDesignerHost
 
 const WORLD_COLLISION_MASK := AuthoredWorldRoot.TERRAIN_COLLISION_MASK
 const WORLD_FOCUS_RAY_LENGTH_M := 4096.0
+const PlacementWorldAuthoringAdapterScript := preload("res://features/world_editor/placement_world_authoring_adapter.gd")
+const PlacementPanelScript := preload("res://features/world_editor/world_designer_placement_panel.gd")
 
 var _authored_root: AuthoredWorldRoot
 var _runner_read: ChibiRunnerReadView
@@ -17,6 +19,9 @@ var _clipmap_override_active := false
 var _authoring_workspace: WorldAuthoringEdits
 var _authoring_authority: RefCounted
 var _authoring_edit_port: WorldDesignerEditPort
+var _authoring_feature_adapters: Array[WorldAuthoringFeatureAdapter] = []
+var _placement_authoring_adapter: WorldAuthoringFeatureAdapter
+var _placement_panel: WorldDesignerPlacementPanel
 
 
 func bind_authored_world(
@@ -40,6 +45,10 @@ func bind_authored_world(
 	_touch_hud = touch_hud
 	_runner_collision_rid = runner_collision_rid
 	_terrain = world_root.terrain
+	_placement_authoring_adapter = PlacementWorldAuthoringAdapterScript.new() as WorldAuthoringFeatureAdapter
+	if _placement_authoring_adapter == null \
+			or not world_root.register_authoring_feature_adapter(_placement_authoring_adapter):
+		return false
 	var context := WorldDesignerContext.new()
 	context.world_root = world_root
 	context.runner = runner
@@ -79,18 +88,36 @@ func _set_authoring_binding(authoring_state: Dictionary, update_host: bool) -> v
 	var workspace := workspace_value as WorldAuthoringEdits if workspace_value is WorldAuthoringEdits else null
 	var authority_value: Variant = authoring_state.get("authority")
 	var authority := authority_value as RefCounted if authority_value is RefCounted else null
-	if workspace == _authoring_workspace and authority == _authoring_authority:
+	var next_adapters: Array[WorldAuthoringFeatureAdapter] = []
+	for adapter_value: Variant in authoring_state.get("feature_adapters", []):
+		if adapter_value is WorldAuthoringFeatureAdapter:
+			next_adapters.append(adapter_value as WorldAuthoringFeatureAdapter)
+	if workspace == _authoring_workspace and authority == _authoring_authority \
+			and _same_feature_adapters(next_adapters, _authoring_feature_adapters):
 		if update_host:
 			refresh_edit_permissions()
 		return
 	var next_port: WorldDesignerEditPort
 	if workspace != null and authority != null:
-		next_port = WorldDesignerEditPort.new(workspace)
+		next_port = WorldDesignerEditPort.new(workspace, next_adapters)
 	_authoring_workspace = workspace
 	_authoring_authority = authority
+	_authoring_feature_adapters = next_adapters
 	_authoring_edit_port = next_port
 	if update_host:
 		update_edit_binding(_authoring_edit_port, _authoring_authority)
+
+
+func _same_feature_adapters(
+	left: Array[WorldAuthoringFeatureAdapter],
+	right: Array[WorldAuthoringFeatureAdapter]
+) -> bool:
+	if left.size() != right.size():
+		return false
+	for index in left.size():
+		if left[index] != right[index]:
+			return false
+	return true
 
 
 func _write_denial_reason(_action: StringName) -> String:
@@ -253,21 +280,69 @@ func _clear_runner_input() -> void:
 
 func _on_editor_opened() -> void:
 	var editor := get_editor_session()
-	if editor == null or not is_instance_valid(_terrain):
+	if editor == null:
 		return
-	var prior: Variant = _terrain.get("clipmap_target")
-	_prior_clipmap_target = prior
-	_terrain.set("clipmap_target", editor.camera)
-	if _terrain.get("clipmap_target") == editor.camera:
-		_clipmap_override_active = true
+	if is_instance_valid(_terrain):
+		var prior: Variant = _terrain.get("clipmap_target")
+		_prior_clipmap_target = prior
+		_terrain.set("clipmap_target", editor.camera)
+		if _terrain.get("clipmap_target") == editor.camera:
+			_clipmap_override_active = true
+		else:
+			_terrain.set("clipmap_target", _prior_clipmap_target)
+	if _placement_panel != null and is_instance_valid(_placement_panel):
+		_placement_panel.detach_from_editor()
+	_placement_panel = PlacementPanelScript.new() as WorldDesignerPlacementPanel
+	if _placement_panel == null or not _placement_panel.bind(
+		self, _authored_root, editor, Callable(self, "_placement_id_at_screen_position")
+	) or not _placement_panel.attach_to_editor():
+		if is_instance_valid(_placement_panel):
+			_placement_panel.detach_from_editor()
+		_placement_panel = null
+		push_warning("Designer placement catalog could not be attached.")
 	else:
-		_terrain.set("clipmap_target", _prior_clipmap_target)
+		_placement_panel.select_placement_tool()
 
 
 func _on_editor_closed(_reason: StringName) -> void:
-	if not _clipmap_override_active:
-		return
-	if is_instance_valid(_terrain):
-		_terrain.set("clipmap_target", _prior_clipmap_target)
-	_clipmap_override_active = false
-	_prior_clipmap_target = null
+	if _placement_panel != null and is_instance_valid(_placement_panel):
+		_placement_panel.detach_from_editor()
+	_placement_panel = null
+	if _clipmap_override_active:
+		if is_instance_valid(_terrain):
+			_terrain.set("clipmap_target", _prior_clipmap_target)
+		_clipmap_override_active = false
+		_prior_clipmap_target = null
+
+
+func _placement_id_at_screen_position(screen_position: Vector2) -> StringName:
+	var editor := get_editor_session()
+	if editor == null or not is_instance_valid(editor.camera) \
+			or not screen_position.is_finite():
+		return &""
+	var world := editor.camera.get_world_3d()
+	if world == null:
+		return &""
+	var origin := editor.camera.project_ray_origin(screen_position)
+	var direction := editor.camera.project_ray_normal(screen_position)
+	if not origin.is_finite() or not direction.is_finite() or direction.is_zero_approx():
+		return &""
+	var query := PhysicsRayQueryParameters3D.create(
+		origin,
+		origin + direction * WORLD_FOCUS_RAY_LENGTH_M,
+		AuthoredWorldRoot.DESIGNER_SELECTION_COLLISION_LAYER
+	)
+	query.collide_with_areas = true
+	query.collide_with_bodies = false
+	var hit := world.direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return &""
+	var collider_value: Variant = hit.get("collider")
+	if not collider_value is Node:
+		return &""
+	var collider := collider_value as Node
+	while collider != null and collider != _authored_root:
+		if collider.has_meta(&"placement_id"):
+			return StringName(str(collider.get_meta(&"placement_id")))
+		collider = collider.get_parent()
+	return &""

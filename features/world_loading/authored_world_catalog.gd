@@ -6,7 +6,8 @@ extends RefCounted
 
 const CATALOG_ID := "sh.chibi"
 const CATALOG_MAJOR := 1
-const CATALOG_MINOR := 0
+const CATALOG_MINOR := 1
+const PLACEMENT_CATALOG_PATH := "res://config/designer_placement_catalog.json"
 
 const TERRAIN_RESOURCE_PATHS: Dictionary = {
 	"assets": "res://features/terrain/woodland/woodland_terrain_assets.tres",
@@ -16,21 +17,122 @@ const TERRAIN_RESOURCE_PATHS: Dictionary = {
 const ASSET_SCENE_PATHS: Dictionary = {
 	"scenery.fungus_block": "res://features/vegetation/fungus_block/fungus_block.tscn",
 	"station.balance_beam": "res://features/stations/balance_beam/parkour_balance_beam.tscn",
+	"nature.tree.ancient_oak": "res://features/world_editor/placement_assets/life_oak_tree/life_oak_tree.tscn",
+	"nature.tree.ancient_trunk": "res://assets/environment/woodland/life_oak/ancient_trunk.glb",
+	"nature.tree.crown_lobes": "res://assets/environment/woodland/life_oak/crown_lobes.glb",
+	"nature.tree.distant_a": "res://assets/environment/woodland/life_oak/distant_trunk_a.glb",
+	"nature.tree.distant_b": "res://assets/environment/woodland/life_oak/distant_trunk_b.glb",
+	"nature.tree.distant_c": "res://assets/environment/woodland/life_oak/distant_trunk_c.glb",
+	"nature.flower.arching_bellflowers": "res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb",
+	"nature.flower.bellflower_arch": "res://assets/environment/woodland/forest/bellflower_arch.glb",
+	"nature.flower.mixed_bellflowers": "res://assets/environment/woodland/valley_flora/mixed_bellflower_cluster.glb",
+	"nature.flower.rounded_blossoms": "res://assets/environment/woodland/valley_understory/crossing_rounded_blossoms.glb",
+	"nature.flower.painted_mixed": "res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb",
+	"nature.flower.painted_violets": "res://assets/environment/woodland/valley_understory/painted_violets.glb",
+	"nature.flower.painted_woodland": "res://assets/environment/woodland/valley_understory/painted_woodland_blooms.glb",
+	"nature.flower.violet_tussock": "res://assets/environment/woodland/valley_understory/violet_tussock.glb",
+	"nature.flower.woodland_blossoms": "res://assets/environment/woodland/valley_understory/woodland_blossoms.glb",
+	"nature.flower.lotus": "res://assets/environment/woodland/valley_lotus/lotus_bloom.glb",
+	"nature.flower.forest_cluster": "res://assets/environment/woodland/forest/flower_cluster.glb",
+	"nature.flower.wildflower_sprout": "res://assets/environment/woodland/forest/wildflower_sprout.glb",
+	"nature.flower.floating_petals": "res://assets/environment/woodland/forest/floating_petals.glb",
+	"nature.plant.arch_tuft": "res://assets/environment/woodland/clover_bank/bank_arch_tuft.glb",
+	"nature.plant.clover": "res://assets/environment/woodland/clover_bank/bank_clover.glb",
+	"nature.plant.satin_grass": "res://assets/environment/woodland/clover_bank/bank_satin_grass.glb",
+	"nature.plant.leaf_shrub": "res://assets/environment/woodland/valley_flora/valley_leaf_shrub.glb",
+	"nature.plant.painted_clover": "res://assets/environment/woodland/valley_understory/painted_clover.glb",
+	"nature.plant.painted_shrub": "res://assets/environment/woodland/valley_understory/painted_shrub.glb",
+	"nature.plant.clover_patch": "res://assets/environment/woodland/forest/clover_patch.glb",
+	"nature.plant.moss_tuft": "res://assets/environment/woodland/forest/moss_tuft.glb",
+	"nature.plant.moss_pillow": "res://assets/environment/woodland/valley_understory/moss_pillow.glb",
+	"nature.plant.strawberry": "res://assets/environment/woodland/forest/strawberry_plant.glb",
+	"nature.plant.strawberry_v2": "res://assets/environment/woodland/forest/strawberry_plant_v2.glb",
+	"nature.plant.crossing_strawberry": "res://assets/environment/woodland/valley_flora/crossing_dimpled_strawberry.glb",
+	"nature.plant.valley_strawberry": "res://assets/environment/woodland/valley_flora/valley_strawberry.glb",
+	"nature.stone.bank_boulder": "res://assets/environment/woodland/boulder_variants/bank_boulder.glb",
+	"nature.stone.creek_skimmer": "res://assets/environment/woodland/boulder_variants/creek_skimmer.glb",
+	"nature.stone.olive_boulder": "res://assets/environment/woodland/boulder_variants/olive_cushion.glb",
+	"nature.moss.creek_bank": "res://assets/environment/woodland/mound_variants/creek_bank_mat.glb",
+	"nature.moss.olive_mound": "res://assets/environment/woodland/mound_variants/olive_cushion.glb",
+	"nature.moss.trail_mound": "res://assets/environment/woodland/mound_variants/trail_cushion.glb",
+	"garden.bench": "res://features/building/items/garden_bench/garden_bench.tscn",
+	"garden.berry": "res://features/building/items/potted_strawberry/potted_strawberry.tscn",
+	"garden.flower.daisy": "res://features/building/items/daisy_plug/daisy_plug.tscn",
+	"garden.flower.lavender": "res://features/building/items/lavender_plug/lavender_plug.tscn",
+	"garden.lantern": "res://features/building/items/mushroom_lamp/mushroom_lamp.tscn",
+}
+
+## IDs added with catalog minor 1 require a world manifest that declares that
+## minimum reader version. Existing content remains available in minor 0.
+const ASSET_INTRODUCED_MINOR: Dictionary = {
+	"nature.tree.ancient_oak": 1,
+	"nature.tree.ancient_trunk": 1,
+	"nature.tree.crown_lobes": 1,
+	"nature.tree.distant_a": 1,
+	"nature.tree.distant_b": 1,
+	"nature.tree.distant_c": 1,
+	"nature.flower.arching_bellflowers": 1,
+	"nature.flower.bellflower_arch": 1,
+	"nature.flower.mixed_bellflowers": 1,
+	"nature.flower.rounded_blossoms": 1,
+	"nature.flower.painted_mixed": 1,
+	"nature.flower.painted_violets": 1,
+	"nature.flower.painted_woodland": 1,
+	"nature.flower.violet_tussock": 1,
+	"nature.flower.woodland_blossoms": 1,
+	"nature.flower.lotus": 1,
+	"nature.flower.forest_cluster": 1,
+	"nature.flower.wildflower_sprout": 1,
+	"nature.flower.floating_petals": 1,
+	"nature.plant.arch_tuft": 1,
+	"nature.plant.clover": 1,
+	"nature.plant.satin_grass": 1,
+	"nature.plant.leaf_shrub": 1,
+	"nature.plant.painted_clover": 1,
+	"nature.plant.painted_shrub": 1,
+	"nature.plant.clover_patch": 1,
+	"nature.plant.moss_tuft": 1,
+	"nature.plant.moss_pillow": 1,
+	"nature.plant.strawberry": 1,
+	"nature.plant.strawberry_v2": 1,
+	"nature.plant.crossing_strawberry": 1,
+	"nature.plant.valley_strawberry": 1,
+	"nature.stone.bank_boulder": 1,
+	"nature.stone.creek_skimmer": 1,
+	"nature.stone.olive_boulder": 1,
+	"nature.moss.creek_bank": 1,
+	"nature.moss.olive_mound": 1,
+	"nature.moss.trail_mound": 1,
+	"garden.bench": 1,
+	"garden.berry": 1,
+	"garden.flower.daisy": 1,
+	"garden.flower.lavender": 1,
+	"garden.lantern": 1,
 }
 
 const ASSET_DEFINITIONS: Dictionary = {
 	"scenery.fungus_block": {
 		"scale_min": 0.5,
 		"scale_max": 2.0,
+		"terrain_contact": &"ground",
 		"overrides": {},
 	},
 	"station.balance_beam": {
 		"scale_min": 0.5,
 		"scale_max": 2.0,
+		"terrain_contact": &"fixed",
 		"overrides": {
 			"beam_length": {"type": "number", "min": 1.0, "max": 32.0},
 		},
 	},
+}
+
+const DEFAULT_DECOR_DEFINITION: Dictionary = {
+	"scale_min": 0.5,
+	"scale_max": 2.0,
+	"terrain_contact": &"ground",
+	"min_catalog_minor": 0,
+	"overrides": {},
 }
 
 ## Conservative local-space footprints used by move validation. These bounds
@@ -47,6 +149,10 @@ const ASSET_FOOTPRINTS: Dictionary = {
 	},
 }
 
+static var _asset_footprint_cache: Dictionary = {}
+static var _asset_scene_cache: Dictionary = {}
+static var _placement_items_cache: Array[Dictionary] = []
+
 const ENVIRONMENT_PRESETS: Dictionary = {
 	"environment.woodland": {"id": "environment.woodland"},
 }
@@ -56,12 +162,20 @@ const ENVIRONMENT_PRESETS: Dictionary = {
 ## Every call returns fresh containers so a caller cannot change the registry.
 static func format_catalog() -> Dictionary:
 	var assets: Dictionary = {}
-	for asset_id: String in ASSET_DEFINITIONS:
-		var definition: Dictionary = ASSET_DEFINITIONS[asset_id]
+	for asset_id: String in ASSET_SCENE_PATHS:
+		var definition := asset_definition(asset_id)
+		var runtime_overrides: Dictionary = {}
+		for override_name: String in definition.overrides:
+			var override_rule: Dictionary = definition.overrides[override_name]
+			runtime_overrides[override_name] = {
+				"type": str(override_rule.get("type", "number")),
+				"min": float(override_rule.get("min", 0.0)),
+				"max": float(override_rule.get("max", 0.0)),
+			}
 		assets[asset_id] = {
 			"scale_min": definition.scale_min,
 			"scale_max": definition.scale_max,
-			"overrides": definition.overrides.duplicate(true),
+			"overrides": runtime_overrides,
 		}
 	return {
 		"id": CATALOG_ID,
@@ -79,12 +193,16 @@ static func resolve_asset_scenes(asset_ids: Array[String]) -> Dictionary:
 	for asset_id in asset_ids:
 		if not ASSET_SCENE_PATHS.has(asset_id):
 			return {"ok": false, "code": &"missing_asset", "detail": "No game adapter is registered for %s." % asset_id}
+		if _asset_scene_cache.has(asset_id):
+			resolved[asset_id] = _asset_scene_cache[asset_id]
+			continue
 		var scene_path: String = ASSET_SCENE_PATHS[asset_id]
 		if not ResourceLoader.exists(scene_path, "PackedScene"):
 			return {"ok": false, "code": &"missing_game_asset", "detail": "Registered scene resource is missing: %s." % scene_path}
 		var resource := ResourceLoader.load(scene_path, "PackedScene") as PackedScene
 		if resource == null:
 			return {"ok": false, "code": &"missing_game_asset", "detail": "Registered scene resource could not be loaded: %s." % scene_path}
+		_asset_scene_cache[asset_id] = resource
 		resolved[asset_id] = resource
 	return {"ok": true, "assets": resolved}
 
@@ -97,12 +215,99 @@ static func asset_ids() -> Array[String]:
 	return ids
 
 
+## Return a fresh validated-scale definition for any trusted runtime asset ID.
+static func asset_definition(asset_id: String) -> Dictionary:
+	if ASSET_DEFINITIONS.has(asset_id):
+		return ASSET_DEFINITIONS[asset_id].duplicate(true)
+	if ASSET_SCENE_PATHS.has(asset_id):
+		return DEFAULT_DECOR_DEFINITION.duplicate(true)
+	return {}
+
+
+## Game-owned placement contact policy. Ground-attached content follows the
+## sampled surface when it is placed, moved, rotated, or resized; fixed content
+## keeps its saved origin height. Per-asset definitions can override decor.
+static func is_terrain_attached_asset(asset_id: String) -> bool:
+	var definition := asset_definition(asset_id)
+	if definition.is_empty():
+		return false
+	return StringName(str(definition.get("terrain_contact", &"ground"))) == &"ground"
+
+
+static func asset_introduced_minor(asset_id: String) -> int:
+	var definition := asset_definition(asset_id)
+	return maxi(int(ASSET_INTRODUCED_MINOR.get(asset_id, 0)),
+		int(definition.get("min_catalog_minor", 0)))
+
+
+## Minimum world catalog marker required to read all placement data in a chunk.
+## The store calls this only for new saved candidates; unchanged seeds retain
+## their original bytes and marker.
+static func required_catalog_minor_for_chunk(chunk: Dictionary) -> int:
+	var required := 0
+	for placement_value: Variant in chunk.get("placements", []):
+		if not placement_value is Dictionary:
+			continue
+		var placement: Dictionary = placement_value
+		var asset_id := str(placement.get("asset_id", ""))
+		var definition := asset_definition(asset_id)
+		if definition.is_empty():
+			continue
+		required = maxi(required, asset_introduced_minor(asset_id))
+		var overrides: Dictionary = placement.get("overrides", {})
+		for override_name: String in overrides:
+			var override_rule: Dictionary = definition.overrides.get(override_name, {})
+			required = maxi(required, int(override_rule.get("min_catalog_minor", 0)))
+		var feature_data: Variant = placement.get("feature_data", {})
+		if feature_data is Dictionary:
+			var feature_kind := str(feature_data.get("kind", ""))
+			var feature_kinds: Dictionary = definition.get("feature_kinds", {})
+			var feature_rule: Dictionary = feature_kinds.get(feature_kind, {})
+			required = maxi(required, int(feature_rule.get("min_catalog_minor", 0)))
+	return required
+
+
+## Returns curated designer presentation records with fresh dictionaries. Each
+## record names a stable asset ID; paths stay exclusively in this trusted file.
+static func placement_items() -> Array[Dictionary]:
+	if _placement_items_cache.is_empty():
+		var file := FileAccess.open(PLACEMENT_CATALOG_PATH, FileAccess.READ)
+		if file == null:
+			return []
+		var parsed: Variant = JSON.parse_string(file.get_as_text())
+		if not parsed is Dictionary or int(parsed.get("version", 0)) != 1 \
+				or not parsed.get("items", null) is Array:
+			return []
+		var seen_ids: Dictionary = {}
+		for value: Variant in parsed.items:
+			if not value is Dictionary:
+				continue
+			var asset_id := str(value.get("asset_id", ""))
+			var category := str(value.get("category", "")).strip_edges()
+			var folder := str(value.get("folder", "")).strip_edges()
+			var display_name := str(value.get("name", "")).strip_edges()
+			if not ASSET_SCENE_PATHS.has(asset_id) or seen_ids.has(asset_id) \
+					or category.is_empty() or folder.is_empty() or display_name.is_empty():
+				continue
+			seen_ids[asset_id] = true
+			_placement_items_cache.append({
+				"asset_id": asset_id,
+				"category": category,
+				"folder": folder,
+				"name": display_name,
+			})
+	var result: Array[Dictionary] = []
+	for item: Dictionary in _placement_items_cache:
+		result.append(item.duplicate(true))
+	return result
+
+
 ## Game-owned placement bounds in asset-local metres. A balance beam runs from
 ## local Z 0 to -beam_length, matching its reusable feature scene.
 static func footprint_local_bounds(placement: Dictionary) -> AABB:
 	var asset_id := str(placement.get("asset_id", ""))
 	if not ASSET_FOOTPRINTS.has(asset_id):
-		return AABB(Vector3.ZERO, Vector3(-1.0, -1.0, -1.0))
+		return _computed_asset_footprint(asset_id)
 	if asset_id == "station.balance_beam":
 		var radius := float(ASSET_FOOTPRINTS[asset_id].radius)
 		var overrides: Dictionary = placement.get("overrides", {})
@@ -113,6 +318,60 @@ static func footprint_local_bounds(placement: Dictionary) -> AABB:
 			Vector3(radius * 2.0, radius * 2.0, length))
 	var footprint: Dictionary = ASSET_FOOTPRINTS[asset_id]
 	return AABB(footprint.origin, footprint.size)
+
+
+static func _computed_asset_footprint(asset_id: String) -> AABB:
+	if _asset_footprint_cache.has(asset_id):
+		return _asset_footprint_cache[asset_id]
+	var invalid := AABB(Vector3.ZERO, Vector3(-1.0, -1.0, -1.0))
+	var scene_path: String = ASSET_SCENE_PATHS.get(asset_id, "")
+	if scene_path.is_empty() or not ResourceLoader.exists(scene_path, "PackedScene"):
+		return invalid
+	var packed := ResourceLoader.load(scene_path, "PackedScene") as PackedScene
+	if packed == null:
+		return invalid
+	var instance := packed.instantiate() as Node3D
+	if instance == null:
+		return invalid
+	var bounds := {"found": false, "minimum": Vector3(INF, INF, INF), "maximum": Vector3(-INF, -INF, -INF)}
+	_collect_scene_bounds(instance, Transform3D.IDENTITY, bounds)
+	instance.free()
+	if not bool(bounds.found):
+		_asset_footprint_cache[asset_id] = invalid
+		return invalid
+	var result := AABB(bounds.minimum, bounds.maximum - bounds.minimum)
+	_asset_footprint_cache[asset_id] = result
+	return result
+
+
+static func _collect_scene_bounds(node: Node, parent_transform: Transform3D,
+		bounds: Dictionary) -> void:
+	var transform := parent_transform
+	if node is Node3D:
+		transform *= (node as Node3D).transform
+	if node is GeometryInstance3D:
+		var local_bounds := (node as GeometryInstance3D).get_aabb()
+		if local_bounds.size.x > 0.0 and local_bounds.size.y > 0.0 and local_bounds.size.z > 0.0:
+			var local_min := local_bounds.position
+			var local_max := local_bounds.position + local_bounds.size
+			for x_index in 2:
+				for y_index in 2:
+					for z_index in 2:
+						var corner := Vector3(
+							local_min.x if x_index == 0 else local_max.x,
+							local_min.y if y_index == 0 else local_max.y,
+							local_min.z if z_index == 0 else local_max.z
+						)
+						var point := transform * corner
+						bounds["minimum"].x = minf(bounds.minimum.x, point.x)
+						bounds["minimum"].y = minf(bounds.minimum.y, point.y)
+						bounds["minimum"].z = minf(bounds.minimum.z, point.z)
+						bounds["maximum"].x = maxf(bounds.maximum.x, point.x)
+						bounds["maximum"].y = maxf(bounds.maximum.y, point.y)
+						bounds["maximum"].z = maxf(bounds.maximum.z, point.z)
+						bounds["found"] = true
+	for child: Node in node.get_children():
+		_collect_scene_bounds(child, transform, bounds)
 
 
 static func has_environment(preset_id: String) -> bool:

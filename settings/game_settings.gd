@@ -13,6 +13,8 @@ const SETTINGS_SECTION := "game"
 const WARDROBE_SECTION := "wardrobe"
 const CUSTOM_CHIBIS_KEY := "custom_chibis"
 const SELECTED_CHIBI_KEY := "selected_chibi"
+const DESIGNER_PLACEMENT_SECTION := "designer_placement"
+const DESIGNER_PLACEMENT_FAVORITES_KEY := "favorites"
 const WARDROBE_CATALOG_PATH := "res://config/wardrobe.json"
 const STOCK_CHIBI_IDS := ["chibi", "jade", "shaun"]
 const MAX_CUSTOM_CHIBI_NAME_LENGTH := 32
@@ -149,6 +151,39 @@ func get_custom_chibis() -> Array:
 func get_custom_chibi(id: String) -> Dictionary:
 	var record: Variant = _custom_chibis.get(id)
 	return record.duplicate(true) if record is Dictionary else {}
+
+
+## Stable catalog IDs favorited on this device. These preferences live in the
+## app settings record and never enter a world manifest or chunk.
+func get_designer_placement_favorites() -> Array[String]:
+	var value: Variant = _read_value(_record, DESIGNER_PLACEMENT_SECTION,
+		DESIGNER_PLACEMENT_FAVORITES_KEY, [])
+	var result: Array[String] = []
+	if value is Array:
+		for item: Variant in value:
+			if item is String:
+				var asset_id := String(item)
+				if _is_stable_asset_id(asset_id) and not result.has(asset_id):
+					result.append(asset_id)
+	result.sort()
+	return result
+
+
+func set_designer_placement_favorites(asset_ids: Array[String]) -> bool:
+	var cleaned: Array[String] = []
+	for asset_id: String in asset_ids:
+		if _is_stable_asset_id(asset_id) and not cleaned.has(asset_id):
+			cleaned.append(asset_id)
+	cleaned.sort()
+	if cleaned == get_designer_placement_favorites():
+		return true
+	var config := _load_config_for_update()
+	_write_value(config, DESIGNER_PLACEMENT_SECTION,
+		DESIGNER_PLACEMENT_FAVORITES_KEY, cleaned)
+	if not _save_config(config):
+		return false
+	setting_changed.emit(&"designer_placement_favorites", cleaned.duplicate())
+	return true
 
 
 func save_custom_chibi(draft: Dictionary, select_after_save: bool = false) -> Dictionary:
@@ -387,6 +422,22 @@ static func _write_value(config: Dictionary, section: String, key: String, value
 static func _number(config: Dictionary, section: String, key: String, fallback: float) -> float:
 	var value: Variant = _read_value(config, section, key, fallback)
 	return float(value) if (value is float or value is int) and is_finite(float(value)) else fallback
+
+
+static func _is_stable_asset_id(asset_id: String) -> bool:
+	if asset_id.is_empty() or asset_id.length() > 128 or asset_id != asset_id.to_lower() \
+			or asset_id.begins_with(".") or asset_id.ends_with("."):
+		return false
+	var has_separator := false
+	for index in asset_id.length():
+		var code := asset_id.unicode_at(index)
+		var is_letter := code >= 97 and code <= 122
+		var is_digit := code >= 48 and code <= 57
+		if not is_letter and not is_digit and code not in [45, 46, 95]:
+			return false
+		if code == 46:
+			has_separator = true
+	return has_separator
 
 
 func _reset_settings_values() -> void:
