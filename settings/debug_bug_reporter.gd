@@ -1,11 +1,11 @@
 extends Node
-## Rendered Windows-export bug capture. The dialog and diagnostics stay dormant
-## in the editor, on mobile, and in headless runs.
+## Rendered desktop-export bug capture (Windows, macOS, Linux). The dialog and
+## diagnostics stay dormant in the editor, on mobile, and in headless runs.
 
 const DebugBugReportDialogScript: Script = preload("res://ui/menu/debug_bug_report/debug_bug_report_dialog.gd")
 const DiagnosticsScript: Script = preload("res://settings/debug_bug_diagnostics.gd")
+const Platform := preload("res://settings/debug_bug_report_platform.gd")
 const REPORT_ACTION: StringName = &"debug_bug_report"
-const REPORT_FOLDER := "bug-reports"
 
 var _enabled := false
 var _diagnostics: Node
@@ -32,11 +32,16 @@ var _suspension_connected := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_enabled = _is_rendered_windows_export()
+	_enabled = _is_rendered_desktop_export()
 	if not _enabled:
 		set_process_input(false)
 		set_process_shortcut_input(false)
 		return
+
+	# project.godot holds the Windows/Linux Alt+B binding. Set the platform's
+	# chord here so macOS uses Cmd+B without changing the shared input map.
+	InputMap.action_erase_events(REPORT_ACTION)
+	InputMap.action_add_event(REPORT_ACTION, Platform.report_shortcut_event(OS.get_name()))
 
 	var diagnostics_node: Node = DiagnosticsScript.new()
 	diagnostics_node.name = "DebugBugDiagnostics"
@@ -46,8 +51,8 @@ func _ready() -> void:
 	set_process_shortcut_input(true)
 
 
-func _is_rendered_windows_export() -> bool:
-	return OS.get_name() == "Windows" \
+func _is_rendered_desktop_export() -> bool:
+	return Platform.is_supported_desktop(OS.get_name()) \
 		and not OS.has_feature("editor") \
 		and not Engine.is_editor_hint() \
 		and DisplayServer.get_name() != "headless"
@@ -71,8 +76,8 @@ func _input(event: InputEvent) -> void:
 				if not event.is_echo():
 					_move_dialog_focus(previous_focus)
 				return
-		# Consume the opening B event until it is released. After the Alt+B chord
-		# is released, B is available for note text.
+		# Consume the opening B event until it is released. After the opening
+		# chord (Alt+B, or Cmd+B on macOS) is released, B is available for notes.
 		if _report_key_held and event is InputEventKey \
 				and _is_report_key_event(event):
 			get_viewport().set_input_as_handled()
@@ -323,8 +328,9 @@ func _save_report() -> void:
 		return
 
 	# The staging directory is on the same volume as the destination, so this
-	# publishes the complete bundle in one rename. Windows rename fails when the
-	# destination already exists; keep this explicit check for a clear retry path.
+	# publishes the complete bundle in one rename. Rename can fail (Windows) or
+	# replace an empty folder (macOS, Linux) when the destination already
+	# exists; keep this explicit check so no report is lost or merged.
 	if _absolute_path_exists(final_path):
 		_remove_staging_bundle(staging_path)
 		_show_save_error("A report folder with this name already exists.")
@@ -343,18 +349,17 @@ func _save_report() -> void:
 func _resolve_reports_path() -> String:
 	# Read the environment on every save so account changes and unavailable
 	# storage are reported at the point the tester chooses to save.
-	var local_app_data := OS.get_environment("LOCALAPPDATA")
-	if local_app_data.is_empty():
-		_show_save_error("Windows did not provide LOCALAPPDATA.")
-		return ""
-	if not local_app_data.is_absolute_path():
-		_show_save_error("Windows returned an invalid LOCALAPPDATA path.")
-		return ""
-	if not DirAccess.dir_exists_absolute(local_app_data):
-		_show_save_error("The LOCALAPPDATA folder is unavailable.")
+	var os_name := OS.get_name()
+	var resolved := Platform.resolve_reports_root(
+		os_name,
+		OS.get_environment("LOCALAPPDATA") if os_name == "Windows" else "",
+		OS.get_data_dir(),
+	)
+	if resolved.has("error"):
+		_show_save_error(String(resolved["error"]))
 		return ""
 
-	var reports_path := local_app_data.path_join("strawberry-hollow").path_join(REPORT_FOLDER)
+	var reports_path := String(resolved["path"])
 	var make_root_error := DirAccess.make_dir_recursive_absolute(reports_path)
 	if make_root_error != OK and not DirAccess.dir_exists_absolute(reports_path):
 		_show_save_error("Could not create the reports folder (%s)." % error_string(make_root_error))

@@ -1,7 +1,7 @@
 extends Node
 class_name DebugBugDiagnostics
 
-## Capture-time, privacy-conscious runtime diagnostics for the Windows debug reporter.
+## Capture-time, privacy-conscious runtime diagnostics for the desktop debug reporter.
 
 const ACTION_WINDOW_MSEC := 60_000
 const MAX_ACTION_EVENTS := 256
