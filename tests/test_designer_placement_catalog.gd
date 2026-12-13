@@ -18,6 +18,8 @@ func _run() -> void:
 	var categories: Dictionary = {}
 	var folders: Dictionary = {}
 	var stable_ids: Dictionary = {}
+	var asset_paths: Dictionary = {}
+	var random_yaw_count := 0
 	for item: Dictionary in catalog_items:
 		var asset_id := str(item.get("asset_id", ""))
 		categories[str(item.get("category", ""))] = true
@@ -29,6 +31,12 @@ func _run() -> void:
 		_check(bool(scene_result.get("ok", false))
 			and scene_result.get("assets", {}).get(asset_id) is PackedScene,
 			"catalog ID resolves through the trusted game registry: %s" % asset_id)
+		var scene_path: String = Catalog.ASSET_SCENE_PATHS.get(asset_id, "")
+		_check(not asset_paths.has(scene_path),
+			"catalog entries reuse distinct existing assets without duplicate cards: %s" % asset_id)
+		asset_paths[scene_path] = asset_id
+		if bool(item.get("placement_defaults", {}).get("random_yaw", false)):
+			random_yaw_count += 1
 	_check(categories.has("Nature") and categories.has("Stones & Moss")
 		and categories.has("Lantern Garden"),
 		"the catalog exposes Nature, Stones & Moss, and Lantern Garden")
@@ -36,6 +44,73 @@ func _run() -> void:
 		"Nature includes browsable tree, flower, and plant folders")
 	_check(stable_ids.has("nature.tree.ancient_oak"),
 		"Nature includes a complete single-item ancient oak")
+	var expected_migration_paths := {
+		"nature.flower.valley_bellflowers": "res://assets/environment/woodland/valley_flora/valley_bellflowers.glb",
+		"scenery.lotus_step": "res://assets/environment/woodland/valley_lotus/lotus_step.glb",
+		"scenery.raised_meadow": "res://features/vegetation/raised_meadow/raised_meadow.tscn",
+		"scenery.fungus_block": "res://features/vegetation/fungus_block/fungus_block.tscn",
+		"station.moving_platform": "res://features/stations/moving_platform/translating_platform.tscn",
+		"station.rotating_grip": "res://features/stations/rotating_grip/rotating_grip.tscn",
+	}
+	for asset_id: String in expected_migration_paths:
+		_check(stable_ids.has(asset_id)
+			and Catalog.ASSET_SCENE_PATHS.get(asset_id, "") == expected_migration_paths[asset_id],
+			"migration card points at the existing shared asset: %s" % asset_id)
+	_check(random_yaw_count == 30,
+		"legacy Scene Builder random-yaw choices carry one-time catalog defaults")
+	var seeded_yaw := Catalog.default_placement_rotation("nature.flower.valley_bellflowers", 173)
+	var same_seed_yaw := Catalog.default_placement_rotation("nature.flower.valley_bellflowers", 173)
+	_check(_rotations_match(seeded_yaw, same_seed_yaw)
+		and absf(seeded_yaw.dot(Quaternion.IDENTITY)) < 0.999,
+		"a random-yaw selection produces a repeatable nonzero quaternion")
+	_check(_rotations_match(
+		Catalog.default_placement_rotation("scenery.autumn_leaf_bridge", 173),
+		Quaternion.IDENTITY)
+		and _rotations_match(Catalog.default_placement_rotation("scenery.lotus_step", 173),
+			Quaternion.IDENTITY),
+		"the bridge and Lotus Step keep their authored orientations")
+	seed(173)
+	var expected_next_random := randf()
+	seed(173)
+	Catalog.default_placement_rotation("nature.flower.valley_bellflowers", 173)
+	_check(is_equal_approx(randf(), expected_next_random),
+		"seeded yaw selection does not advance the global random stream")
+	_check(Catalog.CATALOG_MINOR == 4
+		and Catalog.asset_introduced_minor("nature.flower.valley_bellflowers") == 4
+		and Catalog.asset_introduced_minor("scenery.lotus_step") == 4
+		and Catalog.asset_introduced_minor("scenery.raised_meadow") == 4
+		and Catalog.asset_introduced_minor("station.moving_platform") == 4
+		and Catalog.asset_introduced_minor("station.rotating_grip") == 4,
+		"new stable asset IDs declare catalog minor four")
+	var format_assets: Dictionary = Catalog.format_catalog().assets
+	var new_asset_ids := ["nature.flower.valley_bellflowers", "scenery.lotus_step",
+		"scenery.raised_meadow", "station.moving_platform", "station.rotating_grip"]
+	for asset_id: String in new_asset_ids:
+		_check(int(format_assets.get(asset_id, {}).get("min_catalog_minor", -1)) == 4
+			and Catalog.required_catalog_minor_for_chunk({"placements": [
+				{"asset_id": asset_id, "overrides": {}},
+			]}) == 4,
+			"format and save paths require the new ID's introduced minor: %s" % asset_id)
+	_check(Catalog.asset_introduced_minor("scenery.fungus_block") == 0,
+		"the existing Fungus Block stable ID keeps its minimum reader version")
+	_check(Catalog.is_foliage_brush_asset("nature.flower.valley_bellflowers"),
+		"Valley Bellflowers joins the explicit ground-scale foliage brush allowlist")
+	for asset_id: String in ["scenery.raised_meadow", "station.moving_platform",
+			"station.rotating_grip"]:
+		var definition := Catalog.asset_definition(asset_id)
+		_check(float(definition.get("scale_min", 0.0)) == 1.0
+			and float(definition.get("scale_max", 0.0)) == 1.0,
+			"animated or composite collision fixture stays at scale 1.0: %s" % asset_id)
+	var lotus_scene := Catalog.resolve_asset_scenes(["scenery.lotus_step"])
+	var lotus_packed: PackedScene = lotus_scene.get("assets", {}).get("scenery.lotus_step") as PackedScene
+	var lotus_instance := lotus_packed.instantiate() as Node3D if lotus_packed != null else null
+	var lotus_has_collision := lotus_instance is CollisionObject3D \
+		or (lotus_instance != null
+		and not lotus_instance.find_children("*", "CollisionObject3D", true, false).is_empty())
+	_check(lotus_instance != null and not lotus_has_collision,
+		"Lotus Step keeps the imported visual-only mesh without adding collision")
+	if lotus_instance != null:
+		lotus_instance.free()
 	var tree_bounds := Catalog.footprint_local_bounds({
 		"asset_id": "nature.tree.ancient_oak", "overrides": {},
 	})
@@ -59,8 +134,8 @@ func _run() -> void:
 	]}) == 0, "legacy catalog assets remain valid at minor zero")
 	_check(Catalog.required_catalog_minor_for_chunk({"placements": [
 		{"asset_id": "nature.tree.ancient_oak", "overrides": {}},
-	]}) == Catalog.CATALOG_MINOR,
-		"new curated asset IDs declare their required saved catalog marker")
+	]}) == 1,
+		"the existing ancient oak keeps its historical catalog minor one marker")
 	await _check_favorites()
 	print("Designer placement catalog: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures else 0)
@@ -99,3 +174,7 @@ func _check(condition: bool, description: String) -> void:
 	else:
 		_failures += 1
 		printerr("[FAIL] ", description)
+
+
+func _rotations_match(left: Quaternion, right: Quaternion) -> bool:
+	return absf(absf(left.normalized().dot(right.normalized())) - 1.0) < 0.00001

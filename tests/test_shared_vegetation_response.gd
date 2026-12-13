@@ -1,16 +1,25 @@
 extends "res://tests/sandboxed_test.gd"
 
 ## Rooftop runtime coverage for shared woodland vegetation responses.
-## Run with: godot --headless --path . --script res://tests/test_shared_vegetation_response.gd
+## Run with: godot --headless --path . --script res://tests/run_all.gd -- --only test_shared_vegetation_response.gd
 
-const CATALOG := preload("res://Data/scene_builder/scene_builder_database.tres")
-const PLACEMENT := preload("res://addons/scene_builder/scene_builder_placement.gd")
+const CATALOG := preload("res://features/world_loading/authored_world_catalog.gd")
 const LEVELS := [
 	"res://levels/rooftop_gym/rooftop_parkour_gym.tscn",
 ]
-const EXPECTED_FLOWER_VARIANTS := 14
-const EXPECTED_MOSS_VARIANTS := 6
-const PLANT_COLLECTIONS := ["Flowers", "Plants & Leaves"]
+const LEGACY_FLOWER_COUNT := 14
+const LEGACY_MOSS_COUNT := 6
+const LEGACY_PLANT_ASSETS := [
+	"nature.plant.arch_tuft",
+	"nature.plant.clover",
+	"nature.plant.satin_grass",
+	"nature.plant.leaf_shrub",
+	"nature.plant.painted_clover",
+	"nature.plant.painted_shrub",
+	"nature.plant.clover_patch",
+	"scenery.autumn_leaf_bridge",
+	"scenery.lotus_step",
+]
 const FOLIAGE_SHADER := preload("res://assets/environment/woodland/foliage.gdshader")
 const PLANT_RESPONSE := preload("res://features/vegetation/plant_response/plant_proximity_response.gd")
 const STANDALONE_MOSS_ASSETS := [
@@ -36,19 +45,23 @@ func _initialize() -> void:
 func _run() -> void:
 	# Prevent the level's optional LAN host from binding during this offline fixture.
 	ProjectSettings.set_setting("chibi/lan/port", 0)
-	_check(CATALOG.get_item_names("Flowers").size() == EXPECTED_FLOWER_VARIANTS,
-		"Scene Builder catalog contains all 14 flower variants")
-	_check(CATALOG.get_item_names("Stones & Moss").size() == EXPECTED_MOSS_VARIANTS,
-		"Scene Builder catalog contains all six moss variants")
-	_check(CATALOG.get_item_names("Plants & Leaves").size() > 0,
-		"Scene Builder catalog exposes soft foliage placements")
+	var flowers := _catalog_items("Nature", "Flowers")
+	var stones_and_moss := _catalog_items("Stones & Moss")
+	var legacy_plants := _catalog_items_for_ids(LEGACY_PLANT_ASSETS)
+	_check(flowers.size() == LEGACY_FLOWER_COUNT,
+		"trusted Designer catalog contains all 14 legacy flower variants")
+	_check(stones_and_moss.size() == LEGACY_MOSS_COUNT,
+		"trusted Designer catalog contains all six legacy stone and moss variants")
+	_check(legacy_plants.size() == LEGACY_PLANT_ASSETS.size(),
+		"trusted Designer catalog exposes the legacy plant and crossing placements")
 	for level_path: String in LEVELS:
-		await _check_level(level_path)
+		await _check_level(level_path, flowers, stones_and_moss, legacy_plants)
 	print("Shared vegetation response: %d checks, %d failures" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
 
 
-func _check_level(level_path: String) -> void:
+func _check_level(level_path: String, flowers: Array[Dictionary],
+		stones_and_moss: Array[Dictionary], legacy_plants: Array[Dictionary]) -> void:
 	var scene_result := change_scene_to_file(level_path)
 	await scene_changed
 	_check(scene_result == OK and current_scene != null, "%s opens" % level_path.get_file())
@@ -70,7 +83,7 @@ func _check_level(level_path: String) -> void:
 	_runner.chibi_input.set_touch_mode(true)
 	await _ticks(12)
 	_check_authored_rooted_instances(level_path)
-	await _place_catalog_entries(level_path)
+	await _place_catalog_entries(level_path, flowers, stones_and_moss, legacy_plants)
 	await _check_standalone_moss_assets(level_path)
 	await _check_authored_and_generated(level_path)
 	await _check_dynamic_chunk_fixture()
@@ -78,66 +91,64 @@ func _check_level(level_path: String) -> void:
 	await process_frame
 
 
-func _place_catalog_entries(level_path: String) -> void:
+func _place_catalog_entries(level_path: String, flowers: Array[Dictionary],
+		stones_and_moss: Array[Dictionary], legacy_plants: Array[Dictionary]) -> void:
 	var eligible_soft_count := 0
 	var placement_index := 0
-	for collection: String in PLANT_COLLECTIONS:
-		for item_name: String in CATALOG.get_item_names(collection):
-			var entry: Dictionary = CATALOG.get_item(collection, item_name)
-			var uid: String = entry.get("uid", "")
-			var uid_id := ResourceUID.text_to_id(uid)
-			if not ResourceUID.has_id(uid_id):
-				_check(false, "%s/%s has a registered Scene Builder UID" % [collection, item_name])
-				continue
-			var source_path := ResourceUID.get_id_path(uid_id)
-			var is_rooted: bool = PLANT_RESPONSE.is_rooted_scene_path(source_path)
-			if collection == "Flowers":
-				_check(is_rooted == (item_name != "Floating Petals"),
-					"%s/%s has the intended rooted or drift-only role" % [level_path.get_file(), item_name])
-			elif is_rooted:
-				eligible_soft_count += 1
-			var prop := _place_item(collection, item_name, _catalog_spot(placement_index), source_path)
-			placement_index += 1
-			if prop == null:
-				continue
-			await _ticks(3)
-			# Ask about this plant, not the total: First Steps may still be streaming
-			# other plants in, which changes the count.
-			if is_rooted:
-				_check(bool(_plants.call("is_plant_registered", prop)),
-					"%s/%s registers through Scene Builder's live placement action" % [level_path.get_file(), item_name])
-				if item_name == "Lotus Bloom":
-					_check(_has_standard_material_target(prop),
-						"%s/Lotus Bloom keeps its imported-material compatibility target" % level_path.get_file())
-				else:
-					_check(_has_foliage_target(prop),
-						"%s/%s resolves to a foliage target" % [level_path.get_file(), item_name])
-				await _check_live_plant_brush(prop, _catalog_spot(placement_index - 1), level_path.get_file(), item_name)
+	for entry: Dictionary in flowers + legacy_plants:
+		var asset_id := str(entry.get("asset_id", ""))
+		var item_name := str(entry.get("name", asset_id))
+		var source_path: String = CATALOG.ASSET_SCENE_PATHS.get(asset_id, "")
+		var is_rooted: bool = PLANT_RESPONSE.is_rooted_scene_path(source_path)
+		if str(entry.get("folder", "")) == "Flowers":
+			_check(is_rooted == (item_name != "Floating Petals"),
+				"%s/%s has the intended rooted or drift-only role" % [level_path.get_file(), item_name])
+		elif is_rooted:
+			eligible_soft_count += 1
+		var prop := _place_catalog_item(entry, _catalog_spot(placement_index))
+		placement_index += 1
+		if prop == null:
+			continue
+		await _ticks(3)
+		# Ask about this plant, not the total: First Steps may still be streaming
+		# other plants in, which changes the count.
+		if is_rooted:
+			_check(bool(_plants.call("is_plant_registered", prop)),
+				"%s/%s registers after trusted-catalog placement" % [level_path.get_file(), item_name])
+			if item_name == "Lotus Bloom":
+				_check(_has_standard_material_target(prop),
+					"%s/Lotus Bloom keeps its imported-material compatibility target" % level_path.get_file())
 			else:
-				_check(not bool(_plants.call("is_plant_registered", prop)),
-					"%s/%s stays outside rooted contact response" % [level_path.get_file(), item_name])
-			if item_name == "Floating Petals":
-				_check(_has_animated_material(prop),
-					"%s/Floating Petals keeps its drift presentation" % level_path.get_file())
+				_check(_has_foliage_target(prop),
+					"%s/%s resolves to a foliage target" % [level_path.get_file(), item_name])
+			await _check_live_plant_brush(prop, _catalog_spot(placement_index - 1), level_path.get_file(), item_name)
+		else:
+			_check(not bool(_plants.call("is_plant_registered", prop)),
+				"%s/%s stays outside rooted contact response" % [level_path.get_file(), item_name])
+		if item_name == "Floating Petals":
+			_check(_has_animated_material(prop),
+				"%s/Floating Petals keeps its drift presentation" % level_path.get_file())
 	_check(eligible_soft_count > 0,
 		"%s covers %d eligible soft Plants & Leaves placements" % [level_path.get_file(), eligible_soft_count])
 
-	for item_name: String in CATALOG.get_item_names("Stones & Moss"):
+	for item: Dictionary in stones_and_moss:
+		var item_name := str(item.get("name", item.get("asset_id", "")))
+		var asset_id := str(item.get("asset_id", ""))
 		var prior_count := int(_moss.call("get_registered_moss_surface_count"))
-		var prop := _place_item("Stones & Moss", item_name, _catalog_spot(20 + CATALOG.get_item_names("Stones & Moss").find(item_name)), "")
+		var prop := _place_catalog_item(item, _catalog_spot(20 + stones_and_moss.find(item)))
 		if prop == null:
 			continue
 		await _ticks(4)
 		var surface_count := _registered_moss_surface_count(prop)
-		if item_name == "Moss Mound - Creek Bank Mat":
+		if asset_id == "nature.moss.creek_bank":
 			_check(_has_animated_material(prop),
 				"%s keeps Creek Bank Mat on its dedicated soft-moss response" % level_path.get_file())
 		else:
 			_check(surface_count > 0,
-				"%s/%s registers exposed moss surfaces after Scene Builder placement" % [level_path.get_file(), item_name])
+				"%s/%s registers exposed moss surfaces after Designer placement" % [level_path.get_file(), item_name])
 			_check(_has_moss_wind_response(prop),
 				"%s/%s exposes a nonzero moss sway response" % [level_path.get_file(), item_name])
-		if item_name.begins_with("Moss Mound"):
+		if asset_id.begins_with("nature.moss."):
 			_check(not _has_collision(prop),
 				"%s/%s stays pass-through as a soft moss placement" % [level_path.get_file(), item_name])
 		_check(int(_moss.call("get_registered_moss_surface_count")) >= prior_count,
@@ -295,24 +306,45 @@ func _count_rooted_scene_instances(root: Node) -> int:
 	return count
 
 
-func _place_item(collection: String, item_name: String, point: Vector3, source_path: String) -> Node3D:
-	var packed := load(source_path) as PackedScene if not source_path.is_empty() else null
-	if packed == null:
-		var uid: String = CATALOG.get_item(collection, item_name).get("uid", "")
-		packed = load(uid) as PackedScene
-	_check(packed != null, "%s/%s scene loads for live placement" % [collection, item_name])
+func _place_catalog_item(item: Dictionary, point: Vector3) -> Node3D:
+	var asset_id := str(item.get("asset_id", ""))
+	var item_name := str(item.get("name", asset_id))
+	var resolved := CATALOG.resolve_asset_scenes([asset_id])
+	var packed: PackedScene = resolved.get("assets", {}).get(asset_id) as PackedScene
+	_check(bool(resolved.get("ok", false)) and packed != null,
+		"%s scene loads through the trusted Designer catalog" % item_name)
 	if packed == null:
 		return null
 	var prop := packed.instantiate() as Node3D
 	if prop == null:
-		_check(false, "%s/%s has a Node3D root" % [collection, item_name])
+		_check(false, "%s has a Node3D root" % item_name)
 		return null
-	var transform := Transform3D(Basis(Vector3.UP, 0.41), point)
-	var undo := UndoRedo.new()
-	PLACEMENT.commit_item_placement(undo, _level, _level, prop, transform)
-	undo.free()
-	_check(prop.get_parent() == _level, "%s/%s uses the real Scene Builder placement action" % [collection, item_name])
+	var rotation := CATALOG.default_placement_rotation(asset_id)
+	prop.transform = Transform3D(Basis(rotation), point)
+	_level.add_child(prop)
+	_check(prop.get_parent() == _level,
+		"%s uses the game-owned catalog placement fixture" % item_name)
 	return prop
+
+
+func _catalog_items(category: String, folder: String = "") -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for item: Dictionary in CATALOG.placement_items():
+		if str(item.get("category", "")) == category \
+				and (folder.is_empty() or str(item.get("folder", "")) == folder):
+			result.append(item)
+	return result
+
+
+func _catalog_items_for_ids(asset_ids: Array) -> Array[Dictionary]:
+	var wanted: Dictionary = {}
+	for asset_id: String in asset_ids:
+		wanted[asset_id] = true
+	var result: Array[Dictionary] = []
+	for item: Dictionary in CATALOG.placement_items():
+		if wanted.has(str(item.get("asset_id", ""))):
+			result.append(item)
+	return result
 
 
 func _catalog_spot(index: int) -> Vector3:

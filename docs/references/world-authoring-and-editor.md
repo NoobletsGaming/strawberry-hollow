@@ -75,6 +75,27 @@ links together, then shows the generated rope as a temporary preview. Select
 one route with more posts to replace its order or append a chain; use the shared
 selection bubble to Apply or Cancel the preview.
 
+## Designer placement catalog
+
+Designer cards live in [`designer_placement_catalog.json`](../../config/designer_placement_catalog.json).
+Each card uses a stable `asset_id`; [`AuthoredWorldCatalog`](../../features/world_loading/authored_world_catalog.gd)
+owns the matching scene path and placement policy. Add a shared feature scene
+under `features/`, then register its stable ID, version requirement, card, and
+any terrain-contact or placement definition there. Catalog cards select the
+existing reusable scene; they do not create a second copy of its asset.
+
+Legacy woodland cards with random yaw set `placement_defaults.random_yaw`.
+Designer Mode chooses that yaw once, shows it in the placement preview, and
+saves the same quaternion with the world placement. Cards without the default
+keep the scene's authored orientation, including the autumn leaf bridge and
+Lotus Step. Foliage brush eligibility stays on the explicit game-owned
+`FOLIAGE_BRUSH_ASSETS` list.
+
+Raised Meadow, Moving Platform, and Rotating Grip keep their authored size in
+Designer Mode because their composite or animated colliders are rebuilt from
+scene-owned dimensions. A future size control should write those dimensions
+through explicit asset settings instead of scaling their physics nodes.
+
 ## Water Placement
 
 Open the **Chibi Water** dock to place or edit water. Both modes use the [shared water scene](../../features/water/water_body_3d.tscn) and accept a water appearance profile.
@@ -150,6 +171,7 @@ Verify the workflow with a stone near a two-chunk boundary. Move it, pan away un
 
 ## Current entry points
 
+- [Designer placement cards](../../config/designer_placement_catalog.json) and [trusted asset registry](../../features/world_loading/authored_world_catalog.gd) for in-game placement choices.
 - [Scene Builder collection guide](../../Data/scene_builder/README.md) for catalog changes and terrain placement setup.
 - [Scene Builder database](../../Data/scene_builder/scene_builder_database.tres) and [collection names](../../Data/scene_builder/collection_names.tres) for the checked-in editor catalog.
 - [Woodland terrain guide](../../features/terrain/woodland/README.md) for terrain copies, paint slots, local preview behavior, and regeneration tools.

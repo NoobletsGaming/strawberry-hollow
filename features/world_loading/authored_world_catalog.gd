@@ -6,7 +6,7 @@ extends RefCounted
 
 const CATALOG_ID := "sh.chibi"
 const CATALOG_MAJOR := 1
-const CATALOG_MINOR := 3
+const CATALOG_MINOR := 4
 const PLACEMENT_CATALOG_PATH := "res://config/designer_placement_catalog.json"
 const BALANCE_ROPE_ROUTE_KIND := "station.balance_rope_route"
 const BALANCE_ROPE_ROUTE_CATALOG_MINOR := 2
@@ -21,6 +21,7 @@ const INTERACTIVE_MEADOW_TEXTURE_ID := 4
 const FOLIAGE_BRUSH_ASSETS: Dictionary = {
 	"nature.flower.arching_bellflowers": true,
 	"nature.flower.mixed_bellflowers": true,
+	"nature.flower.valley_bellflowers": true,
 	"nature.flower.rounded_blossoms": true,
 	"nature.flower.painted_mixed": true,
 	"nature.flower.painted_violets": true,
@@ -52,7 +53,11 @@ const TERRAIN_RESOURCE_PATHS: Dictionary = {
 
 const ASSET_SCENE_PATHS: Dictionary = {
 	"scenery.fungus_block": "res://features/vegetation/fungus_block/fungus_block.tscn",
+	"scenery.raised_meadow": "res://features/vegetation/raised_meadow/raised_meadow.tscn",
+	"scenery.lotus_step": "res://assets/environment/woodland/valley_lotus/lotus_step.glb",
 	"scenery.autumn_leaf_bridge": "res://assets/environment/woodland/forest/autumn_leaf_bridge.glb",
+	"station.moving_platform": "res://features/stations/moving_platform/translating_platform.tscn",
+	"station.rotating_grip": "res://features/stations/rotating_grip/rotating_grip.tscn",
 	"station.balance_beam": "res://features/stations/balance_beam/parkour_balance_beam.tscn",
 	"station.balance_rope": "res://features/stations/balance_rope/balance_rope.tscn",
 	"station.balance_rope_post": "res://features/stations/balance_rope/balance_rope_post.tscn",
@@ -63,6 +68,7 @@ const ASSET_SCENE_PATHS: Dictionary = {
 	"nature.tree.distant_b": "res://assets/environment/woodland/life_oak/distant_trunk_b.glb",
 	"nature.tree.distant_c": "res://assets/environment/woodland/life_oak/distant_trunk_c.glb",
 	"nature.flower.arching_bellflowers": "res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb",
+	"nature.flower.valley_bellflowers": "res://assets/environment/woodland/valley_flora/valley_bellflowers.glb",
 	"nature.flower.bellflower_arch": "res://assets/environment/woodland/forest/bellflower_arch.glb",
 	"nature.flower.mixed_bellflowers": "res://assets/environment/woodland/valley_flora/mixed_bellflower_cluster.glb",
 	"nature.flower.rounded_blossoms": "res://assets/environment/woodland/valley_understory/crossing_rounded_blossoms.glb",
@@ -101,8 +107,8 @@ const ASSET_SCENE_PATHS: Dictionary = {
 	"garden.lantern": "res://features/building/items/mushroom_lamp/mushroom_lamp.tscn",
 }
 
-## IDs added with catalog minor 1 require a world manifest that declares that
-## minimum reader version. Existing content remains available in minor 0.
+## Stable IDs retain the first catalog minor that can read their saved
+## placements. Existing IDs keep their historical minimums.
 const ASSET_INTRODUCED_MINOR: Dictionary = {
 	"nature.tree.ancient_oak": 1,
 	"nature.tree.ancient_trunk": 1,
@@ -147,6 +153,11 @@ const ASSET_INTRODUCED_MINOR: Dictionary = {
 	"garden.flower.daisy": 1,
 	"garden.flower.lavender": 1,
 	"garden.lantern": 1,
+	"nature.flower.valley_bellflowers": 4,
+	"scenery.lotus_step": 4,
+	"scenery.raised_meadow": 4,
+	"station.moving_platform": 4,
+	"station.rotating_grip": 4,
 }
 
 const ASSET_DEFINITIONS: Dictionary = {
@@ -222,6 +233,41 @@ const ASSET_DEFINITIONS: Dictionary = {
 		"scale_max": 2.0,
 		"terrain_contact": &"ground",
 		"meadow_vegetation_blocker": true,
+		"overrides": {},
+	},
+	"scenery.raised_meadow": {
+		"scale_min": 1.0,
+		"scale_max": 1.0,
+		"terrain_contact": &"ground",
+		"min_catalog_minor": 4,
+		"overrides": {},
+	},
+	"nature.flower.valley_bellflowers": {
+		"scale_min": 0.5,
+		"scale_max": 2.0,
+		"terrain_contact": &"ground",
+		"min_catalog_minor": 4,
+		"overrides": {},
+	},
+	"scenery.lotus_step": {
+		"scale_min": 0.5,
+		"scale_max": 2.0,
+		"terrain_contact": &"ground",
+		"min_catalog_minor": 4,
+		"overrides": {},
+	},
+	"station.moving_platform": {
+		"scale_min": 1.0,
+		"scale_max": 1.0,
+		"terrain_contact": &"fixed",
+		"min_catalog_minor": 4,
+		"overrides": {},
+	},
+	"station.rotating_grip": {
+		"scale_min": 1.0,
+		"scale_max": 1.0,
+		"terrain_contact": &"fixed",
+		"min_catalog_minor": 4,
 		"overrides": {},
 	},
 }
@@ -431,17 +477,52 @@ static func placement_items() -> Array[Dictionary]:
 			if not ASSET_SCENE_PATHS.has(asset_id) or seen_ids.has(asset_id) \
 					or category.is_empty() or folder.is_empty() or display_name.is_empty():
 				continue
+			var placement_defaults: Variant = value.get("placement_defaults", {})
+			if not placement_defaults is Dictionary \
+					or not _placement_defaults_are_valid(placement_defaults):
+				continue
 			seen_ids[asset_id] = true
-			_placement_items_cache.append({
+			var item := {
 				"asset_id": asset_id,
 				"category": category,
 				"folder": folder,
 				"name": display_name,
-			})
+			}
+			if bool(placement_defaults.get("random_yaw", false)):
+				item["placement_defaults"] = {"random_yaw": true}
+			_placement_items_cache.append(item)
 	var result: Array[Dictionary] = []
 	for item: Dictionary in _placement_items_cache:
 		result.append(item.duplicate(true))
 	return result
+
+
+## One selection gets one saved yaw. Passing a seed makes the chosen rotation
+## repeatable in tests and tools; the normal UI leaves it unseeded.
+static func default_placement_rotation(asset_id: String,
+		random_seed: int = -1) -> Quaternion:
+	var random_yaw := false
+	for item: Dictionary in placement_items():
+		if str(item.get("asset_id", "")) == asset_id:
+			random_yaw = bool(item.get("placement_defaults", {}).get("random_yaw", false))
+			break
+	if not random_yaw:
+		return Quaternion.IDENTITY
+	var angle: float
+	if random_seed < 0:
+		angle = randf_range(0.0, TAU)
+	else:
+		var generator := RandomNumberGenerator.new()
+		generator.seed = random_seed
+		angle = generator.randf_range(0.0, TAU)
+	return Quaternion(Vector3.UP, angle).normalized()
+
+
+static func _placement_defaults_are_valid(defaults: Dictionary) -> bool:
+	for key: Variant in defaults.keys():
+		if key != "random_yaw" or typeof(defaults[key]) != TYPE_BOOL:
+			return false
+	return true
 
 
 ## Game-owned placement bounds in asset-local metres. A balance beam runs from

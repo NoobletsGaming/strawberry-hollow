@@ -532,7 +532,8 @@ func _filtered_catalog_items() -> Array[Dictionary]:
 func _choose_asset(item: Dictionary) -> void:
 	_selected_asset_id = str(item.asset_id)
 	select_placement_tool()
-	_tool.set_asset(StringName(_selected_asset_id))
+	_tool.set_asset(StringName(_selected_asset_id),
+		AuthoredWorldCatalog.default_placement_rotation(_selected_asset_id))
 	_preview_name.text = str(item.name)
 	_catalog_selection_label.text = "Tap the garden to place %s. It will rest on the ground. Switch Pan off on touch." % str(item.name)
 	_show_asset_preview(_selected_asset_id)
