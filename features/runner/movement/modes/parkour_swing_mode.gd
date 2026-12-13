@@ -127,7 +127,7 @@ static func _jump_off_rope_swing(_actor: ParkourController) -> void:
 	if do_backflip:
 		_start_rope_swing_backflip(_actor, release_pose)
 	elif do_jump_boost:
-		_actor._start_air_animation("JumpStart", ParkourController.JUMP_POSE_DURATION, 0.62)
+		ParkourAirMode._start_air_animation(_actor, "JumpStart", ParkourController.JUMP_POSE_DURATION, 0.62)
 
 static func _has_rope_swing_forward_input(_actor: ParkourController) -> bool:
 	return _actor.chibi_input != null \

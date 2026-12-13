@@ -88,7 +88,7 @@ static func _update_rope_line(_actor: ParkourController, delta: float) -> void:
 		if _actor.juice:
 			_actor.juice.play_sfx("Jump")
 		_actor._request_motion_transition_to(ParkourController.ParkourMotionGraph.state_id(&"Locomotion"))
-		_actor._start_air_animation("RopeDrop", 0.28)
+		ParkourAirMode._start_air_animation(_actor, "RopeDrop", 0.28)
 		return
 
 	var t := clampf(_actor._line_distance / _actor._line_length, 0.0, 1.0)
@@ -126,7 +126,7 @@ static func _drop_from_parkour_line(_actor: ParkourController) -> void:
 	if was_on_zipline:
 		_actor._play_anim("FallLoop")
 	else:
-		_actor._start_air_animation("RopeDrop", 0.28)
+		ParkourAirMode._start_air_animation(_actor, "RopeDrop", 0.28)
 
 static func _jump_off_rope_line(_actor: ParkourController) -> void:
 	_release_parkour_line(_actor)
@@ -134,7 +134,7 @@ static func _jump_off_rope_line(_actor: ParkourController) -> void:
 	var fwd := (-_actor.global_transform.basis.z).normalized()
 	_actor.velocity = fwd * 3.2 + Vector3(0.0, 2.8, 0.0)
 	_actor._request_motion_transition_to(ParkourController.ParkourMotionGraph.state_id(&"Locomotion"))
-	_actor._start_air_animation("RopeDrop", 0.28)
+	ParkourAirMode._start_air_animation(_actor, "RopeDrop", 0.28)
 
 static func _update_zip_line(_actor: ParkourController, delta: float) -> void:
 	if not is_instance_valid(_actor._active_line) or not _actor._active_line.is_available():
@@ -179,4 +179,4 @@ static func _finish_zip_line(_actor: ParkourController, jumped_off: bool) -> voi
 		_actor.juice.spawn_flow_sparkle(_actor.get_capsule_center())
 		_actor.juice.play_sfx("Jump" if jumped_off else "Whee")
 	_actor._request_motion_transition_to(ParkourController.ParkourMotionGraph.state_id(&"Locomotion"))
-	_actor._start_air_animation("JumpStart", ParkourController.JUMP_POSE_DURATION, 0.62)
+	ParkourAirMode._start_air_animation(_actor, "JumpStart", ParkourController.JUMP_POSE_DURATION, 0.62)

@@ -122,7 +122,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 
 	var now_falling := not _actor.is_on_floor()
 	if not now_falling:
-		_actor._clear_manual_drop_recatch()
+		ParkourAirMode._clear_manual_drop_recatch(_actor)
 	if not now_falling and _actor._rope_swing_backflip_active:
 		ParkourSwingMode._clear_rope_swing_backflip(_actor, false)
 	var actual_velocity := _actor.get_real_velocity()
@@ -238,7 +238,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 		if _actor._manual_drop_recatch_active:
 			if _actor._manual_drop_recatch_requested:
 				_actor._manual_drop_recatch_requested = false
-				if _actor._try_manual_drop_recatch():
+				if ParkourAirMode._try_manual_drop_recatch(_actor):
 					return
 		else:
 			if planar_speed > 1.2 and _actor.air_time < 0.55 and _actor.velocity.y > -2.2:
@@ -260,7 +260,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 	# Buffered jump on touchdown
 	if _actor.jump_buffer_timer > 0.0:
 		if not now_falling:
-			_actor._execute_ground_jump()
+			ParkourAirMode._execute_ground_jump(_actor)
 			return
 		else:
 			_actor.jump_buffer_timer = maxf(0.0, _actor.jump_buffer_timer - delta)

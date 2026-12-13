@@ -71,7 +71,7 @@ static func _jump_or_hop_off_pole(_actor: ParkourController) -> void:
 		if _actor.juice:
 			_actor.juice.play_sfx("Jump")
 		_actor._request_motion_transition_to(ParkourController.ParkourMotionGraph.state_id(&"Locomotion"))
-		_actor._start_air_animation("JumpStart", ParkourController.JUMP_POSE_DURATION, 0.62)
+		ParkourAirMode._start_air_animation(_actor, "JumpStart", ParkourController.JUMP_POSE_DURATION, 0.62)
 
 static func _find_best_pole_target(_actor: ParkourController, aim_dir: Vector3) -> ParkourStationPerchSupport:
 	if _actor._station_registry == null:

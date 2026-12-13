@@ -626,7 +626,7 @@ func _cleanup_motion_exit(new_state: String) -> void:
 		_pole_hop_source = null
 		_pole_hop_target = null
 	if new_state != "Locomotion":
-		_clear_manual_drop_recatch()
+		ParkourAirMode._clear_manual_drop_recatch(self)
 		_auto_traversal_regrab_suppressed = false
 	if (_rope_swing_backflip_active or _rope_swing_backflip_landing_pending) \
 		and new_state != "Locomotion":
@@ -781,7 +781,7 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	shimmy_path_is_curved = false
 	shimmy_step_duration = 0.0
 	_ledge_drop_coast_time = 0.0
-	_clear_manual_drop_recatch()
+	ParkourAirMode._clear_manual_drop_recatch(self)
 	_wall_climb_cooldown = 0.0
 	_wall_climb_probe_timer = 0.0
 	_air_wall_approach = Vector3.ZERO
@@ -833,7 +833,7 @@ func _physics_process(delta: float) -> void:
 	_sample_wind_field()
 
 	_tick_cooldowns(delta)
-	_handle_global_actions()
+	ParkourAirMode._handle_global_actions(self)
 	_advance_scarf_glide(delta)
 	if _adaptive_ducking and current_state != "Locomotion" and current_state != "Slide":
 		ParkourLocomotionMode._update_adaptive_duck_state(self, Vector3.ZERO, Vector3.ZERO, 0.0, is_on_floor())
@@ -1118,85 +1118,16 @@ func _wind_adjusted_flow_speed(
 	return maxf(0.0, player_planar_speed - assistance_speed)
 
 
-func _handle_global_actions() -> void:
-	if chibi_input == null:
-		return
-	var hanging_drop_chord := chibi_input.jump_just_pressed and _can_drop_with_down_jump()
-	var manual_recatch_press := _manual_drop_recatch_active \
-		and current_state == "Locomotion" and chibi_input.jump_just_pressed and not is_on_floor()
-	if chibi_input.pickup_just_pressed:
-		var pickup := _nearest_pickup()
-		if pickup != null:
-			pickup.take(self, get_capsule_center())
-	if chibi_input.jump_just_pressed:
-		if hanging_drop_chord:
-			_begin_manual_drop_recatch()
-			request_slide_or_roll()
-		elif manual_recatch_press:
-			_manual_drop_recatch_requested = true
-		else:
-			request_jump()
-	if chibi_input.slide_just_pressed and not hanging_drop_chord:
-		request_slide_or_roll()
-	if chibi_input.slide_just_released and current_state == "Slide" and not _wind_field_slide_latched:
-		_try_end_slide()
 
 
-func _can_drop_with_down_jump() -> bool:
-	if chibi_input == null or chibi_input.move_vec.y <= 0.65:
-		return false
-	match current_state:
-		"LedgeHang", "LedgeShimmy", "LedgeCorner":
-			return true
-		"Climbing":
-			return is_wall_climbing() and _wall_climb.phase in [
-				WallClimbMotion.Phase.ATTACH,
-				WallClimbMotion.Phase.HOLD,
-				WallClimbMotion.Phase.REACH,
-				WallClimbMotion.Phase.CORNER,
-			]
-	return false
 
 
-func _begin_manual_drop_recatch() -> void:
-	_manual_drop_recatch_active = true
-	_manual_drop_recatch_requested = false
-	_manual_drop_source_height = global_position.y
-	var outward := Vector3.ZERO
-	match current_state:
-		"LedgeHang", "LedgeShimmy":
-			_manual_drop_source_height = ledge_edge_point.y
-			outward = ledge_wall_normal
-		"LedgeCorner":
-			_manual_drop_source_height = ledge_edge_point.y
-			outward = global_basis.z
-		"Climbing":
-			if is_wall_climbing():
-				_manual_drop_source_height = _wall_climb.get_drop_source_hand_height()
-				outward = _wall_climb.frame.z
-	_manual_drop_approach = -outward.normalized() if not outward.is_zero_approx() else -global_basis.z.normalized()
 
 
-func _clear_manual_drop_recatch() -> void:
-	_manual_drop_recatch_active = false
-	_manual_drop_recatch_requested = false
-	_manual_drop_source_height = -INF
-	_manual_drop_approach = Vector3.ZERO
 
 
-func _manual_drop_max_target_height() -> float:
-	return _manual_drop_source_height - LEDGE_DROP_REGRAB_MIN_DROP
 
 
-func _try_manual_drop_recatch() -> bool:
-	var approach := _manual_drop_approach
-	if approach.length_squared() <= 0.25:
-		approach = _air_wall_approach if not _air_wall_approach.is_zero_approx() else -global_basis.z
-	if velocity.y < 2.6 and _try_mount_wall(approach, false, false, true):
-		return true
-	if velocity.y < 2.4 and try_grab_ledge(true):
-		return true
-	return false
 
 
 func _nearest_pickup() -> PickupItem:
@@ -1215,67 +1146,9 @@ func _nearest_pickup() -> PickupItem:
 
 
 func request_jump() -> void:
-	# Super-bounce grace window right after trampoline hit
-	if super_bounce_grace_timer > 0.0 and not super_bounce_active:
-		super_bounce_active = true
-		super_bounce_grace_timer = 0.0
-		velocity.y = last_trampoline_velocity * last_trampoline_super_mult
-		bounce_anim_timer = 0.75
-		add_flow_boost(0.18)
-		if juice:
-			juice.trigger_squash(0.84, 1.24)
-			juice.play_sfx("Whee")
-			juice.spawn_super_bounce_wind(global_position)
-		return
-	if _consume_scarf_glide_cancel_action():
-		return
-
-	match current_state:
-		"Locomotion":
-			if is_on_floor() or coyote_timer > 0.0:
-				_execute_ground_jump()
-			elif _jump_sequence == JumpSequence.FIRST_JUMP:
-				_execute_midair_jump()
-			elif can_deploy_scarf():
-				_start_scarf_deploy()
-			else:
-				jump_buffer_timer = config.jump_buffer_duration
-		"Slide":
-			if _has_headroom():
-				_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-				_execute_ground_jump()
-		"WallRun":
-			_start_wall_kick()
-		"LedgeHang", "LedgeShimmy":
-			_request_ledge_traversal_jump()
-		"LedgeTransfer":
-			if _ledge_transfer.launch_input_matches(chibi_input.move_vec):
-				_ledge_transfer.request_two_hand_catch()
-		"PolePerch":
-			ParkourPerchHopMode._jump_or_hop_off_pole(self)
-		"BalanceBeam", "BalanceRope":
-			ParkourBalanceMode._jump_off_beam(self)
-		"RopeLine":
-			ParkourLineMode._jump_off_rope_line(self)
-		"ZipLine":
-			ParkourLineMode._jump_off_zip_line(self)
-		"RopeSwing":
-			ParkourSwingMode._jump_off_rope_swing(self)
-		"Climbing":
-			if is_wall_climbing():
-				if _wall_climb.get_lateral_gap_catch_hand_count() == 2:
-					return
-				var move := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
-				var upward_request := _has_upward_climb_input(move)
-				# A HOLD processes Up + Jump through the regular mantle/reach planner.
-				if _wall_climb.is_lateral_gap_flight() \
-						or (not upward_request and _wall_climb.has_pending_lateral_gap()) \
-						or (upward_request and _wall_climb.phase != WallClimbMotion.Phase.HOLD):
-					_request_wall_climb_jump()
+	ParkourAirMode.request_jump(self)
 
 
-func _has_upward_climb_input(move: Vector2) -> bool:
-	return move.y < -UPWARD_CLIMB_INPUT_THRESHOLD
 
 
 func request_slide_or_roll() -> void:
@@ -1295,50 +1168,19 @@ func request_slide_or_roll() -> void:
 			_ledge_drop_coast_axis = carry.normalized()
 			_ledge_drop_coast_time = LEDGE_DROP_COAST_DURATION if not carry.is_zero_approx() else 0.0
 			_drop_ledge_traversal(carry + outward * 1.4 + Vector3.DOWN * 1.2)
-			_play_adaptive_air_beat(&"release", "FallLoop", 0.23, 0.35)
+			ParkourAirMode._play_adaptive_air_beat(self, &"release", "FallLoop", 0.23, 0.35)
 		"RopeLine", "ZipLine":
 			ParkourLineMode._drop_from_parkour_line(self)
 		"Climbing":
 			if is_wall_climbing():
 				_drop_from_wall(_wall_climb.frame.z * 1.05 + Vector3.DOWN * 0.5)
-				_play_adaptive_air_beat(&"climb_exit", "FallLoop", 0.23, 0.70)
+				ParkourAirMode._play_adaptive_air_beat(self, &"climb_exit", "FallLoop", 0.23, 0.70)
 
 
 func _execute_ground_jump() -> void:
-	_air_wall_approach = -global_basis.z
-	_wall_run_entry_armed = Vector2(velocity.x, velocity.z).length() >= config.wall_run_entry_min_speed
-	jump_buffer_timer = 0.0
-	coyote_timer = 0.0
-	_rope_swing_drop_air_control_locked = false
-	if pose_mod != null:
-		pose_mod.clear_rope_swing_landing_bounce()
-	_jump_sequence = JumpSequence.FIRST_JUMP
-	if anim_ctrl != null:
-		anim_ctrl.end_running_landing()
-	velocity.y = config.jump_velocity
-	ParkourLocomotionMode._clear_ground_pivot(self)
-	add_flow_boost(0.05)
-	if juice:
-		juice.trigger_squash(0.91, 1.13)
-		juice.play_sfx("Jump")
-		juice.spawn_dust(global_position)
-	var rise_duration := clampf(config.jump_velocity / maxf(config.gravity, 0.001), 0.12, 0.45)
-	_start_air_animation("JumpStart", rise_duration, 0.62)
+	ParkourAirMode._execute_ground_jump(self)
 
 
-func _execute_midair_jump() -> void:
-	_jump_sequence = JumpSequence.SECOND_JUMP
-	jump_buffer_timer = 0.0
-	if _rope_swing_backflip_landing_pending:
-		_rope_swing_backflip_landing_pending = false
-		_rope_swing_backflip_landing_time_left = 0.0
-	velocity.y = config.jump_velocity
-	if juice:
-		juice.trigger_squash(0.91, 1.13)
-		juice.play_sfx("Jump")
-		juice.spawn_dust(global_position, 0.55)
-	var rise_duration := clampf(config.jump_velocity / maxf(config.gravity, 0.001), 0.12, 0.45)
-	_start_air_animation("JumpStart", rise_duration, 0.62)
 
 
 ## Read-only eligibility check shared by Jump input and the touch HUD.
@@ -1677,7 +1519,7 @@ func try_grab_ledge(manual_drop_recatch: bool = false) -> bool:
 	if current_state != "Locomotion" \
 			or (not manual_drop_recatch and (ledge_grab_cooldown > 0.0 or _auto_traversal_regrab_suppressed)):
 		return false
-	var maximum_edge_y := _manual_drop_max_target_height() if manual_drop_recatch else INF
+	var maximum_edge_y := ParkourAirMode._manual_drop_max_target_height(self) if manual_drop_recatch else INF
 	var ledge := _find_ledge(maximum_edge_y)
 	if ledge.is_empty() or not _try_move_to_ledge(ledge["edge"], ledge["normal"]):
 		return false
@@ -1805,7 +1647,7 @@ func _ledge_transfer_hand_separation() -> float:
 
 func _request_ledge_traversal_jump() -> void:
 	var raw_input := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
-	var upward_request := _has_upward_climb_input(raw_input)
+	var upward_request := ParkourAirMode._has_upward_climb_input(self, raw_input)
 	if upward_request:
 		start_ledge_mantle()
 		return
@@ -2939,8 +2781,8 @@ func _start_wall_kick() -> void:
 	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 	_wall_run_entry_armed = true
 	var beat := &"wallrun_jump_r" if _wall_run_side > 0.0 else &"wallrun_jump_l"
-	if not _play_adaptive_air_beat(beat, "WallKick", 0.42):
-		_start_air_animation("WallKick", 0.42)
+	if not ParkourAirMode._play_adaptive_air_beat(self, beat, "WallKick", 0.42):
+		ParkourAirMode._start_air_animation(self, "WallKick", 0.42)
 
 
 # ---------------------------------------------------------------------------
@@ -3259,7 +3101,7 @@ func _try_mount_wall(
 			return false
 		_wall_climb.setup(self, collision_shape, offsets, lengths, ChibiPoseModifier.WALL_CLIMB_BODY_INSET)
 		_wall_climb_rig = pose_mod
-	var maximum_hand_height := _manual_drop_max_target_height() if manual_drop_recatch else INF
+	var maximum_hand_height := ParkourAirMode._manual_drop_max_target_height(self) if manual_drop_recatch else INF
 	if not _wall_climb.try_attach(
 		direction, manual, grounded_approach, maximum_hand_height, adaptive_grounded_movement
 	):
@@ -3305,7 +3147,7 @@ func _update_wall_climb(delta: float) -> void:
 		move.x = 0.0
 	var before := _wall_climb.phase
 	var upward_jump_pressed := chibi_input != null and chibi_input.jump_just_pressed \
-		and _has_upward_climb_input(move) and not settling_two_handed
+		and ParkourAirMode._has_upward_climb_input(self, move) and not settling_two_handed
 	if before == WallClimbMotion.Phase.HOLD:
 		if move.y > 0.65 or (move.y < -WallClimbMotion.MIN_DIRECTION and not upward_jump_pressed):
 			move.y = 0.0
@@ -3415,7 +3257,7 @@ func _request_wall_climb_jump() -> void:
 		_wall_climb.request_lateral_gap_two_hand_catch(direction)
 		_wall_lateral_gap_intent_pending = false
 		return
-	var upward_request := _has_upward_climb_input(direction)
+	var upward_request := ParkourAirMode._has_upward_climb_input(self, direction)
 	if not upward_request and (_wall_climb.has_pending_lateral_gap() \
 			or _wall_lateral_gap_intent_pending):
 		if _wall_climb.has_pending_lateral_gap() \
@@ -3435,7 +3277,7 @@ func _begin_wall_climb_jump(direction: Vector2) -> void:
 	_wall_jump_buffer = 0.0
 	if direction.length() <= WallClimbMotion.MIN_DIRECTION:
 		return
-	var climbing_up := _has_upward_climb_input(direction)
+	var climbing_up := ParkourAirMode._has_upward_climb_input(self, direction)
 	if climbing_up:
 		_wall_lateral_gap_intent_pending = false
 	if climbing_up and _try_start_wall_mantle():
@@ -3565,22 +3407,8 @@ func _play_action(key: String, duration: float, xfade: float = 0.065, clip_fract
 		anim_ctrl.play_action(key, duration, xfade, clip_fraction)
 
 
-func _start_air_animation(key: String, duration: float, clip_fraction: float = 1.0) -> void:
-	_air_anim_timer = duration
-	land_anim_timer = 0.0
-	_play_action(key, duration, 0.055, clip_fraction)
 
 
-func _play_adaptive_air_beat(
-	beat: StringName, label: String, duration: float, start_phase: float = 0.0
-) -> bool:
-	if not adaptive_grounded_movement or anim_ctrl == null \
-			or not anim_ctrl.play_adaptive_traversal(beat, duration, 0.09, start_phase):
-		return false
-	_air_anim_timer = duration
-	land_anim_timer = 0.0
-	current_anim_label = label
-	return true
 
 
 static func _quad_bezier(a: Vector3, b: Vector3, c: Vector3, t: float) -> Vector3:

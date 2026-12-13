@@ -181,4 +181,4 @@ static func _jump_off_beam(_actor: ParkourController) -> void:
 	if _actor.juice:
 		_actor.juice.play_sfx("Jump")
 	_actor._request_motion_transition_to(ParkourController.ParkourMotionGraph.state_id(&"Locomotion"))
-	_actor._start_air_animation("JumpStart", ParkourController.JUMP_POSE_DURATION, 0.62)
+	ParkourAirMode._start_air_animation(_actor, "JumpStart", ParkourController.JUMP_POSE_DURATION, 0.62)
