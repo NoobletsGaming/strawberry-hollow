@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Verifies that sh_console has no Strawberry Hollow or outside-addon links.
 ## godot --headless --path . --script res://tests/sh_console/test_sh_console_boundary.gd
 

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## WorldSession through real scene changes: one live session per level, torn
 ## down on every exit, SaveHub moment routing, and no growth over repeated visits.
 

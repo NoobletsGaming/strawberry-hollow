@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Guards the typed runner read view outside features/runner. Existing work
 ## that still needs commands, presentation, components or hierarchy is listed
 ## by exact file and member below; new direct reads must move to get_read_view().

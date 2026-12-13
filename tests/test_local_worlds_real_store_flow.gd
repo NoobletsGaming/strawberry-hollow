@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Exercises My Worlds against the real #162 revision store and #161 loader.
 ##
 ## Source checkout:

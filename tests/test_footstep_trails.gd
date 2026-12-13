@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Exercises planted-foot stamps and surface receivers in the Rooftop Gym.
 ## Pass CHIBI_FOOTSTEP_CAPTURE_DIR to collect optional screenshots.

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## The WorldSession authoring bridge owns only save moments, scoped authority
 ## and its injected workspace. Revision storage and playtest reset are tested
 ## without the #161 loader or gameplay SaveScope composition.

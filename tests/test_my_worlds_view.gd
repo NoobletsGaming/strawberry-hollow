@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const VIEW_SCRIPT = preload("res://ui/menu/atlas/my_worlds/my_worlds_view.gd")
 const VIEW_SCENE = preload("res://ui/menu/atlas/my_worlds/my_worlds_view.tscn")

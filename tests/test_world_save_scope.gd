@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## The world scope joined to a world session through `WorldSaveService`: a
 ## record registered in it loads at once, saves at SaveHub moments and on

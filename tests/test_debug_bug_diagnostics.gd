@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Diagnostics := preload("res://settings/debug_bug_diagnostics.gd")
 

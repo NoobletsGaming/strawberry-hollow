@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## SimScheduler: phase order, rates, commands first, last-updated, advance_to.
 
 

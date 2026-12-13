@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const GYM_SCENE_PATH := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 const EXPRESSION_DIRECTOR := preload("res://features/runner/expressions/scripts/expression_director.gd")

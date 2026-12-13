@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## WorldClock day count: derived hours and days, forward-only time, counting
 ## only in playable levels and never while paused, saving through its own file,

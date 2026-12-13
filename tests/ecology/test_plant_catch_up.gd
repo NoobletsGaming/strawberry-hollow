@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## The plant rules caught up after time away match ticking through it: growth
 ## and moisture within rounding, nectar within one stride's worth at bloom.
 ## Also the keep-check that sets aside plants with a missing definition.

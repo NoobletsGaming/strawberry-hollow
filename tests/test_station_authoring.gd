@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Saves and reloads the Inspector-authored fixture, then exercises the actual
 ## Chibi runner's perch and overlapping trampoline/perch offers with desktop

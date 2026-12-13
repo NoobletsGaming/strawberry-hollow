@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## SimScheduler.catch_up: exact tick for tick when a rule keeps the default
 ## stride, few large steps when every rule allows it, the stride falling back
 ## to exact when rates do not divide it, and the cap skipping time beyond it.

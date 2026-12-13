@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const ROOFTOP_SCENE := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 

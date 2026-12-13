@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Keeps res://addons/sh_fsm/ portable: core scripts may only depend on Godot
 ## and their own addon. Detects paths outside the addon and known game or
 ## first-party addon names. The self-check proves both kinds of guard work.

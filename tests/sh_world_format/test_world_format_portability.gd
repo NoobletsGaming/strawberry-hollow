@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Copies only the addon and its API example/tests into fresh Godot projects,
 ## imports them, then runs the API and boundary checks without game files.
 ##
@@ -51,6 +51,8 @@ func _prepare_project(project_path: String) -> bool:
 	if not _write_text(project_path.path_join("project.godot"), PROJECT_CONTENTS):
 		return false
 	if not _copy_tree(ADDON_SOURCE, project_path.path_join("addons/sh_world_format")):
+		return false
+	if not _copy_file("res://tests/sandboxed_test.gd", project_path.path_join("tests/sandboxed_test.gd")):
 		return false
 	if not _copy_file(TESTS_SOURCE.path_join("test_world_format.gd"), project_path.path_join("tests/sh_world_format/test_world_format.gd")):
 		return false

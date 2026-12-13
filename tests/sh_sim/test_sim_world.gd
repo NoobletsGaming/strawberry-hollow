@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## SimWorld: IDs, components, queries, commands, the change list and saving.
 
 

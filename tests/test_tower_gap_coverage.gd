@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Tower input and authored gap audit.
 ## Runs with the project tests: godot --headless --path . --script res://tests/run_all.gd -- --filter tower_gap

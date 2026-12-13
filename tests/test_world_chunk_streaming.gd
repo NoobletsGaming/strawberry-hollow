@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Two-region world streaming fixture. Run with:
 ## Godot --headless --path . --script res://tests/test_world_chunk_streaming.gd

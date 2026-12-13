@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## The issue's acceptance checks for the simulation core (#7):
 ## the same seed and steps give identical state twice, and adding `growth` to

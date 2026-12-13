@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const DRAW_TOOL := preload("res://addons/scene_builder/scene_builder_balance_rope.gd")
 const POST_SCENE := preload("res://features/stations/balance_rope/balance_rope_post.tscn")

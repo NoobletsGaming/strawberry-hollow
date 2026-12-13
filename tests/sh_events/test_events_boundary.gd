@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Keeps res://addons/sh_events/ self-contained: nothing in it may name a path
 ## outside the addon, one of the game's autoloads or classes, or another
 ## first-party addon's classes. The game declares its events and owns each bus

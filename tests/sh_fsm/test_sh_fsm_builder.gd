@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Checks stable ID equality, indexed rule lookup, detached build results,
 ## and the builder's ordered rejection of malformed declarations.
 ##

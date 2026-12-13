@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Keeps res://addons/sh_save/ self-contained: nothing in it may name a path
 ## outside the addon, one of the game's autoloads or classes, or another
 ## first-party addon's classes. The game hands it what it needs (folders,

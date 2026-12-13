@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Exercises Chibi's game-owned editor adapter against the real portable shell
 ## and test doubles for the loader and authored edit authority seams.

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Plays the intro home with real input actions: door, sign, arranging view and
 ## fence. Run windowed with `-- --capture <dir>` to also save screenshots.

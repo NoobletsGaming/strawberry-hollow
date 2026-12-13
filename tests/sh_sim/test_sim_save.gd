@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## The simulation's saved record without files: an exact JSON round trip,
 ## save-load-continue matching an uninterrupted run, each entity keeping its
 ## own component set, one-time outcomes across repeated loads, entities set

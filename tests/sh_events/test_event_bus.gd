@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## EventBus: typed delivery and the `announced` tap, unknown events refused,
 ## named and lambda connections told apart, `close()` releasing every
 ## listener and silencing the bus, and the live count for leak tests.

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Exercises the portable schema, content safety, stable encoding, catalog
 ## checks, chunk integrity, transforms, and signed 64 m grid math.
 ##

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Arranging the intro home with touch events only, from the sign and back.
 ## The events are simulated; a real phone is checked by hand.

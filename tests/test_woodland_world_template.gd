@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const TEMPLATE = preload("res://features/world_library/woodland_world_template.gd")
 

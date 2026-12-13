@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const FAIRY_SCENE: PackedScene = preload("res://features/fairies/fairy_visual.tscn")
 const REQUIRED_BONES := ["root", "body", "head", "arm_l", "arm_r", "wing_l", "wing_r", "leg_l", "leg_r"]

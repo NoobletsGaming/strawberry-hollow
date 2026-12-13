@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Rugs, picture pegs, planting hollows, the cubby cabinet, stacked crates and
 ## colours, through the six arrangements the design asks to be tried, each with

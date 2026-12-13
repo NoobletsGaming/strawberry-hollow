@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Focused collision checks for Adaptive stepping and clearance-gated ducking.
 ## Run with: godot --headless --path . --script res://tests/test_adaptive_grounded_collision.gd

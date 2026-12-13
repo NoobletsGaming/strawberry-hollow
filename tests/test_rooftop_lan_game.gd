@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Run twice with a shared CHIBI_LAN_TEST_DIR, adding --lan-guest on one process.
 ## Use --mobile-menu on both processes for landscape touch.

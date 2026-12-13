@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Runs Designer Mode through the shipped HUD against the #161 origin fixture.
 ## The default path copies the checked-in fixture to an isolated local-world
 ## directory and opens it through AuthoredWorldLoader. Native export QA can

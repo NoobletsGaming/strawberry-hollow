@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Undo, remove, keep placing, copy, saving across a reload, damaged saves and
 ## walking into furniture. Uses its own save file, never the player's.

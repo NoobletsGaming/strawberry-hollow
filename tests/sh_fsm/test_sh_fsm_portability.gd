@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Copies only sh_fsm, its console examples, and its boundary check into fresh
 ## Godot projects. It imports and runs them, then proves the boundary scan with
 ## a seeded forbidden dependency in a separate disposable copy.
@@ -63,6 +63,8 @@ func _prepare_project(project_path: String) -> bool:
 	if not _copy_tree(ADDON_SOURCE, addon_dest):
 		return false
 	if not _copy_tree(EXAMPLES_SOURCE, examples_dest):
+		return false
+	if not _copy_file("res://tests/sandboxed_test.gd", project_path.path_join("tests/sandboxed_test.gd")):
 		return false
 	if not _copy_file(BOUNDARY_SOURCE, project_path.path_join("tests/sh_fsm/test_sh_fsm_boundary.gd")):
 		return false

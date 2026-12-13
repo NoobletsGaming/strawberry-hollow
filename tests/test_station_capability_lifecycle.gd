@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## Covers capability configuration, support lifetime, and active release/reentry.
 

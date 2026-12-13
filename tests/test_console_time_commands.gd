@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const TouchHUDScript := preload("res://ui/hud/touch_controls.gd")
 const SessionScript := preload("res://features/console/game_console_session.gd")

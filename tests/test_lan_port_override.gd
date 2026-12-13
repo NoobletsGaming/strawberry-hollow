@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 ## CHIBI_LAN_PORT replaces the chibi/lan/port setting for one process, and the
 ## test runner gives each test its own value.

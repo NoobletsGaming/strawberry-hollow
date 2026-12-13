@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const LANDSCAPE_SIZES := {
 	"reference": Vector2i(1280, 720),
