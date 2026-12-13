@@ -202,7 +202,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 			var scarf_run_landing := dry_scarf_touchdown and ground_speed >= ParkourController.SCARF_RUNNING_LANDING_MIN_SPEED
 			var landed_with_impact := landing_fall_speed <= -ParkourController.MIN_SOFT_LAND_IMPACT_SPEED
 			if do_roll:
-				_actor._start_land_roll()
+				ParkourRollMode._start_land_roll(_actor)
 				_actor.peak_fall_speed = 0.0
 				_actor.was_falling = false
 				return

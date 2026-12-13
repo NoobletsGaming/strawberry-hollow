@@ -858,7 +858,7 @@ func _physics_process(delta: float) -> void:
 		"Slide":
 			ParkourSlideMode._update_slide(self, delta)
 		"LandRoll":
-			_update_land_roll(delta)
+			ParkourRollMode._update_land_roll(self, delta)
 		"PolePerch":
 			ParkourPerchHopMode._update_pole_perch(self, delta)
 		"PoleHop":
@@ -2554,27 +2554,9 @@ func _try_end_slide() -> void:
 
 
 func _start_land_roll() -> void:
-	var horiz := Vector3(velocity.x, 0.0, velocity.z)
-	_roll_dir = horiz.normalized() if horiz.length_squared() > 0.05 else (-global_transform.basis.z).normalized()
-	_roll_timer = config.roll_duration
-	roll_buffer_timer = 0.0
-	add_flow_boost(config.roll_flow_boost)
-	if juice:
-		juice.trigger_squash(1.20, 0.78)
-		juice.play_sfx("Roll")
-		juice.spawn_dust(global_position)
-	_play_action("LandRoll", config.roll_duration, 0.05)
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LandRoll"))
+	ParkourRollMode._start_land_roll(self)
 
 
-func _update_land_roll(delta: float) -> void:
-	_roll_timer -= delta
-	velocity.x = _roll_dir.x * config.roll_speed
-	velocity.z = _roll_dir.z * config.roll_speed
-	velocity.y -= config.gravity * delta
-	move_and_slide()
-	if _roll_timer <= 0.0:
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
 # ---------------------------------------------------------------------------
