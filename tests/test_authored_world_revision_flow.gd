@@ -456,6 +456,10 @@ func _exercise_local_transactions(local_root: Node, seed: Dictionary) -> void:
 		return
 	_check(await _wait_for_live_beam(local_root, Vector3(1.0, 0.5, 1.0)),
 		"redo restores the committed live beam position and collider")
+	if not await _exercise_exact_seam_preview(edits, authority):
+		return
+	if not await _exercise_beam_stream_round_trip(local_root, streamer, edits):
+		return
 
 	var app_after := _tree_hashes(ProjectSettings.globalize_path(str(app_scope.dir))) if app_scope != null else {}
 	var player_after := _tree_hashes(ProjectSettings.globalize_path(str(player_scope.dir))) if player_scope != null else {}
@@ -467,6 +471,84 @@ func _exercise_local_transactions(local_root: Node, seed: Dictionary) -> void:
 		and (hub == null or hub.call("world_scopes").size() == 1),
 		"revision files stay in their local-authoring root and SaveHub keeps its separate world scope")
 	seed["player_scope"] = player_scope
+
+
+func _exercise_exact_seam_preview(edits, authority: RefCounted) -> bool:
+	var before: Dictionary = edits.snapshot()
+	var dirty_before: Array[Vector2i] = edits.dirty_cells()
+	var intent := EditScript.MovePlacement.new(StringName(BEAM_PLACEMENT_ID),
+		Vector3(0.0, 0.5, 1.0), Quaternion(Vector3.UP, PI / 2.0))
+	var preview = edits.preview(intent, edits.workspace_stamp(), authority)
+	if not _check(preview.succeeded and preview.preview != null,
+		"exact-seam preview validates an in-range quarter-turn at world X=0 (%s)" % preview.detail):
+		return false
+	var item = preview.preview
+	var changed_cells: Array[Vector2i] = item.changed_cells
+	var touched_cells: Array[Vector2i] = item.touched_cells
+	var footprint_only_neighbor := touched_cells.has(Vector2i(-1, 0)) \
+		and not changed_cells.has(Vector2i(-1, 0))
+	_check(item.source_cell == Vector2i.ZERO and item.destination_cell == Vector2i.ZERO
+		and changed_cells == [Vector2i.ZERO]
+		and footprint_only_neighbor
+		and absf(item.after_bounds.position.x + 6.0) < 0.01
+		and absf(item.after_bounds.end.x) < 0.01,
+		"exact X=0 footprint reserves the west indexed cell without changing its owner payload")
+	var prepared = await edits.prepare_preview(item.token, authority)
+	if not _check(prepared.succeeded and item.prepared
+		and touched_cells.has(Vector2i(-1, 0)),
+		"seam preview prepares its footprint-only neighbor before cancellation"):
+		edits.cancel_preview(item.token, authority)
+		return false
+	edits.cancel_preview(item.token, authority)
+	return _check(edits.snapshot() == before and edits.dirty_cells() == dirty_before,
+		"prepared seam cancellation preserves committed payloads and the saved dirty-cell set")
+
+
+func _exercise_beam_stream_round_trip(local_root: Node, streamer: WorldChunkStreamer,
+		edits) -> bool:
+	var expected_position := Vector3(1.0, 0.5, 1.0)
+	var expected_snapshot: Dictionary = edits.snapshot()
+	var expected_dirty: Array[Vector2i] = edits.dirty_cells()
+	if not _check(_count_placement(expected_snapshot.chunks, BEAM_PLACEMENT_ID) == 1
+		and _count_live_placements(local_root, BEAM_PLACEMENT_ID) == 1
+		and _verify_restored_live_beam(local_root, expected_position),
+		"redone fixture beam has one stable UUID, its transform, six-metre tuning and collision"):
+		return false
+	if not _check(bool(local_root.call("set_streaming_focus", Vector3(1024.0, 0.0, 1024.0))),
+		"move streaming interest beyond the indexed fixture cells"):
+		return false
+	streamer.update_interest(Vector3(1024.0, 0.0, 1024.0))
+	var deadline := Time.get_ticks_msec() + 20000
+	while Time.get_ticks_msec() < deadline \
+			and (not streamer.get_loaded_cells().is_empty()
+			or _find_placement(local_root, BEAM_PLACEMENT_ID) != null):
+		await process_frame
+	var streamed_out := streamer.get_loaded_cells().is_empty() \
+		and _find_placement(local_root, BEAM_PLACEMENT_ID) == null
+	if not _check(streamed_out, "fixture beam streams out when its indexed cells leave interest"):
+		local_root.call("restore_runner_streaming_focus")
+		return false
+	if not _check(bool(local_root.call("restore_runner_streaming_focus")),
+		"return stream interest to Chibi's current focus"):
+		return false
+	var runner := local_root.get("runner") as ParkourController
+	if runner == null:
+		return _check(false, "fixture beam stream reload retains the live runner")
+	streamer.update_interest(runner.global_position)
+	deadline = Time.get_ticks_msec() + 20000
+	var streamed_back := false
+	while Time.get_ticks_msec() < deadline:
+		await physics_frame
+		if streamer.get_loaded_cells().size() == FIXTURE_CELL_COUNT \
+				and _count_live_placements(local_root, BEAM_PLACEMENT_ID) == 1 \
+				and _verify_restored_live_beam(local_root, expected_position):
+			streamed_back = true
+			break
+	if not _check(streamed_back,
+		"fixture beam streams back as one stable UUID with its committed transform, tuning and collision"):
+		return false
+	return _check(edits.snapshot() == expected_snapshot and edits.dirty_cells() == expected_dirty,
+		"stream unload and reload do not alter the committed revision snapshot")
 
 
 func _exercise_named_playtest(local_root: Node, seed: Dictionary) -> void:
@@ -559,12 +641,15 @@ func _exercise_pinned_playtest(manifest: Dictionary) -> void:
 	var staged := await Loader.stage(prepared.data, self)
 	if not _check(staged.ok, "shared world entry stages the pinned playtest source: %s" % staged.detail):
 		return
+	var pinned_root: Node = staged.data.get("root") as Node
 	var activation_error: Error = Loader.activate(staged.data, self)
 	if not _check(activation_error == OK,
 		"shared world entry activates the pinned playtest source (%s)" % error_string(activation_error)):
 		return
-	var pinned_root: Node = current_scene
 	if not await _wait_for_publication(pinned_root):
+		return
+	if not _check(current_scene == pinned_root,
+		"pinned source becomes current only after its publication is ready"):
 		return
 	var context: Dictionary = pinned_root.call("authoring_context")
 	var session: WorldSession = context.get("world_session") as WorldSession
@@ -578,6 +663,7 @@ func _exercise_pinned_playtest(manifest: Dictionary) -> void:
 	var local_revision_path := ProjectSettings.globalize_path(
 		"user://authored_worlds/local".path_join(_local_level_id))
 	var local_revisions_before := _tree_hashes(local_revision_path)
+	var expected_snapshot := _snapshot_world_data(prepared.data)
 	_check(context.get("source_kind") == &"pinned"
 		and context.get("authoring_service") == null
 		and WorldAuthoringService.of(session) == null
@@ -609,7 +695,11 @@ func _exercise_pinned_playtest(manifest: Dictionary) -> void:
 		return
 	_check(await _wait_for_live_beam(pinned_root, Vector3(8.0, 0.5, 2.0)),
 		"pinned reset restores the exact fixture beam position and collision")
-	_check(playtest_workspace.snapshot().chunks == prepared.data.chunks
+	context = pinned_root.call("authoring_context")
+	playtest = context.get("playtest") as RefCounted
+	playtest_workspace = playtest.get("workspace") if playtest != null else null
+	_check(playtest_workspace != null
+		and playtest_workspace.snapshot().chunks == expected_snapshot.chunks
 		and playtest_workspace.snapshot().manifest.revision_id == FIXTURE_REVISION_ID
 		and playtest_workspace.dirty_cells().is_empty(),
 		"pinned reset restores the exact fixture payload and clean revision")
@@ -671,6 +761,14 @@ func _wait_for_live_beam(world: Node, expected: Vector3) -> bool:
 func _verify_live_beam(world: Node, placement_id: String) -> bool:
 	var beam := _find_placement(world, placement_id) as Node3D
 	return beam != null and _verify_beam_collision(beam)
+
+
+func _verify_restored_live_beam(world: Node, expected_position: Vector3) -> bool:
+	var beam := _find_placement(world, BEAM_PLACEMENT_ID) as ParkourBalanceBeam
+	return beam != null and beam.global_position.distance_to(expected_position) < 0.05 \
+		and is_equal_approx(beam.beam_length, 6.0) \
+		and beam.scale.is_equal_approx(Vector3.ONE) \
+		and _ray_hits_beam(beam)
 
 
 func _verify_beam_collision(beam: Node3D) -> bool:
@@ -888,6 +986,13 @@ func _find_placement(node: Node, placement_id: String) -> Node:
 		if found != null:
 			return found
 	return null
+
+
+func _count_live_placements(node: Node, placement_id: String) -> int:
+	var count := 1 if str(node.get_meta("placement_id", "")) == placement_id else 0
+	for child: Node in node.get_children():
+		count += _count_live_placements(child, placement_id)
+	return count
 
 
 func _snapshot_world_data(data: Dictionary) -> Dictionary:
