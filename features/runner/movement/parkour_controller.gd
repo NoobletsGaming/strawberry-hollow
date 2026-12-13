@@ -860,9 +860,9 @@ func _physics_process(delta: float) -> void:
 		"LandRoll":
 			_update_land_roll(delta)
 		"PolePerch":
-			_update_pole_perch(delta)
+			ParkourPerchHopMode._update_pole_perch(self, delta)
 		"PoleHop":
-			_update_pole_hop(delta)
+			ParkourPerchHopMode._update_pole_hop(self, delta)
 		"BalanceBeam":
 			_update_balance_beam(delta)
 		"BalanceRope":
@@ -1252,7 +1252,7 @@ func request_jump() -> void:
 			if _ledge_transfer.launch_input_matches(chibi_input.move_vec):
 				_ledge_transfer.request_two_hand_catch()
 		"PolePerch":
-			_jump_or_hop_off_pole()
+			ParkourPerchHopMode._jump_or_hop_off_pole(self)
 		"BalanceBeam", "BalanceRope":
 			_jump_off_beam()
 		"RopeLine":
@@ -3897,7 +3897,7 @@ func _commit_station_offer(offer: ParkourStationOffer) -> bool:
 			support.on_bounce_accepted()
 			return true
 		ParkourStationOffer.Mode.PERCH:
-			return _commit_perch_entry(offer, offer.support as ParkourStationPerchSupport)
+			return ParkourPerchHopMode._commit_perch_entry(self, offer, offer.support as ParkourStationPerchSupport)
 		ParkourStationOffer.Mode.BALANCE_BEAM, ParkourStationOffer.Mode.BALANCE_ROPE:
 			return _commit_balance_entry(offer, offer.support as ParkourStationBalanceSupport)
 		ParkourStationOffer.Mode.SLOTH_LINE, ParkourStationOffer.Mode.ZIP_LINE:
@@ -3946,25 +3946,6 @@ func _commit_trampoline_bounce(base_velocity: float, super_multiplier: float) ->
 	return true
 
 
-func _commit_perch_entry(
-	offer: ParkourStationOffer, support: ParkourStationPerchSupport
-) -> bool:
-	if support == null:
-		return false
-	var target := support.get_perch_attachment_world()
-	if not try_move_traversal(target):
-		return false
-	_active_perch = support
-	_pole_top_pos = target
-	_pole_hold_time = 0.0
-	velocity = Vector3.ZERO
-	add_flow_boost(0.08)
-	if juice:
-		juice.trigger_squash(1.12, 0.88)
-		juice.play_sfx("Land")
-	_play_anim("PolePerch")
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"PolePerch"))
-	return true
 
 
 func _commit_balance_entry(
@@ -4122,125 +4103,16 @@ func _try_mount_balance_rope_from_approach(
 	return request_station_entry(winner).accepted if winner != null else false
 
 
-func _update_pole_perch(delta: float) -> void:
-	if not is_instance_valid(_active_perch) or not _active_perch.is_available():
-		_active_perch = null
-		_pole_hop_target = null
-		pole_cooldown = 0.35
-		suppress_auto_roll = true
-		_finish_traversal(Vector3.DOWN * 1.5)
-		return
-	_pole_hold_time += delta
-	velocity = Vector3.ZERO
-	var move_in := chibi_input.move_vec if chibi_input else Vector2.ZERO
-	if move_in.length() > 0.25 and camera_ctrl != null:
-		var aim := (camera_ctrl.get_right_xz() * move_in.x - camera_ctrl.get_forward_xz() * move_in.y).normalized()
-		rotation.y = lerp_angle(rotation.y, atan2(-aim.x, -aim.z), 1.0 - exp(-10.0 * delta))
 
 
-func _jump_or_hop_off_pole() -> void:
-	var aim_dir := (-global_transform.basis.z).normalized()
-	if chibi_input != null and chibi_input.move_vec.length() > 0.2 and camera_ctrl != null:
-		aim_dir = (camera_ctrl.get_right_xz() * chibi_input.move_vec.x - camera_ctrl.get_forward_xz() * chibi_input.move_vec.y).normalized()
-
-	var best_perch: ParkourStationPerchSupport
-	if is_instance_valid(_active_perch) and _active_perch.is_available() \
-		and _active_perch.can_hop_from():
-		best_perch = _find_best_pole_target(aim_dir)
-	if best_perch != null:
-		_pole_hop_start = global_position
-		_pole_hop_source = _active_perch
-		_pole_hop_target = best_perch
-		_pole_hop_end = best_perch.get_perch_attachment_world()
-		_pole_hop_alpha = 0.0
-		var dist := _pole_hop_start.distance_to(_pole_hop_end)
-		_pole_hop_duration = clampf(dist / 7.2, 0.28, 0.65)
-		_pole_hop_arc = clampf(dist * 0.22, 0.45, 1.10)
-		var dir := (_pole_hop_end - _pole_hop_start)
-		dir.y = 0.0
-		if dir.length_squared() > 0.01:
-			rotation.y = atan2(-dir.x, -dir.z)
-		add_flow_boost(0.12)
-		if juice:
-			juice.trigger_squash(0.90, 1.15)
-			juice.play_sfx("Jump")
-		_play_action("JumpStart", _pole_hop_duration, 0.055)
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"PoleHop"))
-	else:
-		pole_cooldown = 0.35
-		velocity = aim_dir * maxf(config.base_run_speed, 5.2) + Vector3(0.0, config.jump_velocity * 1.05, 0.0)
-		if juice:
-			juice.play_sfx("Jump")
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
-		_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
 
 
-func _find_best_pole_target(aim_dir: Vector3) -> ParkourStationPerchSupport:
-	if _station_registry == null:
-		return null
-	var contact := capture_station_contact(
-		ParkourStationContact.Opportunity.HOP_TARGET, 0.0, false, aim_dir
-	)
-	var offers: Array[ParkourStationOffer] = []
-	for node in _station_registry.get_perch_hop_capabilities():
-		var support := node as ParkourStationPerchSupport
-		if support == null or not support.can_hop_to() or not support.is_available():
-			continue
-		var top := support.get_perch_attachment_world()
-		var diff := top - _pole_top_pos
-		var distance := diff.length()
-		if distance < 0.8 or distance > 6.5:
-			continue
-		var horizontal := Vector3(diff.x, 0.0, diff.z).normalized()
-		var alignment := aim_dir.dot(horizontal)
-		if alignment < 0.45:
-			continue
-		var score := alignment * 3.0 - distance * 0.25
-		var offer := support.make_hop_offer(contact, score)
-		if offer == null:
-			continue
-		var arc := clampf(global_position.distance_to(top) * 0.22, 0.45, 1.10)
-		if not _traversal_path_clear(_pole_hop_position.bind(global_position, top, arc)):
-			continue
-		offers.append(offer)
-	var winner := ParkourStationArbitrator.select_winner(offers)
-	return winner.support as ParkourStationPerchSupport if winner != null else null
 
 
 func _pole_hop_position(phase: float, start: Vector3, finish: Vector3, arc: float) -> Vector3:
-	return start.lerp(finish, phase) + Vector3.UP * (sin(PI * phase) * arc)
+	return ParkourPerchHopMode._pole_hop_position(self, phase, start, finish, arc)
 
 
-func _update_pole_hop(delta: float) -> void:
-	if not is_instance_valid(_pole_hop_source) or not _pole_hop_source.is_available() \
-		or not _pole_hop_source.can_hop_from() \
-		or not is_instance_valid(_pole_hop_target) or not _pole_hop_target.is_available() \
-		or not _pole_hop_target.can_hop_to():
-		_active_perch = null
-		_pole_hop_source = null
-		_pole_hop_target = null
-		pole_cooldown = 0.35
-		suppress_auto_roll = true
-		_finish_traversal(Vector3.DOWN * 1.5)
-		return
-	_pole_hop_alpha = minf(1.0, _pole_hop_alpha + delta / maxf(0.15, _pole_hop_duration))
-	if not try_move_traversal(_pole_hop_position(_pole_hop_alpha, _pole_hop_start, _pole_hop_end, _pole_hop_arc)):
-		_active_perch = null
-		_pole_hop_source = null
-		_pole_hop_target = null
-		pole_cooldown = 0.35
-		_finish_traversal(Vector3.DOWN)
-		return
-	if _pole_hop_alpha >= 1.0:
-		_pole_top_pos = _pole_hop_end
-		_active_perch = _pole_hop_target
-		_pole_hop_target = null
-		_pole_hold_time = 0.0
-		if juice:
-			juice.trigger_squash(1.12, 0.88)
-			juice.play_sfx("Land")
-		_play_anim("PolePerch")
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"PolePerch"))
 
 
 func has_balance_footing() -> bool:
