@@ -14,7 +14,11 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_fill_raise_lower_drain()
+	_fill_connected_dry_basins()
 	_terrain_join_and_split()
+	_trench_expands_into_known_cell()
+	_surface_map_sparse_update()
+	_large_world_local_domain()
 	_signed_cell_and_refusal_checks()
 	print("=== SH_WATER_MODEL: %d checks, %d failures ===" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -72,6 +76,32 @@ func _fill_raise_lower_drain() -> void:
 					"The dry query agrees with the renderer-facing wet mask")
 
 
+func _fill_connected_dry_basins() -> void:
+	var snapshot := _snapshot([Vector2i.LEFT, Vector2i.ZERO], 3.0)
+	for center_x in [-6, 6]:
+		for z in range(11, 16):
+			for x in range(center_x - 2, center_x + 3):
+				_set_height(snapshot, x, z, 0.75)
+	for x in range(-3, 4):
+		_set_height(snapshot, x, 13, 0.75)
+	var filled := WaterModel.build_patch(snapshot, WaterModel.FILL,
+		Vector2(-6, 13))
+	_check(filled.ok and filled.data.changed_chunks.has(Vector2i.LEFT)
+		and filled.data.changed_chunks.has(Vector2i.ZERO),
+		"Fill expands across a signed cell seam when dry bowls are already joined")
+	if not filled.ok:
+		return
+	var result := _apply_patch(snapshot, filled)
+	var left := WaterModel.sample_surface(result, Vector2(-6, 13))
+	var channel := WaterModel.sample_surface(result, Vector2(0, 13))
+	var right := WaterModel.sample_surface(result, Vector2(6, 13))
+	_check(left.ok and channel.ok and right.ok and left.data.wet
+		and channel.data.wet and right.data.wet
+		and absf(float(left.data.surface_height_m)
+			- float(right.data.surface_height_m)) < 0.001,
+		"Fill settles the full preconnected dry catchment at one waterline")
+
+
 func _terrain_join_and_split() -> void:
 	var before := _snapshot([Vector2i(0, 0), Vector2i(1, 0)], 10.0)
 	_set_height(before, 61, 32, 0.0)
@@ -93,7 +123,8 @@ func _terrain_join_and_split() -> void:
 	var after := before.duplicate(true)
 	for x in range(62, 66):
 		_set_height(after, x, 32, 1.0)
-	var joined := WaterModel.reconcile_terrain_patch(before, after)
+	var joined := WaterModel.reconcile_terrain_patch(before, after,
+		[Vector2i(0, 0), Vector2i(1, 0)])
 	_check(joined.ok, "Carving a cross-cell trench settles within the fixed edge budget")
 	if not joined.ok:
 		return
@@ -116,7 +147,8 @@ func _terrain_join_and_split() -> void:
 	var split_terrain := joined_world.duplicate(true)
 	for x in range(62, 66):
 		_set_height(split_terrain, x, 32, 4.0)
-	var split := WaterModel.reconcile_terrain_patch(joined_world, split_terrain)
+	var split := WaterModel.reconcile_terrain_patch(joined_world, split_terrain,
+		[Vector2i(0, 0), Vector2i(1, 0)])
 	_check(split.ok, "Raising the channel banks settles the split without losing water")
 	if split.ok:
 		var split_world := _apply_patch(split_terrain, split)
@@ -157,9 +189,96 @@ func _signed_cell_and_refusal_checks() -> void:
 	_check(not invalid.ok and invalid.code == &"invalid_snapshot",
 		"Non-finite saved water volume is refused")
 	var too_large := _snapshot(_cells(17), 3.0)
-	var bounded := WaterModel.total_volume_m3(too_large)
+	var bounded := WaterModel.settle_snapshot(too_large)
 	_check(not bounded.ok and bounded.code == &"unavailable_bounds",
-		"Water domains larger than the explicit cell limit are refused")
+		"A full-world settle is refused when it exceeds the explicit cell limit")
+
+
+func _trench_expands_into_known_cell() -> void:
+	var before := _snapshot([Vector2i.ZERO, Vector2i.RIGHT], 10.0)
+	for center_x in [58, 70]:
+		for z in range(11, 16):
+			for x in range(center_x - 2, center_x + 3):
+				_set_height(before, x, z, 0.0)
+	for x in range(62, 68):
+		_set_height(before, x, 13, 0.0)
+	var fill := WaterModel.build_patch(before, WaterModel.FILL, Vector2(58, 13))
+	_check(fill.ok, "Fill can start in a bowl beside a raised cross-cell plug")
+	if not fill.ok:
+		return
+	var filled := _apply_patch(before, fill)
+	var after := filled.duplicate(true)
+	_set_height(after, 61, 13, 0.0)
+	var reconciled := WaterModel.reconcile_terrain_patch(filled, after,
+		[Vector2i.ZERO])
+	_check(reconciled.ok, "Opening a trench expands settlement into the loaded neighbor cell")
+	if not reconciled.ok:
+		return
+	var settled := _apply_patch(after, reconciled)
+	var total := WaterModel.total_volume_m3(settled)
+	var total_before := WaterModel.total_volume_m3(filled)
+	var right_bowl := WaterModel.sample_surface(settled, Vector2(70, 13))
+	var channel := WaterModel.sample_surface(settled, Vector2(64, 13))
+	_check(reconciled.data.changed_chunks.has(Vector2i.RIGHT)
+		and int(reconciled.data.diagnostics.domain_cell_count) == 2
+		and total.ok and total_before.ok and is_equal_approx(float(total.data.volume_m3),
+			float(total_before.data.volume_m3))
+		and right_bowl.ok and right_bowl.data.wet and channel.ok and channel.data.wet,
+		"Trench expansion conserves volume and wets both sides in one bounded patch")
+
+
+func _large_world_local_domain() -> void:
+	var cells := _cells(20)
+	var large := _snapshot(cells, 2.0)
+	var selected_x := 10 * 64 + 32
+	for z in range(29, 36):
+		for x in range(selected_x - 3, selected_x + 4):
+			_set_height(large, x, 32 + z - 32, 1.0)
+	_set_height(large, selected_x, 32, 0.0)
+	var fill := WaterModel.build_patch(large, WaterModel.FILL,
+		Vector2(selected_x, 32))
+	_check(fill.ok and fill.data.changed_chunks.has(Vector2i(10, 0))
+		and int(fill.data.diagnostics.domain_cell_count) == 1
+		and int(fill.data.diagnostics.domain_sample_count) == WaterModel.SAMPLE_COUNT,
+		"A pond in a large world uses only its local authored cell")
+	if fill.ok:
+		var filled := _apply_patch(large, fill)
+		var surface := WaterModel.sample_surface(filled, Vector2(selected_x, 32))
+		var total := WaterModel.total_volume_m3(filled)
+		_check(surface.ok and surface.data.wet and total.ok
+			and float(total.data.volume_m3) > 0.0,
+			"Sparse water queries and volume totals work across the larger authored world")
+	var dry_before := _snapshot(cells, 2.0)
+	var dry_after := dry_before.duplicate(true)
+	_set_height(dry_after, 1, 32, 1.5)
+	var dry_reconcile := WaterModel.reconcile_terrain_patch(dry_before, dry_after,
+		[Vector2i(0, 0)])
+	_check(dry_reconcile.ok and dry_reconcile.data.changed_chunks.is_empty(),
+		"Unrelated dry terrain edits remain valid in a world above the local cell budget")
+
+
+func _surface_map_sparse_update() -> void:
+	var snapshot := _snapshot([Vector2i.ZERO, Vector2i(19, 0)], 2.0)
+	_set_volume(snapshot, 32, 32, 0.4)
+	_set_volume(snapshot, 19 * 64 + 32, 32, 0.7)
+	var initial := WaterModel.build_surface_map(snapshot)
+	_check(initial.ok and int(initial.data.sample_count) == 2,
+		"Sparse water views include wet samples from distant world cells")
+	if not initial.ok:
+		return
+	var after := snapshot.duplicate(true)
+	var left_values: Array = after.chunks[Vector2i.ZERO].water_volume_samples_m3
+	left_values[32 * 64 + 32] = 0.0
+	after.chunks[Vector2i.ZERO].water_volume_samples_m3 = left_values
+	var updated := WaterModel.update_surface_map(initial.data.surface_map, after,
+		[Vector2i.ZERO])
+	var left := WaterModel.sample_surface_from_map(updated.data.surface_map,
+		Vector2(32, 32)) if updated.ok else null
+	var right := WaterModel.sample_surface_from_map(updated.data.surface_map,
+		Vector2(19 * 64 + 32, 32)) if updated.ok else null
+	_check(updated.ok and int(updated.data.sample_count) == 1 and left != null \
+		and not left.data.wet and right != null and right.data.wet,
+		"Replacing one wet cell preserves remote renderer and swimmer samples")
 
 
 func _snapshot(cells: Array, height: float) -> Dictionary:

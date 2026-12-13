@@ -234,8 +234,10 @@ func create_local(seed_manifest: Dictionary, chunks: Dictionary) -> Result:
 	if not _promote_manifest_catalog_minor(manifest, chunks):
 		return _failure(&"invalid_catalog_requirement",
 			"The catalog requirement callback returned an invalid minor version.")
-	manifest["schema_version"] = maxi(int(seed_schema), _required_schema_version_for_chunks(chunks))
-	_promote_catalog_requirement(manifest, chunks)
+	if not _promote_manifest_schema_version(manifest,
+		maxi(int(seed_schema), _required_schema_version_for_chunks(chunks))):
+		return _failure(&"invalid_schema_requirement",
+			"The schema requirement callback returned an invalid version.")
 	var index: Array[Dictionary] = []
 	var payloads: Dictionary = {}
 	for cell: Vector2i in _sorted_cells(chunks.keys()):
@@ -396,9 +398,11 @@ func _publish_snapshot(level_id: String, current: Result, snapshot: Dictionary,
 	var previous_schema: Variant = previous_manifest.get("schema_version", 1)
 	if not _is_schema_version_number(requested_schema) or not _is_schema_version_number(previous_schema):
 		return _failure(&"invalid_snapshot", "Manifest schema_version must be a supported whole number.", current.head)
-	manifest["schema_version"] = maxi(maxi(int(requested_schema), int(previous_schema)),
-		_required_schema_version_for_chunks(chunks))
-	_promote_catalog_requirement(manifest, chunks)
+	if not _promote_manifest_schema_version(manifest,
+		maxi(maxi(int(requested_schema), int(previous_schema)),
+		_required_schema_version_for_chunks(chunks))):
+		return _failure(&"invalid_schema_requirement",
+			"The schema requirement callback returned an invalid version.", current.head)
 	var dirty_set: Dictionary = {}
 	for cell: Vector2i in dirty_cells:
 		dirty_set[cell] = true
@@ -1083,11 +1087,13 @@ func _promote_manifest_catalog_minor(manifest: Dictionary, chunks: Dictionary) -
 	var catalog: Variant = manifest.get("catalog", null)
 	if not catalog is Dictionary:
 		return true # The format codec will return the appropriate manifest error.
+	var current_value: Variant = catalog.get("min_minor", 0)
+	if not _is_catalog_minor_number(current_value):
+		return false
 	var required := _required_catalog_minor_for_chunks(chunks)
 	if required < 0:
 		return false
-	var current := int(catalog.get("min_minor", 0))
-	if required <= current:
+	if required <= float(current_value):
 		return true
 	var promoted: Dictionary = catalog.duplicate(true)
 	promoted["min_minor"] = required
@@ -1176,25 +1182,13 @@ func _required_schema_version_for_chunks(chunks: Dictionary) -> int:
 	return required
 
 
-func _promote_catalog_requirement(manifest: Dictionary, chunks: Dictionary) -> void:
-	var catalog_value: Variant = manifest.get("catalog")
-	if not catalog_value is Dictionary:
-		return
-	var current_minor: Variant = catalog_value.get("min_minor")
-	if not _is_catalog_minor_number(current_minor):
-		return
-	var helper_variant: Variant = _codec.get(&"required_catalog_minor_for_chunk", Callable())
-	if not helper_variant is Callable or not helper_variant.is_valid():
-		return
-	var required_minor := 0
-	for chunk_variant: Variant in chunks.values():
-		if not chunk_variant is Dictionary:
-			continue
-		var helper_result: Variant = helper_variant.call(chunk_variant)
-		if _is_catalog_minor_number(helper_result):
-			required_minor = maxi(required_minor, int(helper_result))
-	catalog_value["min_minor"] = maxi(int(current_minor), required_minor)
-	manifest["catalog"] = catalog_value
+func _promote_manifest_schema_version(manifest: Dictionary, required: int) -> bool:
+	var current_value: Variant = manifest.get("schema_version", 1)
+	if not _is_schema_version_number(current_value) or not _is_schema_version_number(required):
+		return false
+	if required > float(current_value):
+		manifest["schema_version"] = required
+	return true
 
 
 func _is_catalog_minor_number(value: Variant) -> bool:

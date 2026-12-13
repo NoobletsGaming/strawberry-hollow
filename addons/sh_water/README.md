@@ -13,9 +13,13 @@ loads game resources, reads autoloads, creates scene nodes, or writes files.
   signed `Vector2i` cells and contains 64 by 64 `height_samples_m` arrays.
 - A chunk may contain an optional 4,096-value
   `water_volume_samples_m3` array. Values are finite m³ in `[0, 10,000]`.
-- Queries and edits are bounded to 16 cells, 65,536 samples, and explicit path,
-  edge, and convergence budgets. An edit that would require unknown terrain or
-  exceed a budget returns a failure without mutating the input.
+- Hydrology edits and terrain rebalancing operate on a relevant local domain of
+  at most 16 cells and 65,536 samples. Water edits choose a bounded window near
+  the selected sample; terrain reconciliation selects only nearby connected
+  wet components. Surface lookup can read sparse wet samples across up to 4,096
+  world cells. Explicit path, edge, and convergence budgets return a failure
+  without mutating the input when an affected component exceeds the limit or
+  touches unknown terrain.
 - The caller owns the versioned wire codec, permission checks, command history,
   rendering, save policy, and physics integration.
 - Version `0.1.0`; no durable files are written by this addon.

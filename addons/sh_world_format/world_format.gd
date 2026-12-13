@@ -5,12 +5,16 @@ extends RefCounted
 
 const FORMAT_NAME := "sh_world"
 const LEGACY_SCHEMA_VERSION := 1
-const SCHEMA_VERSION := 2
+const SCHEMA_VERSION_WITH_TERRAIN_CONTROLS := 2
+const SCHEMA_VERSION_WITH_PLACEMENT_FEATURE_DATA := 2
+const SCHEMA_VERSION_WITH_WATER_VOLUME := 3
+const SCHEMA_VERSION := SCHEMA_VERSION_WITH_WATER_VOLUME
 const CELL_SIZE_M := 64.0
 const MAX_LOCAL_COORDINATE_M := 63.999996185302734
 const HEIGHT_SAMPLE_COUNT := 4096
 const CONTROL_SAMPLE_COUNT := HEIGHT_SAMPLE_COUNT
 const MAX_CONTROL_WORD := 0xFFFFFFFF
+const MAX_WATER_VOLUME_PER_SAMPLE_M3 := 10000.0
 const CONTROL_FORBIDDEN_LOW_BITS_MASK := 0x00003FFE
 const MAX_FEATURE_POLICIES_PER_ASSET := 8
 const MAX_FEATURE_REFERENCES := 128
@@ -172,15 +176,18 @@ static func encode_chunk(chunk_data: Dictionary, schema_version: int = -1) -> Pa
 ## encoder still performs strict validation; this helper only lets a revision
 ## store promote its manifest before it writes the payloads.
 static func required_schema_version_for_chunk(chunk_data: Dictionary) -> int:
+	var required := LEGACY_SCHEMA_VERSION
 	if chunk_data.has("control_samples_u32"):
-		return SCHEMA_VERSION
+		required = maxi(required, SCHEMA_VERSION_WITH_TERRAIN_CONTROLS)
+	if chunk_data.has("water_volume_samples_m3"):
+		required = maxi(required, SCHEMA_VERSION_WITH_WATER_VOLUME)
 	var placements: Variant = chunk_data.get("placements", [])
 	if not placements is Array:
-		return LEGACY_SCHEMA_VERSION
+		return required
 	for placement_variant: Variant in placements:
 		if placement_variant is Dictionary and placement_variant.has("feature_data"):
-			return SCHEMA_VERSION
-	return LEGACY_SCHEMA_VERSION
+			required = maxi(required, SCHEMA_VERSION_WITH_PLACEMENT_FEATURE_DATA)
+	return required
 
 
 ## Returns the catalog minor required by data stored in one chunk. The revision
@@ -602,9 +609,14 @@ static func _normalize_chunk(value: Dictionary, expected_cell: Vector2i,
 	if schema_version < LEGACY_SCHEMA_VERSION or schema_version > SCHEMA_VERSION:
 		return Result.failure(&"unsupported_version", "Chunk schema version %s is not supported." % str(schema_version))
 	var has_control_samples := value.has("control_samples_u32")
+	var has_water_volume := value.has("water_volume_samples_m3")
+	if has_water_volume and schema_version < SCHEMA_VERSION_WITH_WATER_VOLUME:
+		return Result.failure(&"unsupported_version", "water_volume_samples_m3 requires schema version 3.")
 	var allowed_chunk_keys: Array[String] = ["cell", "height_samples_m", "placements"]
-	if has_control_samples and schema_version >= SCHEMA_VERSION:
-		allowed_chunk_keys = ["cell", "height_samples_m", "control_samples_u32", "placements"]
+	if has_control_samples and schema_version >= SCHEMA_VERSION_WITH_TERRAIN_CONTROLS:
+		allowed_chunk_keys.insert(2, "control_samples_u32")
+	if has_water_volume:
+		allowed_chunk_keys.insert(allowed_chunk_keys.size() - 1, "water_volume_samples_m3")
 	if not _has_exact_keys(value, allowed_chunk_keys) \
 			or not _is_int_pair(value.cell) or not value.height_samples_m is Array \
 			or not value.placements is Array:
@@ -629,7 +641,7 @@ static func _normalize_chunk(value: Dictionary, expected_cell: Vector2i,
 		heights[index] = height
 	var controls: Array[int] = []
 	if has_control_samples:
-		if schema_version < SCHEMA_VERSION:
+		if schema_version < SCHEMA_VERSION_WITH_TERRAIN_CONTROLS:
 			return Result.failure(&"invalid_chunk", "control_samples_u32 requires schema version 2.")
 		if not value.control_samples_u32 is Array \
 				or value.control_samples_u32.size() != CONTROL_SAMPLE_COUNT:
@@ -645,6 +657,21 @@ static func _normalize_chunk(value: Dictionary, expected_cell: Vector2i,
 			if control_word & CONTROL_FORBIDDEN_LOW_BITS_MASK:
 				return Result.failure(&"invalid_chunk", "Packed sample word %d contains a hole, navigation, or reserved flag." % index)
 			controls[index] = control_word
+	var water_volumes: Array[float] = []
+	if has_water_volume:
+		if not value.water_volume_samples_m3 is Array \
+				or value.water_volume_samples_m3.size() != HEIGHT_SAMPLE_COUNT:
+			return Result.failure(&"invalid_chunk", "water_volume_samples_m3 must contain exactly %d values." % HEIGHT_SAMPLE_COUNT)
+		water_volumes.resize(HEIGHT_SAMPLE_COUNT)
+		for index in HEIGHT_SAMPLE_COUNT:
+			var volume_variant: Variant = value.water_volume_samples_m3[index]
+			if not _is_number(volume_variant):
+				return Result.failure(&"invalid_chunk", "Water volume sample %d must be numeric." % index)
+			var volume := float(volume_variant)
+			if not is_finite(volume) or volume < 0.0 \
+					or volume > MAX_WATER_VOLUME_PER_SAMPLE_M3:
+				return Result.failure(&"invalid_chunk", "Water volume sample %d is outside the supported range." % index)
+			water_volumes[index] = volume
 	if value.placements.size() > MAX_PLACEMENTS_PER_CHUNK:
 		return Result.failure(&"too_many_placements", "Chunk exceeds the %d placement limit." % MAX_PLACEMENTS_PER_CHUNK)
 	var placements: Array[Dictionary] = []
@@ -668,6 +695,8 @@ static func _normalize_chunk(value: Dictionary, expected_cell: Vector2i,
 	}
 	if has_control_samples:
 		normalized_chunk.control_samples_u32 = controls
+	if has_water_volume:
+		normalized_chunk.water_volume_samples_m3 = water_volumes
 	return Result.success({"chunk": normalized_chunk})
 
 
@@ -675,7 +704,7 @@ static func _normalize_placement(value: Dictionary, expected_cell: Vector2i, ass
 		require_registered_asset: bool, schema_version: int) -> Result:
 	var placement_keys: Array[String] = ["placement_id", "asset_id", "position_m", "rotation_xyzw", "scale", "overrides"]
 	if value.has("feature_data"):
-		if schema_version < SCHEMA_VERSION:
+		if schema_version < SCHEMA_VERSION_WITH_PLACEMENT_FEATURE_DATA:
 			return Result.failure(&"invalid_chunk", "Placement feature_data requires schema version 2.")
 		placement_keys.append("feature_data")
 	if not _has_exact_keys(value, placement_keys):
@@ -875,17 +904,16 @@ static func _ordered_chunk(value: Dictionary) -> Dictionary:
 	var ordered := {
 		"cell": [int(value.cell[0]), int(value.cell[1])],
 		"height_samples_m": heights,
-		"placements": placements,
 	}
 	if value.has("control_samples_u32"):
 		var controls: Array = []
 		controls.assign(value.control_samples_u32)
-		ordered = {
-			"cell": [int(value.cell[0]), int(value.cell[1])],
-			"height_samples_m": heights,
-			"control_samples_u32": controls,
-			"placements": placements,
-		}
+		ordered["control_samples_u32"] = controls
+	if value.has("water_volume_samples_m3"):
+		var water_volumes: Array = []
+		water_volumes.assign(value.water_volume_samples_m3)
+		ordered["water_volume_samples_m3"] = water_volumes
+	ordered["placements"] = placements
 	return ordered
 
 
