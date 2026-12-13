@@ -500,7 +500,7 @@ func report_ground_footstep(side: StringName, position: Vector3, normal: Vector3
 	if not ground_footstep_planted.has_connections() or current_state != "Locomotion" \
 		or not is_on_floor() or resolved_planar_speed < config.run_anim_threshold or not support_rid.is_valid():
 		return
-	if WaterBody3D.find_at(self, position, get_active_water()) != null:
+	if WaterBody3D.find_at(self, position, ParkourSwimMode.get_active_water(self)) != null:
 		return
 	ground_footstep_planted.emit(side, position, normal, forward, support, support_rid)
 
@@ -901,7 +901,7 @@ func _physics_process(delta: float) -> void:
 		)
 
 	_swim_controller.finish_physics(delta)
-	_update_swim_recovery(delta)
+	ParkourSwimMode._update_swim_recovery(self, delta)
 	_sample_wind_field()
 	_update_ledge_gaze()
 	_sync_pose_modifier(delta)
@@ -1678,7 +1678,7 @@ func _update_locomotion(delta: float) -> void:
 		var dry_scarf_touchdown := false
 		if was_falling and scarf_glide_phase in [&"deploy", &"glide"]:
 			_stow_scarf_glide()
-			dry_scarf_touchdown = get_active_water() == null
+			dry_scarf_touchdown = ParkourSwimMode.get_active_water(self) == null
 			scarf_glide_touchdown = dry_scarf_touchdown
 		_scarf_glide_used_this_airtime = false
 		_air_anim_timer = 0.0
@@ -1772,7 +1772,7 @@ func _update_locomotion(delta: float) -> void:
 
 	# Drive animations
 	if now_falling:
-		if _swim_recovery_time > 0.0 and current_anim_label == "Swim" and get_active_water() != null and velocity.y <= 0.0:
+		if _swim_recovery_time > 0.0 and current_anim_label == "Swim" and ParkourSwimMode.get_active_water(self) != null and velocity.y <= 0.0:
 			return # Finish the stroke until the nearby bank actually supports her.
 		if bounce_anim_timer > 0.0 and velocity.y > -1.8:
 			_play_anim("BounceAir")
@@ -5018,79 +5018,32 @@ func _drop_from_wall(exit_velocity: Vector3) -> void:
 # EXTERNAL STATION HOOKS (POOL)
 # ---------------------------------------------------------------------------
 func get_active_water() -> WaterBody3D:
-	return _active_water_body if is_instance_valid(_active_water_body) else null
+	return ParkourSwimMode.get_active_water(self)
 
 
 func set_active_water_body(water_body: WaterBody3D) -> void:
-	_active_water_body = water_body if is_instance_valid(water_body) else null
-	_pool_surface_y = _active_water_body.get_surface_height_at(global_position) if _active_water_body != null else 0.0
+	ParkourSwimMode.set_active_water_body(self, water_body)
 
 
 func enter_pool_swim(water_body: WaterBody3D, surface_y: float) -> void:
-	set_active_water_body(water_body)
-	_pool_surface_y = surface_y
-	_swim_recovery_time = 0.0
-	# Preserve the last grounded stride. Swim acceleration takes over from this velocity.
-	was_falling = false
-	peak_fall_speed = 0.0
-	air_time = 0.0
-	coyote_timer = 0.0
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"PoolSwim"))
+	ParkourSwimMode.enter_pool_swim(self, water_body, surface_y)
 
 
 func update_pool_swim_visuals(
 	surface_y: float, surface_weight: float, tread_weight: float, swim_pitch_deg: float,
 	speed_ratio: float, turn: float, dive: float, rise: float, glide: float
 ) -> void:
-	_pool_surface_y = surface_y
-	_pool_underwater_weight = 1.0 - surface_weight
-	if anim_ctrl:
-		var cadence := 0.46 + 0.70 * clampf(speed_ratio, 0.0, 1.0)
-		anim_ctrl.set_swim_blend(surface_weight, tread_weight, cadence, glide)
-		current_anim_label = "Swim"
-	if pose_mod != null:
-		pose_mod.set_swim_pose(turn, dive, rise, glide)
-	if visual_pivot != null:
-		var pivot := Vector3(0.0, 0.52, 0.0)
-		var tilt := Basis(Vector3.RIGHT, deg_to_rad(swim_pitch_deg))
-		tilt *= Basis(Vector3.BACK, deg_to_rad(8.0 * turn))
-		var origin := pivot + tilt * (_visual_rest_transform.origin - pivot)
-		visual_pivot.transform = Transform3D(tilt * _visual_rest_transform.basis, origin)
+	ParkourSwimMode.update_pool_swim_visuals(self, surface_y, surface_weight, tread_weight, swim_pitch_deg, speed_ratio, turn, dive, rise, glide)
 
 
 func exit_pool_swim(clear_active_water: bool = true) -> void:
-	if clear_active_water:
-		set_active_water_body(null)
-	_pool_underwater_weight = 0.0
-	if visual_pivot != null:
-		_swim_exit_pose = visual_pivot.transform
-		_swim_recovery_time = ChibiAnimController.SWIM_GAIT_BLEND_TIME
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
+	ParkourSwimMode.exit_pool_swim(self, clear_active_water)
 
 
-func _update_swim_recovery(delta: float) -> void:
-	if _swim_recovery_time <= 0.0:
-		return
-	_swim_recovery_time = maxf(0.0, _swim_recovery_time - delta)
-	if current_state != "Locomotion":
-		_swim_recovery_time = 0.0
-		return
-	var weight := 1.0 - _swim_recovery_time / ChibiAnimController.SWIM_GAIT_BLEND_TIME
-	visual_pivot.transform = _swim_exit_pose.interpolate_with(_visual_rest_transform, smoothstep(0.0, 1.0, weight))
 
 
 func try_climb_out_of_pool() -> bool:
-	if ledge_grab_cooldown > 0.0:
-		return false
-	var ledge := _find_ledge()
-	if ledge.is_empty() or not _try_ledge_mantle(ledge["edge"], ledge["normal"], ledge.get("support") as Node3D):
-		return false
-	add_flow_boost(0.06)
-	set_active_water_body(null)
-	_pool_underwater_weight = 0.0
-	if visual_pivot != null:
-		visual_pivot.transform = _visual_rest_transform
-	return true
+	return ParkourSwimMode.try_climb_out_of_pool(self)
 
 
 # ---------------------------------------------------------------------------
@@ -5110,7 +5063,7 @@ func _sync_pose_modifier(delta: float) -> void:
 	pose_mod.shimmy_path_samples = shimmy_path_samples
 	pose_mod.ledge_curve_weight = 1.0 if shimmy_path_is_curved else 0.0
 	pose_mod.wade_weight_target = _swim_controller.get_wade_pose_weight() if current_state == "Locomotion" and is_on_floor() else 0.0
-	var water := get_active_water()
+	var water := ParkourSwimMode.get_active_water(self)
 	if is_instance_valid(water):
 		pose_mod.wade_surface_y = water.get_surface_height_at(global_position)
 	pose_mod.update_ledge_targets(delta)
