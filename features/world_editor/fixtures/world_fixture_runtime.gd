@@ -13,7 +13,7 @@ const MAX_ROUTE_OWNER_RADIUS_M := 48.0
 const BOUNDS_PADDING_M := 0.18
 
 const FixturePolicy := preload("res://features/world_editor/fixtures/world_fixture_policy.gd")
-const ColliderBuilder := preload("res://features/world_editor/collision/world_static_mesh_collider_builder.gd")
+const ColliderBuilder := preload("res://addons/sh_placement/scripts/sh_placement_mesh_collider_builder.gd")
 const PlacementIndex := preload("res://features/world_editor/links/world_placement_reference_index.gd")
 const RouteBinding := preload("res://features/world_editor/links/world_balance_rope_route_binding.gd")
 const PlacementReference := preload("res://features/world_editor/types/world_placement_reference.gd")

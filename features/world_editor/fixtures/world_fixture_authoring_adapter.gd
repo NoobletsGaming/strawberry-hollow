@@ -8,7 +8,7 @@ const FixturePolicy := preload("res://features/world_editor/fixtures/world_fixtu
 const PreviewMaterialColor := Color(0.20, 0.96, 0.78, 0.34)
 const PlacementReference := preload("res://features/world_editor/types/world_placement_reference.gd")
 
-const ColliderBuilder := preload("res://features/world_editor/collision/world_static_mesh_collider_builder.gd")
+const ColliderBuilder := preload("res://addons/sh_placement/scripts/sh_placement_mesh_collider_builder.gd")
 const AuthoredWorldCatalogScript := preload("res://features/world_loading/authored_world_catalog.gd")
 
 var _fixture_runtime: WorldFixtureRuntime

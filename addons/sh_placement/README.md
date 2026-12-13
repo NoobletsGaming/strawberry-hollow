@@ -29,6 +29,20 @@ preview.set_valid(false) # red tint when the host rejects the candidate
 preview.clear()
 ```
 
+Build a per-instance collider from a static visual when the host's trusted
+asset policy allows it. The host supplies its collision layer and owns the
+returned body; the builder does not select a game layer or asset:
+
+```gdscript
+var result := ShPlacementMeshColliderBuilder.build(visual_instance, chunk_root)
+if not result.succeeded:
+    return false
+var body := ShPlacementMeshColliderBuilder.make_body(result, world_collision_layer)
+if body == null:
+    return false
+chunk_root.add_child(body)
+```
+
 ## Public API
 
 ### `ShPlacementTransform`
@@ -60,6 +74,30 @@ This `Node3D` owns at most one disposable instance. Its `show_scene(scene,
 transform, valid = true) -> bool` method builds a translucent overlay and turns
 off processing and collision for the preview tree. `set_preview_transform(transform)`
 updates it, `set_valid(valid)` changes the tint, and `clear()` releases it.
+
+### `ShPlacementMeshColliderBuilder`
+
+Builds transient collision geometry from a static visual instance without
+changing its scene or shared mesh resources. `build(source_root,
+collision_parent, mesh_filter = Callable(),
+prepared_ancestor_world_transform = Transform3D.IDENTITY) -> BuildResult`
+collects visible `MeshInstance3D` and `MultiMeshInstance3D` triangles. The
+optional filter receives each mesh node and includes it only when it returns
+`true`. Attached nodes must share a `World3D`; detached staged nodes must share
+an ancestor and use its prepared final transform. Positive, non-sheared
+instance scale is baked into triangle vertices. Authored physics objects,
+skeletons, animation mixers, reflections, and sheared transforms are rejected.
+The builder bounds the output to 65,536 triangles and 512 MultiMesh instances.
+
+`BuildResult` exposes `succeeded`, `code`, `detail`, `shape`, `faces`,
+`body_transform`, and `triangle_count`. `make_body(result, collision_layer)`
+returns a unit-scale `StaticBody3D` with a disabled collision mask and the
+host-supplied layer. `make_preview(result, collision_parent)` creates a
+transient, unowned surface overlay in the parent's local space. The host must
+attach or free returned nodes and choose when generated collision is allowed.
+`BuildResult.success(shape, faces, body_transform)` and
+`BuildResult.failure(code, detail)` construct explicit success and failure
+values; callers normally receive these from `build()`.
 
 ### `ShPlacementOperation`
 

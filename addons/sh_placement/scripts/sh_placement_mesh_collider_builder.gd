@@ -1,10 +1,10 @@
 @tool
-class_name WorldStaticMeshColliderBuilder
+class_name ShPlacementMeshColliderBuilder
 extends RefCounted
 
-## Builds per-instance concave collision for approved, static visual assets.
-## Scale is baked into triangle positions so the resulting StaticBody3D and its
-## CollisionShape3D stay unscaled, as required by Godot physics.
+## Builds per-instance concave collision from static visual geometry. The host
+## decides which assets may use it and supplies the collision layer. Scale is
+## baked into triangle positions so the resulting body and shape stay unscaled.
 
 const MAX_COLLISION_TRIANGLES := 65_536
 const MAX_MULTIMESH_INSTANCES := 512
