@@ -7,6 +7,8 @@ const WORLD_COLLISION_MASK := AuthoredWorldRoot.TERRAIN_COLLISION_MASK
 const WORLD_FOCUS_RAY_LENGTH_M := 4096.0
 const PlacementWorldAuthoringAdapterScript := preload("res://features/world_editor/placement_world_authoring_adapter.gd")
 const PlacementPanelScript := preload("res://features/world_editor/world_designer_placement_panel.gd")
+const TerrainAuthoringAdapterScript := preload("res://features/terrain/authoring/terrain_authoring_adapter.gd")
+const TerrainPanelScript := preload("res://features/world_editor/world_designer_terrain_panel.gd")
 
 var _authored_root: AuthoredWorldRoot
 var _runner_read: ChibiRunnerReadView
@@ -22,6 +24,8 @@ var _authoring_edit_port: WorldDesignerEditPort
 var _authoring_feature_adapters: Array[WorldAuthoringFeatureAdapter] = []
 var _placement_authoring_adapter: WorldAuthoringFeatureAdapter
 var _placement_panel: WorldDesignerPlacementPanel
+var _terrain_authoring_adapter: WorldAuthoringFeatureAdapter
+var _terrain_panel: WorldDesignerTerrainPanel
 
 
 func bind_authored_world(
@@ -48,6 +52,14 @@ func bind_authored_world(
 	_placement_authoring_adapter = PlacementWorldAuthoringAdapterScript.new() as WorldAuthoringFeatureAdapter
 	if _placement_authoring_adapter == null \
 			or not world_root.register_authoring_feature_adapter(_placement_authoring_adapter):
+		return false
+	var terrain_context := world_root.authoring_context()
+	var baseline_value: Variant = terrain_context.get("terrain_baseline_snapshot", {})
+	var terrain_baseline: Dictionary = baseline_value if baseline_value is Dictionary else {}
+	_terrain_authoring_adapter = TerrainAuthoringAdapterScript.new(terrain_baseline,
+		str(terrain_context.get("terrain_seed_revision_id", ""))) as WorldAuthoringFeatureAdapter
+	if _terrain_authoring_adapter == null \
+			or not world_root.register_authoring_feature_adapter(_terrain_authoring_adapter):
 		return false
 	var context := WorldDesignerContext.new()
 	context.world_root = world_root
@@ -299,7 +311,13 @@ func _on_editor_opened() -> void:
 		else:
 			_terrain.set("clipmap_target", _prior_clipmap_target)
 	if _placement_panel != null and is_instance_valid(_placement_panel):
+		if _placement_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_placement_panel.tool_selected.disconnect(_on_editor_tool_selected)
 		_placement_panel.detach_from_editor()
+	if _terrain_panel != null and is_instance_valid(_terrain_panel):
+		if _terrain_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_terrain_panel.tool_selected.disconnect(_on_editor_tool_selected)
+		_terrain_panel.detach_from_editor()
 	_placement_panel = PlacementPanelScript.new() as WorldDesignerPlacementPanel
 	if _placement_panel == null or not _placement_panel.bind(
 		self, _authored_root, editor, Callable(self, "_placement_id_at_screen_position")
@@ -309,11 +327,29 @@ func _on_editor_opened() -> void:
 		_placement_panel = null
 		push_warning("Designer placement catalog could not be attached.")
 	else:
+		_terrain_panel = TerrainPanelScript.new() as WorldDesignerTerrainPanel
+		if _terrain_panel == null or not _terrain_panel.bind(self, _authored_root, editor,
+				Callable(_placement_panel, "select_placement_tool")) \
+				or not _terrain_panel.attach_to_editor():
+			if is_instance_valid(_terrain_panel):
+				_terrain_panel.detach_from_editor()
+			_terrain_panel = null
+			push_warning("Designer terrain tools could not be attached.")
+		else:
+			_placement_panel.tool_selected.connect(_on_editor_tool_selected)
+			_terrain_panel.tool_selected.connect(_on_editor_tool_selected)
 		_placement_panel.select_placement_tool()
 
 
 func _on_editor_closed(_reason: StringName) -> void:
+	if _terrain_panel != null and is_instance_valid(_terrain_panel):
+		if _terrain_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_terrain_panel.tool_selected.disconnect(_on_editor_tool_selected)
+		_terrain_panel.detach_from_editor()
+	_terrain_panel = null
 	if _placement_panel != null and is_instance_valid(_placement_panel):
+		if _placement_panel.tool_selected.is_connected(_on_editor_tool_selected):
+			_placement_panel.tool_selected.disconnect(_on_editor_tool_selected)
 		_placement_panel.detach_from_editor()
 	_placement_panel = null
 	if _clipmap_override_active:
@@ -321,6 +357,15 @@ func _on_editor_closed(_reason: StringName) -> void:
 			_terrain.set("clipmap_target", _prior_clipmap_target)
 		_clipmap_override_active = false
 		_prior_clipmap_target = null
+
+
+func _on_editor_tool_selected(feature_kind: StringName) -> void:
+	if feature_kind not in [&"placement", &"terrain"]:
+		return
+	if _terrain_panel != null and is_instance_valid(_terrain_panel):
+		_terrain_panel.set_active_feature(feature_kind)
+	if _placement_panel != null and is_instance_valid(_placement_panel):
+		_placement_panel.visible = feature_kind == &"placement"
 
 
 func _placement_id_at_screen_position(screen_position: Vector2) -> Variant:

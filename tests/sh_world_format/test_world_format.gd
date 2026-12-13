@@ -10,6 +10,7 @@ const REVISION_ID := "00000000-0000-4000-8000-000000000002"
 const PLACEMENT_ID := "00000000-0000-4000-8000-000000000003"
 const LETTER_UUID := "abcdefab-cdef-4abc-8def-abcdefabcdef"
 const RENAMED_ASSET_ID := "scenery.fungusblock"
+const LEGACY_SAMPLE_CHUNK_SHA256 := "09547e04fc74f29fbf5edf58ff3ba51fe94fbf38a2948c093fc4b9b7468a1942"
 
 var _failed := false
 var _checks := 0
@@ -111,10 +112,14 @@ func _schema_and_codec(sample: Dictionary) -> void:
 			_check(raw_again.ok and raw_again.data.chunks[Vector2i(-1, -1)].placements[0].placement_id == found_id,
 				"Placement UUID remains stable after a full content-addressed reread")
 	_check(Format.encode_manifest(sample.manifest) == Format.encode_manifest(sample.manifest), "Manifest encoding is byte-for-byte repeatable")
+	var legacy_chunk: Dictionary = sample.chunks["chunks_by_cell"][Vector2i(-1, -1)]
+	var legacy_chunk_bytes := Format.encode_chunk(legacy_chunk, Format.LEGACY_SCHEMA_VERSION)
+	_check(Format.sha256_hex(legacy_chunk_bytes) == LEGACY_SAMPLE_CHUNK_SHA256,
+		"Version 1 chunk bytes and content digest remain exact")
 	var wrong_root := {"manifest": sample.manifest, "unexpected": true}
 	_check(Format.encode_manifest(wrong_root).is_empty(), "Encoder rejects a wrapper with unknown fields")
 	var unsupported: Dictionary = sample.manifest.duplicate(true)
-	unsupported.schema_version = 2
+	unsupported.schema_version = 3
 	unsupported.future_field = "v2 payload"
 	var unsupported_result := Format.read_manifest(_json_bytes(unsupported))
 	_check(not unsupported_result.ok and unsupported_result.code == &"unsupported_version",
@@ -134,6 +139,64 @@ func _schema_and_codec(sample: Dictionary) -> void:
 	var oversized := PackedByteArray()
 	oversized.resize(Format.MAX_MANIFEST_BYTES + 1)
 	_check(not Format.read_manifest(oversized).ok, "Manifest byte limit is enforced before parsing")
+	_v2_material_codec(sample)
+
+
+func _v2_material_codec(sample: Dictionary) -> void:
+	var chunk: Dictionary = sample.chunks["chunks_by_cell"][Vector2i(-1, -1)].duplicate(true)
+	var high_bit_words: Array[int] = []
+	high_bit_words.resize(Format.CONTROL_SAMPLE_COUNT)
+	high_bit_words.fill(0)
+	high_bit_words[0] = 0xF8000001
+	high_bit_words[1] = 0x07C00000
+	chunk.control_samples_u32 = high_bit_words
+	var encoded := Format.encode_chunk(chunk, Format.SCHEMA_VERSION)
+	_check(not encoded.is_empty(), "Version 2 accepts exact packed unsigned control words")
+	var digest := Format.sha256_hex(encoded)
+	var path := "chunks/%s.json" % digest
+	var manifest: Dictionary = sample.manifest.duplicate(true)
+	manifest.schema_version = Format.SCHEMA_VERSION
+	for entry: Dictionary in manifest.chunks:
+		if entry.cell == [-1, -1]:
+			entry.sha256 = digest
+			entry.file = path
+	var files: Dictionary = _chunk_files.duplicate()
+	files[path] = encoded
+	var old_files := _chunk_files
+	_chunk_files = files
+	var decoded := Format.read_level(Format.encode_manifest(manifest), Callable(self, "_read_chunk"), _catalog(true, true))
+	var round_trip_controls: Array = []
+	if decoded.ok:
+		round_trip_controls = decoded.data.chunks[Vector2i(-1, -1)].control_samples_u32
+	_check(decoded.ok and round_trip_controls.size() == Format.CONTROL_SAMPLE_COUNT
+		and round_trip_controls[0] == 0xF8000001 and round_trip_controls[1] == 0x07C00000,
+		"Manifest, digest, and read_level preserve high control bits exactly")
+	_chunk_files = old_files
+	var float_word: Dictionary = chunk.duplicate(true)
+	var fractional_controls: Array = []
+	fractional_controls.assign(chunk.control_samples_u32)
+	fractional_controls[0] = 0xF8000001 + 0.5
+	float_word.control_samples_u32 = fractional_controls
+	_check(Format.encode_chunk(float_word, Format.SCHEMA_VERSION).is_empty(),
+		"Control samples reject fractional values")
+	var short_controls: Dictionary = chunk.duplicate(true)
+	short_controls.control_samples_u32.remove_at(0)
+	_check(Format.encode_chunk(short_controls, Format.SCHEMA_VERSION).is_empty(),
+		"Control sample map requires all 4,096 values")
+	for forbidden: int in [0x2, 0x4, 0x8]:
+		var flagged: Dictionary = chunk.duplicate(true)
+		flagged.control_samples_u32[0] = forbidden
+		_check(Format.encode_chunk(flagged, Format.SCHEMA_VERSION).is_empty(),
+			"Navigation, hole, and reserved control flags are rejected")
+	_check(Format.encode_chunk(chunk, Format.LEGACY_SCHEMA_VERSION).is_empty(),
+		"Version 1 rejects the version 2 material field")
+	var version_two_manifest: Dictionary = sample.manifest.duplicate(true)
+	version_two_manifest.schema_version = Format.SCHEMA_VERSION
+	var manifest_bytes := Format.encode_manifest(version_two_manifest)
+	var parsed_manifest := Format.read_manifest(manifest_bytes)
+	_check(not manifest_bytes.is_empty() and parsed_manifest.ok
+		and parsed_manifest.data.manifest.schema_version == Format.SCHEMA_VERSION,
+		"Version 2 manifest retains the strict version 1 envelope")
 
 
 func _validation_and_catalog(sample: Dictionary) -> void:

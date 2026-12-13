@@ -11,7 +11,8 @@ runtime catalog.
 
 - Godot 4.7.2 or later in the Godot 4.7 API line.
 - No addon or runtime dependencies.
-- Format `sh_world`, schema version 1.
+- Format `sh_world`, schema versions 1 and 2. New terrain material samples use
+  version 2; version 1 remains byte-for-byte stable for legacy revisions.
 - The addon has no runtime files to write. Callers decide where verified bytes
   are stored and when a fully validated revision becomes active.
 - Asset and environment aliases are reserved for a later schema version. In
@@ -130,6 +131,33 @@ conversion to engine `Vector3` precision. Y remains a world-space metre value.
 Quaternion order is X, Y, Z, W and the quaternion must be unit length within
 `0.0001`. Placement UUIDs are unique across the entire revision.
 
+## Version 2 terrain material samples
+
+Version 2 keeps the manifest envelope and placement records from version 1.
+It adds one optional field to a chunk:
+
+```json
+{
+  "cell": [0, 0],
+  "height_samples_m": [0.0],
+  "control_samples_u32": [4294967295],
+  "placements": []
+}
+```
+
+`control_samples_u32`, when present, contains exactly 4,096 exact unsigned
+32-bit integers in the same Z-row order as the height samples. The words store
+Terrain3D texture IDs, blend weight, and the auto-texture flag. Hole, navigation,
+and reserved low bits are rejected. A missing field means the level's loader
+uses its immutable seed material baseline; it does not mean an all-zero map.
+The `encode_chunk(chunk)` default chooses the minimum schema needed by the
+chunk, while `encode_chunk(chunk, version)` can select one explicitly. The v1
+chunk field order and bytes are unchanged.
+
+Version 2 adds no generic placement extension bag. Placement records remain
+strict and unchanged; future bounded records must be explicit schema additions
+with catalog-declared policy.
+
 ## Cell math
 
 Cells use floor division by 64 m on X and Z; Y is never used in the cell index.
@@ -159,17 +187,22 @@ negative boundary remainder may be clamped to the largest float32 below 64 m
   relative path and returns its bytes; empty bytes mean unreadable.
 - `encode_manifest(manifest: Dictionary) -> PackedByteArray`: validate then
   encode with fixed field and cell order; returns empty bytes for invalid input.
-- `encode_chunk(chunk: Dictionary) -> PackedByteArray`: validate local data
-  shape then encode with fixed field and placement UUID order; returns empty
-  bytes for invalid input. Registered asset checks happen in `read_level`.
+- `encode_chunk(chunk: Dictionary, schema_version: int = -1) -> PackedByteArray`:
+  validate local data shape then encode with fixed field and placement UUID
+  order; `-1` selects the minimum schema required by the chunk. It returns
+  empty bytes for invalid input. Registered asset checks happen in `read_level`.
+- `required_schema_version_for_chunk(chunk: Dictionary) -> int`: reports the
+  minimum version implied by explicit v2 fields so revision stores can promote
+  the manifest before writing. Strict validation remains in `encode_chunk`.
 - `sha256_hex(bytes: PackedByteArray) -> String`: lowercase SHA-256 digest.
 - `is_canonical_uuid(value: Variant) -> bool` and
   `is_sha256_hex(value: Variant) -> bool`: shared spelling checks.
 - `cell_for_position(world_position: Vector3) -> Vector2i`.
 - `local_for_position(world_position: Vector3) -> Vector3`.
 - `world_for_position(cell: Vector2i, local_position: Vector3) -> Vector3`.
-- Constants: `FORMAT_NAME`, `SCHEMA_VERSION`, `CELL_SIZE_M`,
-  `HEIGHT_SAMPLE_COUNT`, and input/count limits.
+- Constants: `FORMAT_NAME`, `LEGACY_SCHEMA_VERSION`, `SCHEMA_VERSION` (latest,
+  currently 2), `CELL_SIZE_M`, `HEIGHT_SAMPLE_COUNT`,
+  `CONTROL_SAMPLE_COUNT`, and input/count limits.
 
 ### `SHWorldFormat.Result`
 

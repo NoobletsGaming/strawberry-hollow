@@ -8,6 +8,10 @@ const CATALOG_ID := "sh.chibi"
 const CATALOG_MAJOR := 1
 const CATALOG_MINOR := 1
 const PLACEMENT_CATALOG_PATH := "res://config/designer_placement_catalog.json"
+const TERRAIN_TEXTURE_NAMES: Array[String] = [
+	"Meadow Grass", "Warm Path", "Creek Earth", "Mossy Stone", "Interactive Meadow",
+]
+const INTERACTIVE_MEADOW_TEXTURE_ID := 4
 
 const TERRAIN_RESOURCE_PATHS: Dictionary = {
 	"assets": "res://features/terrain/woodland/woodland_terrain_assets.tres",
@@ -425,6 +429,8 @@ static func resolve_environment(preset_id: String) -> Dictionary:
 	if terrain_assets == null or terrain_assets.get_class() != "Terrain3DAssets" \
 			or terrain_material == null or terrain_material.get_class() != "Terrain3DMaterial":
 		return {"ok": false, "code": &"missing_environment_asset", "detail": "Registered woodland terrain resources could not be loaded."}
+	if not validate_terrain_palette(terrain_assets):
+		return {"ok": false, "code": &"missing_environment_asset", "detail": "Woodland terrain texture IDs do not match the registered paint palette."}
 	return {
 		"ok": true,
 		"code": &"ok",
@@ -433,3 +439,35 @@ static func resolve_environment(preset_id: String) -> Dictionary:
 			"terrain_material": terrain_material,
 		},
 	}
+
+
+## Chibi's loader policy accepts only its five named Terrain3D texture slots.
+static func validate_terrain_palette(terrain_assets: Object) -> bool:
+	if not is_instance_valid(terrain_assets):
+		return false
+	var texture_list: Variant = terrain_assets.get("texture_list")
+	if not texture_list is Array or texture_list.size() != TERRAIN_TEXTURE_NAMES.size():
+		return false
+	for texture_id in TERRAIN_TEXTURE_NAMES.size():
+		var texture: Variant = texture_list[texture_id]
+		if texture == null or str(texture.get("name")) != TERRAIN_TEXTURE_NAMES[texture_id]:
+			return false
+	return true
+
+
+## Validates packed fields at every content boundary, including an initial open.
+static func validate_terrain_control_samples(chunks: Dictionary) -> bool:
+	for chunk_variant: Variant in chunks.values():
+		if not chunk_variant is Dictionary or not chunk_variant.has("control_samples_u32"):
+			continue
+		var controls: Variant = chunk_variant.control_samples_u32
+		if not controls is Array or controls.size() != 4096:
+			return false
+		for word_variant: Variant in controls:
+			var word := int(word_variant)
+			var base_id := (word >> 27) & 0x1F
+			var overlay_id := (word >> 22) & 0x1F
+			if base_id >= TERRAIN_TEXTURE_NAMES.size() \
+					or overlay_id >= TERRAIN_TEXTURE_NAMES.size():
+				return false
+	return true
