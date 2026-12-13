@@ -29,9 +29,11 @@ When adding a gameplay interaction, send the same gameplay request from both lay
 
 ## Export presets
 
-[The checked-in presets](../../export_presets.cfg) define Windows Desktop as x86_64 and export the executable plus its PCK to `builds/windows/Chibi.exe`. The Android preset exports a signed arm64 debug APK to `builds/android/Chibi.apk`. The same Windows Desktop preset supports release and debug exports; `--export-debug` selects the debug template.
+[The checked-in presets](../../export_presets.cfg) define Windows Desktop as x86_64 and export the executable plus its PCK to `builds/windows/Chibi.exe`. The Android preset exports a signed arm64 debug APK to `builds/android/Chibi.apk`. The macOS preset exports a universal (Intel and Apple silicon), ad-hoc signed app to `builds/macos/Chibi.app`. There is no Linux preset: Linux players build from source. The same Windows Desktop preset supports release and debug exports; `--export-debug` selects the debug template.
 
-The build script’s default `All` target exports Windows release and Android debug. `WindowsDebug` exports the Windows debug build. Press **Alt+B** to open the bug reporter in either rendered Windows export. Check both Alt/B release orders: mouse look resumes if Alt is released while the dialog is open, and the cursor stays visible if Alt remains held when it closes. After the opening Alt+B chord is released, B can be entered in the report notes. When several Godot versions are installed, pass the 4.7.2 console executable explicitly. Android exports use the configured Android SDK and Java paths.
+The build script’s default `All` target exports Windows release and Android debug. `WindowsDebug` exports the Windows debug build. The build script does not cover macOS yet; export it directly (below). Cross-platform build tooling and CI exports are tracked in [#201](https://github.com/NoobletsGaming/strawberry-hollow/issues/201).
+
+The bug reporter opens in rendered Windows and macOS exports, release or debug, and in a rendered Linux build made from source. It stays off in the editor, in headless runs and on mobile. Press **Alt+B** on Windows and Linux, or **Cmd+B** on macOS. Check both modifier/B release orders: after the opening chord is released, B can be typed in the report notes. On Windows and Linux, also check that mouse look resumes if Alt is released while the dialog is open, and that the cursor stays visible if Alt remains held when it closes. On macOS, check that mouse look resumes after the dialog closes. When several Godot versions are installed, pass the 4.7.2 console executable explicitly. Android exports use the configured Android SDK and Java paths.
 
 ```powershell
 .\tools\build.ps1 -Target WindowsDebug -GodotPath 'C:\Tools\Godot\Godot_v4.7.2-stable_win64_console.exe'
@@ -41,7 +43,15 @@ The build script’s default `All` target exports Windows release and Android de
 
 The builder publishes the release executable and PCK to `builds/windows/` and the debug executable and PCK to `builds/windows-debug/`. Each Windows output includes `build_info.json` beside `Chibi.exe`. Schema version 1 records the target (`windows` or `windows-debug`), preset, export mode (`release` or `debug`), UTC build time, Godot version, Git revision, and worktree dirty state. Git values are null when unavailable. The game reads this sidecar to identify the build in diagnostics.
 
-Saved reports from either Windows build live in the current account's `%LOCALAPPDATA%\strawberry-hollow\bug-reports\<report-folder>\`. Each folder contains `screenshot.png`, `report.md`, and `diagnostics.json`. Rebuilding WindowsDebug moves any legacy `builds/windows-debug/bug-reports/` directory into the staged build so those reports stay beside the executable. If publication fails, the builder restores the legacy reports and prior build. If restoration fails, it keeps the staging directory and prints its recovery path. The builder checks for directory links before replacing `builds/windows-debug/`. Git ignores the `builds/` tree.
+Saved reports go to the current account's usual app data folder, in a `strawberry-hollow\bug-reports` folder:
+
+| OS | Report folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\strawberry-hollow\bug-reports\<report-folder>\` |
+| macOS | `~/Library/Application Support/strawberry-hollow/bug-reports/<report-folder>/` |
+| Linux | `~/.local/share/strawberry-hollow/bug-reports/<report-folder>/`, or under `$XDG_DATA_HOME` when it is set |
+
+Save data and preferences stay in Godot's `user://` folder. The saved dialog shows the full report path and its copy button puts it on the clipboard. Each folder contains `screenshot.png`, `report.md`, and `diagnostics.json`. Rebuilding WindowsDebug moves any legacy `builds/windows-debug/bug-reports/` directory into the staged build so those reports stay beside the executable. If publication fails, the builder restores the legacy reports and prior build. If restoration fails, it keeps the staging directory and prints its recovery path. The builder checks for directory links before replacing `builds/windows-debug/`. Git ignores the `builds/` tree.
 
 On Windows, [`tools/build.ps1`](../../tools/build.ps1) stages complete exports and publishes them after a successful Godot export. Its lock serializes invocations of that script. Godot editor imports and exports use the same project cache and are not covered by that lock, so avoid running a separate import/export against this checkout at the same time.
 
@@ -51,6 +61,13 @@ For a direct export, create the output directory first and install export templa
 godot --headless --path . --export-release "Windows Desktop" builds/windows/Chibi.exe
 godot --headless --path . --export-debug "Windows Desktop" builds/windows-debug/Chibi.exe
 godot --headless --path . --export-debug Android builds/android/Chibi.apk
+godot --headless --path . --export-release macOS builds/macos/Chibi.app
+```
+
+macOS exports have no `build_info.json` yet, so the `build` entry in their `diagnostics.json` is empty. The macOS app is ad-hoc signed and not notarized. When it is copied from another Mac or downloaded, Gatekeeper blocks it; clear the quarantine flag before the first launch:
+
+```sh
+xattr -dr com.apple.quarantine builds/macos/Chibi.app
 ```
 
 The build script is required to produce `build_info.json` for both Windows export modes and to retain an existing legacy `bug-reports/` directory when replacing the Windows debug output.
@@ -67,4 +84,4 @@ The [initial device and rendering cases](../benchmarks/initial-cases-2026-12.md)
 
 Godot 4.4+ Forward+/Mobile can use Ubershaders and pipeline precompilation, but hidden instancing is not a universal first-draw warmup. Read [pipeline compilation stages](https://docs.godotengine.org/en/4.7/tutorials/performance/pipeline_compilations.html): mesh/surface work may happen at load/instance time, while draw variants can still compile when rendered. When first draw is the measured issue, warm the exact variant under an opaque cover in the same viewport and rendering context, await a drawn frame, then compare counter deltas and first-use timing with fresh caches. Warmup is a measured trade-off, not a zero-hitch guarantee.
 
-The current [Windows and Android presets](../../export_presets.cfg) and the `--mobile-menu` simulation cover build and interaction paths. Physical-device measurements complete the performance review. The pinned [Divergent AI desktop-to-mobile adaptation guide](https://github.com/thedivergentai/Game-Dev-Agentic-Skills/blob/db004d74c40686ca2f7a35fe067b119a9cda593e/skills/godot-adapt-desktop-to-mobile/SKILL.md) is a process reference for adapting and checking desktop workflows on touch devices.
+The current [Windows, macOS and Android presets](../../export_presets.cfg) and the `--mobile-menu` simulation cover build and interaction paths. Physical-device measurements complete the performance review. The pinned [Divergent AI desktop-to-mobile adaptation guide](https://github.com/thedivergentai/Game-Dev-Agentic-Skills/blob/db004d74c40686ca2f7a35fe067b119a9cda593e/skills/godot-adapt-desktop-to-mobile/SKILL.md) is a process reference for adapting and checking desktop workflows on touch devices.
