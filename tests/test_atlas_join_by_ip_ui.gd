@@ -156,13 +156,9 @@ func _run() -> void:
 		"Join by IP should remain separate from Play in the desktop side postcard."):
 		return
 
-	# Rooftop is the only remaining LAN destination. Valley has no launch scene,
-	# and Nature and Intro stay solo.
+	# Rooftop is the LAN destination. Valley is unavailable, and Intro stays solo.
 	atlas.call("_set_selected_destination", &"first_steps")
 	if not _check(not join_button.visible, "The retired Valley postcard should not offer Join by IP."):
-		return
-	atlas.call("_set_selected_destination", &"nature_obstacle_course")
-	if not _check(not join_button.visible, "Solo Nature should not offer Join by IP."):
 		return
 	atlas.call("_set_selected_destination", &"rooftop_gym")
 	if not _check(join_button.visible, "The Rooftop Gym is not solo, so it offers Join by IP."):

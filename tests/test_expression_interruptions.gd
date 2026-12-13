@@ -1,7 +1,6 @@
 extends SceneTree
 
 const GYM_SCENE_PATH := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
-const NATURE_SCENE_PATH := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
 const EXPRESSION_DIRECTOR := preload("res://features/runner/expressions/scripts/expression_director.gd")
 
 var failures := 0
@@ -260,16 +259,17 @@ func _check_scene_reload() -> void:
 
 
 func _check_course_fall_and_reset() -> void:
-	var course := (load(NATURE_SCENE_PATH) as PackedScene).instantiate() as Node3D
+	var course := (load(GYM_SCENE_PATH) as PackedScene).instantiate() as Node3D
 	var result := change_scene_to_node(course)
-	check(result == OK, "The Nature Obstacle Course accepts scene launch")
+	check(result == OK, "Rooftop Gym accepts scene launch for the fall reaction check")
 	if result != OK:
 		course.free()
 		return
 	await scene_changed
-	var course_runner := course.get_node("Runner") as ParkourController
+	var course_runner := course.get_node("ChibiRunner") as ParkourController
 	var course_director := course_runner.expression_director
-	var drop := course_runner.global_position + Vector3.UP * 16.0
+	var safe_spawn := course_runner.global_position
+	var drop := safe_spawn + Vector3.UP * 16.0
 	course_runner.reset_for_respawn(drop)
 	var reacted := false
 	for tick in 120:
@@ -281,12 +281,12 @@ func _check_course_fall_and_reset() -> void:
 	var picker_priority := 100
 	var handle := course_director.request_expression(&"surprised", 0.0, picker_priority, &"both")
 	check(handle > 0 and course_director._face_manual,
-		"A deliberate expression can override the course's automatic fall face")
-	course.restart_from_checkpoint()
+		"A deliberate expression can override the Gym's automatic fall face")
+	course_runner.reset_for_respawn(safe_spawn)
 	await physics_frame
 	check(not course_director.has_request(handle) and not course_director._face_manual
 		and course_director._cloud_index == -1 and course_director._automatic_face not in [11, 14],
-		"Course reset clears fall reaction and manual expression history")
+		"Runner respawn clears fall reaction and manual expression history")
 	_stop_scene_audio(course)
 	course.queue_free()
 

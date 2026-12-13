@@ -1,6 +1,6 @@
 # Woodland Terrain3D
 
-Open [the swatch preview](terrain_swatches_preview.tscn) to inspect the starter terrain. Nature Obstacle Course shares its material and texture assets and owns a separate set of regions.
+Open [the swatch preview](terrain_swatches_preview.tscn) to inspect the starter terrain and shared material palette. Copy the starter scene and its region data into a level before authoring terrain there.
 
 ## Starting another independent level
 

@@ -10,7 +10,7 @@ The checked-in Scene Builder palette lists First Steps scenery in these collecti
 - **Strawberries** contains four decorative strawberry models. These are scenery items, separate from the collectible strawberry.
 - **Gameplay** points directly to the shared [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn), whose tunable editor preview follows its beam length, radius, and `show_default_mesh` setting. It also contains the [raised meadow](../../features/vegetation/raised_meadow/raised_meadow.tscn) used in Rooftop Gym.
 
-The same collection includes the shared [moving platform](../../features/stations/moving_platform/translating_platform.tscn) and [rotating grip](../../features/stations/rotating_grip/rotating_grip.tscn). Their motion timing and reset ownership belong to the level that places them.
+The same collection includes the shared [moving platform](../../features/stations/moving_platform/translating_platform.tscn) and [rotating grip](../../features/stations/rotating_grip/rotating_grip.tscn). Their motion timing and reset ownership belong to the level that places them. **Movement Fixture Deck** is the reusable measured character practice bay used in Rooftop Gym; place it on a clear, connected deck and use its `RouteStarts` markers for repeatable trials. `reset_dynamic_fixtures()` returns its moving supports to phase zero.
 
 ## Water palette
 

@@ -1,9 +1,9 @@
 extends SceneTree
 
-const NATURE_SCENE_PATH := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
 const ROCK_SCENE_PATH := "res://assets/environment/woodland/boulder_variants/olive_cushion.glb"
 const PLACEMENT_ACTION := preload("res://addons/scene_builder/scene_builder_placement.gd")
 const TEST_SAVE_PATH := "user://codex_scene_builder_terrain_placement_check.tscn"
+const TEST_DATA_DIRECTORY := "user://codex_scene_builder_terrain_placement_data"
 const STARTER_SCENE_PATH := "res://features/terrain/woodland/woodland_terrain_starter.tscn"
 
 const SLOPE_CANDIDATES: Array[Vector2] = [
@@ -22,24 +22,62 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	await _verify_disposable_starter_resculpt()
-
-	var nature_scene := load(NATURE_SCENE_PATH) as PackedScene
-	_assert(nature_scene != null, "the playable Nature Obstacle Course scene loads")
-	if nature_scene == null:
+	var starter_scene := load(STARTER_SCENE_PATH) as PackedScene
+	_assert(starter_scene != null, "the Woodland terrain starter loads for isolated placement")
+	if starter_scene == null:
 		quit(1)
 		return
-	var nature := nature_scene.instantiate() as Node3D
-	root.add_child(nature)
+	var fixture := Node3D.new()
+	fixture.name = "TerrainPlacementFixture"
+	root.add_child(fixture)
+	var camera := Camera3D.new()
+	camera.name = "TerrainCamera"
+	camera.position = Vector3(20.0, 80.0, 14.0)
+	camera.current = true
+	fixture.add_child(camera)
+	camera.owner = fixture
+	var terrain := starter_scene.instantiate() as Terrain3D
+	var scratch_data_path := ProjectSettings.globalize_path(TEST_DATA_DIRECTORY)
+	DirAccess.make_dir_recursive_absolute(scratch_data_path)
+	var source_directory := ProjectSettings.globalize_path(terrain.data_directory)
+	for filename in DirAccess.get_files_at(source_directory):
+		if filename.ends_with(".res"):
+			var copied := DirAccess.copy_absolute(
+				source_directory.path_join(filename), scratch_data_path.path_join(filename)
+			)
+			_assert(copied == OK, "copy isolated terrain region " + filename)
+	terrain.data_directory = TEST_DATA_DIRECTORY
+	terrain.name = "Terrain"
+	terrain.collision_mode = Terrain3DCollision.FULL_GAME
+	fixture.add_child(terrain)
+	terrain.owner = fixture
+	terrain.clipmap_target = camera
 	await _wait_physics_frames(8)
 
-	var terrain := nature.get_node_or_null("Terrain") as Node3D
+	var terrain_data: Object = terrain.get("data")
+	var slope_center := Vector3(20.0, 0.0, 14.0)
+	var base_height: float = terrain_data.get_height(slope_center)
+	for sample in [
+		Vector3(20.0, 0.0, 14.0),
+		Vector3(19.0, 0.0, 14.0),
+		Vector3(21.0, 0.0, 14.0),
+		Vector3(20.0, 0.0, 13.0),
+		Vector3(20.0, 0.0, 15.0),
+	]:
+		var rise := 0.45 if sample.x > slope_center.x else (-0.45 if sample.x < slope_center.x else 0.0)
+		terrain_data.set_height(sample, base_height + rise)
+	terrain_data.update_maps(Terrain3DRegion.TYPE_HEIGHT, false, false)
+	var terrain_collision: Object = terrain.get("collision")
+	terrain_collision.update()
+	_save_terrain_regions(terrain, TEST_DATA_DIRECTORY)
+	await _wait_physics_frames(8)
 	var physics_space: PhysicsDirectSpaceState3D = terrain.get_world_3d().direct_space_state
 	var slope_hit := _find_slope_hit(physics_space)
-	_assert(not slope_hit.is_empty(), "Terrain3D collision raycast finds a resculpted slope")
+	_assert(not slope_hit.is_empty(), "Terrain3D collision raycast finds the test-owned resculpted slope")
 	if slope_hit.is_empty():
-		nature.free()
+		fixture.free()
 		await process_frame
+		_remove_test_data()
 		quit(1)
 		return
 	var slope_degrees := rad_to_deg((slope_hit.normal as Vector3).angle_to(Vector3.UP))
@@ -56,61 +94,60 @@ func _run() -> void:
 	var rock_basis := Basis(surface_alignment * local_yaw).scaled(Vector3.ONE * 1.08)
 	var placed_transform := Transform3D(rock_basis, slope_hit.position)
 	var manager := UndoRedo.new()
-	PLACEMENT_ACTION.commit_item_placement(manager, nature, nature, rock, placed_transform)
-	_assert(rock.get_parent() == nature and rock.owner == nature
+	PLACEMENT_ACTION.commit_item_placement(manager, fixture, fixture, rock, placed_transform)
+	_assert(rock.get_parent() == fixture and rock.owner == fixture
 		and rock.global_transform.is_equal_approx(placed_transform),
 		"Scene Builder placement records the rock parent, owner, rotation and scale")
 	var rock_support_offset := _support_distance_from_surface(rock, normal)
 	print("Moss boulder lowest visual point is %.3f m from its terrain anchor" % rock_support_offset)
 	_assert(rock_support_offset >= -1.0 and rock_support_offset <= 0.15,
-		"woodland rock is grounded with only a shallow embed on the slope")
+		"woodland rock is grounded with only a shallow embed on the test slope")
 
 	var undo_succeeded := manager.undo()
 	_assert(undo_succeeded and rock.get_parent() == null and rock.owner == null,
-		"undo removes the rock from the Nature scene")
+		"undo removes the rock from the terrain placement fixture")
 	var redo_succeeded := manager.redo()
-	_assert(redo_succeeded and rock.get_parent() == nature and rock.owner == nature
+	_assert(redo_succeeded and rock.get_parent() == fixture and rock.owner == fixture
 		and rock.global_transform.is_equal_approx(placed_transform),
 		"redo restores the rock to the same slope and transform")
 
-	# The level binds its live runner in _ready. Save the placement as authored
-	# in the editor, before that transient runtime binding exists.
-	terrain.set("clipmap_target", null)
-	var packed_nature := PackedScene.new()
-	var pack_error := packed_nature.pack(nature)
+	var packed_fixture := PackedScene.new()
+	var pack_error := packed_fixture.pack(fixture)
 	_assert(pack_error == OK, "slope placement scene packs for persistence")
 	if pack_error == OK:
-		var save_error := ResourceSaver.save(packed_nature, TEST_SAVE_PATH)
-		_assert(save_error == OK, "placed Nature scene saves")
+		var save_error := ResourceSaver.save(packed_fixture, TEST_SAVE_PATH)
+		_assert(save_error == OK, "placed test fixture saves")
 		manager.clear_history()
 		manager.free()
-		nature.free()
+		fixture.free()
 		await process_frame
 		var reopened_scene := load(TEST_SAVE_PATH) as PackedScene
-		_assert(reopened_scene != null, "placed Nature scene reopens")
+		_assert(reopened_scene != null, "placed terrain fixture reopens")
 		if reopened_scene:
-			var reopened_nature := reopened_scene.instantiate() as Node3D
-			root.add_child(reopened_nature)
+			var reopened_fixture := reopened_scene.instantiate() as Node3D
+			root.add_child(reopened_fixture)
 			await _wait_physics_frames(8)
-			var reopened_rock := reopened_nature.get_node_or_null("MossBoulder") as Node3D
-			_assert(reopened_rock != null, "placed moss boulder remains in the reopened Nature scene")
+			var reopened_rock := reopened_fixture.get_node_or_null("MossBoulder") as Node3D
+			_assert(reopened_rock != null, "placed moss boulder remains in the reopened terrain fixture")
 			if reopened_rock:
-				_assert(reopened_rock.owner == reopened_nature
+				_assert(reopened_rock.owner == reopened_fixture
 					and reopened_rock.global_transform.is_equal_approx(placed_transform),
 					"reopened rock preserves its terrain position, rotation and scale")
-			var reopened_t := reopened_nature.get_node_or_null("Terrain") as Node3D
+			var reopened_t := reopened_fixture.get_node_or_null("Terrain") as Terrain3D
 			var reopened_space: PhysicsDirectSpaceState3D = reopened_t.get_world_3d().direct_space_state
 			var reopened_hit := _raycast(reopened_space, Vector2(20.0, 14.0))
 			_assert(not reopened_hit.is_empty(), "Terrain3D collision is available after reopening")
-			reopened_nature.free()
+			reopened_fixture.free()
 			await process_frame
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
 	else:
 		manager.clear_history()
 		manager.free()
-		nature.free()
+		fixture.free()
 		await process_frame
+	_remove_test_data()
 
+	await _verify_disposable_starter_resculpt()
 	await process_frame
 	quit(0 if _failure_count == 0 else 1)
 
@@ -162,6 +199,19 @@ func _verify_disposable_starter_resculpt() -> void:
 	camera.queue_free()
 	starter.free()
 	await process_frame
+
+
+func _save_terrain_regions(terrain: Terrain3D, directory: String) -> void:
+	var data: Object = terrain.get("data")
+	for region: Vector2i in data.get_region_locations():
+		data.set_region_modified(region, true)
+		data.save_region(region, directory)
+
+
+func _remove_test_data() -> void:
+	for file_name in DirAccess.get_files_at(TEST_DATA_DIRECTORY):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_DATA_DIRECTORY.path_join(file_name)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_DATA_DIRECTORY))
 
 
 func _raycast(physics_space: PhysicsDirectSpaceState3D, xz: Vector2) -> Dictionary:

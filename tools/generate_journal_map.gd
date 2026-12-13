@@ -3,7 +3,7 @@ extends SceneTree
 ## Generates a small static map mesh from authored scene data.
 ##
 ##   godot --headless --path . --script res://tools/generate_journal_map.gd -- \
-##     --scene res://levels/nature_obstacle_course/nature_obstacle_course.tscn
+##     --scene res://levels/rooftop_gym/rooftop_parkour_gym.tscn
 ##
 ## Optional: --chunks res://path/to/chunk-index.json, --config path.json,
 ## and --output /tmp/map.res. By default it uses a sibling journal_map.json.
@@ -82,6 +82,18 @@ func _generate() -> void:
 		_triangle_budget = DECK_TRIANGLE_BUDGET
 		_triangles_added = 0
 		_append_authored_nodes(rooftop_deck, _transform_to_level(rooftop_deck, level), true)
+	# Build runtime equipment in isolation so the map includes the practice
+	# lanes without starting the level, player, LAN session or world clock.
+	var lab := level.get_node_or_null("MovementLab") as Node3D
+	if lab != null:
+		var lab_transform := _transform_to_level(lab, level)
+		lab.owner = null
+		lab.get_parent().remove_child(lab)
+		root.add_child(lab)
+		_triangle_budget = DECK_TRIANGLE_BUDGET
+		_triangles_added = 0
+		_append_authored_nodes(lab, lab_transform, true)
+		lab.free()
 	var raised_meadow := level.get_node_or_null("RaisedMeadow") as Node3D
 	if raised_meadow != null:
 		_triangle_budget = MEADOW_TRIANGLE_BUDGET
@@ -249,7 +261,7 @@ func _all_nodes(root_node: Node) -> Array[Node]:
 
 func _append_authored_nodes(node: Node, parent_transform: Transform3D, scene_root: bool) -> void:
 	if not scene_root and node is Node3D:
-		if node.name in ["RooftopDeck", "RaisedMeadow"]:
+		if node.name in ["RooftopDeck", "RaisedMeadow", "MovementLab"]:
 			return
 		var script := node.get_script() as Script
 		if script != null and script.resource_path.ends_with("/rooftop_climb_tower.gd"):

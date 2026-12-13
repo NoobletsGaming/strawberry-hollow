@@ -19,6 +19,7 @@ const MAP_WAYPOINTS := {
 	&"climb_tower": "Climb Tower",
 	&"aerial": "Aerial Apparatus",
 	&"swim": "Swim Training Basin",
+	&"movement_lab": "Movement Lab",
 }
 
 @export var player_path: NodePath = NodePath("ChibiRunner")
@@ -30,6 +31,7 @@ const MAP_WAYPOINTS := {
 	Vector3(38.5, 0.1, -23.8),  # Climb Tower: clear approach from its south face
 	Vector3(0.0, 0.1, -22.0),   # Zone 4: Aerial Apparatus Circuit
 	Vector3(24.0, 0.35, -16.0), # Zone 5: Dry approach to the basin
+	Vector3(31.0, 0.2, 23.0),   # Movement Lab: connected east-deck practice bay
 ]
 
 ## This visit's world session, created in _ready() and freed with the level. Pass it down; never look it up.
@@ -315,6 +317,10 @@ func _physics_process(_delta: float) -> void:
 		var index := _pending_zone
 		_pending_zone = -1
 		_player.reset_for_respawn(to_global(zone_spawns[index]))
+		if index == MAP_WAYPOINTS.keys().find(&"movement_lab"):
+			var movement_lab := get_node_or_null("MovementLab")
+			if movement_lab != null and movement_lab.has_method(&"reset_dynamic_fixtures"):
+				movement_lab.call(&"reset_dynamic_fixtures")
 		var fall_meter := get_node_or_null("TowerFallMeter")
 		if fall_meter != null:
 			fall_meter.call("reset_measurement")

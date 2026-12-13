@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://e088lbfiqdsk"]
+
+[ext_resource type="Script" uid="uid://k8q3v1m6eap4" path="res://features/testing/movement_fixture_deck/movement_fixture_deck.gd" id="1_deck"]
+
+[node name="MovementFixtureDeck" type="Node3D"]
+script = ExtResource("1_deck")

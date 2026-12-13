@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/fixtures/non_sim_world_level.gd" id="1_controller"]
+
+[node name="NonSimWorldLevelFixture" type="Node3D"]
+script = ExtResource("1_controller")

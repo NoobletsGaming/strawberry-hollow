@@ -77,8 +77,7 @@ var current_anim_label: String = "Idle"
 var flow_level: float = 0.0
 var _read_view: ChibiRunnerReadView
 var external_walk_speed_cap: float = 99.0 # Used by ChibiPool wading slowdown
-## Visit-local opt-in for the Nature Obstacle Course. Ordinary production routes
-## leave this false and keep the shipped grounded movement unchanged.
+## Opt in per runner to test Adaptive movement without changing the level default.
 var adaptive_grounded_movement: bool = false
 var _adaptive_ducking: bool = false
 var _adaptive_reset_in_progress: bool = false

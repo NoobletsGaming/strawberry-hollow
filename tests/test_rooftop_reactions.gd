@@ -1,6 +1,6 @@
 extends SceneTree
 
-const NATURE_SCENE := "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
+const RUNNER_SCENE := "res://features/runner/chibi_runner.tscn"
 const RUNNER_APPEARANCE := preload("res://features/runner/appearance/runner_appearance.gd")
 
 var player: ParkourController
@@ -115,7 +115,7 @@ func _run() -> void:
 		voice.stop()
 	gym.queue_free()
 	await process_frame
-	await _check_nature_sprint_blends(rooftop_meshes)
+	await _check_shared_runner_sprint_blends(rooftop_meshes)
 	RUNNER_APPEARANCE.session_preset = previous_preset
 	# Fixed-fps runs accelerate game timers, while the audio mixer uses wall time.
 	var settle_until := Time.get_ticks_msec() + 350
@@ -158,29 +158,28 @@ func _check_idle_blend_meshes(director: Node) -> void:
 		"Idle returns reuse the same face, mouth and brow transition meshes")
 
 
-func _check_nature_sprint_blends(rooftop_meshes: Array[ArrayMesh]) -> void:
-	var scene := load(NATURE_SCENE) as PackedScene
-	check(scene != null, "Nature Obstacle Course loads for the shared face check")
+func _check_shared_runner_sprint_blends(rooftop_meshes: Array[ArrayMesh]) -> void:
+	var scene := load(RUNNER_SCENE) as PackedScene
+	check(scene != null, "The shared runner scene loads for appearance checks")
 	if scene == null:
 		return
 	var jade_mouth_mesh: ArrayMesh
 	for preset in ["chibi", "jade", "shaun"]:
 		RUNNER_APPEARANCE.session_preset = preset
-		var nature := scene.instantiate()
-		root.add_child(nature)
-		current_scene = nature
+		var runner := scene.instantiate() as ParkourController
+		root.add_child(runner)
+		current_scene = runner
 		await physics_frame
-		var runner := nature.get_node("Runner") as ParkourController
-		var meshes := _check_sprint_blend(runner.expression_director, "Nature (%s)" % preset)
+		var meshes := _check_sprint_blend(runner.expression_director, "Shared runner (%s)" % preset)
 		if preset == "chibi":
-			check(meshes == rooftop_meshes, "Rooftop and Nature use the same baked sprint meshes")
+			check(meshes == rooftop_meshes, "Rooftop and the shared runner use the same baked sprint meshes")
 		elif preset == "jade":
 			jade_mouth_mesh = meshes[1]
 		else:
 			check(meshes[1] == jade_mouth_mesh, "Jade and Shaun share the baked mouth mesh")
-		for voice in nature.find_children("*", "AudioStreamPlayer3D", true, false):
+		for voice in runner.find_children("*", "AudioStreamPlayer3D", true, false):
 			voice.stop()
-		nature.queue_free()
+		runner.queue_free()
 		await process_frame
 
 

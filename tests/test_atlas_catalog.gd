@@ -24,7 +24,7 @@ func _run() -> void:
 	if not _check(parser.parse(config_text) == OK and parser.data is Dictionary, "The default atlas catalog should contain valid JSON."):
 		return
 	var fixture_data: Dictionary = parser.data.duplicate(true)
-	if not _check_production_nature_destination():
+	if not _check_production_catalog():
 		return
 	var fixture_destinations: Array = fixture_data.get("destinations", [])
 	if not _check(not fixture_destinations.is_empty(), "The production catalog should contain destinations before the synthetic marker."):
@@ -111,7 +111,7 @@ func _run() -> void:
 	quit(0)
 
 
-func _check_production_nature_destination() -> bool:
+func _check_production_catalog() -> bool:
 	var production_catalog = ATLAS_CATALOG.new()
 	production_catalog.read_catalog()
 	if not _check(production_catalog.default_id == &"rooftop_gym", "Rooftop Gym should be the fresh Atlas default."):
@@ -130,21 +130,8 @@ func _check_production_nature_destination() -> bool:
 		"The retired Valley keeps its Atlas postcard and location but has no launch scene."
 	):
 		return false
-	var nature: Dictionary = production_catalog.destinations.get(&"nature_obstacle_course", {})
-	var position: Array = nature.get("position", [])
-	if not _check(
-		nature.get("enabled") == true
-		and nature.get("solo") == true
-		and nature.get("scene") == "res://levels/nature_obstacle_course/nature_obstacle_course.tscn"
-		and position.size() == 2
-		and is_equal_approx(float(position[0]), 1370.0)
-		and is_equal_approx(float(position[1]), 335.0),
-		"The Nature Obstacle Course should be enabled, solo, and placed at the approved map tip."
-	):
-		return false
-	if not _check(ATLAS_CATALOG.launch_scene(nature) == nature.get("scene"), "The Nature Obstacle Course postcard should resolve its playable scene."):
-		return false
-	return _check(not ATLAS_CATALOG.supports_lan(nature), "The solo Nature Obstacle Course should not support Join by IP or party region transfer.")
+	return _check(production_catalog.destinations.size() == 4,
+		"The Atlas catalog exposes the four remaining map destinations.")
 
 
 func _check_scene_gates(record: Dictionary) -> bool:
@@ -263,6 +250,12 @@ func _check_runtime_atlas(record: Dictionary, expected_order: Array[StringName])
 	if not _check(runtime_catalog.get("default_id") == CUSTOM_ID, "AtlasPreview should use the injected catalog's default destination."):
 		return false
 	if not _check(actual_order == expected_order and atlas.get("selected_destination_id") == CUSTOM_ID, "AtlasPreview should create pins in catalog order and select the configured default."):
+		return false
+	atlas.call("_set_selected_destination", &"rooftop_gym")
+	if not _check(atlas.get("selected_destination_id") == &"rooftop_gym", "Select a non-default pin before testing recovery."):
+		return false
+	atlas.call("_set_selected_destination", &"retired_destination")
+	if not _check(atlas.get("selected_destination_id") == CUSTOM_ID, "A stale return destination should resolve to the current catalog default."):
 		return false
 	var world_map := atlas.get_node_or_null("DesignCanvas/MapViewport/WorldMap") as Control
 	var pin := world_map.get_node_or_null("SyntheticMarkerPin") as Button if world_map != null else null

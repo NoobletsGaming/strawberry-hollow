@@ -8,10 +8,6 @@ Scroll up over the map to zoom smoothly toward the cursor and scroll down to zoo
 
 The opening view is 100% and zoom goes up to 160%. Drag the map with the mouse or swipe with one finger to explore, including vertically when zoomed in. Pins and labels keep their size and follow their map locations. Opening the Atlas again restores 100%.
 
-## Nature Obstacle Course
-
-Choose **Nature Course**, then **Play** to visit the Nature Obstacle Course solo. Pause opens the **Course** page with **Checkpoint**, **Reset**, and **Return to Atlas**. Returning opens the course postcard again.
-
 ## Play with one friend
 
 A new session in Rooftop Gym starts in **Private**. Open the strawberry tab immediately left of **Gear** in the pause journal to see the current region, time of day, and connected players. The gym displays **Daytime**.

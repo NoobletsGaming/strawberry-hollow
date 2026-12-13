@@ -24,12 +24,14 @@ const CLIMB_TOWER_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_cl
 const WIND_TUNNEL_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_wind_tunnel.tscn")
 const WIND_LAUNCH_PERCH_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_wind_launch_perch.tscn")
 const RAISED_MEADOW_SCENE := preload("res://features/vegetation/raised_meadow/raised_meadow.tscn")
+const MOVEMENT_FIXTURE_DECK_SCENE := preload("res://features/testing/movement_fixture_deck/movement_fixture_deck.tscn")
 const TOWER_METER_SCRIPT := preload("res://levels/rooftop_gym/scripts/tower_fall_meter.gd")
 const ROOFTOP_POOL_POSITION := Vector3(24.0, 0.0, -22.0)
 const CLIMB_TOWER_POSITION := Vector3(38.5, 0.0, -28.2)
 const WIND_TUNNEL_POSITION := Vector3(16.0, 0.0, 15.0)
 const WIND_LAUNCH_PERCH_POSITION := Vector3(18.9, 0.0, 19.45)
 const RAISED_MEADOW_POSITION := Vector3(-15.0, 0.0, 14.0)
+const MOVEMENT_LAB_POSITION := Vector3(28.0, 0.0, 1.0)
 
 
 func _init() -> void:
@@ -622,6 +624,11 @@ func _build_rooftop_gym_scene() -> void:
 	var meadow := RAISED_MEADOW_SCENE.instantiate() as Node3D
 	meadow.position = RAISED_MEADOW_POSITION
 	root.add_child(meadow)
+
+	var movement_lab := MOVEMENT_FIXTURE_DECK_SCENE.instantiate() as Node3D
+	movement_lab.name = "MovementLab"
+	movement_lab.position = MOVEMENT_LAB_POSITION
+	root.add_child(movement_lab)
 
 	# 3D Zone Signposts for instant orientation
 	_add_zone_sign(root, "Zone 1: Flow, Vaults & Slides", Vector3(2.5, 3.2, 1.5))

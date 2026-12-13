@@ -1,0 +1,21 @@
+{
+  "name": "flat-walk-run-brake",
+  "start_offset": [0.0, 0.0, 0.0],
+  "end_offset": [0.0, 0.0, -1.708],
+  "maximum_observed_planar_speed_mps": 4.94,
+  "steps": [
+    {
+      "actions": ["move_forward"],
+      "strength": 0.38,
+      "ticks": 19
+    },
+    {
+      "actions": ["move_forward"],
+      "ticks": 16
+    },
+    {
+      "actions": [],
+      "ticks": 24
+    }
+  ]
+}

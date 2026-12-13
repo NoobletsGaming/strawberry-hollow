@@ -508,6 +508,19 @@ collections = {
 "use_random_scale": false,
 "use_random_vertical_offset": false
 },
+"Movement Fixture Deck": {
+"random_offset_y_max": 0.0,
+"random_offset_y_min": 0.0,
+"random_rot_x": 0.0,
+"random_rot_y": 0.0,
+"random_rot_z": 0.0,
+"random_scale_max": 1.0,
+"random_scale_min": 1.0,
+"uid": "uid://e088lbfiqdsk",
+"use_random_rotation": false,
+"use_random_scale": false,
+"use_random_vertical_offset": false
+},
 "Rotating Grip": {
 "random_offset_y_max": 0.0,
 "random_offset_y_min": 0.0,

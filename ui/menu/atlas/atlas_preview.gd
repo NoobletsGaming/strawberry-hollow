@@ -881,6 +881,11 @@ func _is_zoom_control_position(screen_position: Vector2) -> bool:
 
 func _set_selected_destination(destination_id: StringName) -> void:
 	if not _pin_nodes.has(destination_id):
+		# Pending Atlas returns can outlive the destination catalog that created
+		# them. Resolve stale ids to the catalog default instead of keeping an
+		# invalid selection after a destination is retired.
+		destination_id = catalog.default_id
+	if not _pin_nodes.has(destination_id):
 		return
 	selected_destination_id = destination_id
 	for id in _pin_nodes:
