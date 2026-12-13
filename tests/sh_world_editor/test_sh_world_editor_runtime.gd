@@ -3,6 +3,8 @@ extends "res://tests/sandboxed_test.gd"
 
 class PreviewTool extends ShWorldEditorTool:
 	var pointer_phases: Array[int] = []
+	var wheel_calls: Array[Dictionary] = []
+	var consumes_wheel := false
 
 	func _on_pointer_intent(intent: ShWorldEditorPointerIntent) -> void:
 		pointer_phases.append(intent.phase)
@@ -10,6 +12,10 @@ class PreviewTool extends ShWorldEditorTool:
 			request_operation(ShWorldEditorOperation.preview("touch-token"))
 		elif intent.phase == ShWorldEditorPointerIntent.Phase.RELEASE and has_preview():
 			request_operation(ShWorldEditorOperation.apply("touch-token"))
+
+	func _on_wheel_intent(screen_position: Vector2, steps: int) -> bool:
+		wheel_calls.append({"position": screen_position, "steps": steps})
+		return consumes_wheel
 
 
 var _failures: int = 0
@@ -168,6 +174,22 @@ func _run() -> void:
 	overlay_button.pressed.connect(func() -> void: overlay_presses[0] += 1)
 	_check(session.add_overlay_control(overlay_button),
 		"session attaches and registers a game-owned interactive overlay")
+	tool.consumes_wheel = true
+	var claimed_wheel := InputEventMouseButton.new()
+	claimed_wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	claimed_wheel.pressed = true
+	claimed_wheel.position = Vector2(640.0, 360.0)
+	var zoom_before_claimed_wheel := rig.distance
+	session._input(claimed_wheel)
+	_check(tool.wheel_calls.size() == 1 and tool.wheel_calls[0].steps == 1
+		and is_equal_approx(rig.distance, zoom_before_claimed_wheel),
+		"active tools can consume wheel input at a world position")
+	tool.consumes_wheel = false
+	claimed_wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	session._input(claimed_wheel)
+	_check(tool.wheel_calls.size() == 2 and tool.wheel_calls[1].steps == -1
+		and not is_equal_approx(rig.distance, zoom_before_claimed_wheel),
+		"unclaimed wheel input keeps its camera zoom behavior")
 	var zoom_before_overlay_wheel := rig.distance
 	var overlay_wheel := InputEventMouseButton.new()
 	overlay_wheel.button_index = MOUSE_BUTTON_WHEEL_UP

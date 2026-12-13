@@ -8,6 +8,7 @@ extends Node
 signal opened
 signal closed(reason: StringName)
 signal edit_result(result: WorldDesignerEditResult)
+signal edit_preview_ready(result: WorldDesignerEditResult)
 
 const CONSOLE_RESULT := preload("res://addons/sh_console/types/sh_console_result.gd")
 const WorldClockScript := preload("res://features/world_time/world_clock.gd")
@@ -33,6 +34,7 @@ var _active_preview_token := -1
 var _active_preview_stamp: WorldAuthoringEdits.Stamp
 var _pending_apply_requested := false
 var _pending_apply_token := -1
+var _pending_apply_generation := -1
 
 var _preview_hour := 0.0
 var _preview_phase := 0.5
@@ -125,6 +127,7 @@ func update_edit_binding(port: WorldDesignerEditPort, authority: RefCounted) -> 
 	_active_preview_stamp = null
 	_pending_apply_requested = false
 	_pending_apply_token = -1
+	_pending_apply_generation = -1
 	_undo_receipts.clear()
 	_redo_receipts.clear()
 	var previous_port := _context.edit_port
@@ -247,8 +250,11 @@ func _begin_edit_preview(intent: Variant) -> void:
 		_edit_stage = &""
 		_report_failure(&"unavailable", "The world editing workspace is unavailable.")
 		return
-	var preview: WorldDesignerEditResult = port.preview_intent(intent, expected, authority)
+	var preview: WorldDesignerEditResult = await port.preview_intent_async(
+		intent, expected, authority)
 	if generation != _edit_generation or not is_open():
+		if preview != null and preview.token >= 0 and authority != null:
+			port.cancel_preview(preview.token, authority)
 		return
 	if not _consume_edit_result(preview):
 		_edit_stage = &""
@@ -274,23 +280,25 @@ func _begin_edit_preview(intent: Variant) -> void:
 		_report_failure(&"denied", "The authored world changed before the preview was ready.")
 		return
 
+	edit_preview_ready.emit(prepared)
 	_edit_stage = &""
 	_report_command_result(ShWorldEditorCommandResult.success("Preview ready."))
 	if _pending_apply_requested:
 		var pending_token := _pending_apply_token
 		_pending_apply_requested = false
 		_pending_apply_token = -1
-		if pending_token == _active_preview_token:
+		var pending_generation := _pending_apply_generation
+		_pending_apply_generation = -1
+		if pending_generation == generation \
+				and (pending_token < 0 or pending_token == _active_preview_token):
 			_apply_edit_preview()
 
 
 func _apply_edit_preview() -> void:
 	if _edit_stage == &"preparing":
-		if _active_preview_token < 0:
-			_report_failure(&"stale", "That edit preview is no longer active.")
-			return
 		_pending_apply_requested = true
 		_pending_apply_token = _active_preview_token
+		_pending_apply_generation = _edit_generation
 		return
 	if _edit_stage != &"":
 		_report_failure(&"unavailable", "Another authored-world edit is in progress.")
@@ -339,12 +347,15 @@ func _cancel_active_preview(_reason: StringName) -> void:
 	_edit_generation += 1
 	var port: WorldDesignerEditPort = _context.edit_port if _context != null else null
 	var authority: RefCounted = _context.authority_context if _context != null else null
+	if _edit_stage == &"preparing" and port != null:
+		port.cancel_pending_plans()
 	if _active_preview_token >= 0 and port != null and authority != null:
 		port.cancel_preview(_active_preview_token, authority)
 	_active_preview_token = -1
 	_active_preview_stamp = null
 	_pending_apply_requested = false
 	_pending_apply_token = -1
+	_pending_apply_generation = -1
 	_edit_stage = &""
 
 

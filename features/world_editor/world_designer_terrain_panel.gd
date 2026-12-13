@@ -76,7 +76,6 @@ func bind(host: WorldDesignerHost, world_root: AuthoredWorldRoot,
 	_editor = editor
 	_read_only = host.is_read_only()
 	_tool = TerrainToolScript.new()
-	_tool.operation_requested.connect(_on_tool_operation_requested)
 	_tool.preview_active_changed.connect(_on_preview_active_changed)
 	_tool.status_changed.connect(_on_tool_status_changed)
 	_tool.flatten_height_sampled.connect(_on_flatten_height_sampled)
@@ -373,11 +372,6 @@ func _on_apply_pressed() -> void:
 func _on_cancel_pressed() -> void:
 	if _tool != null and _tool.has_preview():
 		_tool.request_cancel()
-
-
-func _on_tool_operation_requested(operation: ShWorldEditorOperation) -> void:
-	if _host != null:
-		_host.submit_tool_operation(operation)
 
 
 func _on_preview_active_changed(active: bool) -> void:

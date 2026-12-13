@@ -6,6 +6,8 @@ extends RefCounted
 
 var _workspace: WorldAuthoringEdits
 var _generation := 1
+var _plan_generation := 0
+var _planning_in_flight := false
 var _closed := false
 var _preview_authorities: Dictionary = {}
 var _preview_history_labels: Dictionary = {}
@@ -69,6 +71,57 @@ func preview_intent(
 	if adapter == null:
 		return WorldDesignerEditResult.failure(&"invalid", "That world tool request is not supported.")
 	var plan := adapter.build_patch_plan(intent, _workspace.snapshot())
+	return _register_patch_preview(adapter, plan, expected, authority)
+
+
+## Async counterpart used by interactive tools. Heavy portable plan builders may
+## yield while their bounded data-only solver runs outside the input thread.
+func preview_intent_async(
+	intent: Variant,
+	expected: WorldAuthoringEdits.Stamp,
+	authority: RefCounted
+) -> WorldDesignerEditResult:
+	if intent is WorldAuthoringEdits.MovePlacement:
+		return preview(intent as WorldAuthoringEdits.MovePlacement, expected, authority)
+	if not _is_available() or authority == null:
+		return _unavailable_result()
+	if _planning_in_flight:
+		_plan_generation += 1
+		return WorldDesignerEditResult.failure(&"unavailable",
+			"A world edit is still being prepared. Try again when it finishes.")
+	var adapter := _adapter_for_intent(intent)
+	if adapter == null:
+		return WorldDesignerEditResult.failure(&"invalid", "That world tool request is not supported.")
+	_plan_generation += 1
+	var plan_generation := _plan_generation
+	var generation := _generation
+	_planning_in_flight = true
+	var snapshot := _workspace.snapshot()
+	var plan: WorldAuthoringEdits.PatchPlan
+	if adapter.has_method("build_patch_plan_async"):
+		plan = await adapter.call("build_patch_plan_async", intent, snapshot)
+	else:
+		plan = adapter.build_patch_plan(intent, snapshot)
+	_planning_in_flight = false
+	if plan_generation != _plan_generation or generation != _generation \
+			or _closed or not _is_available():
+		return WorldDesignerEditResult.failure(&"cancelled", "The edit plan was cancelled.")
+	if _feature_adapters.get(adapter.feature_kind) != adapter:
+		return WorldDesignerEditResult.failure(&"cancelled", "The world tool changed while preparing the edit.")
+	return _register_patch_preview(adapter, plan, expected, authority)
+
+
+## Invalidate a solver currently yielding before it has a workspace preview token.
+func cancel_pending_plans() -> void:
+	_plan_generation += 1
+
+
+func _register_patch_preview(
+	adapter: WorldAuthoringFeatureAdapter,
+	plan: WorldAuthoringEdits.PatchPlan,
+	expected: WorldAuthoringEdits.Stamp,
+	authority: RefCounted
+) -> WorldDesignerEditResult:
 	if plan == null or plan.feature_kind != adapter.feature_kind:
 		return WorldDesignerEditResult.failure(&"invalid", "That world tool request could not be prepared.")
 	plan._bind_adapter(adapter)
@@ -111,7 +164,7 @@ func apply(
 	var result: WorldAuthoringEdits.Result = await workspace.apply(token, expected, authority)
 	if generation != _generation or _closed:
 		return WorldDesignerEditResult.failure(&"cancelled", "The edit workspace changed.")
-	var translated := _translate_result(result, "Placement moved.")
+	var translated := _translate_result(result, "World edit applied.")
 	if result != null and result.succeeded and result.receipt != null:
 		var history_label := str(_preview_history_labels.get(token, "Move placement"))
 		_preview_authorities.erase(token)
@@ -159,6 +212,7 @@ func close() -> void:
 		return
 	_closed = true
 	_generation += 1
+	_plan_generation += 1
 	var workspace := _workspace
 	if workspace != null:
 		for token_value: Variant in _preview_authorities.keys():

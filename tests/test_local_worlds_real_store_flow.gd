@@ -641,7 +641,7 @@ func _write_future_schema(world_id: String) -> bool:
 	var manifest: Variant = _read_json(manifest_path)
 	if not manifest is Dictionary:
 		return false
-	manifest["schema_version"] = 2
+	manifest["schema_version"] = Format.SCHEMA_VERSION + 1
 	return _write_bytes(manifest_path, JSON.stringify(manifest, "\t").to_utf8_buffer())
 
 
