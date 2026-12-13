@@ -34,7 +34,7 @@ In-game placement cards are listed in [`designer_placement_catalog.json`](../../
 
 When authoring a level or a reusable fixture in Godot, instance the feature's root scene directly from the FileSystem dock or Scene dock. Save the instance in the level-owned scene and keep its placement and local overrides there. For example, the [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) exposes length, radius, and `show_default_mesh`; those settings build the same collision and balance interaction in play. An authored beam can hide its default visual and add level-owned dressing.
 
-Reusable water scenes remain available for authored levels and fixtures. For still water, instance [`water_body_3d.tscn`](../../features/water/water_body_3d.tscn), then edit its local `outline`, `max_depth`, and `profile` in the Inspector. It supports flat water and authored river links. For an open-area Rooftop Pool, instance [`chibi_pool.tscn`](../../levels/rooftop_gym/stations/chibi_pool.tscn); its standalone scene keeps `fit_existing_deck` disabled so the basin and collision are placed without the Rooftop Gym deck infill. The shipped Gym pool enables that setting for its authored deck opening. In local authored worlds, Designer **Water** edits terrain-connected basins with fill, level adjustment, and drain tools. New Designer authoring for flowing rivers, current, terrain refitting, and waterfall connections is deferred.
+See [water placement](#water-placement) for authored water fixtures.
 
 Placement on sculpted terrain depends on current collision surfaces. Rebuild Terrain3D collision after sculpting before positioning terrain props or water scenes that rely on terrain contact.
 
@@ -100,9 +100,11 @@ through explicit asset settings instead of scaling their physics nodes.
 
 ## Water Placement
 
-In a local authored world, use Designer **Water** to fill terrain depressions, adjust the selected connected basin's level, and drain a basin. Sculpting a trench between wet basins redistributes their stored volume in the same undoable terrain edit. Save the local revision to keep the terrain and water changes, then reopen it through **My Worlds**.
+Use [terrain-aware water](#terrain-aware-water) in Designer for local worlds.
 
-For authored level scenes and fixtures, instance the shared [Still Water scene](../../features/water/water_body_3d.tscn) and edit its `outline`, `max_depth`, and `profile` in the Inspector. The open-area [Rooftop Pool fixture](../../levels/rooftop_gym/stations/chibi_pool.tscn) keeps its basin sealed and host-deck infill disabled by default; the shipped Gym pool enables deck infill for its authored opening. These scenes retain their placements and settings with the level scene. The existing shared river and waterfall runtime types and authored fixtures remain supported through Godot scenes. New Designer tools for flowing river authoring, directional current, terrain refitting, and waterfall connections are deferred.
+For Godot level scenes, instance the shared [Still Water scene](../../features/water/water_body_3d.tscn) and edit its `outline`, `max_depth`, and `profile` in the Inspector. The open-area [Rooftop Pool fixture](../../levels/rooftop_gym/stations/chibi_pool.tscn) has a sealed basin and leaves deck infill disabled. The shipped Gym pool enables deck infill for its authored opening. Save scene instances and their settings with the level.
+
+The shared river and waterfall types still load authored scenes. Future in-game authoring is tracked in [#215](https://github.com/NoobletsGaming/strawberry-hollow/issues/215).
 
 ## Painted Foliage and My Brushes
 
@@ -144,14 +146,7 @@ Water volume follows the terrain. When a terrain stroke opens a trench between
 wet basins, the same staged edit redistributes their stored volume and refreshes
 the rendered surface and swimmer queries together. Closing the connection also
 settles the separated basins without losing volume. Saved water lives in the
-local revision and reopens through **My Worlds**. Godot level scenes and
-reusable fixtures keep their water as scene instances. The [Still Water
-scene](../../features/water/water_body_3d.tscn) and [Rooftop Pool
-fixture](../../levels/rooftop_gym/stations/chibi_pool.tscn) are the supported
-starting points for authored basins. Shared river and waterfall runtime types
-and authored fixtures remain usable through Godot scenes. New Designer
-authoring for flowing rivers, current, terrain refitting, and waterfall
-connections remains deferred.
+local revision and reopens through **My Worlds**.
 
 Each water edit has a bounded working area of up to 16 terrain cells. The tool
 reports a refusal when the affected water reaches missing terrain, crosses an

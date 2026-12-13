@@ -2,7 +2,7 @@
 
 **Proposed specification for [#103](https://github.com/NoobletsGaming/strawberry-hollow/issues/103)** This page consolidates the owner’s creative direction and interaction studies for in-game world authoring. A design approval records intended experience. It does not approve implementation, a data format, multiplayer protocol, or retirement of an existing tool. Resolve the open decisions below in the relevant issue before implementation.
 
-The owner approved the Scene Builder removal checkpoint on [#173](https://github.com/NoobletsGaming/strawberry-hollow/issues/173) and the initial still-water scope plus Chibi Water dock removal on [#174](https://github.com/NoobletsGaming/strawberry-hollow/issues/174). Terrain-aware fill, level adjustment, and drain remain available in Designer, along with shared Still Water and Rooftop Pool scenes for authored levels. New Designer authoring for rivers, current, terrain refitting, and waterfall connections is deferred. Follow [current world authoring and editor workflows](world-authoring-and-editor.md) for implementation guidance.
+The owner approved the Scene Builder removal checkpoint on [#173](https://github.com/NoobletsGaming/strawberry-hollow/issues/173) and the initial still-water scope plus Chibi Water dock removal on [#174](https://github.com/NoobletsGaming/strawberry-hollow/issues/174). Terrain-aware fill, level adjustment, and drain remain available in Designer, along with shared Still Water and Rooftop Pool scenes for authored levels. Future Designer authoring for rivers and waterfalls is tracked in [#215](https://github.com/NoobletsGaming/strawberry-hollow/issues/215). Follow [current world authoring and editor workflows](world-authoring-and-editor.md) for implementation guidance.
 
 ## Purpose
 
@@ -129,7 +129,7 @@ Resolve these questions in delivery issues before implementing dependent behavio
 - Day/night preview semantics and whether any environmental simulation advances during a preview.
 - Water quantity, overflow, sources, rainfall, and persistence. Overflow remains provisional, and player-engineered water systems are later work.
 - How terrain and foliage edits interact with existing authored vegetation, collision refresh, and large-world performance.
-- New Designer authoring for flowing rivers, directional current, terrain refitting, and waterfall connections remains deferred under #174; reusable runtime types and authored fixtures remain available through Godot scenes.
+- Designer controls for flowing reaches, current, terrain refitting, and waterfall connections in #215.
 
 ## Delivery map
 
