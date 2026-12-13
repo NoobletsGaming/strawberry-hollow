@@ -454,7 +454,7 @@ func _on_motion_transitioned(change: ShFsmResult) -> void:
 	if new_state != "Locomotion":
 		land_anim_timer = 0.0
 		_air_anim_timer = 0.0
-		_clear_ground_pivot()
+		ParkourLocomotionMode._clear_ground_pivot(self)
 	if state_chart != null:
 		state_chart.send_event("to_" + new_state.to_snake_case())
 
@@ -523,7 +523,7 @@ func _set_capsule_slide(sliding: bool) -> void:
 		_adaptive_ducking = false
 		return
 	if adaptive_grounded_movement \
-		and not _adaptive_capsule_fits_at(global_position, _standing_clearance):
+		and not ParkourLocomotionMode._adaptive_capsule_fits_at(self, global_position, _standing_clearance):
 		# A slide can hand off beneath a roof lower than the duck capsule.
 		# Keep its clearance until the grounded controller can safely expand.
 		_adaptive_ducking = true
@@ -737,7 +737,7 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	_adaptive_ducking = false
 	velocity = Vector3.ZERO
 	resolved_planar_speed = 0.0
-	_clear_ground_pivot()
+	ParkourLocomotionMode._clear_ground_pivot(self)
 	flow_level = 0.0
 	external_walk_speed_cap = 99.0
 	_pool_surface_y = 0.0
@@ -836,11 +836,11 @@ func _physics_process(delta: float) -> void:
 	_handle_global_actions()
 	_advance_scarf_glide(delta)
 	if _adaptive_ducking and current_state != "Locomotion" and current_state != "Slide":
-		_update_adaptive_duck_state(Vector3.ZERO, Vector3.ZERO, 0.0, is_on_floor())
+		ParkourLocomotionMode._update_adaptive_duck_state(self, Vector3.ZERO, Vector3.ZERO, 0.0, is_on_floor())
 
 	match current_state:
 		"Locomotion":
-			_update_locomotion(delta)
+			ParkourLocomotionMode._update_locomotion(self, delta)
 		"SpeedVault":
 			_update_speed_vault(delta)
 		"LedgeHang":
@@ -1316,7 +1316,7 @@ func _execute_ground_jump() -> void:
 	if anim_ctrl != null:
 		anim_ctrl.end_running_landing()
 	velocity.y = config.jump_velocity
-	_clear_ground_pivot()
+	ParkourLocomotionMode._clear_ground_pivot(self)
 	add_flow_boost(0.05)
 	if juice:
 		juice.trigger_squash(0.91, 1.13)
@@ -1493,717 +1493,47 @@ func _update_scarf_bank(lateral_input: float, delta: float, glide_open: float) -
 # ---------------------------------------------------------------------------
 # LOCOMOTION
 # ---------------------------------------------------------------------------
-func _update_locomotion(delta: float) -> void:
-	var on_floor := is_on_floor()
-	if on_floor:
-		_rope_swing_drop_air_control_locked = false
-	var move_in := chibi_input.move_vec if chibi_input else Vector2.ZERO
-	if _manual_drop_recatch_active and move_in.y > 0.0:
-		move_in.y = 0.0
-	if _rope_swing_drop_air_control_locked and not on_floor:
-		move_in = Vector2.ZERO
-	var cam_fwd := camera_ctrl.get_forward_xz() if camera_ctrl else -global_transform.basis.z
-	var cam_right := camera_ctrl.get_right_xz() if camera_ctrl else global_transform.basis.x
-	var wish := cam_right * move_in.x - cam_fwd * move_in.y
-	var has_move_input := wish.length_squared() > 1e-4
-	var sprinting := on_floor and chibi_input != null and chibi_input.sprint_held and has_move_input
-
-	var max_speed := _run_speed_limit(sprinting)
-	var prior_horizontal := Vector3(velocity.x, 0.0, velocity.z)
-	if adaptive_grounded_movement or _adaptive_ducking:
-		_update_adaptive_duck_state(wish, prior_horizontal, max_speed, on_floor)
-		if _adaptive_ducking:
-			max_speed = minf(max_speed, config.base_run_speed)
-	var horiz := prior_horizontal
-	var scarf_glide_control_velocity := Vector3.ZERO
-	var scarf_wind_carry_requested := Vector3.ZERO
-	var scarf_wind_carry_direction := Vector3.ZERO
-	var glide_open := _scarf_glide_open_amount()
-	if on_floor:
-		_scarf_wind_carry_velocity = Vector3.ZERO
-		var snap_sprint_speed := sprinting and _can_snap_sprint_speed(horiz, wish)
-		if _wind_field_inside and _wind_gust_weight() > 0.001:
-			horiz = _steer_ground_with_wind(horiz, wish, max_speed, delta, snap_sprint_speed)
-		else:
-			horiz = _steer_ground(horiz, wish, max_speed, delta, snap_sprint_speed)
-		if sprinting:
-			# Keep the environment cap hard while allowing the authored tailwind bonus.
-			horiz = horiz.limit_length(external_walk_speed_cap)
-		if glide_open > 0.0:
-			_update_scarf_bank(0.0, delta, 0.0)
-	else:
-		if glide_open > 0.0:
-			var inside_wind_field := _wind_field_inside
-			if inside_wind_field:
-				# Separate the previous wind contribution before the normal
-				# camera-relative control step, preserving full steer authority.
-				horiz -= _scarf_wind_carry_velocity
-			var terminal_speed := maxf(config.scarf_glide_terminal_speed, 0.01)
-			var fall_ratio := clampf(maxf(-velocity.y, 0.0) / terminal_speed, 0.0, config.scarf_glide_max_drag_ratio)
-			var aerodynamic_open := smoothstep(0.0, 1.0, glide_open)
-			velocity.y -= config.gravity * delta
-			velocity.y += config.gravity * fall_ratio * aerodynamic_open * delta
-			if has_move_input:
-				var input_strength := minf(wish.length(), 1.0)
-				var target_v := wish.normalized() * config.scarf_glide_steer_speed * input_strength
-				horiz = horiz.move_toward(target_v, config.scarf_glide_steer_accel * glide_open * delta)
-			else:
-				horiz = horiz.move_toward(Vector3.ZERO, config.scarf_glide_coast_decel * maxf(glide_open, 0.10) * delta)
-			_update_scarf_bank(move_in.x, delta, glide_open)
-
-			if inside_wind_field:
-				var wind_target := _wind_flow_direction() * WIND_SCARF_GLIDE_MAX_CARRY_SPEED \
-					* _wind_gust_weight() * glide_open
-				var carry_accel := WIND_SCARF_GLIDE_CARRY_ACCEL
-				if wind_target.length_squared() < _scarf_wind_carry_velocity.length_squared():
-					carry_accel = WIND_SCARF_GLIDE_RELEASE_ACCEL
-				_scarf_wind_carry_velocity = _scarf_wind_carry_velocity.move_toward(
-					wind_target, carry_accel * delta
-				).limit_length(WIND_SCARF_GLIDE_MAX_CARRY_SPEED)
-				_scarf_wind_flow_attribution_velocity = _scarf_wind_carry_velocity
-				scarf_glide_control_velocity = horiz
-				scarf_wind_carry_requested = _scarf_wind_carry_velocity
-				scarf_wind_carry_direction = _wind_flow_direction()
-				horiz += _scarf_wind_carry_velocity
-		else:
-			# Cancelling/stowing stops assistance at once but leaves the horizontal
-			# momentum already imparted to ordinary air movement.
-			_scarf_wind_carry_velocity = Vector3.ZERO
-			velocity.y -= config.gravity * delta
-			var drift := wind_velocity * wind_field.airborne_drift_fraction if _wind_field_inside else Vector3.ZERO
-			horiz -= drift
-			if has_move_input:
-				var target_v := wish * max_speed
-				horiz = horiz.move_toward(target_v, config.ground_accel * config.air_control * delta)
-			else:
-				var braking := config.air_decel * delta
-				var braked := horiz.move_toward(Vector3.ZERO, braking)
-				if _ledge_drop_coast_time > 0.0:
-					var side_speed := horiz.dot(_ledge_drop_coast_axis)
-					var coast_speed := move_toward(side_speed, 0.0, braking * LEDGE_DROP_LATERAL_BRAKE_SCALE)
-					braked += _ledge_drop_coast_axis * (coast_speed - braked.dot(_ledge_drop_coast_axis))
-				horiz = braked
-			horiz += drift
-			if not drift.is_zero_approx():
-				var control_target := wish * max_speed
-				var direction := drift.normalized()
-				var carried := clampf((horiz - control_target).dot(direction), 0.0, drift.length())
-				scarf_wind_carry_direction = direction
-				scarf_wind_carry_requested = direction * carried
-				scarf_glide_control_velocity = horiz - scarf_wind_carry_requested
-	if _adaptive_ducking:
-		horiz = horiz.limit_length(_adaptive_duck_speed_cap())
-
-	velocity.x = horiz.x
-	velocity.z = horiz.z
-
-	if not on_floor:
-		# Airborne actions retain their input-facing and wall-kick impulse.
-		var facing := horiz if current_anim_label == "WallKick" and _air_anim_timer > 0.0 else wish
-		if facing.length_squared() > 1e-4:
-			var target_yaw := atan2(-facing.x, -facing.z)
-			rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-12.0 * delta))
-
-	# Small-curb stair step-up when grounded and moving into a step
-	if on_floor and horiz.length() > 0.3:
-		_try_step_up(horiz * delta)
-
-	var vertical_speed_before_slide := velocity.y
-	move_and_slide()
-	var auto_traversal_regrab_suppressed := _tick_auto_traversal_regrab_suppression()
-
-	var now_falling := not is_on_floor()
-	if not now_falling:
-		_clear_manual_drop_recatch()
-	if not now_falling and _rope_swing_backflip_active:
-		ParkourSwingMode._clear_rope_swing_backflip(self, false)
-	var actual_velocity := get_real_velocity()
-	if scarf_wind_carry_requested.length_squared() > 1e-6 \
-		and not scarf_wind_carry_direction.is_zero_approx():
-		# A wall may cancel some or all of the requested drift. Store only the
-		# part present in the resolved movement, so next frame cannot subtract an
-		# unrealized carry and create an opposite impulse.
-		var actual_planar_velocity := Vector3(actual_velocity.x, 0.0, actual_velocity.z)
-		var requested_carry_speed := scarf_wind_carry_requested.dot(scarf_wind_carry_direction)
-		var realized_carry_speed := maxf(
-			(actual_planar_velocity - scarf_glide_control_velocity).dot(scarf_wind_carry_direction),
-			0.0
-		)
-		realized_carry_speed = minf(realized_carry_speed, requested_carry_speed)
-		_scarf_wind_carry_velocity = scarf_wind_carry_direction * realized_carry_speed
-		_scarf_wind_flow_attribution_velocity = _scarf_wind_carry_velocity
-	if not now_falling:
-		_jump_sequence = JumpSequence.NONE
-		_wall_run_entry_armed = false
-		_ledge_drop_coast_time = 0.0
-		if ParkourStationEntryMode._try_land_top_station(self, vertical_speed_before_slide, on_floor):
-			return
-		if ParkourBalanceMode._try_mount_balance_rope_from_approach(self, wish, vertical_speed_before_slide, on_floor):
-			return
-	var scarf_glide_was_used := _scarf_glide_used_this_airtime
-	resolved_planar_speed = Vector2(actual_velocity.x, actual_velocity.z).length()
-	var planar_speed := resolved_planar_speed
-	var ground_speed := planar_speed
-	var ground_motion := Vector3.ZERO
-	if not now_falling:
-		if not auto_traversal_regrab_suppressed and on_floor \
-				and wish.length_squared() > 0.18 and _try_mount_wall(wish, false, true):
-			return
-		if not on_floor and _landed_on_climbing_lip():
-			var landing_heading := _air_wall_approach if not _air_wall_approach.is_zero_approx() else -global_basis.z
-			if _try_mount_wall(landing_heading, false):
-				return
-		_air_wall_approach = Vector3.ZERO
-	if now_falling:
-		_clear_ground_pivot()
-	else:
-		var relative_ground_velocity := actual_velocity - get_platform_velocity()
-		ground_motion = Vector3(relative_ground_velocity.x, 0.0, relative_ground_velocity.z)
-		ground_speed = ground_motion.length()
-		_update_ground_heading(prior_horizontal, ground_motion, wish, delta)
-
-	if now_falling:
-		coyote_timer = maxf(0.0, coyote_timer - delta)
-		air_time += delta
-		peak_fall_speed = minf(peak_fall_speed, velocity.y)
-	else:
-		coyote_timer = config.coyote_time_duration
-		air_time = 0.0
-		var dry_scarf_touchdown := false
-		if was_falling and scarf_glide_phase in [&"deploy", &"glide"]:
-			_stow_scarf_glide()
-			dry_scarf_touchdown = ParkourSwimMode.get_active_water(self) == null
-			scarf_glide_touchdown = dry_scarf_touchdown
-		_scarf_glide_used_this_airtime = false
-		_air_anim_timer = 0.0
-		bounce_anim_timer = 0.0
-		super_bounce_active = false
-		super_bounce_grace_timer = 0.0
-		if was_falling:
-			var backflip_landing := _rope_swing_backflip_landing_pending
-			_rope_swing_backflip_landing_pending = false
-			_rope_swing_backflip_landing_time_left = 0.0
-			var landing_fall_speed := peak_fall_speed
-			if scarf_glide_was_used:
-				landing_fall_speed = minf(vertical_speed_before_slide, 0.0)
-			var do_roll := (
-				(not suppress_auto_roll and landing_fall_speed < config.auto_roll_fall_speed)
-				or (landing_fall_speed < config.roll_min_fall_speed and roll_buffer_timer > 0.0)
-			)
-			suppress_auto_roll = false
-			var scarf_run_landing := dry_scarf_touchdown and ground_speed >= SCARF_RUNNING_LANDING_MIN_SPEED
-			var landed_with_impact := landing_fall_speed <= -MIN_SOFT_LAND_IMPACT_SPEED
-			if do_roll:
-				_start_land_roll()
-				peak_fall_speed = 0.0
-				was_falling = false
-				return
-			if backflip_landing and jump_buffer_timer <= 0.0 and pose_mod != null:
-				pose_mod.begin_rope_swing_landing_bounce(ground_motion)
-			if jump_buffer_timer <= 0.0 and (landed_with_impact or scarf_run_landing):
-				land_anim_timer = config.soft_land_anim_duration
-				var seeded_scarf_strike := false
-				if ground_speed < 2.2 and not scarf_run_landing:
-					_play_action("LandSoft", land_anim_timer, 0.06)
-				elif anim_ctrl != null:
-					if scarf_run_landing and pose_mod != null:
-						var strike_side := pose_mod.begin_scarf_landing_contact(ground_motion)
-						if strike_side >= 0:
-							anim_ctrl.align_ground_strike(strike_side)
-							seeded_scarf_strike = true
-					var landing_duration := ChibiAnimController.SCARF_RUNNING_LANDING_DURATION \
-						if scarf_run_landing else ChibiAnimController.RUNNING_LANDING_DURATION
-					anim_ctrl.begin_running_landing(-landing_fall_speed, landing_duration)
-				if juice and landed_with_impact:
-					if ground_speed < 2.2 and not scarf_run_landing:
-						juice.trigger_squash(1.15, 0.85)
-					juice.spawn_dust(global_position)
-					# A scarf strike uses the planted shoe's contact sound.
-					if not seeded_scarf_strike:
-						juice.play_sfx("Land")
-		peak_fall_speed = 0.0
-
-	was_falling = now_falling
-
-	# After checking a vault, give marked surfaces their wall catch before generic ledges.
-	if now_falling:
-		if _manual_drop_recatch_active:
-			if _manual_drop_recatch_requested:
-				_manual_drop_recatch_requested = false
-				if _try_manual_drop_recatch():
-					return
-		else:
-			if planar_speed > 1.2 and air_time < 0.55 and velocity.y > -2.2:
-				if _try_start_speed_vault():
-					return
-			if wish.length_squared() > 0.08:
-				_air_wall_approach = wish.normalized()
-			var approach := _air_wall_approach if air_time < 0.64 and not _air_wall_approach.is_zero_approx() else horiz
-			if not auto_traversal_regrab_suppressed and velocity.y < 2.6 \
-					and approach.length_squared() > 0.25 and _wall_climb_cooldown <= 0.0:
-				if _try_mount_wall(approach, false):
-					return
-			if not auto_traversal_regrab_suppressed and velocity.y < 2.4:
-				if try_grab_ledge():
-					return
-			if _wall_run_entry_armed and _try_start_wall_run(wish):
-				return
-
-	# Buffered jump on touchdown
-	if jump_buffer_timer > 0.0:
-		if not now_falling:
-			_execute_ground_jump()
-			return
-		else:
-			jump_buffer_timer = maxf(0.0, jump_buffer_timer - delta)
-
-	# Flow build / decay
-	var flow_scoring_speed := _wind_adjusted_flow_speed(planar_speed, actual_velocity, wish, sprinting)
-	if flow_scoring_speed > 3.0:
-		flow_level = clampf(flow_level + config.flow_build_rate * delta, 0.0, 1.0)
-	elif flow_scoring_speed < 1.2 and not now_falling:
-		flow_level = clampf(flow_level - config.flow_decay_rate * delta, 0.0, 1.0)
-
-	# Drive animations
-	if now_falling:
-		if _swim_recovery_time > 0.0 and current_anim_label == "Swim" and ParkourSwimMode.get_active_water(self) != null and velocity.y <= 0.0:
-			return # Finish the stroke until the nearby bank actually supports her.
-		if bounce_anim_timer > 0.0 and velocity.y > -1.8:
-			_play_anim("BounceAir")
-		elif _air_anim_timer > 0.0:
-			return
-		elif current_anim_label == "FallFlail" or _should_flail():
-			_play_anim("FallFlail")
-		else:
-			_play_anim("FallLoop")
-	elif land_anim_timer <= 0.0 or ground_speed >= 2.2 or current_anim_label != "LandSoft":
-		if anim_ctrl != null:
-			current_anim_label = anim_ctrl.set_locomotion_gait(
-				ground_speed, config, delta, _swim_controller.get_wade_pose_weight(),
-				adaptive_grounded_movement
-			)
-
-	if not now_falling and anim_ctrl != null:
-		var support_normal := get_floor_normal() if is_on_floor() else Vector3.UP
-		var visual_forward := (-global_basis.z).slide(support_normal).normalized()
-		if pose_mod != null:
-			visual_forward = pose_mod.get_adaptive_visual_forward()
-		var local_travel_direction := Vector2.ZERO
-		if adaptive_grounded_movement and _adaptive_ducking and ground_motion.length() > 0.05 \
-			and visual_forward.length_squared() > 0.001:
-			var tangent_travel := ground_motion.slide(support_normal).normalized()
-			var visual_right := visual_forward.cross(support_normal).normalized()
-			local_travel_direction = Vector2(
-				tangent_travel.dot(visual_right), -tangent_travel.dot(visual_forward)
-			).limit_length(1.0)
-		anim_ctrl.set_adaptive_crouch_animation(
-			adaptive_grounded_movement, _adaptive_ducking, ground_speed,
-			local_travel_direction, delta
-		)
-	elif anim_ctrl != null:
-		anim_ctrl.set_adaptive_crouch_animation(
-			adaptive_grounded_movement, false, 0.0, Vector2.ZERO, delta
-		)
-
-
-func _steer_ground(
-	horizontal: Vector3, wish: Vector3, max_speed: float, delta: float, sprint_immediate: bool = false
-) -> Vector3:
-	var input_strength := minf(wish.length(), 1.0)
-	if input_strength < 0.01:
-		return horizontal.move_toward(Vector3.ZERO, config.ground_decel * delta)
-	var direction := wish.normalized()
-	var target_speed := max_speed * input_strength
-	var speed := horizontal.length()
-	if sprint_immediate and speed < target_speed:
-		return direction * target_speed
-	if speed > target_speed * 1.01:
-		horizontal = horizontal.move_toward(horizontal.normalized() * target_speed, config.ground_decel * delta)
-		speed = horizontal.length()
-
-	# Retain some momentum while steering its direction toward the held input.
-	var traction := minf(config.ground_directional_friction * delta, 1.0)
-	horizontal = horizontal.lerp(direction * speed, traction)
-	var speed_limit := maxf(horizontal.length(), target_speed)
-	return (horizontal + direction * input_strength * config.ground_accel * delta).limit_length(speed_limit)
-
-
-func _can_snap_sprint_speed(horizontal: Vector3, wish: Vector3) -> bool:
-	# Sprint adds speed immediately from rest or along the current heading. A sharp
-	# turn keeps the usual ground traction and acceleration response.
-	if horizontal.length_squared() <= 0.01:
-		return true
-	return horizontal.normalized().dot(wish.normalized()) >= 0.98
-
-
-func _steer_ground_with_wind(
-	horizontal: Vector3, wish: Vector3, max_speed: float, delta: float, sprint_immediate: bool = false
-) -> Vector3:
-	var flow_direction := _wind_flow_direction()
-	var gust_weight := _wind_gust_weight()
-	if flow_direction.is_zero_approx() or gust_weight <= 0.001:
-		return _steer_ground(horizontal, wish, max_speed, delta, sprint_immediate)
-	var input_strength := minf(wish.length(), 1.0)
-	if input_strength <= 0.01:
-		var carry_target := flow_direction * WIND_IDLE_CARRY_SPEED * gust_weight
-		return _steer_ground_toward_velocity(horizontal, carry_target, gust_weight, delta)
-
-	var input_direction := wish.normalized()
-	var wind_alignment := input_direction.dot(flow_direction)
-	var headwind_alignment := maxf(-wind_alignment, 0.0)
-	var tailwind_bonus := _wind_tailwind_bonus(max_speed, wind_alignment, input_strength)
-	var desired_velocity := input_direction * max_speed * input_strength
-	if tailwind_bonus > 0.0:
-		desired_velocity += input_direction * tailwind_bonus
-	# At the gust peak, a full upwind push settles just 0.8 m/s downwind. The
-	# directional term leaves lateral steering intact and keeps the player's facing on input.
-	desired_velocity += flow_direction * (max_speed + WIND_MAX_BACKSTEP_SPEED) \
-		* gust_weight * headwind_alignment * input_strength
-	return _steer_ground_toward_velocity(
-		horizontal, desired_velocity, input_strength, delta, sprint_immediate
-	)
-
-
-func _steer_ground_toward_velocity(
-	horizontal: Vector3, target_velocity: Vector3, acceleration_scale: float, delta: float,
-	sprint_immediate: bool = false
-) -> Vector3:
-	var target_speed := target_velocity.length()
-	if target_speed <= 0.001:
-		return horizontal.move_toward(Vector3.ZERO, config.ground_decel * delta)
-	var speed := horizontal.length()
-	if sprint_immediate and speed < target_speed:
-		return target_velocity
-	var target_direction := target_velocity / target_speed
-	if speed > target_speed * 1.01:
-		horizontal = horizontal.move_toward(horizontal.normalized() * target_speed, config.ground_decel * delta)
-		speed = horizontal.length()
-	var traction := minf(config.ground_directional_friction * delta, 1.0)
-	horizontal = horizontal.lerp(target_direction * speed, traction)
-	var speed_limit := maxf(horizontal.length(), target_speed)
-	return (horizontal + target_direction * acceleration_scale * config.ground_accel * delta).limit_length(speed_limit)
-
-
-func _update_ground_heading(previous: Vector3, travel: Vector3, wish: Vector3, delta: float) -> void:
-	var direction := wish.normalized() if wish.length_squared() > 1e-4 else Vector3.ZERO
-	if direction == Vector3.ZERO:
-		_clear_ground_pivot()
-	elif _ground_pivot_elapsed >= GROUND_PIVOT_DURATION and previous.length_squared() > 2.2 * 2.2 and previous.normalized().dot(direction) < -0.65:
-		_ground_pivot_elapsed = 0.0
-		var stride_phase := anim_ctrl.get_ground_phase() if anim_ctrl != null else 0.0
-		ground_pivot_side = 0 if stride_phase < 0.25 or stride_phase >= 0.75 else 1
-
-	var speed := travel.length()
-	var facing := travel
-	if _ground_pivot_elapsed < GROUND_PIVOT_DURATION:
-		_ground_pivot_elapsed += delta
-		var settle := smoothstep(0.015, 0.055, _ground_pivot_elapsed)
-		var release := 1.0 - smoothstep(0.10, GROUND_PIVOT_DURATION, _ground_pivot_elapsed)
-		ground_pivot_weight = settle * release * (1.0 - smoothstep(1.4, 4.0, speed))
-		facing = direction
-	else:
-		ground_pivot_weight = 0.0
-		if direction != Vector3.ZERO and wind_brace_weight <= 0.001:
-			facing = direction if speed < 0.25 else travel + direction * minf(speed * 0.4, 1.6)
-		elif direction != Vector3.ZERO:
-			facing = direction
-
-	if facing.length_squared() > 0.01:
-		var target_yaw := atan2(-facing.x, -facing.z)
-		rotation.y = rotate_toward(rotation.y, target_yaw, deg_to_rad(config.ground_turn_rate_deg) * delta)
-
-
-func _clear_ground_pivot() -> void:
-	_ground_pivot_elapsed = GROUND_PIVOT_DURATION
-	ground_pivot_weight = 0.0
-
-
-func _should_flail() -> bool:
-	if velocity.y >= 0.0 or (velocity.y >= config.flail_fall_speed_threshold and air_time <= config.flail_air_time_threshold):
-		return false
-	# Avoid flashing the long-fall pose just before an everyday jump touches down.
-	var landing_check := PhysicsRayQueryParameters3D.create(
-		global_position, global_position + Vector3.DOWN * 0.30, WORLD_MASK, [get_rid()]
-	)
-	return get_world_3d().direct_space_state.intersect_ray(landing_check).is_empty()
-
-
-func _try_step_up(motion: Vector3) -> void:
-	if _adaptive_ducking:
-		# Use the reduced capsule's actual lift and travel path under a roof.
-		_try_step_up_adaptive(motion)
-		return
-	var motion_xz := Vector3(motion.x, 0.0, motion.z)
-	if motion_xz.length_squared() < 1e-6:
-		return
-	if not test_move(global_transform, motion_xz):
-		return
-	var raised := global_transform
-	raised.origin.y += config.max_step_height
-	if test_move(raised, motion_xz):
-		return
-	var space := get_world_3d().direct_space_state
-	var probe := global_position + motion_xz.normalized() * (config.capsule_radius + 0.08)
-	var q := PhysicsRayQueryParameters3D.create(
-		probe + Vector3.UP * config.max_step_height,
-		probe - Vector3.UP * 0.05,
-		WORLD_MASK, [get_rid()]
-	)
-	var hit := space.intersect_ray(q)
-	if not hit.is_empty() and (hit["normal"] as Vector3).y > 0.75:
-		var step_h: float = (hit["position"] as Vector3).y - global_position.y
-		if step_h > 0.02 and step_h <= config.max_step_height:
-			try_move_traversal(global_position + Vector3.UP * step_h)
-
-
-func _try_step_up_adaptive(motion: Vector3) -> void:
-	var motion_xz := Vector3(motion.x, 0.0, motion.z)
-	if motion_xz.length_squared() < 1e-6 or not test_move(global_transform, motion_xz):
-		return
-	var max_step := maxf(config.max_step_height, 0.0)
-	if max_step <= 0.0:
-		return
-	var direction := motion_xz.normalized()
-	var active_capsule := collision_shape.shape as CapsuleShape3D if collision_shape != null else null
-	for candidate: Dictionary in _adaptive_step_candidates(
-		direction, max_step, motion_xz.length() + config.capsule_radius + 0.02
-	):
-		if not _adaptive_step_path_clear(
-			direction, candidate, motion_xz, active_capsule
-		):
-			continue
-		try_move_traversal(global_position + Vector3.UP * float(candidate["step_h"]))
-		return
 
 
 
-func _adaptive_step_candidates(
-	direction: Vector3, max_step: float, min_probe_distance: float = 0.0
-) -> Array[Dictionary]:
-	var candidates: Array[Dictionary] = []
-	var space := get_world_3d().direct_space_state
-	var max_walkable_y := cos(deg_to_rad(config.walkable_floor_angle_deg))
-	var probe_distances: Array[float] = [
-		config.capsule_radius + 0.04,
-		config.capsule_radius + 0.14,
-		config.capsule_radius + 0.24,
-	]
-	if min_probe_distance > config.capsule_radius + 0.24:
-		probe_distances.append(min_probe_distance)
-	for probe_distance: float in probe_distances:
-		var probe := global_position + direction * probe_distance
-		var ray := PhysicsRayQueryParameters3D.create(
-			probe + Vector3.UP * (max_step + 0.05),
-			probe - Vector3.UP * 0.08,
-			WORLD_MASK, [get_rid()]
-		)
-		var hit := space.intersect_ray(ray)
-		if hit.is_empty():
-			continue
-		var normal: Vector3 = hit["normal"]
-		if normal.dot(Vector3.UP) + 0.001 < max_walkable_y:
-			continue
-		var support: Vector3 = hit["position"]
-		var step_h := support.y - global_position.y
-		if step_h <= 0.02 or step_h > max_step + 0.005:
-			continue
-		candidates.append({
-			"probe_distance": probe_distance,
-			"support": support,
-			"step_h": step_h,
-		})
-	return candidates
 
 
-func _adaptive_step_path_clear(
-	direction: Vector3, candidate: Dictionary, motion_xz: Vector3,
-	capsule: CapsuleShape3D = null
-) -> bool:
-	var active_capsule := capsule
-	if active_capsule == null and collision_shape != null:
-		active_capsule = collision_shape.shape as CapsuleShape3D
-	if active_capsule == null:
-		return false
-	var step_h := float(candidate["step_h"])
-	var probe_distance := float(candidate["probe_distance"])
-	var support: Vector3 = candidate["support"]
-	var lift_target := global_position + Vector3.UP * step_h
-	if not bool(_adaptive_capsule_sweep(active_capsule, global_position, lift_target - global_position).get("clear", false)):
-		return false
-	var travel_target := lift_target + motion_xz
-	if not bool(_adaptive_capsule_sweep(active_capsule, lift_target, motion_xz).get("clear", false)):
-		return false
-	var probe_xz := global_position + direction * probe_distance
-	var landing_target := Vector3(probe_xz.x, support.y, probe_xz.z)
-	return bool(_adaptive_capsule_sweep(
-		active_capsule, travel_target, landing_target - travel_target
-	).get("clear", false))
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 func _update_adaptive_duck_state(
 	wish: Vector3, prior_horizontal: Vector3, max_speed: float, on_floor: bool
 ) -> void:
-	var active_capsule := collision_shape.shape as CapsuleShape3D if collision_shape != null else null
-	var reduced_capsule_active := active_capsule != null \
-		and active_capsule.height < _standing_clearance.height - 0.001
-	if not adaptive_grounded_movement and not _adaptive_ducking and not reduced_capsule_active:
-		return
-	if not _adaptive_ducking and not reduced_capsule_active \
-		and (not on_floor or (wish.length_squared() <= 0.0001 and not _adaptive_reset_check_pending)):
-		return
-	var probe_motion := Vector3.ZERO
-	if on_floor and wish.length_squared() > 0.0001:
-		var input_strength := minf(wish.length(), 1.0)
-		var predicted_speed := maxf(prior_horizontal.length(), max_speed * input_strength)
-		var probe_distance := clampf(predicted_speed * 0.16, ADAPTIVE_DUCK_PROBE_MIN, ADAPTIVE_DUCK_PROBE_MAX)
-		probe_motion = wish.normalized() * probe_distance
-		var platform_motion := get_platform_velocity()
-		platform_motion.y = 0.0
-		probe_motion += platform_motion * 0.16
-		probe_motion = probe_motion.limit_length(ADAPTIVE_DUCK_PROBE_MAX)
-
-	var standing_result := _adaptive_capsule_sweep(
-		_standing_clearance, global_position, probe_motion
-	)
-	var obstruction_normal: Vector3 = standing_result.get("normal", Vector3.ZERO)
-	var overhead_blocked: bool = not bool(standing_result.get("clear", false)) \
-		and (obstruction_normal.dot(Vector3.DOWN) > 0.20 or _adaptive_overhead_obstructs(probe_motion))
-	var should_duck := adaptive_grounded_movement and on_floor and overhead_blocked \
-		and _adaptive_duck_route_clear(probe_motion)
-	_adaptive_reset_check_pending = false
-	if should_duck:
-		_adaptive_ducking = true
-		_set_capsule_height(_adaptive_duck_clearance.height)
-		return
-	if (_adaptive_ducking or reduced_capsule_active) \
-		and _adaptive_capsule_fits_at(global_position, _standing_clearance):
-		_adaptive_ducking = false
-		_set_capsule_height(config.capsule_height)
+	ParkourLocomotionMode._update_adaptive_duck_state(self, wish, prior_horizontal, max_speed, on_floor)
 
 
-func _adaptive_duck_route_clear(motion: Vector3) -> bool:
-	var direct_clear := bool(
-		_adaptive_capsule_sweep(_adaptive_duck_clearance, global_position, motion).get("clear", false)
-	)
-	if direct_clear:
-		return _adaptive_support_path_clear(motion)
-	var motion_xz := Vector3(motion.x, 0.0, motion.z)
-	if motion_xz.length_squared() < 0.0001:
-		return false
-	var direction := motion_xz.normalized()
-	var landing_probe_distance := motion_xz.length() + _adaptive_duck_clearance.radius + 0.02
-	for candidate: Dictionary in _adaptive_step_candidates(
-		direction, maxf(config.max_step_height, 0.0), landing_probe_distance
-	):
-		if not _adaptive_step_path_clear(
-			direction, candidate, motion_xz, _adaptive_duck_clearance
-		):
-			continue
-		var support_distance := float(candidate["probe_distance"])
-		if _adaptive_support_path_clear(direction * support_distance):
-			return true
-	return false
 
 
-func _adaptive_overhead_obstructs(motion: Vector3) -> bool:
-	if collision_shape == null or not collision_shape.shape is CapsuleShape3D:
-		return false
-	var active_capsule := collision_shape.shape as CapsuleShape3D
-	var query := PhysicsShapeQueryParameters3D.new()
-	_traversal_capsule.radius = maxf(
-		_adaptive_overhead_clearance.radius - TRAVERSAL_CONTACT_SLOP, 0.01
-	)
-	_traversal_capsule.height = maxf(
-		_adaptive_overhead_clearance.height - TRAVERSAL_CONTACT_SLOP * 2.0,
-		_traversal_capsule.radius * 2.0
-	)
-	query.shape = _traversal_capsule
-	query.collision_mask = collision_mask
-	query.exclude = [get_rid()]
-	var query_basis := collision_shape.global_basis
-	var center_offset := collision_shape.global_position - global_position
-	var clearance_center_y := (
-		_standing_clearance.height + _adaptive_duck_clearance.height
-	) * 0.5
-	center_offset += query_basis.y.normalized() * (clearance_center_y - active_capsule.height * 0.5)
-	var space := get_world_3d().direct_space_state
-	var sample_count := maxi(1, ceili(motion.length() / 0.06))
-	for sample_index in range(sample_count + 1):
-		var point := global_position + motion * (float(sample_index) / float(sample_count))
-		query.transform = Transform3D(query_basis, point + center_offset)
-		if not space.intersect_shape(query, 1).is_empty():
-			return true
-	return false
 
 
 func _adaptive_support_path_clear(motion: Vector3) -> bool:
-	var distance := motion.length()
-	var sample_count := maxi(1, ceili(distance / ADAPTIVE_SUPPORT_SAMPLE_SPACING))
-	var previous_support_y := global_position.y
-	var max_walkable_y := cos(deg_to_rad(config.walkable_floor_angle_deg))
-	var max_step := maxf(config.max_step_height, 0.0) + 0.02
-	for sample_index in range(sample_count + 1):
-		var point := global_position + motion * (float(sample_index) / float(sample_count))
-		var ray_from := point + Vector3.UP * (max_step + 0.06)
-		var ray_to := point - Vector3.UP * (max_step + 0.12)
-		var ray := PhysicsRayQueryParameters3D.create(ray_from, ray_to, WORLD_MASK, [get_rid()])
-		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-		if hit.is_empty():
-			return false
-		var normal: Vector3 = hit["normal"]
-		if normal.dot(Vector3.UP) + 0.001 < max_walkable_y:
-			return false
-		var support: Vector3 = hit["position"]
-		if sample_index > 0 and absf(support.y - previous_support_y) > max_step:
-			return false
-		previous_support_y = support.y
-	return true
+	return ParkourLocomotionMode._adaptive_support_path_clear(self, motion)
 
 
-func _adaptive_capsule_fits_at(feet_position: Vector3, capsule: CapsuleShape3D) -> bool:
-	return bool(_adaptive_capsule_sweep(capsule, feet_position, Vector3.ZERO).get("clear", false))
 
 
-func _adaptive_capsule_sweep(
-	capsule: CapsuleShape3D, from_feet: Vector3, motion: Vector3
-) -> Dictionary:
-	if collision_shape == null or capsule == null:
-		return {"clear": false, "normal": Vector3.ZERO}
-	var query := PhysicsShapeQueryParameters3D.new()
-	_traversal_capsule.radius = maxf(capsule.radius - TRAVERSAL_CONTACT_SLOP, 0.01)
-	_traversal_capsule.height = maxf(
-		capsule.height - TRAVERSAL_CONTACT_SLOP * 2.0, _traversal_capsule.radius * 2.0
-	)
-	query.shape = _traversal_capsule
-	query.collision_mask = collision_mask
-	query.exclude = [get_rid()]
-	var active_capsule := collision_shape.shape as CapsuleShape3D
-	var center_offset := collision_shape.global_position - global_position
-	if active_capsule != null:
-		center_offset += collision_shape.global_basis.y.normalized() \
-			* (capsule.height - active_capsule.height) * 0.5
-	var query_basis := collision_shape.global_basis
-	query.transform = Transform3D(query_basis, from_feet + center_offset)
-	var space := get_world_3d().direct_space_state
-	if not space.intersect_shape(query, 1).is_empty():
-		var current_contact := space.get_rest_info(query)
-		return {"clear": false, "normal": current_contact.get("normal", Vector3.ZERO)}
-	if motion.length_squared() > 0.00000001:
-		query.motion = motion
-		var travel := space.cast_motion(query)
-		query.motion = Vector3.ZERO
-		if travel.size() != 2 or travel[0] < 0.999:
-			var collision_fraction := float(travel[1]) if travel.size() == 2 else 0.0
-			var contact_origin := from_feet + center_offset + motion * collision_fraction
-			var contact_transform := Transform3D(query_basis, contact_origin + motion.normalized() * 0.004)
-			query.transform = contact_transform
-			var contact := space.get_rest_info(query)
-			return {"clear": false, "normal": contact.get("normal", Vector3.ZERO)}
-	query.transform = Transform3D(query_basis, from_feet + motion + center_offset)
-	if not space.intersect_shape(query, 1).is_empty():
-		var end_contact := space.get_rest_info(query)
-		return {"clear": false, "normal": end_contact.get("normal", Vector3.ZERO)}
-	return {"clear": true, "normal": Vector3.ZERO}
 
 
 # ---------------------------------------------------------------------------
