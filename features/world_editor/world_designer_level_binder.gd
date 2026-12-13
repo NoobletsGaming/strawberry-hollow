@@ -206,11 +206,16 @@ func _query_authored_world_focus(screen_position: Vector2) -> ShWorldEditorFocus
 	if not origin.is_finite() or not direction.is_finite() or direction.is_zero_approx():
 		return ShWorldEditorFocusResult.miss("The selected screen point is unavailable.")
 	var query := PhysicsRayQueryParameters3D.create(
-		origin, origin + direction * WORLD_FOCUS_RAY_LENGTH_M, WORLD_COLLISION_MASK
+		origin, origin + direction * minf(128.0, WORLD_FOCUS_RAY_LENGTH_M), WORLD_COLLISION_MASK
 	)
-	var excluded: Array[RID] = [_runner_collision_rid] if _runner_collision_rid.is_valid() else []
+	var excluded: Array[RID] = []
+	if _runner_collision_rid.is_valid():
+		excluded.append(_runner_collision_rid)
 	query.exclude = excluded
 	var hit := world.direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		query.to = origin + direction * WORLD_FOCUS_RAY_LENGTH_M
+		hit = world.direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return ShWorldEditorFocusResult.miss("No authored world surface was found.")
 	var world_position: Vector3 = hit.get("position", Vector3.ZERO)
@@ -258,7 +263,10 @@ func _floor_support_owner_cell() -> Variant:
 		world_position - Vector3.UP * 0.2,
 		WORLD_COLLISION_MASK
 	)
-	query.exclude = [_runner_collision_rid] if _runner_collision_rid.is_valid() else []
+	var excluded: Array[RID] = []
+	if _runner_collision_rid.is_valid():
+		excluded.append(_runner_collision_rid)
+	query.exclude = excluded
 	var hit := world.direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return null
@@ -315,7 +323,7 @@ func _on_editor_closed(_reason: StringName) -> void:
 		_prior_clipmap_target = null
 
 
-func _placement_id_at_screen_position(screen_position: Vector2) -> StringName:
+func _placement_id_at_screen_position(screen_position: Vector2) -> Variant:
 	var editor := get_editor_session()
 	if editor == null or not is_instance_valid(editor.camera) \
 			or not screen_position.is_finite():
@@ -343,6 +351,12 @@ func _placement_id_at_screen_position(screen_position: Vector2) -> StringName:
 	var collider := collider_value as Node
 	while collider != null and collider != _authored_root:
 		if collider.has_meta(&"placement_id"):
-			return StringName(str(collider.get_meta(&"placement_id")))
+			var world_position: Vector3 = hit.get("position", Vector3.ZERO)
+			if collider is Node3D:
+				world_position = (collider as Node3D).global_position
+			return {
+				"placement_id": StringName(str(collider.get_meta(&"placement_id"))),
+				"world_position": world_position,
+			}
 		collider = collider.get_parent()
 	return &""

@@ -20,6 +20,7 @@ var select_mode := true
 var multi_select := false
 
 var _pointer_id := -1
+var _pointer_active := false
 var _start_screen := Vector2.ZERO
 var _start_world := Vector3.ZERO
 var _last_anchor := Vector3.ZERO
@@ -53,7 +54,7 @@ func set_placement_preview(parent: Node3D, scene: PackedScene) -> void:
 	preview_parent = parent
 	preview_scene = scene
 	_clear_placement_ghost()
-	if _pointer_id >= 0 and not select_mode:
+	if _pointer_active and not select_mode:
 		_update_placement_ghost(_last_anchor)
 
 
@@ -97,18 +98,25 @@ func _on_pointer_intent(intent: ShWorldEditorPointerIntent) -> void:
 
 
 func _begin_pointer(intent: ShWorldEditorPointerIntent) -> void:
-	if _pointer_id >= 0:
+	if _pointer_active:
 		return
 	var focus := _context.focus_at(intent.position)
-	if focus.status != ShWorldEditorFocusResult.Status.HIT:
+	var selection_value: Variant = null
+	var placement_id: StringName = &""
+	if select_mode:
+		selection_value = _selection_value_at(intent.position)
+		placement_id = _placement_id_from_value(selection_value)
+	if focus.status != ShWorldEditorFocusResult.Status.HIT \
+			and (not select_mode or placement_id.is_empty()):
 		return
 	_pointer_id = intent.pointer_id
+	_pointer_active = true
 	_start_screen = intent.position
-	_start_world = focus.world_position
+	_start_world = focus.world_position if focus.status == ShWorldEditorFocusResult.Status.HIT \
+		else _selection_anchor_from_value(selection_value)
 	_last_anchor = _start_world
 	_drag_started = false
 	if select_mode:
-		var placement_id := _placement_id_at(intent.position)
 		if placement_id.is_empty():
 			if not multi_select:
 				selection.clear()
@@ -125,7 +133,7 @@ func _begin_pointer(intent: ShWorldEditorPointerIntent) -> void:
 
 
 func _update_pointer(intent: ShWorldEditorPointerIntent) -> void:
-	if _pointer_id < 0 or intent.pointer_id != _pointer_id:
+	if not _pointer_active or intent.pointer_id != _pointer_id:
 		return
 	var moved := intent.position.distance_to(_start_screen)
 	if not _drag_started and moved >= 10.0:
@@ -139,7 +147,7 @@ func _update_pointer(intent: ShWorldEditorPointerIntent) -> void:
 
 
 func _finish_pointer(intent: ShWorldEditorPointerIntent) -> void:
-	if _pointer_id < 0 or intent.pointer_id != _pointer_id:
+	if not _pointer_active or intent.pointer_id != _pointer_id:
 		return
 	var focus := _context.focus_at(intent.position)
 	var moved := intent.position.distance_to(_start_screen) >= 10.0
@@ -170,15 +178,19 @@ func _finish_pointer(intent: ShWorldEditorPointerIntent) -> void:
 
 func _clear_pointer(hide_bubble: bool = true) -> void:
 	_pointer_id = -1
+	_pointer_active = false
 	_drag_started = false
 	if hide_bubble:
 		bubble_hidden.emit()
 
 
-func _placement_id_at(screen_position: Vector2) -> StringName:
+func _selection_value_at(screen_position: Vector2) -> Variant:
 	if not selection_query.is_valid():
-		return &""
-	var value: Variant = selection_query.call(screen_position)
+		return null
+	return selection_query.call(screen_position)
+
+
+func _placement_id_from_value(value: Variant) -> StringName:
 	if value is StringName:
 		return value
 	if value is String:
@@ -186,6 +198,14 @@ func _placement_id_at(screen_position: Vector2) -> StringName:
 	if value is Dictionary:
 		return StringName(str(value.get("placement_id", "")))
 	return &""
+
+
+func _selection_anchor_from_value(value: Variant) -> Vector3:
+	if value is Dictionary:
+		var anchor: Variant = value.get("world_position")
+		if anchor is Vector3 and anchor.is_finite():
+			return anchor
+	return _last_anchor
 
 
 func _on_selection_changed(placement_ids: Array) -> void:
