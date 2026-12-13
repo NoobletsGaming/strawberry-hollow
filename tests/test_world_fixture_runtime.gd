@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Runtime := preload("res://features/world_editor/fixtures/world_fixture_runtime.gd")
 const AuthoredWorldRootScript := preload("res://features/world_loading/authored_world_root.gd")
@@ -13,6 +13,7 @@ const LEVEL_ID := "8a000000-0000-4000-8000-000000000001"
 const ROUTE_ID := "8a000000-0000-4000-8000-000000000002"
 const POST_A_ID := "8a000000-0000-4000-8000-000000000003"
 const POST_B_ID := "8a000000-0000-4000-8000-000000000004"
+const POST_C_ID := "8a000000-0000-4000-8000-000000000007"
 const BEAM_ID := "8a000000-0000-4000-8000-000000000005"
 const BRIDGE_ID := "8a000000-0000-4000-8000-000000000006"
 
@@ -42,7 +43,7 @@ func _run() -> void:
 		"A bounded cross-cell rope route configures before cells stream")
 	_check(_runtime.validate_snapshot(snapshot).is_empty(),
 		"The full route geometry validates from durable placement records")
-	_verify_route_residency_and_regeneration(snapshot)
+	await _verify_route_residency_and_regeneration(snapshot)
 	_verify_static_bridge_modes()
 	await _verify_required_beam_collision()
 	_verify_route_bounds()
@@ -192,16 +193,48 @@ func _verify_route_bounds() -> void:
 	_check(changes.ok and changes.changed_cells == [Vector2i.ZERO]
 		and changes.read_cells.has(Vector2i(1, 0)) and changes.bounds.size() == 2,
 		"Post changes add route-owner rebuilds, endpoint reads, and old/new bounds")
+	_check(not _runtime.route_geometry_matches(_valid_snapshot(), after,
+		Reference.new(LEVEL_ID, ROUTE_ID, Policy.BALANCE_ROPE_ASSET)),
+		"A moved linked post marks an unchanged route record for preview regeneration")
+	var unchanged := _valid_snapshot()
+	_check(_runtime.route_geometry_matches(unchanged, unchanged,
+		Reference.new(LEVEL_ID, ROUTE_ID, Policy.BALANCE_ROPE_ASSET)),
+		"An unchanged route keeps the same preview geometry")
 	var before_delete := _valid_snapshot()
 	var after_delete := _valid_snapshot()
-	after_delete.chunks[Vector2i.ZERO].placements.remove_at(0)
 	after_delete.chunks[Vector2i(1, 0)].placements.clear()
 	var delete_changes := _runtime.route_change_set_for_posts(
 		[post_ref], before_delete, after_delete)
 	_check(delete_changes.ok and delete_changes.routes[0].after_record.is_empty()
 		and delete_changes.changed_cells == [Vector2i.ZERO]
 		and delete_changes.bounds.size() == 1,
-		"Deleting the final endpoint removes its route owner with the old bounds")
+		"Deleting a required endpoint prunes its route owner with the old bounds")
+	var chained := _valid_snapshot()
+	var chain_route: Dictionary = chained.chunks[Vector2i.ZERO].placements[0]
+	var chain_post_a: Dictionary = chained.chunks[Vector2i.ZERO].placements[1]
+	var chain_post_b: Dictionary = chained.chunks[Vector2i(1, 0)].placements[0]
+	chain_post_a.position_m = [44.0, 0.0, 4.0]
+	chain_post_b.position_m = [1.0, 0.0, 4.0]
+	var chain_post_c := _placement(POST_C_ID, Policy.BALANCE_ROPE_POST_ASSET,
+		Vector3(5.0, 0.0, 4.0))
+	chained.chunks[Vector2i(1, 0)].placements.append(chain_post_c)
+	var ordered_refs: Array = chain_route.feature_data.ordered_refs.duplicate()
+	ordered_refs.append(Reference.new(LEVEL_ID, POST_C_ID,
+		Policy.BALANCE_ROPE_POST_ASSET).to_wire_record())
+	chain_route.feature_data.ordered_refs = ordered_refs
+	var chain_runtime := Runtime.new() as WorldFixtureRuntime
+	_world.add_child(chain_runtime)
+	_check(chain_runtime.configure_world(_world, chained, 1).is_empty(),
+		"A chained route is indexed before endpoint changes")
+	var chain_after := chained.duplicate(true)
+	chain_after.chunks[Vector2i(1, 0)].placements.remove_at(0)
+	var invalid_remainder := chain_runtime.route_change_set_for_posts(
+		[Reference.new(LEVEL_ID, POST_B_ID, Policy.BALANCE_ROPE_POST_ASSET)],
+		chained, chain_after)
+	_check(invalid_remainder.ok and invalid_remainder.routes.size() == 1
+		and invalid_remainder.routes[0].after_record.is_empty(),
+		"Deleting a middle post removes a route that would become out of bounds")
+	chain_runtime.close()
 
 
 func _make_chunk(chunk_name: String, cell: Vector2i) -> Node3D:

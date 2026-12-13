@@ -4,6 +4,8 @@ extends RefCounted
 ## Game-side limits for the small set of reusable fixtures exposed to Designer
 ## Mode. Asset IDs and property names stay behind this explicit whitelist.
 
+const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
+
 enum BalanceBeamSetting {
 	LENGTH,
 	RADIUS,
@@ -91,16 +93,30 @@ static func validate_rope_route(
 	if route_reference == null or not route_reference.is_valid() \
 			or route_reference.expected_asset_id != BALANCE_ROPE_ASSET:
 		return &"wrong_route_asset"
+	var posts_error := validate_rope_posts(route_reference.level_id, ordered_posts)
+	if not posts_error.is_empty():
+		return posts_error
+	for post_reference in ordered_posts:
+		if route_reference.same_identity(post_reference):
+			return &"duplicate_post_reference"
+	return &""
+
+
+static func validate_rope_posts(
+	level_id: StringName,
+	ordered_posts: Array[WorldPlacementReference]
+) -> StringName:
+	if not WorldFormat.is_canonical_uuid(String(level_id)):
+		return &"invalid_level_reference"
 	if ordered_posts.size() < MIN_ROUTE_POSTS or ordered_posts.size() > MAX_ROUTE_POSTS:
 		return &"route_post_count"
 	var seen_ids: Dictionary = {}
 	for post_reference in ordered_posts:
 		if post_reference == null or not post_reference.is_valid() \
-				or post_reference.level_id != route_reference.level_id \
+				or post_reference.level_id != level_id \
 				or post_reference.expected_asset_id != BALANCE_ROPE_POST_ASSET:
 			return &"invalid_post_reference"
-		if route_reference.same_identity(post_reference) \
-				or seen_ids.has(post_reference.placement_id):
+		if seen_ids.has(post_reference.placement_id):
 			return &"duplicate_post_reference"
 		seen_ids[post_reference.placement_id] = true
 	return &""

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Binding := preload("res://features/world_editor/links/world_balance_rope_route_binding.gd")
 const Index := preload("res://features/world_editor/links/world_placement_reference_index.gd")

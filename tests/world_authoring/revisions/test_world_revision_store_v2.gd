@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Store := preload("res://features/world_authoring/revisions/world_revision_store.gd")
 const Format := preload("res://addons/sh_world_format/world_format.gd")

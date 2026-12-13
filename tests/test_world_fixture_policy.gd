@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Policy := preload("res://features/world_editor/fixtures/world_fixture_policy.gd")
 const Intent := preload("res://features/world_editor/fixtures/world_fixture_intent.gd")
@@ -63,6 +63,11 @@ func _run() -> void:
 	returned_posts.clear()
 	_check(route_intent.ordered_posts.size() == 2,
 		"Reading a route intent does not expose its mutable internal endpoint list")
+	var create_route_intent := Intent.create_balance_rope_route([post_a, post_b])
+	_check(create_route_intent.validation_code() == &""
+		and create_route_intent.placement_reference == null
+		and create_route_intent.route_feature_data().ordered_refs.size() == 2,
+		"Connecting posts creates a typed route intent without an inert route placement")
 	_check(Intent.set_balance_rope_route(route, [post_a]).validation_code() == &"route_post_count",
 		"A route intent enforces the Chibi-specific minimum endpoint count")
 	_check(Intent.set_balance_rope_route(route, [post_a, post_a]).validation_code()

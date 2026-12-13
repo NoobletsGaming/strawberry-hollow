@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Builder := preload("res://features/world_editor/collision/world_static_mesh_collider_builder.gd")
 const BRIDGE_SCENE := preload("res://assets/environment/woodland/forest/autumn_leaf_bridge.glb")

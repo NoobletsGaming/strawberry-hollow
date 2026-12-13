@@ -53,6 +53,10 @@ default bridge remains pass-through, so placing a second visual twin does not
 make it solid. Collision previews are disposable; the selected choice persists
 with the placement and rebuilds when the world is reopened.
 
+Beam, rope, and rope-post placements stay fixed while terrain is sculpted below
+them. Sculpting changes the ground independently; reposition a post afterward
+when the route should follow the new surface.
+
 A balance-rope route stores an ordered list of stable post references in its
 own placement record. References must resolve to balance-rope posts in the
 same level, and a route may link 2 to 32 posts. Each span is limited to 24
@@ -64,6 +68,12 @@ streamed views, regenerates the shared rope scene as posts move or reload, and
 clears generated rope collision when an endpoint is unavailable. Moving or
 deleting linked posts and editing a route use the common Designer undo/redo
 and save path; no node path or resource path is stored in route data.
+
+To create a route, multi-select at least two posts in tap order and choose
+**Connect selected posts**. Designer Mode creates the route and its durable
+links together, then shows the generated rope as a temporary preview. Select
+one route with more posts to replace its order or append a chain; use the shared
+selection bubble to Apply or Cancel the preview.
 
 ## Water Placement
 

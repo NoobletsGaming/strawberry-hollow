@@ -182,21 +182,60 @@ func route_change_set_for_posts(changed_posts: Array[WorldPlacementReference],
 		if before_entry.is_empty():
 			return {"ok": false, "code": &"invalid_route_geometry", "route": route_reference}
 		var before_geometry := _route_geometry_from_records_for_entry(before_entry, before_records)
+		var after_record: Dictionary = {}
+		var after_cell: Variant = null
 		var after_geometry: Dictionary = {"ok": true, "cell": before_entry.cell,
 			"dependency_cells": [], "bounds": AABB()}
 		if not after_entry.is_empty():
-			after_geometry = _route_geometry_from_records_for_entry(after_entry, after_records)
+			after_cell = after_entry.cell
+			after_record = after_entry.record.duplicate(true)
+			var feature_data: Dictionary = after_record.get("feature_data", {})
+			var retained_refs: Array[Dictionary] = []
+			var retained_post_refs: Array[WorldPlacementReference] = []
+			var deleted_post := false
+			for reference_value: Variant in feature_data.get("ordered_refs", []):
+				var post_reference := PlacementReference.from_wire_record(reference_value) as WorldPlacementReference
+				if post_reference == null:
+					return {"ok": false, "code": &"invalid_route_geometry", "route": route_reference}
+				var post_entry: Dictionary = after_records.get(_reference_key(post_reference), {})
+				if post_entry.is_empty() or str(post_entry.record.get("asset_id", "")) \
+						!= String(post_reference.expected_asset_id):
+					deleted_post = true
+					continue
+				retained_refs.append(post_reference.to_wire_record())
+				retained_post_refs.append(post_reference)
+			if retained_refs.size() < FixturePolicy.MIN_ROUTE_POSTS:
+				after_record = {}
+				after_cell = null
+			else:
+				feature_data["ordered_refs"] = retained_refs
+				after_record["feature_data"] = feature_data
+				after_entry["record"] = after_record
+				after_records[route_key] = after_entry
+				after_geometry = _route_geometry_from_records(after_entry,
+					retained_post_refs, after_records)
+				if deleted_post and not after_geometry.get("ok", false):
+					after_record = {}
+					after_cell = null
+					after_geometry = {"ok": true, "cell": before_entry.cell,
+						"dependency_cells": [], "bounds": AABB()}
 		if not before_geometry.ok or not after_geometry.ok:
 			return {"ok": false, "code": &"invalid_route_geometry", "route": route_reference}
+		if after_cell == before_entry.cell and after_record == before_entry.record \
+				and before_geometry.get("points", PackedVector3Array()) \
+				== after_geometry.get("points", PackedVector3Array()):
+			continue
 		var route_change := {
 			"reference": route_reference,
 			"before_cell": before_entry.cell,
 			"before_record": before_entry.record.duplicate(true),
-			"after_cell": after_entry.get("cell", null),
-			"after_record": after_entry.get("record", {}).duplicate(true),
+			"after_cell": after_cell,
+			"after_record": after_record,
 		}
 		routes.append(route_change)
-		for owner_cell: Vector2i in [before_geometry.cell, after_geometry.cell]:
+		for owner_cell: Variant in [before_geometry.cell, after_geometry.cell]:
+			if not owner_cell is Vector2i:
+				continue
 			if not changed_cells.has(owner_cell):
 				changed_cells.append(owner_cell)
 		for geometry in [before_geometry, after_geometry]:
@@ -218,11 +257,31 @@ func route_change_set_for_posts(changed_posts: Array[WorldPlacementReference],
 	}
 
 
+## Used by a feature adapter to identify linked route previews when a placement
+## record is unchanged but one of its referenced posts moved.
+func route_geometry_matches(before_snapshot: Dictionary, after_snapshot: Dictionary,
+		route_reference: WorldPlacementReference) -> bool:
+	var before_geometry := _route_geometry(before_snapshot, route_reference)
+	var after_geometry := _route_geometry(after_snapshot, route_reference)
+	return before_geometry.get("ok", false) and after_geometry.get("ok", false) \
+		and before_geometry.get("points", PackedVector3Array()) \
+		== after_geometry.get("points", PackedVector3Array())
+
+
 func route_dependency_cells(route_reference: WorldPlacementReference) -> WorldPlacementReferenceIndex.DependencyCellsResult:
 	if _index == null:
 		return PlacementIndex.DependencyCellsResult.failure(
 			&"runtime_unavailable", "The fixture runtime is not configured.")
 	return _index.dependency_cells_for_route(route_reference)
+
+
+func resolve_placement_view(reference: WorldPlacementReference) -> Node3D:
+	return _index.resolve_view(reference) if _index != null else null
+
+
+func route_geometry_for_reference(snapshot: Dictionary,
+		route_reference: WorldPlacementReference) -> Dictionary:
+	return _route_geometry(snapshot, route_reference)
 
 
 func close() -> void:
@@ -289,9 +348,13 @@ func _index_snapshot_records(snapshot: Dictionary) -> StringName:
 
 func _route_geometry(snapshot: Dictionary,
 		route_reference: WorldPlacementReference) -> Dictionary:
+	if route_reference == null or not route_reference.is_valid():
+		return {"ok": false, "code": &"invalid_route_reference"}
 	var records := _records_from_snapshot(snapshot)
 	var route_entry: Dictionary = records.get(_reference_key(route_reference), {})
-	if route_entry.is_empty():
+	if route_entry.is_empty() \
+			or route_reference.expected_asset_id != FixturePolicy.BALANCE_ROPE_ASSET \
+			or str(route_entry.record.get("asset_id", "")) != String(route_reference.expected_asset_id):
 		return {"ok": false, "code": &"route_missing"}
 	return _route_geometry_from_records_for_entry(route_entry, records)
 
@@ -328,7 +391,9 @@ func _route_geometry_from_records(route_entry: Dictionary,
 				or post_reference.expected_asset_id != FixturePolicy.BALANCE_ROPE_POST_ASSET:
 			return {"ok": false, "code": &"invalid_reference", "detail": "Every route endpoint must be a same-level balance-rope post."}
 		var post_entry: Dictionary = records.get(_reference_key(post_reference), {})
-		if post_entry.is_empty():
+		if post_entry.is_empty() \
+				or str(post_entry.record.get("asset_id", "")) \
+				!= String(post_reference.expected_asset_id):
 			return {"ok": false, "code": &"post_missing", "detail": "A linked balance-rope post is missing from its owner cell."}
 		var post_transform := _placement_world_transform(post_entry.record, Vector2i(post_entry.cell))
 		var attachment := post_transform * (Vector3.UP * BalanceRopePost.ATTACH_HEIGHT)
@@ -372,6 +437,7 @@ func _route_geometry_from_records(route_entry: Dictionary,
 		"bounds": bounds,
 		"length": path.length,
 		"sample_count": path.points.size(),
+		"points": world_points,
 	}
 
 
