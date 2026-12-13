@@ -34,7 +34,7 @@ In-game placement cards are listed in [`designer_placement_catalog.json`](../../
 
 When authoring a level or a reusable fixture in Godot, instance the feature's root scene directly from the FileSystem dock or Scene dock. Save the instance in the level-owned scene and keep its placement and local overrides there. For example, the [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) exposes length, radius, and `show_default_mesh`; those settings build the same collision and balance interaction in play. An authored beam can hide its default visual and add level-owned dressing.
 
-The two former water placements remain available as shared scenes. For a still-water body, instance [`water_body_3d.tscn`](../../features/water/water_body_3d.tscn), then edit its local `outline`, `max_depth`, and `profile` in the Inspector. It supports both flat water and authored river links. For an open-area Rooftop Pool, instance [`chibi_pool.tscn`](../../levels/rooftop_gym/stations/chibi_pool.tscn); its standalone scene keeps `fit_existing_deck` disabled so the basin and collision are placed without the Rooftop Gym deck infill. The shipped Gym pool enables that setting for its authored deck opening. The Chibi Water **Still** tool remains another editor workflow for drawing a water outline, while Designer **Water** edits connected basins in local authored worlds.
+See [water placement](#water-placement) for authored water fixtures.
 
 Placement on sculpted terrain depends on current collision surfaces. Rebuild Terrain3D collision after sculpting before positioning terrain props or water scenes that rely on terrain contact.
 
@@ -100,14 +100,11 @@ through explicit asset settings instead of scaling their physics nodes.
 
 ## Water Placement
 
-Use the **Chibi Water** dock's **Still** tool to draw a water outline at a chosen surface height, or instance the [shared water scene](../../features/water/water_body_3d.tscn) directly in a Godot level scene and edit its `outline`, `max_depth`, and `profile` in the Inspector. Both workflows use the same reusable scene. The open-area [Rooftop Pool fixture](../../levels/rooftop_gym/stations/chibi_pool.tscn) is also a direct scene instance; its saved defaults keep the basin sealed and its host-deck infill disabled. Both workflows keep authored water with the level scene.
+Use [terrain-aware water](#terrain-aware-water) in Designer for local worlds.
 
-- **Still** works in scenes with or without Terrain3D and has zero directional current. Set the surface height, start placement, and click in the 3D viewport. Select the resulting water node to edit height and depth in the dock or change the shoreline using **Outline** in the Inspector. Select the Rooftop Gym pool directly to change its water profile and see the height and depth derived from the basin.
-- **Flowing** creates a water body connected to a terrain-fitted path. Select Terrain3D and draw the sections in downstream order. Select the river, its water body, or a section to resume editing. The gizmo shows flow direction and lets you move the center, banks, and waterline. Use **Refit to Terrain** to resample the bed. The river path's **Terrain Fit Water Depth** sets the depth used when placing or refitting sections. For an older draft path, **Connect Water Body** creates the runtime link when you are ready.
+For Godot level scenes, instance the shared [Still Water scene](../../features/water/water_body_3d.tscn) and edit its `outline`, `max_depth`, and `profile` in the Inspector. The open-area [Rooftop Pool fixture](../../levels/rooftop_gym/stations/chibi_pool.tscn) has a sealed basin and leaves deck infill disabled. The shipped Gym pool enables deck infill for its authored opening. Save scene instances and their settings with the level.
 
-To place a waterfall, give a Flowing river two adjacent sections with at least 35 cm of vertical drop and a small horizontal separation. Keep an ordinary river reach on each side. Select the upper section and choose **Add Waterfall**. Move either section to adjust the lip or landing. Select the waterfall to change **Fall width**, which changes the middle of the curtain while the ends meet the river banks. Both adjoining reaches use the river's normal swim volume. The falling sheet is visual. When authoring a drop on an existing linked body, enable **River Only** so that a flat water surface cannot cross the fall.
-
-Save the scene to keep authored water and placement settings. The translucent viewport meshes regenerate when you reopen it. Rooftop Gym uses the Still controls when you select `Zone5_SlopedSwimPool`.
+The shared river and waterfall types still load authored scenes. Future in-game authoring is tracked in [#215](https://github.com/NoobletsGaming/strawberry-hollow/issues/215).
 
 ## Painted Foliage and My Brushes
 
@@ -149,8 +146,7 @@ Water volume follows the terrain. When a terrain stroke opens a trench between
 wet basins, the same staged edit redistributes their stored volume and refreshes
 the rendered surface and swimmer queries together. Closing the connection also
 settles the separated basins without losing volume. Saved water lives in the
-local revision and reopens through **My Worlds**. Existing scene water and the
-Chibi River tools remain available for authored pools and paths.
+local revision and reopens through **My Worlds**.
 
 Each water edit has a bounded working area of up to 16 terrain cells. The tool
 reports a refusal when the affected water reaches missing terrain, crosses an
@@ -165,7 +161,7 @@ For a future world authoring preview, use lightweight map metadata for browsing 
 
 Request scene resources with Godot’s [background loading API](https://docs.godotengine.org/en/4.7/tutorials/io/background_loading.html). Cap concurrent and queued requests. Poll their status and retrieve resources once ready. Discard results for chunks that are no longer wanted. Add scene instances to the editor tree on the main thread in measured batches.
 
-Treat each preview as derived, disposable data. Authored placements and edits go through the editor undo history. A preview refresh reads those records and the current camera selection, then replaces only the dirty cell and its direct dependents. The preview cache itself does not enter undo history and does not mark the source scene changed. Godot’s [EditorUndoRedoManager](https://docs.godotengine.org/en/4.7/classes/class_editorundoredomanager.html) associates edits with the right scene. The [Chibi Water editor plugin](../../addons/chibi_river/) already uses this manager for authored changes.
+Treat each preview as derived, disposable data. Authored placements and edits go through the editor undo history. A preview refresh reads those records and the current camera selection, then replaces only the dirty cell and its direct dependents. The preview cache itself does not enter undo history and does not mark the source scene changed. Godot’s [EditorUndoRedoManager](https://docs.godotengine.org/en/4.7/classes/class_editorundoredomanager.html) associates edits with the right scene.
 
 Keep the default preview inexpensive. An isolated time preview can evaluate the same growth and lighting rules at a designer-selected time. During a placement drag, move the preview. On release, commit the placement as one undoable change and refresh the affected patch. Preserve unsaved edits when preview nodes leave the working set.
 

@@ -2,7 +2,7 @@
 
 **Proposed specification for [#103](https://github.com/NoobletsGaming/strawberry-hollow/issues/103)** This page consolidates the owner’s creative direction and interaction studies for in-game world authoring. A design approval records intended experience. It does not approve implementation, a data format, multiplayer protocol, or retirement of an existing tool. Resolve the open decisions below in the relevant issue before implementation.
 
-The owner has since approved the Scene Builder removal checkpoint on [#173](https://github.com/NoobletsGaming/strawberry-hollow/issues/173). The Chibi Water workflow and any separate tool decision remain scoped to [#174](https://github.com/NoobletsGaming/strawberry-hollow/issues/174). Follow [current world authoring and editor workflows](world-authoring-and-editor.md) for implementation guidance.
+The owner approved the Scene Builder removal checkpoint on [#173](https://github.com/NoobletsGaming/strawberry-hollow/issues/173) and the initial still-water scope plus Chibi Water dock removal on [#174](https://github.com/NoobletsGaming/strawberry-hollow/issues/174). Terrain-aware fill, level adjustment, and drain remain available in Designer, along with shared Still Water and Rooftop Pool scenes for authored levels. Future Designer authoring for rivers and waterfalls is tracked in [#215](https://github.com/NoobletsGaming/strawberry-hollow/issues/215). Follow [current world authoring and editor workflows](world-authoring-and-editor.md) for implementation guidance.
 
 ## Purpose
 
@@ -108,9 +108,9 @@ Keep three reviews distinct.
 
 1. **Design approval** covers the specification, world format, permissions, publishing workflow, and migration inventory.
 2. **Pilot review** covers the First Steps slice in-game, save/reopen, cross-boundary editing, collaboration as scoped, and an exported playtest.
-3. **Retirement approval** follows a complete inventory and verification of each editor workflow, with a separate owner decision for Scene Builder under #173 and Chibi Water under #174.
+3. **Retirement approval** follows a complete inventory and verification of each editor workflow. The owner approved Scene Builder retirement under #173 and Chibi Water dock removal under #174; implementation verification and human review remain separate.
 
-Design prototypes establish interaction direction. They do not verify Godot behavior or replace the required in-game reviews. The Scene Builder workflow dispositions and removal are tracked on #173. Chibi Water remains within the separate workflow review on #174.
+Design prototypes establish interaction direction. They do not verify Godot behavior or replace the required in-game reviews. The Scene Builder workflow dispositions and removal are tracked on #173. The approved still-water migration and Chibi Water dock removal are tracked on #174; source and fresh-export verification remain part of that delivery.
 
 ## Existing work and open decisions
 
@@ -129,7 +129,7 @@ Resolve these questions in delivery issues before implementing dependent behavio
 - Day/night preview semantics and whether any environmental simulation advances during a preview.
 - Water quantity, overflow, sources, rainfall, and persistence. Overflow remains provisional, and player-engineered water systems are later work.
 - How terrain and foliage edits interact with existing authored vegetation, collision refresh, and large-world performance.
-- Which Chibi Water workflows migrate or receive a separate owner decision; #173 records the Scene Builder dispositions.
+- Designer controls for flowing reaches, current, terrain refitting, and waterfall connections in #215.
 
 ## Delivery map
 
