@@ -125,6 +125,27 @@ const ASSET_DEFINITIONS: Dictionary = {
 			"beam_length": {"type": "number", "min": 1.0, "max": 32.0},
 		},
 	},
+	"nature.stone.bank_boulder": {
+		"scale_min": 0.5,
+		"scale_max": 2.0,
+		"terrain_contact": &"ground",
+		"meadow_vegetation_blocker": true,
+		"overrides": {},
+	},
+	"nature.stone.creek_skimmer": {
+		"scale_min": 0.5,
+		"scale_max": 2.0,
+		"terrain_contact": &"ground",
+		"meadow_vegetation_blocker": true,
+		"overrides": {},
+	},
+	"nature.stone.olive_boulder": {
+		"scale_min": 0.5,
+		"scale_max": 2.0,
+		"terrain_contact": &"ground",
+		"meadow_vegetation_blocker": true,
+		"overrides": {},
+	},
 }
 
 const DEFAULT_DECOR_DEFINITION: Dictionary = {
@@ -232,6 +253,11 @@ static func is_terrain_attached_asset(asset_id: String) -> bool:
 	if definition.is_empty():
 		return false
 	return StringName(str(definition.get("terrain_contact", &"ground"))) == &"ground"
+
+
+## Catalog stones suppress the procedural meadow scatter beneath their mesh.
+static func is_meadow_vegetation_blocker(asset_id: String) -> bool:
+	return bool(asset_definition(asset_id).get("meadow_vegetation_blocker", false))
 
 
 static func asset_introduced_minor(asset_id: String) -> int:

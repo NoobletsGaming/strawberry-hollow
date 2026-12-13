@@ -46,6 +46,14 @@ func _run() -> void:
 		and Catalog.is_terrain_attached_asset("nature.flower.lotus")
 		and not Catalog.is_terrain_attached_asset("station.balance_beam"),
 		"contact policy grounds nature and keeps the beam origin fixed")
+	for stone_asset_id: String in [
+		"nature.stone.bank_boulder", "nature.stone.creek_skimmer",
+		"nature.stone.olive_boulder",
+	]:
+		_check(Catalog.is_meadow_vegetation_blocker(stone_asset_id),
+			"catalog stone blocks meadow vegetation: %s" % stone_asset_id)
+	_check(not Catalog.is_meadow_vegetation_blocker("nature.flower.lotus"),
+		"non-stone decor does not suppress the meadow scatter")
 	_check(Catalog.required_catalog_minor_for_chunk({"placements": [
 		{"asset_id": "scenery.fungus_block", "overrides": {}},
 	]}) == 0, "legacy catalog assets remain valid at minor zero")

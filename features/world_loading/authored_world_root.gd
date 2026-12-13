@@ -18,6 +18,7 @@ const MAX_STAGE_CELLS := 64
 const RunnerLevelEntry := preload("res://features/runner/movement/chibi_runner_level_entry.gd")
 const SKY_SHADER: Shader = preload("res://features/sky/world_sky.gdshader")
 const WORLD_SKY_SCRIPT: Script = preload("res://features/sky/world_sky.gd")
+const INTERACTIVE_MEADOW_SCRIPT: Script = preload("res://features/vegetation/interactive_meadow/interactive_meadow.gd")
 const LIVING_WORLD_SCRIPT: Script = preload("res://features/living_world/living_world.gd")
 const WorldChunkStreamerScript: Script = preload("res://features/world_streaming/world_chunk_streamer.gd")
 const WorldFormatScript: Script = preload("res://addons/sh_world_format/world_format.gd")
@@ -1141,6 +1142,12 @@ func _build_terrain(chunks: Dictionary) -> bool:
 	if collision == null or not collision.has_method("build"):
 		return false
 	collision.call("build")
+	var interactive_meadow := Node3D.new()
+	interactive_meadow.name = "InteractiveMeadow"
+	interactive_meadow.set_script(INTERACTIVE_MEADOW_SCRIPT)
+	interactive_meadow.set("terrain", terrain)
+	interactive_meadow.set("authored_clearings", [])
+	add_child(interactive_meadow)
 	return true
 
 
@@ -1200,6 +1207,8 @@ func _build_chunk_from_snapshot(cell: Vector2i, snapshot: Dictionary,
 			float(quaternion[2]), float(quaternion[3])).normalized()
 		var uniform_scale := float(placement.scale)
 		instance.scale = Vector3.ONE * uniform_scale
+		if AuthoredWorldCatalog.is_meadow_vegetation_blocker(asset_id):
+			instance.add_to_group(&"meadow_vegetation_blocker")
 		if asset_id == "station.balance_beam" and placement.overrides.has("beam_length"):
 			instance.set("beam_length", float(placement.overrides.beam_length))
 		_add_designer_selection_proxy(instance, placement)

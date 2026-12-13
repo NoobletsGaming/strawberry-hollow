@@ -6,7 +6,10 @@ const CENTER := Vector3(-21.0, 0.0, -8.0)
 const TRAILHEAD_SEAM := Vector3(0.0, 0.0, 26.0)
 const MEADOW_ID := 4
 const EARTH_ID := 2
-const STONE := preload("res://assets/environment/woodland/boulder_variants/creek_skimmer.glb")
+const CATALOG := preload("res://features/world_loading/authored_world_catalog.gd")
+const AuthoredRootScript := preload("res://features/world_loading/authored_world_root.gd")
+const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
+const STONE_ASSET_ID := "nature.stone.creek_skimmer"
 
 class UndoBridge:
 	extends Node
@@ -165,9 +168,37 @@ func _verify_meadow_paint(terrain: Terrain3D, meadow: Node, editor: Terrain3DEdi
 			west = position
 		else:
 			east = position
-	var stone := STONE.instantiate() as Node3D
-	current_scene.add_child(stone)
-	stone.global_position = west
+	var resolved_stone := CATALOG.resolve_asset_scenes([STONE_ASSET_ID])
+	if not bool(resolved_stone.get("ok", false)) \
+			or not CATALOG.is_meadow_vegetation_blocker(STONE_ASSET_ID):
+		return _fail("The catalog did not resolve this stone's meadow blocker policy.")
+	var stone_cell: Vector2i = WorldFormat.cell_for_position(west)
+	var local_position := Vector3(
+		west.x - float(stone_cell.x) * 64.0,
+		west.y,
+		west.z - float(stone_cell.y) * 64.0
+	)
+	var placement_record := {
+		"placement_id": "12345678-1234-4234-8234-123456789abc",
+		"asset_id": STONE_ASSET_ID,
+		"position_m": [local_position.x, local_position.y, local_position.z],
+		"rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+		"scale": 1.0,
+		"overrides": {},
+	}
+	var runtime_builder := AuthoredRootScript.new() as AuthoredWorldRoot
+	var stone_chunk := runtime_builder.call("_build_chunk_from_snapshot", stone_cell, {
+		"chunks": {stone_cell: {"placements": [placement_record]}},
+	}, resolved_stone.assets) as Node3D
+	runtime_builder.free()
+	if stone_chunk == null or stone_chunk.get_child_count() == 0:
+		return _fail("The authored-world chunk builder could not create the catalog stone.")
+	stone_chunk.position = Vector3(float(stone_cell.x) * 64.0, 0.0,
+		float(stone_cell.y) * 64.0)
+	var stone := stone_chunk.get_child(0) as Node3D
+	if stone == null or not stone.is_in_group(&"meadow_vegetation_blocker"):
+		return _fail("The authored-world chunk builder did not mark the catalog stone as a blocker.")
+	current_scene.add_child(stone_chunk)
 	await _preview_frames()
 	if meadow.flower_positions.has(west) or not meadow.flower_positions.has(east):
 		return _fail("A stone did not clear its original footprint at the region seam.")
@@ -175,7 +206,7 @@ func _verify_meadow_paint(terrain: Terrain3D, meadow: Node, editor: Terrain3DEdi
 	await _preview_frames()
 	if not meadow.flower_positions.has(west) or meadow.flower_positions.has(east):
 		return _fail("The stone's old and new footprints did not refresh across the seam.")
-	stone.queue_free()
+	stone_chunk.queue_free()
 	await _preview_frames()
 	if _trailhead_positions(meadow.grass_positions) != painted or _trailhead_positions(meadow.flower_positions) != flowers:
 		return _fail("Removing the stone did not restore the trailhead meadow.")
