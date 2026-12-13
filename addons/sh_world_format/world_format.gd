@@ -12,6 +12,9 @@ const HEIGHT_SAMPLE_COUNT := 4096
 const CONTROL_SAMPLE_COUNT := HEIGHT_SAMPLE_COUNT
 const MAX_CONTROL_WORD := 0xFFFFFFFF
 const CONTROL_FORBIDDEN_LOW_BITS_MASK := 0x00003FFE
+const MAX_FEATURE_POLICIES_PER_ASSET := 8
+const MAX_FEATURE_REFERENCES := 128
+const MAX_FEATURE_TARGET_ASSETS := 16
 
 ## Bounds that keep a revision and each eager decode finite on constrained devices.
 const MAX_MANIFEST_BYTES := 1_048_576
@@ -88,6 +91,7 @@ static func read_level(manifest_bytes: PackedByteArray, read_chunk: Callable, ca
 
 	var loaded_chunks: Dictionary = {}
 	var placement_ids: Dictionary = {}
+	var placement_records: Dictionary = {}
 	var placement_total := 0
 	var total_input_bytes := manifest_bytes.size()
 	for chunk_reference: Dictionary in manifest.chunks:
@@ -122,10 +126,17 @@ static func read_level(manifest_bytes: PackedByteArray, read_chunk: Callable, ca
 			if placement_ids.has(placement_id):
 				return Result.failure(&"duplicate_placement_id", "Placement ID %s appears more than once in the revision." % placement_id)
 			placement_ids[placement_id] = true
+			placement_records[placement_id] = placement
 			placement_total += 1
 			if placement_total > MAX_TOTAL_PLACEMENTS:
 				return Result.failure(&"too_many_placements", "Revision exceeds the %d placement limit." % MAX_TOTAL_PLACEMENTS)
 		loaded_chunks[expected_cell] = normalized_chunk
+	var feature_reference_result := _validate_feature_references(placement_records, manifest.level_id)
+	if not feature_reference_result.ok:
+		return feature_reference_result
+	var required_catalog_minor := _required_catalog_minor_for_chunks(loaded_chunks, catalog_data)
+	if int(manifest.catalog.min_minor) < required_catalog_minor:
+		return Result.failure(&"catalog_incompatible", "Chunk content requires catalog minor version %d or later." % required_catalog_minor)
 	return Result.success({"manifest": manifest, "chunks": loaded_chunks})
 
 
@@ -163,7 +174,52 @@ static func encode_chunk(chunk_data: Dictionary, schema_version: int = -1) -> Pa
 static func required_schema_version_for_chunk(chunk_data: Dictionary) -> int:
 	if chunk_data.has("control_samples_u32"):
 		return SCHEMA_VERSION
+	var placements: Variant = chunk_data.get("placements", [])
+	if not placements is Array:
+		return LEGACY_SCHEMA_VERSION
+	for placement_variant: Variant in placements:
+		if placement_variant is Dictionary and placement_variant.has("feature_data"):
+			return SCHEMA_VERSION
 	return LEGACY_SCHEMA_VERSION
+
+
+## Returns the catalog minor required by data stored in one chunk. The revision
+## store promotes the manifest requirement when durable feature data is added.
+static func required_catalog_minor_for_chunk(chunk_data: Dictionary, catalog: Dictionary = {}) -> int:
+	var placements: Variant = chunk_data.get("placements", [])
+	var assets: Variant = catalog.get("assets", {})
+	if not placements is Array or not assets is Dictionary:
+		return 0
+	var required := 0
+	for placement_variant: Variant in placements:
+		if not placement_variant is Dictionary:
+			continue
+		var asset: Variant = assets.get(placement_variant.get("asset_id", ""), {})
+		if not asset is Dictionary:
+			continue
+		var asset_minor: Variant = asset.get("min_catalog_minor", 0)
+		if _is_integral_number(asset_minor, 0, 65535):
+			required = maxi(required, int(asset_minor))
+		var overrides: Variant = placement_variant.get("overrides", {})
+		var override_policies: Variant = asset.get("overrides", {})
+		if overrides is Dictionary and override_policies is Dictionary:
+			for override_name: Variant in overrides.keys():
+				var override_policy: Variant = override_policies.get(override_name, {})
+				if override_policy is Dictionary and _is_integral_number(
+					override_policy.get("min_catalog_minor", 0), 0, 65535):
+					required = maxi(required, int(override_policy.get("min_catalog_minor", 0)))
+		if not placement_variant.has("feature_data"):
+			continue
+		var feature_data: Variant = placement_variant.feature_data
+		if not feature_data is Dictionary or typeof(feature_data.get("kind")) != TYPE_STRING:
+			continue
+		var policies: Variant = asset.get("feature_data", {})
+		if not policies is Dictionary:
+			continue
+		var policy: Variant = policies.get(feature_data.kind, {})
+		if policy is Dictionary and _is_integral_number(policy.get("min_catalog_minor"), 0, 65535):
+			required = maxi(required, int(policy.min_catalog_minor))
+	return required
 
 
 ## SHA-256 of raw bytes as 64 lowercase hexadecimal characters.
@@ -393,6 +449,7 @@ static func _normalize_catalog(value: Dictionary) -> Result:
 			return Result.failure(&"invalid_catalog", "Environment catalog keys must be lowercase dotted IDs.")
 		environments[environment_id] = value.environments[key_variant]
 	var assets: Dictionary = {}
+	var required_catalog_minor := 0
 	for key_variant: Variant in value.assets.keys():
 		var asset_id := String(key_variant)
 		if not _is_dotted_id(asset_id):
@@ -404,6 +461,15 @@ static func _normalize_catalog(value: Dictionary) -> Result:
 		if not asset_result.ok:
 			return asset_result
 		assets[asset_id] = asset_result.data.asset
+		required_catalog_minor = maxi(required_catalog_minor,
+			int(asset_result.data.asset.min_catalog_minor))
+		for override_policy: Dictionary in asset_result.data.asset.overrides.values():
+			required_catalog_minor = maxi(required_catalog_minor,
+				int(override_policy.min_catalog_minor))
+		for policy: Dictionary in asset_result.data.asset.feature_data.values():
+			required_catalog_minor = maxi(required_catalog_minor, int(policy.min_catalog_minor))
+	if int(value.minor) < required_catalog_minor:
+		return Result.failure(&"invalid_catalog", "Catalog policy requires minor version %d or later." % required_catalog_minor)
 	return Result.success({"catalog": {
 		"id": value.id,
 		"major": int(value.major),
@@ -414,10 +480,17 @@ static func _normalize_catalog(value: Dictionary) -> Result:
 
 
 static func _normalize_asset_definition(value: Dictionary) -> Result:
-	if not _has_exact_keys(value, ["scale_min", "scale_max", "overrides"]) \
+	var allowed_keys: Array[String] = ["scale_min", "scale_max", "overrides"]
+	if value.has("min_catalog_minor"):
+		allowed_keys.append("min_catalog_minor")
+	if value.has("feature_data"):
+		allowed_keys.append("feature_data")
+	if not _has_exact_keys(value, allowed_keys) \
 			or not _is_number(value.scale_min) or not _is_number(value.scale_max) \
-			or not value.overrides is Dictionary:
-		return Result.failure(&"invalid_catalog", "Asset definition must contain scale bounds and numeric override definitions.")
+			or not value.overrides is Dictionary \
+			or (value.has("min_catalog_minor") and not _is_integral_number(value.min_catalog_minor, 0, 65535)):
+		return Result.failure(&"invalid_catalog", "Asset definition must contain scale bounds, numeric overrides, and valid optional feature-policy fields.")
+	var asset_minor := int(value.get("min_catalog_minor", 0))
 	var scale_min := float(value.scale_min)
 	var scale_max := float(value.scale_max)
 	if not is_finite(scale_min) or not is_finite(scale_max) or scale_min <= 0.0 \
@@ -429,22 +502,97 @@ static func _normalize_asset_definition(value: Dictionary) -> Result:
 		if not _is_override_name(override_name):
 			return Result.failure(&"invalid_catalog", "Override names must be lowercase identifiers.")
 		var override_variant: Variant = value.overrides[key_variant]
-		if not override_variant is Dictionary or not _has_exact_keys(override_variant, ["type", "min", "max"]):
-			return Result.failure(&"invalid_catalog", "Each override definition must contain type, min, and max.")
+		var override_keys: Array[String] = ["type", "min", "max"]
+		if override_variant is Dictionary and override_variant.has("values"):
+			override_keys.append("values")
+		if override_variant is Dictionary and override_variant.has("min_catalog_minor"):
+			override_keys.append("min_catalog_minor")
+		if not override_variant is Dictionary or not _has_exact_keys(override_variant, override_keys):
+			return Result.failure(&"invalid_catalog", "Each override definition must contain type, numeric bounds, and optional values or catalog minor.")
 		if typeof(override_variant.type) != TYPE_STRING or override_variant.type != "number" \
-				or not _is_number(override_variant.min) or not _is_number(override_variant.max):
+				or not _is_number(override_variant.min) or not _is_number(override_variant.max) \
+				or (override_variant.has("min_catalog_minor") \
+				and not _is_integral_number(override_variant.min_catalog_minor, 0, 65535)):
 			return Result.failure(&"invalid_catalog", "Only numeric override definitions are supported.")
 		var lower := float(override_variant.min)
 		var upper := float(override_variant.max)
 		if not is_finite(lower) or not is_finite(upper) or lower < -MAX_CATALOG_NUMBER \
 				or upper > MAX_CATALOG_NUMBER or lower > upper:
 			return Result.failure(&"invalid_catalog", "Override numeric ranges must be finite, ordered, and within supported limits.")
-		overrides[override_name] = {"type": "number", "min": lower, "max": upper}
+		var normalized_override := {
+			"type": "number",
+			"min": lower,
+			"max": upper,
+			"min_catalog_minor": int(override_variant.get("min_catalog_minor", 0)),
+		}
+		if override_variant.has("values"):
+			var value_list: Variant = override_variant["values"]
+			if not value_list is Array or value_list.is_empty() or value_list.size() > 32:
+				return Result.failure(&"invalid_catalog", "Numeric override values must be a nonempty list capped at 32 entries.")
+			var allowed_values: Array[float] = []
+			for value_variant: Variant in value_list:
+				if not _is_number(value_variant):
+					return Result.failure(&"invalid_catalog", "Every whitelisted override value must be numeric.")
+				var allowed_value := float(value_variant)
+				if not is_finite(allowed_value) or allowed_value < lower or allowed_value > upper \
+						or allowed_values.has(allowed_value):
+					return Result.failure(&"invalid_catalog", "Whitelisted override values must be unique and inside their numeric bounds.")
+				allowed_values.append(allowed_value)
+			allowed_values.sort()
+			normalized_override["values"] = allowed_values
+		overrides[override_name] = normalized_override
 	var ordered_overrides := _ordered_dictionary(overrides)
+	var feature_policies: Dictionary = {}
+	if value.has("feature_data"):
+		if not value.feature_data is Dictionary or value.feature_data.size() > MAX_FEATURE_POLICIES_PER_ASSET:
+			return Result.failure(&"invalid_catalog", "Asset feature_data policies must be a bounded object keyed by feature ID.")
+		for feature_kind_variant: Variant in value.feature_data.keys():
+			var feature_kind := String(feature_kind_variant)
+			if not _is_dotted_id(feature_kind):
+				return Result.failure(&"invalid_catalog", "Feature policy keys must be lowercase dotted IDs.")
+			var policy_variant: Variant = value.feature_data[feature_kind_variant]
+			if not policy_variant is Dictionary:
+				return Result.failure(&"invalid_catalog", "Each feature policy must be an object.")
+			var policy_result := _normalize_feature_policy(policy_variant)
+			if not policy_result.ok:
+				return policy_result
+			feature_policies[feature_kind] = policy_result.data.policy
 	return Result.success({"asset": {
 		"scale_min": scale_min,
 		"scale_max": scale_max,
+		"min_catalog_minor": asset_minor,
 		"overrides": ordered_overrides,
+		"feature_data": _ordered_dictionary(feature_policies),
+	}})
+
+
+static func _normalize_feature_policy(value: Dictionary) -> Result:
+	if not _has_exact_keys(value, ["type", "min_count", "max_count", "target_asset_ids", "min_catalog_minor"]) \
+			or typeof(value.type) != TYPE_STRING or value.type != "ordered_refs" \
+			or not _is_integral_number(value.min_count, 1, MAX_FEATURE_REFERENCES) \
+			or not _is_integral_number(value.max_count, 1, MAX_FEATURE_REFERENCES) \
+			or not _is_integral_number(value.min_catalog_minor, 0, 65535) \
+			or not value.target_asset_ids is Array \
+			or value.target_asset_ids.is_empty() \
+			or value.target_asset_ids.size() > MAX_FEATURE_TARGET_ASSETS:
+		return Result.failure(&"invalid_catalog", "An ordered_refs policy needs bounded counts, target assets, and a catalog minor.")
+	var minimum := int(value.min_count)
+	var maximum := int(value.max_count)
+	if maximum < minimum:
+		return Result.failure(&"invalid_catalog", "Feature policy reference counts must be ordered.")
+	var target_asset_ids: Array[String] = []
+	for target_variant: Variant in value.target_asset_ids:
+		if typeof(target_variant) != TYPE_STRING or not _is_dotted_id(target_variant) \
+				or target_asset_ids.has(target_variant):
+			return Result.failure(&"invalid_catalog", "Feature policy target assets must be unique lowercase dotted IDs.")
+		target_asset_ids.append(target_variant)
+	target_asset_ids.sort()
+	return Result.success({"policy": {
+		"type": "ordered_refs",
+		"min_count": minimum,
+		"max_count": maximum,
+		"target_asset_ids": target_asset_ids,
+		"min_catalog_minor": int(value.min_catalog_minor),
 	}})
 
 
@@ -505,7 +653,7 @@ static func _normalize_chunk(value: Dictionary, expected_cell: Vector2i,
 		if not placement_variant is Dictionary:
 			return Result.failure(&"invalid_chunk", "Every placement must be an object.")
 		var placement_result := _normalize_placement(placement_variant, Vector2i(cell[0], cell[1]),
-			assets, require_registered_assets)
+			assets, require_registered_assets, schema_version)
 		if not placement_result.ok:
 			return placement_result
 		var placement: Dictionary = placement_result.data.placement
@@ -524,9 +672,14 @@ static func _normalize_chunk(value: Dictionary, expected_cell: Vector2i,
 
 
 static func _normalize_placement(value: Dictionary, expected_cell: Vector2i, assets: Dictionary,
-		require_registered_asset: bool) -> Result:
-	if not _has_exact_keys(value, ["placement_id", "asset_id", "position_m", "rotation_xyzw", "scale", "overrides"]):
-		return Result.failure(&"invalid_chunk", "Placement fields do not match schema version 1.")
+		require_registered_asset: bool, schema_version: int) -> Result:
+	var placement_keys: Array[String] = ["placement_id", "asset_id", "position_m", "rotation_xyzw", "scale", "overrides"]
+	if value.has("feature_data"):
+		if schema_version < SCHEMA_VERSION:
+			return Result.failure(&"invalid_chunk", "Placement feature_data requires schema version 2.")
+		placement_keys.append("feature_data")
+	if not _has_exact_keys(value, placement_keys):
+		return Result.failure(&"invalid_chunk", "Placement fields do not match the selected schema version.")
 	if typeof(value.placement_id) != TYPE_STRING or not _is_uuid(value.placement_id) \
 			or typeof(value.asset_id) != TYPE_STRING or not _is_dotted_id(value.asset_id):
 		return Result.failure(&"invalid_chunk", "placement_id must be a canonical UUID and asset_id a lowercase dotted ID.")
@@ -538,6 +691,16 @@ static func _normalize_placement(value: Dictionary, expected_cell: Vector2i, ass
 		if not assets.has(value.asset_id):
 			return Result.failure(&"missing_asset", "Asset %s is not registered in the runtime catalog." % value.asset_id)
 		asset = assets[value.asset_id]
+	var asset_feature_policies: Dictionary = asset.get("feature_data", {})
+	if not value.has("feature_data") and not asset_feature_policies.is_empty():
+		return Result.failure(&"invalid_chunk", "Asset %s requires a registered feature_data record." % value.asset_id)
+	var normalized_feature_data: Dictionary = {}
+	if value.has("feature_data"):
+		var feature_result := _normalize_feature_data(value.feature_data, value.placement_id,
+			asset_feature_policies, require_registered_asset)
+		if not feature_result.ok:
+			return feature_result
+		normalized_feature_data = feature_result.data.feature_data
 	var position: Array = _normalized_float_array(value.position_m)
 	for coordinate: float in position:
 		if absf(coordinate) > MAX_POSITION_METERS:
@@ -580,15 +743,87 @@ static func _normalize_placement(value: Dictionary, expected_cell: Vector2i, ass
 			var allowed: Dictionary = asset.overrides[key_variant]
 			if number < allowed.min or number > allowed.max:
 				return Result.failure(&"invalid_chunk", "Placement override %s is outside the registered range." % key_variant)
+			if allowed.has("values") and not allowed["values"].has(number):
+				return Result.failure(&"invalid_chunk", "Placement override %s is not one of its registered numeric values." % key_variant)
 		overrides[key_variant] = number
-	return Result.success({"placement": {
+	var normalized_placement := {
 		"placement_id": value.placement_id,
 		"asset_id": value.asset_id,
 		"position_m": position,
 		"rotation_xyzw": rotation,
 		"scale": scale,
 		"overrides": _ordered_dictionary(overrides),
+	}
+	if value.has("feature_data"):
+		normalized_placement.feature_data = normalized_feature_data
+	return Result.success({"placement": normalized_placement})
+
+
+static func _normalize_feature_data(value: Variant, placement_id: String,
+		asset_feature_policies: Dictionary, require_registered_asset: bool) -> Result:
+	if not value is Dictionary or not _has_exact_keys(value, ["kind", "ordered_refs"]):
+		return Result.failure(&"invalid_chunk", "feature_data must contain only kind and ordered_refs.")
+	if typeof(value.kind) != TYPE_STRING or not _is_dotted_id(value.kind):
+		return Result.failure(&"invalid_chunk", "feature_data.kind must be a lowercase dotted ID.")
+	var policy: Dictionary = asset_feature_policies.get(value.kind, {})
+	if require_registered_asset and policy.is_empty():
+		return Result.failure(&"invalid_chunk", "The placement asset does not declare this feature_data kind.")
+	if not value.ordered_refs is Array or value.ordered_refs.is_empty() \
+			or value.ordered_refs.size() > MAX_FEATURE_REFERENCES:
+		return Result.failure(&"invalid_chunk", "ordered_refs must contain 1 to %d typed references." % MAX_FEATURE_REFERENCES)
+	if not policy.is_empty() and (value.ordered_refs.size() < int(policy.min_count) \
+			or value.ordered_refs.size() > int(policy.max_count)):
+		return Result.failure(&"invalid_chunk", "ordered_refs is outside the registered feature policy count.")
+	var ordered_refs: Array[Dictionary] = []
+	var seen_placement_ids: Dictionary = {}
+	for reference_variant: Variant in value.ordered_refs:
+		if not reference_variant is Dictionary \
+				or not _has_exact_keys(reference_variant, ["level_id", "placement_id", "expected_asset_id"]):
+			return Result.failure(&"invalid_chunk", "Each ordered reference must contain only its level, placement, and expected asset IDs.")
+		var reference: Dictionary = reference_variant
+		if typeof(reference.level_id) != TYPE_STRING or not _is_uuid(reference.level_id) \
+				or typeof(reference.placement_id) != TYPE_STRING or not _is_uuid(reference.placement_id) \
+				or typeof(reference.expected_asset_id) != TYPE_STRING or not _is_dotted_id(reference.expected_asset_id):
+			return Result.failure(&"invalid_chunk", "Ordered references need canonical UUIDs and a stable dotted asset ID.")
+		if reference.placement_id == placement_id or seen_placement_ids.has(reference.placement_id):
+			return Result.failure(&"invalid_chunk", "An ordered reference list cannot contain itself or repeat a placement.")
+		if not policy.is_empty() and not policy.target_asset_ids.has(reference.expected_asset_id):
+			return Result.failure(&"invalid_chunk", "A referenced asset is outside the registered feature policy.")
+		seen_placement_ids[reference.placement_id] = true
+		ordered_refs.append({
+			"level_id": reference.level_id,
+			"placement_id": reference.placement_id,
+			"expected_asset_id": reference.expected_asset_id,
+		})
+	return Result.success({"feature_data": {
+		"kind": value.kind,
+		"ordered_refs": ordered_refs,
 	}})
+
+
+static func _validate_feature_references(placement_records: Dictionary, level_id: String) -> Result:
+	for placement_id_variant: Variant in placement_records.keys():
+		var placement: Dictionary = placement_records[placement_id_variant]
+		if not placement.has("feature_data"):
+			continue
+		var feature_data: Dictionary = placement.feature_data
+		for reference: Dictionary in feature_data.ordered_refs:
+			if reference.level_id != level_id:
+				return Result.failure(&"invalid_feature_reference", "Feature references must belong to the same authored level.")
+			var target: Dictionary = placement_records.get(reference.placement_id, {})
+			if target.is_empty():
+				return Result.failure(&"missing_feature_reference", "Referenced placement %s does not exist in the loaded level." % reference.placement_id)
+			if target.asset_id != reference.expected_asset_id:
+				return Result.failure(&"feature_asset_mismatch", "Referenced placement %s no longer matches its expected asset ID." % reference.placement_id)
+	return Result.success({})
+
+
+static func _required_catalog_minor_for_chunks(chunks: Dictionary, catalog: Dictionary) -> int:
+	var required := 0
+	for chunk_variant: Variant in chunks.values():
+		if chunk_variant is Dictionary:
+			required = maxi(required, required_catalog_minor_for_chunk(chunk_variant, catalog))
+	return required
 
 
 static func _ordered_manifest(value: Dictionary) -> Dictionary:
@@ -618,14 +853,20 @@ static func _ordered_manifest(value: Dictionary) -> Dictionary:
 static func _ordered_chunk(value: Dictionary) -> Dictionary:
 	var placements: Array[Dictionary] = []
 	for placement: Dictionary in value.placements:
-		placements.append({
+		var ordered_placement := {
 			"placement_id": placement.placement_id,
 			"asset_id": placement.asset_id,
 			"position_m": placement.position_m.duplicate(),
 			"rotation_xyzw": placement.rotation_xyzw.duplicate(),
 			"scale": float(placement.scale),
 			"overrides": _ordered_dictionary(placement.overrides),
-		})
+		}
+		if placement.has("feature_data"):
+			ordered_placement["feature_data"] = {
+				"kind": placement.feature_data.kind,
+				"ordered_refs": placement.feature_data.ordered_refs.duplicate(true),
+			}
+		placements.append(ordered_placement)
 	placements.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		return String(left.placement_id) < String(right.placement_id)
 	)

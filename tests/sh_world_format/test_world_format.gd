@@ -5,6 +5,8 @@ extends "res://tests/sandboxed_test.gd"
 ## godot --headless --path . --script res://tests/sh_world_format/test_world_format.gd
 
 const Format = preload("res://addons/sh_world_format/world_format.gd")
+const ROUTE_KIND := "station.balance_rope_route"
+const ROUTE_CATALOG_MINOR := 2
 const LEVEL_ID := "00000000-0000-4000-8000-000000000001"
 const REVISION_ID := "00000000-0000-4000-8000-000000000002"
 const PLACEMENT_ID := "00000000-0000-4000-8000-000000000003"
@@ -29,6 +31,8 @@ func _run() -> void:
 	_schema_and_codec(sample)
 	_validation_and_catalog(sample)
 	_integrity_and_stability(sample)
+	_v2_feature_data_codec(sample)
+	_generic_ordered_refs_portability(sample)
 	print("=== SH_WORLD_FORMAT: %d checks, %s ===" % [_checks, "FAILED" if _failed else "passed"])
 	quit(1 if _failed else 0)
 
@@ -214,7 +218,7 @@ func _validation_and_catalog(sample: Dictionary) -> void:
 		printerr("Missing environment returned: %s %s" % [missing_environment.code, missing_environment.detail])
 	_check(not missing_environment.ok and missing_environment.code == &"missing_environment"
 		and _read_count == calls_before, "Missing environment is detected before any chunk read")
-	var lower_minor := _catalog(true, true)
+	var lower_minor := _catalog(true, false)
 	lower_minor.minor = 1
 	var minor_mismatch := Format.read_level(_manifest_bytes(sample.manifest), Callable(self, "_read_chunk"), lower_minor)
 	_check(not minor_mismatch.ok and minor_mismatch.code == &"catalog_incompatible",
@@ -341,6 +345,302 @@ func _integrity_and_stability(sample: Dictionary) -> void:
 		"Nonfinite catalog ranges are rejected")
 
 
+func _v2_feature_data_codec(sample: Dictionary) -> void:
+	var route_id := "40000000-0000-4000-8000-000000000001"
+	var post_a_id := "40000000-0000-4000-8000-000000000002"
+	var post_b_id := "40000000-0000-4000-8000-000000000003"
+	var chunks := _feature_chunks(sample)
+	chunks[Vector2i(0, 0)].placements.append({
+		"placement_id": route_id,
+		"asset_id": "station.balance_rope",
+		"position_m": [8.0, 0.0, 8.0],
+		"rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+		"scale": 1.0,
+		"overrides": {},
+		"feature_data": {
+			"kind": "station.balance_rope_route",
+			"ordered_refs": [
+				{"level_id": LEVEL_ID, "placement_id": post_a_id, "expected_asset_id": "station.balance_rope_post"},
+				{"level_id": LEVEL_ID, "placement_id": post_b_id, "expected_asset_id": "station.balance_rope_post"},
+			],
+		},
+	})
+	chunks[Vector2i(-1, 0)].placements.append(_simple_placement(post_a_id,
+		"station.balance_rope_post", [12.0, 0.0, 12.0]))
+	chunks[Vector2i(0, -1)].placements.append(_simple_placement(post_b_id,
+		"station.balance_rope_post", [12.0, 0.0, 12.0]))
+	var revision := _feature_revision(sample, chunks)
+	var saved_files := _chunk_files
+	_chunk_files = revision.files
+	var loaded := Format.read_level(Format.encode_manifest(revision.manifest),
+		Callable(self, "_read_chunk"), _catalog(true, true))
+	_check(loaded.ok, "Version 2 reads ordered typed route refs across streamed cells")
+	if loaded.ok:
+		var normalized_route: Dictionary = loaded.data.chunks[Vector2i(0, 0)].placements[0]
+		_check(normalized_route.feature_data.kind == "station.balance_rope_route"
+			and normalized_route.feature_data.ordered_refs[0].placement_id == post_a_id
+			and normalized_route.feature_data.ordered_refs[1].placement_id == post_b_id,
+			"Route refs preserve stable IDs and authored order")
+	_check(Format.required_schema_version_for_chunk(chunks[Vector2i(0, 0)]) == Format.SCHEMA_VERSION,
+		"A typed feature record promotes its containing chunk to schema v2")
+	_check(Format.required_catalog_minor_for_chunk(chunks[Vector2i(0, 0)], _catalog(true, true)) == ROUTE_CATALOG_MINOR,
+		"A typed feature record requires its catalog-declared policy minor")
+	var route_manifest_without_requirement: Dictionary = revision.manifest.duplicate(true)
+	route_manifest_without_requirement.catalog.min_minor = 0
+	var no_minor_requirement := Format.read_level(Format.encode_manifest(route_manifest_without_requirement),
+		Callable(self, "_read_chunk"), _catalog(true, true))
+	_check(not no_minor_requirement.ok and no_minor_requirement.code == &"catalog_incompatible",
+		"A world must declare the catalog minor required by its asset feature policy")
+	var old_catalog := _catalog(true, true)
+	old_catalog.minor = 0
+	var policy_catalog := Format.read_level(Format.encode_manifest(revision.manifest),
+		Callable(self, "_read_chunk"), old_catalog)
+	_check(not policy_catalog.ok and policy_catalog.code == &"invalid_catalog",
+		"A catalog cannot advertise feature policy below its required minor version")
+	_check(Format.encode_chunk(chunks[Vector2i(0, 0)], Format.LEGACY_SCHEMA_VERSION).is_empty(),
+		"Version 1 rejects typed route data while preserving old placement records")
+	_chunk_files = saved_files
+
+	var route_without_data_chunks := _feature_chunks(sample)
+	route_without_data_chunks[Vector2i(0, 0)].placements.append(
+		chunks[Vector2i(0, 0)].placements[-1].duplicate(true))
+	route_without_data_chunks[Vector2i(0, 0)].placements[-1].erase("feature_data")
+	var route_without_data := _feature_revision(sample, route_without_data_chunks)
+	saved_files = _chunk_files
+	_chunk_files = route_without_data.files
+	var missing_feature_data := Format.read_level(Format.encode_manifest(route_without_data.manifest),
+		Callable(self, "_read_chunk"), _catalog(true, true))
+	_check(not missing_feature_data.ok and missing_feature_data.code == &"invalid_chunk",
+		"An asset that declares a feature policy cannot omit its feature data")
+	_chunk_files = saved_files
+
+	var collision_chunks := _feature_chunks(sample)
+	var bridge := _simple_placement("40000000-0000-4000-8000-000000000010",
+		"scenery.autumn_leaf_bridge", [20.0, 0.0, 20.0])
+	bridge.overrides = {"collision_mode": 2}
+	collision_chunks[Vector2i(0, 0)].placements.append(bridge)
+	var collision_revision := _feature_revision(sample, collision_chunks)
+	saved_files = _chunk_files
+	_chunk_files = collision_revision.files
+	var collision_result := Format.read_level(Format.encode_manifest(collision_revision.manifest),
+		Callable(self, "_read_chunk"), _catalog(true, true))
+	_check(collision_result.ok, "A registered static bridge accepts a whitelisted generated-collision mode")
+	_chunk_files = saved_files
+
+	var fractional_mode_chunks := _feature_chunks(sample)
+	var fractional_bridge := _simple_placement("40000000-0000-4000-8000-000000000011",
+		"scenery.autumn_leaf_bridge", [21.0, 0.0, 20.0])
+	fractional_bridge.overrides = {"collision_mode": 1.5}
+	fractional_mode_chunks[Vector2i(0, 0)].placements.append(fractional_bridge)
+	var fractional_revision := _feature_revision(sample, fractional_mode_chunks)
+	saved_files = _chunk_files
+	_chunk_files = fractional_revision.files
+	var fractional_result := Format.read_level(Format.encode_manifest(fractional_revision.manifest),
+		Callable(self, "_read_chunk"), _catalog(true, true))
+	_check(not fractional_result.ok and fractional_result.code == &"invalid_chunk",
+		"A collision enum rejects fractional values outside its numeric whitelist")
+	_chunk_files = saved_files
+
+	var wrong_asset_collision := _feature_chunks(sample)
+	var fungus := _simple_placement("40000000-0000-4000-8000-000000000012",
+		"scenery.fungus_block", [22.0, 0.0, 20.0])
+	fungus.overrides = {"collision_mode": 2}
+	wrong_asset_collision[Vector2i(0, 0)].placements.append(fungus)
+	_check(Format.encode_chunk(wrong_asset_collision[Vector2i(0, 0)]).is_empty() == false,
+		"Local encoding leaves runtime catalog policy to read_level")
+	var wrong_asset_revision := _feature_revision(sample, wrong_asset_collision)
+	saved_files = _chunk_files
+	_chunk_files = wrong_asset_revision.files
+	var wrong_asset_mode := Format.read_level(Format.encode_manifest(wrong_asset_revision.manifest),
+		Callable(self, "_read_chunk"), _catalog(true, true))
+	_check(not wrong_asset_mode.ok and wrong_asset_mode.code == &"invalid_chunk",
+		"Collision mode is not available on assets without an explicit catalog whitelist")
+	_chunk_files = saved_files
+
+	var foreign_level_chunks := _feature_chunks(sample)
+	foreign_level_chunks[Vector2i(0, 0)].placements.append(chunks[Vector2i(0, 0)].placements[-1].duplicate(true))
+	foreign_level_chunks[Vector2i(0, 0)].placements[-1].feature_data.ordered_refs[0].level_id = REVISION_ID
+	var foreign_level := _feature_revision(sample, foreign_level_chunks)
+	saved_files = _chunk_files
+	_chunk_files = foreign_level.files
+	var foreign_result := Format.read_level(Format.encode_manifest(foreign_level.manifest),
+		Callable(self, "_read_chunk"), _catalog(true, true))
+	_check(not foreign_result.ok and foreign_result.code == &"invalid_feature_reference",
+		"Route references cannot escape to another level")
+	_chunk_files = saved_files
+
+	var missing_post_chunks := _feature_chunks(sample)
+	missing_post_chunks[Vector2i(0, 0)].placements.append(chunks[Vector2i(0, 0)].placements[-1].duplicate(true))
+	missing_post_chunks[Vector2i(0, -1)].placements.clear()
+	var missing_post := _feature_revision(sample, missing_post_chunks)
+	saved_files = _chunk_files
+	_chunk_files = missing_post.files
+	var missing_result := Format.read_level(Format.encode_manifest(missing_post.manifest),
+		Callable(self, "_read_chunk"), _catalog(true, true))
+	_check(not missing_result.ok and missing_result.code == &"missing_feature_reference",
+		"A missing route endpoint is detected after all chunk payloads load")
+	_chunk_files = saved_files
+
+	var wrong_asset_chunks := _feature_chunks(sample)
+	wrong_asset_chunks[Vector2i(0, 0)].placements.append(chunks[Vector2i(0, 0)].placements[-1].duplicate(true))
+	wrong_asset_chunks[Vector2i(-1, 0)].placements.append(_simple_placement(post_a_id,
+		"station.balance_rope_post", [12.0, 0.0, 12.0]))
+	wrong_asset_chunks[Vector2i(0, -1)].placements.append(_simple_placement(post_b_id,
+		"station.balance_beam", [12.0, 0.0, 12.0]))
+	var wrong_asset := _feature_revision(sample, wrong_asset_chunks)
+	saved_files = _chunk_files
+	_chunk_files = wrong_asset.files
+	var wrong_asset_result := Format.read_level(Format.encode_manifest(wrong_asset.manifest),
+		Callable(self, "_read_chunk"), _catalog(true, true))
+	_check(not wrong_asset_result.ok and wrong_asset_result.code == &"feature_asset_mismatch",
+		"A route detects when a stable post ID resolves to a different asset")
+	_chunk_files = saved_files
+
+	var duplicate_route_chunk: Dictionary = chunks[Vector2i(0, 0)].duplicate(true)
+	duplicate_route_chunk.placements[0].feature_data.ordered_refs.append(
+		duplicate_route_chunk.placements[0].feature_data.ordered_refs[0].duplicate(true))
+	_check(Format.encode_chunk(duplicate_route_chunk).is_empty(),
+		"Feature records reject duplicate stable references")
+	var untyped_route_chunk: Dictionary = chunks[Vector2i(0, 0)].duplicate(true)
+	untyped_route_chunk.placements[0].feature_data = {
+		"kind": ROUTE_KIND,
+		"post_ids": "%s,%s" % [post_a_id, post_b_id],
+	}
+	_check(Format.encode_chunk(untyped_route_chunk).is_empty(),
+		"Feature records cannot pack stable IDs into an untyped string")
+
+	var new_beam_radius_chunks := _feature_chunks(sample)
+	var tuned_beam := _simple_placement("40000000-0000-4000-8000-000000000013",
+		"station.balance_beam", [24.0, 0.0, 20.0])
+	tuned_beam.overrides = {"beam_radius": 0.12}
+	new_beam_radius_chunks[Vector2i(0, 0)].placements.append(tuned_beam)
+	_check(Format.required_catalog_minor_for_chunk(
+		new_beam_radius_chunks[Vector2i(0, 0)], _catalog(true, true)) == ROUTE_CATALOG_MINOR,
+		"A used override policy promotes the required catalog minor")
+	var new_beam_radius_revision := _feature_revision(sample, new_beam_radius_chunks)
+	new_beam_radius_revision.manifest.catalog.min_minor = 0
+	saved_files = _chunk_files
+	_chunk_files = new_beam_radius_revision.files
+	var missing_beam_minor := Format.read_level(
+		Format.encode_manifest(new_beam_radius_revision.manifest),
+		Callable(self, "_read_chunk"), _catalog(true, true))
+	_check(not missing_beam_minor.ok and missing_beam_minor.code == &"catalog_incompatible",
+		"The codec requires the declared minor when a newer override is present")
+	_chunk_files = saved_files
+
+
+func _feature_chunks(sample: Dictionary) -> Dictionary:
+	var chunks: Dictionary = {}
+	for cell: Vector2i in sample.chunks.chunks_by_cell.keys():
+		chunks[cell] = sample.chunks.chunks_by_cell[cell].duplicate(true)
+	return chunks
+
+
+func _generic_ordered_refs_portability(sample: Dictionary) -> void:
+	var generic_kind := "example.ordered_link"
+	var owner_id := "60000000-0000-4000-8000-000000000001"
+	var target_a_id := "60000000-0000-4000-8000-000000000002"
+	var target_b_id := "60000000-0000-4000-8000-000000000003"
+	var generic_chunk := {
+		"cell": [0, 0],
+		"height_samples_m": _flat_heights(0.0),
+		"placements": [
+			{
+				"placement_id": owner_id,
+				"asset_id": "example.link_group",
+				"position_m": [2.0, 0.0, 2.0],
+				"rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+				"scale": 1.0,
+				"overrides": {},
+				"feature_data": {
+					"kind": generic_kind,
+					"ordered_refs": [
+						{"level_id": LEVEL_ID, "placement_id": target_a_id, "expected_asset_id": "example.anchor"},
+						{"level_id": LEVEL_ID, "placement_id": target_b_id, "expected_asset_id": "example.anchor"},
+					],
+				},
+			},
+			_simple_placement(target_a_id, "example.anchor", [4.0, 0.0, 4.0]),
+			_simple_placement(target_b_id, "example.anchor", [8.0, 0.0, 8.0]),
+		],
+	}
+	var generic_catalog := {
+		"id": "example.world_assets",
+		"major": 1,
+		"minor": 3,
+		"environments": {"example.field": true},
+		"assets": {
+			"example.link_group": {
+				"scale_min": 1.0,
+				"scale_max": 1.0,
+				"overrides": {},
+				"feature_data": {
+					generic_kind: {
+						"type": "ordered_refs",
+						"min_count": 1,
+						"max_count": 4,
+						"target_asset_ids": ["example.anchor"],
+						"min_catalog_minor": 3,
+					},
+				},
+			},
+			"example.anchor": {
+				"scale_min": 1.0,
+				"scale_max": 1.0,
+				"overrides": {},
+			},
+		},
+	}
+	var generic_bytes := Format.encode_chunk(generic_chunk)
+	var digest := Format.sha256_hex(generic_bytes)
+	var chunk_path := "chunks/%s.json" % digest
+	var manifest: Dictionary = sample.manifest.duplicate(true)
+	manifest.schema_version = Format.SCHEMA_VERSION
+	manifest.catalog = {"id": generic_catalog.id, "major": 1, "min_minor": 3}
+	manifest.environment = {"preset_id": "example.field"}
+	manifest.bounds_cells = {"min": [0, 0], "max": [0, 0]}
+	manifest.chunks = [{"cell": [0, 0], "file": chunk_path, "sha256": digest}]
+	var old_files := _chunk_files
+	_chunk_files = {chunk_path: generic_bytes}
+	var generic_result := Format.read_level(Format.encode_manifest(manifest),
+		Callable(self, "_read_chunk"), generic_catalog)
+	_check(generic_result.ok,
+		"A non-Chibi catalog can validate a bounded ordered_refs policy: %s" % generic_result.detail)
+	_check(Format.required_catalog_minor_for_chunk(generic_chunk, generic_catalog) == 3,
+		"The store helper derives the minor requirement from injected catalog policy")
+	_chunk_files = old_files
+
+
+func _feature_revision(sample: Dictionary, chunks: Dictionary) -> Dictionary:
+	var manifest: Dictionary = sample.manifest.duplicate(true)
+	manifest.schema_version = Format.SCHEMA_VERSION
+	manifest.catalog.min_minor = ROUTE_CATALOG_MINOR
+	var files: Dictionary = {}
+	for cell: Vector2i in chunks.keys():
+		var bytes := Format.encode_chunk(chunks[cell])
+		if bytes.is_empty():
+			return {"manifest": {}, "files": {}}
+		var digest := Format.sha256_hex(bytes)
+		var path := "chunks/%s.json" % digest
+		files[path] = bytes
+		for entry: Dictionary in manifest.chunks:
+			if entry.cell == [cell.x, cell.y]:
+				entry.file = path
+				entry.sha256 = digest
+	return {"manifest": manifest, "files": files}
+
+
+func _simple_placement(placement_id: String, asset_id: String, position: Array) -> Dictionary:
+	return {
+		"placement_id": placement_id,
+		"asset_id": asset_id,
+		"position_m": position,
+		"rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+		"scale": 1.0,
+		"overrides": {},
+	}
+
+
 func _sample_revision() -> Dictionary:
 	var cells: Array[Vector2i] = [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1)]
 	var chunks_by_cell: Dictionary = {}
@@ -394,12 +694,44 @@ func _catalog(with_correct_id: bool, with_asset: bool) -> Dictionary:
 		assets["station.balance_beam"] = {
 			"scale_min": 0.5,
 			"scale_max": 2.0,
-			"overrides": {"saturation": {"type": "number", "min": 0.0, "max": 1.0}},
+			"overrides": {
+				"saturation": {"type": "number", "min": 0.0, "max": 1.0},
+				"beam_radius": {"type": "number", "min": 0.05, "max": 1.0, "min_catalog_minor": 2},
+			},
 		}
 		assets[RENAMED_ASSET_ID] = {
 			"scale_min": 0.5,
 			"scale_max": 2.0,
 			"overrides": {"saturation": {"type": "number", "min": 0.0, "max": 1.0}},
+		}
+		assets["scenery.autumn_leaf_bridge"] = {
+			"scale_min": 0.5,
+			"scale_max": 2.0,
+			"min_catalog_minor": 2,
+			"overrides": {"collision_mode": {
+				"type": "number", "min": 0.0, "max": 2.0, "values": [0, 1, 2], "min_catalog_minor": 2,
+			}},
+		}
+		assets["station.balance_rope"] = {
+			"scale_min": 1.0,
+			"scale_max": 1.0,
+			"min_catalog_minor": 2,
+			"overrides": {},
+			"feature_data": {
+				ROUTE_KIND: {
+					"type": "ordered_refs",
+					"min_count": 2,
+					"max_count": 32,
+					"target_asset_ids": ["station.balance_rope_post"],
+					"min_catalog_minor": ROUTE_CATALOG_MINOR,
+				},
+			},
+		}
+		assets["station.balance_rope_post"] = {
+			"scale_min": 0.5,
+			"scale_max": 2.0,
+			"min_catalog_minor": 2,
+			"overrides": {},
 		}
 	return {
 		"id": "strawberryhollow.worldassets" if with_correct_id else "othergame.worldassets",
