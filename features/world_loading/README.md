@@ -30,6 +30,17 @@ Preparation and staging return `SHWorldFormat.Result`, with `ok`, `code`,
   `user://authored_worlds/`. It requires `world.json` and `chunks/`, rejects
   symbolic links in the source path and indexed chunk files, and never accepts
   absolute paths or caller-supplied file paths.
+- `local_revision_store(authorize_write = Callable())` opens the app-managed
+  repository under `user://authored_worlds/local/`. Supply a live game authority
+  callback for creation, rename or save. The default store is read-only.
+- `prepare_local_revision(level_id, expected = null, revision_id = "")` opens
+  a world under that repository by canonical level UUID. An empty revision ID
+  selects its current complete working head, including a recovered head. Pass
+  the stamp returned by `inspect_local(level_id).head` to reject a change since
+  inspection. A seed or named revision ID selects that historical checkpoint.
+  Preparation resolves the selected manifest and its shared payloads through
+  the same catalog and game entry as a pinned source. The result includes the
+  selected `revision_head`, its recovery flag and its `revision_source_kind`.
 - Successful preparation returns validated `manifest` and `chunks`, plus the
   trusted `catalog`, loaded `asset_scenes`, and `environment_resources` needed
   for staging. Treat this dictionary as an immutable snapshot.
