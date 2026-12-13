@@ -235,6 +235,7 @@ func create_local(seed_manifest: Dictionary, chunks: Dictionary) -> Result:
 		return _failure(&"invalid_catalog_requirement",
 			"The catalog requirement callback returned an invalid minor version.")
 	manifest["schema_version"] = maxi(int(seed_schema), _required_schema_version_for_chunks(chunks))
+	_promote_catalog_requirement(manifest, chunks)
 	var index: Array[Dictionary] = []
 	var payloads: Dictionary = {}
 	for cell: Vector2i in _sorted_cells(chunks.keys()):
@@ -397,6 +398,7 @@ func _publish_snapshot(level_id: String, current: Result, snapshot: Dictionary,
 		return _failure(&"invalid_snapshot", "Manifest schema_version must be a supported whole number.", current.head)
 	manifest["schema_version"] = maxi(maxi(int(requested_schema), int(previous_schema)),
 		_required_schema_version_for_chunks(chunks))
+	_promote_catalog_requirement(manifest, chunks)
 	var dirty_set: Dictionary = {}
 	for cell: Vector2i in dirty_cells:
 		dirty_set[cell] = true
@@ -1172,6 +1174,35 @@ func _required_schema_version_for_chunks(chunks: Dictionary) -> int:
 				version = int(helper_result)
 		required = maxi(required, version)
 	return required
+
+
+func _promote_catalog_requirement(manifest: Dictionary, chunks: Dictionary) -> void:
+	var catalog_value: Variant = manifest.get("catalog")
+	if not catalog_value is Dictionary:
+		return
+	var current_minor: Variant = catalog_value.get("min_minor")
+	if not _is_catalog_minor_number(current_minor):
+		return
+	var helper_variant: Variant = _codec.get(&"required_catalog_minor_for_chunk", Callable())
+	if not helper_variant is Callable or not helper_variant.is_valid():
+		return
+	var required_minor := 0
+	for chunk_variant: Variant in chunks.values():
+		if not chunk_variant is Dictionary:
+			continue
+		var helper_result: Variant = helper_variant.call(chunk_variant)
+		if _is_catalog_minor_number(helper_result):
+			required_minor = maxi(required_minor, int(helper_result))
+	catalog_value["min_minor"] = maxi(int(current_minor), required_minor)
+	manifest["catalog"] = catalog_value
+
+
+func _is_catalog_minor_number(value: Variant) -> bool:
+	if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+		return false
+	var numeric := float(value)
+	return is_finite(numeric) and floorf(numeric) == numeric \
+		and numeric >= 0.0 and numeric <= 65535.0
 
 
 func _is_schema_version_number(value: Variant) -> bool:

@@ -27,6 +27,7 @@ const WorldAuthoringFeatureAdapterScript: Script = preload("res://features/world
 const TerrainAuthoringAdapterScript: Script = preload("res://features/terrain/authoring/terrain_authoring_adapter.gd")
 const Terrain3DAdapterScript: Script = preload("res://addons/sh_terrain/terrain3d_adapter.gd")
 const TerrainBrushScript: Script = preload("res://addons/sh_terrain/brush.gd")
+const WorldFixtureRuntimeScript: Script = preload("res://features/world_editor/fixtures/world_fixture_runtime.gd")
 const WorldAuthoringServiceScript: Script = preload("res://features/world_authoring/world_authoring_service.gd")
 const WorldAuthoringPlaytestScript: Script = preload("res://features/world_authoring/world_authoring_playtest.gd")
 const WorldSaveServiceScript: Script = preload("res://features/living_world/world_save_service.gd")
@@ -49,6 +50,7 @@ var streamer: WorldChunkStreamer
 var terrain: Node3D
 var world_sky: Node
 var authoring_service: WorldAuthoringService
+var fixture_runtime: WorldFixtureRuntime
 
 var _world_data: Dictionary = {}
 var _render_snapshot: Dictionary = {}
@@ -78,6 +80,7 @@ var _observed_edits: WorldAuthoringEdits
 var _authoring_feature_adapters: Dictionary = {}
 var _edit_authority: AuthoringAuthority
 var _authoring_setup_error := ""
+var _fixture_runtime_setup_error := ""
 var _readiness_hold_serial := 1
 var _readiness_holds: Dictionary = {}
 var _handoff_serial := 1
@@ -107,6 +110,13 @@ func configure_candidate(prepared: Dictionary) -> void:
 	_source_kind = StringName(str(prepared.get("source_kind", "")))
 	_revision_source_kind = StringName(str(prepared.get("revision_source_kind", "")))
 	_edit_authority = AuthoringAuthority.new(get_instance_id())
+	fixture_runtime = WorldFixtureRuntimeScript.new() as WorldFixtureRuntime
+	fixture_runtime.name = "WorldFixtureRuntime"
+	add_child(fixture_runtime)
+	var fixture_setup_error := fixture_runtime.configure_world(self, _render_snapshot,
+		TERRAIN_COLLISION_MASK)
+	if not fixture_setup_error.is_empty():
+		_fixture_runtime_setup_error = "Fixture runtime rejected the validated world: %s." % fixture_setup_error
 	_revision_head = prepared.get("revision_head") as WorldRevisionStore.Head
 	_working_head = prepared.get("revision_working_head") as WorldRevisionStore.Head
 	if _source_kind == &"revision" and _revision_source_kind.is_empty():
@@ -137,6 +147,8 @@ func _physics_process(_delta: float) -> void:
 func stage_world() -> SHWorldFormat.Result:
 	var manifest: Dictionary = _world_data.get("manifest", {})
 	var chunks: Dictionary = _world_data.get("chunks", {})
+	if not _fixture_runtime_setup_error.is_empty():
+		return _fail_stage(&"fixture_runtime_unavailable", _fixture_runtime_setup_error)
 	if not _authoring_setup_error.is_empty():
 		return _fail_stage(&"authoring_workspace_unavailable", _authoring_setup_error)
 	if manifest.is_empty() or chunks.is_empty() or chunks.size() > MAX_STAGE_CELLS:
@@ -149,7 +161,8 @@ func stage_world() -> SHWorldFormat.Result:
 		return _fail_stage(&"runner_unavailable", "The trusted shared Chibi runner could not be staged.")
 	if not await _build_terrain(chunks):
 		return _fail_stage(&"terrain_unavailable", "Terrain3D could not stage the validated height regions.")
-	_build_streamer(chunks)
+	if not _build_streamer(chunks):
+		return _fail_stage(&"fixture_runtime_unavailable", "The authored fixture runtime could not attach to the placement streamer.")
 	var initial_cells := _initial_interest_cells(chunks, _spawn_position(manifest))
 	if not await _wait_for_cells_ready(initial_cells):
 		return _fail_stage(&"chunk_unavailable", "One or more validated placement cells could not become physics ready.")
@@ -278,6 +291,7 @@ func authoring_context() -> Dictionary:
 		"root": self,
 		"world_session": world_session,
 		"streamer": streamer,
+		"fixture_runtime": fixture_runtime,
 		"edits": edits,
 		"feature_adapters": _authoring_feature_adapters.values(),
 		"terrain_baseline_snapshot": _terrain_baseline_snapshot,
@@ -394,6 +408,12 @@ func end_playtest() -> bool:
 
 
 func _exit_tree() -> void:
+	# AuthoredWorldLoader temporarily detaches a validated candidate from its
+	# staging SubViewport before publishing it as current_scene. Preserve its
+	# route index across that handoff; the runtime is a child and needs explicit
+	# cleanup only when this world is genuinely leaving the SceneTree.
+	if fixture_runtime != null and not is_instance_valid(_staging_world_host):
+		fixture_runtime.close()
 	for token_value: Variant in _readiness_holds.keys():
 		_release_readiness_hold(int(token_value))
 	for lease_value: Variant in _handoff_leases.values():
@@ -859,6 +879,9 @@ func _on_authoring_committed(_receipt: WorldAuthoringEdits.Receipt) -> void:
 	if not streamer.finalize_factory_replacements(streamer_lease):
 		push_error("Authored world could not finalize a committed placement handoff.")
 		return
+	if fixture_runtime != null and not fixture_runtime.synchronize_snapshot(
+			_render_snapshot, _loaded_chunk_map()):
+		push_error("Authored world could not synchronize its committed fixture views.")
 	if lease.get("handoff_kind", &"move") == &"feature":
 		var adapter := lease.get("feature_adapter") as WorldAuthoringFeatureAdapter
 		var feature_lease: Variant = lease.get("feature_lease")
@@ -914,6 +937,8 @@ func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) 
 	var target := _canonical_snapshot(snapshot)
 	if target.is_empty() or not _snapshot_world_matches(target):
 		return false
+	if fixture_runtime != null and not fixture_runtime.validate_snapshot(target).is_empty():
+		return false
 	var changed: Array[Vector2i] = []
 	var all_cells := _sorted_unique_cells(_render_snapshot.get("chunks", {}).keys() \
 		+ target.get("chunks", {}).keys())
@@ -924,6 +949,9 @@ func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) 
 	if changed.is_empty() and terrain_cells.is_empty():
 		_render_snapshot = target
 		_asset_scenes = asset_scenes.duplicate()
+		if fixture_runtime != null and not fixture_runtime.synchronize_snapshot(
+				target, _loaded_chunk_map()):
+			push_error("Authored world could not synchronize fixture views for an unchanged snapshot.")
 		return true
 	var terrain_lease: Dictionary = {}
 	var runner_adjustment: Dictionary = {"ok": true, "adjust": false}
@@ -976,6 +1004,9 @@ func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) 
 		push_error("Authored world could not finalize a terrain snapshot replacement.")
 	if not streamer_lease.is_empty() and not streamer.finalize_factory_replacements(streamer_lease):
 		push_error("Authored world could not finalize a snapshot replacement.")
+	if fixture_runtime != null and not fixture_runtime.synchronize_snapshot(
+			_render_snapshot, _loaded_chunk_map()):
+		push_error("Authored world could not synchronize fixture views after a snapshot replacement.")
 	return true
 
 
@@ -1238,7 +1269,7 @@ func _build_terrain(chunks: Dictionary) -> bool:
 	return true
 
 
-func _build_streamer(chunks: Dictionary) -> void:
+func _build_streamer(chunks: Dictionary) -> bool:
 	_chunk_root = Node3D.new()
 	_chunk_root.name = "StreamedPlacementCells"
 	add_child(_chunk_root)
@@ -1249,11 +1280,27 @@ func _build_streamer(chunks: Dictionary) -> void:
 	add_child(streamer)
 	streamer.configure_factory(_chunk_root, _sorted_cells(chunks.keys()),
 		Callable(self, "_build_active_chunk"), CELL_SIZE_M)
+	if fixture_runtime == null or not fixture_runtime.bind_streamer(streamer):
+		return false
 	streamer.update_interest(_streaming_focus)
+	return true
 
 
 func _build_active_chunk(cell: Vector2i) -> Node3D:
 	return _build_chunk_from_snapshot(cell, _render_snapshot, _asset_scenes)
+
+
+func _loaded_chunk_map() -> Dictionary:
+	var loaded: Dictionary = {}
+	if not is_instance_valid(_chunk_root):
+		return loaded
+	for child: Node in _chunk_root.get_children():
+		if not child is Node3D or not child.has_meta(&"world_cell"):
+			continue
+		var cell: Variant = child.get_meta(&"world_cell")
+		if cell is Vector2i:
+			loaded[cell] = child
+	return loaded
 
 
 func _build_chunk_from_snapshot(cell: Vector2i, snapshot: Dictionary,
@@ -1264,6 +1311,7 @@ func _build_chunk_from_snapshot(cell: Vector2i, snapshot: Dictionary,
 	var chunk_data: Dictionary = chunks[cell]
 	var chunk_root := Node3D.new()
 	chunk_root.name = "Cell_%d_%d" % [cell.x, cell.y]
+	chunk_root.set_meta(&"world_cell", cell)
 	for placement: Dictionary in chunk_data.get("placements", []):
 		var asset_id := str(placement.get("asset_id", ""))
 		var packed: PackedScene = asset_scenes.get(asset_id) as PackedScene
@@ -1287,6 +1335,7 @@ func _build_chunk_from_snapshot(cell: Vector2i, snapshot: Dictionary,
 		instance.name = "Placement_%s" % str(placement.placement_id).replace("-", "_")
 		instance.set_meta(&"placement_id", str(placement.placement_id))
 		instance.set_meta(&"asset_id", asset_id)
+		instance.set_meta(&"world_placement_record", placement.duplicate(true))
 		var local_position: Array = placement.position_m
 		var quaternion: Array = placement.rotation_xyzw
 		instance.position = Vector3(float(local_position[0]), float(local_position[1]), float(local_position[2]))
@@ -1296,11 +1345,21 @@ func _build_chunk_from_snapshot(cell: Vector2i, snapshot: Dictionary,
 		instance.scale = Vector3.ONE * uniform_scale
 		if AuthoredWorldCatalog.is_meadow_vegetation_blocker(asset_id):
 			instance.add_to_group(&"meadow_vegetation_blocker")
-		if asset_id == "station.balance_beam" and placement.overrides.has("beam_length"):
-			instance.set("beam_length", float(placement.overrides.beam_length))
-		_add_designer_selection_proxy(instance, placement)
 		chunk_root.add_child(instance)
+		if fixture_runtime != null and not fixture_runtime.build_placement_runtime(
+				self, cell, placement, instance, _prepared_chunk_world_transform(cell)):
+			chunk_root.free()
+			return null
+		# Preflight asset-owned collision before adding the transient editor pick
+		# proxy, which the generic static-mesh builder correctly rejects.
+		_add_designer_selection_proxy(instance, placement)
 	return chunk_root
+
+
+func _prepared_chunk_world_transform(cell: Vector2i) -> Transform3D:
+	var final_cell_transform := Transform3D(Basis.IDENTITY,
+		Vector3(float(cell.x) * CELL_SIZE_M, 0.0, float(cell.y) * CELL_SIZE_M))
+	return global_transform * final_cell_transform
 
 
 func _add_designer_selection_proxy(instance: Node3D, placement: Dictionary) -> void:

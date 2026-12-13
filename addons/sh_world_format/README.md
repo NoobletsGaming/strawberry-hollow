@@ -11,8 +11,9 @@ runtime catalog.
 
 - Godot 4.7.2 or later in the Godot 4.7 API line.
 - No addon or runtime dependencies.
-- Format `sh_world`, schema versions 1 and 2. New terrain material samples use
-  version 2; version 1 remains byte-for-byte stable for legacy revisions.
+- Format `sh_world`, schema versions 1 and 2. Version 2 adds terrain material
+  samples and one catalog-declared ordered-reference record; version 1 remains
+  byte-for-byte stable for legacy revisions.
 - The addon has no runtime files to write. Callers decide where verified bytes
   are stored and when a fully validated revision becomes active.
 - Asset and environment aliases are reserved for a later schema version. In
@@ -73,13 +74,22 @@ may separate alphanumeric groups, as in `scenery.fungus_block` and
 - `environments: Dictionary` keyed by lowercase dotted preset ID
 - `assets: Dictionary` keyed by lowercase dotted asset ID; each value has
   `scale_min`, `scale_max`, and `overrides`
-- Each override definition has exactly `type: "number"`, `min`, and `max`.
+- Each override definition has `type: "number"`, `min`, and `max`; an optional
+  `values` array restricts the setting to a finite numeric whitelist. Asset
+  and override policies may specify `min_catalog_minor` when that ID or
+  setting requires a newer catalog.
+- An asset may declare an optional `feature_data` object keyed by dotted
+  feature IDs. Each policy has `type: "ordered_refs"`, `min_count`,
+  `max_count`, `target_asset_ids`, and `min_catalog_minor`. The codec supports
+  at most 8 policies per asset, 1–128 references per record, and 1–16 target
+  asset IDs per policy. Each count range must stay within 1–128, and the
+  catalog minor must satisfy every declared policy.
 
 The manifest requires the same catalog ID and major version, and runtime minor
 version greater than or equal to manifest `min_minor`. Referenced environments
 and assets must exist. Placement scale and numeric overrides must be in their
-registered ranges. Script names, resource paths, nonnumeric overrides, and
-unknown fields are rejected.
+registered ranges and any declared whitelist. Script names, resource paths,
+nonnumeric overrides, and unknown fields are rejected.
 
 ## Version 1 records
 
@@ -131,10 +141,10 @@ conversion to engine `Vector3` precision. Y remains a world-space metre value.
 Quaternion order is X, Y, Z, W and the quaternion must be unit length within
 `0.0001`. Placement UUIDs are unique across the entire revision.
 
-## Version 2 terrain material samples
+## Version 2 records
 
-Version 2 keeps the manifest envelope and placement records from version 1.
-It adds one optional field to a chunk:
+Version 2 keeps the manifest envelope and adds two bounded data fields. Chunks
+may include terrain material words:
 
 ```json
 {
@@ -150,13 +160,63 @@ It adds one optional field to a chunk:
 Terrain3D texture IDs, blend weight, and the auto-texture flag. Hole, navigation,
 and reserved low bits are rejected. A missing field means the level's loader
 uses its immutable seed material baseline; it does not mean an all-zero map.
-The `encode_chunk(chunk)` default chooses the minimum schema needed by the
-chunk, while `encode_chunk(chunk, version)` can select one explicitly. The v1
-chunk field order and bytes are unchanged.
+The same version allows a placement to carry `feature_data` only when its
+registered asset declares the matching policy. Its one wire type is an ordered
+list of stable placement references:
 
-Version 2 adds no generic placement extension bag. Placement records remain
-strict and unchanged; future bounded records must be explicit schema additions
-with catalog-declared policy.
+```json
+{
+  "kind": "example.ordered_link",
+  "ordered_refs": [
+    {
+      "level_id": "00000000-0000-4000-8000-000000000001",
+      "placement_id": "00000000-0000-4000-8000-000000000003",
+      "expected_asset_id": "example.anchor"
+    },
+    {
+      "level_id": "00000000-0000-4000-8000-000000000001",
+      "placement_id": "00000000-0000-4000-8000-000000000004",
+      "expected_asset_id": "example.anchor"
+    }
+  ]
+}
+```
+
+The record has exactly `kind` and `ordered_refs`; each reference has exactly
+`level_id`, `placement_id`, and `expected_asset_id`. References are distinct,
+ordered, and cannot point back to their owning placement. The catalog policy
+sets the record's count range and allowed target asset IDs. `read_level`
+checks that every referenced UUID belongs to the manifest's level, exists
+somewhere in the loaded chunks, and still has the referenced asset ID. An
+asset that declares feature policies must carry a matching record. The world
+manifest's `catalog.min_minor` must satisfy the minimum version of each used
+asset, override, and feature policy.
+
+For example, a portable catalog can declare the policy without using any
+game-specific class or resource:
+
+```gdscript
+"example.link_group": {
+	"scale_min": 1.0,
+	"scale_max": 1.0,
+	"overrides": {},
+	"feature_data": {
+		"example.ordered_link": {
+			"type": "ordered_refs",
+			"min_count": 1,
+			"max_count": 4,
+			"target_asset_ids": ["example.anchor"],
+			"min_catalog_minor": 3,
+		},
+	},
+}
+```
+
+There is no arbitrary placement extension bag. Future data remains a strict
+schema addition with catalog-declared policy. `encode_chunk(chunk)` chooses
+the minimum schema required by the chunk, while
+`encode_chunk(chunk, version)` can select one explicitly. The v1 chunk field
+order and bytes are unchanged.
 
 ## Cell math
 
@@ -194,6 +254,9 @@ negative boundary remainder may be clamped to the largest float32 below 64 m
 - `required_schema_version_for_chunk(chunk: Dictionary) -> int`: reports the
   minimum version implied by explicit v2 fields so revision stores can promote
   the manifest before writing. Strict validation remains in `encode_chunk`.
+- `required_catalog_minor_for_chunk(chunk: Dictionary, catalog: Dictionary = {}) -> int`:
+  reports the minimum catalog minor required by a typed feature record so
+  revision stores can promote the manifest requirement before writing.
 - `sha256_hex(bytes: PackedByteArray) -> String`: lowercase SHA-256 digest.
 - `is_canonical_uuid(value: Variant) -> bool` and
   `is_sha256_hex(value: Variant) -> bool`: shared spelling checks.
@@ -238,7 +301,8 @@ reproducible.
   100,000 m; scale is positive and at most 1,000.
 - Manifest and chunk objects reject unknown or missing fields. Numeric schema
   integers must be finite whole numbers and are normalized to `int`.
-- Catalog definitions allow only numeric overrides and bounded numeric ranges.
+- Catalog definitions allow numeric overrides with bounded ranges and optional
+  finite numeric whitelists; typed feature kinds are explicitly declared.
 - No filesystem paths other than the canonical content-addressed chunk path
   enter the codec. It never evaluates content as code or passes content to
   `ResourceLoader`.

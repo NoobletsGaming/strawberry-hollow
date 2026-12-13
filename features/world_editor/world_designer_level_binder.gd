@@ -7,6 +7,8 @@ const WORLD_COLLISION_MASK := AuthoredWorldRoot.TERRAIN_COLLISION_MASK
 const WORLD_FOCUS_RAY_LENGTH_M := 4096.0
 const PlacementWorldAuthoringAdapterScript := preload("res://features/world_editor/placement_world_authoring_adapter.gd")
 const PlacementPanelScript := preload("res://features/world_editor/world_designer_placement_panel.gd")
+const WorldFixtureAuthoringAdapterScript := preload("res://features/world_editor/fixtures/world_fixture_authoring_adapter.gd")
+const WorldFixturePanelScript := preload("res://features/world_editor/fixtures/world_fixture_panel.gd")
 const TerrainAuthoringAdapterScript := preload("res://features/terrain/authoring/terrain_authoring_adapter.gd")
 const TerrainPanelScript := preload("res://features/world_editor/world_designer_terrain_panel.gd")
 
@@ -23,7 +25,9 @@ var _authoring_authority: RefCounted
 var _authoring_edit_port: WorldDesignerEditPort
 var _authoring_feature_adapters: Array[WorldAuthoringFeatureAdapter] = []
 var _placement_authoring_adapter: WorldAuthoringFeatureAdapter
+var _fixture_authoring_adapter: WorldFixtureAuthoringAdapter
 var _placement_panel: WorldDesignerPlacementPanel
+var _fixture_panel: WorldFixturePanel
 var _terrain_authoring_adapter: WorldAuthoringFeatureAdapter
 var _terrain_panel: WorldDesignerTerrainPanel
 
@@ -49,9 +53,19 @@ func bind_authored_world(
 	_touch_hud = touch_hud
 	_runner_collision_rid = runner_collision_rid
 	_terrain = world_root.terrain
+	_fixture_authoring_adapter = WorldFixtureAuthoringAdapterScript.new() \
+		as WorldFixtureAuthoringAdapter
+	if _fixture_authoring_adapter == null:
+		return false
+	_fixture_authoring_adapter.setup_runtime(world_root.fixture_runtime)
+	if not world_root.register_authoring_feature_adapter(_fixture_authoring_adapter):
+		return false
 	_placement_authoring_adapter = PlacementWorldAuthoringAdapterScript.new() as WorldAuthoringFeatureAdapter
-	if _placement_authoring_adapter == null \
-			or not world_root.register_authoring_feature_adapter(_placement_authoring_adapter):
+	if _placement_authoring_adapter == null:
+		return false
+	(_placement_authoring_adapter as PlacementWorldAuthoringAdapter).setup_fixture_adapter(
+		_fixture_authoring_adapter)
+	if not world_root.register_authoring_feature_adapter(_placement_authoring_adapter):
 		return false
 	var terrain_context := world_root.authoring_context()
 	var baseline_value: Variant = terrain_context.get("terrain_baseline_snapshot", {})
@@ -314,6 +328,8 @@ func _on_editor_opened() -> void:
 		if _placement_panel.tool_selected.is_connected(_on_editor_tool_selected):
 			_placement_panel.tool_selected.disconnect(_on_editor_tool_selected)
 		_placement_panel.detach_from_editor()
+	if _fixture_panel != null and is_instance_valid(_fixture_panel):
+		_fixture_panel.detach_from_editor()
 	if _terrain_panel != null and is_instance_valid(_terrain_panel):
 		if _terrain_panel.tool_selected.is_connected(_on_editor_tool_selected):
 			_terrain_panel.tool_selected.disconnect(_on_editor_tool_selected)
@@ -327,6 +343,14 @@ func _on_editor_opened() -> void:
 		_placement_panel = null
 		push_warning("Designer placement catalog could not be attached.")
 	else:
+		_fixture_panel = WorldFixturePanelScript.new() as WorldFixturePanel
+		if _fixture_panel == null or not _fixture_panel.bind(self, _authored_root,
+				editor, _placement_panel.placement_tool()) \
+				or not _fixture_panel.attach_to_editor():
+			if is_instance_valid(_fixture_panel):
+				_fixture_panel.detach_from_editor()
+			_fixture_panel = null
+			push_warning("Designer fixture settings could not be attached.")
 		_terrain_panel = TerrainPanelScript.new() as WorldDesignerTerrainPanel
 		if _terrain_panel == null or not _terrain_panel.bind(self, _authored_root, editor,
 				Callable(_placement_panel, "select_placement_tool")) \
@@ -335,13 +359,18 @@ func _on_editor_opened() -> void:
 				_terrain_panel.detach_from_editor()
 			_terrain_panel = null
 			push_warning("Designer terrain tools could not be attached.")
-		else:
+		if not _placement_panel.tool_selected.is_connected(_on_editor_tool_selected):
 			_placement_panel.tool_selected.connect(_on_editor_tool_selected)
+		if _terrain_panel != null \
+				and not _terrain_panel.tool_selected.is_connected(_on_editor_tool_selected):
 			_terrain_panel.tool_selected.connect(_on_editor_tool_selected)
 		_placement_panel.select_placement_tool()
 
 
 func _on_editor_closed(_reason: StringName) -> void:
+	if _fixture_panel != null and is_instance_valid(_fixture_panel):
+		_fixture_panel.detach_from_editor()
+	_fixture_panel = null
 	if _terrain_panel != null and is_instance_valid(_terrain_panel):
 		if _terrain_panel.tool_selected.is_connected(_on_editor_tool_selected):
 			_terrain_panel.tool_selected.disconnect(_on_editor_tool_selected)
@@ -362,6 +391,9 @@ func _on_editor_closed(_reason: StringName) -> void:
 func _on_editor_tool_selected(feature_kind: StringName) -> void:
 	if feature_kind not in [&"placement", &"terrain"]:
 		return
+	if _fixture_panel != null and is_instance_valid(_fixture_panel) \
+			and feature_kind == &"placement":
+		_fixture_panel.refresh_selection()
 	if _terrain_panel != null and is_instance_valid(_terrain_panel):
 		_terrain_panel.set_active_feature(feature_kind)
 	if _placement_panel != null and is_instance_valid(_placement_panel):

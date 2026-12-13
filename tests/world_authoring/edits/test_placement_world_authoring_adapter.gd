@@ -3,6 +3,10 @@ extends "res://tests/sandboxed_test.gd"
 const AdapterScript := preload("res://features/world_editor/placement_world_authoring_adapter.gd")
 const OperationScript := preload("res://addons/sh_placement/types/sh_placement_operation.gd")
 const Format := preload("res://addons/sh_world_format/world_format.gd")
+const FixtureAdapterScript := preload("res://features/world_editor/fixtures/world_fixture_authoring_adapter.gd")
+const FixtureRuntimeScript := preload("res://features/world_editor/fixtures/world_fixture_runtime.gd")
+const FixturePolicy := preload("res://features/world_editor/fixtures/world_fixture_policy.gd")
+const PlacementReference := preload("res://features/world_editor/types/world_placement_reference.gd")
 
 var _checks := 0
 var _failures := 0
@@ -80,7 +84,118 @@ func _run() -> void:
 		_check(adapter.validate_patch(snapshot, oak_after, oak_plan).is_empty(),
 			"the catalog validates the complete tree and its saved footprint")
 
+	await _verify_linked_route_placement_changes()
+
 	_finish()
+
+
+func _verify_linked_route_placement_changes() -> void:
+	var route_world := Node3D.new()
+	root.add_child(route_world)
+	var runtime := FixtureRuntimeScript.new() as WorldFixtureRuntime
+	route_world.add_child(runtime)
+	var before := _route_snapshot()
+	await process_frame
+	_check(runtime.configure_world(route_world, before, 1).is_empty(),
+		"the placement adapter test configures a four-cell linked route")
+	var fixture_adapter := FixtureAdapterScript.new() as WorldFixtureAuthoringAdapter
+	fixture_adapter.setup_runtime(runtime)
+	var placement_adapter := AdapterScript.new() as PlacementWorldAuthoringAdapter
+	placement_adapter.setup_fixture_adapter(fixture_adapter)
+	var post_b_id := StringName("5b000000-0000-4000-8000-000000000004")
+	var move := OperationScript.transform_group([post_b_id], Vector3(0.5, 0.0, 0.0))
+	var plan := placement_adapter.build_patch_plan(move, before) \
+		as WorldAuthoringEdits.PatchPlan
+	_check(plan != null and plan.changed_cells == [Vector2i.ZERO, Vector2i(1, 0)]
+		and plan.read_cells.has(Vector2i(1, 1)) and plan.read_cells.has(Vector2i(0, 1)),
+		"moving a linked post rebuilds its route owner and readiness-checks unchanged endpoint cells")
+	if plan != null:
+		var after := _apply_plan(before, plan)
+		var route_record: Dictionary = after.chunks[Vector2i.ZERO].placements[0]
+		_check(route_record.feature_data.ordered_refs.size() == 4
+			and runtime.validate_snapshot(after).is_empty(),
+			"moving one post regenerates the same durable ordered route")
+		var preview_root := Node3D.new()
+		root.add_child(preview_root)
+		var lease: Variant = placement_adapter.stage_patch(preview_root,
+			before, after, plan)
+		var ropes := preview_root.find_children("*", "BalanceRope", true, false)
+		var route_preview := ropes[0] as BalanceRope if not ropes.is_empty() else null
+		var route_reference := PlacementReference.new(
+			StringName("5b000000-0000-4000-8000-000000000001"),
+			StringName(str(route_record.placement_id)), FixturePolicy.BALANCE_ROPE_ASSET)
+		var expected: Dictionary = runtime.route_geometry_for_reference(after, route_reference)
+		var matches_after_snapshot: bool = lease is Dictionary and route_preview != null \
+			and expected.get("ok", false) \
+			and route_preview.geometry.points.size() == expected.points.size()
+		if matches_after_snapshot:
+			for index in route_preview.geometry.points.size():
+				if not (route_preview.global_transform * route_preview.geometry.points[index]) \
+						.is_equal_approx(expected.points[index]):
+					matches_after_snapshot = false
+					break
+		_check(matches_after_snapshot,
+			"the placement preview regenerates rope geometry from moved post transforms")
+		if lease is Dictionary:
+			placement_adapter.rollback_patch(preview_root, lease)
+		preview_root.queue_free()
+	var deletion := OperationScript.delete([post_b_id])
+	var delete_plan := placement_adapter.build_patch_plan(deletion, before) \
+		as WorldAuthoringEdits.PatchPlan
+	var deleted := _apply_plan(before, delete_plan) if delete_plan != null else {}
+	var surviving_routes: Array[Dictionary] = []
+	if not deleted.is_empty():
+		for placement: Dictionary in deleted.chunks[Vector2i.ZERO].placements:
+			if str(placement.get("asset_id", "")) == String(FixturePolicy.BALANCE_ROPE_ASSET):
+				surviving_routes.append(placement)
+	_check(delete_plan != null and delete_plan.changed_cells.has(Vector2i.ZERO)
+		and surviving_routes.size() == 1
+		and surviving_routes[0].get("feature_data", {}).get("ordered_refs", []).size() == 3
+		and runtime.validate_snapshot(deleted).is_empty(),
+		"deleting a linked post atomically prunes its route link and rebuilds the owner cell")
+	runtime.close()
+	route_world.queue_free()
+	await process_frame
+
+
+func _route_snapshot() -> Dictionary:
+	var level_id := "5b000000-0000-4000-8000-000000000001"
+	var route_id := "5b000000-0000-4000-8000-000000000002"
+	var post_ids := [
+		"5b000000-0000-4000-8000-000000000003",
+		"5b000000-0000-4000-8000-000000000004",
+		"5b000000-0000-4000-8000-000000000005",
+		"5b000000-0000-4000-8000-000000000006",
+	]
+	var records: Array[Dictionary] = []
+	var cells := [Vector2i.ZERO, Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]
+	var positions := [Vector3(62.0, 0.0, 41.0), Vector3(2.0, 0.0, 41.0),
+		Vector3(2.0, 0.0, 0.0), Vector3(62.0, 0.0, 0.0)]
+	for index in post_ids.size():
+		records.append(_placement(post_ids[index], String(FixturePolicy.BALANCE_ROPE_POST_ASSET),
+			positions[index]))
+	var ordered_refs: Array[Dictionary] = []
+	for placement_id in post_ids:
+		ordered_refs.append({"level_id": level_id, "placement_id": placement_id,
+			"expected_asset_id": String(FixturePolicy.BALANCE_ROPE_POST_ASSET)})
+	var route := _placement(route_id, String(FixturePolicy.BALANCE_ROPE_ASSET),
+		positions[0])
+	route["feature_data"] = {"kind": String(FixturePolicy.BALANCE_ROPE_ROUTE_KIND),
+		"ordered_refs": ordered_refs}
+	var chunks := {
+		Vector2i.ZERO: {"placements": [route, records[0]]},
+		Vector2i(1, 0): {"placements": [records[1]]},
+		Vector2i(1, 1): {"placements": [records[2]]},
+		Vector2i(0, 1): {"placements": [records[3]]},
+	}
+	return {"manifest": {"level_id": level_id,
+		"bounds_cells": {"min": [0, 0], "max": [1, 1]}}, "chunks": chunks}
+
+
+func _placement(placement_id: String, asset_id: String, position: Vector3) -> Dictionary:
+	return {"placement_id": placement_id, "asset_id": asset_id,
+		"position_m": [position.x, position.y, position.z],
+		"rotation_xyzw": [0.0, 0.0, 0.0, 1.0], "scale": 1.0, "overrides": {}}
 
 
 func _snapshot() -> Dictionary:

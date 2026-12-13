@@ -3,6 +3,7 @@ extends "res://tests/sandboxed_test.gd"
 const TransformScript := preload("res://addons/sh_placement/scripts/sh_placement_transform.gd")
 const SelectionScript := preload("res://addons/sh_placement/scripts/sh_placement_selection.gd")
 const PreviewScript := preload("res://addons/sh_placement/scripts/sh_placement_preview.gd")
+const ColliderBuilder := preload("res://addons/sh_placement/scripts/sh_placement_mesh_collider_builder.gd")
 const OperationScript := preload("res://addons/sh_placement/types/sh_placement_operation.gd")
 
 var _checks := 0
@@ -63,10 +64,36 @@ func _run() -> void:
 	_check(preview.get_child_count() == 0,
 		"Clearing a candidate releases its preview instance")
 	preview.queue_free()
+	_verify_mesh_collider_builder()
 
 	_check_addon_boundary()
 	print("=== SH_PLACEMENT BOUNDARY: %d checks, %d failures ===" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _verify_mesh_collider_builder() -> void:
+	var fixture_root := Node3D.new()
+	root.add_child(fixture_root)
+	var visual_root := Node3D.new()
+	fixture_root.add_child(visual_root)
+	var visual := MeshInstance3D.new()
+	visual.mesh = BoxMesh.new()
+	visual.scale = Vector3(2.0, 1.0, 0.5)
+	visual_root.add_child(visual)
+	var collision_parent := Node3D.new()
+	fixture_root.add_child(collision_parent)
+	var result := ColliderBuilder.build(visual_root, collision_parent)
+	var host_layer := 1 << 7
+	var body := ColliderBuilder.make_body(result, host_layer)
+	if body != null:
+		collision_parent.add_child(body)
+	_check(result.succeeded and result.triangle_count > 0,
+		"The addon builds trimesh geometry from an ordinary Godot mesh")
+	_check(body != null and body.collision_layer == host_layer
+		and body.scale.is_equal_approx(Vector3.ONE),
+		"The host supplies the physics layer and the generated body stays unit scale")
+	if is_instance_valid(fixture_root):
+		fixture_root.free()
 
 
 func _preview_scene() -> PackedScene:
