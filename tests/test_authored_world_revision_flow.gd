@@ -82,6 +82,8 @@ func _run() -> void:
 		return
 	await _save_restart_marker(seed)
 	await _save_capture()
+	if exercise_atlas:
+		await _exercise_pinned_playtest(manifest)
 	_finish()
 
 
@@ -178,13 +180,7 @@ func _write_verification_catalog(manifest: Dictionary) -> String:
 	if not DirAccess.dir_exists_absolute(tests_dir) \
 			and DirAccess.make_dir_recursive_absolute(tests_dir) != OK:
 		return ""
-	var fixture_hash := FileAccess.get_sha256(BUNDLED_FIXTURE.path_join("world.json"))
-	var pin := {
-		"source_key": "origin_fixture",
-		"level_id": str(manifest.level_id),
-		"revision_id": str(manifest.revision_id),
-		"manifest_sha256": fixture_hash,
-	}
+	var pin := _fixture_pin(manifest)
 	var bad_pin := pin.duplicate(true)
 	bad_pin["manifest_sha256"] = "0".repeat(64)
 	var destinations := [
@@ -198,6 +194,23 @@ func _write_verification_catalog(manifest: Dictionary) -> String:
 	file.flush()
 	file.close()
 	return path
+
+
+func _fixture_pin(manifest: Dictionary) -> Dictionary:
+	return {
+		"source_key": "origin_fixture",
+		"level_id": str(manifest.level_id),
+		"revision_id": str(manifest.revision_id),
+		"manifest_sha256": FileAccess.get_sha256(BUNDLED_FIXTURE.path_join("world.json")),
+	}
+
+
+func _fixture_resource_hashes(manifest: Dictionary) -> Dictionary:
+	var hashes := {"world.json": FileAccess.get_sha256(BUNDLED_FIXTURE.path_join("world.json"))}
+	for chunk_ref: Dictionary in manifest.get("chunks", []):
+		var relative_path := str(chunk_ref.get("file", ""))
+		hashes[relative_path] = FileAccess.get_sha256(BUNDLED_FIXTURE.path_join(relative_path))
+	return hashes
 
 
 func _atlas_world_record(id: String, title: String, pin: Dictionary) -> Dictionary:
@@ -530,6 +543,98 @@ func _exercise_named_playtest(local_root: Node, seed: Dictionary) -> void:
 		"ending playtest restores the persistent local working view")
 	if player_scope != null:
 		root.get_node("SaveHub").call("close_player", player_scope)
+
+
+func _exercise_pinned_playtest(manifest: Dictionary) -> void:
+	var pin := _fixture_pin(manifest)
+	var repository_before := _fixture_resource_hashes(manifest)
+	var repository_hashes_valid: bool = repository_before.size() == manifest.chunks.size() + 1
+	for digest: Variant in repository_before.values():
+		repository_hashes_valid = repository_hashes_valid and not str(digest).is_empty()
+	if not _check(repository_hashes_valid, "hash the pinned manifest and every indexed chunk before playtest"):
+		return
+	var prepared := Loader.prepare_pinned(pin)
+	if not _check(prepared.ok, "shared loader prepares the same curated pinned source: %s" % prepared.detail):
+		return
+	var staged := await Loader.stage(prepared.data, self)
+	if not _check(staged.ok, "shared world entry stages the pinned playtest source: %s" % staged.detail):
+		return
+	var activation_error: Error = Loader.activate(staged.data, self)
+	if not _check(activation_error == OK,
+		"shared world entry activates the pinned playtest source (%s)" % error_string(activation_error)):
+		return
+	var pinned_root: Node = current_scene
+	if not await _wait_for_publication(pinned_root):
+		return
+	var context: Dictionary = pinned_root.call("authoring_context")
+	var session: WorldSession = context.get("world_session") as WorldSession
+	var save_service := WorldSaveService.of(session)
+	var save_hub := root.get_node_or_null("SaveHub")
+	var app_scope = save_hub.get("app") if save_hub != null else null
+	var app_before := _tree_hashes(ProjectSettings.globalize_path(str(app_scope.dir))) if app_scope != null else {}
+	var world_before := _tree_hashes(ProjectSettings.globalize_path(str(save_service.scope.dir))) \
+		if save_service != null else {}
+	var scopes_before: int = save_hub.call("world_scopes").size() if save_hub != null else 0
+	var local_revision_path := ProjectSettings.globalize_path(
+		"user://authored_worlds/local".path_join(_local_level_id))
+	var local_revisions_before := _tree_hashes(local_revision_path)
+	_check(context.get("source_kind") == &"pinned"
+		and context.get("authoring_service") == null
+		and WorldAuthoringService.of(session) == null
+		and not bool(context.get("can_edit", true)),
+		"pinned source starts read-only without a persistent revision writer")
+	if not _check(bool(pinned_root.call("begin_playtest", prepared.data)),
+		"pinned source opens a disposable playtest from the loader-validated snapshot"):
+		return
+	context = pinned_root.call("authoring_context")
+	var playtest: RefCounted = context.get("playtest") as RefCounted
+	var edits = context.get("edits")
+	var authority := context.get("authority") as RefCounted
+	if not _check(playtest != null and edits != null and authority != null
+		and context.get("source_kind") == &"playtest"
+		and context.get("playtest_source_kind") == &"pinned"
+		and context.get("authoring_service") == null,
+		"pinned playtest exposes only an isolated transaction workspace"):
+		return
+	var move := await _move_to(edits, authority, BEAM_PLACEMENT_ID,
+		Vector3(-1.0, 0.5, 2.0), "move beam across a chunk inside pinned playtest")
+	if move.is_empty():
+		return
+	_check(await _wait_for_live_beam(pinned_root, Vector3(-1.0, 0.5, 2.0)),
+		"pinned playtest move updates the live beam and active collision")
+	var playtest_workspace = playtest.get("workspace")
+	_check(not playtest_workspace.dirty_cells().is_empty(),
+		"pinned playtest records its move only in the disposable workspace")
+	if not _check(bool(pinned_root.call("reset_playtest")), "pinned playtest reset succeeds"):
+		return
+	_check(await _wait_for_live_beam(pinned_root, Vector3(8.0, 0.5, 2.0)),
+		"pinned reset restores the exact fixture beam position and collision")
+	_check(playtest_workspace.snapshot().chunks == prepared.data.chunks
+		and playtest_workspace.snapshot().manifest.revision_id == FIXTURE_REVISION_ID
+		and playtest_workspace.dirty_cells().is_empty(),
+		"pinned reset restores the exact fixture payload and clean revision")
+	if not _check(bool(pinned_root.call("end_playtest")), "pinned playtest exits without publishing"):
+		return
+	context = pinned_root.call("authoring_context")
+	var repository_after := _fixture_resource_hashes(manifest)
+	var local_revisions_after := _tree_hashes(local_revision_path)
+	var app_after := _tree_hashes(ProjectSettings.globalize_path(str(app_scope.dir))) if app_scope != null else {}
+	var world_after := _tree_hashes(ProjectSettings.globalize_path(str(save_service.scope.dir))) \
+		if save_service != null else {}
+	var scopes_after: int = save_hub.call("world_scopes").size() if save_hub != null else 0
+	_check(context.get("source_kind") == &"pinned"
+		and context.get("authoring_service") == null
+		and context.get("edits") == null
+		and not bool(context.get("can_edit", true)),
+		"exiting playtest returns to the original pinned read-only source")
+	_check(await _wait_for_live_beam(pinned_root, Vector3(8.0, 0.5, 2.0)),
+		"exiting pinned playtest leaves the source fixture beam live")
+	_check(repository_after == repository_before
+		and local_revisions_after == local_revisions_before,
+		"pinned playtest leaves bundled manifest, chunks and local revisions unchanged")
+	_check(app_after == app_before and world_after == world_before
+		and scopes_after == scopes_before,
+		"pinned playtest has no app, world-scope, or extra SaveHub effects")
 
 
 func _move_to(workspace, authority: RefCounted, placement_id: String,
