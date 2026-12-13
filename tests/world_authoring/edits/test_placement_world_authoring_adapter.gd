@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const AdapterScript := preload("res://features/world_editor/placement_world_authoring_adapter.gd")
 const OperationScript := preload("res://addons/sh_placement/types/sh_placement_operation.gd")

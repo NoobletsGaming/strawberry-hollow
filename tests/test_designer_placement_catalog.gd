@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Catalog := preload("res://features/world_loading/authored_world_catalog.gd")
 const SettingsScript := preload("res://settings/game_settings.gd")

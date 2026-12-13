@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const TransformScript := preload("res://addons/sh_placement/scripts/sh_placement_transform.gd")
 const SelectionScript := preload("res://addons/sh_placement/scripts/sh_placement_selection.gd")
