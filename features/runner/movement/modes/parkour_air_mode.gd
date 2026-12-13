@@ -109,7 +109,7 @@ static func request_jump(_actor: ParkourController) -> void:
 		"WallRun":
 			ParkourWallRunMode._start_wall_kick(_actor)
 		"LedgeHang", "LedgeShimmy":
-			_actor._request_ledge_traversal_jump()
+			ParkourLedgeTransferMode._request_ledge_traversal_jump(_actor)
 		"LedgeTransfer":
 			if _actor._ledge_transfer.launch_input_matches(_actor.chibi_input.move_vec):
 				_actor._ledge_transfer.request_two_hand_catch()

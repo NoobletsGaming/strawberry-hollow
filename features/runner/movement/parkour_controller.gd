@@ -850,7 +850,7 @@ func _physics_process(delta: float) -> void:
 		"LedgeCorner":
 			_update_ledge_corner(delta)
 		"LedgeTransfer":
-			_update_ledge_transfer(delta)
+			ParkourLedgeTransferMode._update_ledge_transfer(self, delta)
 		"MantleUp":
 			_update_mantle(delta)
 		"WallRun":
@@ -1163,179 +1163,18 @@ func _ledge_feet(edge: Vector3, wn: Vector3) -> Vector3:
 
 
 
-func _ledge_move_direction(move_input: Vector2) -> Vector3:
-	var camera_forward := camera_ctrl.get_forward_xz() if camera_ctrl != null else -global_transform.basis.z
-	var camera_right := camera_ctrl.get_right_xz() if camera_ctrl != null else global_transform.basis.x
-	return (camera_right * move_input.x - camera_forward * move_input.y).slide(Vector3.UP)
-
-
-func _ledge_transfer_hand_separation() -> float:
-	if pose_mod == null:
-		return 0.28
-	var offsets := pose_mod.get_wall_climb_limb_offsets()
-	if offsets.size() < 2:
-		return 0.28
-	return clampf(offsets[0].distance_to(offsets[1]), 0.18, 0.48)
-
-
-func _request_ledge_traversal_jump() -> void:
-	var raw_input := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
-	var upward_request := ParkourAirMode._has_upward_climb_input(self, raw_input)
-	if upward_request:
-		start_ledge_mantle()
-		return
-	if current_state != "LedgeHang":
-		return
-	if raw_input.length() >= 0.25 and absf(raw_input.x) < 0.35:
-		return
-	var blocked_direction := _ledge_transfer.get_blocked_shimmy_direction()
-	if blocked_direction.is_zero_approx():
-		return
-	var direction_sign := signf(blocked_direction.x)
-	if absf(raw_input.x) > 0.35 and raw_input.x * direction_sign < -0.28:
-		direction_sign = signf(raw_input.x)
-		if _try_start_shimmy(direction_sign):
-			return
-		if corner_turn_cooldown <= 0.0 and _try_start_ledge_corner(direction_sign):
-			return
-		_ledge_transfer.remember_blocked_shimmy_direction(direction_sign)
-		return
-	var samples := _sample_ledge_shimmy_path(
-		get_world_3d().direct_space_state, direction_sign,
-		config.ledge_shimmy_speed * config.ledge_shimmy_step_duration
-	)
-	if samples.size() >= 2:
-		_try_start_shimmy(direction_sign)
-		return
-	if corner_turn_cooldown <= 0.0 and _try_start_ledge_corner(direction_sign):
-		return
-	var direction := -ledge_wall_normal.cross(Vector3.UP).normalized() * direction_sign
-	if direction.is_zero_approx():
-		return
-	var hand_separation := _ledge_transfer_hand_separation()
-	var target := _ledge_transfer.find_best_target(
-		self, ledge_edge_point, ledge_wall_normal, ledge_support, direction,
-		Callable(self, "_ledge_feet"), Callable(self, "traversal_segment_clear"), hand_separation
-	)
-	if target.is_empty():
-		if current_state == "LedgeShimmy":
-			ParkourLedgeHangMode._hold_current_ledge(self)
-		return
-	if not _ledge_transfer.begin(
-		self, ledge_support, ledge_edge_point, ledge_wall_normal, global_position, target, direction,
-		direction_sign, hand_separation
-	):
-		return
-	_ledge_transfer.clear_blocked_shimmy_direction()
-	velocity = Vector3.ZERO
-	_play_anim("LedgeHang")
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeTransfer"))
 
 
 
 
-func _update_ledge_transfer(delta: float) -> void:
-	var move_input := chibi_input.move_vec if chibi_input != null else Vector2.ZERO
-	var previous_flight_progress := _ledge_transfer.progress
-	var was_committed := _ledge_transfer.committed
-	var opposite_held := _ledge_transfer.opposite_launch_input_matches(move_input)
-	var opposite_pressed := opposite_held and not _ledge_transfer_opposite_was_held
-	if _ledge_transfer.is_in_flight() and opposite_pressed:
-		_ledge_transfer.arm_one_hand_catch()
-	_ledge_transfer_opposite_was_held = opposite_held
-	var result := _ledge_transfer.advance(
-		delta, _ledge_move_direction(move_input), Callable(self, "_ledge_feet"),
-		Callable(self, "traversal_segment_clear")
-	)
-	var kind: StringName = result.get("kind", &"lost")
-	if kind == &"lost" or kind == &"missed":
-		ParkourLedgeHangMode._arm_auto_traversal_regrab_suppression(self)
-		ParkourLedgeHangMode._drop_ledge_traversal(self, result.get("velocity", _ledge_transfer.get_airborne_velocity()))
-		return
-	if kind == &"hold" or kind == &"move":
-		var target_feet: Vector3 = result.get("feet", global_position)
-		if not try_move_traversal(target_feet):
-			ParkourLedgeHangMode._drop_ledge_traversal(self, _ledge_transfer.get_airborne_velocity())
-			return
-		if _ledge_transfer.committed:
-			velocity = _ledge_transfer.get_airborne_velocity()
-			rotation.y = _ledge_transfer.get_facing_yaw()
-			if adaptive_grounded_movement and anim_ctrl != null:
-				_update_adaptive_ledge_flight(was_committed, previous_flight_progress)
-		return
-	if kind == &"cancel":
-		ledge_edge_point = result["edge"]
-		ledge_wall_normal = result["normal"]
-		ledge_support = result["support"]
-		ParkourLedgeHangMode._capture_ledge_local_frame(self)
-		velocity = Vector3.ZERO
-		if not try_move_traversal(result["feet"]):
-			ParkourLedgeHangMode._drop_ledge_traversal(self)
-			return
-		shimmy_path_samples.clear()
-		_shimmy_returning = false
-		_play_anim("LedgeHang")
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
-		return
-	if kind == &"caught":
-		ledge_edge_point = result["edge"]
-		ledge_wall_normal = result["normal"]
-		ledge_support = result["support"]
-		ledge_capsule_pad = 0.0
-		ParkourLedgeHangMode._capture_ledge_local_frame(self)
-		if not try_move_traversal(result["feet"]):
-			ParkourLedgeHangMode._drop_ledge_traversal(self, _ledge_transfer.get_airborne_velocity())
-			return
-		rotation.y = _ledge_transfer.get_facing_yaw()
-		velocity = Vector3.ZERO
-		ledge_hang_time = 0.0
-		shimmy_path_samples.clear()
-		_ledge_catch_snapshot = _ledge_transfer.make_contact_snapshot()
-		_ledge_catch_snapshot.phase = &"hang"
-		_ledge_catch_snapshot.active = true
-		_ledge_catch_snapshot.source_support = ledge_support
-		_ledge_catch_snapshot.source_local_anchor = _ledge_local_edge
-		_ledge_catch_snapshot.source_world_anchor = ledge_edge_point
-		_ledge_catch_snapshot.destination_support = ledge_support
-		_ledge_catch_snapshot.destination_local_anchor = _ledge_local_edge
-		_ledge_catch_snapshot.destination_world_anchor = ledge_edge_point
-		_ledge_catch_snapshot.progress = 1.0
-		_ledge_catch_snapshot.preload_progress = 1.0
-		_ledge_catch_snapshot.committed = true
-		_ledge_catch_snapshot.catch_hand_count = _ledge_transfer.catch_hand_count
-		_ledge_catch_snapshot_time = LEDGE_CATCH_SNAPSHOT_WINDOW
-		var catch_hand_count := _ledge_transfer.catch_hand_count
-		_ledge_one_hand_horizontal_release_sign = signf(move_input.x) \
-			if catch_hand_count == 1 and _ledge_transfer.opposite_launch_input_matches(move_input) else 0.0
-		_ledge_catch_settle_time = 0.14 if catch_hand_count == 2 else 0.0
-		_play_ledge_catch_animation()
-		if juice != null:
-			juice.play_sfx("LedgeGrab", 0.03)
-		_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
 
 
-func _play_ledge_catch_animation() -> void:
-	_adaptive_ledge_entry_duration = 0.0
-	if adaptive_grounded_movement and anim_ctrl != null \
-			and anim_ctrl.play_adaptive_traversal(&"climb_enter", 0.18, 0.10, 0.74):
-		current_anim_label = "LedgeHang"
-		_adaptive_ledge_entry_duration = 0.18
-	else:
-		_play_anim("LedgeHang")
 
 
-func _update_adaptive_ledge_flight(was_committed: bool, previous_progress: float) -> void:
-	var push_end := 0.30
-	var progress := _ledge_transfer.progress
-	if not was_committed:
-		var push_duration := _ledge_transfer.get_flight_duration() * push_end
-		anim_ctrl.play_adaptive_traversal(&"jump_start", push_duration, 0.09, 0.72)
-	if progress < push_end:
-		return
-	if previous_progress < push_end:
-		anim_ctrl.play_adaptive_traversal(&"jump_flight", 0.0, 0.10, 0.10)
-	var flight_pose := lerpf(0.10, 0.72, inverse_lerp(push_end, 1.0, progress))
-	anim_ctrl.set_adaptive_traversal_phase(&"jump_flight", flight_pose)
+
+
+
+
 
 
 

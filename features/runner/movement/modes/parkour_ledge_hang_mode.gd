@@ -28,7 +28,7 @@ static func try_grab_ledge(_actor: ParkourController, manual_drop_recatch: bool 
 	_actor.add_flow_boost(0.06)
 	if _actor.juice:
 		_actor.juice.play_sfx("LedgeGrab")
-	_actor._play_ledge_catch_animation()
+	ParkourLedgeTransferMode._play_ledge_catch_animation(_actor)
 	_actor._request_motion_transition_to(ParkourController.ParkourMotionGraph.state_id(&"LedgeHang"))
 	return true
 
