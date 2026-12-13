@@ -112,6 +112,28 @@ committed plant placements and their trusted painted origin, so a saved world
 does not depend on the designer's personal recipe library. Reopened authored
 plants continue to use the shared proximity response.
 
+## Terrain-aware Water
+
+In a local world, choose **Water** in the shared Designer tool selector. **Fill**
+adds water to the depression under the brush, up to just below its first known
+saddle. **Raise** and **Lower** adjust the selected connected pool; click, hold,
+or use the wheel over wet water to make one grouped edit. The wheel remains
+available to camera zoom over dry ground. **Drain** removes the selected
+connected pool. Each successful action uses the same world-edit history, so one
+Undo restores the whole basin change.
+
+Water volume follows the terrain. When a terrain stroke opens a trench between
+wet basins, the same staged edit redistributes their stored volume and refreshes
+the rendered surface and swimmer queries together. Closing the connection also
+settles the separated basins without losing volume. Saved water lives in the
+local revision and reopens through **My Worlds**. Existing scene water and the
+Chibi River tools remain available for authored pools and paths.
+
+Each water edit has a bounded working area of up to 16 terrain cells. The tool
+reports a refusal when the affected water reaches missing terrain, crosses an
+unknown edge, or exceeds the fixed solver budget. It does not infer an endless
+river or fill beyond the indexed authored area.
+
 ## Bounded editor previews
 
 The current Scene Builder dock handles object placement in the editor. [Interactive Meadow](../../features/vegetation/interactive_meadow/interactive_meadow.gd) reads paint across Terrain3D regions. It samples grass and flowers on a deterministic world grid and groups them into small batches. Brush and height edits queue nearby batches, and moving a stone refreshes its old and new footprints. The [terrain guide](../../features/terrain/woodland/README.md#painting-interactive-meadow) explains the designer workflow.

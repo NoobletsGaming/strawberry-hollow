@@ -42,16 +42,20 @@ else:
 Operations are `fill`, `raise`, `lower`, and `drain`. `fill` adds water to the
 selected depression up to a small margin below its first known spill edge.
 `raise` and `lower` take `level_delta_m`; `drain` removes the selected basin's
-water. `reconcile_terrain_patch(before, after)` conservatively redistributes
-stored volume after terrain changes. Its deterministic pair solver transfers
-water only when a sample surface overtops the shared terrain sill. If it cannot
-converge inside the fixed work budget, it returns an error and no patch.
+water. `reconcile_terrain_patch(before, after, changed_cells)` conservatively
+redistributes stored volume after terrain changes. Supply the changed terrain
+cells so a large world can keep the reconciliation local. Its deterministic
+solver transfers water only when a sample surface overtops the shared terrain
+sill. If the affected component cannot settle inside the fixed work budget,
+it returns an error and no patch.
 
 `sample_surface(snapshot, world_xz)` returns the exact nearest-sample wet mask,
 water surface, depth, and volume used by callers to keep rendering and swimmer
-queries aligned. `build_surface_map(snapshot)` creates an immutable lookup once;
+queries aligned. `build_surface_map(snapshot)` creates a sparse lookup map;
 `sample_surface_from_map(surface_map, world_xz)` then answers physics queries
-in constant time. `total_volume_m3(snapshot)` reports the normalized total.
+in constant time. `update_surface_map(surface_map, snapshot, changed_cells)`
+replaces only changed cell views and preserves remote wet cells. Use
+`total_volume_m3(snapshot)` to report the normalized total.
 Every successful patch contains complete changed chunk payloads, read cells,
 bounds, and deterministic diagnostics; it does not modify either input.
 
@@ -60,10 +64,11 @@ bounds, and deterministic diagnostics; it does not modify either input.
 `SHWaterModel` (`water_model.gd`) exposes:
 
 - `build_patch(snapshot, operation, world_xz, settings = {}) -> Result`
-- `reconcile_terrain_patch(before_snapshot, after_snapshot) -> Result`
+- `reconcile_terrain_patch(before_snapshot, after_snapshot, changed_cells = []) -> Result`
 - `settle_snapshot(snapshot) -> Result`
 - `sample_surface(snapshot, world_xz) -> Result`
 - `build_surface_map(snapshot) -> Result`
+- `update_surface_map(surface_map, snapshot, changed_cells) -> Result`
 - `sample_surface_from_map(surface_map, world_xz) -> Result`
 - `total_volume_m3(snapshot) -> Result`
 - operation constants `FILL`, `RAISE`, `LOWER`, and `DRAIN`
