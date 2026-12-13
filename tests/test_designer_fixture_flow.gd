@@ -13,6 +13,9 @@ const TITLE_SCENE := "res://ui/menu/main_menu.tscn"
 const LEVEL_ID := "9b92ecba-85bc-496e-b0cc-96dce0954e02"
 const REVISION_ID := "98010111-8e8e-400c-9a9f-24b9bd35effa"
 const MARKER_ID := "589d921e-5bc1-422c-8d69-000000000001"
+const BEAM_ID := "589d921e-5bc1-422c-8d69-000000000005"
+const BEAM_SOURCE_POSITION := Vector3(8.0, 0.5, 2.0)
+const BEAM_SEAM_POSITION := Vector3(-1.0, 0.5, 2.0)
 const RUNNER_CELL := Vector2i(0, 0)
 const FAR_CELL := Vector2i(-1, -1)
 const BEAM_OVERHANG_RUNNER_CELL := Vector2i(0, -1)
@@ -26,6 +29,37 @@ var _mobile_menu := false
 var _capture_dir := ""
 var _local_fixture_root := ""
 var _capture_prefix := "designer"
+var _seed_creation_allowed := true
+var _writable_level_id := ""
+
+
+class FixtureMoveTool:
+	extends ShWorldEditorTool
+
+	const MoveScript := preload("res://features/world_authoring/edits/world_authoring_edits.gd")
+
+	var move_intent: Variant
+	var cancel_reasons: Array[StringName] = []
+	var preview_requests := 0
+	var apply_requests := 0
+
+
+	func configure_move(placement_id: StringName, position: Vector3) -> void:
+		move_intent = MoveScript.MovePlacement.new(placement_id, position)
+
+
+	func request_move_preview() -> void:
+		preview_requests += 1
+		request_operation(ShWorldEditorOperation.preview(move_intent))
+
+
+	func request_apply() -> void:
+		apply_requests += 1
+		request_operation(ShWorldEditorOperation.apply(null))
+
+
+	func _on_cancel(reason: StringName) -> void:
+		cancel_reasons.append(reason)
 
 
 func _initialize() -> void:
@@ -59,7 +93,9 @@ func _run() -> void:
 		if not await _launch_origin_fixture_from_atlas():
 			_finish()
 			return
-		await _verify_live_fixture("curated-opted-in", false)
+		if not await _verify_live_fixture("curated-opted-in", false):
+			_finish()
+			return
 	else:
 		if not await _ensure_title(args.has("--native-qa")):
 			_finish()
@@ -70,6 +106,10 @@ func _run() -> void:
 		if not await _verify_live_fixture("local", true):
 			_finish()
 			return
+
+	if not await _run_disposable_writable_copy():
+		_finish()
+		return
 
 	_finish()
 
@@ -753,6 +793,347 @@ func _verify_spanning_beam_support_lease(label: String, world: Node, runner: Nod
 	await _wait_for_runner_grounded(read_view, 120, 6)
 
 
+func _run_disposable_writable_copy() -> bool:
+	var fixture := BUNDLED_FIXTURE if FileAccess.file_exists(BUNDLED_FIXTURE.path_join("world.json")) else SOURCE_FIXTURE
+	var source_hashes_before := _fixture_hashes(fixture)
+	if not _check(not source_hashes_before.is_empty(),
+			"capture the curated/source fixture manifest and chunk bytes before authoring"):
+		return false
+	var parsed_manifest: Variant = JSON.parse_string(FileAccess.get_file_as_string(fixture.path_join("world.json")))
+	if not _check(parsed_manifest is Dictionary, "read the source fixture for a disposable writable copy"):
+		return false
+	var manifest: Dictionary = parsed_manifest
+	var temp_root := "user://authored_worlds/phase163_writable_input_%d" % OS.get_process_id()
+	if not _copy_world(fixture, temp_root, manifest):
+		_check(false, "copy the fixture into an isolated input before creating its writable revision")
+		return false
+	var input_hashes_before := _fixture_hashes(temp_root)
+	var source_result := Loader.prepare_local(temp_root)
+	if not _check(source_result.ok,
+			"the shared loader validates the disposable seed input: %s" % source_result.detail):
+		return false
+	var seed_manifest: Dictionary = source_result.data.manifest.duplicate(true)
+	for reserved: String in ["level_id", "revision_id", "parent_revision_id", "chunks"]:
+		seed_manifest.erase(reserved)
+	_seed_creation_allowed = true
+	var seed_store = Loader.local_revision_store(Callable(self, "_authorize_disposable_seed"))
+	var created = seed_store.create_local(seed_manifest, source_result.data.chunks)
+	_seed_creation_allowed = false
+	if not _check(created.ok, "the #162 store creates a disposable UUID seed: %s" % created.detail):
+		return false
+	_writable_level_id = str(created.head.level_id)
+	_check(created.head.kind == &"seed" and created.head.generation == 0
+		and _writable_level_id != LEVEL_ID
+		and created.details.data.chunks.size() == FIXTURE_CELLS.size(),
+		"the writable copy has its own seed identity and all four signed fixture cells")
+	var opened := Loader.prepare_local_revision(_writable_level_id, created.head)
+	if not _check(opened.ok and opened.data.revision_source_kind == &"working",
+			"the shared loader reopens the created working head: %s" % opened.detail):
+		return false
+	var staged := await Loader.stage(opened.data, self)
+	if not _check(staged.ok, "the shared loader stages the writable revision: %s" % staged.detail):
+		return false
+	if not _check(Loader.activate(staged.data, self) == OK,
+			"the shared entry activates the disposable writable copy"):
+		return false
+	if not await _wait_for_authored_world("disposable writable revision"):
+		return false
+	_check(_fixture_hashes(fixture) == source_hashes_before,
+		"creating and opening the writable copy leaves curated/source bytes unchanged")
+	_check(_fixture_hashes(temp_root) == input_hashes_before,
+		"the raw disposable input remains unchanged beside its revision-store copy")
+	return await _exercise_writable_editor_session(source_hashes_before, fixture,
+		temp_root, input_hashes_before, created.head)
+
+
+func _exercise_writable_editor_session(source_hashes_before: Dictionary,
+		fixture: String, temp_root: String, input_hashes_before: Dictionary,
+		seed_head: RefCounted) -> bool:
+	var world := current_scene
+	var runner := world.get("runner") as Node3D
+	var streamer := world.get("streamer") as Node
+	var host := world.get_node_or_null("WorldDesignerHost")
+	var hud := runner.get("touch_hud") as Node if is_instance_valid(runner) else null
+	var console_hud := hud.get_node_or_null("HUDRoot/GameConsoleHUD") as Control if is_instance_valid(hud) else null
+	var console_session := hud.get_node_or_null("GameConsoleSession") if is_instance_valid(hud) else null
+	var registry: Object = console_session.get("registry") if is_instance_valid(console_session) else null
+	if not _check(is_instance_valid(runner) and is_instance_valid(streamer)
+			and is_instance_valid(host) and is_instance_valid(hud)
+			and is_instance_valid(console_hud) and is_instance_valid(registry),
+			"the writable revision composes the real runner, streamer, HUD and Designer host"):
+		return false
+	var policy := root.get_node_or_null("DeveloperConsolePolicy")
+	if not _check(is_instance_valid(policy) and bool(policy.call("is_developer_mode_enabled")),
+			"developer opt-in from the first fixture flow authorizes this disposable working copy"):
+		return false
+	var initial_context: Dictionary = world.call("authoring_context")
+	var edits: Object = initial_context.get("edits") as Object
+	var service: Object = initial_context.get("authoring_service") as Object
+	if not _check(initial_context.get("source_kind") == &"working"
+			and bool(initial_context.get("can_edit", false))
+			and is_instance_valid(edits) and is_instance_valid(service),
+			"the active local working head has #162 authority and a persistent save service"):
+		return false
+	var old_load_distance := float(streamer.get("load_distance"))
+	var old_unload_distance := float(streamer.get("unload_distance"))
+	streamer.set("load_distance", 8.0)
+	streamer.set("unload_distance", 16.0)
+	if not await _wait_for_loaded_cells(streamer, [RUNNER_CELL], 10_000):
+		_check(false, "writable fixture starts from only Chibi's cell for the pending preview probe")
+		return false
+	var edit_results: Array[WorldDesignerEditResult] = []
+	var edit_result_callback := func(result: WorldDesignerEditResult) -> void:
+		edit_results.append(result)
+	host.connect("edit_result", edit_result_callback)
+	if _mobile_menu:
+		await _submit_designer_by_touch(hud, console_hud, registry, host,
+			"writable fixture touch Console enters through the live HUD")
+	else:
+		await _submit_designer_by_keyboard(hud, console_hud, registry, host, true,
+			"writable fixture keyboard Console enters through the live HUD")
+	if not _check(bool(host.call("is_open")) and not bool(host.call("is_read_only")),
+			"the real Designer host exposes a writable working revision"):
+		streamer.set("load_distance", old_load_distance)
+		streamer.set("unload_distance", old_unload_distance)
+		return false
+	var editor := host.call("get_editor_session") as Node
+	var port := host.call("get_edit_port") as WorldDesignerEditPort
+	var authority := host.call("get_authority_context") as RefCounted
+	var toolbar := editor.get("toolbar") as Node
+	if not _check(is_instance_valid(editor) and is_instance_valid(port)
+			and is_instance_valid(authority) and is_instance_valid(toolbar),
+			"the game adapter supplies its live edit port, opaque authority and shell toolbar"):
+		return false
+	var seed_snapshot: Dictionary = edits.call("snapshot")
+	var seed_stamp: Variant = port.workspace_stamp()
+	var seed_current_head: RefCounted = service.call("current_head")
+	_check(seed_current_head.get("revision_id") == seed_head.get("revision_id")
+		and seed_snapshot.manifest.get("revision_id") == seed_head.get("revision_id"),
+		"Designer starts from the exact #162 working revision and optimistic stamp")
+
+	var cancelled_tool := FixtureMoveTool.new()
+	cancelled_tool.configure_move(StringName(BEAM_ID), BEAM_SEAM_POSITION)
+	if not _check(editor.call("set_active_tool", cancelled_tool),
+			"the writable editor accepts an injected test-only seam-move tool"):
+		return false
+	_check(not bool(world.call("is_streaming_cell_ready", Vector2i(-1, 0))),
+		"small test radii leave the seam destination pending before its preview")
+	cancelled_tool.request_move_preview()
+	var preview_pending := cancelled_tool.has_preview()
+	var dest_not_ready := not bool(world.call("is_streaming_cell_ready", Vector2i(-1, 0)))
+	_check(preview_pending and dest_not_ready,
+		"typed seam move enters async preparation while the signed destination chunk is pending")
+	var gesture_center := root.get_visible_rect().size * 0.5
+	_touch(gesture_center, true, 510)
+	_touch(gesture_center + Vector2(96.0, 0.0), true, 511)
+	_check(cancelled_tool.cancel_reasons.has(&"multitouch") and not cancelled_tool.has_preview(),
+		"a true second screen contact cancels the pending tool preview before any Apply")
+	_touch(gesture_center, false, 510)
+	_touch(gesture_center + Vector2(96.0, 0.0), false, 511)
+	_check(cancelled_tool.apply_requests == 0,
+		"multitouch cancellation sends no Apply operation")
+	var seam_destination := Vector2i(-1, 0)
+	if not await _wait_for_streaming_cell_ready(world, seam_destination, 15_000):
+		_check(false, "cancelled preparation reaches its held signed destination so cleanup can finish")
+		return false
+	if await _wait_for_loaded_cells(streamer, [RUNNER_CELL], 15_000):
+		_check(edits.call("snapshot") == seed_snapshot
+			and service.call("current_head").same_stamp(seed_current_head)
+			and edits.call("dirty_cells").is_empty(),
+			"cancelled pending preview releases its held cell without changing content or the revision head")
+	else:
+		_check(false, "cancelled preview releases its destination readiness lease after prepare unwinds")
+	if not _check(_workspace_stamps_equal(port.workspace_stamp(), seed_stamp),
+			"multitouch cancellation preserves the exact workspace stamp"):
+		return false
+
+	var permission_tool := FixtureMoveTool.new()
+	permission_tool.configure_move(StringName(BEAM_ID), BEAM_SEAM_POSITION)
+	_check(editor.call("set_active_tool", permission_tool),
+		"the test tool can be rearmed after its cancelled gesture")
+	permission_tool.request_move_preview()
+	if not await _wait_for_toolbar_status(toolbar, "Preview ready.", 15_000):
+		var toolbar_status := "<missing>"
+		var status_value: Variant = toolbar.get("status_label")
+		if status_value is Label:
+			toolbar_status = (status_value as Label).text
+		var latest_result := "none"
+		if not edit_results.is_empty():
+			var last_result: WorldDesignerEditResult = edit_results.back()
+			latest_result = "%s: %s" % [last_result.code, last_result.message]
+		_check(false, "the second seam preview becomes ready before its permission recheck (toolbar='%s', latest edit='%s')" % [toolbar_status, latest_result])
+		return false
+	var permission_result_start := edit_results.size()
+	policy.set("developer_mode_enabled_state", false)
+	permission_tool.request_apply()
+	if not await _wait_for_edit_result_count(edit_results, permission_result_start + 1, 5_000):
+		_check(false, "Apply rechecks the revoked developer permission through the real host")
+		return false
+	var permission_result: WorldDesignerEditResult = edit_results.back()
+	_check(not permission_result.succeeded and permission_result.code == &"denied"
+		and edits.call("snapshot") == seed_snapshot
+		and service.call("current_head").same_stamp(seed_current_head),
+		"live permission recheck denies Apply without a commit, dirty cell or new head")
+	for _frame in range(12):
+		if not bool(host.call("is_open")):
+			break
+		await process_frame
+	_check(not bool(host.call("is_open")),
+		"revoked developer access closes the active Designer shell")
+	policy.set("developer_mode_enabled_state", true)
+	if not _check(bool(policy.call("is_developer_mode_enabled")),
+			"the test restores the deliberate app-session developer opt-in"):
+		return false
+	if _mobile_menu:
+		await _submit_designer_by_touch(hud, console_hud, registry, host,
+			"touch Console reopens Designer after the permission recheck")
+	else:
+		await _submit_designer_by_keyboard(hud, console_hud, registry, host, true,
+			"keyboard Console reopens Designer after the permission recheck")
+	if not _check(bool(host.call("is_open")) and not bool(host.call("is_read_only")),
+			"the same local working revision regains write access after policy restoration"):
+		return false
+	editor = host.call("get_editor_session") as Node
+	port = host.call("get_edit_port") as WorldDesignerEditPort
+	authority = host.call("get_authority_context") as RefCounted
+	toolbar = editor.get("toolbar") as Node
+	var camera_rig := editor.get_node("CameraRig")
+	camera_rig.call("set_focus_point", Vector3(-32.0, runner.global_position.y, 32.0))
+	if not await _wait_for_loaded_cells(streamer, [Vector2i(-1, 0), RUNNER_CELL], 15_000):
+		_check(false, "the editor camera streams the signed destination beside Chibi's support cell")
+		return false
+	var move_tool := FixtureMoveTool.new()
+	move_tool.configure_move(StringName(BEAM_ID), BEAM_SEAM_POSITION)
+	if not _check(editor.call("set_active_tool", move_tool),
+			"the writable host installs its test-only signed seam move tool"):
+		return false
+	move_tool.request_move_preview()
+	if not await _wait_for_toolbar_status(toolbar, "Preview ready.", 15_000):
+		_check(false, "the signed seam move preview is ready before Apply")
+		return false
+	_check(edits.call("snapshot") == seed_snapshot,
+		"a ready preview remains transient until the injected tool requests Apply")
+	var commit_result_start := edit_results.size()
+	move_tool.request_apply()
+	if not await _wait_for_edit_result_count(edit_results, commit_result_start + 1, 15_000):
+		_check(false, "the host returns a commit receipt for the signed seam move")
+		return false
+	var commit_result: WorldDesignerEditResult = edit_results.back()
+	var committed_snapshot: Dictionary = edits.call("snapshot")
+	if not _check(commit_result.succeeded and commit_result.receipt_id >= 0
+			and committed_snapshot != seed_snapshot
+			and not edits.call("dirty_cells").is_empty(),
+			"the host commits the signed seam transaction and records its undo receipt"):
+		return false
+	_check(_placement_cell(committed_snapshot.chunks, BEAM_ID) == Vector2i(-1, 0)
+		and _count_placement(committed_snapshot.chunks, BEAM_ID) == 1,
+		"signed seam commit transfers the stable beam UUID into exactly cell (-1,0)")
+	_check(await _wait_for_fixture_beam(world, BEAM_SEAM_POSITION),
+		"the production adapter publishes the moved beam and active collision")
+	var undo_button := toolbar.get("undo_button") as BaseButton
+	if not _check(is_instance_valid(undo_button) and not undo_button.disabled,
+			"the committed receipt enables the shell's Undo command"):
+		return false
+	var undo_result_start := edit_results.size()
+	await _tap_control(undo_button, 512)
+	if not await _wait_for_edit_result_count(edit_results, undo_result_start + 1, 15_000):
+		_check(false, "Undo returns an inverse receipt")
+		return false
+	var undo_result: WorldDesignerEditResult = edit_results.back()
+	_check(undo_result.succeeded and undo_result.receipt_id >= 0
+		and undo_result.receipt_id != commit_result.receipt_id
+		and edits.call("snapshot") == seed_snapshot,
+		"Undo applies a distinct inverse receipt and restores the seed payload")
+	_check(await _wait_for_fixture_beam(world, BEAM_SOURCE_POSITION),
+		"Undo restores the source beam transform and collision")
+	var redo_button := toolbar.get("redo_button") as BaseButton
+	if not _check(is_instance_valid(redo_button) and not redo_button.disabled,
+			"the inverse receipt enables the shell's Redo command"):
+		return false
+	var redo_result_start := edit_results.size()
+	await _tap_control(redo_button, 513)
+	if not await _wait_for_edit_result_count(edit_results, redo_result_start + 1, 15_000):
+		_check(false, "Redo returns an inverse-of-inverse receipt")
+		return false
+	var redo_result: WorldDesignerEditResult = edit_results.back()
+	_check(redo_result.succeeded and redo_result.receipt_id >= 0
+		and redo_result.receipt_id != undo_result.receipt_id
+		and edits.call("snapshot") == committed_snapshot,
+		"Redo applies a distinct inverse receipt and restores the committed seam payload")
+	_check(await _wait_for_fixture_beam(world, BEAM_SEAM_POSITION),
+		"Redo restores the destination transform and collision")
+
+	var pre_save_head: RefCounted = service.call("current_head")
+	var named_outcome = service.call("save_named", "Designer Fixture Seam")
+	var named_head: RefCounted = named_outcome.get("head") as RefCounted
+	if not _check(bool(named_outcome.get("ok")) and is_instance_valid(named_head)
+			and named_head.get("kind") == &"named"
+			and int(named_head.get("generation")) > int(pre_save_head.get("generation")),
+			"the real authoring service publishes a named revision after Redo"):
+		return false
+	var named_store_result: Object = named_outcome.get("store_result") as Object
+	var named_store_details: Dictionary = named_store_result.get("details") if is_instance_valid(named_store_result) else {}
+	var written_cells: Array = named_store_details.get("written_cells", [])
+	_check(written_cells.has(Vector2i(-1, 0)) and written_cells.has(Vector2i(0, 0)),
+		"the named generation writes both changed signed seam owner payloads")
+	var inspect_store = Loader.local_revision_store()
+	var inspected = inspect_store.inspect_local(_writable_level_id)
+	_check(inspected.ok and inspected.head.same_stamp(named_head),
+		"the shared store reads back the named working head and receipt chain")
+	var reopened := Loader.prepare_local_revision(_writable_level_id, named_head, named_head.get("revision_id"))
+	if not _check(reopened.ok and reopened.data.revision_source_kind == &"named"
+			and reopened.data.manifest.revision_id == named_head.get("revision_id"),
+			"the shared loader resolves the exact named revision ID: %s" % reopened.detail):
+		return false
+	if host.is_connected("edit_result", edit_result_callback):
+		host.disconnect("edit_result", edit_result_callback)
+	var exit_button := toolbar.get("exit_button") as BaseButton
+	await _tap_control(exit_button, 514)
+	await process_frame
+	var reopened_stage := await Loader.stage(reopened.data, self)
+	if not _check(reopened_stage.ok, "the shared loader stages the saved named revision: %s" % reopened_stage.detail):
+		return false
+	if not _check(Loader.activate(reopened_stage.data, self) == OK,
+			"the shared entry reopens the saved named revision"):
+		return false
+	if not await _wait_for_authored_world("reopened named writable copy"):
+		return false
+	var reopened_world := current_scene
+	var reopened_context: Dictionary = reopened_world.call("authoring_context")
+	var reopened_head = reopened_context.get("revision_head")
+	_check(reopened_context.get("source_kind") == &"named"
+		and reopened_context.get("authoring_service") == null
+		and not bool(reopened_context.get("can_edit", true))
+		and reopened_head != null and reopened_head.revision_id == named_head.get("revision_id"),
+		"loader reopens the exact saved revision as a read-only named source")
+	_check(await _wait_for_fixture_beam(reopened_world, BEAM_SEAM_POSITION),
+		"reopened revision restores the committed beam transform and collision")
+	var reopened_host := reopened_world.get_node_or_null("WorldDesignerHost")
+	var reopened_runner := reopened_world.get("runner") as Node3D
+	var reopened_hud := reopened_runner.get("touch_hud") as Node
+	var reopened_console := reopened_hud.get_node("HUDRoot/GameConsoleHUD") as Control
+	var reopened_console_session := reopened_hud.get_node("GameConsoleSession")
+	var reopened_registry: Object = reopened_console_session.get("registry")
+	if _mobile_menu:
+		await _submit_designer_by_touch(reopened_hud, reopened_console, reopened_registry,
+			reopened_host, "touch Console opens the saved named source for read-only verification")
+	else:
+		await _submit_designer_by_keyboard(reopened_hud, reopened_console, reopened_registry,
+			reopened_host, true, "keyboard Console opens the saved named source for read-only verification")
+	_check(bool(reopened_host.call("is_open")) and bool(reopened_host.call("is_read_only")),
+		"the exact named revision reopens in a read-only Designer session")
+	if bool(reopened_host.call("is_open")):
+		var reopened_editor := reopened_host.call("get_editor_session") as Node
+		await _tap_control(reopened_editor.get("toolbar").get("exit_button") as BaseButton, 515)
+	var source_hashes_after := _fixture_hashes(fixture)
+	var input_hashes_after := _fixture_hashes(temp_root)
+	_check(source_hashes_after == source_hashes_before,
+		"signed edits and named save leave curated/source manifest and chunks byte-identical")
+	_check(input_hashes_after == input_hashes_before,
+		"signed edits and named save never mutate the disposable raw input copy")
+	return _failed == 0
+
+
 func _wait_for_runner_grounded(read_view: Object, max_frames: int, stable_frames_required: int) -> bool:
 	var grounded_frames := 0
 	for _frame in range(max_frames):
@@ -761,6 +1142,115 @@ func _wait_for_runner_grounded(read_view: Object, max_frames: int, stable_frames
 		if grounded_frames >= stable_frames_required:
 			return true
 	return false
+
+
+func _wait_for_toolbar_status(toolbar: Node, expected: String, timeout_ms: int) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while Time.get_ticks_msec() < deadline:
+		var status := toolbar.get("status_label") as Label
+		if is_instance_valid(status) and status.text == expected:
+			return true
+		await process_frame
+	return false
+
+
+func _wait_for_edit_result_count(results: Array[WorldDesignerEditResult],
+		expected_count: int, timeout_ms: int) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while Time.get_ticks_msec() < deadline:
+		if results.size() >= expected_count:
+			return true
+		await process_frame
+	return results.size() >= expected_count
+
+
+func _wait_for_fixture_beam(world: Node, expected_position: Vector3) -> bool:
+	var deadline := Time.get_ticks_msec() + 15_000
+	while Time.get_ticks_msec() < deadline:
+		await physics_frame
+		var placements := world.get_node_or_null("StreamedPlacementCells")
+		var beam := _find_placement_node(placements, BEAM_ID) as Node3D if is_instance_valid(placements) else null
+		if is_instance_valid(beam) and beam.global_position.distance_to(expected_position) < 0.05 \
+				and _has_enabled_collision(beam):
+			return true
+	return false
+
+
+func _find_placement_node(node: Node, placement_id: String) -> Node:
+	if not is_instance_valid(node):
+		return null
+	if str(node.get_meta("placement_id", "")) == placement_id:
+		return node
+	for child: Node in node.get_children():
+		var found := _find_placement_node(child, placement_id)
+		if found != null:
+			return found
+	return null
+
+
+func _has_enabled_collision(node: Node) -> bool:
+	if node is CollisionShape3D and (node as CollisionShape3D).shape != null \
+			and not (node as CollisionShape3D).disabled:
+		return true
+	for child: Node in node.get_children():
+		if _has_enabled_collision(child):
+			return true
+	return false
+
+
+func _fixture_hashes(fixture_root: String) -> Dictionary:
+	var hashes: Dictionary = {}
+	var manifest_path := fixture_root.path_join("world.json")
+	if not FileAccess.file_exists(manifest_path):
+		return hashes
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
+	if not parsed is Dictionary:
+		return hashes
+	hashes["world.json"] = FileAccess.get_sha256(manifest_path)
+	for chunk_ref: Dictionary in parsed.get("chunks", []):
+		var relative := str(chunk_ref.get("file", ""))
+		var path := fixture_root.path_join(relative)
+		if relative.is_empty() or not FileAccess.file_exists(path):
+			return {}
+		hashes[relative] = FileAccess.get_sha256(path)
+	return hashes
+
+
+func _authorize_disposable_seed(operation: StringName, _level_id: String) -> bool:
+	return _seed_creation_allowed and operation == &"create"
+
+
+func _workspace_stamps_equal(left_value: Variant, right_value: Variant) -> bool:
+	if not left_value is Object or not right_value is Object:
+		return false
+	var left := left_value as Object
+	var right := right_value as Object
+	for property_name: StringName in [&"world_id", &"workspace_epoch", &"base_revision_id", &"sequence"]:
+		if left.get(property_name) != right.get(property_name):
+			return false
+	return true
+
+
+func _count_placement(chunks: Dictionary, placement_id: String) -> int:
+	var count := 0
+	for chunk_value: Variant in chunks.values():
+		if not chunk_value is Dictionary:
+			continue
+		for placement: Dictionary in chunk_value.get("placements", []):
+			if str(placement.get("placement_id", "")) == placement_id:
+				count += 1
+	return count
+
+
+func _placement_cell(chunks: Dictionary, placement_id: String) -> Vector2i:
+	for cell_value: Variant in chunks.keys():
+		if not cell_value is Vector2i:
+			continue
+		var chunk: Dictionary = chunks[cell_value]
+		for placement: Dictionary in chunk.get("placements", []):
+			if str(placement.get("placement_id", "")) == placement_id:
+				return cell_value
+	return Vector2i(2147483647, 2147483647)
 
 
 func _release_probe_leases(world: Node, leases: Array[Vector2i]) -> void:
@@ -799,6 +1289,15 @@ func _wait_for_loaded_cells(streamer: Node, expected_cells: Array, timeout_ms: i
 			return true
 		await process_frame
 	return _loaded_cells(streamer) == expected_cells
+
+
+func _wait_for_streaming_cell_ready(world: Node, cell: Vector2i, timeout_ms: int) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while Time.get_ticks_msec() < deadline:
+		if bool(world.call("is_streaming_cell_ready", cell)):
+			return true
+		await process_frame
+	return bool(world.call("is_streaming_cell_ready", cell))
 
 
 func _loaded_cells(streamer: Node) -> Array:

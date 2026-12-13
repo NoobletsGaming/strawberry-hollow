@@ -14,6 +14,9 @@ var _runner_collision_rid: RID
 var _terrain: Node
 var _prior_clipmap_target: Variant
 var _clipmap_override_active := false
+var _authoring_workspace: WorldAuthoringEdits
+var _authoring_authority: RefCounted
+var _authoring_edit_port: WorldDesignerEditPort
 
 
 func bind_authored_world(
@@ -52,12 +55,66 @@ func bind_authored_world(
 	context.set_world_modal = Callable(touch_hud, "set_world_modal")
 	context.guard_system_back = Callable(touch_hud, "guard_system_back")
 	context.clear_gameplay_input = Callable(self, "_clear_runner_input")
+	var authoring_state := world_root.authoring_context()
+	_set_authoring_binding(authoring_state, false)
+	context.edit_port = _authoring_edit_port
+	context.authority_context = _authoring_authority
+	context.write_denial_reason = Callable(self, "_write_denial_reason")
 	bind(context)
 	if not bind_hud(touch_hud):
 		return false
 	opened.connect(_on_editor_opened)
 	closed.connect(_on_editor_closed)
+	if not world_root.authoring_context_changed.is_connected(_on_authoring_context_changed):
+		world_root.authoring_context_changed.connect(_on_authoring_context_changed)
 	return true
+
+
+func _on_authoring_context_changed(authoring_state: Dictionary) -> void:
+	_set_authoring_binding(authoring_state, true)
+
+
+func _set_authoring_binding(authoring_state: Dictionary, update_host: bool) -> void:
+	var workspace_value: Variant = authoring_state.get("edits")
+	var workspace := workspace_value as WorldAuthoringEdits if workspace_value is WorldAuthoringEdits else null
+	var authority_value: Variant = authoring_state.get("authority")
+	var authority := authority_value as RefCounted if authority_value is RefCounted else null
+	if workspace == _authoring_workspace and authority == _authoring_authority:
+		if update_host:
+			refresh_edit_permissions()
+		return
+	var next_port: WorldDesignerEditPort
+	if workspace != null and authority != null:
+		next_port = WorldDesignerEditPort.new(workspace)
+	_authoring_workspace = workspace
+	_authoring_authority = authority
+	_authoring_edit_port = next_port
+	if update_host:
+		update_edit_binding(_authoring_edit_port, _authoring_authority)
+
+
+func _write_denial_reason(_action: StringName) -> String:
+	if not is_instance_valid(_authored_root) or not _authored_root.is_inside_tree():
+		return "The authored world is changing."
+	var authoring_state := _authored_root.authoring_context()
+	if bool(authoring_state.get("can_edit", false)):
+		return ""
+	var reason := StringName(str(authoring_state.get("edit_block_reason", &"read_only_source")))
+	match reason:
+		&"developer_mode_required":
+			return "Developer access is disabled."
+		&"guest":
+			return "World editing is unavailable to guests."
+		&"recovery_ack_required":
+			return "World recovery must be acknowledged before editing."
+		&"session_not_running", &"world_not_ready":
+			return "The authored world is not ready for editing."
+		&"workspace_unavailable":
+			return "The world editing workspace is unavailable."
+		&"read_only_source":
+			return "This world is read-only."
+		_:
+			return "World editing is unavailable right now."
 
 
 func _check_designer_entry_policy() -> String:

@@ -30,7 +30,7 @@ var _preclose_complete := false
 var _edit_generation := 0
 var _edit_stage: StringName = &""
 var _active_preview_token := -1
-var _active_preview_stamp: Variant
+var _active_preview_stamp: WorldAuthoringEdits.Stamp
 var _pending_apply_requested := false
 var _pending_apply_token := -1
 
@@ -98,6 +98,46 @@ func get_editor_session() -> ShWorldEditorSession:
 
 func is_read_only() -> bool:
 	return not is_open() or not _write_denial_reason(&"preview").is_empty()
+
+
+func get_edit_port() -> WorldDesignerEditPort:
+	return _context.edit_port if _context != null else null
+
+
+func get_authority_context() -> RefCounted:
+	return _context.authority_context if _context != null else null
+
+
+## Replace a workspace capability when the authored root publishes a different
+## workspace or authority. Same-identity commit notifications retain history.
+func update_edit_binding(port: WorldDesignerEditPort, authority: RefCounted) -> void:
+	if _context == null:
+		return
+	if _context.edit_port == port and _context.authority_context == authority:
+		_refresh_write_access()
+		return
+	if is_open():
+		_editor.cancel_active_tool(&"workspace_replaced")
+	_cancel_active_preview(&"workspace_replaced")
+	_edit_generation += 1
+	_edit_stage = &""
+	_active_preview_token = -1
+	_active_preview_stamp = null
+	_pending_apply_requested = false
+	_pending_apply_token = -1
+	_undo_receipts.clear()
+	_redo_receipts.clear()
+	var previous_port := _context.edit_port
+	if previous_port != null:
+		previous_port.close()
+	_context.edit_port = port
+	_context.authority_context = authority
+	_update_history_state()
+	_refresh_write_access()
+
+
+func refresh_edit_permissions() -> void:
+	_refresh_write_access()
 
 
 ## The console checks developer opt-in and solo policy before dispatch. Repeat
@@ -195,6 +235,9 @@ func _begin_edit_preview(intent: Variant) -> void:
 	if _context.edit_port == null or _context.authority_context == null:
 		_report_failure(&"denied", "This world is read-only.")
 		return
+	if not intent is WorldAuthoringEdits.MovePlacement:
+		_report_failure(&"invalid", "That move request is invalid.")
+		return
 
 	_cancel_active_preview(&"preview_replaced")
 	_edit_generation += 1
@@ -202,8 +245,13 @@ func _begin_edit_preview(intent: Variant) -> void:
 	_edit_stage = &"preparing"
 	var port := _context.edit_port
 	var authority := _context.authority_context
-	var expected: Variant = port.workspace_stamp()
-	var preview: WorldDesignerEditResult = port.preview(intent, expected, authority)
+	var expected: WorldAuthoringEdits.Stamp = port.workspace_stamp()
+	if expected == null:
+		_edit_stage = &""
+		_report_failure(&"unavailable", "The world editing workspace is unavailable.")
+		return
+	var move_intent: WorldAuthoringEdits.MovePlacement = intent
+	var preview: WorldDesignerEditResult = port.preview(move_intent, expected, authority)
 	if generation != _edit_generation or not is_open():
 		return
 	if not _consume_edit_result(preview):
@@ -266,7 +314,7 @@ func _apply_edit_preview() -> void:
 	var generation := _edit_generation
 	var port := _context.edit_port
 	var authority := _context.authority_context
-	var expected: Variant = _active_preview_stamp
+	var expected: WorldAuthoringEdits.Stamp = _active_preview_stamp
 	var applied: WorldDesignerEditResult = await port.apply(token, expected, authority)
 	if generation != _edit_generation or not is_open():
 		return
@@ -341,7 +389,12 @@ func _apply_inverse(is_redo: bool) -> void:
 	var generation := _edit_generation
 	var port := _context.edit_port
 	var authority := _context.authority_context
-	var expected: Variant = port.workspace_stamp()
+	var expected: WorldAuthoringEdits.Stamp = port.workspace_stamp()
+	if expected == null:
+		_edit_stage = &""
+		source.append(receipt_id)
+		_report_failure(&"unavailable", "The world editing workspace is unavailable.")
+		return
 	var result: WorldDesignerEditResult = await port.apply_inverse(receipt_id, expected, authority)
 	if generation != _edit_generation or not is_open():
 		return

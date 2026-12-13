@@ -27,12 +27,16 @@ class FakeEditPort:
 	var inverse_receipts: Array[int] = []
 
 
-	func workspace_stamp() -> Variant:
-		return revision
+	func workspace_stamp() -> WorldAuthoringEdits.Stamp:
+		return WorldAuthoringEdits.Stamp.new(&"fixture-world", 1, &"fixture-base", revision)
 
 
-	func preview(intent: Variant, expected: Variant, _authority: RefCounted) -> WorldDesignerEditResult:
-		if expected != revision:
+	func preview(
+		_intent: WorldAuthoringEdits.MovePlacement,
+		expected: WorldAuthoringEdits.Stamp,
+		_authority: RefCounted
+	) -> WorldDesignerEditResult:
+		if expected.sequence != revision:
 			return WorldDesignerEditResult.failure(&"stale", "Workspace stamp changed.")
 		var token := next_token
 		next_token += 1
@@ -47,8 +51,10 @@ class FakeEditPort:
 		return WorldDesignerEditResult.success("Preview is ready.")
 
 
-	func apply(token: int, expected: Variant, _authority: RefCounted) -> WorldDesignerEditResult:
-		if expected != revision:
+	func apply(
+		token: int, expected: WorldAuthoringEdits.Stamp, _authority: RefCounted
+	) -> WorldDesignerEditResult:
+		if expected.sequence != revision:
 			return WorldDesignerEditResult.failure(&"stale", "Workspace stamp changed.")
 		applied_tokens.append(token)
 		revision += 1
@@ -61,10 +67,12 @@ class FakeEditPort:
 		cancelled_tokens.append(token)
 
 
-	func apply_inverse(receipt_id: int, expected: Variant, _authority: RefCounted) -> WorldDesignerEditResult:
+	func apply_inverse(
+		receipt_id: int, expected: WorldAuthoringEdits.Stamp, _authority: RefCounted
+	) -> WorldDesignerEditResult:
 		if hold_inverse:
 			await release_inverse
-		if expected != revision:
+		if expected.sequence != revision:
 			return WorldDesignerEditResult.failure(&"stale", "Workspace stamp changed.")
 		inverse_receipts.append(receipt_id)
 		revision += 1
@@ -76,7 +84,7 @@ class FakeEditPort:
 class FakeTool:
 	extends ShWorldEditorTool
 
-	func start_preview(payload: Variant) -> void:
+	func start_preview(payload: WorldAuthoringEdits.MovePlacement) -> void:
 		request_operation(ShWorldEditorOperation.preview(payload))
 
 
@@ -324,7 +332,7 @@ func _run() -> void:
 	_check(editor.set_active_tool(tool), "The host enables tools when policy and authority are present")
 
 	port.hold_prepare = true
-	tool.start_preview({"placement_id": "fixture-placement"})
+	tool.start_preview(WorldAuthoringEdits.MovePlacement.new(&"fixture-placement", Vector3.ZERO))
 	await process_frame
 	var fast_token: int = int(port.preview_tokens.back())
 	tool.start_apply()
@@ -367,7 +375,7 @@ func _run() -> void:
 		"The inverse transaction completes after a tokenless tool Cancel")
 
 	port.hold_prepare = true
-	tool.start_preview({"placement_id": "cancel-before-ready"})
+	tool.start_preview(WorldAuthoringEdits.MovePlacement.new(&"cancel-before-ready", Vector3.ZERO))
 	await process_frame
 	var cancelled_token: int = int(port.preview_tokens.back())
 	var applies_before_cancel := port.applied_tokens.size()
@@ -380,7 +388,7 @@ func _run() -> void:
 	_check(port.applied_tokens.size() == applies_before_cancel,
 		"A cancelled prepare cannot apply after its async wait returns")
 
-	tool.start_preview({"placement_id": "revoked-before-apply"})
+	tool.start_preview(WorldAuthoringEdits.MovePlacement.new(&"revoked-before-apply", Vector3.ZERO))
 	await _wait_frames(3)
 	var revoked_token: int = int(port.preview_tokens.back())
 	state["write_reason"] = "Write access was revoked."
@@ -391,7 +399,7 @@ func _run() -> void:
 	state["write_reason"] = ""
 
 	port.hold_prepare = true
-	tool.start_preview({"placement_id": "close-before-ready"})
+	tool.start_preview(WorldAuthoringEdits.MovePlacement.new(&"close-before-ready", Vector3.ZERO))
 	await process_frame
 	var closing_token: int = int(port.preview_tokens.back())
 	var result_count := {"count": 0}
@@ -423,6 +431,40 @@ func _run() -> void:
 	var denied_after_world_loss: ShConsoleResult = await fake_hud.designer_entry.call()
 	_check(not denied_after_world_loss.succeeded,
 		"The HUD entry callback refuses a changed or unavailable world")
+
+	state["active_reason"] = ""
+	var replacement_entry: ShConsoleResult = await fake_hud.designer_entry.call()
+	var replacement_editor := host.get_editor_session()
+	var replacement_tool := FakeTool.new()
+	_check(replacement_entry.succeeded and replacement_editor != null
+		and replacement_editor.set_active_tool(replacement_tool),
+		"A fresh editor can start before the workspace changes")
+	replacement_tool.start_preview(WorldAuthoringEdits.MovePlacement.new(
+		&"workspace-replacement-commit", Vector3.ZERO))
+	await _wait_frames(3)
+	replacement_tool.start_apply()
+	await _wait_frames(3)
+	_check(not host._undo_receipts.is_empty(),
+		"A committed edit creates session-scoped history before replacement")
+	port.hold_prepare = true
+	replacement_tool.start_preview(WorldAuthoringEdits.MovePlacement.new(
+		&"workspace-replacement-pending", Vector3.ZERO))
+	await process_frame
+	var replacement_pending_token: int = int(port.preview_tokens.back())
+	var replacement_port := FakeEditPort.new()
+	var replacement_authority := RefCounted.new()
+	host.update_edit_binding(replacement_port, replacement_authority)
+	_check(port.cancelled_tokens.has(replacement_pending_token)
+		and host._edit_stage == &""
+		and host._undo_receipts.is_empty() and host._redo_receipts.is_empty(),
+		"Workspace replacement cancels its preview and clears stale history")
+	port.hold_prepare = false
+	port.release_prepare.emit()
+	await _wait_frames(3)
+	_check(host._undo_receipts.is_empty() and host.get_edit_port() == replacement_port,
+		"A late result from the replaced workspace cannot restore old history")
+	if replacement_editor != null:
+		replacement_editor.close(&"requested")
 
 	await _restore_test_state(
 		clock, old_clock, old_scene, world_root, hud_layer, fake_hud
