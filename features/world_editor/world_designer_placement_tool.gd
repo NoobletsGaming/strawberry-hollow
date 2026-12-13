@@ -12,6 +12,7 @@ const TransformScript := preload("res://addons/sh_placement/scripts/sh_placement
 
 var selection := ShPlacementSelection.new()
 var selected_asset_id: StringName = &""
+var selected_rotation := Quaternion.IDENTITY
 var selection_query: Callable
 var preview_parent: Node3D
 var preview_scene: PackedScene
@@ -33,9 +34,14 @@ func _init() -> void:
 	selection.changed.connect(_on_selection_changed)
 
 
-func set_asset(asset_id: StringName) -> void:
+func set_asset(asset_id: StringName,
+		rotation: Quaternion = Quaternion.IDENTITY) -> void:
 	selected_asset_id = asset_id
+	selected_rotation = rotation.normalized() if rotation.is_finite() \
+			and rotation.length_squared() > 0.000001 else Quaternion.IDENTITY
 	select_mode = asset_id.is_empty()
+	if select_mode:
+		selected_rotation = Quaternion.IDENTITY
 	selection.clear()
 	_clear_placement_ghost()
 	bubble_hidden.emit()
@@ -45,6 +51,7 @@ func set_select_mode(enabled: bool) -> void:
 	select_mode = enabled
 	if enabled:
 		selected_asset_id = &""
+		selected_rotation = Quaternion.IDENTITY
 		_clear_placement_ghost()
 	selection.clear()
 	bubble_hidden.emit()
@@ -157,7 +164,7 @@ func _finish_pointer(intent: ShWorldEditorPointerIntent) -> void:
 			_last_anchor = focus.world_position
 			_update_placement_ghost(_last_anchor)
 			operation = ShPlacementOperation.place(selected_asset_id,
-				focus.world_position, Quaternion.IDENTITY, 100.0, snap_step)
+				focus.world_position, selected_rotation, 100.0, snap_step)
 			selected_asset_id = &""
 			select_mode = true
 	elif moved and not selection.is_empty() and focus.status == ShWorldEditorFocusResult.Status.HIT:
@@ -234,7 +241,7 @@ func _update_placement_ghost(world_position: Vector3) -> void:
 		var bounds := AuthoredWorldCatalog.footprint_local_bounds(record)
 		if bounds.size.y > 0.0:
 			snapped.y -= bounds.position.y
-	var world_transform := Transform3D(Basis.IDENTITY, snapped)
+	var world_transform := Transform3D(Basis(selected_rotation), snapped)
 	var local_transform := preview_parent.global_transform.affine_inverse() * world_transform
 	if not local_transform.is_finite():
 		return
