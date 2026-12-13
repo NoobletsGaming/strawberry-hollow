@@ -680,6 +680,8 @@ func _wait_for_publication(world: Node) -> bool:
 
 
 func _run_reopen_check() -> void:
+	if not await _boot_title_and_atlas():
+		return
 	var marker: Variant = JSON.parse_string(FileAccess.get_file_as_string(PROFILE_MARKER))
 	if not _check(marker is Dictionary and marker.get("level_id", "") != ""
 		and marker.get("revision_id", "") != "",
@@ -701,8 +703,9 @@ func _run_reopen_check() -> void:
 	var staged := await Loader.stage(prepared.data, self)
 	if not _check(staged.ok, "new process stages the exact saved revision: %s" % staged.detail):
 		return
-	if not _check(Loader.activate(staged.data, self) == OK,
-		"new process activates the exact local named source through the shared entry"):
+	var activation_error: Error = Loader.activate(staged.data, self)
+	if not _check(activation_error == OK,
+		"new process activates the exact local named source through the shared entry (%s)" % error_string(activation_error)):
 		return
 	var deadline := Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < deadline:
@@ -717,8 +720,8 @@ func _run_reopen_check() -> void:
 		and context.get("authoring_service") == null
 		and not bool(context.get("can_edit", true)),
 		"reopened named source is playable, exact and read-only")
-	_check(_verify_live_beam(current_scene, BEAM_PLACEMENT_ID),
-		"reopened named revision restores the committed beam and its active collision")
+	_check(await _wait_for_live_beam(current_scene, Vector3(1.0, 0.5, 1.0)),
+		"reopened named revision restores the exact beam position and active collision")
 	marker["process_restart_verified"] = true
 	_check(_write_bytes(ProjectSettings.globalize_path(PROFILE_MARKER),
 		JSON.stringify(marker, "\t").to_utf8_buffer()),
