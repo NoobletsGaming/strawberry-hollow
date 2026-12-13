@@ -127,7 +127,7 @@ static func _update_ledge_hang(_actor: ParkourController, delta: float) -> void:
 	if not _refresh_ledge_local_frame(_actor):
 		_drop_ledge_traversal(_actor)
 		return
-	if _actor.adaptive_grounded_movement and not _actor._ledge_supports_current_edge(true):
+	if _actor.adaptive_grounded_movement and not ParkourLedgeShimmyMode._ledge_supports_current_edge(_actor, true):
 		_drop_ledge_traversal(_actor)
 		return
 	if not _try_move_to_ledge(_actor, _actor.ledge_edge_point, _actor.ledge_wall_normal, _actor.ledge_capsule_pad):
@@ -146,7 +146,7 @@ static func _update_ledge_hang(_actor: ParkourController, delta: float) -> void:
 		move_in.x = 0.0
 	if absf(move_in.x) > 0.35 and _actor.ledge_shimmy_cooldown <= 0.0:
 		var sign_x := 1.0 if move_in.x > 0.0 else -1.0
-		if not _actor._try_start_shimmy(sign_x):
+		if not ParkourLedgeShimmyMode._try_start_shimmy(_actor, sign_x):
 			_actor._ledge_transfer.remember_blocked_shimmy_direction(sign_x)
 			_actor._ledge_transfer.remember_direction(move_in)
 			if _actor.corner_turn_cooldown <= 0.0 and _actor._try_start_ledge_corner(sign_x):

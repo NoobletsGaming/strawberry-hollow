@@ -30,18 +30,18 @@ static func _request_ledge_traversal_jump(_actor: ParkourController) -> void:
 	var direction_sign := signf(blocked_direction.x)
 	if absf(raw_input.x) > 0.35 and raw_input.x * direction_sign < -0.28:
 		direction_sign = signf(raw_input.x)
-		if _actor._try_start_shimmy(direction_sign):
+		if ParkourLedgeShimmyMode._try_start_shimmy(_actor, direction_sign):
 			return
 		if _actor.corner_turn_cooldown <= 0.0 and _actor._try_start_ledge_corner(direction_sign):
 			return
 		_actor._ledge_transfer.remember_blocked_shimmy_direction(direction_sign)
 		return
-	var samples := _actor._sample_ledge_shimmy_path(
+	var samples := ParkourLedgeShimmyMode._sample_ledge_shimmy_path(_actor,
 		_actor.get_world_3d().direct_space_state, direction_sign,
 		_actor.config.ledge_shimmy_speed * _actor.config.ledge_shimmy_step_duration
 	)
 	if samples.size() >= 2:
-		_actor._try_start_shimmy(direction_sign)
+		ParkourLedgeShimmyMode._try_start_shimmy(_actor, direction_sign)
 		return
 	if _actor.corner_turn_cooldown <= 0.0 and _actor._try_start_ledge_corner(direction_sign):
 		return
