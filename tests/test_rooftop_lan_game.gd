@@ -78,11 +78,26 @@ func _run_host() -> void:
 		return
 	if not await _open_session():
 		return
+	_check(await _until(func() -> bool: return _session_shows("Rooftop Gym", "Playing solo")),
+		"The solo Session page shows Rooftop Gym, daytime, and Playing solo")
+	var open_offered := current_scene.find_child("LanAccessButton", true, false) as Button
+	_check(open_offered != null and open_offered.is_visible_in_tree() and open_offered.text == "Open to LAN",
+		"The solo Strawberry tab offers Open to LAN")
+	await _capture("host-solo-session")
+	_check(not _visible_button(current_scene, "ChangeRegionButton"),
+		"Change Region is hidden while playing solo")
+	_mark("host-solo")
+	if not await _wait_mark("guest-refused", 60000):
+		return
+	_check(not _lan.is_host() and _lan.hosting_state == LanRuntime.HOSTING_SOLO,
+		"A refused join leaves the solo host without a listener")
+	if not await _open_to_lan():
+		return
 	_check(await _until(func() -> bool: return _session_shows("Rooftop Gym", HOST_NAME)),
-		"The Session page shows Rooftop Gym, daytime, and the local host")
+		"Once open to LAN, the Session page lists the local host")
+	await _capture("host-open-to-lan")
 	_check(not _visible_button(current_scene, "ChangeRegionButton"),
 		"Change Region is hidden when Rooftop is the only production LAN destination")
-
 	OS.set_environment(CATALOG_ENV, TEST_CATALOG)
 	var lan_session := current_scene.find_child("LanSession", true, false)
 	if lan_session != null:
@@ -91,14 +106,6 @@ func _run_host() -> void:
 		"The test-only second region exposes Change Region for transfer coverage")
 	_check(not _lan.request_region_transfer(&"first_steps"),
 		"A stale request for retired First Steps cannot start a LAN transfer")
-	_mark("host-solo")
-	if not await _wait_mark("guest-refused", 60000):
-		return
-	_check(not _lan.is_host() and _lan.hosting_state == LanRuntime.HOSTING_SOLO,
-		"A refused join leaves the solo host without a listener")
-	if not await _open_to_lan():
-		return
-	await _capture("host-open-to-lan")
 	_mark("host-public")
 	if not await _wait_mark("guest-joined"):
 		return
@@ -201,8 +208,11 @@ func _run_host() -> void:
 	var close_visible := func() -> bool: return _visible_button(current_scene, "CloseLanButton")
 	var back_to_solo := func() -> bool:
 		return _lan.hosting_state == LanRuntime.HOSTING_SOLO and not _lan.is_host()
-	_check(_press(current_scene, "LanAccessButton") and await _until(close_visible)
-			and _press_gui(current_scene, "CloseLanButton") and await _until(back_to_solo),
+	var dialog_ready := _press(current_scene, "LanAccessButton") and await _until(close_visible)
+	for _frame in 3:
+		await process_frame
+	await _capture("host-session-access")
+	_check(dialog_ready and _press_gui(current_scene, "CloseLanButton") and await _until(back_to_solo),
 		"Close LAN from the Strawberry tab returns the host to solo play")
 	_check(_lan.current_region_id == &"rooftop_gym" and await _port_is_free(),
 		"Closing LAN keeps the region attached and releases the LAN port")
