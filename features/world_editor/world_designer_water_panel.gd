@@ -25,6 +25,7 @@ var _tool: WorldDesignerWaterTool
 var _runtime: AuthoredTerrainWaterRuntime
 var _tray: PanelContainer
 var _header: HBoxContainer
+var _controls: HBoxContainer
 var _operation_picker: OptionButton
 var _level_step: SpinBox
 var _status: Label
@@ -142,15 +143,15 @@ func _build_ui() -> void:
 	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_header.add_child(_status)
-	var controls := HBoxContainer.new()
-	controls.name = "WaterControls"
-	controls.add_theme_constant_override("separation", 8)
-	column.add_child(controls)
+	_controls = HBoxContainer.new()
+	_controls.name = "WaterControls"
+	_controls.add_theme_constant_override("separation", 8)
+	column.add_child(_controls)
 	var operation_label := Label.new()
 	operation_label.text = "Operation"
 	operation_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	operation_label.add_theme_color_override("font_color", INK)
-	controls.add_child(operation_label)
+	_controls.add_child(operation_label)
 	_operation_picker = OptionButton.new()
 	_operation_picker.name = "WaterOperationPicker"
 	_operation_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -158,12 +159,12 @@ func _build_ui() -> void:
 	for label in OPERATION_LABELS:
 		_operation_picker.add_item(label)
 	_operation_picker.item_selected.connect(_on_operation_selected)
-	controls.add_child(_operation_picker)
+	_controls.add_child(_operation_picker)
 	var step_label := Label.new()
 	step_label.text = "Level step (m)"
 	step_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	step_label.add_theme_color_override("font_color", INK)
-	controls.add_child(step_label)
+	_controls.add_child(step_label)
 	_level_step = SpinBox.new()
 	_level_step.name = "WaterLevelStep"
 	_level_step.min_value = 0.01
@@ -174,7 +175,7 @@ func _build_ui() -> void:
 	_level_step.value_changed.connect(func(value: float) -> void:
 		if _tool != null:
 			_tool.set_level_step(value))
-	controls.add_child(_level_step)
+	_controls.add_child(_level_step)
 	_set_collapsed(_collapsed)
 
 
@@ -211,9 +212,8 @@ func _set_collapsed(value: bool) -> void:
 	_collapsed = value
 	if _collapse_button != null:
 		_collapse_button.text = "Water ▸" if value else "Water ▴"
-	var controls := _tray.get_node_or_null("VBoxContainer/WaterControls") if _tray != null else null
-	if is_instance_valid(controls):
-		controls.visible = not value
+	if is_instance_valid(_controls):
+		_controls.visible = not value
 	_layout_controls()
 
 
