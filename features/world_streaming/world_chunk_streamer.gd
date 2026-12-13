@@ -28,6 +28,7 @@ var _has_runner_position := false
 var _cell_leases: Dictionary = {}
 var _connected := false
 var _shutting_down := false
+var _replacement_busy := false
 
 
 ## Configure the transient scene view. Durable world data remains with the caller.
@@ -69,6 +70,184 @@ func configure_factory(
 	_factory_builder = build_chunk
 	_factory_mode = true
 	_finish_configuration(cell_size)
+
+
+## Stage fresh factory nodes for the ready cells in `cells`. The returned
+## lease keeps old nodes alive until either finalize or rollback. It does not
+## attach new nodes or change the published cell records.
+func stage_factory_replacements(
+	cells: Array[Vector2i],
+	build_chunk: Callable
+) -> Dictionary:
+	if not _factory_mode or not build_chunk.is_valid() or _replacement_busy:
+		return {}
+	var replacements: Dictionary = {}
+	var ordered_cells := cells.duplicate()
+	ordered_cells.sort_custom(func(left: Vector2i, right: Vector2i) -> bool:
+		if left.x == right.x:
+			return left.y < right.y
+		return left.x < right.x
+	)
+	for cell in ordered_cells:
+		if replacements.has(cell):
+			continue
+		var record: Dictionary = _records.get(cell, {})
+		var state: String = str(record.get("state", ""))
+		if state == "failed":
+			_rollback_staged_replacements(replacements)
+			return {}
+		if state != "ready":
+			replacements[cell] = {"before": null, "after": null}
+			continue
+		var before := record.get("chunk") as Node3D
+		if not is_instance_valid(before) or before.get_parent() != _chunk_root:
+			_rollback_staged_replacements(replacements)
+			return {}
+		var after_value: Variant = build_chunk.call(cell)
+		if not after_value is Node3D or not is_instance_valid(after_value) \
+				or (after_value as Node3D).get_parent() != null:
+			_free_unattached_factory_value(after_value)
+			_rollback_staged_replacements(replacements)
+			return {}
+		var after := after_value as Node3D
+		after.position = Vector3(float(cell.x) * _cell_size, 0.0, float(cell.y) * _cell_size)
+		replacements[cell] = {"before": before, "after": after}
+	return {
+		"owner_id": get_instance_id(),
+		"state": &"staged",
+		"cells": ordered_cells,
+		"replacements": replacements,
+		"builder": build_chunk,
+		"started_usec": Time.get_ticks_usec(),
+	}
+
+
+## Swap every staged owner in one main-thread phase, then wait for two physics
+## frames. Old nodes stay detached and recoverable until finalize or rollback.
+func commit_factory_replacements(lease: Dictionary) -> bool:
+	if not _replacement_lease_is_valid(lease, &"staged") or _replacement_busy:
+		return false
+	_replacement_busy = true
+	var replacements: Dictionary = lease.get("replacements", {})
+	for cell: Vector2i in lease.get("cells", []):
+		var record: Dictionary = _records.get(cell, {})
+		var current_state := str(record.get("state", ""))
+		var replacement: Dictionary = replacements.get(cell, {})
+		var before := replacement.get("before") as Node3D
+		if before == null:
+			if current_state == "ready":
+				before = record.get("chunk") as Node3D
+				var after_value: Variant = (lease.get("builder") as Callable).call(cell)
+				if not is_instance_valid(before) or before.get_parent() != _chunk_root \
+						or not after_value is Node3D or not is_instance_valid(after_value) \
+						or (after_value as Node3D).get_parent() != null:
+					_free_unattached_factory_value(after_value)
+					_rollback_staged_replacements(replacements)
+					_replacement_busy = false
+					return false
+				var after := after_value as Node3D
+				after.position = Vector3(float(cell.x) * _cell_size, 0.0, float(cell.y) * _cell_size)
+				replacement["before"] = before
+				replacement["after"] = after
+				replacements[cell] = replacement
+			elif current_state in ["requested", "queued", "attaching", "waiting_physics", "retry_wait"]:
+				_discard_unpublished_cell(cell)
+			continue
+		if current_state != "ready" or record.get("chunk") != before \
+				or before.get_parent() != _chunk_root:
+			_rollback_staged_replacements(replacements)
+			_replacement_busy = false
+			return false
+	lease["state"] = &"committing"
+	# Remove every old owner before attaching any replacement, so a stable
+	# placement ID and its collision bodies are never live twice.
+	for cell: Vector2i in lease.get("cells", []):
+		var replacement: Dictionary = replacements.get(cell, {})
+		var before := replacement.get("before") as Node3D
+		if not is_instance_valid(before):
+			continue
+		_chunk_root.remove_child(before)
+		var record: Dictionary = _records.get(cell, {})
+		record["state"] = "replacing"
+		_records[cell] = record
+	for cell: Vector2i in lease.get("cells", []):
+		var replacement: Dictionary = replacements.get(cell, {})
+		var after := replacement.get("after") as Node3D
+		if not is_instance_valid(after):
+			continue
+		_chunk_root.add_child(after)
+	for cell: Vector2i in lease.get("cells", []):
+		var replacement: Dictionary = replacements.get(cell, {})
+		if replacement.get("before") == null:
+			continue
+		var after := replacement.get("after") as Node3D
+		if not is_instance_valid(after) or after.get_parent() != _chunk_root:
+			rollback_factory_replacements(lease)
+			return false
+		if replacement.get("before") is Node3D:
+			var record: Dictionary = _records.get(cell, {})
+			record["state"] = "ready"
+			record["chunk"] = after
+			record["factory_chunk"] = after
+			record["ready_ms"] = _elapsed_ms(int(record.get("started_usec", Time.get_ticks_usec())))
+			_records[cell] = record
+	lease["state"] = &"committed"
+	return true
+
+
+## Finalize a successful swap after its data owner has committed. This releases
+## old nodes, publishes the normal streamer signals, and resumes queued work.
+func finalize_factory_replacements(lease: Dictionary) -> bool:
+	if not _replacement_lease_is_valid(lease, &"committed") or not _replacement_busy:
+		return false
+	var replacements: Dictionary = lease.get("replacements", {})
+	for cell: Vector2i in lease.get("cells", []):
+		var replacement: Dictionary = replacements.get(cell, {})
+		var before := replacement.get("before") as Node3D
+		var after := replacement.get("after") as Node3D
+		if is_instance_valid(before):
+			chunk_retiring.emit(cell, before)
+			if is_instance_valid(before) and before.get_parent() == null:
+				before.queue_free()
+		if is_instance_valid(after):
+			chunk_activated.emit(cell, after)
+	lease["state"] = &"finalized"
+	_replacement_busy = false
+	_reconcile_interest()
+	return true
+
+
+## Restore the detached old owners synchronously. Commit and rollback both
+## finish before the next physics step, so rejected edits cannot expose their
+## replacement bodies to gameplay.
+func rollback_factory_replacements(lease: Dictionary) -> bool:
+	if not _replacement_lease_is_valid(lease, [&"staged", &"committing", &"committed"]):
+		return false
+	var state := StringName(str(lease.get("state", "")))
+	var replacements: Dictionary = lease.get("replacements", {})
+	if state in [&"committing", &"committed"]:
+		for cell: Vector2i in lease.get("cells", []):
+			var replacement: Dictionary = replacements.get(cell, {})
+			var after := replacement.get("after") as Node3D
+			var before := replacement.get("before") as Node3D
+			if is_instance_valid(after) and after.get_parent() == _chunk_root:
+				_chunk_root.remove_child(after)
+			if is_instance_valid(before) and before.get_parent() == null:
+				_chunk_root.add_child(before)
+			var record: Dictionary = _records.get(cell, {})
+			if is_instance_valid(before):
+				record["state"] = "ready"
+				record["chunk"] = before
+				record["factory_chunk"] = before
+				_records[cell] = record
+			if is_instance_valid(after):
+				after.queue_free()
+	else:
+		_rollback_staged_replacements(replacements)
+	lease["state"] = &"rolled_back"
+	_replacement_busy = false
+	_reconcile_interest()
+	return true
 
 
 func _finish_configuration(cell_size: float) -> void:
@@ -122,7 +301,7 @@ func remove_peer_interest(peer_id: int) -> void:
 
 
 func _reconcile_interest() -> void:
-	if _shutting_down:
+	if _shutting_down or _replacement_busy:
 		return
 	if not is_instance_valid(_chunk_root) or _tree == null:
 		return
@@ -296,7 +475,7 @@ func _request_cell(cell: Vector2i, automatic_retry: bool = false) -> void:
 
 
 func _on_process_frame() -> void:
-	if _shutting_down:
+	if _shutting_down or _replacement_busy:
 		return
 	_poll_requests()
 	_schedule_automatic_retries()
@@ -469,7 +648,7 @@ func _attach_one_queued_chunk() -> void:
 
 
 func _on_physics_frame() -> void:
-	if not is_instance_valid(_chunk_root):
+	if _replacement_busy or not is_instance_valid(_chunk_root):
 		return
 	var ready_cells := _waiting_for_physics.duplicate()
 	_waiting_for_physics.clear()
@@ -593,6 +772,23 @@ func _release_owned_chunks() -> void:
 				chunk.queue_free()
 	_attach_queue.clear()
 	_waiting_for_physics.clear()
+	_replacement_busy = false
+
+
+func _replacement_lease_is_valid(lease: Dictionary, expected_state: Variant) -> bool:
+	if int(lease.get("owner_id", -1)) != get_instance_id():
+		return false
+	var state := StringName(str(lease.get("state", "")))
+	if expected_state is Array:
+		return expected_state.has(state)
+	return state == expected_state
+
+
+func _rollback_staged_replacements(replacements: Dictionary) -> void:
+	for replacement: Dictionary in replacements.values():
+		var after := replacement.get("after") as Node3D
+		if is_instance_valid(after) and after.get_parent() == null:
+			after.free()
 
 
 func _exit_tree() -> void:

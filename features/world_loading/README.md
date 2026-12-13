@@ -30,6 +30,17 @@ Preparation and staging return `SHWorldFormat.Result`, with `ok`, `code`,
   `user://authored_worlds/`. It requires `world.json` and `chunks/`, rejects
   symbolic links in the source path and indexed chunk files, and never accepts
   absolute paths or caller-supplied file paths.
+- `local_revision_store(authorize_write = Callable())` opens the app-managed
+  repository under `user://authored_worlds/local/`. Supply a live game authority
+  callback for creation, rename or save. The default store is read-only.
+- `prepare_local_revision(level_id, expected = null, revision_id = "")` opens
+  a world under that repository by canonical level UUID. An empty revision ID
+  selects its current complete working head, including a recovered head. Pass
+  the stamp returned by `inspect_local(level_id).head` to reject a change since
+  inspection. A seed or named revision ID selects that historical checkpoint.
+  Preparation resolves the selected manifest and its shared payloads through
+  the same catalog and game entry as a pinned source. The result includes the
+  selected `revision_head`, its recovery flag and its `revision_source_kind`.
 - Successful preparation returns validated `manifest` and `chunks`, plus the
   trusted `catalog`, loaded `asset_scenes`, and `environment_resources` needed
   for staging. Treat this dictionary as an immutable snapshot.
@@ -66,6 +77,17 @@ Terrain3D terrain, placement streamer, and the live `WorldSession`. It exposes:
   `is_streaming_cell_ready(cell)` for inspection.
 - `retain_streaming_cell(cell)` and `release_streaming_cell(cell)` for bounded
   temporary cell leases.
+- `authoring_context()` returns the live edit workspace, authority, `can_edit`
+  and `edit_block_reason`, along with the revision head and save service when
+  available. Read it when opening the shell. `authoring_context_changed`
+  supplies a fresh context after a committed edit or playtest transition.
+  Durable moves and saves require the effective local working source and the
+  current host's developer opt-in. Pinned and historical sources open for play.
+- `begin_playtest(prepared)`, `reset_playtest()` and `end_playtest()` operate on
+  an in-memory workspace. Supply loader-validated data for the same level and
+  terrain. Reset restores those exact placement records. End restores the
+  previous live workspace and runner state. The context exposes the playtest
+  edit workspace without the persistent revision save service.
 - `return_to_atlas(destination_id = "", notice = "")` to leave the world and
   restore the stored Atlas destination when no explicit destination is passed.
 

@@ -5,6 +5,7 @@ extends Node3D
 ## scene only after its terrain, stream cells, and spawn have been checked.
 
 signal streaming_focus_changed(world_position: Vector3)
+signal authoring_context_changed(context: Dictionary)
 
 const CELL_SIZE_M := 64.0
 const HEIGHT_SAMPLES_PER_CELL := 4096
@@ -19,14 +20,32 @@ const WORLD_SKY_SCRIPT: Script = preload("res://features/sky/world_sky.gd")
 const LIVING_WORLD_SCRIPT: Script = preload("res://features/living_world/living_world.gd")
 const WorldChunkStreamerScript: Script = preload("res://features/world_streaming/world_chunk_streamer.gd")
 const WorldFormatScript: Script = preload("res://addons/sh_world_format/world_format.gd")
+const WorldAuthoringEditsScript: Script = preload("res://features/world_authoring/edits/world_authoring_edits.gd")
+const WorldAuthoringServiceScript: Script = preload("res://features/world_authoring/world_authoring_service.gd")
+const WorldAuthoringPlaytestScript: Script = preload("res://features/world_authoring/world_authoring_playtest.gd")
+const WorldSaveServiceScript: Script = preload("res://features/living_world/world_save_service.gd")
+
+
+class AuthoringAuthority extends RefCounted:
+	var owner_id := 0
+	var actor_id: StringName = &""
+	var actor_kind: StringName = &"developer"
+
+	func _init(root_id: int, stable_actor_id: StringName = &"local_editor",
+			kind: StringName = &"developer") -> void:
+		owner_id = root_id
+		actor_id = stable_actor_id
+		actor_kind = kind
 
 var world_session: WorldSession
 var runner: ParkourController
 var streamer: WorldChunkStreamer
 var terrain: Node3D
 var world_sky: Node
+var authoring_service: WorldAuthoringService
 
 var _world_data: Dictionary = {}
+var _render_snapshot: Dictionary = {}
 var _runner_entry := RunnerLevelEntry.new()
 var _runner_read: ChibiRunnerReadView
 var _asset_scenes: Dictionary = {}
@@ -40,6 +59,30 @@ var _focus_overridden := false
 var _stage_error_code: StringName = &"ok"
 var _stage_error_detail := ""
 var _staging_world_host: SubViewport
+var _source_kind: StringName = &""
+var _revision_source_kind: StringName = &""
+var _revision_head: WorldRevisionStore.Head
+var _working_head: WorldRevisionStore.Head
+var _revision_store: WorldRevisionStore
+var _persistent_edits: WorldAuthoringEdits
+var _active_edits: WorldAuthoringEdits
+var _observed_edits: WorldAuthoringEdits
+var _edit_authority: AuthoringAuthority
+var _authoring_setup_error := ""
+var _readiness_hold_serial := 1
+var _readiness_holds: Dictionary = {}
+var _handoff_serial := 1
+var _handoff_leases: Dictionary = {}
+var _committing_handoff_id := 0
+var _playtest: WorldAuthoringPlaytest
+var _playtest_head: WorldRevisionStore.Head
+var _playtest_source_kind: StringName = &""
+var _playtest_start_assets: Dictionary = {}
+var _pre_playtest_snapshot: Dictionary = {}
+var _pre_playtest_assets: Dictionary = {}
+var _pre_playtest_runner_state: Dictionary = {}
+var _pre_playtest_session_process_mode := Node.PROCESS_MODE_INHERIT
+var _pre_playtest_time_group := false
 
 
 func configure_candidate(prepared: Dictionary) -> void:
@@ -47,6 +90,19 @@ func configure_candidate(prepared: Dictionary) -> void:
 	_asset_scenes = prepared.get("asset_scenes", {}).duplicate()
 	_environment_resources = prepared.get("environment_resources", {}).duplicate()
 	_atlas_destination_id = StringName(str(prepared.get("atlas_destination_id", "")))
+	_render_snapshot = _canonical_snapshot(prepared)
+	_source_kind = StringName(str(prepared.get("source_kind", "")))
+	_revision_source_kind = StringName(str(prepared.get("revision_source_kind", "")))
+	_edit_authority = AuthoringAuthority.new(get_instance_id())
+	_revision_head = prepared.get("revision_head") as WorldRevisionStore.Head
+	_working_head = prepared.get("revision_working_head") as WorldRevisionStore.Head
+	if _source_kind == &"revision" and _revision_source_kind.is_empty():
+		_revision_source_kind = &"working"
+	if _revision_source_kind == &"working":
+		if _working_head == null:
+			_authoring_setup_error = "A local working revision did not include its current revision head."
+		else:
+			_initialize_persistent_authoring()
 	_build_static_world_nodes()
 	_build_runner()
 
@@ -68,6 +124,8 @@ func _physics_process(_delta: float) -> void:
 func stage_world() -> SHWorldFormat.Result:
 	var manifest: Dictionary = _world_data.get("manifest", {})
 	var chunks: Dictionary = _world_data.get("chunks", {})
+	if not _authoring_setup_error.is_empty():
+		return _fail_stage(&"authoring_workspace_unavailable", _authoring_setup_error)
 	if manifest.is_empty() or chunks.is_empty() or chunks.size() > MAX_STAGE_CELLS:
 		return _fail_stage(&"world_runtime_limit", "Runtime terrain staging requires 1 to %d indexed cells." % MAX_STAGE_CELLS)
 	if not _world_data.get("environment_resources", {}) is Dictionary \
@@ -182,6 +240,634 @@ func return_to_atlas(destination_id: StringName = &"", notice: String = "") -> v
 		return
 	var target_id := destination_id if not destination_id.is_empty() else _atlas_destination_id
 	_runner_entry.hud.return_to_atlas(target_id, notice)
+
+
+## The editor-facing service bundle for this live shared entry. Pinned and
+## historical sources have no durable writer; a disposable playtest exposes
+## only its isolated transaction workspace.
+func authoring_context() -> Dictionary:
+	var edits := _current_authoring_workspace()
+	var reason := _edit_block_reason()
+	var current_head := authoring_service.current_head() if authoring_service != null \
+		else (_playtest_head if _playtest != null else _revision_head)
+	var context_source_kind := _revision_source_kind if not _revision_source_kind.is_empty() else _source_kind
+	return {
+		"root": self,
+		"world_session": world_session,
+		"streamer": streamer,
+		"edits": edits,
+		"authoring_service": null if _playtest != null else authoring_service,
+		"revision_store": null if _playtest != null else _revision_store,
+		"revision_head": current_head.copy() if current_head != null else null,
+		"authority": _edit_authority,
+		"can_edit": edits != null and reason == &"",
+		"edit_block_reason": reason,
+		"playtest": _playtest,
+		"source_kind": &"playtest" if _playtest != null else context_source_kind,
+		"playtest_source_kind": _playtest_source_kind,
+	}
+
+
+## Begin an isolated playtest from a loader-validated snapshot with the same
+## level identity and terrain. Its edits never share the persistent workspace.
+func begin_playtest(prepared: Dictionary) -> bool:
+	if not is_publication_ready() or _playtest != null \
+			or not _prepared_playtest_is_compatible(prepared):
+		return false
+	if not _developer_mode_enabled() or not _role_can_author(world_session.role):
+		return false
+	var start_snapshot := _canonical_snapshot(prepared)
+	var playtest_assets: Dictionary = prepared.get("asset_scenes", {}).duplicate()
+	var starting_workspace := WorldAuthoringPlaytestScript.from_validated_snapshot(
+		start_snapshot, Callable(self, "_make_authoring_workspace")) as WorldAuthoringPlaytest
+	if starting_workspace == null:
+		return false
+	_pre_playtest_snapshot = _canonical_snapshot(_render_snapshot)
+	if _active_edits != null:
+		_pre_playtest_snapshot = _canonical_snapshot(_active_edits.snapshot())
+	_pre_playtest_assets = _asset_scenes.duplicate()
+	_playtest_start_assets = playtest_assets.duplicate()
+	_playtest_head = prepared.get("revision_head") as WorldRevisionStore.Head
+	_playtest_source_kind = StringName(str(prepared.get("revision_source_kind",
+		prepared.get("source_kind", ""))))
+	_pre_playtest_time_group = is_in_group(&"world_time_level")
+	_pre_playtest_session_process_mode = world_session.process_mode
+	_pre_playtest_runner_state = _capture_runner_state()
+	_playtest = starting_workspace
+	_set_active_workspace(_playtest.workspace)
+	_set_playtest_isolation(true)
+	if not _replace_rendered_snapshot(start_snapshot, playtest_assets):
+		_playtest.close()
+		_playtest = null
+		_set_active_workspace(_persistent_edits)
+		_set_playtest_isolation(false)
+		_clear_playtest_restore_state()
+		return false
+	authoring_context_changed.emit(authoring_context())
+	return true
+
+
+## Discard every playtest edit and rebuild its working view from the exact
+## frozen snapshot that began this overlay.
+func reset_playtest() -> bool:
+	if _playtest == null or _playtest.workspace == null:
+		return false
+	var target := _playtest.starting_snapshot()
+	var previous := _canonical_snapshot(_render_snapshot)
+	if not _replace_rendered_snapshot(target, _playtest_start_assets):
+		return false
+	if not _playtest.reset():
+		_replace_rendered_snapshot(previous, _asset_scenes)
+		return false
+	_set_active_workspace(_playtest.workspace)
+	authoring_context_changed.emit(authoring_context())
+	return true
+
+
+## Return to the live entry's original source and restore its world/player
+## session. A failed replacement leaves the playtest overlay available.
+func end_playtest() -> bool:
+	if _playtest == null:
+		return false
+	if not _replace_rendered_snapshot(_pre_playtest_snapshot, _pre_playtest_assets):
+		return false
+	var finished := _playtest
+	_playtest = null
+	finished.close()
+	_set_active_workspace(_persistent_edits)
+	_set_playtest_isolation(false)
+	_restore_runner_state(_pre_playtest_runner_state)
+	_clear_playtest_restore_state()
+	authoring_context_changed.emit(authoring_context())
+	return true
+
+
+func _exit_tree() -> void:
+	for token_value: Variant in _readiness_holds.keys():
+		_release_readiness_hold(int(token_value))
+	for lease_value: Variant in _handoff_leases.values():
+		var lease: Dictionary = lease_value
+		var streamer_lease: Dictionary = lease.get("streamer_lease", {})
+		if is_instance_valid(streamer) and not streamer_lease.is_empty():
+			streamer.rollback_factory_replacements(streamer_lease)
+		_release_handoff_hold(lease)
+	_handoff_leases.clear()
+	if _playtest != null:
+		_playtest.close()
+	if _observed_edits != null and _observed_edits.committed.is_connected(_on_authoring_committed):
+		_observed_edits.committed.disconnect(_on_authoring_committed)
+	_free_detached_chunks()
+
+
+func _initialize_persistent_authoring() -> void:
+	var loader_script := load("res://features/world_loading/authored_world_loader.gd") as Script
+	if loader_script == null:
+		_authoring_setup_error = "The shared authored-world loader could not be loaded."
+		return
+	_revision_store = loader_script.local_revision_store(
+		Callable(self, "_authorize_revision_write")) as WorldRevisionStore
+	if _revision_store == null:
+		_authoring_setup_error = "The local revision store could not be configured."
+		return
+	_persistent_edits = _make_authoring_workspace(_render_snapshot)
+	if _persistent_edits == null:
+		_authoring_setup_error = "The validated local revision could not bind a transaction workspace."
+		return
+	var manifest: Dictionary = _render_snapshot.get("manifest", {})
+	authoring_service = WorldAuthoringServiceScript.new(
+		str(manifest.get("level_id", "")), _persistent_edits,
+		_revision_store, _working_head) as WorldAuthoringService
+	if authoring_service == null:
+		_authoring_setup_error = "The local authoring save service could not be created."
+		return
+	_set_active_workspace(_persistent_edits)
+
+
+func _session_authoring_services() -> Array[WorldService]:
+	var services: Array[WorldService] = []
+	if authoring_service != null:
+		services.append(authoring_service)
+	return services
+
+
+func _canonical_snapshot(source: Dictionary) -> Dictionary:
+	var manifest: Variant = source.get("manifest")
+	var chunks: Variant = source.get("chunks")
+	if not manifest is Dictionary or not chunks is Dictionary:
+		return {}
+	return {"manifest": manifest, "chunks": chunks.duplicate(false)}
+
+
+func _make_authoring_workspace(snapshot: Dictionary) -> WorldAuthoringEdits:
+	var canonical := _canonical_snapshot(snapshot)
+	if canonical.is_empty():
+		return null
+	var workspace := WorldAuthoringEditsScript.new() as WorldAuthoringEdits
+	if workspace == null:
+		return null
+	var bound := workspace.bind(canonical, _authoring_bindings())
+	if not bound.succeeded:
+		workspace.close()
+		return null
+	return workspace
+
+
+func _authoring_bindings() -> Dictionary:
+	return {
+		"authorize": Callable(self, "_authorize_edit"),
+		"cell_for_position": Callable(self, "_cell_for_authoring_position"),
+		"local_for_position": Callable(self, "_local_for_authoring_position"),
+		"world_for_position": Callable(self, "_world_for_authoring_position"),
+		"cell_in_scope": Callable(self, "_authoring_cell_in_scope"),
+		"footprint_local_bounds": Callable(self, "_authoring_footprint"),
+		"validate_move": Callable(self, "_validate_authoring_move"),
+		"cells_ready": Callable(self, "_authoring_cells_ready"),
+		"stage_handoff": Callable(self, "_stage_authoring_handoff"),
+		"commit_handoff": Callable(self, "_commit_authoring_handoff"),
+		"rollback_handoff": Callable(self, "_rollback_authoring_handoff"),
+		"max_footprint_cells": 64,
+	}
+
+
+func _current_authoring_workspace() -> WorldAuthoringEdits:
+	if _playtest != null:
+		return _playtest.workspace
+	return _persistent_edits
+
+
+func _set_active_workspace(workspace: WorldAuthoringEdits) -> void:
+	if _observed_edits == workspace:
+		_active_edits = workspace
+		if _observed_edits != null \
+				and not _observed_edits.committed.is_connected(_on_authoring_committed):
+			_observed_edits.committed.connect(_on_authoring_committed)
+		return
+	if _observed_edits != null and _observed_edits.committed.is_connected(_on_authoring_committed):
+		_observed_edits.committed.disconnect(_on_authoring_committed)
+	_observed_edits = workspace
+	_active_edits = workspace
+	if _observed_edits != null and not _observed_edits.committed.is_connected(_on_authoring_committed):
+		_observed_edits.committed.connect(_on_authoring_committed)
+
+
+func _edit_block_reason() -> StringName:
+	if not is_publication_ready():
+		return &"world_not_ready"
+	if not _developer_mode_enabled():
+		return &"developer_mode_required"
+	if not _role_can_author(world_session.role):
+		return &"guest"
+	if _current_authoring_workspace() == null:
+		return &"read_only_source"
+	if _playtest == null:
+		if _revision_source_kind != &"working" or authoring_service == null:
+			return &"read_only_source"
+		if not authoring_service.session_write_eligible():
+			return authoring_service.session_write_block_reason()
+	return &""
+
+
+func _developer_mode_enabled() -> bool:
+	var tree := get_tree()
+	var policy := tree.root.get_node_or_null(^"DeveloperConsolePolicy") if tree != null else null
+	return is_instance_valid(policy) and bool(policy.call("is_developer_mode_enabled"))
+
+
+func _role_can_author(role: WorldSession.Role) -> bool:
+	return role == WorldSession.Role.LOCAL or role == WorldSession.Role.HOST
+
+
+func _authorize_edit(authority: RefCounted, _operation: StringName,
+		_placement_id: StringName) -> bool:
+	if authority == null or authority != _edit_authority:
+		return false
+	if not is_publication_ready() or not _role_can_author(world_session.role):
+		return false
+	if not _edit_authority.actor_kind in [&"developer", &"human", &"ai", &"host"]:
+		return false
+	return _edit_block_reason() == &""
+
+
+func _authorize_revision_write(_operation: StringName, level_id: String) -> bool:
+	if not _developer_mode_enabled() or _playtest != null or _revision_source_kind != &"working" \
+			or not is_instance_valid(world_session) or not world_session.is_running() \
+			or not _role_can_author(world_session.role):
+		return false
+	var manifest: Dictionary = _render_snapshot.get("manifest", {})
+	return str(manifest.get("level_id", "")) == level_id
+
+
+func _cell_for_authoring_position(position: Vector3) -> Vector2i:
+	return WorldFormatScript.cell_for_position(position)
+
+
+func _local_for_authoring_position(position: Vector3) -> Vector3:
+	return WorldFormatScript.local_for_position(position)
+
+
+func _world_for_authoring_position(cell: Vector2i, local_position: Vector3) -> Vector3:
+	return WorldFormatScript.world_for_position(cell, local_position)
+
+
+func _authoring_cell_in_scope(cell: Vector2i, manifest: Dictionary) -> bool:
+	var bounds: Dictionary = manifest.get("bounds_cells", {})
+	var minimum: Array = bounds.get("min", [])
+	var maximum: Array = bounds.get("max", [])
+	if minimum.size() != 2 or maximum.size() != 2:
+		return false
+	return cell.x >= int(minimum[0]) and cell.y >= int(minimum[1]) \
+		and cell.x <= int(maximum[0]) and cell.y <= int(maximum[1])
+
+
+func _authoring_footprint(placement: Dictionary) -> AABB:
+	return AuthoredWorldCatalog.footprint_local_bounds(placement)
+
+
+func _validate_authoring_move(before: Dictionary, after: Dictionary,
+		_source: Vector2i, _destination: Vector2i, _touched: Array[Vector2i],
+		_snapshot: Dictionary) -> StringName:
+	if str(before.get("placement_id", "")) != str(after.get("placement_id", "")):
+		return &"placement_identity_changed"
+	if str(before.get("asset_id", "")) != str(after.get("asset_id", "")):
+		return &"asset_identity_changed"
+	var footprint := _authoring_footprint(after)
+	if footprint.size.x <= 0.0 or footprint.size.y <= 0.0 or footprint.size.z <= 0.0:
+		return &"asset_footprint_unavailable"
+	var asset_id := str(after.get("asset_id", ""))
+	if not AuthoredWorldCatalog.ASSET_DEFINITIONS.has(asset_id):
+		return &"asset_not_registered"
+	var definition: Dictionary = AuthoredWorldCatalog.ASSET_DEFINITIONS[asset_id]
+	var scale := float(after.get("scale", 1.0))
+	if not is_finite(scale) or scale < float(definition.scale_min) \
+			or scale > float(definition.scale_max):
+		return &"scale_out_of_range"
+	var overrides: Dictionary = after.get("overrides", {})
+	for override_name: String in definition.overrides:
+		if not overrides.has(override_name):
+			continue
+		var override_definition: Dictionary = definition.overrides[override_name]
+		var value: Variant = overrides[override_name]
+		if typeof(value) not in [TYPE_FLOAT, TYPE_INT] \
+				or not is_finite(float(value)) \
+				or float(value) < float(override_definition.min) \
+				or float(value) > float(override_definition.max):
+			return &"override_out_of_range"
+	return &""
+
+
+func _authoring_cells_ready(cells: Array[Vector2i]) -> bool:
+	if not is_instance_valid(streamer):
+		return false
+	var normalized := _sorted_unique_cells(cells)
+	var token := _readiness_hold_serial
+	_readiness_hold_serial += 1
+	_readiness_holds[token] = {"cells": normalized, "adopted": false, "ready": false}
+	for cell: Vector2i in normalized:
+		streamer.retain_cell(cell)
+	var ready := await _wait_for_cells_ready(normalized)
+	if not ready:
+		_release_readiness_hold(token)
+		return false
+	if not _readiness_holds.has(token):
+		return false
+	var hold: Dictionary = _readiness_holds[token]
+	hold["ready"] = true
+	_readiness_holds[token] = hold
+	call_deferred("_release_unadopted_readiness_hold", token)
+	return true
+
+
+func _release_unadopted_readiness_hold(token: int) -> void:
+	var hold: Dictionary = _readiness_holds.get(token, {})
+	if not hold.is_empty() and not bool(hold.get("adopted", false)):
+		_release_readiness_hold(token)
+
+
+func _adopt_readiness_hold(cells: Array[Vector2i]) -> int:
+	var normalized := _sorted_unique_cells(cells)
+	for token_value: Variant in _readiness_holds.keys():
+		var token := int(token_value)
+		var hold: Dictionary = _readiness_holds[token]
+		if bool(hold.get("ready", false)) and not bool(hold.get("adopted", false)) \
+				and hold.get("cells", []) == normalized:
+			hold["adopted"] = true
+			_readiness_holds[token] = hold
+			return token
+	var token := _readiness_hold_serial
+	_readiness_hold_serial += 1
+	_readiness_holds[token] = {"cells": normalized, "adopted": true, "ready": true}
+	for cell: Vector2i in normalized:
+		streamer.retain_cell(cell)
+	return token
+
+
+func _release_readiness_hold(token: int) -> void:
+	var hold: Dictionary = _readiness_holds.get(token, {})
+	if hold.is_empty():
+		return
+	_readiness_holds.erase(token)
+	if is_instance_valid(streamer):
+		for cell: Vector2i in hold.get("cells", []):
+			streamer.release_cell(cell)
+
+
+func _stage_authoring_handoff(before: Dictionary, after: Dictionary,
+		changed_cells: Array[Vector2i], touched_cells: Array[Vector2i]) -> Variant:
+	if _edit_block_reason() != &"" or not is_instance_valid(streamer) \
+			or _committing_handoff_id != 0:
+		return false
+	var hold_token := _adopt_readiness_hold(touched_cells)
+	var snapshot_before := _active_edits.snapshot()
+	var snapshot_after := _snapshot_after_move(snapshot_before, before, after, changed_cells)
+	if snapshot_after.is_empty():
+		_release_readiness_hold(hold_token)
+		return false
+	var build := Callable(self, "_build_chunk_from_snapshot").bind(snapshot_after, _asset_scenes)
+	var streamer_lease := streamer.stage_factory_replacements(changed_cells, build)
+	if streamer_lease.is_empty():
+		_release_readiness_hold(hold_token)
+		return false
+	var lease_id := _handoff_serial
+	_handoff_serial += 1
+	var lease := {
+		"id": lease_id,
+		"state": &"staged",
+		"workspace_id": _active_edits.get_instance_id(),
+		"hold_token": hold_token,
+		"snapshot_before": snapshot_before,
+		"snapshot_after": snapshot_after,
+		"streamer_lease": streamer_lease,
+	}
+	_handoff_leases[lease_id] = lease
+	return lease
+
+
+func _commit_authoring_handoff(lease_value: Variant) -> bool:
+	if not lease_value is Dictionary or _committing_handoff_id != 0 \
+			or _edit_block_reason() != &"":
+		return false
+	var lease: Dictionary = lease_value
+	var lease_id := int(lease.get("id", 0))
+	if not _handoff_leases.has(lease_id) or lease.get("state") != &"staged":
+		return false
+	var streamer_lease: Dictionary = lease.get("streamer_lease", {})
+	if not streamer.commit_factory_replacements(streamer_lease):
+		return false
+	lease["state"] = &"committed"
+	_handoff_leases[lease_id] = lease
+	_committing_handoff_id = lease_id
+	return true
+
+
+func _rollback_authoring_handoff(lease_value: Variant) -> bool:
+	if not lease_value is Dictionary:
+		return false
+	var lease: Dictionary = lease_value
+	var lease_id := int(lease.get("id", 0))
+	if not _handoff_leases.has(lease_id):
+		return true
+	var stored: Dictionary = _handoff_leases[lease_id]
+	var streamer_lease: Dictionary = stored.get("streamer_lease", {})
+	var rolled_back := is_instance_valid(streamer) \
+		and streamer.rollback_factory_replacements(streamer_lease)
+	if rolled_back:
+		_release_handoff_hold(stored)
+		_handoff_leases.erase(lease_id)
+		if _committing_handoff_id == lease_id:
+			_committing_handoff_id = 0
+	return rolled_back
+
+
+func _release_handoff_hold(lease: Dictionary) -> void:
+	_release_readiness_hold(int(lease.get("hold_token", 0)))
+
+
+func _on_authoring_committed(_receipt: WorldAuthoringEdits.Receipt) -> void:
+	if _active_edits == null:
+		return
+	_render_snapshot = _active_edits.snapshot()
+	if _committing_handoff_id == 0:
+		return
+	var lease_id := _committing_handoff_id
+	var lease: Dictionary = _handoff_leases.get(lease_id, {})
+	if lease.is_empty() or lease.get("state") != &"committed":
+		return
+	var streamer_lease: Dictionary = lease.get("streamer_lease", {})
+	if not streamer.finalize_factory_replacements(streamer_lease):
+		push_error("Authored world could not finalize a committed placement handoff.")
+		return
+	_release_handoff_hold(lease)
+	_handoff_leases.erase(lease_id)
+	_committing_handoff_id = 0
+	authoring_context_changed.emit(authoring_context())
+
+
+func _snapshot_after_move(snapshot: Dictionary, before: Dictionary, after: Dictionary,
+		changed_cells: Array[Vector2i]) -> Dictionary:
+	var result := _canonical_snapshot(snapshot)
+	if result.is_empty():
+		return {}
+	var chunks: Dictionary = result.chunks
+	var placement_id := str(before.get("placement_id", ""))
+	var source_cell := Vector2i.ZERO
+	var source_count := 0
+	for cell: Vector2i in _sorted_unique_cells(changed_cells):
+		var placements: Array = chunks.get(cell, {}).get("placements", [])
+		for placement: Dictionary in placements:
+			if str(placement.get("placement_id", "")) == placement_id:
+				source_cell = cell
+				source_count += 1
+	if placement_id.is_empty() or source_count != 1:
+		return {}
+	var destination_cell := source_cell
+	for cell: Vector2i in changed_cells:
+		if cell != source_cell:
+			destination_cell = cell
+	if not changed_cells.has(source_cell) or not changed_cells.has(destination_cell):
+		return {}
+	for cell: Vector2i in _sorted_unique_cells(changed_cells):
+		var source_chunk: Dictionary = chunks.get(cell, {})
+		var chunk: Dictionary = source_chunk.duplicate(false)
+		if chunk.is_empty():
+			return {}
+		var placements: Array = source_chunk.get("placements", []).duplicate(false)
+		for index in range(placements.size() - 1, -1, -1):
+			if str(placements[index].get("placement_id", "")) == placement_id:
+				placements.remove_at(index)
+		if cell == destination_cell:
+			placements.append(after.duplicate(true))
+		chunk["placements"] = placements
+		chunks[cell] = chunk
+	result["chunks"] = chunks
+	return result
+
+
+func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) -> bool:
+	var target := _canonical_snapshot(snapshot)
+	if target.is_empty() or not _snapshot_geometry_matches(target):
+		return false
+	var changed: Array[Vector2i] = []
+	var all_cells := _sorted_unique_cells(_render_snapshot.get("chunks", {}).keys() \
+		+ target.get("chunks", {}).keys())
+	for cell: Vector2i in all_cells:
+		if _render_snapshot.get("chunks", {}).get(cell, {}) != target.get("chunks", {}).get(cell, {}):
+			changed.append(cell)
+	if changed.is_empty():
+		_render_snapshot = target
+		_asset_scenes = asset_scenes.duplicate()
+		return true
+	if not is_instance_valid(streamer):
+		return false
+	var build := Callable(self, "_build_chunk_from_snapshot").bind(target, asset_scenes)
+	var streamer_lease := streamer.stage_factory_replacements(changed, build)
+	if streamer_lease.is_empty():
+		return false
+	if not streamer.commit_factory_replacements(streamer_lease):
+		streamer.rollback_factory_replacements(streamer_lease)
+		return false
+	_render_snapshot = target
+	_asset_scenes = asset_scenes.duplicate()
+	if not streamer.finalize_factory_replacements(streamer_lease):
+		push_error("Authored world could not finalize a snapshot replacement.")
+		return false
+	return true
+
+
+func _snapshot_geometry_matches(candidate: Dictionary) -> bool:
+	var manifest: Dictionary = candidate.get("manifest", {})
+	var current: Dictionary = _render_snapshot.get("manifest", {})
+	if str(manifest.get("level_id", "")) != str(current.get("level_id", "")) \
+			or manifest.get("bounds_cells", {}) != current.get("bounds_cells", {}) \
+			or manifest.get("spawn", {}) != current.get("spawn", {}) \
+			or manifest.get("environment", {}) != current.get("environment", {}):
+		return false
+	var current_chunks: Dictionary = _render_snapshot.get("chunks", {})
+	var candidate_chunks: Dictionary = candidate.get("chunks", {})
+	if current_chunks.size() != candidate_chunks.size():
+		return false
+	for cell_value: Variant in current_chunks.keys():
+		var cell: Vector2i = cell_value
+		if not candidate_chunks.has(cell):
+			return false
+		var current_heights: Array = current_chunks[cell].get("height_samples_m", [])
+		var candidate_heights: Array = candidate_chunks[cell].get("height_samples_m", [])
+		if current_heights != candidate_heights:
+			return false
+	return true
+
+
+func _prepared_playtest_is_compatible(prepared: Dictionary) -> bool:
+	if not bool(prepared.get("validation_complete", false)) \
+			or not prepared.get("asset_scenes", {}) is Dictionary \
+			or not prepared.get("environment_resources", {}) is Dictionary:
+		return false
+	var current_manifest: Dictionary = _render_snapshot.get("manifest", {})
+	var candidate: Dictionary = _canonical_snapshot(prepared)
+	if candidate.is_empty() or not _snapshot_geometry_matches(candidate):
+		return false
+	var candidate_manifest: Dictionary = candidate.manifest
+	return str(candidate_manifest.get("level_id", "")) == str(current_manifest.get("level_id", ""))
+
+
+func _capture_runner_state() -> Dictionary:
+	return _runner_entry.capture_playtest_state(_runner_read)
+
+
+func _restore_runner_state(state: Dictionary) -> void:
+	_runner_entry.restore_playtest_state(state)
+
+
+func _set_playtest_isolation(enabled: bool) -> void:
+	if enabled:
+		if is_in_group(&"world_time_level"):
+			remove_from_group(&"world_time_level")
+		if is_instance_valid(world_session):
+			world_session.process_mode = Node.PROCESS_MODE_DISABLED
+			var saves := WorldSaveServiceScript.of(world_session) as WorldSaveService
+			if saves != null:
+				saves.set_writes_enabled(false)
+		return
+	if is_instance_valid(world_session):
+		world_session.process_mode = _pre_playtest_session_process_mode
+		var saves := WorldSaveServiceScript.of(world_session) as WorldSaveService
+		if saves != null:
+			saves.set_writes_enabled(true)
+	if _pre_playtest_time_group and not is_in_group(&"world_time_level"):
+		add_to_group(&"world_time_level")
+
+
+func _clear_playtest_restore_state() -> void:
+	_pre_playtest_snapshot.clear()
+	_pre_playtest_assets.clear()
+	_playtest_start_assets.clear()
+	_playtest_head = null
+	_playtest_source_kind = &""
+	_pre_playtest_runner_state.clear()
+	_pre_playtest_time_group = false
+
+
+func _sorted_unique_cells(values: Array) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for value: Variant in values:
+		if value is Vector2i and not cells.has(value):
+			cells.append(value)
+	cells.sort_custom(func(left: Vector2i, right: Vector2i) -> bool:
+		if left.x == right.x:
+			return left.y < right.y
+		return left.x < right.x
+	)
+	return cells
+
+
+func _free_detached_chunks() -> void:
+	for lease_value: Variant in _handoff_leases.values():
+		var lease: Dictionary = lease_value
+		var streamer_lease: Dictionary = lease.get("streamer_lease", {})
+		var replacements: Dictionary = streamer_lease.get("replacements", {})
+		for replacement: Dictionary in replacements.values():
+			var before := replacement.get("before") as Node3D
+			if is_instance_valid(before) and before.get_parent() == null:
+				before.free()
 
 
 func _build_static_world_nodes() -> void:
@@ -312,19 +998,25 @@ func _build_streamer(chunks: Dictionary) -> void:
 	streamer.unload_distance = 128.0
 	add_child(streamer)
 	streamer.configure_factory(_chunk_root, _sorted_cells(chunks.keys()),
-		Callable(self, "_build_chunk"), CELL_SIZE_M)
+		Callable(self, "_build_active_chunk"), CELL_SIZE_M)
 	streamer.update_interest(_streaming_focus)
 
 
-func _build_chunk(cell: Vector2i) -> Node3D:
-	if not _world_data.get("chunks", {}).has(cell):
+func _build_active_chunk(cell: Vector2i) -> Node3D:
+	return _build_chunk_from_snapshot(cell, _render_snapshot, _asset_scenes)
+
+
+func _build_chunk_from_snapshot(cell: Vector2i, snapshot: Dictionary,
+		asset_scenes: Dictionary) -> Node3D:
+	var chunks: Dictionary = snapshot.get("chunks", {})
+	if not chunks.has(cell):
 		return null
-	var chunk_data: Dictionary = _world_data.chunks[cell]
+	var chunk_data: Dictionary = chunks[cell]
 	var chunk_root := Node3D.new()
 	chunk_root.name = "Cell_%d_%d" % [cell.x, cell.y]
 	for placement: Dictionary in chunk_data.get("placements", []):
 		var asset_id := str(placement.get("asset_id", ""))
-		var packed: PackedScene = _asset_scenes.get(asset_id) as PackedScene
+		var packed: PackedScene = asset_scenes.get(asset_id) as PackedScene
 		if packed == null:
 			chunk_root.free()
 			return null
@@ -410,7 +1102,7 @@ func _publish_after_scene_swap() -> void:
 		collision.call("build")
 	var chunks: Dictionary = _world_data.get("chunks", {})
 	streamer.configure_factory(_chunk_root, _sorted_cells(chunks.keys()),
-		Callable(self, "_build_chunk"), CELL_SIZE_M)
+		Callable(self, "_build_active_chunk"), CELL_SIZE_M)
 	streamer.update_interest(_spawn_position(manifest))
 	var initial_cells := _initial_interest_cells(chunks, _spawn_position(manifest))
 	if not await _wait_for_cells_ready(initial_cells):
@@ -429,7 +1121,8 @@ func _publish_after_scene_swap() -> void:
 		add_to_group("world_time_level")
 	_runner_entry.mount(self)
 	terrain.set("clipmap_target", NodePath("../Runner/MainCamera3D"))
-	world_session = LIVING_WORLD_SCRIPT.open(self, StringName(str(manifest.level_id)), runner, true)
+	world_session = LIVING_WORLD_SCRIPT.open(self, StringName(str(manifest.level_id)),
+		runner, true, _session_authoring_services())
 	if is_instance_valid(world_sky):
 		world_sky.process_mode = Node.PROCESS_MODE_INHERIT
 		world_sky.call("bind_level", _runner_entry.camera, _runner_entry.input, _runner_entry.hud)
@@ -439,6 +1132,7 @@ func _publish_after_scene_swap() -> void:
 	streamer.update_interest(_runner_read.get_world_position())
 	if _activation_complete:
 		_release_staging_world_host_after_physics()
+		_set_active_workspace(_persistent_edits)
 
 
 func _release_staging_world_host_after_physics() -> void:
