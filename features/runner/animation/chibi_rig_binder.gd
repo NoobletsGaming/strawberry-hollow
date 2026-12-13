@@ -128,9 +128,10 @@ func _ready() -> void:
 			controller.pose_mod = pose_mod
 		if model_root == null:
 			model_root = visual_pivot
-		var scarf_mesh := mesh_inst
-		if appearance != null:
-			scarf_mesh = appearance.find_child("scarf | *", false, false) as MeshInstance3D
+		var scarf_mesh := ChibiScarfGlider.find_body_scarf_mesh(
+			appearance if appearance != null else model_root,
+			null if appearance != null else mesh_inst
+		)
 		_bind_scarf(model_root, scarf_mesh)
 
 		_setup_spring_bones(skeleton)
@@ -210,21 +211,17 @@ func _process(delta: float) -> void:
 
 
 func _bind_scarf(model_root: Node3D, scarf_mesh: MeshInstance3D) -> void:
-	if scarf_mesh == null or scarf_mesh.mesh == null:
+	if not ChibiScarfGlider.has_body_scarf_surface(scarf_mesh):
 		return
-	for surface in scarf_mesh.mesh.get_surface_count():
-		var material := scarf_mesh.mesh.surface_get_material(surface)
-		if material != null and material.resource_name.contains("M_Chibi_ScarfPeach"):
-			scarf_glider = ChibiScarfGlider.new()
-			scarf_glider.name = "ChibiScarfGlider"
-			add_child(scarf_glider)
-			if scarf_glider.attach_to(model_root, skeleton, scarf_mesh):
-				pose_mod.scarf_glider = scarf_glider
-			else:
-				push_warning("Chibi scarf glider could not bind; stowed scarf remains visible.")
-				scarf_glider.queue_free()
-				scarf_glider = null
-			return
+	scarf_glider = ChibiScarfGlider.new()
+	scarf_glider.name = "ChibiScarfGlider"
+	add_child(scarf_glider)
+	if scarf_glider.attach_to(model_root, skeleton, scarf_mesh):
+		pose_mod.scarf_glider = scarf_glider
+	else:
+		push_warning("Chibi scarf glider could not bind; stowed scarf remains visible.")
+		scarf_glider.queue_free()
+		scarf_glider = null
 
 
 func _update_hair_sway(delta: float) -> void:
