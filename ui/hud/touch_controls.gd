@@ -10,7 +10,7 @@ const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const SYSTEM_BACK_INTERVAL := 0.2
 
-enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, EXPRESSIONS, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6 }
+enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, EXPRESSIONS, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6, CONSOLE }
 
 const STICK_RANGE := 48.0
 const STICK_DEADZONE := 7.0
@@ -54,6 +54,8 @@ var _course_pause_page: Control
 var _expression_picker: EmojiPicker
 var _console_session: Node
 var _console_hud: Control
+var _console_touch_button: Button
+var _world_designer_entry := Callable()
 var _console_open := false
 var _console_prior_focus: Control
 var _console_prior_mouse_mode := Input.MOUSE_MODE_CAPTURED
@@ -86,6 +88,8 @@ var _pause_capture_root_was_visible := true
 var _pause_focus_after_capture := false
 var _gameplay_input_suppressed := false
 var _world_modal := false
+var _world_modal_handles_system_back := false
+var _world_modal_prior_focus: Control
 var _colony_network_waiting := false
 var _presentation_clock: Node
 var _colony_waiting_prior_input_menu_open := false
@@ -146,6 +150,7 @@ func _ready() -> void:
 	_circles[Role.EXPRESSIONS].focus_mode = Control.FOCUS_ALL
 	_circles[Role.EXPRESSIONS].tooltip_text = "Open Expressions"
 	_set_accessibility_label(_circles[Role.EXPRESSIONS], "Open Expressions")
+	_build_console_touch_button()
 	_build_debugger()
 	_build_menu()
 	_hotbar_hud = HotbarHUD.new()
@@ -207,9 +212,26 @@ func setup_console(runner: Node) -> void:
 	_console_hud.name = "GameConsoleHUD"
 	_root.add_child(_console_hud)
 	_console_session.call("setup", self, runner)
+	if _world_designer_entry.is_valid():
+		_console_session.call("bind_world_designer_entry", _world_designer_entry)
+	var mode_changed := Callable(self, "_on_console_developer_mode_changed")
+	if _console_session.has_signal("developer_mode_changed") \
+			and not _console_session.is_connected("developer_mode_changed", mode_changed):
+		_console_session.connect("developer_mode_changed", mode_changed)
 	_console_hud.call("bind_registry", _console_session.get("registry"))
 	_console_hud.call("set_touch_layout", _mobile or touch_visible)
 	_console_hud.connect("submitted", Callable(self, "_on_console_submitted"))
+	_sync_visibility()
+
+
+## The world composition injects its entry without making the HUD load editor code.
+## The callable takes no arguments and returns a ShConsoleResult.
+func bind_world_designer_entry(entry: Callable) -> void:
+	_world_designer_entry = entry
+	if is_instance_valid(_console_session):
+		_console_session.call("bind_world_designer_entry", entry)
+	if is_node_ready() and is_instance_valid(_root):
+		_sync_visibility()
 
 
 func is_solo_console_session() -> bool:
@@ -247,6 +269,23 @@ func handle_expression_system_back() -> bool:
 	return true
 
 
+func handle_console_system_back() -> bool:
+	if not _console_open:
+		return false
+	# Android may report Back through both the native notification and ui_cancel.
+	# Keep the app-level quit policy suppressed until both paths have passed.
+	guard_system_back()
+	_close_console_editor()
+	return true
+
+
+## Call when another modal world surface consumes system Back before it closes.
+## This keeps Android's duplicate ui_cancel from opening Pause afterwards.
+func guard_system_back() -> void:
+	if is_instance_valid(_system_back_guard) and _system_back_guard.is_stopped():
+		_system_back_guard.start()
+
+
 func set_expression_picker_open(open: bool) -> void:
 	if not is_inside_tree():
 		return
@@ -259,8 +298,8 @@ func set_expression_picker_open(open: bool) -> void:
 			_owns_quit_on_back = true
 			_quit_policy_tree = tree
 		tree.quit_on_go_back = false
-	elif not menu_open and _system_back_guard.is_stopped():
-		_restore_quit_on_back()
+	else:
+		_restore_quit_on_back_if_idle()
 
 
 func _notification(what: int) -> void:
@@ -273,6 +312,13 @@ func _notification(what: int) -> void:
 		if _colony_network_waiting:
 			if _system_back_guard.is_stopped():
 				_system_back_guard.start()
+			return
+		if _world_modal and _world_modal_handles_system_back:
+			# A modal world editor owns this Back press; consume the duplicate input
+			# if its close path clears the modal before Android sends KEY_BACK.
+			guard_system_back()
+			return
+		if handle_console_system_back():
 			return
 		if handle_expression_system_back():
 			return
@@ -307,6 +353,23 @@ func _make_circle(parent: Control, control_name: String, caption: String, symbol
 	control.accent = accent
 	parent.add_child(control)
 	return control
+
+
+func _build_console_touch_button() -> void:
+	_console_touch_button = Button.new()
+	_console_touch_button.name = "TouchConsole"
+	_console_touch_button.text = "Console"
+	_console_touch_button.custom_minimum_size = Vector2(128.0, 48.0)
+	_console_touch_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_console_touch_button.focus_mode = Control.FOCUS_ALL
+	_console_touch_button.tooltip_text = "Open the developer console"
+	_console_touch_button.accessibility_description = \
+		"Opens the developer console after developer mode is enabled on the title screen."
+	_set_accessibility_label(_console_touch_button, "Open developer console")
+	PaperStatusCard.style_action(_console_touch_button, 14)
+	_console_touch_button.hide()
+	_console_touch_button.pressed.connect(_on_console_touch_pressed)
+	_root.add_child(_console_touch_button)
 
 
 func _build_debugger() -> void:
@@ -568,6 +631,8 @@ func set_lan_multiplayer_active(active: bool) -> void:
 	_notify_presentation_multiplayer_state()
 	if not changed:
 		return
+	if is_node_ready():
+		_sync_visibility()
 	if menu_open and is_inside_tree():
 		var tree := get_tree()
 		if tree != null:
@@ -674,8 +739,8 @@ func set_colony_network_waiting(waiting: bool) -> void:
 			_owns_quit_on_back = true
 			_quit_policy_tree = tree
 		tree.quit_on_go_back = false
-	elif not menu_open and _system_back_guard.is_stopped():
-		_restore_quit_on_back()
+	else:
+		_restore_quit_on_back_if_idle()
 	_sync_visibility()
 
 
@@ -782,6 +847,12 @@ func _layout() -> void:
 	var inspector_height := minf(298.0, _bounds.size.y * 0.43)
 	_state_debugger.position = Vector2(corner.x - inspector_width - 16.0, _bounds.position.y + 96.0)
 	_state_debugger.size = Vector2(inspector_width, inspector_height)
+	if _console_touch_button != null:
+		_console_touch_button.size = Vector2(128.0, 48.0) * _layout_scale
+		_console_touch_button.position = Vector2(
+			_bounds.get_center().x - _console_touch_button.size.x * 0.5,
+			_bounds.position.y + 16.0 * _layout_scale
+		)
 
 
 func _place_circle(circle: Circle, center: Vector2, diameter: float) -> void:
@@ -850,8 +921,7 @@ func set_menu_open(open_menu: bool) -> void:
 		_recapture_after_focus = false
 		_journal.close_guide()
 		# SceneTree checks its quit policy after the HUD receives the notification.
-		if _system_back_guard.is_stopped():
-			_restore_quit_on_back()
+		_restore_quit_on_back_if_idle()
 		tree.paused = _previously_paused
 		_menu_owner_tree = null
 	if _placement_menu_state.is_valid():
@@ -859,8 +929,15 @@ func set_menu_open(open_menu: bool) -> void:
 
 
 func _on_system_back_guard_elapsed() -> void:
-	if not menu_open and not _colony_network_waiting:
-		_restore_quit_on_back()
+	_restore_quit_on_back_if_idle()
+
+
+func _restore_quit_on_back_if_idle() -> void:
+	if not _system_back_guard.is_stopped() or menu_open or _colony_network_waiting \
+			or _console_open or _world_modal \
+			or (is_instance_valid(_expression_picker) and _expression_picker.is_open()):
+		return
+	_restore_quit_on_back()
 
 
 func _restore_quit_on_back() -> void:
@@ -893,6 +970,10 @@ func _sync_visibility() -> void:
 	_circles[Role.GEAR].visible = (_mobile or touch_visible) and not menu_open and not _colony_network_waiting and not _console_open
 	_circles[Role.EXPRESSIONS].visible = (_mobile or touch_visible) and not menu_open and not _colony_network_waiting \
 		and not _gameplay_input_suppressed and not _console_open and is_instance_valid(_expression_picker)
+	if _console_touch_button != null:
+		_console_touch_button.visible = (_mobile or touch_visible) and not menu_open \
+			and not _colony_network_waiting and not _world_modal and not _gameplay_input_suppressed \
+			and not _console_open and _is_touch_console_available()
 	_hotbar_hud.visible = not menu_open and not _colony_network_waiting and not _console_open
 	if _pickup_feedback != null:
 		_pickup_feedback.set_enabled(not menu_open and not _colony_network_waiting and not _console_open)
@@ -1064,12 +1145,18 @@ func _handle_menu_back() -> void:
 
 ## A world tool such as the arranging view takes over input and the screen. The
 ## HUD steps aside without consuming events, and the runner waits with a free pointer.
-func set_world_modal(active: bool) -> void:
+func set_world_modal(active: bool, handles_system_back: bool = false) -> void:
 	if _world_modal == active:
+		_world_modal_handles_system_back = active and handles_system_back
 		return
+	if active and handles_system_back:
+		_world_modal_prior_focus = get_viewport().gui_get_focus_owner()
+		if _console_open and is_instance_valid(_console_prior_focus):
+			_world_modal_prior_focus = _console_prior_focus
 	if active and _console_open:
 		_close_console_editor()
 	_world_modal = active
+	_world_modal_handles_system_back = active and handles_system_back
 	_reset_touches()
 	if active and is_instance_valid(_expression_picker):
 		_expression_picker.close_picker()
@@ -1083,6 +1170,13 @@ func set_world_modal(active: bool) -> void:
 			chibi_input.set_gameplay_input_suppressed(_gameplay_input_suppressed)
 	if is_instance_valid(_expression_picker):
 		_expression_picker.refresh_trigger_layout()
+	if not active:
+		var restore_focus := _world_modal_prior_focus
+		_world_modal_prior_focus = null
+		if is_instance_valid(restore_focus) and restore_focus.is_visible_in_tree() \
+				and restore_focus.focus_mode != Control.FOCUS_NONE:
+			restore_focus.grab_focus.call_deferred()
+		_restore_quit_on_back_if_idle()
 
 
 ## The Atlas may cover a newly loaded Rooftop while rendering warmup runs.
@@ -1114,6 +1208,21 @@ func _console_open_text_for_key(event: InputEventKey) -> String:
 	return "__not_console_key__"
 
 
+func _is_touch_console_available() -> bool:
+	return is_instance_valid(_console_session) \
+		and bool(_console_session.call("is_touch_console_available"))
+
+
+func _on_console_developer_mode_changed() -> void:
+	_sync_visibility()
+
+
+func _on_console_touch_pressed() -> void:
+	if not _is_touch_console_available() or not _can_open_console_editor():
+		return
+	_open_console_editor("")
+
+
 func _can_open_console_editor() -> bool:
 	if not is_instance_valid(_console_hud) or not is_instance_valid(_console_session) \
 			or menu_open or get_tree() == null or get_tree().paused \
@@ -1133,6 +1242,11 @@ func _open_console_editor(initial_text: String) -> void:
 	_console_prior_focus = get_viewport().gui_get_focus_owner()
 	_console_prior_mouse_mode = Input.mouse_mode
 	_console_prior_input_menu_open = chibi_input != null and chibi_input.is_menu_open()
+	if not _owns_quit_on_back:
+		_prior_quit_on_back = get_tree().quit_on_go_back
+		_owns_quit_on_back = true
+		_quit_policy_tree = get_tree()
+	get_tree().quit_on_go_back = false
 	_reset_touches()
 	if chibi_input != null:
 		chibi_input.set_gameplay_input_suppressed(true)
@@ -1157,6 +1271,7 @@ func _close_console_editor() -> void:
 		)
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = _console_prior_mouse_mode
+	_restore_quit_on_back_if_idle()
 	var restore_focus := _console_prior_focus
 	_console_prior_focus = null
 	if is_instance_valid(restore_focus) and restore_focus.is_visible_in_tree() \
@@ -1177,8 +1292,12 @@ func _input(event: InputEvent) -> void:
 	var gamepad_pause: bool = event is InputEventJoypadButton \
 		and event.button_index == JOY_BUTTON_START and event.pressed
 	if _console_open:
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			_journal_pointer.forward(get_viewport(), event)
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
-			_close_console_editor()
+			handle_console_system_back()
 			get_viewport().set_input_as_handled()
 		return
 	if _lan_transfer_offer_is_visible() and (event.is_action_pressed(&"ui_cancel") or gamepad_pause):
@@ -1287,6 +1406,9 @@ func _handle_touch(event: InputEventScreenTouch) -> bool:
 
 
 func _role_at(point: Vector2) -> int:
+	if is_instance_valid(_console_touch_button) and _console_touch_button.is_visible_in_tree() \
+			and _console_touch_button.get_global_rect().grow(8.0 * _layout_scale).has_point(point):
+		return Role.CONSOLE
 	if _hotbar_hud != null and _hotbar_hud.is_visible_in_tree() \
 			and _hotbar_hud.get_global_rect().has_point(point):
 		var hotbar_slot := _hotbar_hud.slot_at(point)
@@ -1316,6 +1438,10 @@ func _role_at(point: Vector2) -> int:
 
 
 func _press_role(role: int, point: Vector2) -> void:
+	if role == Role.CONSOLE:
+		_console_touch_button.button_pressed = true
+		_console_touch_button.grab_focus()
+		return
 	if _circles.has(role):
 		_circles[role].held = true
 		_circles[role].queue_redraw()
@@ -1341,6 +1467,11 @@ func _press_role(role: int, point: Vector2) -> void:
 
 
 func _release_role(role: int, point: Vector2, canceled: bool) -> void:
+	if role == Role.CONSOLE:
+		_console_touch_button.button_pressed = false
+		if not canceled and _console_touch_button.get_global_rect().grow(8.0 * _layout_scale).has_point(point):
+			_on_console_touch_pressed()
+		return
 	if _circles.has(role):
 		_circles[role].held = false
 		_circles[role].queue_redraw()
@@ -1369,6 +1500,8 @@ func _release_role(role: int, point: Vector2, canceled: bool) -> void:
 func _handle_drag(event: InputEventScreenDrag) -> bool:
 	if not _owners.has(event.index):
 		return menu_open
+	if _owners[event.index] == Role.CONSOLE:
+		return true
 	if chibi_input == null:
 		return true
 	match _owners[event.index]:
@@ -1407,5 +1540,7 @@ func _reset_touches() -> void:
 		if circle.held:
 			circle.held = false
 			circle.queue_redraw()
+	if is_instance_valid(_console_touch_button):
+		_console_touch_button.set_pressed_no_signal(false)
 	if is_instance_valid(chibi_input):
 		chibi_input.clear_touch_input()

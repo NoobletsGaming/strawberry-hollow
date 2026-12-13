@@ -7,6 +7,8 @@ const RegistryScript := preload("res://addons/sh_console/sh_console_registry.gd"
 const PermissionResultScript := preload("res://addons/sh_console/types/sh_console_permission_result.gd")
 const WorldClockScript := preload("res://features/world_time/world_clock.gd")
 
+signal developer_mode_changed
+
 var registry: Object
 var _hud: TouchControlsHUD
 var _runner: Node
@@ -14,6 +16,7 @@ var _level_root: Node
 var _teleport_handler: Object
 var _time_handler: Object
 var _developer_policy: Node
+var _world_designer_entry := Callable()
 
 
 func setup(hud: TouchControlsHUD, runner: Node) -> void:
@@ -21,8 +24,13 @@ func setup(hud: TouchControlsHUD, runner: Node) -> void:
 	_runner = runner
 	_level_root = _find_level_root(runner)
 	_developer_policy = get_node_or_null("/root/DeveloperConsolePolicy")
+	if is_instance_valid(_developer_policy) and _developer_policy.has_signal("developer_mode_enabled"):
+		var enabled := Callable(self, "_on_developer_mode_enabled")
+		if not _developer_policy.is_connected("developer_mode_enabled", enabled):
+			_developer_policy.connect("developer_mode_enabled", enabled)
 	registry = RegistryScript.new()
 	_register_time_commands()
+	_register_world_designer_command()
 	if runner != null:
 		_register_teleport_command()
 
@@ -59,12 +67,69 @@ func is_developer_mode_enabled() -> bool:
 	return _developer_mode_enabled()
 
 
+## The level composition injects this without coupling the console to the editor.
+## The callable takes no arguments and returns a ShConsoleResult.
+func bind_world_designer_entry(entry: Callable) -> void:
+	_world_designer_entry = entry
+
+
+func is_touch_console_available() -> bool:
+	return _developer_mode_enabled() and is_solo_console_session()
+
+
 func is_solo_console_session() -> bool:
 	return is_instance_valid(_hud) and _hud.is_solo_console_session()
 
 
 func get_registry() -> Object:
 	return registry
+
+
+func _register_world_designer_command() -> void:
+	var registered := bool(registry.call(
+		"register_command",
+		&"designer",
+		Callable(self, "_execute_world_designer"),
+		Callable(self, "_check_world_designer_permission"),
+		"",
+		"Open the authored-world designer for this solo session."
+	))
+	if not registered:
+		push_error("Could not register the world designer command.")
+
+
+func _check_world_designer_permission(
+	_context: Variant, _command: StringName, arguments: PackedStringArray
+) -> Object:
+	if not arguments.is_empty():
+		return PermissionResultScript.deny("Usage: /designer")
+	var reason := world_designer_denial_reason()
+	if not reason.is_empty():
+		return PermissionResultScript.deny(reason)
+	return PermissionResultScript.allow()
+
+
+## Rechecked both by command dispatch and immediately before the injected entry.
+func world_designer_denial_reason() -> String:
+	if not _developer_mode_enabled():
+		return "Enable developer mode on the title screen by pressing the strawberry three times."
+	if not is_solo_console_session():
+		return "Designer mode is only available in a solo session."
+	if not _world_designer_entry.is_valid():
+		return "Designer mode is unavailable in this world."
+	return ""
+
+
+func _execute_world_designer(_context: Variant, arguments: PackedStringArray) -> Object:
+	if not arguments.is_empty():
+		return ShConsoleResult.failure("Usage: /designer")
+	var reason := world_designer_denial_reason()
+	if not reason.is_empty():
+		return ShConsoleResult.failure(reason)
+	var outcome: Variant = await _world_designer_entry.call()
+	if outcome is ShConsoleResult:
+		return outcome
+	return ShConsoleResult.failure("The world designer did not return a command result.")
 
 
 func _register_teleport_command() -> void:
@@ -143,6 +208,10 @@ func _developer_mode_enabled() -> bool:
 		_developer_policy = get_node_or_null("/root/DeveloperConsolePolicy")
 	return is_instance_valid(_developer_policy) \
 		and bool(_developer_policy.call("is_developer_mode_enabled"))
+
+
+func _on_developer_mode_enabled() -> void:
+	developer_mode_changed.emit()
 
 
 func _find_level_root(runner: Node) -> Node:
