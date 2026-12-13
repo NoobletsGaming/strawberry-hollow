@@ -842,7 +842,7 @@ func _physics_process(delta: float) -> void:
 		"Locomotion":
 			ParkourLocomotionMode._update_locomotion(self, delta)
 		"SpeedVault":
-			_update_speed_vault(delta)
+			ParkourVaultMode._update_speed_vault(self, delta)
 		"LedgeHang":
 			_update_ledge_hang(delta)
 		"LedgeShimmy":
@@ -1135,134 +1135,13 @@ func _adaptive_support_path_clear(motion: Vector3) -> bool:
 # SPEED VAULT
 # ---------------------------------------------------------------------------
 func _try_start_speed_vault() -> bool:
-	var space := get_world_3d().direct_space_state
-	var exc: Array[RID] = [get_rid()]
-	var center := get_capsule_center()
-	var feet_y := global_position.y
-	var fwd := Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z).normalized()
-
-	var low_origin := center - Vector3(0.0, 0.36, 0.0)
-	var hit_front := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		low_origin, low_origin + fwd * config.vault_detect_distance, WORLD_MASK, exc
-	))
-	if hit_front.is_empty():
-		return false
-	if _has_dedicated_traversal(hit_front["collider"], int(hit_front.get("shape", -1))):
-		return false
-	var n: Vector3 = hit_front["normal"]
-	if fwd.dot(n) >= -0.45:
-		return false
-
-	var vault_dir := Vector3(-n.x, 0.0, -n.z).normalized()
-	var pt_front: Vector3 = hit_front["position"]
-
-	# Top surface ray 30 cm into obstacle
-	var top_xz := pt_front + vault_dir * 0.30
-	var hit_top := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		Vector3(top_xz.x, feet_y + 1.35, top_xz.z),
-		Vector3(top_xz.x, feet_y + 0.05, top_xz.z),
-		WORLD_MASK, exc
-	))
-	if hit_top.is_empty():
-		return false
-	if hit_top["collider"] != hit_front["collider"] or (hit_top["normal"] as Vector3).y < 0.7:
-		return false
-	var top_pt: Vector3 = hit_top["position"]
-	var obs_h := top_pt.y - feet_y
-	if obs_h < config.vault_min_height or obs_h > config.vault_max_height:
-		return false
-
-	# Far-side clearance ray
-	var far_xz := pt_front + vault_dir * config.vault_clearance_depth
-	var hit_far := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		Vector3(far_xz.x, top_pt.y + 0.70, far_xz.z),
-		Vector3(far_xz.x, top_pt.y - 1.60, far_xz.z),
-		WORLD_MASK, exc
-	))
-	if hit_far.is_empty() or (hit_far["normal"] as Vector3).y < 0.7:
-		return false
-	var far_pt: Vector3 = hit_far["position"]
-	if far_pt.y >= top_pt.y - 0.25:
-		return false
-
-	var front := Vector3(pt_front.x, top_pt.y, pt_front.z)
-	var back_probe := front - Vector3.UP * 0.08
-	var hit_back := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		back_probe + vault_dir * config.vault_clearance_depth, back_probe, WORLD_MASK, exc
-	))
-	if hit_back.is_empty() or hit_back["collider"] != hit_front["collider"]:
-		return false
-	var back: Vector3 = hit_back["position"]
-	var plant := front - vault_dir * (config.capsule_radius - 0.045)
-	plant.y = maxf(global_position.y, top_pt.y - 0.12)
-	var lift := Vector3(plant.x, maxf(plant.y, top_pt.y + 0.025), plant.z)
-	var clear := back + vault_dir * (config.capsule_radius + 0.03)
-	clear.y = lift.y
-	var finish := far_pt + Vector3.UP * 0.02
-	if (finish - clear).dot(vault_dir) <= 0.0:
-		return false
-	_vault_points = PackedVector3Array([global_position, plant, lift, clear, finish])
-	if not _traversal_path_clear(_vault_position):
-		return false
-
-	_vault_alpha = 0.0
-	_vault_duration = clampf(lerpf(config.vault_base_duration, config.vault_base_duration * 0.88, flow_level), 0.25, 2.0)
-	var entry_speed := Vector2(velocity.x, velocity.z).length()
-	var exit_speed := clampf(entry_speed, config.base_run_speed, config.max_flow_speed)
-	_vault_exit_velocity = vault_dir * exit_speed
-	ledge_edge_point = front
-	ledge_wall_normal = -vault_dir
-
-	coyote_timer = 0.0
-	jump_buffer_timer = 0.0
-	rotation.y = atan2(-vault_dir.x, -vault_dir.z)
-	velocity = Vector3.ZERO
-	add_flow_boost(config.vault_flow_boost)
-	if juice:
-		juice.play_sfx("Vault")
-	_play_action("SpeedVault", _vault_duration)
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"SpeedVault"))
-	return true
+	return ParkourVaultMode._try_start_speed_vault(self)
 
 
-func _vault_position(phase: float) -> Vector3:
-	for segment in range(VAULT_PHASES.size() - 1):
-		if phase <= VAULT_PHASES[segment + 1]:
-			var progress := smoothstep(VAULT_PHASES[segment], VAULT_PHASES[segment + 1], phase)
-			return _vault_points[segment].lerp(_vault_points[segment + 1], progress)
-	return _vault_points[-1]
 
 
-func _update_speed_vault(delta: float) -> void:
-	var phase := minf(1.0, _vault_alpha + delta / _vault_duration)
-	if not try_move_traversal(_vault_position(phase)):
-		_finish_traversal(Vector3.DOWN)
-		return
-	_vault_alpha = phase
-	if anim_ctrl != null:
-		anim_ctrl.set_traversal_phase("SpeedVault", _vault_alpha)
-	if _vault_alpha >= 1.0:
-		_finish_traversal(_vault_exit_velocity)
-		if adaptive_grounded_movement and anim_ctrl != null:
-			_begin_adaptive_vault_landing()
 
 
-func _begin_adaptive_vault_landing() -> void:
-	var floor := get_world_3d().direct_space_state.intersect_ray(
-		PhysicsRayQueryParameters3D.create(
-			global_position + Vector3.UP * 0.06, global_position - Vector3.UP * 0.14,
-			WORLD_MASK, [get_rid()]
-		)
-	)
-	var normal: Vector3 = floor.get("normal", Vector3.ZERO)
-	if normal.y < cos(floor_max_angle):
-		return
-	var drop := maxf(0.0, _vault_points[-2].y - (floor["position"] as Vector3).y)
-	var descent_time := (1.0 - VAULT_PHASES[-2]) * _vault_duration
-	var arrival := _vault_exit_velocity - Vector3.UP * (drop / maxf(descent_time, 0.01))
-	var impact := maxf(0.0, -arrival.dot(normal))
-	if impact > 0.2 and jump_buffer_timer <= 0.0:
-		anim_ctrl.begin_running_landing(impact)
 
 
 # ---------------------------------------------------------------------------

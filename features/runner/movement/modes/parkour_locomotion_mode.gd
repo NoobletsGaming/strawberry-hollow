@@ -242,7 +242,7 @@ static func _update_locomotion(_actor: ParkourController, delta: float) -> void:
 					return
 		else:
 			if planar_speed > 1.2 and _actor.air_time < 0.55 and _actor.velocity.y > -2.2:
-				if _actor._try_start_speed_vault():
+				if ParkourVaultMode._try_start_speed_vault(_actor):
 					return
 			if wish.length_squared() > 0.08:
 				_actor._air_wall_approach = wish.normalized()
