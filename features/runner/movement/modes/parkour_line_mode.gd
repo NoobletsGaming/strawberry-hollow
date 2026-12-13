@@ -59,7 +59,7 @@ static func _update_rope_line(_actor: ParkourController, delta: float) -> void:
 		_release_parkour_line(_actor)
 		_actor.line_cooldown = 0.50
 		_actor.suppress_auto_roll = true
-		_actor._finish_traversal(Vector3.DOWN * 1.5)
+		ParkourMantleMode._finish_traversal(_actor, Vector3.DOWN * 1.5)
 		return
 	var line_dir := _actor._active_line.get_line_direction()
 	var line_xz := Vector3(line_dir.x, 0.0, line_dir.z).normalized()
@@ -141,7 +141,7 @@ static func _update_zip_line(_actor: ParkourController, delta: float) -> void:
 		_release_parkour_line(_actor)
 		_actor.line_cooldown = 0.50
 		_actor.suppress_auto_roll = true
-		_actor._finish_traversal(Vector3.DOWN * 1.5)
+		ParkourMantleMode._finish_traversal(_actor, Vector3.DOWN * 1.5)
 		return
 	var line_dir := _actor._active_line.get_line_direction()
 	var line_xz := Vector3(line_dir.x, 0.0, line_dir.z).normalized()

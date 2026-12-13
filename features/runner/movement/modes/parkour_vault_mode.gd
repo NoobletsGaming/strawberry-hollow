@@ -69,7 +69,7 @@ static func _try_start_speed_vault(_actor: ParkourController) -> bool:
 	if (finish - clear).dot(vault_dir) <= 0.0:
 		return false
 	_actor._vault_points = PackedVector3Array([_actor.global_position, plant, lift, clear, finish])
-	if not _actor._traversal_path_clear(_actor._vault_position):
+	if not _actor._traversal_path_clear(func(t: float) -> Vector3: return _vault_position(_actor, t)):
 		return false
 
 	_actor._vault_alpha = 0.0
@@ -101,13 +101,13 @@ static func _vault_position(_actor: ParkourController, phase: float) -> Vector3:
 static func _update_speed_vault(_actor: ParkourController, delta: float) -> void:
 	var phase := minf(1.0, _actor._vault_alpha + delta / _actor._vault_duration)
 	if not _actor.try_move_traversal(_vault_position(_actor, phase)):
-		_actor._finish_traversal(Vector3.DOWN)
+		ParkourMantleMode._finish_traversal(_actor, Vector3.DOWN)
 		return
 	_actor._vault_alpha = phase
 	if _actor.anim_ctrl != null:
 		_actor.anim_ctrl.set_traversal_phase("SpeedVault", _actor._vault_alpha)
 	if _actor._vault_alpha >= 1.0:
-		_actor._finish_traversal(_actor._vault_exit_velocity)
+		ParkourMantleMode._finish_traversal(_actor, _actor._vault_exit_velocity)
 		if _actor.adaptive_grounded_movement and _actor.anim_ctrl != null:
 			_begin_adaptive_vault_landing(_actor)
 

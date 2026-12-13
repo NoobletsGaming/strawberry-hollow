@@ -61,7 +61,7 @@ static func get_balance_foot_target(_actor: ParkourController, side: int) -> Tra
 static func _update_balance_rope(_actor: ParkourController, delta: float) -> void:
 	if not is_instance_valid(_actor._balance_support) or not _actor._balance_support.is_available() \
 		or _actor._balance_support.get_balance_length() <= 0.0:
-		_actor._finish_traversal(Vector3.DOWN * 1.5)
+		ParkourMantleMode._finish_traversal(_actor, Vector3.DOWN * 1.5)
 		return
 	_actor._rope_previous_progress = _actor._beam_progress
 	var move_input := _actor.chibi_input.move_vec if _actor.chibi_input else Vector2.ZERO
@@ -129,7 +129,7 @@ static func get_balance_rope_grip_normal(_actor: ParkourController, wrist: Vecto
 static func _update_balance_beam(_actor: ParkourController, delta: float) -> void:
 	if not is_instance_valid(_actor._balance_support) or not _actor._balance_support.is_available() \
 		or _actor._balance_support.get_balance_length() <= 0.0:
-		_actor._finish_traversal(Vector3.DOWN * 1.5)
+		ParkourMantleMode._finish_traversal(_actor, Vector3.DOWN * 1.5)
 		return
 	var axis := _actor._balance_support.get_balance_axis_at(_actor._beam_progress)
 	var move_in := _actor.chibi_input.move_vec if _actor.chibi_input else Vector2.ZERO

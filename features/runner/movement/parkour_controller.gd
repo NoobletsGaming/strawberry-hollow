@@ -852,7 +852,7 @@ func _physics_process(delta: float) -> void:
 		"LedgeTransfer":
 			ParkourLedgeTransferMode._update_ledge_transfer(self, delta)
 		"MantleUp":
-			_update_mantle(delta)
+			ParkourMantleMode._update_mantle(self, delta)
 		"WallRun":
 			ParkourWallRunMode._update_wall_run(self, delta)
 		"Slide":
@@ -1263,53 +1263,11 @@ func get_contact_snapshot() -> ParkourContactSnapshot:
 
 
 func start_ledge_mantle() -> bool:
-	_ledge_transfer.clear_blocked_shimmy_direction()
-	return _try_ledge_mantle(ledge_edge_point, ledge_wall_normal, ledge_support)
+	return ParkourMantleMode.start_ledge_mantle(self)
 
 
-func _try_ledge_mantle(edge: Vector3, normal: Vector3, grip_support: Node3D) -> bool:
-	var space := get_world_3d().direct_space_state
-	_mantle_start = global_position
-	var hang_edge := edge
-	if edge.distance_squared_to(ledge_edge_point) <= 0.000001:
-		hang_edge += normal.normalized() * ledge_capsule_pad
-	_mantle_hang = ParkourLedgeHangMode._ledge_feet(self, hang_edge, normal)
-	for inset in [0.44, 0.32, 0.24, 0.16]:
-		var landing_probe: Vector3 = edge - normal * inset
-		var floor := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-			landing_probe + Vector3.UP * 0.40, landing_probe - Vector3.UP * 0.08, WORLD_MASK, [get_rid()]
-		))
-		if floor.is_empty() or (floor["normal"] as Vector3).y < cos(floor_max_angle):
-			continue
-		_mantle_end = (floor["position"] as Vector3) + Vector3.UP * 0.025
-		_mantle_lift = Vector3(_mantle_hang.x, _mantle_end.y, _mantle_hang.z)
-		if not _traversal_path_clear(_mantle_position):
-			continue
-		ledge_edge_point = edge
-		ledge_wall_normal = normal
-		ledge_capsule_pad = 0.0
-		var facing := -normal
-		rotation.y = atan2(-facing.x, -facing.z)
-		_capture_mantle_anchors(grip_support, floor.get("collider") as Node3D)
-		_begin_mantle()
-		return true
-	return false
 
 
-func _capture_mantle_anchors(grip_support: Node3D, landing_support: Node3D) -> void:
-	_mantle_anchors = null
-	if not adaptive_grounded_movement or not is_instance_valid(grip_support) \
-			or not is_instance_valid(landing_support):
-		return
-	_mantle_anchors = MantleAnchors.new()
-	_mantle_anchors.grip = grip_support
-	_mantle_anchors.landing = landing_support
-	_mantle_anchors.start_local = grip_support.to_local(_mantle_start)
-	_mantle_anchors.hang_local = grip_support.to_local(_mantle_hang)
-	_mantle_anchors.lift_local = grip_support.to_local(_mantle_lift)
-	_mantle_anchors.edge_local = grip_support.to_local(ledge_edge_point)
-	_mantle_anchors.normal_local = grip_support.global_basis.transposed() * ledge_wall_normal
-	_mantle_anchors.landing_local = landing_support.to_local(_mantle_end)
 
 
 class MantleAnchors:
@@ -1323,108 +1281,16 @@ class MantleAnchors:
 	var landing_local: Vector3
 
 
-func _refresh_mantle_anchors() -> bool:
-	if _mantle_anchors == null:
-		return true
-	var grip := _mantle_anchors.grip
-	var landing := _mantle_anchors.landing
-	if not is_instance_valid(grip) or not grip.is_inside_tree() \
-			or not is_instance_valid(landing) or not landing.is_inside_tree():
-		return false
-	_mantle_start = grip.to_global(_mantle_anchors.start_local)
-	_mantle_hang = grip.to_global(_mantle_anchors.hang_local)
-	_mantle_end = landing.to_global(_mantle_anchors.landing_local)
-	_mantle_lift = grip.to_global(_mantle_anchors.lift_local)
-	_mantle_lift.y = _mantle_end.y
-	ledge_edge_point = grip.to_global(_mantle_anchors.edge_local)
-	var normal := grip.global_basis.inverse().transposed() * _mantle_anchors.normal_local
-	ledge_wall_normal = normal.slide(Vector3.UP).normalized()
-	if ledge_wall_normal.length_squared() < 0.5:
-		return false
-	if grip is AnimatableBody3D or landing is AnimatableBody3D:
-		var query := PhysicsRayQueryParameters3D.create(
-			_mantle_end + Vector3.UP * 0.08, _mantle_end - Vector3.UP * 0.10,
-			WORLD_MASK, [get_rid()]
-		)
-		var floor := get_world_3d().direct_space_state.intersect_ray(query)
-		if floor.get("collider") != landing \
-				or (floor.get("normal", Vector3.ZERO) as Vector3).y < cos(floor_max_angle):
-			return false
-	rotation.y = atan2(ledge_wall_normal.x, ledge_wall_normal.z)
-	return true
 
 
-func _begin_mantle() -> void:
-	mantle_alpha = 0.0
-	_mantle_duration = clampf(lerpf(config.mantle_base_duration, config.mantle_base_duration * 0.85, flow_level), 0.25, 2.0)
-	_mantle_clip_start = 0.0
-	if adaptive_grounded_movement and anim_ctrl != null:
-		var rise := maxf(0.0, _mantle_end.y - _mantle_start.y)
-		var lift_amount := smoothstep(0.22, 0.72, rise)
-		_mantle_duration *= lerpf(0.86, 1.15, lift_amount)
-		_mantle_clip_start = lerpf(0.15, 0.02, lift_amount)
-		anim_ctrl.set_adaptive_mantle_rise(rise)
-	velocity = Vector3.ZERO
-	add_flow_boost(config.ledge_flow_boost)
-	if juice:
-		juice.play_sfx("Mantle")
-	if adaptive_grounded_movement and anim_ctrl != null and anim_ctrl.play_adaptive_traversal(
-		&"mantle", _mantle_duration, 0.12, _mantle_clip_start
-	):
-		current_anim_label = "MantleUp"
-	else:
-		_play_action("MantleUp", _mantle_duration)
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"MantleUp"))
 
 
-func _mantle_position(phase: float) -> Vector3:
-	var lift_start := 0.0
-	if not _wall_mantle_active and not _mantle_start.is_equal_approx(_mantle_hang):
-		lift_start = 0.16
-		if phase < lift_start:
-			return _mantle_start.lerp(_mantle_hang, smoothstep(0.0, lift_start, phase))
-	var start := _mantle_start if _wall_mantle_active else _mantle_hang
-	if phase < 0.58:
-		return start.lerp(_mantle_lift, smoothstep(lift_start, 0.58, phase))
-	return _mantle_lift.lerp(_mantle_end, smoothstep(0.58, 1.0, phase))
 
 
-func _update_mantle(delta: float) -> void:
-	var phase := minf(1.0, mantle_alpha + delta / _mantle_duration)
-	if not _refresh_mantle_anchors() or not try_move_traversal(_mantle_position(phase)):
-		if not _try_recover_mantle_grip():
-			ParkourLedgeHangMode._drop_ledge_traversal(self)
-		return
-	mantle_alpha = phase
-	if anim_ctrl != null:
-		anim_ctrl.set_traversal_phase("MantleUp", mantle_alpha)
-		if adaptive_grounded_movement:
-			var clip_phase := lerpf(_mantle_clip_start, 1.0, mantle_alpha)
-			anim_ctrl.set_adaptive_traversal_phase(&"mantle", clip_phase)
-	if mantle_alpha >= 1.0:
-		_finish_traversal(Vector3.ZERO)
 
 
-func _try_recover_mantle_grip() -> bool:
-	if _mantle_anchors == null or mantle_alpha >= 0.20 or _wall_mantle_active \
-			or not ParkourLedgeHangMode._refresh_ledge_local_frame(self) or not ParkourLedgeShimmyMode._ledge_supports_current_edge(self):
-		return false
-	var hang_offset := _mantle_hang - ParkourLedgeHangMode._ledge_feet(self, ledge_edge_point, ledge_wall_normal)
-	var source_pad := maxf(0.0, hang_offset.dot(ledge_wall_normal))
-	if not ParkourLedgeHangMode._try_move_to_ledge(self, ledge_edge_point, ledge_wall_normal, source_pad):
-		return false
-	ledge_capsule_pad = source_pad
-	_play_anim("LedgeHang")
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"LedgeHang"))
-	return true
 
 
-func _finish_traversal(exit_velocity: Vector3) -> void:
-	velocity = exit_velocity
-	air_time = 0.0
-	peak_fall_speed = 0.0
-	was_falling = false
-	_request_motion_transition_to(ParkourMotionGraph.state_id(&"Locomotion"))
 
 
 # ---------------------------------------------------------------------------
@@ -1837,8 +1703,8 @@ func _try_start_wall_mantle(summit_only: bool = false) -> bool:
 	_mantle_lift = lip["lift"]
 	_mantle_end = lip["landing"]
 	_wall_mantle_active = true
-	_capture_mantle_anchors(lip.get("support") as Node3D, lip.get("landing_support") as Node3D)
-	_begin_mantle()
+	ParkourMantleMode._capture_mantle_anchors(self, lip.get("support") as Node3D, lip.get("landing_support") as Node3D)
+	ParkourMantleMode._begin_mantle(self)
 	return true
 
 

@@ -62,7 +62,7 @@ static func try_climb_out_of_pool(_actor: ParkourController) -> bool:
 	if _actor.ledge_grab_cooldown > 0.0:
 		return false
 	var ledge := ParkourLedgeHangMode._find_ledge(_actor)
-	if ledge.is_empty() or not _actor._try_ledge_mantle(ledge["edge"], ledge["normal"], ledge.get("support") as Node3D):
+	if ledge.is_empty() or not ParkourMantleMode._try_ledge_mantle(_actor, ledge["edge"], ledge["normal"], ledge.get("support") as Node3D):
 		return false
 	_actor.add_flow_boost(0.06)
 	set_active_water_body(_actor, null)

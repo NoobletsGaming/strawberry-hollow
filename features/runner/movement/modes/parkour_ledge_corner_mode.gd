@@ -41,7 +41,7 @@ static func _try_start_ledge_corner(_actor: ParkourController, dir_sign: float) 
 	var end_face := (-_actor._corner_new_normal).normalized()
 	_actor._corner_end_yaw = atan2(-end_face.x, -end_face.z)
 	_actor._corner_alpha = 0.0
-	if not _actor._traversal_path_clear(_actor._ledge_corner_position):
+	if not _actor._traversal_path_clear(func(t: float) -> Vector3: return _ledge_corner_position(_actor, t)):
 		return false
 
 	_actor._ledge_travel_velocity = (_actor._corner_ctrl_pos - _actor._corner_start_pos).normalized() * _actor.config.ledge_shimmy_speed

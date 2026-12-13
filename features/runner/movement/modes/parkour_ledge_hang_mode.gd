@@ -156,7 +156,7 @@ static func _drop_ledge_traversal(_actor: ParkourController, exit_velocity: Vect
 	_actor.ledge_grab_cooldown = 0.42
 	_actor.ledge_capsule_pad = 0.0
 	_actor._ledge_transfer.clear_blocked_shimmy_direction()
-	_actor._finish_traversal(exit_velocity)
+	ParkourMantleMode._finish_traversal(_actor, exit_velocity)
 
 static func _arm_auto_traversal_regrab_suppression(_actor: ParkourController) -> void:
 	_actor._auto_traversal_regrab_suppressed = true

@@ -28,7 +28,7 @@ static func _update_pole_perch(_actor: ParkourController, delta: float) -> void:
 		_actor._pole_hop_target = null
 		_actor.pole_cooldown = 0.35
 		_actor.suppress_auto_roll = true
-		_actor._finish_traversal(Vector3.DOWN * 1.5)
+		ParkourMantleMode._finish_traversal(_actor, Vector3.DOWN * 1.5)
 		return
 	_actor._pole_hold_time += delta
 	_actor.velocity = Vector3.ZERO
@@ -117,7 +117,7 @@ static func _update_pole_hop(_actor: ParkourController, delta: float) -> void:
 		_actor._pole_hop_target = null
 		_actor.pole_cooldown = 0.35
 		_actor.suppress_auto_roll = true
-		_actor._finish_traversal(Vector3.DOWN * 1.5)
+		ParkourMantleMode._finish_traversal(_actor, Vector3.DOWN * 1.5)
 		return
 	_actor._pole_hop_alpha = minf(1.0, _actor._pole_hop_alpha + delta / maxf(0.15, _actor._pole_hop_duration))
 	if not _actor.try_move_traversal(_pole_hop_position(_actor, _actor._pole_hop_alpha, _actor._pole_hop_start, _actor._pole_hop_end, _actor._pole_hop_arc)):
@@ -125,7 +125,7 @@ static func _update_pole_hop(_actor: ParkourController, delta: float) -> void:
 		_actor._pole_hop_source = null
 		_actor._pole_hop_target = null
 		_actor.pole_cooldown = 0.35
-		_actor._finish_traversal(Vector3.DOWN)
+		ParkourMantleMode._finish_traversal(_actor, Vector3.DOWN)
 		return
 	if _actor._pole_hop_alpha >= 1.0:
 		_actor._pole_top_pos = _actor._pole_hop_end

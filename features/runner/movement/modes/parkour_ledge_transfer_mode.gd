@@ -18,7 +18,7 @@ static func _request_ledge_traversal_jump(_actor: ParkourController) -> void:
 	var raw_input := _actor.chibi_input.move_vec if _actor.chibi_input != null else Vector2.ZERO
 	var upward_request := ParkourAirMode._has_upward_climb_input(_actor, raw_input)
 	if upward_request:
-		_actor.start_ledge_mantle()
+		ParkourMantleMode.start_ledge_mantle(_actor)
 		return
 	if _actor.current_state != "LedgeHang":
 		return

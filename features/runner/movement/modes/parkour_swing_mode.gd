@@ -34,7 +34,7 @@ static func _commit_swing_entry(
 static func _update_rope_swing(_actor: ParkourController, delta: float) -> void:
 	if not is_instance_valid(_actor._active_swing) or not _actor._active_swing.is_available():
 		_release_rope_swing(_actor)
-		_actor._finish_traversal(Vector3.DOWN * 1.5)
+		ParkourMantleMode._finish_traversal(_actor, Vector3.DOWN * 1.5)
 		return
 	var move_in := _actor.chibi_input.move_vec if _actor.chibi_input else Vector2.ZERO
 	var cam_fwd := _actor.camera_ctrl.get_forward_xz() if _actor.camera_ctrl else _actor._swing_plane_fwd
@@ -63,7 +63,7 @@ static func _update_rope_swing(_actor: ParkourController, delta: float) -> void:
 		target_feet = _actor.global_position.lerp(target_feet, 1.0 - exp(-32.0 * delta))
 	if not _actor.try_move_traversal(target_feet):
 		_release_rope_swing(_actor)
-		_actor._finish_traversal(Vector3.DOWN)
+		ParkourMantleMode._finish_traversal(_actor, Vector3.DOWN)
 		return
 	_actor.rotation.y = lerp_angle(_actor.rotation.y, atan2(-_actor._swing_plane_fwd.x, -_actor._swing_plane_fwd.z), 1.0 - exp(-24.0 * delta))
 	if _actor.visual_pivot != null:
