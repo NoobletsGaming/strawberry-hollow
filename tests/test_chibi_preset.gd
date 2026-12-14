@@ -1,10 +1,11 @@
 extends "res://tests/sandboxed_test.gd"
 
 const CHIBI_SCENE := "res://features/character/chibi.tscn"
+const PRACTICE_RUN := "res://assets/characters/animations/practice/Run_Fwd.res"
+const PLAYGROUND := preload("res://levels/character_playground/character_playground.tscn")
 const EPSILON := 0.001
 const NATIVE_CLIPS: Dictionary = {
 	&"Idle": &"Anim_Chibi_Idle",
-	&"Run_Fwd": &"Anim_Chibi_Run",
 	&"Jump_Start": &"Anim_Chibi_JumpStart",
 	&"Jump": &"Anim_Chibi_FallLoop",
 	&"Jump_Land": &"Anim_Chibi_LandSoft",
@@ -120,14 +121,23 @@ func _run() -> void:
 			"local clip %s preserves native tracks and key data" % local_name
 		)
 		_check(_root_track_count(local_clip) == 0, "local clip %s strips root bone tracks" % local_name)
-		var should_loop := local_name in [&"Idle", &"Run_Fwd", &"Jump", &"Slide"]
+		var should_loop := local_name in [&"Idle", &"Jump", &"Slide"]
 		_check(
 			(local_clip.loop_mode != Animation.LOOP_NONE) == should_loop,
 			"local clip %s has the expected loop mode" % local_name
 		)
 	_check(presenter._clip_sources.get(&"Walk_Fwd") == &"practice", "practice clips override UAL aliases")
 	_check(presenter._clip_sources.get(&"Jog_Fwd") == &"ual", "the UAL library supplies a missing forward jog")
-	_check(presenter._clip_sources.get(&"Run_Fwd") == &"native", "the embedded run remains the native fallback")
+	_check(presenter._clip_sources.get(&"Run_Fwd") == &"practice", "the authored forward run takes priority")
+	var authored_run := ResourceLoader.load(PRACTICE_RUN) as Animation
+	var local_run := local_library.get_animation(&"Run_Fwd")
+	_check(authored_run != null and local_run != null, "the authored forward run mounts")
+	if authored_run != null and local_run != null:
+		_check(local_run != authored_run, "the authored forward run is copied before mounting")
+		_check(_animation_matches_source(authored_run, local_run), "the forward run preserves its authored track data")
+		_check(local_run.loop_mode == Animation.LOOP_LINEAR, "the authored forward run loops")
+		_check(is_equal_approx(local_run.length, 0.4), "the forward run preserves its 400 ms authored cycle")
+		_check(_root_track_count(local_run) == 0, "the authored forward run leaves root movement to the motor")
 	var ual_library := ResourceLoader.load("res://assets/characters/animations/chibi_ual_library.tres") as AnimationLibrary
 	_check(ual_library != null, "the checked-in UAL animation library is available")
 	for gait: StringName in GAITS:
@@ -235,10 +245,10 @@ func _run() -> void:
 		for gait: StringName in GAITS:
 			_check_direction_space(locomotion, gait)
 		var run_space := locomotion.get_node(&"RunDirections") as AnimationNodeBlendSpace2D
-		var native_run_node := _find_direction_node(run_space, &"Run_Fwd")
+		var forward_run_node := _find_direction_node(run_space, &"Run_Fwd")
 		_check(
-			native_run_node != null and native_run_node.play_mode == AnimationNodeAnimation.PLAY_MODE_BACKWARD,
-			"the native forward run is reversed to match travel and toe contact"
+			forward_run_node != null and forward_run_node.play_mode == AnimationNodeAnimation.PLAY_MODE_FORWARD,
+			"the authored run plays forward"
 		)
 		_check(locomotion.get_node(&"Phase") is AnimationNodeTimeSeek, "a shared phase seek keeps gait cycles synchronized")
 
@@ -297,6 +307,9 @@ func _run() -> void:
 	_check(character.snapshot().was_reset, "motor publishes the reset marker")
 	_check(playback.get_current_node() == &"Locomotion", "reset immediately clears the landing roll pose")
 	_check(is_zero_approx(presenter._stride_state.phase), "reset clears the synchronized stride phase")
+	character.queue_free()
+	await process_frame
+	await _check_player_lateral_facing()
 
 	print("Chibi preset check complete.")
 	quit(1 if _failed else 0)
@@ -308,7 +321,7 @@ func _check_stride(
 	presenter: ChibiAnimationPresenter,
 	skeleton: Skeleton3D
 ) -> void:
-	const CYCLE_DISTANCES := [1.35, 1.68, 1.52448]
+	const CYCLE_DISTANCES := [1.35, 1.68, 1.92]
 	var previous_mode := tree.callback_mode_process
 	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	character.reset_to(Transform3D.IDENTITY)
@@ -324,22 +337,29 @@ func _check_stride(
 	_check(is_equal_approx(presenter._stride_state.phase, 0.1), "resolved travel advances phase by its measured cycle distance")
 	character.motion_updated.emit(ShCharacterSnapshot.new(true, 0.0, 0.0, Vector3.FORWARD))
 	_check(is_equal_approx(presenter._stride_state.phase, 0.1), "idle holds the last grounded stride phase")
+	character.motion_updated.emit(ShCharacterSnapshot.new(
+		true, 4.8, 0.0, Vector3.FORWARD, false, false, false,
+		Vector2(0.0, 0.192), Vector2(0.0, 4.8), Vector2(0.0, 1.0)
+	))
+	_check(is_equal_approx(presenter._stride_state.phase, 0.2), "the forward run advances one cycle per 1.92 m")
 
-	# Seek to each clip's authored left/right contact, then sample +/- 1/32 cycle.
+	# Sample the loaded part of each clip's left and right contact.
 	for gait_index in CYCLE_DISTANCES.size():
 		var speed: float = [1.8, 3.2, 4.8][gait_index]
 		var cycle_distance: float = CYCLE_DISTANCES[gait_index]
+		var loaded_offset := 3.0 / 32.0 if GAITS[gait_index] == &"Run" else 0.0
 		# Let push-off, braking and their crossfades finish before sampling the loop.
 		var settled := _snapshot_for_direction(speed, Vector2(0.0, 1.0))
 		for tick in 32:
 			character.motion_updated.emit(settled)
-		for contact in [0.0, 0.5]:
+		for contact: float in [0.0, 0.5]:
 			var bone := left if is_zero_approx(contact) else right
-			var before_phase := fposmod(contact - 1.0 / 32.0, 1.0)
+			var loaded_phase := contact + loaded_offset
+			var before_phase := fposmod(loaded_phase - 1.0 / 32.0, 1.0)
 			tree.set("parameters/Locomotion/Phase/seek_request", before_phase)
 			tree.advance(0.0)
 			var before := _toe_position(skeleton, bone)
-			tree.set("parameters/Locomotion/Phase/seek_request", contact + 1.0 / 32.0)
+			tree.set("parameters/Locomotion/Phase/seek_request", loaded_phase + 1.0 / 32.0)
 			tree.advance(0.0)
 			var after := _toe_position(skeleton, bone)
 			var expected := cycle_distance * 2.0 / 32.0
@@ -641,6 +661,63 @@ func _check_cut_accents_and_push(
 		)
 
 	_check(phase_monotonic, "push and cut fixtures preserve the prior phase sequence")
+
+
+func _check_player_lateral_facing() -> void:
+	var playground := PLAYGROUND.instantiate()
+	var player := playground.get_node("Player") as ChibiPlayer
+	player.capture_pointer_on_ready = false
+	root.add_child(playground)
+	await process_frame
+	await physics_frame
+
+	var presenter := player.chibi.get_node("AnimationPresenter") as ChibiAnimationPresenter
+	var tree := presenter.animation_tree
+	var pivot := player.chibi.get_node("VisualPivot") as Node3D
+	var initial_front := pivot.global_basis.z.normalized()
+	var camera_yaw := player.camera_arm.global_rotation.y
+	player.set_touch_move(Vector2.RIGHT)
+	await physics_frame
+
+	var first_state := player.chibi.snapshot()
+	var first_velocity := _world_velocity(player.chibi, first_state)
+	var first_front := pivot.global_basis.z.normalized()
+	_check(first_velocity.length() > 0.05, "lateral input resolves travel on its first physics tick")
+	_check(
+		first_front.dot(first_velocity.normalized()) > initial_front.dot(first_velocity.normalized()) + 0.1,
+		"the visible body starts turning toward lateral travel immediately"
+	)
+	for gait: StringName in GAITS:
+		var path := "parameters/Locomotion/%s/blend_position" % String(DIRECTION_SPACES[gait])
+		var blend_position: Vector2 = tree.get(path)
+		_check(
+			blend_position.distance_to(DIRECTIONS[&"Fwd"]) < 0.02,
+			"wrapper lateral input uses the forward %s gait" % gait
+		)
+
+	for _tick in 7:
+		await physics_frame
+	var settled_state := player.chibi.snapshot()
+	var settled_velocity := _world_velocity(player.chibi, settled_state)
+	var settled_front := pivot.global_basis.z.normalized()
+	_check(
+		settled_velocity.length() > 1.0
+			and settled_front.dot(settled_velocity.normalized()) >= cos(deg_to_rad(15.0)),
+		"the visible body faces resolved lateral travel within eight ticks"
+	)
+	_check(
+		absf(angle_difference(camera_yaw, player.camera_arm.global_rotation.y)) < 0.001,
+		"visible travel-facing leaves camera yaw independent"
+	)
+	player.set_touch_move(Vector2.ZERO)
+	playground.queue_free()
+	await process_frame
+
+
+func _world_velocity(character: ShCharacter3D, state: ShCharacterSnapshot) -> Vector3:
+	var forward := Vector3(state.facing.x, 0.0, state.facing.z).normalized()
+	var right := forward.cross(Vector3.UP).normalized()
+	return right * state.local_velocity.x + forward * state.local_velocity.y
 
 
 func _toe_position(skeleton: Skeleton3D, bone: int) -> Vector3:

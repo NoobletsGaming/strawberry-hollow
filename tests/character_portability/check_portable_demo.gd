@@ -56,6 +56,49 @@ func _run() -> void:
 		var animation_player := animation_players[0] as AnimationPlayer
 		_check(animation_player.has_animation("chibi/Idle"), "Preset exposes its stable idle clip")
 		_check(animation_player.has_animation("chibi/Jog_Fwd"), "Preset exposes its stable jog clip")
+		_check(animation_player.has_animation("chibi/Run_Fwd"), "Preset exposes its stable forward run clip")
+		var presenter := chibi.get_node("AnimationPresenter") as ChibiAnimationPresenter
+		_check(presenter._clip_sources.get(&"Run_Fwd") == &"native", "Minimal install uses the embedded forward run")
+		_check(
+			is_equal_approx(presenter._directional_cycle_distance(&"Run", Vector2.DOWN, 4.8), 1.52448),
+			"Minimal install keeps the embedded run's original cycle distance"
+		)
+		var graph := presenter.animation_tree.tree_root as AnimationNodeStateMachine
+		var locomotion := graph.get_node(&"Locomotion") as AnimationNodeBlendTree
+		var run_space := locomotion.get_node(&"RunDirections") as AnimationNodeBlendSpace2D
+		var run_node: AnimationNodeAnimation
+		for index in run_space.get_blend_point_count():
+			if run_space.get_blend_point_name(index) == &"Run_Fwd":
+				run_node = run_space.get_blend_point_node(index) as AnimationNodeAnimation
+				break
+		_check(
+			run_node != null and run_node.play_mode == AnimationNodeAnimation.PLAY_MODE_BACKWARD,
+			"Embedded forward run keeps its reversed playback"
+		)
+
+	var skeleton := chibi.get_node_or_null("VisualPivot/ChibiModel/Armature/Skeleton3D") as Skeleton3D
+	_check(skeleton != null, "Portable Chibi retains its imported Skeleton3D")
+	if skeleton != null:
+		var accessory_motion := skeleton.get_node_or_null("AccessoryMotion") as SkeletonModifier3D
+		_check(accessory_motion != null, "Portable rig includes the accessory motion modifier")
+		if accessory_motion != null:
+			var motion_script := accessory_motion.get_script() as Script
+			_check(
+				motion_script != null
+					and motion_script.resource_path == "res://features/character/chibi_accessory_motion.gd",
+				"Accessory motion script resolves from the portable character files"
+			)
+		_check(skeleton.find_bone("scarf_b_01") >= 0, "Portable rig includes the scarf motion bone")
+		_check(skeleton.find_bone("ahoge_01") >= 0, "Portable rig includes the sprout motion bone")
+
+	var animation_presenter := chibi.get_node_or_null("AnimationPresenter")
+	var exposes_wind_velocity := false
+	if animation_presenter != null:
+		for property: Dictionary in animation_presenter.get_property_list():
+			if property.get("name") == "wind_velocity" and property.get("type") == TYPE_VECTOR3:
+				exposes_wind_velocity = true
+				break
+	_check(exposes_wind_velocity, "Portable presenter exposes world-space wind velocity")
 
 	var player_start := chibi.global_position
 	var bare_start := bare_actor.global_position

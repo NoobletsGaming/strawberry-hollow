@@ -4,6 +4,7 @@ extends Node
 ## Poses the rig from resolved motion. The motor owns all collision and root movement.
 
 const ChibiStrideStateScript := preload("res://features/character/chibi_stride_state.gd")
+const ChibiAccessoryMotionScript := preload("res://features/character/chibi_accessory_motion.gd")
 const CHARACTER_LIBRARY_NAME: StringName = &"chibi"
 const UAL_LIBRARY_PATH := "res://assets/characters/animations/chibi_ual_library.tres"
 const WALK_SPEED := 1.8
@@ -14,8 +15,18 @@ const GAIT_DECELERATION := 30.0
 const AIRBORNE_SPEED_EPSILON := 0.02
 const LAND_BLEND_OUT_SECONDS := 0.46
 const BLEND_TIME := 0.12
+const TAKEOFF_BLEND_TIME := 0.06
 const MAX_LEAN_RADIANS := deg_to_rad(25.0)
 const LEAN_RESPONSE := 12.0
+const TRAVEL_TURN_RATE := deg_to_rad(720.0)
+const CRUISE_TURN_RESPONSE := 14.0
+const TRAVEL_HEADING_EPSILON := deg_to_rad(0.05)
+const PIVOT_OPPOSITION_DOT := -0.65
+const PIVOT_INPUT_COHERENCE_DOT := 0.95
+const FRONTAL_WALL_DOT := 0.94
+const TRAVEL_BANK_MAX := deg_to_rad(18.0)
+const START_LOAD_MAX := deg_to_rad(9.0)
+const BRAKE_RECOVERY_MAX := deg_to_rad(6.0)
 const DIRECTION_CHANGE_THRESHOLD := deg_to_rad(12.0)
 const DIRECTION_BLEND_PHASES := 0.25
 const REST_BEFORE_PUSH := 0.18
@@ -31,6 +42,7 @@ const CUT_PUSH_WEIGHT := 0.36
 const UAL_PELVIS_LIFT_M := 0.064
 const UAL_MAX_RATE := 2.0
 const NATIVE_RUN_CYCLE_METRES := 1.52448
+const PRACTICE_RUN_CYCLE_METRES := 1.92
 const CUT_OVERLAY_BONES: Array[StringName] = [
 	&"pelvis", &"spine_01", &"spine_02",
 	&"thigh_l", &"calf_l", &"foot_l", &"ball_l",
@@ -77,6 +89,7 @@ const PRACTICE_CLIPS: Dictionary = {
 	&"Walk_BR": "res://assets/characters/animations/practice/Walk_BR.res",
 	&"Jog_Left": "res://assets/characters/animations/practice/Jog_Left.res",
 	&"Jog_Right": "res://assets/characters/animations/practice/Jog_Right.res",
+	&"Run_Fwd": "res://assets/characters/animations/practice/Run_Fwd.res",
 	&"Run_Back": "res://assets/characters/animations/practice/Run_Back.res",
 	&"Run_Left": "res://assets/characters/animations/practice/Run_Left.res",
 	&"Run_Right": "res://assets/characters/animations/practice/Run_Right.res",
@@ -167,6 +180,10 @@ const TRANSIENT_ACTION_SECONDS: Dictionary = {
 @export var use_ual_library := true
 ## Optional per-instance Animation overrides keyed by stable local StringName keys.
 @export var clip_overrides: Dictionary[StringName, Animation] = {}
+## Optional ambient wind in world-space metres per second, for visual follow-through.
+@export var wind_velocity := Vector3.ZERO
+## Local players present a forward gait aligned with resolved travel.
+var face_travel := false
 
 @onready var character: ShCharacter3D = get_parent() as ShCharacter3D
 @onready var animation_tree: AnimationTree = get_node("../AnimationTree") as AnimationTree
@@ -178,12 +195,19 @@ var local_animation_library: AnimationLibrary
 var _ual_library: AnimationLibrary
 var _playback: AnimationNodeStateMachinePlayback
 var _stride_state := ChibiStrideStateScript.new()
+var _accessory_motion: ChibiAccessoryMotionScript
 var _clip_sources: Dictionary = {}
 var _clip_lengths: Dictionary = {}
 var _clip_contact_phase: Dictionary = {}
 var _clip_contact_key: Dictionary = {}
 var _base_pivot_rotation := Vector3.ZERO
 var _base_pivot_position := Vector3.ZERO
+var _travel_heading := 0.0
+var _has_travel_heading := false
+var _travel_yaw_offset := 0.0
+var _travel_pivot_direction := Vector3.ZERO
+var _travel_turn_sign := 1.0
+var _travel_body_lean := Vector2.ZERO
 var _has_snapshot := false
 var _was_grounded := false
 var _resolved_speed := 0.0
@@ -235,6 +259,11 @@ func _ready() -> void:
 	_playback.start(&"Locomotion", true)
 	_set_direction(Vector2(0.0, 1.0), 0.0, 0.0)
 	_set_locomotion_parameters(0.0)
+	var skeleton := model.get_node_or_null("Armature/Skeleton3D") as Skeleton3D
+	if skeleton != null:
+		_accessory_motion = ChibiAccessoryMotionScript.new()
+		_accessory_motion.name = "AccessoryMotion"
+		skeleton.add_child(_accessory_motion)
 	character.motion_updated.connect(_on_motion_updated)
 
 
@@ -243,6 +272,15 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	if delta <= 0.0:
 		delta = 1.0 / 60.0
 	if state.was_reset:
+		if _accessory_motion != null:
+			_accessory_motion.update_motion(state, wind_velocity, 0.0, delta)
+		_has_travel_heading = false
+		_travel_yaw_offset = 0.0
+		_travel_pivot_direction = Vector3.ZERO
+		_travel_turn_sign = 1.0
+		_travel_body_lean = Vector2.ZERO
+		if face_travel:
+			visual_pivot.rotation = _base_pivot_rotation
 		_resolved_speed = 0.0
 		_action_start_intent = Vector3.ZERO
 		_land_elapsed = 0.0
@@ -274,9 +312,19 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	var current_world_velocity := _to_world_vector(state.local_velocity, state.facing)
 	if _rest_seconds >= REST_BEFORE_PUSH and previous_speed < 0.10:
 		_has_gait_direction = false
-	var direction := _resolved_direction(state)
-	var cycle_distance := _cycle_distance_for(state, _display_direction if _has_gait_direction else direction)
+	var direction := Vector2.DOWN if face_travel else _resolved_direction(state)
+	var visible_yaw_delta := state.yaw_delta
+	if face_travel:
+		visible_yaw_delta = _update_travel_heading(state, current_world_velocity, current_world_intent, delta)
+	var cycle_direction := _display_direction if _has_gait_direction and not face_travel else direction
+	var cycle_distance := _cycle_distance_for(state, cycle_direction)
 	_stride_state.update(state, delta, cycle_distance)
+	if _accessory_motion != null:
+		_accessory_motion.update_motion(
+			state, wind_velocity, _stride_state.phase, delta, _travel_yaw_offset, visible_yaw_delta
+		)
+		if face_travel:
+			_accessory_motion.torso_lean = _travel_lean(state, visible_yaw_delta / delta, delta)
 	_resolved_speed = state.speed
 	_set_locomotion_parameters(state.speed, delta if state.grounded else 0.0)
 	_set_direction(direction, _stride_state.phase_total, state.speed)
@@ -292,7 +340,8 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		elif state.sliding:
 			_request_state(&"Slide")
 		elif not state.grounded:
-			_request_state(&"JumpStart" if state.vertical_speed > AIRBORNE_SPEED_EPSILON else &"Fall")
+			var started_jump := state.just_jumped or state.vertical_speed > AIRBORNE_SPEED_EPSILON
+			_request_state(&"JumpStart" if started_jump else &"Fall")
 		_apply_weight_visuals(delta)
 		_advance_animation_tree(delta)
 		return
@@ -318,7 +367,10 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		desired_state = &"Slide"
 	elif not state.grounded:
 		var rising := state.vertical_speed > AIRBORNE_SPEED_EPSILON
-		desired_state = &"JumpStart" if rising and (_was_grounded or current == &"JumpStart") else &"Fall"
+		var started_jump := state.just_jumped or (rising and (_was_grounded or current == &"JumpStart"))
+		desired_state = &"JumpStart" if started_jump else &"Fall"
+	elif state.jump_anticipation > 0.0:
+		desired_state = &"Locomotion"
 	elif not _was_grounded:
 		desired_state = &"Land"
 	elif current in [&"Slide", &"LandRoll"]:
@@ -549,7 +601,9 @@ func _set_direction(direction: Vector2, phase_total: float, speed: float) -> voi
 	if direction.length_squared() < 0.0001:
 		return
 	direction = direction.normalized()
-	if speed > ChibiStrideStateScript.MIN_TRAVEL_SPEED:
+	if face_travel:
+		_display_direction = direction
+	elif speed > ChibiStrideStateScript.MIN_TRAVEL_SPEED:
 		var gap := _display_direction.angle_to(direction)
 		if not _has_gait_direction or absf(gap) <= DIRECTION_CHANGE_THRESHOLD:
 			# Small differences already follow the motor's eased body rotation.
@@ -593,6 +647,90 @@ func _resolved_direction(state: ShCharacterSnapshot) -> Vector2:
 	return Vector2(0.0, 1.0)
 
 
+func _update_travel_heading(
+	state: ShCharacterSnapshot, world_velocity: Vector3, world_intent: Vector3, delta: float
+) -> float:
+	var motor_heading := atan2(-state.facing.x, -state.facing.z)
+	if not _has_travel_heading:
+		_travel_heading = motor_heading - state.yaw_delta
+		_has_travel_heading = true
+	var desired_heading := _travel_heading
+	var cruise_easing := 0.0
+	if not state.grounded or state.sliding or state.rolling or _faces_into_wall(world_intent):
+		_travel_pivot_direction = Vector3.ZERO
+		desired_heading = motor_heading
+	elif world_intent.length_squared() > 0.0025:
+		var wish := world_intent.normalized()
+		if _travel_pivot_direction.dot(wish) < PIVOT_INPUT_COHERENCE_DOT:
+			_travel_pivot_direction = Vector3.ZERO
+		var visual_forward := Vector3.FORWARD.rotated(Vector3.UP, _travel_heading)
+		if _travel_pivot_direction.is_zero_approx() and (
+			world_velocity.normalized().dot(wish) < PIVOT_OPPOSITION_DOT
+			or _previous_world_velocity.normalized().dot(wish) < PIVOT_OPPOSITION_DOT
+			or visual_forward.dot(wish) < PIVOT_OPPOSITION_DOT
+		):
+			# Keep the chosen pivot target through traction changes until Chibi
+			# faces it or the player redirects.
+			_travel_pivot_direction = wish
+		var facing := wish
+		if not _travel_pivot_direction.is_zero_approx():
+			facing = _travel_pivot_direction
+		elif state.speed >= 0.25:
+			# Match Rooftop Gym's grounded heading away from reversals.
+			facing = world_velocity + wish * minf(state.speed * 0.4, 1.6)
+			cruise_easing = smoothstep(WALK_SPEED, JOG_SPEED, minf(state.speed, _resolved_speed))
+		desired_heading = atan2(-facing.x, -facing.z)
+	else:
+		_travel_pivot_direction = Vector3.ZERO
+	var remaining := angle_difference(_travel_heading, desired_heading)
+	if absf(remaining) >= PI - 0.001:
+		var turn_sign := signf(state.yaw_delta) if not is_zero_approx(state.yaw_delta) else _travel_turn_sign
+		desired_heading = _travel_heading + turn_sign * (PI - 0.001)
+	var previous_heading := _travel_heading
+	var limit := TRAVEL_TURN_RATE * delta
+	if absf(remaining) > TRAVEL_HEADING_EPSILON:
+		# Ease the closing angle on linked running turns. Starts and opposing
+		# pivots keep the full turn rate.
+		var eased_step := absf(remaining) * (1.0 - exp(-CRUISE_TURN_RESPONSE * delta))
+		limit = lerpf(limit, minf(limit, eased_step), cruise_easing)
+	_travel_heading = wrapf(rotate_toward(_travel_heading, desired_heading, limit), -PI, PI)
+	var step := angle_difference(previous_heading, _travel_heading)
+	if not is_zero_approx(step):
+		_travel_turn_sign = signf(step)
+	if absf(angle_difference(_travel_heading, desired_heading)) < 0.001:
+		_travel_pivot_direction = Vector3.ZERO
+	_travel_yaw_offset = angle_difference(motor_heading, _travel_heading)
+	visual_pivot.rotation.y = _base_pivot_rotation.y + _travel_yaw_offset
+	return step
+
+
+func _faces_into_wall(world_intent: Vector3) -> bool:
+	if not character.is_on_wall():
+		return false
+	var normal := character.get_wall_normal()
+	normal.y = 0.0
+	# Match the motor's frontal wall cone so a small sideways input does not
+	# make the character face along the collision.
+	return -world_intent.normalized().dot(normal.normalized()) >= FRONTAL_WALL_DOT
+
+
+func _travel_lean(state: ShCharacterSnapshot, visible_yaw_rate: float, delta: float) -> Vector2:
+	var target := Vector2.ZERO
+	if state.grounded and not state.sliding and not state.rolling:
+		var acceleration := _stride_state.lean.rotated(-_travel_yaw_offset) / ChibiStrideStateScript.WEIGHT
+		if state.local_intent.length_squared() > 0.0025:
+			var turn_load := clampf(visible_yaw_rate / 7.0, -1.0, 1.0) * minf(state.speed / JOG_SPEED, 1.0)
+			target.x = clampf(acceleration.x * 0.55 - turn_load, -1.0, 1.0) * TRAVEL_BANK_MAX
+			# Leave steady forward pitch to the authored run. Redirecting
+			# velocity through a bend does not count as braking the chest.
+			var start_weight := 1.0 - smoothstep(JOG_SPEED, RUN_SPEED, state.speed)
+			target.y = maxf(acceleration.y, 0.0) * START_LOAD_MAX * start_weight
+		else:
+			target.y = -_stride_state.braking * BRAKE_RECOVERY_MAX
+	_travel_body_lean = _travel_body_lean.lerp(target, 1.0 - exp(-LEAN_RESPONSE * delta))
+	return _travel_body_lean
+
+
 func _cycle_distance_for(state: ShCharacterSnapshot, direction: Vector2) -> float:
 	var speed := maxf(state.speed, 0.0)
 	var walk_distance := _directional_cycle_distance(&"Walk", direction, speed)
@@ -629,6 +767,9 @@ func _rate_limited_cycle_distance(
 	speed: float
 ) -> float:
 	var resolved_key := StringName(_clip_contact_key.get(local_name, local_name))
+	var source := StringName(_clip_sources.get(local_name, &""))
+	if resolved_key == &"Run_Fwd" and source == &"practice":
+		return PRACTICE_RUN_CYCLE_METRES
 	var source_label := String(resolved_key)
 	var separator := source_label.find("_")
 	var source_gait := gait
@@ -638,7 +779,7 @@ func _rate_limited_cycle_distance(
 		source_suffix = StringName(source_label.substr(separator + 1))
 	var source_distances: Dictionary = CYCLE_DISTANCE.get(source_gait, {})
 	var distance := float(source_distances.get(source_suffix, CYCLE_DISTANCE[gait][suffix]))
-	if _clip_sources.get(local_name, &"") == &"ual":
+	if source == &"ual":
 		var source_length := float(_clip_lengths.get(local_name, 0.0))
 		if source_length > 0.0:
 			distance = maxf(distance, speed * source_length / UAL_MAX_RATE)
@@ -792,7 +933,7 @@ func _advance_animation_tree(delta: float) -> void:
 
 
 func _apply_weight_visuals(delta: float) -> void:
-	if visual_pivot == null:
+	if visual_pivot == null or face_travel:
 		return
 	var target_pitch: float = _stride_state.lean.y * MAX_LEAN_RADIANS
 	var target_roll: float = _stride_state.lean.x * MAX_LEAN_RADIANS
@@ -955,7 +1096,7 @@ func _add_transition(
 	to: StringName
 ) -> void:
 	var transition := AnimationNodeStateMachineTransition.new()
-	transition.xfade_time = BLEND_TIME
+	transition.xfade_time = TAKEOFF_BLEND_TIME if to == &"JumpStart" else BLEND_TIME
 	transition.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE
 	transition.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED
 	graph.add_transition(from, to, transition)

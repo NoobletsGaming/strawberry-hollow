@@ -73,6 +73,8 @@ class _LocomotionHooks extends ShFsmHooks:
 @export_group("Jump")
 @export var jump_velocity: float = 5.5
 @export var gravity: float = 18.0
+## Grounded preparation after a jump is accepted. Zero launches immediately.
+@export_range(0.0, 1.0, 0.01, "or_greater", "suffix:s") var jump_anticipation_seconds: float = 0.0
 
 @export_group("Slide and Land Roll")
 @export var slide_min_speed: float = 2.4
@@ -98,6 +100,10 @@ var _resolved_yaw_delta: float = 0.0
 var _last_turn_sign: float = 1.0
 var _jump_button_down: bool = false
 var _jump_edge_pending: bool = false
+var _jump_anticipation_elapsed := 0.0
+var _jump_anticipation_duration := 0.0
+var _just_jumped := false
+var _jump_lift_pending_motion := false
 var _slide_button_down: bool = false
 var _slide_edge_pending: bool = false
 var _resolved_planar_speed: float = 0.0
@@ -169,6 +175,7 @@ func clear_intent() -> void:
 	_intent_facing = Vector3.ZERO
 	_jump_button_down = false
 	_jump_edge_pending = false
+	_clear_jump_anticipation()
 	_slide_button_down = false
 	_slide_edge_pending = false
 	_roll_buffer_timer = 0.0
@@ -187,6 +194,8 @@ func reset_to(pose: Transform3D) -> void:
 	reset_physics_interpolation()
 	velocity = Vector3.ZERO
 	clear_intent()
+	_just_jumped = false
+	_jump_lift_pending_motion = false
 	_slide_timer = 0.0
 	_slide_speed = 0.0
 	_roll_timer = 0.0
@@ -206,6 +215,9 @@ func reset_to(pose: Transform3D) -> void:
 ## Return a detached snapshot of the latest resolved state.
 func snapshot() -> ShCharacterSnapshot:
 	var state_key := _state_key()
+	var anticipation := 0.0
+	if _jump_anticipation_duration > 0.0:
+		anticipation = _jump_anticipation_elapsed / _jump_anticipation_duration
 	return ShCharacterSnapshot.new(
 		_is_supported_state(state_key),
 		_resolved_planar_speed,
@@ -217,7 +229,9 @@ func snapshot() -> ShCharacterSnapshot:
 		_resolved_local_travel,
 		_resolved_local_velocity,
 		_resolved_intent,
-		_resolved_yaw_delta
+		_resolved_yaw_delta,
+		anticipation,
+		_just_jumped
 	)
 
 
@@ -225,6 +239,7 @@ func _physics_process(delta: float) -> void:
 	if _machine == null or _resolving_physics:
 		return
 	_resolving_physics = true
+	_just_jumped = false
 	var jump_requested := _jump_edge_pending
 	_jump_edge_pending = false
 	var slide_requested := _slide_edge_pending
@@ -232,7 +247,11 @@ func _physics_process(delta: float) -> void:
 	_roll_buffer_timer = maxf(0.0, _roll_buffer_timer - delta)
 	var began_slide := _consume_slide_edge(slide_requested)
 
-	if is_on_floor():
+	if _jump_lift_pending_motion:
+		# A ledge launch accepted after the last move gets its full first
+		# upward step before gravity, just like a launch on level ground.
+		_jump_lift_pending_motion = false
+	elif is_on_floor():
 		velocity.y = minf(velocity.y, 0.0)
 	else:
 		velocity.y -= gravity * delta
@@ -285,6 +304,8 @@ func _consume_slide_edge(slide_requested: bool) -> bool:
 		return false
 	match _state_key():
 		GROUNDED_KEY:
+			if _jump_anticipation_duration > 0.0:
+				return false
 			return _send_event(_event_slide)
 		AIRBORNE_KEY:
 			_roll_buffer_timer = maxf(0.0, roll_buffer_window)
@@ -293,9 +314,29 @@ func _consume_slide_edge(slide_requested: bool) -> bool:
 
 func _update_grounded(delta: float, jump_requested: bool) -> void:
 	_update_planar_velocity(delta)
-	if jump_requested and is_on_floor() and _state_key() == GROUNDED_KEY:
-		if _send_event(_event_jump):
-			velocity.y = maxf(0.0, jump_velocity)
+	if jump_requested and is_on_floor() and _jump_anticipation_duration <= 0.0:
+		_jump_anticipation_duration = maxf(0.0, jump_anticipation_seconds)
+		if _jump_anticipation_duration == 0.0:
+			_launch_grounded_jump()
+	if _jump_anticipation_duration > 0.0:
+		if _jump_anticipation_elapsed > 0.0 and is_equal_approx(_jump_anticipation_elapsed, _jump_anticipation_duration):
+			_launch_grounded_jump()
+		else:
+			_jump_anticipation_elapsed = minf(_jump_anticipation_elapsed + delta, _jump_anticipation_duration)
+
+
+func _launch_grounded_jump() -> bool:
+	if not _send_event(_event_jump):
+		return false
+	_clear_jump_anticipation()
+	velocity.y = maxf(0.0, jump_velocity)
+	_just_jumped = true
+	return true
+
+
+func _clear_jump_anticipation() -> void:
+	_jump_anticipation_elapsed = 0.0
+	_jump_anticipation_duration = 0.0
 
 
 func _update_airborne(delta: float) -> void:
@@ -340,7 +381,10 @@ func _resolve_locomotion_state(vertical_speed_before_move: float) -> void:
 	match _state_key():
 		GROUNDED_KEY:
 			if not grounded_now:
-				_send_event(_event_left_support)
+				if _jump_anticipation_duration > 0.0 and _launch_grounded_jump():
+					_jump_lift_pending_motion = true
+				else:
+					_send_event(_event_left_support)
 		AIRBORNE_KEY:
 			if grounded_now:
 				var roll_requested := _roll_buffer_timer > 0.0
@@ -449,6 +493,8 @@ func _check_locomotion_guard(guard: StringName) -> ShFsmDecision:
 	match guard:
 		&"supported":
 			accepted = is_on_floor()
+		&"jump_accepted":
+			accepted = is_on_floor() or _jump_anticipation_duration > 0.0
 		&"unsupported":
 			accepted = not is_on_floor()
 		&"can_slide":
@@ -554,7 +600,7 @@ static func _locomotion_definition() -> ShFsmDefinition:
 	for event in events:
 		builder.add_event(event)
 	builder.add_transition(ShFsmTransition.new(
-		&"jump_from_ground", _state_grounded, _event_jump, _state_airborne, [&"supported"]
+		&"jump_from_ground", _state_grounded, _event_jump, _state_airborne, [&"jump_accepted"]
 	))
 	builder.add_transition(ShFsmTransition.new(
 		&"leave_ground_support", _state_grounded, _event_left_support, _state_airborne, [&"unsupported"]

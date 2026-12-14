@@ -25,5 +25,5 @@ func _run() -> void:
 		printerr("FAIL: preset loaded without its sh_character dependency")
 		quit(1)
 		return
-	print("EXPECTED MISSING DEPENDENCY: %s requires sh_character 0.1.0 at addons/sh_character/." % PLAYER_SCENE)
+	print("EXPECTED MISSING DEPENDENCY: %s requires sh_character 0.3.0 at addons/sh_character/." % PLAYER_SCENE)
 	quit(0)

@@ -8,7 +8,7 @@ movement intent.
 
 ## Install and run
 
-Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.2.0, and `sh_fsm` at
+Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.3.0, and `sh_fsm` at
 `cda4c6c`. Copy the paths in [`install_manifest.json`](install_manifest.json)
 into the new project, including the `.import` and `.uid` companions. The GLB
 contains the model and animations; `import_chibi_runner.gd` sets its
@@ -62,11 +62,13 @@ missing project actions, so existing bindings remain intact.
 | Reset | R; gamepad Back or Start |
 
 The wrapper uses camera yaw for movement, including while the right mouse
-button is down. Forward input starts turning the body immediately. Lateral input
-turns the body continuously toward travel from the first step. Only
-backward turns wait for 300 ms. Body rotation never
-changes the camera. The view eases toward the requested heading as in Rooftop
-Gym. The host calls `set_camera_settings(sensitivity, invert_y)` to apply
+button is down. Chibi starts turning toward resolved travel on the first
+step in every direction and uses a forward gait through reversals. As in
+Rooftop Gym, the visible heading blends travel with the requested direction
+and turns at up to 720° per second. At running speed the closing angle eases
+through linked turns. An opposing input leads the pivot immediately while
+traction redirects travel. The view follows the player's look input. The host calls
+`set_camera_settings(sensitivity, invert_y)` to apply
 the player's look preferences. Use `look_by` for touch drag deltas.
 
 ## Actor and animation interface
@@ -87,7 +89,7 @@ these names; assign overrides before the scene enters the tree.
 | `Idle` | `Anim_Chibi_Idle` | Stationary |
 | `Walk_*` | Practice loops | Eight walking directions |
 | `Jog_*` | UAL plus Practice left/right | Eight jogging directions |
-| `Run_Fwd` | `Anim_Chibi_Run` | Forward run |
+| `Run_Fwd` | Practice forward run | Forward run |
 | Other `Run_*` | Practice loops | Lateral, backward and diagonal running |
 | `Push_L/R`, `Brake_L/R`, `Plant_L/R` | Practice one-shots | Left or right support |
 | `Pivot_Left/Right` | UAL turn poses | Optional poses, excluded from moving turns |
@@ -103,8 +105,10 @@ run as a fallback. Set `use_ual_library` to false to omit UAL. Per-instance
 overrides take priority over the Practice, UAL and embedded clips.
 
 The presenter blends the three directional spaces at 1.8, 3.2 and 4.8 m/s.
-Resolved distance advances a shared stride phase. Direction changes blend
-over a quarter cycle. A sharp grounded redirect layers a plant and push on
+Resolved distance advances a shared stride phase. On the bare actor,
+directional gaits blend over a quarter cycle. The player wrapper enables
+`face_travel` to turn the visible model into resolved travel and use the
+forward gait. A sharp grounded redirect layers a plant and push on
 the legs, pelvis and lower spine while the gait keeps running. The closer
 foot contact in the stride cycle selects the side. Releasing or redirecting
 again interrupts the accent. A missing pair of clips leaves the gait intact.
@@ -114,15 +118,35 @@ The presenter exposes `cut_accent_side` (L or R), `cut_accent_stage`
 (plant or push) and `cut_accent_serial` (trigger count) for diagnostics.
 The side and stage clear when the accent ends.
 
+The Chibi preset sets `jump_anticipation_seconds` to 0.05. The presenter keeps
+the grounded gait advancing and loads the supporting leg or both knees
+during preparation. The motor's launch signal switches to takeoff with a
+60 ms crossfade. Falling off a ledge leads into the fall pose.
+
 The supplied
 UAL jog uses the matching Practice walk arm tracks, aligned at foot contact
 to clear the jacket. This is applied to local copies only. Custom jog
 overrides retain their authored arms. Authored loops start at
-left support with right support halfway through. Only the native run source
-needs reversed playback because its planted foot travels toward the front.
-Its calibrated cycle is 1.52448 m. Replace clips with in-place tracks and
+left support with right support halfway through. The Practice forward run
+plays forward over a 1.92 m cycle, alternating feet every 200 ms at 4.8 m/s.
+The embedded run fallback plays in reverse over its 1.52448 m cycle.
+Replace clips with in-place tracks and
 verify both feet through the direction and speed changes. Some contact drift
 remains. There is no foot locking.
+
+The accessory modifier holds a smooth upper-spine bank through a turn. The
+head counter-rolls to keep the gaze level. Starts add forward load, the run
+clip carries forward pitch through corners, and releasing movement lets the
+chest recover as Chibi brakes. The waist and legs keep the authored gait.
+The scarf tail and sprout follow resolved travel and visible turning before
+settling at rest. A host can set
+`AnimationPresenter.wind_velocity` to a world-space vector in metres per
+second. With calm air, Chibi's movement supplies the airflow.
+
+Revision 21 weights the tail and embroidery to `scarf_b_01` and the chest.
+Each actor keeps the neckline weighting and increases tail influence toward
+the hem on its own mesh copy. `ahoge_01` drives the entire sprout. The bob
+and fringe follow the head.
 
 The editable Revision 21 master, original action rig and Practice studies
 are in `resources/characters/chibi/character-practice/` in source-art.
