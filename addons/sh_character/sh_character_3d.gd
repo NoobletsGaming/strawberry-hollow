@@ -8,17 +8,54 @@ signal motion_updated(state: ShCharacterSnapshot)
 
 const GROUNDED_KEY: StringName = &"grounded"
 const AIRBORNE_KEY: StringName = &"airborne"
+const SLIDING_KEY: StringName = &"sliding"
+const ROLLING_KEY: StringName = &"rolling"
 
 const _GROUND_TRACTION := 8.0
 const _FRONTAL_WALL_DOT := 0.94 # Within about 20 degrees of straight into the wall.
 
 static var _state_grounded := ShFsmStateId.new(GROUNDED_KEY)
 static var _state_airborne := ShFsmStateId.new(AIRBORNE_KEY)
+static var _state_sliding := ShFsmStateId.new(SLIDING_KEY)
+static var _state_rolling := ShFsmStateId.new(ROLLING_KEY)
 static var _event_jump := ShFsmEventId.new(&"jump")
 static var _event_left_support := ShFsmEventId.new(&"left_support")
 static var _event_landed := ShFsmEventId.new(&"landed")
+static var _event_slide := ShFsmEventId.new(&"slide")
+static var _event_slide_finished := ShFsmEventId.new(&"slide_finished")
+static var _event_roll_landed := ShFsmEventId.new(&"roll_landed")
+static var _event_roll_finished := ShFsmEventId.new(&"roll_finished")
 static var _event_reset := ShFsmEventId.new(&"reset")
 static var _shared_locomotion_definition: ShFsmDefinition
+
+
+class _LocomotionHooks extends ShFsmHooks:
+	var _actor_ref: WeakRef
+
+	func _init(actor: ShCharacter3D) -> void:
+		_actor_ref = weakref(actor)
+
+	func check(guard: StringName, _before: ShFsmSnapshot, _event: ShFsmEvent) -> ShFsmDecision:
+		var actor := _actor()
+		if actor == null:
+			return ShFsmDecision.reject(&"owner_unavailable")
+		return actor._check_locomotion_guard(guard)
+
+	func exit_state(change: ShFsmResult, _event: ShFsmEvent) -> void:
+		var actor := _actor()
+		if actor != null:
+			actor._on_locomotion_exit(change.source.key)
+
+	func enter_state(change: ShFsmResult, _event: ShFsmEvent) -> void:
+		var actor := _actor()
+		if actor != null:
+			actor._on_locomotion_enter(change.target.key)
+
+	func _actor() -> ShCharacter3D:
+		if _actor_ref == null:
+			return null
+		var actor := _actor_ref.get_ref() as ShCharacter3D
+		return actor if is_instance_valid(actor) else null
 
 @export_group("Movement")
 @export var jog_speed: float = 4.8
@@ -56,14 +93,13 @@ var _slide_button_down: bool = false
 var _slide_edge_pending: bool = false
 var _resolved_planar_speed: float = 0.0
 var _was_reset: bool = false
-var _sliding: bool = false
 var _slide_timer: float = 0.0
 var _slide_direction: Vector3 = Vector3.FORWARD
 var _slide_speed: float = 0.0
-var _rolling: bool = false
 var _roll_timer: float = 0.0
 var _roll_buffer_timer: float = 0.0
 var _roll_direction: Vector3 = Vector3.FORWARD
+var _roll_landing_speed: float = 0.0
 var _capsule: CapsuleShape3D
 var _standing_clearance: CapsuleShape3D
 var _standing_capsule_height: float = 0.0
@@ -81,7 +117,7 @@ func _ready() -> void:
 		_standing_clearance = _capsule.duplicate(true) as CapsuleShape3D
 		_standing_capsule_height = _capsule.height
 		_set_capsule_height(_standing_capsule_height)
-	_machine = ShFsmMachine.new(_locomotion_definition(), null)
+	_machine = ShFsmMachine.new(_locomotion_definition(), _LocomotionHooks.new(self))
 	var started := _machine.start()
 	if not started.accepted:
 		push_error("ShCharacter3D could not start its locomotion machine: %s" % started.reason)
@@ -124,12 +160,11 @@ func reset_to(pose: Transform3D) -> void:
 	_jump_edge_pending = false
 	_slide_button_down = false
 	_slide_edge_pending = false
-	_sliding = false
 	_slide_timer = 0.0
 	_slide_speed = 0.0
-	_rolling = false
 	_roll_timer = 0.0
 	_roll_buffer_timer = 0.0
+	_roll_landing_speed = 0.0
 	_resolved_planar_speed = 0.0
 	_was_reset = true
 	_request_fsm_reset()
@@ -145,14 +180,15 @@ func snapshot() -> ShCharacterSnapshot:
 		facing = facing.normalized()
 	else:
 		facing = Vector3.FORWARD
+	var state_key := _state_key()
 	return ShCharacterSnapshot.new(
-		_state_key() == GROUNDED_KEY,
+		_is_supported_state(state_key),
 		_resolved_planar_speed,
 		velocity.y,
 		facing,
 		_was_reset,
-		_sliding,
-		_rolling
+		state_key == SLIDING_KEY,
+		state_key == ROLLING_KEY
 	)
 
 
@@ -165,48 +201,27 @@ func _physics_process(delta: float) -> void:
 	var slide_requested := _slide_edge_pending
 	_slide_edge_pending = false
 	_roll_buffer_timer = maxf(0.0, _roll_buffer_timer - delta)
-	var began_slide := false
-	if slide_requested and not _sliding and not _rolling:
-		if is_on_floor():
-			began_slide = _start_slide()
-		else:
-			_roll_buffer_timer = maxf(0.0, roll_buffer_window)
-	if _sliding and not _slide_button_down and not began_slide:
-		_sliding = false
-		_slide_timer = 0.0
+	var began_slide := _consume_slide_edge(slide_requested)
 
 	if is_on_floor():
 		velocity.y = minf(velocity.y, 0.0)
 	else:
 		velocity.y -= gravity * delta
 
-	if _sliding:
-		_slide_timer -= delta
-		_slide_speed = maxf(0.0, _slide_speed - maxf(0.0, slide_deceleration) * delta)
-		velocity.x = _slide_direction.x * _slide_speed
-		velocity.z = _slide_direction.z * _slide_speed
-		if _slide_timer <= 0.0 or _slide_speed <= 0.1:
-			_sliding = false
-	elif _rolling:
-		_roll_timer -= delta
-		velocity.x = _roll_direction.x * maxf(0.0, roll_speed)
-		velocity.z = _roll_direction.z * maxf(0.0, roll_speed)
-		if _roll_timer <= 0.0:
-			_rolling = false
-	else:
-		_update_planar_velocity(delta)
-		if jump_requested and is_on_floor() and _state_key() == GROUNDED_KEY:
-			var result := _machine.send(ShFsmEvent.new(_event_jump))
-			if result.accepted:
-				velocity.y = maxf(0.0, jump_velocity)
+	match _state_key():
+		GROUNDED_KEY:
+			_update_grounded(delta, jump_requested)
+		AIRBORNE_KEY:
+			_update_airborne(delta)
+		SLIDING_KEY:
+			_update_sliding(delta, jump_requested, began_slide)
+		ROLLING_KEY:
+			_update_rolling(delta)
 	var vertical_speed_before_move := velocity.y
 	var start_position := global_position
 	move_and_slide()
 	_resolve_locomotion_state(vertical_speed_before_move)
-	if _sliding and not is_on_floor():
-		_sliding = false
-		_slide_timer = 0.0
-	if not _sliding and not _rolling:
+	if not _is_action_state(_state_key()):
 		_restore_standing_if_clear()
 	var travelled := global_position - start_position
 	var planar_travelled := Vector2(travelled.x, travelled.z).length()
@@ -215,6 +230,48 @@ func _physics_process(delta: float) -> void:
 	_was_reset = false
 	_emit_motion_updated()
 	_resolving_physics = false
+
+
+func _consume_slide_edge(slide_requested: bool) -> bool:
+	if not slide_requested:
+		return false
+	match _state_key():
+		GROUNDED_KEY:
+			return _send_event(_event_slide)
+		AIRBORNE_KEY:
+			_roll_buffer_timer = maxf(0.0, roll_buffer_window)
+	return false
+
+
+func _update_grounded(delta: float, jump_requested: bool) -> void:
+	_update_planar_velocity(delta)
+	if jump_requested and is_on_floor() and _state_key() == GROUNDED_KEY:
+		if _send_event(_event_jump):
+			velocity.y = maxf(0.0, jump_velocity)
+
+
+func _update_airborne(delta: float) -> void:
+	_update_planar_velocity(delta)
+
+
+func _update_sliding(delta: float, jump_requested: bool, began_slide: bool) -> void:
+	if not _slide_button_down and not began_slide:
+		_send_event(_event_slide_finished if is_on_floor() else _event_left_support)
+		if _state_key() == GROUNDED_KEY:
+			_update_grounded(delta, jump_requested)
+		else:
+			_update_airborne(delta)
+		return
+	_slide_timer -= delta
+	_slide_speed = maxf(0.0, _slide_speed - maxf(0.0, slide_deceleration) * delta)
+	velocity.x = _slide_direction.x * _slide_speed
+	velocity.z = _slide_direction.z * _slide_speed
+
+
+func _update_rolling(delta: float) -> void:
+	_roll_timer -= delta
+	velocity.x = _roll_direction.x * maxf(0.0, roll_speed)
+	velocity.z = _roll_direction.z * maxf(0.0, roll_speed)
 
 
 func _update_planar_velocity(delta: float) -> void:
@@ -235,28 +292,43 @@ func _update_planar_velocity(delta: float) -> void:
 
 func _resolve_locomotion_state(vertical_speed_before_move: float) -> void:
 	var grounded_now := is_on_floor()
-	if _rolling and not grounded_now:
-		_rolling = false
-		_roll_timer = 0.0
 	match _state_key():
 		GROUNDED_KEY:
 			if not grounded_now:
-				_machine.send(ShFsmEvent.new(_event_left_support))
+				_send_event(_event_left_support)
 		AIRBORNE_KEY:
 			if grounded_now:
-				var result := _machine.send(ShFsmEvent.new(_event_landed))
-				var roll_accepted := _roll_buffer_timer > 0.0 \
-					and vertical_speed_before_move <= -maxf(0.0, roll_min_fall_speed)
+				var roll_requested := _roll_buffer_timer > 0.0
+				_roll_landing_speed = vertical_speed_before_move
+				if not roll_requested or not _send_event(_event_roll_landed):
+					_send_event(_event_landed)
 				_roll_buffer_timer = 0.0
-				if result.accepted and roll_accepted:
-					_start_roll()
+				_roll_landing_speed = 0.0
+		SLIDING_KEY:
+			_resolve_sliding()
+		ROLLING_KEY:
+			_resolve_rolling()
 	if grounded_now:
 		velocity.y = minf(velocity.y, 0.0)
 
 
+func _resolve_sliding() -> void:
+	if not is_on_floor():
+		_send_event(_event_left_support)
+	elif _slide_expired():
+		_send_event(_event_slide_finished)
+
+
+func _resolve_rolling() -> void:
+	if not is_on_floor():
+		_send_event(_event_left_support)
+	elif _roll_expired():
+		_send_event(_event_roll_finished)
+
+
 func _update_facing(travelled: Vector3, delta: float) -> void:
 	var direction := Vector3(travelled.x, 0.0, travelled.z)
-	if not _sliding and not _rolling:
+	if not _is_action_state(_state_key()):
 		if _intent_direction.is_zero_approx():
 			return
 		direction = _intent_direction
@@ -276,17 +348,18 @@ func _update_facing(travelled: Vector3, delta: float) -> void:
 func _request_fsm_reset() -> void:
 	if _machine == null or _state_key() == AIRBORNE_KEY:
 		return
-	var result := _machine.send(ShFsmEvent.new(_event_reset))
-	if not result.accepted:
-		push_warning("ShCharacter3D could not reset its locomotion state: %s" % result.reason)
+	_send_event(_event_reset)
 
 
-func _start_slide() -> bool:
+func _can_start_slide() -> bool:
 	if _resolved_planar_speed < maxf(0.0, slide_min_speed) or _capsule == null:
 		return false
 	var planar_velocity := Vector3(velocity.x, 0.0, velocity.z)
-	if planar_velocity.length_squared() < 0.0001:
-		return false
+	return is_on_floor() and planar_velocity.length_squared() >= 0.0001
+
+
+func _begin_slide() -> void:
+	var planar_velocity := Vector3(velocity.x, 0.0, velocity.z)
 	_slide_direction = planar_velocity.normalized()
 	_slide_speed = minf(
 		maxf(planar_velocity.length() + maxf(0.0, slide_speed_boost),
@@ -294,12 +367,10 @@ func _start_slide() -> bool:
 		maxf(slide_min_speed, slide_max_speed)
 	)
 	_slide_timer = maxf(0.0, slide_duration)
-	_sliding = true
 	_set_capsule_height(slide_capsule_height)
-	return true
 
 
-func _start_roll() -> void:
+func _begin_roll() -> void:
 	if _capsule == null:
 		return
 	var planar_velocity := Vector3(velocity.x, 0.0, velocity.z)
@@ -308,8 +379,50 @@ func _start_roll() -> void:
 	if _roll_direction.length_squared() < 0.0001:
 		_roll_direction = Vector3.FORWARD
 	_roll_timer = maxf(0.0, roll_duration)
-	_rolling = true
 	_set_capsule_height(slide_capsule_height)
+
+
+func _check_locomotion_guard(guard: StringName) -> ShFsmDecision:
+	var accepted := false
+	match guard:
+		&"supported":
+			accepted = is_on_floor()
+		&"unsupported":
+			accepted = not is_on_floor()
+		&"can_slide":
+			accepted = _can_start_slide()
+		&"slide_may_finish":
+			accepted = not _slide_button_down or _slide_expired()
+		&"roll_landing_ready":
+			accepted = is_on_floor() and _capsule != null and _roll_buffer_timer > 0.0 \
+				and _roll_landing_speed <= -maxf(0.0, roll_min_fall_speed)
+		&"roll_expired":
+			accepted = _roll_expired()
+		_:
+			return null
+	return ShFsmDecision.allow() if accepted else ShFsmDecision.reject(guard)
+
+
+func _slide_expired() -> bool:
+	return _slide_timer <= 0.0 or _slide_speed <= 0.1
+
+
+func _roll_expired() -> bool:
+	return _roll_timer <= 0.0
+
+
+func _on_locomotion_exit(state: StringName) -> void:
+	if state == SLIDING_KEY:
+		_slide_timer = 0.0
+	elif state == ROLLING_KEY:
+		_roll_timer = 0.0
+
+
+func _on_locomotion_enter(state: StringName) -> void:
+	if state == SLIDING_KEY:
+		_begin_slide()
+	elif state == ROLLING_KEY:
+		_begin_roll()
 
 
 func _set_capsule_height(height: float) -> void:
@@ -345,6 +458,21 @@ func _state_key() -> StringName:
 	return state.key if state != null else &""
 
 
+func _is_supported_state(state_key: StringName) -> bool:
+	return state_key == GROUNDED_KEY or state_key == SLIDING_KEY or state_key == ROLLING_KEY
+
+
+func _is_action_state(state_key: StringName) -> bool:
+	return state_key == SLIDING_KEY or state_key == ROLLING_KEY
+
+
+func _send_event(event_id: ShFsmEventId) -> bool:
+	var result := _machine.send(ShFsmEvent.new(event_id))
+	if not result.accepted and result.code != ShFsmResult.Code.GUARD_REJECTED:
+		push_warning("ShCharacter3D refused locomotion event '%s': %s" % [event_id.key, result.reason])
+	return result.accepted
+
+
 static func _locomotion_definition() -> ShFsmDefinition:
 	if _shared_locomotion_definition != null:
 		return _shared_locomotion_definition
@@ -353,28 +481,60 @@ static func _locomotion_definition() -> ShFsmDefinition:
 		_event_jump,
 		_event_left_support,
 		_event_landed,
+		_event_slide,
+		_event_slide_finished,
+		_event_roll_landed,
+		_event_roll_finished,
 		_event_reset,
 	]
-	for state: ShFsmStateId in [_state_grounded, _state_airborne]:
+	for state: ShFsmStateId in [_state_grounded, _state_airborne, _state_sliding, _state_rolling]:
 		builder.add_state(state)
 	for event in events:
 		builder.add_event(event)
 	builder.add_transition(ShFsmTransition.new(
-		&"jump_from_ground", _state_grounded, _event_jump, _state_airborne
+		&"jump_from_ground", _state_grounded, _event_jump, _state_airborne, [&"supported"]
 	))
 	builder.add_transition(ShFsmTransition.new(
-		&"leave_support", _state_grounded, _event_left_support, _state_airborne
+		&"leave_ground_support", _state_grounded, _event_left_support, _state_airborne, [&"unsupported"]
 	))
 	builder.add_transition(ShFsmTransition.new(
-		&"land", _state_airborne, _event_landed, _state_grounded
+		&"land", _state_airborne, _event_landed, _state_grounded, [&"supported"]
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"land_into_roll", _state_airborne, _event_roll_landed, _state_rolling, [&"roll_landing_ready"]
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"begin_slide", _state_grounded, _event_slide, _state_sliding, [&"can_slide"]
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"finish_slide", _state_sliding, _event_slide_finished, _state_grounded,
+		[&"slide_may_finish", &"supported"]
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"fall_while_sliding", _state_sliding, _event_left_support, _state_airborne, [&"unsupported"]
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"finish_roll", _state_rolling, _event_roll_finished, _state_grounded,
+		[&"roll_expired", &"supported"]
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"fall_while_rolling", _state_rolling, _event_left_support, _state_airborne, [&"unsupported"]
 	))
 	builder.add_transition(ShFsmTransition.new(
 		&"reset_grounded", _state_grounded, _event_reset, _state_airborne
 	))
+	builder.add_transition(ShFsmTransition.new(
+		&"reset_sliding", _state_sliding, _event_reset, _state_airborne
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"reset_rolling", _state_rolling, _event_reset, _state_airborne
+	))
 	var built := builder.build(_state_airborne)
 	if built.definition == null:
 		push_error("ShCharacter3D locomotion graph is invalid: %s" % ", ".join(built.errors))
-	return built.definition
+		return null
+	_shared_locomotion_definition = built.definition
+	return _shared_locomotion_definition
 
 
 func _emit_motion_updated() -> void:
