@@ -17,3 +17,7 @@ Edit [roaming_atlas.json](roaming_atlas.json) and reopen the atlas to see change
 | `world` | Optional curated world pin. It must be enabled, solo, and use an empty `scene`; the object contains only `source_key`, `level_id`, `revision_id`, and lowercase `manifest_sha256`. The game resolves `source_key` through its trusted bundled source map. The pin contains no file or resource path. |
 
 The order of the `destinations` array sets the tab order. Directional navigation uses map positions. Set `default_destination` to the ID that should open first. Godot reports malformed entries in its output with the catalog path and entry number.
+
+The optional **Character Practice** pin is a solo route to
+`res://levels/character_playground/character_practice.tscn`. It uses the
+existing meadow artwork and leaves Rooftop Gym as the default destination.

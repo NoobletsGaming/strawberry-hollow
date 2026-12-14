@@ -45,6 +45,21 @@
 	  "scene": "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 	},
 	{
+	  "id": "character_practice",
+	  "position": [1110, 260],
+	  "pin": {
+		"image": "res://ui/menu/art/atlas/pins/first_steps.png",
+		"scale": 0.75
+	  },
+	  "sticker": "res://ui/menu/art/atlas/postcards/first_steps_meadow.png",
+	  "title": "Character Practice",
+	  "tagline": "Find your feet before your next adventure.",
+	  "description": "Walk, turn, jump, and get comfortable with Chibi's basic movement and animations.",
+	  "enabled": true,
+	  "scene": "res://levels/character_playground/character_practice.tscn",
+	  "solo": true
+	},
+	{
 	  "id": "first_steps",
 	  "position": [1260, 584],
 	  "pin": {

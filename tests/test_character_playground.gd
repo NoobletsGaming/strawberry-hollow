@@ -37,10 +37,20 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 
-	var chibi := playground.get_node_or_null(^"Chibi") as ShCharacter3D
-	var camera_arm := playground.get_node_or_null(^"CameraRig/SpringArm3D") as SpringArm3D
+	var player := playground.get_node_or_null(^"Player") as ChibiPlayer
+	var chibi := player.chibi if player != null else null
+	var camera_arm := player.get_node_or_null(^"CameraRig/SpringArm3D") as SpringArm3D \
+		if player != null else null
 	_check(chibi != null and chibi.has_method("set_intent") and chibi.has_method("reset_to")
 		and chibi.has_method("snapshot"), "The playable preset uses the fresh character API")
+	var animation_tree := chibi.get_node_or_null(^"AnimationTree") as AnimationTree \
+		if chibi != null else null
+	_check(animation_tree != null and animation_tree.active,
+		"The playable wrapper keeps Chibi's animation integration active")
+	_check(player != null and player.has_method("set_controls_enabled")
+		and player.has_method("reset_player") and player.has_method("set_touch_move")
+		and player.has_method("look_by") and player.has_method("set_touch_actions"),
+		"The wrapper exposes the game-adapter control API")
 	_check(chibi != null and chibi.snapshot().grounded, "Chibi starts grounded at foot level")
 	_check(camera_arm != null and is_equal_approx(camera_arm.spring_length, 5.4),
 		"The camera frames the character at the intended close distance")
@@ -50,6 +60,31 @@ func _run() -> void:
 		and playground.get_node_or_null(^"Course/Deck/CollisionShape3D") is CollisionShape3D
 		and playground.get_node_or_null(^"Course/Wall/CollisionShape3D") is CollisionShape3D,
 		"The ramp, raised deck and wall have matching collision shapes")
+	var bare_scene := load("res://features/character/chibi.tscn") as PackedScene
+	var bare_actor := bare_scene.instantiate() if bare_scene != null else null
+	_check(bare_actor != null and bare_actor.get_node_or_null(^"CameraRig") == null
+		and not bare_actor.has_method("_unhandled_input")
+		and not bare_actor.has_method("set_controls_enabled"),
+		"A bare Chibi actor does not claim input or a camera")
+	if bare_actor != null:
+		bare_actor.free()
+	var player_scene := load("res://features/character/chibi_player.tscn") as PackedScene
+	var second_player := player_scene.instantiate() as ChibiPlayer if player_scene != null else null
+	if second_player != null:
+		var forward_bindings := _action_event_texts(&"move_forward")
+		InputMap.erase_action(&"move_back")
+		second_player.position = Vector3(40.0, 0.0, 0.0)
+		playground.add_child(second_player)
+		await process_frame
+		_check(player._owns_local_controls and not second_player._owns_local_controls
+			and player.camera.current and not second_player.camera.current,
+			"One wrapper owns input and the active camera in its viewport")
+		_check(InputMap.has_action(&"move_back")
+			and InputMap.action_get_events(&"move_back").size() >= 3,
+			"Missing actions receive usable keyboard and gamepad defaults")
+		_check(_action_event_texts(&"move_forward") == forward_bindings,
+			"Existing action bindings remain unchanged")
+		second_player.free()
 
 	if chibi != null:
 		var spawn := chibi.global_transform
@@ -83,7 +118,7 @@ func _run() -> void:
 			"Walking off the ledge lands in the marked landing area (%s, distance %.2f)"
 			% [landing_position, landing_distance])
 
-		playground.call("reset_playground")
+		player.reset_player()
 		for _frame in 3:
 			await physics_frame
 		_check(chibi.global_position.distance_to(spawn.origin) < 0.02
@@ -103,7 +138,7 @@ func _run() -> void:
 		_check(after_held_jump.grounded and chibi.global_position.y < 0.15,
 			"Holding jump does not repeat after landing")
 
-		playground.call("reset_playground")
+		player.reset_player()
 		for _frame in 3:
 			await physics_frame
 		Input.action_press(&"move_forward")
@@ -125,7 +160,49 @@ func _run() -> void:
 				has_ctrl = has_ctrl or event.physical_keycode == KEY_CTRL
 		_check(has_c and has_ctrl, "C and Ctrl share the slide_roll action")
 
-		playground.call("reset_playground")
+		player.reset_player()
+		for _frame in 3:
+			await physics_frame
+		var touch_start := chibi.global_position
+		player.set_touch_move(Vector2(0.0, -1.0))
+		for _frame in 24:
+			await physics_frame
+		player.set_touch_move(Vector2.ZERO)
+		var touch_delta := chibi.global_position - touch_start
+		_check(touch_delta.z < -0.2,
+			"Touch movement uses the same forward locomotion path")
+		player.set_touch_actions(false, true)
+		await physics_frame
+		await physics_frame
+		_check(chibi.snapshot().sliding, "Touch slide reaches the shared motor action")
+		player.set_touch_actions(false, false)
+		player.reset_player()
+		for _frame in 3:
+			await physics_frame
+		player.set_touch_actions(true, false)
+		player.set_touch_actions(false, false)
+		await physics_frame
+		var touch_jump := chibi.snapshot()
+		_check(touch_jump.vertical_speed > 0.5,
+			"A quick touch jump tap survives until the next physics tick")
+		player.reset_player()
+		for _frame in 3:
+			await physics_frame
+		var paused_position := chibi.global_position
+		var paused_zoom := camera_arm.spring_length
+		player.set_controls_enabled(false)
+		player.set_touch_move(Vector2(1.0, 0.0))
+		player.set_touch_actions(true, true)
+		_send_wheel(player, MOUSE_BUTTON_WHEEL_UP)
+		for _frame in 12:
+			await physics_frame
+		_check(Vector2(chibi.global_position.x - paused_position.x,
+			chibi.global_position.z - paused_position.z).length() < 0.02
+			and is_equal_approx(camera_arm.spring_length, paused_zoom),
+			"Disabling controls suppresses touch movement and camera zoom")
+		player.set_controls_enabled(true)
+
+		player.reset_player()
 		for _frame in 3:
 			await physics_frame
 		await _hold_action(&"move_forward", 40)
@@ -135,18 +212,18 @@ func _run() -> void:
 			and wall_position.z > 0.7 and wall_position.z < 4.2,
 			"The wall blocks movement without pushing through its collision (%s)" % wall_position)
 
-		playground.call("reset_playground")
+		player.reset_player()
 		for _frame in 3:
 			await physics_frame
-		playground.set("_camera_yaw", 0.0)
-		playground.set("_movement_yaw", 0.0)
-		playground.call("_apply_camera_orbit")
+		player.set("_camera_yaw", 0.0)
+		player.set("_movement_yaw", 0.0)
+		player.call("_apply_camera_orbit")
 		# Headless runs cannot own the operating-system pointer. Mark the test
 		# input path captured explicitly without asserting a platform mouse mode.
-		playground.set("_owns_mouse_capture", true)
+		player.set("_owns_mouse_capture", true)
 		var normal_start := chibi.global_position
-		_send_mouse_motion(playground, Vector2(60.0, 0.0))
-		var movement_yaw := float(playground.get("_movement_yaw"))
+		_send_mouse_motion(player, Vector2(60.0, 0.0))
+		var movement_yaw := float(player.get("_movement_yaw"))
 		_check(absf(wrapf(camera_arm.rotation.y - movement_yaw, -PI, PI)) < 0.001,
 			"Unmodified mouse motion turns camera and movement together")
 		Input.action_press(&"move_forward")
@@ -157,14 +234,14 @@ func _run() -> void:
 		_check(normal_delta.x > 0.05 and normal_delta.z < -0.15,
 			"Camera-relative forward input follows the mouse-steered heading")
 
-		playground.call("reset_playground")
+		player.reset_player()
 		for _frame in 3:
 			await physics_frame
 		var independent_start := chibi.global_position
-		_send_mouse_button(playground, MOUSE_BUTTON_RIGHT, true)
-		_send_mouse_motion(playground, Vector2(100.0, 0.0))
+		_send_mouse_button(player, MOUSE_BUTTON_RIGHT, true)
+		_send_mouse_motion(player, Vector2(100.0, 0.0))
 		var independent_camera_yaw := camera_arm.rotation.y
-		movement_yaw = float(playground.get("_movement_yaw"))
+		movement_yaw = float(player.get("_movement_yaw"))
 		_check(absf(wrapf(independent_camera_yaw - movement_yaw, -PI, PI)) > 0.2,
 			"Right-mouse look rotates the view while travel heading stays frozen")
 		Input.action_press(&"move_forward")
@@ -177,13 +254,13 @@ func _run() -> void:
 			and absf(independent_ratio - absf(tan(movement_yaw))) < 0.2,
 			"Movement keeps the frozen heading during independent look")
 		var yaw_error_before_return := absf(wrapf(movement_yaw - camera_arm.rotation.y, -PI, PI))
-		_send_mouse_button(playground, MOUSE_BUTTON_RIGHT, false)
-		playground.call("_process", 0.05)
+		_send_mouse_button(player, MOUSE_BUTTON_RIGHT, false)
+		player.call("_process", 0.05)
 		var yaw_error_after_step := absf(wrapf(movement_yaw - camera_arm.rotation.y, -PI, PI))
 		_check(yaw_error_after_step < yaw_error_before_return and yaw_error_after_step > 0.01,
 			"Releasing right mouse begins a smooth return toward travel heading")
-		_send_mouse_motion(playground, Vector2(12.0, 0.0))
-		var return_movement_yaw := float(playground.get("_movement_yaw"))
+		_send_mouse_motion(player, Vector2(12.0, 0.0))
+		var return_movement_yaw := float(player.get("_movement_yaw"))
 		var returning_start := chibi.global_position
 		Input.action_press(&"move_forward")
 		for _frame in 18:
@@ -199,139 +276,139 @@ func _run() -> void:
 		_check(absf(wrapf(return_movement_yaw - camera_arm.rotation.y, -PI, PI)) < 0.01,
 			"Camera eases back to the travel heading")
 
-		playground.set("_camera_yaw", PI - 0.02)
-		playground.set("_movement_yaw", PI - 0.02)
-		_send_mouse_motion(playground, Vector2(-20.0, 0.0))
+		player.set("_camera_yaw", PI - 0.02)
+		player.set("_movement_yaw", PI - 0.02)
+		_send_mouse_motion(player, Vector2(-20.0, 0.0))
 		_check(camera_arm.rotation.y < -3.0 and absf(camera_arm.rotation.y) <= PI,
 			"Mouse yaw crosses the wrap boundary without a long turn")
-		_send_mouse_motion(playground, Vector2(0.0, -10000.0))
-		_check(float(playground.get("_camera_pitch")) <= 0.08,
+		_send_mouse_motion(player, Vector2(0.0, -10000.0))
+		_check(float(player.get("_camera_pitch")) <= 0.08,
 			"Camera pitch clamps at its upper limit")
-		_send_mouse_motion(playground, Vector2(0.0, 10000.0))
-		_check(float(playground.get("_camera_pitch")) >= -0.82,
+		_send_mouse_motion(player, Vector2(0.0, 10000.0))
+		_check(float(player.get("_camera_pitch")) >= -0.82,
 			"Camera pitch clamps at its lower limit")
 
-		_send_key(playground, KEY_ALT, true)
-		_check(not bool(playground.get("_owns_mouse_capture")),
+		_send_key(player, KEY_ALT, true)
+		_check(not bool(player.get("_owns_mouse_capture")),
 			"Holding Alt releases pointer ownership")
-		_send_key(playground, KEY_ALT, false)
+		_send_key(player, KEY_ALT, false)
 		if DisplayServer.get_name() == "headless":
-			_check(not bool(playground.get("_owns_mouse_capture")),
+			_check(not bool(player.get("_owns_mouse_capture")),
 				"Headless tests do not claim operating-system mouse capture")
 		else:
-			_check(bool(playground.get("_owns_mouse_capture"))
+			_check(bool(player.get("_owns_mouse_capture"))
 				and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED,
 				"Releasing Alt restores desktop mouse capture")
-		playground.set("_owns_mouse_capture", true)
-		_send_key(playground, KEY_ESCAPE, true)
-		_check(not bool(playground.get("_owns_mouse_capture")),
+		player.set("_owns_mouse_capture", true)
+		_send_key(player, KEY_ESCAPE, true)
+		_check(not bool(player.get("_owns_mouse_capture")),
 			"Escape releases the captured pointer")
-		_send_mouse_button(playground, MOUSE_BUTTON_LEFT, true)
+		_send_mouse_button(player, MOUSE_BUTTON_LEFT, true)
 		if DisplayServer.get_name() != "headless":
-			_check(bool(playground.get("_owns_mouse_capture")),
+			_check(bool(player.get("_owns_mouse_capture")),
 				"A click recaptures the desktop pointer")
-		playground.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
-		_check(not bool(playground.get("_owns_mouse_capture")),
+		player.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		_check(not bool(player.get("_owns_mouse_capture")),
 			"Losing application focus releases mouse capture")
-		_send_key(playground, KEY_ALT, true)
-		playground.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
-		_send_key(playground, KEY_ALT, false)
-		_check(not bool(playground.get("_owns_mouse_capture")),
+		_send_key(player, KEY_ALT, true)
+		player.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		_send_key(player, KEY_ALT, false)
+		_check(not bool(player.get("_owns_mouse_capture")),
 			"An Alt release after focus loss does not recapture the pointer")
-		playground.set("_owns_mouse_capture", true)
+		player.set("_owns_mouse_capture", true)
 		chibi.global_position = spawn.origin + Vector3.RIGHT
-		_send_key(playground, KEY_R, true)
+		_send_key(player, KEY_R, true)
 		_check(chibi.global_position.distance_to(spawn.origin) < 0.02,
 			"R resets Chibi to the spawn pose")
 		chibi.global_position = spawn.origin + Vector3.RIGHT
 		var reset_button := InputEventJoypadButton.new()
 		reset_button.button_index = JOY_BUTTON_BACK
 		reset_button.pressed = true
-		playground.call("_unhandled_input", reset_button)
+		player.call("_unhandled_input", reset_button)
 		_check(chibi.global_position.distance_to(spawn.origin) < 0.02,
 			"Gamepad View resets Chibi to the spawn pose")
 
 		var default_zoom := camera_arm.spring_length
-		_send_wheel(playground, MOUSE_BUTTON_WHEEL_UP)
+		_send_wheel(player, MOUSE_BUTTON_WHEEL_UP)
 		_check(camera_arm.spring_length < default_zoom,
 			"Mouse wheel up brings the camera closer")
-		_send_wheel(playground, MOUSE_BUTTON_WHEEL_DOWN)
+		_send_wheel(player, MOUSE_BUTTON_WHEEL_DOWN)
 		_check(is_equal_approx(camera_arm.spring_length, default_zoom),
 			"Mouse wheel down returns the camera to its prior distance")
-		_send_wheel(playground, MOUSE_BUTTON_WHEEL_UP, 0.25)
+		_send_wheel(player, MOUSE_BUTTON_WHEEL_UP, 0.25)
 		_check(is_equal_approx(camera_arm.spring_length, default_zoom - 0.65 * 0.25),
 			"High-precision wheel input preserves its fractional factor")
-		_send_wheel(playground, MOUSE_BUTTON_WHEEL_DOWN, 0.25)
+		_send_wheel(player, MOUSE_BUTTON_WHEEL_DOWN, 0.25)
 		_check(is_equal_approx(camera_arm.spring_length, default_zoom),
 			"Fractional wheel zoom returns to its prior distance")
-		_send_wheel(playground, MOUSE_BUTTON_WHEEL_UP, 0.0)
+		_send_wheel(player, MOUSE_BUTTON_WHEEL_UP, 0.0)
 		_check(is_equal_approx(camera_arm.spring_length, default_zoom - 0.65),
 			"Unsupported wheel factors retain the standard step")
-		_send_wheel(playground, MOUSE_BUTTON_WHEEL_DOWN, 0.0)
+		_send_wheel(player, MOUSE_BUTTON_WHEEL_DOWN, 0.0)
 		_check(is_equal_approx(camera_arm.spring_length, default_zoom),
 			"Standard wheel step returns to its prior distance")
 
 		for capture_state in [false, true]:
-			playground.set("_owns_mouse_capture", capture_state)
+			player.set("_owns_mouse_capture", capture_state)
 			var before_gesture := camera_arm.spring_length
-			_send_pan(playground, Vector2(32.0, 0.0))
+			_send_pan(player, Vector2(32.0, 0.0))
 			_check(is_equal_approx(camera_arm.spring_length, before_gesture),
 				"Horizontal pan is ignored with capture=%s" % capture_state)
-			_send_pan(playground, Vector2(0.0, -0.5))
+			_send_pan(player, Vector2(0.0, -0.5))
 			_check(is_equal_approx(camera_arm.spring_length, before_gesture - 0.08),
 				"Vertical pan smoothly zooms closer with capture=%s" % capture_state)
-			_send_pan(playground, Vector2(0.0, 0.5))
+			_send_pan(player, Vector2(0.0, 0.5))
 			_check(is_equal_approx(camera_arm.spring_length, before_gesture),
 				"Vertical pan smoothly zooms back out with capture=%s" % capture_state)
-			_send_magnify(playground, 1.1)
+			_send_magnify(player, 1.1)
 			_check(camera_arm.spring_length < before_gesture,
 				"Pinching outward zooms closer with capture=%s" % capture_state)
-			_send_magnify(playground, 1.0 / 1.1)
+			_send_magnify(player, 1.0 / 1.1)
 			_check(is_equal_approx(camera_arm.spring_length, before_gesture),
 				"Pinching inward zooms back out with capture=%s" % capture_state)
 
 		var duplicate_pan := InputEventPanGesture.new()
 		duplicate_pan.delta = Vector2(0.0, -0.5)
 		var before_duplicate := camera_arm.spring_length
-		playground.call("_on_window_input", duplicate_pan)
-		playground.call("_on_window_input", duplicate_pan)
+		player.call("_on_window_input", duplicate_pan)
+		player.call("_on_window_input", duplicate_pan)
 		_check(is_equal_approx(camera_arm.spring_length, before_duplicate - 0.08),
 			"Duplicate delivery of one pan event zooms only once")
-		_send_pan(playground, Vector2(0.0, 0.5))
+		_send_pan(player, Vector2(0.0, 0.5))
 		var before_same_deltas := camera_arm.spring_length
-		_send_pan(playground, Vector2(0.0, -0.5))
-		_send_pan(playground, Vector2(0.0, -0.5))
+		_send_pan(player, Vector2(0.0, -0.5))
+		_send_pan(player, Vector2(0.0, -0.5))
 		_check(is_equal_approx(camera_arm.spring_length, before_same_deltas - 0.16),
 			"Separate equal pan events both contribute")
-		_send_pan(playground, Vector2(0.0, 1.0))
+		_send_pan(player, Vector2(0.0, 1.0))
 
-		_send_pan(playground, Vector2(0.0, -1000.0))
+		_send_pan(player, Vector2(0.0, -1000.0))
 		_check(is_equal_approx(camera_arm.spring_length, 2.4),
 			"Pan zoom respects the close limit")
-		_send_pan(playground, Vector2(0.0, 1000.0))
+		_send_pan(player, Vector2(0.0, 1000.0))
 		_check(is_equal_approx(camera_arm.spring_length, 9.5),
 			"Pan zoom respects the wide limit")
-		_send_magnify(playground, 100.0)
+		_send_magnify(player, 100.0)
 		_check(is_equal_approx(camera_arm.spring_length, 2.4),
 			"Pinch zoom respects the close limit")
-		_send_magnify(playground, 0.01)
+		_send_magnify(player, 0.01)
 		_check(is_equal_approx(camera_arm.spring_length, 9.5),
 			"Pinch zoom respects the wide limit")
 		for _step in 20:
-			_send_wheel(playground, MOUSE_BUTTON_WHEEL_UP)
+			_send_wheel(player, MOUSE_BUTTON_WHEEL_UP)
 		_check(is_equal_approx(camera_arm.spring_length, 2.4),
 			"Camera zoom stops at its close limit")
 		for _step in 20:
-			_send_wheel(playground, MOUSE_BUTTON_WHEEL_DOWN)
+			_send_wheel(player, MOUSE_BUTTON_WHEEL_DOWN)
 		_check(is_equal_approx(camera_arm.spring_length, 9.5),
 			"Camera zoom stops at its wide limit")
 
 		var mouse_yaw_before := camera_arm.rotation.y
-		_send_mouse_button(playground, MOUSE_BUTTON_RIGHT, true)
-		_send_mouse_motion(playground, Vector2(42.0, 0.0))
+		_send_mouse_button(player, MOUSE_BUTTON_RIGHT, true)
+		_send_mouse_motion(player, Vector2(42.0, 0.0))
 		_check(not is_equal_approx(camera_arm.rotation.y, mouse_yaw_before),
 			"Right-mouse look orbits the camera independently")
-		_send_mouse_button(playground, MOUSE_BUTTON_RIGHT, false)
+		_send_mouse_button(player, MOUSE_BUTTON_RIGHT, false)
 
 	for action in [&"move_left", &"move_right", &"move_forward", &"move_back", &"jump", &"slide_roll"]:
 		Input.action_release(action)
@@ -352,42 +429,51 @@ func _hold_action(action: StringName, physics_frames: int) -> void:
 	await physics_frame
 
 
-func _send_wheel(playground: Node, button: MouseButton, factor: float = 1.0) -> void:
+func _action_event_texts(action: StringName) -> PackedStringArray:
+	var descriptions := PackedStringArray()
+	if not InputMap.has_action(action):
+		return descriptions
+	for event: InputEvent in InputMap.action_get_events(action):
+		descriptions.append(event.as_text())
+	return descriptions
+
+
+func _send_wheel(player: Node, button: MouseButton, factor: float = 1.0) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = button
 	event.factor = factor
 	event.pressed = true
-	playground.call("_unhandled_input", event)
+	player.call("_unhandled_input", event)
 
 
-func _send_pan(playground: Node, delta: Vector2) -> void:
+func _send_pan(player: Node, delta: Vector2) -> void:
 	var event := InputEventPanGesture.new()
 	event.delta = delta
-	playground.call("_on_window_input", event)
+	player.call("_on_window_input", event)
 
 
-func _send_magnify(playground: Node, factor: float) -> void:
+func _send_magnify(player: Node, factor: float) -> void:
 	var event := InputEventMagnifyGesture.new()
 	event.factor = factor
-	playground.call("_on_window_input", event)
+	player.call("_on_window_input", event)
 
 
-func _send_mouse_button(playground: Node, button: MouseButton, pressed: bool) -> void:
+func _send_mouse_button(player: Node, button: MouseButton, pressed: bool) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = button
 	event.pressed = pressed
-	playground.call("_unhandled_input", event)
+	player.call("_unhandled_input", event)
 
 
-func _send_mouse_motion(playground: Node, relative: Vector2) -> void:
+func _send_mouse_motion(player: Node, relative: Vector2) -> void:
 	var event := InputEventMouseMotion.new()
 	event.relative = relative
-	playground.call("_unhandled_input", event)
+	player.call("_unhandled_input", event)
 
 
-func _send_key(playground: Node, keycode: int, pressed: bool) -> void:
+func _send_key(player: Node, keycode: int, pressed: bool) -> void:
 	var event := InputEventKey.new()
 	event.keycode = keycode
 	event.physical_keycode = keycode
 	event.pressed = pressed
-	playground.call("_unhandled_input", event)
+	player.call("_unhandled_input", event)

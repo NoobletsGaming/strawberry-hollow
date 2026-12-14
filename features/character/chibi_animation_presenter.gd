@@ -7,7 +7,8 @@ extends Node
 const CHARACTER_LIBRARY_NAME: StringName = &"chibi"
 const WALK_SPEED := 1.8
 const JOG_SPEED := 4.8
-const WALK_CLIP_PLAYBACK_RATE := 0.375
+# Mean travel of both toe bones over 1/30 s centred on their lowest poses.
+const NATIVE_RUN_SPEED := (0.08349 + 0.10707) * 0.5 * 30.0
 const AIRBORNE_SPEED_EPSILON := 0.02
 const LAND_BLEND_OUT_SECONDS := 0.46
 const BLEND_TIME := 0.12
@@ -34,7 +35,7 @@ const LOOPING_CLIPS: Array[StringName] = [
 @onready var model: Node3D = get_node("../VisualPivot/ChibiModel") as Node3D
 
 ## Optional clips keyed by the stable local names listed in REQUIRED_CLIP_NAMES.
-## Overrides keep their authored timing; only the built-in walk copy is retimed.
+## Overrides keep their authored direction and timing.
 @export var clip_overrides: Dictionary[StringName, Animation] = {}
 
 var animation_player: AnimationPlayer
@@ -64,6 +65,7 @@ func _ready() -> void:
 	animation_tree.tree_root = _build_animation_graph()
 	animation_tree.process_priority = 10
 	animation_tree.active = true
+	_set_locomotion_speed(0.0)
 	_playback = animation_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
 	if _playback == null:
 		push_error("ChibiAnimationPresenter could not access AnimationTree playback.")
@@ -91,12 +93,12 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_has_snapshot = false
 		_was_grounded = false
 		_requested_state = &"Locomotion"
-		animation_tree.set("parameters/Locomotion/blend_position", 0.0)
+		_set_locomotion_speed(0.0)
 		_playback.start(&"Locomotion", true)
 		return
 
-	_resolved_speed = clampf(state.speed, 0.0, JOG_SPEED)
-	animation_tree.set("parameters/Locomotion/blend_position", _resolved_speed)
+	_resolved_speed = state.speed
+	_set_locomotion_speed(_resolved_speed)
 	if not _has_snapshot:
 		_has_snapshot = true
 		_was_grounded = state.grounded
@@ -152,11 +154,7 @@ func _mount_character_animations() -> bool:
 				push_error("Chibi's model is missing embedded clip %s for %s." % [source_name, local_name])
 				return false
 			source_clip = animation_player.get_animation(source_name)
-		if not _copy_animation(
-			local_name,
-			source_clip,
-			local_name == &"Walk_Fwd" and not is_override
-		):
+		if not _copy_animation(local_name, source_clip):
 			return false
 	if animation_player.has_animation_library(CHARACTER_LIBRARY_NAME):
 		animation_player.remove_animation_library(CHARACTER_LIBRARY_NAME)
@@ -172,8 +170,7 @@ func _mount_character_animations() -> bool:
 
 func _copy_animation(
 	local_name: StringName,
-	source_clip: Animation,
-	retime_as_walk := false
+	source_clip: Animation
 ) -> bool:
 	if source_clip == null:
 		push_error("Chibi could not find source animation for %s." % local_name)
@@ -183,8 +180,6 @@ func _copy_animation(
 		push_error("Chibi could not make a local copy of %s." % local_name)
 		return false
 	_strip_root_bone_tracks(clip)
-	if retime_as_walk:
-		_retime_clip(clip, WALK_CLIP_PLAYBACK_RATE)
 	clip.loop_mode = (
 		Animation.LOOP_LINEAR if local_name in LOOPING_CLIPS else Animation.LOOP_NONE
 	)
@@ -195,19 +190,28 @@ func _copy_animation(
 	return true
 
 
-func _retime_clip(clip: Animation, playback_rate: float) -> void:
-	if playback_rate <= 0.0:
-		push_error("Chibi animation playback rate must be greater than zero.")
-		return
-	var time_scale := 1.0 / playback_rate
-	for track_index in range(clip.get_track_count()):
-		for key_index in range(clip.track_get_key_count(track_index) - 1, -1, -1):
-			clip.track_set_key_time(
-				track_index,
-				key_index,
-				clip.track_get_key_time(track_index, key_index) * time_scale
-			)
-	clip.length *= time_scale
+func _set_locomotion_speed(speed: float) -> void:
+	animation_tree.set("parameters/Locomotion/blend_position", clampf(speed, 0.0, JOG_SPEED))
+	# Below walking speed the idle blend already shortens each step.
+	var rate := maxf(speed, WALK_SPEED) / NATIVE_RUN_SPEED if speed > 0.0 else 0.0
+	if not clip_overrides.has(&"Walk_Fwd"):
+		animation_tree.set("parameters/Locomotion/Walk/Cadence/scale", rate)
+	if not clip_overrides.has(&"Jog_Fwd"):
+		animation_tree.set("parameters/Locomotion/Jog/Cadence/scale", rate)
+
+
+func _stride(local_name: StringName) -> AnimationRootNode:
+	var clip := _animation("chibi/" + local_name)
+	if clip_overrides.has(local_name):
+		return clip
+	# The embedded cycle moves planted toes towards the model's +Z front.
+	clip.play_mode = AnimationNodeAnimation.PLAY_MODE_BACKWARD
+	var stride := AnimationNodeBlendTree.new()
+	stride.add_node(&"Run", clip)
+	stride.add_node(&"Cadence", AnimationNodeTimeScale.new())
+	stride.connect_node(&"Cadence", 0, &"Run")
+	stride.connect_node(&"output", 0, &"Cadence")
+	return stride
 
 
 func _strip_root_bone_tracks(clip: Animation) -> void:
@@ -237,13 +241,14 @@ func _current_state() -> StringName:
 func _build_animation_graph() -> AnimationNodeStateMachine:
 	var graph := AnimationNodeStateMachine.new()
 	var locomotion := AnimationNodeBlendSpace1D.new()
+	locomotion.sync = true # Keep native copies in phase even at zero blend weight.
 	locomotion.min_space = 0.0
 	locomotion.max_space = JOG_SPEED
 	locomotion.snap = 0.05
 	locomotion.blend_mode = AnimationNodeBlendSpace1D.BLEND_MODE_INTERPOLATED
 	locomotion.add_blend_point(_animation(&"chibi/Idle"), 0.0, -1, &"Idle")
-	locomotion.add_blend_point(_animation(&"chibi/Walk_Fwd"), WALK_SPEED, -1, &"Walk")
-	locomotion.add_blend_point(_animation(&"chibi/Jog_Fwd"), JOG_SPEED, -1, &"Jog")
+	locomotion.add_blend_point(_stride(&"Walk_Fwd"), WALK_SPEED, -1, &"Walk")
+	locomotion.add_blend_point(_stride(&"Jog_Fwd"), JOG_SPEED, -1, &"Jog")
 	graph.add_node(&"Locomotion", locomotion, Vector2(0.0, 0.0))
 	graph.add_node(&"JumpStart", _animation(&"chibi/Jump_Start"), Vector2(240.0, -180.0))
 	graph.add_node(&"Fall", _animation(&"chibi/Jump"), Vector2(480.0, -60.0))

@@ -9,6 +9,9 @@ signal motion_updated(state: ShCharacterSnapshot)
 const GROUNDED_KEY: StringName = &"grounded"
 const AIRBORNE_KEY: StringName = &"airborne"
 
+const _GROUND_TRACTION := 8.0
+const _FRONTAL_WALL_DOT := 0.94 # Within about 20 degrees of straight into the wall.
+
 static var _state_grounded := ShFsmStateId.new(GROUNDED_KEY)
 static var _state_airborne := ShFsmStateId.new(AIRBORNE_KEY)
 static var _event_jump := ShFsmEventId.new(&"jump")
@@ -221,6 +224,10 @@ func _update_planar_velocity(delta: float) -> void:
 	var acceleration := ground_acceleration if grounded_before_move else air_acceleration
 	if _intent_direction.is_zero_approx():
 		acceleration = ground_braking if grounded_before_move else air_braking
+	elif grounded_before_move:
+		# Redirect existing momentum without changing acceleration from rest.
+		var redirected := target.normalized() * planar_velocity.length()
+		planar_velocity = planar_velocity.lerp(redirected, minf(_GROUND_TRACTION * delta, 1.0))
 	planar_velocity = planar_velocity.move_toward(target, maxf(0.0, acceleration) * delta)
 	velocity.x = planar_velocity.x
 	velocity.z = planar_velocity.z
@@ -249,6 +256,17 @@ func _resolve_locomotion_state(vertical_speed_before_move: float) -> void:
 
 func _update_facing(travelled: Vector3, delta: float) -> void:
 	var direction := Vector3(travelled.x, 0.0, travelled.z)
+	if not _sliding and not _rolling:
+		if _intent_direction.is_zero_approx():
+			return
+		direction = _intent_direction
+		if is_on_wall():
+			# A small residual slide at a frontal impact is not a request to turn.
+			var normal := get_wall_normal()
+			normal.y = 0.0
+			var inward := -direction.normalized().dot(normal.normalized())
+			if inward > 0.0 and inward < _FRONTAL_WALL_DOT:
+				direction = direction.slide(normal.normalized())
 	if direction.length_squared() < 0.0000000001:
 		return
 	var target_yaw := atan2(-direction.x, -direction.z)

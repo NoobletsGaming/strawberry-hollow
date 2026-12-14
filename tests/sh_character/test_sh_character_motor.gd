@@ -69,19 +69,38 @@ func _run() -> void:
 	_check(jog_snapshot.facing.dot(expected_diagonal) > 0.96,
 		"Body facing follows resolved diagonal travel")
 	var reverse_direction := -expected_diagonal
-	for _tick in 60:
-		walker.set_intent(reverse_direction, false)
-		await physics_frame
+	walker.set_intent(reverse_direction, false)
+	await _ticks(6)
+	_check(walker.velocity.dot(reverse_direction) > 0.0,
+		"A full reversal crosses zero within 100 ms")
+	_check(walker.snapshot().facing.dot(expected_diagonal) < 0.3,
+		"Facing starts pivoting while the old momentum brakes")
+	await _ticks(12)
 	var reverse_snapshot := walker.snapshot()
 	_check(absf(reverse_snapshot.speed - walker.jog_speed) < 0.3,
 		"Reversal decelerates and accelerates to the same jog speed")
 	_check(reverse_snapshot.facing.dot(reverse_direction) > 0.95,
 		"Facing follows travel after a full direction reversal")
 
-	for _tick in 30:
-		walker.set_intent(Vector3.ZERO, false)
-		await physics_frame
+	var perpendicular := reverse_direction.cross(Vector3.UP)
+	walker.set_intent(perpendicular, false)
+	await _ticks(8)
+	_check(walker.velocity.dot(perpendicular) > 4.0 and walker.snapshot().facing.dot(perpendicular) > 0.99,
+		"A right-angle turn redirects most speed and finishes facing in eight ticks")
+	await _ticks(6)
+	var release_position := walker.global_position
+	walker.set_intent(Vector3.ZERO, false)
+	await _ticks(9)
+	_check(walker.global_position.distance_to(release_position) < 0.34,
+		"Releasing a jog stops within a capsule radius")
 	_check(walker.snapshot().speed < 0.1, "Ground braking stops the character")
+	walker.set_intent(Vector3.FORWARD, false)
+	await _ticks(6)
+	_check(absf(walker.snapshot().speed - 2.4) < 0.05, "Restart keeps straight-line acceleration")
+	await _ticks(6)
+	_check(absf(walker.snapshot().speed - walker.jog_speed) < 0.05, "Restart reaches jog in twelve ticks")
+	walker.set_intent(Vector3.ZERO, false)
+	await _ticks(9)
 	_check(partner.snapshot().grounded, "Partner retains an independent grounded state")
 
 	var blocker := _add_character(world, Vector3(8.0, 0.0, 0.0))
@@ -91,6 +110,28 @@ func _run() -> void:
 		await physics_frame
 	_check(blocker.global_position.z > -1.5, "The capsule stops at a solid wall")
 	_check(blocker.snapshot().speed < 0.15, "Resolved speed becomes zero when blocked")
+
+	for jumping in [false, true]:
+		for lateral in [0.0, 0.05, 1.0]:
+			blocker.reset_to(Transform3D(Basis.IDENTITY, Vector3(8.0, 0.0, -1.04)))
+			await _ticks(3)
+			var approach := Vector3(lateral, 0.0, -1.0).normalized()
+			blocker.set_intent(approach, jumping)
+			await _ticks(12)
+			_check(blocker.is_on_wall() and blocker.snapshot().grounded != jumping,
+				"Wall contact during approach %s, jump %s" % [approach, jumping])
+			var heading := Vector3.RIGHT if lateral == 1.0 else approach
+			_check(blocker.snapshot().facing.dot(heading) > 0.99,
+				"Wall heading for approach %s, jump %s" % [approach, jumping])
+			blocker.set_intent(Vector3.LEFT, false)
+			await _ticks(14)
+			_check(blocker.snapshot().facing.dot(Vector3.LEFT) > 0.99,
+				"Explicit parallel steering takes effect beside the wall")
+			blocker.set_intent(Vector3.BACK, false)
+			await _ticks(8)
+			_check(blocker.snapshot().facing.dot(Vector3.BACK) > 0.99,
+				"Steering away turns the body off the wall")
+	blocker.queue_free()
 
 	var slider := _add_character(world, Vector3(25.0, 0.0, 0.0))
 	await _ticks(4)

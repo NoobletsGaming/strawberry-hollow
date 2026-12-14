@@ -130,6 +130,21 @@ func _check_production_catalog() -> bool:
 		"The retired Valley keeps its Atlas postcard and location but has no launch scene."
 	):
 		return false
+	var practice: Dictionary = production_catalog.destinations.get(&"character_practice", {})
+	var practice_position: Array = practice.get("position", [])
+	if not _check(
+		practice.get("enabled") == true
+		and practice.get("solo") == true
+		and practice.get("title") == "Character Practice"
+		and ATLAS_CATALOG.launch_scene(practice)
+			== "res://levels/character_playground/character_practice.tscn"
+		and practice_position.size() == 2
+		and is_equal_approx(float(practice_position[0]), 1110.0)
+		and is_equal_approx(float(practice_position[1]), 260.0)
+		and production_catalog.default_id == &"rooftop_gym",
+		"Character Practice is an enabled solo Atlas route without changing the existing default."
+	):
+		return false
 	return true
 
 

@@ -2,7 +2,6 @@ extends "res://tests/sandboxed_test.gd"
 
 const CHIBI_SCENE := "res://features/character/chibi.tscn"
 const EPSILON := 0.001
-const WALK_RATE := 0.375
 const NATIVE_CLIPS: Dictionary = {
 	&"Idle": &"Anim_Chibi_Idle",
 	&"Walk_Fwd": &"Anim_Chibi_Run",
@@ -90,13 +89,12 @@ func _run() -> void:
 		if native_clip == null or local_clip == null:
 			continue
 		_check(local_clip != native_clip, "local clip %s is copied before mounting" % local_name)
-		var time_scale := 1.0 / WALK_RATE if local_name == &"Walk_Fwd" else 1.0
 		_check(
-			is_equal_approx(local_clip.length, native_clip.length * time_scale),
+			is_equal_approx(local_clip.length, native_clip.length),
 			"local clip %s keeps native timing at its configured rate" % local_name
 		)
 		_check(
-			_animation_matches_source(native_clip, local_clip, time_scale),
+			_animation_matches_source(native_clip, local_clip),
 			"local clip %s preserves native tracks and key data" % local_name
 		)
 		_check(_root_track_count(local_clip) == 0, "local clip %s strips root bone tracks" % local_name)
@@ -108,9 +106,9 @@ func _run() -> void:
 	_check(
 		is_equal_approx(
 			local_library.get_animation(&"Walk_Fwd").length,
-			local_library.get_animation(&"Jog_Fwd").length / WALK_RATE
+			local_library.get_animation(&"Jog_Fwd").length
 		),
-		"walk retimes the native run clip to 0.375 speed"
+		"walk and jog share a cycle duration"
 	)
 	_check(
 		local_library.get_animation(&"Walk_Fwd") != local_library.get_animation(&"Jog_Fwd"),
@@ -151,13 +149,13 @@ func _run() -> void:
 		"custom walk override keeps its authored timing"
 	)
 	_check(
-		_animation_matches_source(custom_walk_override, second_walk, 1.0),
+		_animation_matches_source(custom_walk_override, second_walk),
 		"custom walk override keeps its authored tracks and key data"
 	)
 	_check(_root_track_count(second_walk) == 0, "custom walk override strips root bone tracks")
 	_check(is_equal_approx(source_run.length, source_run_length), "custom walk override leaves the native source unchanged")
 	_check(
-		is_equal_approx(local_library.get_animation(&"Walk_Fwd").length, source_run_length / WALK_RATE),
+		is_equal_approx(local_library.get_animation(&"Walk_Fwd").length, source_run_length),
 		"custom walk override does not alter the first preset instance"
 	)
 	_check(
@@ -178,6 +176,7 @@ func _run() -> void:
 		_check(locomotion.get_blend_point_name(1) == &"Walk", "walk blend point is explicitly named")
 		_check(locomotion.get_blend_point_name(2) == &"Jog", "jog blend point is explicitly named")
 
+	_check_stride(character, animation_tree, skeleton)
 	var playback := animation_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
 	_check(playback != null, "preset state machine playback is live")
 	if playback == null:
@@ -241,6 +240,48 @@ func _run() -> void:
 	quit(1 if _failed else 0)
 
 
+func _check_stride(character: ShCharacter3D, tree: AnimationTree, skeleton: Skeleton3D) -> void:
+	const STRIDE_METRES := 1.52448
+	var previous_mode := tree.callback_mode_process
+	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	character.reset_to(Transform3D.IDENTITY)
+	tree.advance(0.0)
+	var left := skeleton.find_bone("ball_l")
+	var right := skeleton.find_bone("ball_r")
+	# Sample the actual blended poses at +/- 1/32 cycle around each contact.
+	for speed: float in [1.8, 3.3, 4.8]:
+		character.motion_updated.emit(ShCharacterSnapshot.new(true, speed, 0.0, Vector3.FORWARD))
+		var step := STRIDE_METRES / (32.0 * speed)
+		tree.advance(step * 15.0)
+		var before_right := _toe_z(skeleton, right)
+		tree.advance(step * 2.0)
+		var right_drift := _toe_z(skeleton, right) - before_right - speed * step * 2.0
+		tree.advance(step * 14.0)
+		var before_left := _toe_z(skeleton, left)
+		tree.advance(step * 2.0)
+		var left_drift := _toe_z(skeleton, left) - before_left - speed * step * 2.0
+		_check(absf(left_drift) < 0.013 and absf(right_drift) < 0.013,
+			"planted toes stay within 13 mm longitudinal drift at %.1f m/s" % speed)
+		tree.advance(step * 31.0)
+
+	var phase := 0.0
+	for speed: float in [1.8, 3.3, 4.8, 0.0, 1.8]:
+		character.motion_updated.emit(ShCharacterSnapshot.new(true, speed, 0.0, Vector3.FORWARD))
+		tree.advance(0.05)
+		phase += 0.05 * speed / STRIDE_METRES
+		for gait in ["Walk", "Jog"]:
+			var path := "parameters/Locomotion/%s/Run/" % gait
+			var position := float(tree.get(path + "current_position"))
+			var length := float(tree.get(path + "current_length"))
+			_check(absf(position - phase * length) < EPSILON, "%s keeps phase at %.1f m/s" % [gait, speed])
+	tree.callback_mode_process = previous_mode
+	character.reset_to(Transform3D.IDENTITY)
+
+
+func _toe_z(skeleton: Skeleton3D, bone: int) -> float:
+	return skeleton.to_global(skeleton.get_bone_global_pose(bone).origin).z
+
+
 func _settle_animation() -> void:
 	await create_timer(0.16).timeout
 
@@ -266,7 +307,7 @@ func _hands_outside_torso(skeleton: Skeleton3D) -> bool:
 		and absf(right_hand_x - chest_x) > absf(right_arm_x - chest_x) + 0.02
 
 
-func _animation_matches_source(source: Animation, local: Animation, time_scale: float) -> bool:
+func _animation_matches_source(source: Animation, local: Animation) -> bool:
 	var local_track_index := 0
 	for source_track_index in source.get_track_count():
 		if _is_root_bone_track(source, source_track_index):
@@ -284,7 +325,7 @@ func _animation_matches_source(source: Animation, local: Animation, time_scale: 
 		for key_index in source.track_get_key_count(source_track_index):
 			if not is_equal_approx(
 				local.track_get_key_time(local_track_index, key_index),
-				source.track_get_key_time(source_track_index, key_index) * time_scale
+				source.track_get_key_time(source_track_index, key_index)
 			):
 				return false
 			if local.track_get_key_value(local_track_index, key_index) != source.track_get_key_value(source_track_index, key_index):
