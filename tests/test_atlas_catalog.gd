@@ -135,14 +135,27 @@ func _check_production_catalog() -> bool:
 	if not _check(
 		practice.get("enabled") == true
 		and practice.get("solo") == true
-		and practice.get("title") == "Character Practice"
+		and practice.get("title") == "Rooftop Gym (New Chibi)"
+		and practice.get("pin", {}).get("image") == "res://ui/menu/art/atlas/pins/rooftop_gym.png"
+		and practice.get("pin", {}).get("text") == "New Chibi"
+		and practice.get("sticker") == "res://ui/menu/art/atlas/postcards/rooftop_gym.png"
 		and ATLAS_CATALOG.launch_scene(practice)
-			== "res://levels/character_playground/character_practice.tscn"
+			== "res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn"
+		and not ATLAS_CATALOG.supports_lan(practice)
 		and practice_position.size() == 2
 		and is_equal_approx(float(practice_position[0]), 1110.0)
 		and is_equal_approx(float(practice_position[1]), 260.0)
 		and production_catalog.default_id == &"rooftop_gym",
-		"Character Practice is an enabled solo Atlas route without changing the existing default."
+		"The stable Character Practice id now routes to a solo New Chibi Gym without changing the original default."
+	):
+		return false
+	var rooftop: Dictionary = production_catalog.destinations.get(&"rooftop_gym", {})
+	if not _check(
+		rooftop.get("title") == "Rooftop Gym"
+		and ATLAS_CATALOG.launch_scene(rooftop)
+			== "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
+		and ATLAS_CATALOG.supports_lan(rooftop),
+		"The original Gym keeps its normal scene and LAN Join route."
 	):
 		return false
 	return true

@@ -32,6 +32,12 @@ const LOCAL_OWNER_META := &"_sh_chibi_player_local_owner"
 
 ## Disable in a host adapter that simulates touch on a desktop viewport.
 @export var capture_pointer_on_ready := true
+## Authored camera profile. Defaults preserve Character Practice; another course
+## can match its camera without changing this reusable player's defaults.
+@export var camera_target_offset := Vector3(0.0, 0.85, 0.0)
+@export var camera_zoom_min := CAMERA_ZOOM_MIN
+@export var camera_zoom_max := CAMERA_ZOOM_MAX
+@export var camera_zoom_step := CAMERA_ZOOM_STEP
 
 var _spawn_pose := Transform3D.IDENTITY
 var _camera_yaw := 0.0
@@ -120,11 +126,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_set_camera_zoom(-CAMERA_ZOOM_STEP * _wheel_scroll_factor(event.factor))
+			_set_camera_zoom(-camera_zoom_step * _wheel_scroll_factor(event.factor))
 			get_viewport().set_input_as_handled()
 			return
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_set_camera_zoom(CAMERA_ZOOM_STEP * _wheel_scroll_factor(event.factor))
+			_set_camera_zoom(camera_zoom_step * _wheel_scroll_factor(event.factor))
 			get_viewport().set_input_as_handled()
 			return
 	if event is InputEventMouseMotion and _owns_mouse_capture:
@@ -164,10 +170,15 @@ func set_controls_enabled(enabled: bool) -> void:
 
 ## Restore the actor to this wrapper's authored entry transform and clear motion.
 func reset_player() -> void:
+	travel_to(_spawn_pose)
+
+
+## Move to an authored waypoint while preserving the Plaza reset pose.
+func travel_to(pose: Transform3D) -> void:
 	if not _owns_local_controls:
 		return
 	_clear_local_input()
-	chibi.reset_to(_spawn_pose)
+	chibi.reset_to(pose)
 	_display_yaw = _camera_yaw
 	_display_pitch = _camera_pitch
 	_apply_camera_orbit()
@@ -194,6 +205,14 @@ func look_by(pixel_delta: Vector2) -> void:
 func set_camera_settings(sensitivity: float, invert_y: bool) -> void:
 	_camera_sensitivity = clampf(sensitivity, 0.5, 2.0)
 	_invert_y = invert_y
+
+
+## Reapply an authored camera profile after its exported values change.
+func refresh_camera_target() -> void:
+	if not _owns_local_controls or not is_node_ready():
+		return
+	_apply_camera_orbit()
+	_update_camera(1.0)
 
 
 ## Supply held touch actions through the same edge detection as keyboard input.
@@ -313,8 +332,8 @@ func _set_camera_zoom(distance_delta: float) -> void:
 		return
 	camera_arm.spring_length = clampf(
 		camera_arm.spring_length + distance_delta,
-		CAMERA_ZOOM_MIN,
-		CAMERA_ZOOM_MAX
+		camera_zoom_min,
+		camera_zoom_max
 	)
 
 
@@ -323,8 +342,8 @@ func _set_camera_zoom_factor(factor: float) -> void:
 		return
 	camera_arm.spring_length = clampf(
 		camera_arm.spring_length / factor,
-		CAMERA_ZOOM_MIN,
-		CAMERA_ZOOM_MAX
+		camera_zoom_min,
+		camera_zoom_max
 	)
 
 
@@ -381,7 +400,7 @@ func _exit_tree() -> void:
 
 
 func _update_camera(weight: float) -> void:
-	var target := chibi.global_position + Vector3.UP * 0.85
+	var target := chibi.global_position + camera_target_offset
 	camera_rig.global_position = camera_rig.global_position.lerp(target, clampf(weight, 0.0, 1.0))
 
 
