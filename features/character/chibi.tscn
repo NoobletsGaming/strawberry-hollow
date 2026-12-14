@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://features/character/chibi_animation_presenter.gd" id="3_presenter"]
 
 [node name="Chibi" instance=ExtResource("1_character")]
+jump_anticipation_seconds = 0.05
 
 [node name="AnimationTree" type="AnimationTree" parent="."]
 

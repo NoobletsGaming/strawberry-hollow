@@ -15,6 +15,8 @@ var _local_travel: Vector2
 var _local_velocity: Vector2
 var _local_intent: Vector2
 var _yaw_delta: float
+var _jump_anticipation: float
+var _just_jumped: bool
 
 var grounded: bool:
 	get:
@@ -53,6 +55,14 @@ var local_intent: Vector2:
 var yaw_delta: float:
 	get:
 		return _yaw_delta
+## Progress through a grounded jump preparation, or zero while inactive.
+var jump_anticipation: float:
+	get:
+		return _jump_anticipation
+## True on the physics tick when an accepted jump launches.
+var just_jumped: bool:
+	get:
+		return _just_jumped
 
 
 func _init(
@@ -66,7 +76,9 @@ func _init(
 	local_travel_value: Vector2 = Vector2.ZERO,
 	local_velocity_value: Vector2 = Vector2.ZERO,
 	local_intent_value: Vector2 = Vector2.ZERO,
-	yaw_delta_value: float = 0.0
+	yaw_delta_value: float = 0.0,
+	jump_anticipation_value: float = 0.0,
+	just_jumped_value: bool = false
 ) -> void:
 	_grounded = grounded_value
 	_speed = speed_value
@@ -79,3 +91,5 @@ func _init(
 	_local_velocity = local_velocity_value
 	_local_intent = local_intent_value
 	_yaw_delta = yaw_delta_value
+	_jump_anticipation = jump_anticipation_value
+	_just_jumped = just_jumped_value

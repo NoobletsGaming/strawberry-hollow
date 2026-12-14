@@ -126,14 +126,32 @@ func _run() -> void:
 
 		Input.action_press(&"jump")
 		await physics_frame
+		var jump_first_tick := chibi.snapshot()
+		_check(jump_first_tick.grounded
+			and is_equal_approx(jump_first_tick.jump_anticipation, 1.0 / 3.0)
+			and not jump_first_tick.just_jumped,
+			"Space or gamepad A starts grounded jump anticipation on its first physics tick")
+		await physics_frame
+		var jump_second_tick := chibi.snapshot()
+		_check(jump_second_tick.grounded
+			and is_equal_approx(jump_second_tick.jump_anticipation, 2.0 / 3.0)
+			and not jump_second_tick.just_jumped,
+			"Held jump advances its second grounded anticipation tick")
+		await physics_frame
+		var jump_third_tick := chibi.snapshot()
+		_check(jump_third_tick.grounded
+			and is_equal_approx(jump_third_tick.jump_anticipation, 1.0)
+			and not jump_third_tick.just_jumped,
+			"Held jump completes its third grounded anticipation tick")
 		await physics_frame
 		var jump_started := chibi.snapshot()
 		for _frame in 44:
 			await physics_frame
 		Input.action_release(&"jump")
 		var after_held_jump := chibi.snapshot()
-		_check(jump_started.vertical_speed > 0.5,
-			"Space or gamepad A requests a jump from grounded (vy %.2f)"
+		_check(jump_started.just_jumped and is_zero_approx(jump_started.jump_anticipation)
+			and jump_started.vertical_speed > 0.5,
+			"Space or gamepad A launches after three grounded ticks (vy %.2f)"
 			% jump_started.vertical_speed)
 		_check(after_held_jump.grounded and chibi.global_position.y < 0.15,
 			"Holding jump does not repeat after landing")
@@ -182,9 +200,26 @@ func _run() -> void:
 		player.set_touch_actions(true, false)
 		player.set_touch_actions(false, false)
 		await physics_frame
+		var touch_first_tick := chibi.snapshot()
+		_check(touch_first_tick.grounded
+			and is_equal_approx(touch_first_tick.jump_anticipation, 1.0 / 3.0)
+			and not touch_first_tick.just_jumped,
+			"A quick touch tap survives as grounded anticipation after release")
+		await physics_frame
+		var touch_second_tick := chibi.snapshot()
+		_check(is_equal_approx(touch_second_tick.jump_anticipation, 2.0 / 3.0)
+			and not touch_second_tick.just_jumped,
+			"Released touch tap advances its second anticipation tick")
+		await physics_frame
+		var touch_third_tick := chibi.snapshot()
+		_check(is_equal_approx(touch_third_tick.jump_anticipation, 1.0)
+			and not touch_third_tick.just_jumped,
+			"Released touch tap completes grounded anticipation")
+		await physics_frame
 		var touch_jump := chibi.snapshot()
-		_check(touch_jump.vertical_speed > 0.5,
-			"A quick touch jump tap survives until the next physics tick")
+		_check(touch_jump.just_jumped and is_zero_approx(touch_jump.jump_anticipation)
+			and touch_jump.vertical_speed > 0.5,
+			"A quick touch jump tap launches on the fourth physics tick")
 		player.reset_player()
 		for _frame in 3:
 			await physics_frame

@@ -16,7 +16,7 @@
     },
     {
       "name": "sh_character",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "source": "addons/sh_character",
       "destination": "addons/sh_character",
       "kind": "directory"

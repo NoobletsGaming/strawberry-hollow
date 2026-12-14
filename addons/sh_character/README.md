@@ -12,7 +12,7 @@ animation presentation to the caller.
 - No plugin registration or autoloads.
 
 The addon uses only Godot built-ins and `sh_fsm`. It is versioned independently
-at 0.2.0. The motor has no persistence and writes no files.
+at 0.3.0. The motor has no persistence and writes no files.
 
 ## Install and use
 
@@ -67,6 +67,15 @@ Both actions count as grounded in snapshots. Losing support cancels either
 action. Reset clears queued presses and the landing request from any state.
 A low ceiling can delay standing even after the action has ended.
 
+Set `jump_anticipation_seconds` to give an accepted jump a brief preparation
+on the ground. A jump starts immediately by default. During preparation the
+motor continues to steer and resolve grounded travel. Releasing the button
+leaves the accepted jump queued. If the body leaves support during preparation,
+it launches at the edge and starts moving up on the next physics step. A
+slide accepted on the same tick still takes priority over the initial press.
+A slide pressed during preparation leaves the jump queued. Clearing intent
+or resetting cancels preparation.
+
 The body accelerates and brakes on the ground, steers and brakes in the air,
 applies gravity, and uses `move_and_slide()` once per physics tick. Its forward
 axis is local `-Z`. Ground steering redirects existing momentum toward input
@@ -109,6 +118,9 @@ child pivot so animation never moves the collision body.
 | `ShCharacterSnapshot.local_velocity: Vector2` | Resolved planar velocity in the same frame in metres per second. |
 | `ShCharacterSnapshot.local_intent: Vector2` | Movement input sampled for the latest tick, in the same frame and limited to unit length. |
 | `ShCharacterSnapshot.yaw_delta: float` | Change in heading since the start of the latest tick in radians. Positive turns left. |
+| `ShCharacter3D.jump_anticipation_seconds: float` | Optional grounded preparation time after accepting a jump. Defaults to 0.0 for immediate takeoff. |
+| `ShCharacterSnapshot.jump_anticipation: float` | Fraction of the configured preparation elapsed, from 0 to 1. Progress 1 is the last grounded preparation step. The value is 0 outside preparation. |
+| `ShCharacterSnapshot.just_jumped: bool` | True on the physics tick an accepted jump launches, including an early launch at the edge. |
 
 Snapshot fields are read-only properties. Each signal carries a detached
 snapshot, so a listener cannot change what another listener sees. Calls to
@@ -121,7 +133,8 @@ returns it to airborne until support is resolved again.
 
 `jog_speed`, `walk_input_magnitude`, `ground_acceleration`, `ground_braking`,
 `air_acceleration`, `air_braking`, and `turn_speed` are exported under the
-Movement group. `jump_velocity` and `gravity` are exported under Jump.
+Movement group. `jump_velocity`, `gravity`, and `jump_anticipation_seconds`
+are exported under Jump.
 `slide_min_speed`, `slide_speed_boost`, `slide_min_launch_speed`,
 `slide_max_speed`, `slide_duration`, `slide_deceleration`,
 `slide_capsule_height`, `roll_buffer_window`, `roll_min_fall_speed`,
@@ -140,3 +153,4 @@ godot --headless --path . --script res://tests/run_all.gd -- --filter sh_charact
 
 Upgrading from 0.1.0 keeps existing scenes, tuning and three-argument intent
 calls valid. New independent facing and local snapshot fields are optional.
+Upgrading from 0.2.0 keeps jump timing and snapshot constructors compatible.

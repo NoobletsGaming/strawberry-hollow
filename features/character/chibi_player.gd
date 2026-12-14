@@ -14,8 +14,6 @@ const INITIAL_CAMERA_PITCH := -0.22
 const MIN_CAMERA_PITCH := deg_to_rad(-72.0)
 const MAX_CAMERA_PITCH := deg_to_rad(58.0)
 const FORWARD_TRAVEL_DOT := cos(deg_to_rad(55.0))
-const BACKSTEP_CONE_START := deg_to_rad(125.0)
-const BACKSTEP_TURN_DELAY := 0.30
 const TRAVEL_TURN_SPEED := 12.0
 const TRAVEL_TURN_ACCELERATION := 65.0
 const TRAVEL_COHERENCE_DOT := cos(deg_to_rad(18.0))
@@ -30,6 +28,7 @@ const LOCAL_OWNER_META := &"_sh_chibi_player_local_owner"
 @onready var camera_rig: Node3D = $CameraRig
 @onready var camera_arm: SpringArm3D = $CameraRig/SpringArm3D
 @onready var camera: Camera3D = $CameraRig/SpringArm3D/Camera3D
+@onready var _animation_presenter: ChibiAnimationPresenter = $Chibi/AnimationPresenter
 
 ## Disable in a host adapter that simulates touch on a desktop viewport.
 @export var capture_pointer_on_ready := true
@@ -56,12 +55,12 @@ var _jump_input_pending := false
 var _slide_input_pending := false
 var _last_gesture_event_id := 0
 var _held_travel_heading := Vector2.ZERO
-var _held_travel_seconds := 0.0
 var _travel_turn_rate := 0.0
 
 
 func _ready() -> void:
 	_ensure_input_defaults()
+	_animation_presenter.face_travel = true
 	_spawn_pose = chibi.global_transform
 	_camera_yaw = atan2(_spawn_pose.basis.z.x, _spawn_pose.basis.z.z)
 	_display_yaw = _camera_yaw
@@ -258,18 +257,12 @@ func _movement_facing(local_input: Vector2, delta: float) -> Vector3:
 	var current_yaw := atan2(body_back.x, body_back.z)
 	if _held_travel_heading.dot(heading) < TRAVEL_COHERENCE_DOT:
 		_held_travel_heading = heading
-		_held_travel_seconds = 0.0
 		_travel_turn_rate = 0.0
 	else:
 		# Smooth the facing request without filtering the actual movement input.
 		var blend := 1.0 - exp(-TRAVEL_HEADING_RESPONSE * delta)
 		_held_travel_heading = _held_travel_heading.lerp(heading, blend).normalized()
-	_held_travel_seconds = minf(BACKSTEP_TURN_DELAY, _held_travel_seconds + delta)
 	var local_travel_yaw := atan2(-_held_travel_heading.x, -_held_travel_heading.y)
-	if absf(local_travel_yaw) > BACKSTEP_CONE_START \
-			and not is_equal_approx(_held_travel_seconds, BACKSTEP_TURN_DELAY):
-		_travel_turn_rate = 0.0
-		return -body_back
 	return _ease_travel_turn(current_yaw, _camera_yaw + local_travel_yaw, delta)
 
 
@@ -293,7 +286,6 @@ func _ease_travel_turn(current_yaw: float, target_yaw: float, delta: float) -> V
 
 func _clear_travel_heading() -> void:
 	_held_travel_heading = Vector2.ZERO
-	_held_travel_seconds = 0.0
 	_travel_turn_rate = 0.0
 
 
