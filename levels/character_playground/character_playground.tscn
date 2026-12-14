@@ -1,0 +1,265 @@
+[gd_scene load_steps=25 format=3]
+
+[ext_resource type="Script" path="res://levels/character_playground/character_playground.gd" id="1_playground"]
+[ext_resource type="PackedScene" path="res://features/character/chibi.tscn" id="2_chibi"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_day"]
+sky_top_color = Color(0.31, 0.55, 0.78, 1)
+sky_horizon_color = Color(0.79, 0.88, 0.91, 1)
+ground_bottom_color = Color(0.32, 0.42, 0.33, 1)
+ground_horizon_color = Color(0.72, 0.78, 0.66, 1)
+sky_curve = 0.18
+ground_curve = 0.22
+energy_multiplier = 0.8
+
+[sub_resource type="Sky" id="Sky_playground"]
+sky_material = SubResource("ProceduralSkyMaterial_day")
+
+[sub_resource type="Environment" id="Environment_playground"]
+background_mode = 2
+background_color = Color(0.65, 0.8, 0.9, 1)
+sky = SubResource("Sky_playground")
+ambient_light_source = 2
+ambient_light_color = Color(0.72, 0.82, 0.94, 1)
+ambient_light_energy = 0.8
+tonemap_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="Material_grass"]
+albedo_color = Color(0.38, 0.59, 0.39, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Material_ramp"]
+albedo_color = Color(0.93, 0.59, 0.42, 1)
+roughness = 0.86
+
+[sub_resource type="StandardMaterial3D" id="Material_deck"]
+albedo_color = Color(0.94, 0.75, 0.42, 1)
+roughness = 0.82
+
+[sub_resource type="StandardMaterial3D" id="Material_wall"]
+albedo_color = Color(0.63, 0.8, 0.76, 1)
+roughness = 0.82
+
+[sub_resource type="StandardMaterial3D" id="Material_cream"]
+albedo_color = Color(0.97, 0.91, 0.75, 1)
+roughness = 0.82
+
+[sub_resource type="StandardMaterial3D" id="Material_landing"]
+albedo_color = Color(0.98, 0.83, 0.43, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Material_landing_inner"]
+albedo_color = Color(0.97, 0.94, 0.78, 1)
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="BoxMesh_ground"]
+size = Vector3(36, 0.5, 36)
+
+[sub_resource type="BoxShape3D" id="BoxShape_ground"]
+size = Vector3(36, 0.5, 36)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ramp"]
+size = Vector3(3.6, 0.2, 5.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape_ramp"]
+size = Vector3(3.6, 0.2, 5.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ramp_stripe"]
+size = Vector3(3.25, 0.035, 0.10)
+
+[sub_resource type="BoxMesh" id="BoxMesh_deck"]
+size = Vector3(6.0, 0.5, 4.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape_deck"]
+size = Vector3(6.0, 0.5, 4.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wall"]
+size = Vector3(0.4, 1.75, 3.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape_wall"]
+size = Vector3(0.4, 1.75, 3.4)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_landing"]
+top_radius = 1.45
+bottom_radius = 1.45
+height = 0.05
+radial_segments = 40
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_landing_center"]
+top_radius = 0.82
+bottom_radius = 0.82
+height = 0.04
+radial_segments = 40
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_controls"]
+bg_color = Color(0.12, 0.2, 0.17, 0.91)
+border_color = Color(0.96, 0.88, 0.71, 0.86)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+corner_radius_top_left = 15
+corner_radius_top_right = 15
+corner_radius_bottom_right = 15
+corner_radius_bottom_left = 15
+content_margin_left = 15.0
+content_margin_top = 8.0
+content_margin_right = 15.0
+content_margin_bottom = 8.0
+
+[node name="CharacterPlayground" type="Node3D"]
+script = ExtResource("1_playground")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_playground")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-47, -32, 0)
+light_color = Color(1, 0.91, 0.77, 1)
+light_energy = 1.2
+shadow_enabled = true
+directional_shadow_max_distance = 70.0
+
+[node name="Course" type="Node3D" parent="."]
+
+[node name="Ground" type="StaticBody3D" parent="Course"]
+position = Vector3(0, -0.25, 0)
+
+[node name="Grass" type="MeshInstance3D" parent="Course/Ground"]
+mesh = SubResource("BoxMesh_ground")
+surface_material_override/0 = SubResource("Material_grass")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Course/Ground"]
+shape = SubResource("BoxShape_ground")
+
+[node name="Ramp" type="StaticBody3D" parent="Course"]
+position = Vector3(-3.4, 0.829, -0.1)
+rotation_degrees = Vector3(20, 0, 0)
+
+[node name="RampSurface" type="MeshInstance3D" parent="Course/Ramp"]
+mesh = SubResource("BoxMesh_ramp")
+surface_material_override/0 = SubResource("Material_ramp")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Course/Ramp"]
+shape = SubResource("BoxShape_ramp")
+
+[node name="StepMark1" type="MeshInstance3D" parent="Course/Ramp"]
+position = Vector3(0, 0.12, -1.8)
+mesh = SubResource("BoxMesh_ramp_stripe")
+surface_material_override/0 = SubResource("Material_cream")
+
+[node name="StepMark2" type="MeshInstance3D" parent="Course/Ramp"]
+position = Vector3(0, 0.12, -0.9)
+mesh = SubResource("BoxMesh_ramp_stripe")
+surface_material_override/0 = SubResource("Material_cream")
+
+[node name="StepMark3" type="MeshInstance3D" parent="Course/Ramp"]
+position = Vector3(0, 0.12, 0)
+mesh = SubResource("BoxMesh_ramp_stripe")
+surface_material_override/0 = SubResource("Material_cream")
+
+[node name="StepMark4" type="MeshInstance3D" parent="Course/Ramp"]
+position = Vector3(0, 0.12, 0.9)
+mesh = SubResource("BoxMesh_ramp_stripe")
+surface_material_override/0 = SubResource("Material_cream")
+
+[node name="StepMark5" type="MeshInstance3D" parent="Course/Ramp"]
+position = Vector3(0, 0.12, 1.8)
+mesh = SubResource("BoxMesh_ramp_stripe")
+surface_material_override/0 = SubResource("Material_cream")
+
+[node name="RampEdgeLeft" type="MeshInstance3D" parent="Course"]
+position = Vector3(-5.27, 0.829, -0.1)
+rotation_degrees = Vector3(20, 0, 0)
+mesh = SubResource("BoxMesh_ramp")
+surface_material_override/0 = SubResource("Material_cream")
+scale = Vector3(0.08, 0.08, 1)
+
+[node name="RampEdgeRight" type="MeshInstance3D" parent="Course"]
+position = Vector3(-1.53, 0.829, -0.1)
+rotation_degrees = Vector3(20, 0, 0)
+mesh = SubResource("BoxMesh_ramp")
+surface_material_override/0 = SubResource("Material_cream")
+scale = Vector3(0.08, 0.08, 1)
+
+[node name="Deck" type="StaticBody3D" parent="Course"]
+position = Vector3(-3.4, 1.596, -4.8)
+
+[node name="DeckTop" type="MeshInstance3D" parent="Course/Deck"]
+mesh = SubResource("BoxMesh_deck")
+surface_material_override/0 = SubResource("Material_deck")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Course/Deck"]
+shape = SubResource("BoxShape_deck")
+
+[node name="DeckFace" type="MeshInstance3D" parent="Course"]
+position = Vector3(-3.4, 1.306, -4.8)
+mesh = SubResource("BoxMesh_deck")
+surface_material_override/0 = SubResource("Material_cream")
+scale = Vector3(1, 0.18, 1)
+
+[node name="Wall" type="StaticBody3D" parent="Course"]
+position = Vector3(3.3, 0.875, 2.4)
+
+[node name="WallFace" type="MeshInstance3D" parent="Course/Wall"]
+mesh = SubResource("BoxMesh_wall")
+surface_material_override/0 = SubResource("Material_wall")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Course/Wall"]
+shape = SubResource("BoxShape_wall")
+
+[node name="WallCap" type="MeshInstance3D" parent="Course"]
+position = Vector3(3.3, 1.78, 2.4)
+mesh = SubResource("BoxMesh_wall")
+surface_material_override/0 = SubResource("Material_cream")
+scale = Vector3(1.16, 0.08, 1.0)
+
+[node name="LandingMarker" type="Node3D" parent="Course"]
+position = Vector3(-3.4, 0.025, -8.15)
+
+[node name="LandingOuter" type="MeshInstance3D" parent="Course/LandingMarker"]
+mesh = SubResource("CylinderMesh_landing")
+material_override = SubResource("Material_landing")
+
+[node name="LandingCenter" type="MeshInstance3D" parent="Course/LandingMarker"]
+position = Vector3(0, 0.035, 0)
+mesh = SubResource("CylinderMesh_landing_center")
+material_override = SubResource("Material_landing_inner")
+
+[node name="Chibi" parent="." instance=ExtResource("2_chibi")]
+position = Vector3(0, 0, 5)
+
+[node name="CameraRig" type="Node3D" parent="."]
+position = Vector3(0, 0.85, 5)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
+spring_length = 5.4
+margin = 0.25
+collision_mask = 1
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
+position = Vector3(0, 0, 5.4)
+current = true
+fov = 54.0
+near = 0.08
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Controls" type="PanelContainer" parent="HUD"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 22.0
+offset_top = -150.0
+offset_right = 630.0
+offset_bottom = -20.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_controls")
+
+[node name="Hints" type="Label" parent="HUD/Controls"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.97, 0.91, 0.75, 1)
+theme_override_font_sizes/font_size = 16
+text = "MOVE   WASD / left stick       SHIFT   walk\nJUMP   Space / A       SLIDE / ROLL   C / Ctrl\nMOUSE   steer    HOLD RMB   free look    RIGHT STICK   orbit\nZOOM   wheel / scroll / pinch       ESC release / click recapture\nALT   cursor       RESET   R / View"
+vertical_alignment = 1

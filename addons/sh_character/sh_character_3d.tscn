@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://addons/sh_character/sh_character_3d.gd" id="1_controller"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.34
+height = 1.36
+
+[node name="ShCharacter3D" type="CharacterBody3D"]
+script = ExtResource("1_controller")
+floor_snap_length = 0.2
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.68, 0)
+shape = SubResource("CapsuleShape3D_body")
