@@ -1,7 +1,7 @@
 # sh_character
 
-`sh_character` is a small reusable `CharacterBody3D` motor for grounded and
-airborne movement. It owns collision movement, jump acceptance, facing and a
+`sh_character` is a small reusable `CharacterBody3D` motor for grounded movement,
+airborne movement, slides and landing rolls. It owns collision movement, jump acceptance, facing and a
 typed motion snapshot. It leaves input mapping, cameras, character models and
 animation presentation to the caller.
 
@@ -47,13 +47,22 @@ default `walk_input_magnitude` is 0.375, which requests 1.8 m/s. Smaller input
 magnitudes scale speed smoothly. The caller chooses camera-relative or
 world-relative input before calling the motor.
 
-Jump and slide/roll are edge-detected from their held input levels. A held
-button never repeats. A jump is accepted only while grounded; an airborne jump
-press is consumed and is not buffered. A grounded slide press starts a bounded
-slide while the body is moving at or above `slide_min_speed`; it gets a speed
-boost and can end early when the action is released. An airborne press buffers
-a landing roll for `roll_buffer_window`. The roll starts only when the fall
-speed at contact reaches `-roll_min_fall_speed`, and lasts `roll_duration`.
+## Movement transitions
+
+Each actor runs its own SH FSM instance and keeps its own input edges, timers
+and collision shape. Send held button levels every tick. Each press is
+consumed once, even if the current state rejects it.
+
+| Active state | What happens on input or contact |
+| --- | --- |
+| Grounded | A slide requires resolved speed of at least `slide_min_speed` and a horizontal launch direction. An accepted slide takes precedence over a simultaneous jump. If the slide fails, the jump can still start. Walking off support enters airborne. |
+| Airborne | Jump presses are discarded. A slide press opens a `roll_buffer_window` in seconds. On landing, an unexpired request and downward speed of at least `roll_min_fall_speed` start a roll. Otherwise the actor lands normally. Landing clears the request. |
+| Sliding | The slide gets a speed boost, follows its launch direction and decelerates. Release returns control before the next step. A press and release between ticks still gives one slide step. Running out of time or speed ends the slide after its final step. |
+| Rolling | The roll follows its landing direction at `roll_speed` for `roll_duration`. Releasing the button does not interrupt it. |
+
+Both actions count as grounded in snapshots. Losing support cancels either
+action. Reset clears queued presses and the landing request from any state.
+A low ceiling can delay standing even after the action has ended.
 
 The body accelerates and brakes on the ground, steers and brakes in the air,
 applies gravity, and uses `move_and_slide()` once per physics tick. Its forward
@@ -109,11 +118,11 @@ Speeds are metres per second; accelerations are metres per second squared.
 
 `tests/sh_character/examples/basic_character.gd` is a standalone runnable
 example. It creates its own floor and character and prints the resolved walk
-snapshot. The motor also has two independent physics fixtures, an addon
+snapshot. The motor also has physics and transition tests, an addon
 boundary check with a negative control, and a clean-project portability proof.
 
 ```sh
-godot --headless --path . --script res://tests/sh_character/examples/basic_character.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_character/examples/basic_character.gd
 godot --headless --path . --script res://tests/run_all.gd -- --filter sh_character
 ```
 
