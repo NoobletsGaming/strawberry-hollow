@@ -8,7 +8,7 @@ movement intent.
 
 ## Install and run
 
-Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.1.0, and `sh_fsm` at
+Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.2.0, and `sh_fsm` at
 `cda4c6c`. Copy the paths in [`install_manifest.json`](install_manifest.json)
 into the new project, including the `.import` and `.uid` companions. The GLB
 contains the model and animations; `import_chibi_runner.gd` sets its
@@ -36,7 +36,7 @@ add_child(player)
 player.set_controls_enabled(true)
 
 player.set_touch_move(Vector2(0.0, -1.0)) # negative Y moves forward
-player.look_by(Vector2(12.0, -4.0))       # pixel delta
+player.look_by(Vector2(12.0, -4.0))       # touch drag in pixels
 player.set_touch_actions(true, false)     # jump held; slide/roll released
 player.reset_player()
 ```
@@ -61,11 +61,20 @@ missing project actions, so existing bindings remain intact.
 | Cursor / zoom | Escape releases; click recaptures; wheel zooms |
 | Reset | R; gamepad Back or Start |
 
+The wrapper uses camera yaw for movement, including while the right mouse
+button is down. Forward input starts turning the body immediately. Lateral input
+turns the body continuously toward travel from the first step. Only
+backward turns wait for 300 ms. Body rotation never
+changes the camera. The view eases toward the requested heading as in Rooftop
+Gym. The host calls `set_camera_settings(sensitivity, invert_y)` to apply
+the player's look preferences. Use `look_by` for touch drag deltas.
+
 ## Actor and animation interface
 
 `chibi.tscn` contains the `ShCharacter3D` motor, model, `AnimationTree`, and
 `ChibiAnimationPresenter`. It has no camera or input owner. Use
-`ShCharacter3D.set_intent(Vector3, jump, slide)` to provide world-space motion.
+`ShCharacter3D.set_intent(direction, jump, slide, facing_direction)` to
+provide world-space motion. Omit the last argument for travel-facing movement.
 The presenter reads resolved `motion_updated(ShCharacterSnapshot)` values and
 poses the rig; the motor remains the sole owner of body position.
 
@@ -73,26 +82,51 @@ The presenter mounts these stable keys in the per-instance `chibi` animation
 library. `clip_overrides` accepts compatible `Animation` resources keyed by
 these names; assign overrides before the scene enters the tree.
 
-| Key | Embedded source | Use |
+| Key | Default source in Character Practice | Use |
 | --- | --- | --- |
 | `Idle` | `Anim_Chibi_Idle` | Stationary |
-| `Walk_Fwd`, `Jog_Fwd` | `Anim_Chibi_Run` | Locomotion blend |
+| `Walk_*` | Practice loops | Eight walking directions |
+| `Jog_*` | UAL plus Practice left/right | Eight jogging directions |
+| `Run_Fwd` | `Anim_Chibi_Run` | Forward run |
+| Other `Run_*` | Practice loops | Lateral, backward and diagonal running |
+| `Push_L/R`, `Brake_L/R`, `Plant_L/R` | Practice one-shots | Left or right support |
+| `Pivot_Left/Right` | UAL turn poses | Optional poses, excluded from moving turns |
 | `Jump_Start`, `Jump` | `Anim_Chibi_JumpStart`, `Anim_Chibi_FallLoop` | Takeoff and fall |
 | `Jump_Land` | `Anim_Chibi_LandSoft` | Landing |
 | `Slide`, `LandRoll` | `Anim_Chibi_Slide`, `Anim_Chibi_LandRoll` | Slide and roll |
 
-The embedded run moves planted toes toward the model's front, so the presenter
-plays just the two native run copies backwards. At 1/60 s either side of the
-lowest pose, `ball_l` travels 0.08349 m across the loop seam and `ball_r`
-travels 0.10707 m around mid-cycle. Their mean gives 2.8584 m/s at authored
-speed, or 1.52448 m per cycle. This averages out the different foot speeds.
-Some drift remains during each contact.
+Directions use the suffixes `Fwd`, `Back`, `Left`, `Right`, `FL`, `FR`,
+`BL` and `BR`. For full playback, copy `assets/characters/animations/practice/`,
+`assets/characters/animations/chibi_ual_library.tres` and the UAL `clips/`
+folder at their existing paths. The minimal manifest uses the embedded
+run as a fallback. Set `use_ual_library` to false to omit UAL. Per-instance
+overrides take priority over the Practice, UAL and embedded clips.
 
-Both copies advance in phase at resolved speed divided by 2.8584 m/s. Below
-1.8 m/s the idle blend shortens each step at walking cadence. Stopping freezes
-the stride while idle continues. Overrides play forwards at authored speed.
-When replacing the embedded run, check its direction and repeat the contact
-measurements in `tests/test_chibi_preset.gd`.
+The presenter blends the three directional spaces at 1.8, 3.2 and 4.8 m/s.
+Resolved distance advances a shared stride phase. Direction changes blend
+over a quarter cycle. A sharp grounded redirect layers a plant and push on
+the legs, pelvis and lower spine while the gait keeps running. The closer
+foot contact in the stride cycle selects the side. Releasing or redirecting
+again interrupts the accent. A missing pair of clips leaves the gait intact.
+Only a forward start from rest uses a full-body push.
+
+The presenter exposes `cut_accent_side` (L or R), `cut_accent_stage`
+(plant or push) and `cut_accent_serial` (trigger count) for diagnostics.
+The side and stage clear when the accent ends.
+
+The supplied
+UAL jog uses the matching Practice walk arm tracks, aligned at foot contact
+to clear the jacket. This is applied to local copies only. Custom jog
+overrides retain their authored arms. Authored loops start at
+left support with right support halfway through. Only the native run source
+needs reversed playback because its planted foot travels toward the front.
+Its calibrated cycle is 1.52448 m. Replace clips with in-place tracks and
+verify both feet through the direction and speed changes. Some contact drift
+remains. There is no foot locking.
+
+The editable Revision 21 master, original action rig and Practice studies
+are in `resources/characters/chibi/character-practice/` in source-art.
+Keep the original game GLB unchanged when iterating on the movement set.
 
 ## Rig handoff
 
@@ -108,5 +142,5 @@ contract and the presenter together if the rig or clip names change.
 
 The runtime writes no files. Its public surface is `ChibiPlayer.chibi`,
 `set_controls_enabled()`, `reset_player()`, `set_touch_move()`, `look_by()`,
-`set_touch_actions()`, `ShCharacter3D.set_intent()`, `reset_to()`, `snapshot()`,
+`set_touch_actions()`, `set_camera_settings()`, `ShCharacter3D.set_intent()`, `reset_to()`, `snapshot()`,
 `motion_updated`, and `ChibiAnimationPresenter.clip_overrides`.

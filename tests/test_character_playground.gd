@@ -215,78 +215,72 @@ func _run() -> void:
 		player.reset_player()
 		for _frame in 3:
 			await physics_frame
+		player.set_camera_settings(1.0, false)
 		player.set("_camera_yaw", 0.0)
-		player.set("_movement_yaw", 0.0)
+		player.set("_camera_pitch", -0.22)
+		player.set("_display_yaw", 0.0)
+		player.set("_display_pitch", -0.22)
+		player.set("_look_accum", Vector2.ZERO)
 		player.call("_apply_camera_orbit")
 		# Headless runs cannot own the operating-system pointer. Mark the test
 		# input path captured explicitly without asserting a platform mouse mode.
 		player.set("_owns_mouse_capture", true)
 		var normal_start := chibi.global_position
 		_send_mouse_motion(player, Vector2(60.0, 0.0))
-		var movement_yaw := float(player.get("_movement_yaw"))
-		_check(absf(wrapf(camera_arm.rotation.y - movement_yaw, -PI, PI)) < 0.001,
-			"Unmodified mouse motion turns camera and movement together")
+		_check(is_zero_approx(float(player.get("_camera_yaw"))),
+			"Mouse deltas wait for the next physics input sample")
+		player.call("_physics_process", 1.0 / 60.0)
+		var steering_yaw := float(player.get("_camera_yaw"))
+		_check(is_equal_approx(steering_yaw, -60.0 * 0.0028),
+			"Mouse look uses the Gym yaw sensitivity")
+		_check(is_zero_approx(camera_arm.global_rotation.y),
+			"Mouse input updates the camera target without snapping the displayed view")
+		player.call("_process", 1.0 / 60.0)
+		var display_yaw_before_release := camera_arm.global_rotation.y
+		var display_error_before_release := absf(angle_difference(display_yaw_before_release, steering_yaw))
+		_check(display_yaw_before_release < -0.01 and display_error_before_release > 0.01,
+			"The rendered camera eases toward its steering target")
+		_send_mouse_button(player, MOUSE_BUTTON_RIGHT, true)
+		_send_mouse_button(player, MOUSE_BUTTON_RIGHT, false)
+		player.call("_physics_process", 1.0 / 60.0)
+		_check(is_equal_approx(float(player.get("_camera_yaw")), steering_yaw),
+			"Right mouse release keeps the current camera steering target")
+		player.call("_process", 1.0 / 60.0)
+		var display_error_after_release := absf(angle_difference(camera_arm.global_rotation.y, steering_yaw))
+		_check(display_error_after_release < display_error_before_release
+			and display_error_after_release > 0.001,
+			"Releasing mouse look continues the smooth camera ease without a snap")
 		Input.action_press(&"move_forward")
 		for _frame in 20:
 			await physics_frame
 		Input.action_release(&"move_forward")
 		var normal_delta := chibi.global_position - normal_start
-		_check(normal_delta.x > 0.05 and normal_delta.z < -0.15,
-			"Camera-relative forward input follows the mouse-steered heading")
-
-		player.reset_player()
-		for _frame in 3:
-			await physics_frame
-		var independent_start := chibi.global_position
-		_send_mouse_button(player, MOUSE_BUTTON_RIGHT, true)
-		_send_mouse_motion(player, Vector2(100.0, 0.0))
-		var independent_camera_yaw := camera_arm.rotation.y
-		movement_yaw = float(player.get("_movement_yaw"))
-		_check(absf(wrapf(independent_camera_yaw - movement_yaw, -PI, PI)) > 0.2,
-			"Right-mouse look rotates the view while travel heading stays frozen")
-		Input.action_press(&"move_forward")
-		for _frame in 24:
-			await physics_frame
-		Input.action_release(&"move_forward")
-		var independent_delta := chibi.global_position - independent_start
-		var independent_ratio := absf(independent_delta.x / independent_delta.z)
-		_check(independent_delta.z < -0.2
-			and absf(independent_ratio - absf(tan(movement_yaw))) < 0.2,
-			"Movement keeps the frozen heading during independent look")
-		var yaw_error_before_return := absf(wrapf(movement_yaw - camera_arm.rotation.y, -PI, PI))
-		_send_mouse_button(player, MOUSE_BUTTON_RIGHT, false)
-		player.call("_process", 0.05)
-		var yaw_error_after_step := absf(wrapf(movement_yaw - camera_arm.rotation.y, -PI, PI))
-		_check(yaw_error_after_step < yaw_error_before_return and yaw_error_after_step > 0.01,
-			"Releasing right mouse begins a smooth return toward travel heading")
-		_send_mouse_motion(player, Vector2(12.0, 0.0))
-		var return_movement_yaw := float(player.get("_movement_yaw"))
-		var returning_start := chibi.global_position
-		Input.action_press(&"move_forward")
-		for _frame in 18:
-			await physics_frame
-		Input.action_release(&"move_forward")
-		var returning_delta := chibi.global_position - returning_start
-		var returning_ratio := absf(returning_delta.x / returning_delta.z)
-		_check(returning_delta.z < -0.15
-			and absf(returning_ratio - absf(tan(return_movement_yaw))) < 0.2,
-			"Mouse motion during return steers travel without snapping to view yaw")
-		for _frame in 40:
-			await process_frame
-		_check(absf(wrapf(return_movement_yaw - camera_arm.rotation.y, -PI, PI)) < 0.01,
-			"Camera eases back to the travel heading")
+		var normal_ratio := absf(normal_delta.x / normal_delta.z)
+		_check(normal_delta.z < -0.15
+			and absf(normal_ratio - absf(tan(steering_yaw))) < 0.2,
+			"Forward movement follows the camera steering target after mouse release")
+		_check(absf(angle_difference(camera_arm.global_rotation.y, steering_yaw)) < 0.01,
+			"The displayed camera finishes easing to its steering target")
 
 		player.set("_camera_yaw", PI - 0.02)
-		player.set("_movement_yaw", PI - 0.02)
+		player.set("_display_yaw", PI - 0.02)
+		player.call("_apply_camera_orbit")
 		_send_mouse_motion(player, Vector2(-20.0, 0.0))
-		_check(camera_arm.rotation.y < -3.0 and absf(camera_arm.rotation.y) <= PI,
-			"Mouse yaw crosses the wrap boundary without a long turn")
+		player.call("_physics_process", 1.0 / 60.0)
+		var wrapped_target_yaw := float(player.get("_camera_yaw"))
+		_check(wrapped_target_yaw < -3.0 and absf(wrapped_target_yaw) <= PI,
+			"Mouse yaw target crosses the wrap boundary without a long turn")
+		player.call("_process", 1.0 / 60.0)
+		_check(absf(angle_difference(camera_arm.global_rotation.y, PI - 0.02)) < 0.05,
+			"Rendered yaw takes the short path across the wrap boundary")
 		_send_mouse_motion(player, Vector2(0.0, -10000.0))
-		_check(float(player.get("_camera_pitch")) <= 0.08,
-			"Camera pitch clamps at its upper limit")
+		player.call("_physics_process", 1.0 / 60.0)
+		_check(is_equal_approx(float(player.get("_camera_pitch")), deg_to_rad(58.0)),
+			"Camera pitch clamps at the Gym's upper limit")
 		_send_mouse_motion(player, Vector2(0.0, 10000.0))
-		_check(float(player.get("_camera_pitch")) >= -0.82,
-			"Camera pitch clamps at its lower limit")
+		player.call("_physics_process", 1.0 / 60.0)
+		_check(is_equal_approx(float(player.get("_camera_pitch")), deg_to_rad(-72.0)),
+			"Camera pitch clamps at the Gym's lower limit")
 
 		_send_key(player, KEY_ALT, true)
 		_check(not bool(player.get("_owns_mouse_capture")),
@@ -402,13 +396,6 @@ func _run() -> void:
 			_send_wheel(player, MOUSE_BUTTON_WHEEL_DOWN)
 		_check(is_equal_approx(camera_arm.spring_length, 9.5),
 			"Camera zoom stops at its wide limit")
-
-		var mouse_yaw_before := camera_arm.rotation.y
-		_send_mouse_button(player, MOUSE_BUTTON_RIGHT, true)
-		_send_mouse_motion(player, Vector2(42.0, 0.0))
-		_check(not is_equal_approx(camera_arm.rotation.y, mouse_yaw_before),
-			"Right-mouse look orbits the camera independently")
-		_send_mouse_button(player, MOUSE_BUTTON_RIGHT, false)
 
 	for action in [&"move_left", &"move_right", &"move_forward", &"move_back", &"jump", &"slide_roll"]:
 		Input.action_release(action)

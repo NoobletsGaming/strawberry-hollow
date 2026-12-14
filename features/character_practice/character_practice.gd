@@ -32,6 +32,10 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	player.add_to_group(&"chibi_input")
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null:
+		player.set_camera_settings(float(settings.get("sensitivity")), bool(settings.get("invert_y")))
 	_build_pause_menu()
 	touch_controls.move_changed.connect(_on_touch_move_changed)
 	touch_controls.look_delta.connect(_on_touch_look_delta)
@@ -266,7 +270,7 @@ func _build_desktop_hints() -> void:
 	$PracticeHUD.add_child(panel)
 	var hints := Label.new()
 	hints.name = "Hints"
-	hints.text = "MOVE   WASD / left stick       SHIFT   walk\nJUMP   Space / A       SLIDE / ROLL   C / Ctrl\nMOUSE   steer    HOLD RMB   free look    RIGHT STICK   orbit\nZOOM   wheel / scroll / pinch       ALT   temporary cursor\nESC / START   pause       RESET   R / Back"
+	hints.text = "MOVE   WASD / left stick       SHIFT   walk\nJUMP   Space / A       SLIDE / ROLL   C / Ctrl\nMOUSE / RIGHT STICK   steer       W   follow camera\nZOOM   wheel / scroll / pinch       ALT   temporary cursor\nESC / START   pause       RESET   R / Back"
 	hints.add_theme_color_override("font_color", Color(0.97, 0.91, 0.75, 1.0))
 	hints.add_theme_font_size_override("font_size", 16)
 	hints.accessibility_name = "Character Practice keyboard and gamepad controls"

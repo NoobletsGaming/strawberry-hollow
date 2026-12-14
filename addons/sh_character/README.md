@@ -12,7 +12,7 @@ animation presentation to the caller.
 - No plugin registration or autoloads.
 
 The addon uses only Godot built-ins and `sh_fsm`. It is versioned independently
-at 0.1.0. The motor has no persistence and writes no files.
+at 0.2.0. The motor has no persistence and writes no files.
 
 ## Install and use
 
@@ -41,11 +41,14 @@ func _on_character_motion_updated(state: ShCharacterSnapshot) -> void:
 	print("grounded=%s speed=%.2f" % [state.grounded, state.speed])
 ```
 
-`set_intent(direction, jump_pressed, slide_pressed)` drops the Y component and preserves the
-horizontal input magnitude up to 1. The default `jog_speed` is 4.8 m/s and the
+`set_intent(direction, jump_pressed, slide_pressed, facing_direction)` drops the Y component and preserves the
+horizontal input magnitude up to 1. The `jog_speed` property caps travel at 4.8 m/s by default, and the
 default `walk_input_magnitude` is 0.375, which requests 1.8 m/s. Smaller input
 magnitudes scale speed smoothly. The caller chooses camera-relative or
-world-relative input before calling the motor.
+world-relative input before calling the motor. Supply a horizontal `facing_direction`
+for strafing, backpedaling or turning in place. The default zero heading keeps
+travel-facing behavior for existing callers. This example's second pass moves
+right while holding its previous world-space heading.
 
 ## Movement transitions
 
@@ -67,11 +70,15 @@ A low ceiling can delay standing even after the action has ended.
 The body accelerates and brakes on the ground, steers and brakes in the air,
 applies gravity, and uses `move_and_slide()` once per physics tick. Its forward
 axis is local `-Z`. Ground steering redirects existing momentum toward input
-before applying acceleration. Normal movement turns toward input on the ground
-and in the air, retaining heading on release. At a wall, input within about
-20 degrees of head-on keeps its heading. More oblique inward input turns
-along the wall. Slides and rolls follow resolved travel. Snapshot speed
-always measures actual displacement.
+before applying acceleration. Travel-facing movement turns toward input on the
+ground and in the air, retaining heading on release. At a wall, input within
+about 20 degrees of head-on keeps its approach heading even with an explicit
+heading request. More oblique inward input turns along the wall in travel-facing
+mode. Slides and rolls own their heading and follow resolved travel. Snapshot
+speed measures planar displacement per tick after collision. When the body
+is grounded against a low ceiling and horizontal velocity is zero, tiny
+collision recovery adjustments do not count as steps. This affects reported
+motion only. The physics engine still resolves the contact.
 
 The scene root is a foot-origin `CharacterBody3D`. Its `CollisionShape3D` child
 contains a capsule with radius 0.34 m and height 1.36 m, centered at y=0.68 m.
@@ -86,7 +93,8 @@ child pivot so animation never moves the collision body.
 | Public surface | Contract |
 | --- | --- |
 | `ShCharacter3D` | `CharacterBody3D` motor script attached to the entry scene. |
-| `set_intent(direction: Vector3, jump_pressed: bool, slide_pressed: bool = false) -> void` | Queue horizontal world-space input and held jump/slide-roll levels for the next automatic physics tick. |
+| `set_intent(direction: Vector3, jump_pressed: bool, slide_pressed: bool = false, facing_direction: Vector3 = Vector3.ZERO) -> void` | Queue world-space planar travel and optional facing plus held jump/slide-roll levels for the next physics tick. Zero or non-finite `facing_direction` selects travel-facing. |
+| `clear_intent() -> void` | Clear queued travel and facing along with held or pending actions and the airborne roll buffer. Use when giving up control, such as before pausing. |
 | `reset_to(pose: Transform3D) -> void` | Teleport to a world-space foot pose, clear velocity and queued input, and publish a reset snapshot. Ground contact is resolved on the next physics tick. Non-finite transforms are ignored. |
 | `snapshot() -> ShCharacterSnapshot` | Return current detached motion facts for late observers. |
 | `motion_updated(state: ShCharacterSnapshot)` | Emitted once after each resolved physics tick and once after reset. |
@@ -97,10 +105,14 @@ child pivot so animation never moves the collision body.
 | `ShCharacterSnapshot.was_reset: bool` | True in the reset snapshot and until the next physics resolution, so presentation can clear jump/fall/landing blends without inferring a real fall. |
 | `ShCharacterSnapshot.sliding: bool` | True while the bounded slide action is active; release can end it early. |
 | `ShCharacterSnapshot.rolling: bool` | True throughout the bounded roll after an accepted buffered landing. |
+| `ShCharacterSnapshot.local_travel: Vector2` | Resolved planar displacement in metres in the facing frame after the latest tick. X is right and Y is forward. |
+| `ShCharacterSnapshot.local_velocity: Vector2` | Resolved planar velocity in the same frame in metres per second. |
+| `ShCharacterSnapshot.local_intent: Vector2` | Movement input sampled for the latest tick, in the same frame and limited to unit length. |
+| `ShCharacterSnapshot.yaw_delta: float` | Change in heading since the start of the latest tick in radians. Positive turns left. |
 
 Snapshot fields are read-only properties. Each signal carries a detached
 snapshot, so a listener cannot change what another listener sees. Calls to
-`set_intent()` or `reset_to()` from inside a `motion_updated` callback are
+`set_intent()`, `clear_intent()` or `reset_to()` from inside a `motion_updated` callback are
 rejected to keep signal delivery coherent. Startup begins airborne and becomes
 grounded only after a physics tick confirms support. Resetting a grounded body
 returns it to airborne until support is resolved again.
@@ -117,8 +129,8 @@ Movement group. `jump_velocity` and `gravity` are exported under Jump.
 Speeds are metres per second; accelerations are metres per second squared.
 
 `tests/sh_character/examples/basic_character.gd` is a standalone runnable
-example. It creates its own floor and character and prints the resolved walk
-snapshot. The motor also has physics and transition tests, an addon
+example. It creates its own floor and character and prints snapshots for
+travel-facing forward movement and independent sideways movement. The motor also has physics and transition tests, an addon
 boundary check with a negative control, and a clean-project portability proof.
 
 ```sh
@@ -126,5 +138,5 @@ godot --headless --path . --script res://tools/launch.gd -- -- --headless --scri
 godot --headless --path . --script res://tests/run_all.gd -- --filter sh_character
 ```
 
-Breaking API or scene changes require a major version update and a migration
-note here. Additive fields or optional tuning may use a minor version update.
+Upgrading from 0.1.0 keeps existing scenes, tuning and three-argument intent
+calls valid. New independent facing and local snapshot fields are optional.

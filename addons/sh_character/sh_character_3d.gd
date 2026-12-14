@@ -11,8 +11,11 @@ const AIRBORNE_KEY: StringName = &"airborne"
 const SLIDING_KEY: StringName = &"sliding"
 const ROLLING_KEY: StringName = &"rolling"
 
+const Steering := preload("sh_character_steering.gd")
 const _GROUND_TRACTION := 8.0
 const _FRONTAL_WALL_DOT := 0.94 # Within about 20 degrees of straight into the wall.
+const _FRONTAL_WALL_TURN_MULTIPLIER := 2.0
+const _MAX_BLOCKED_RECOVERY_TRAVEL := 0.001
 
 static var _state_grounded := ShFsmStateId.new(GROUNDED_KEY)
 static var _state_airborne := ShFsmStateId.new(AIRBORNE_KEY)
@@ -87,6 +90,12 @@ class _LocomotionHooks extends ShFsmHooks:
 @onready var _body_collider: CollisionShape3D = $CollisionShape3D
 
 var _intent_direction: Vector3 = Vector3.ZERO
+var _intent_facing: Vector3 = Vector3.ZERO
+var _resolved_intent: Vector2 = Vector2.ZERO
+var _resolved_local_travel: Vector2 = Vector2.ZERO
+var _resolved_local_velocity: Vector2 = Vector2.ZERO
+var _resolved_yaw_delta: float = 0.0
+var _last_turn_sign: float = 1.0
 var _jump_button_down: bool = false
 var _jump_edge_pending: bool = false
 var _slide_button_down: bool = false
@@ -126,8 +135,14 @@ func _ready() -> void:
 ## Set a world-space horizontal direction. Its magnitude is preserved up to 1,
 ## so a caller can supply analog stick strength or WALK_INPUT magnitude.
 ## `jump_pressed` and `slide_pressed` are held levels and edge-detected here.
-## The latter uses the caller's shared C/Ctrl action for slide and roll.
-func set_intent(direction: Vector3, jump_pressed: bool, slide_pressed: bool = false) -> void:
+## An optional world-space `facing_direction` steers heading independently.
+## A zero or non-finite facing direction preserves the travel-facing default.
+func set_intent(
+	direction: Vector3,
+	jump_pressed: bool,
+	slide_pressed: bool = false,
+	facing_direction: Vector3 = Vector3.ZERO
+) -> void:
 	if _emitting_motion:
 		push_warning("ShCharacter3D.set_intent() cannot run inside a motion update callback.")
 		return
@@ -135,12 +150,28 @@ func set_intent(direction: Vector3, jump_pressed: bool, slide_pressed: bool = fa
 	if not planar.is_finite():
 		planar = Vector3.ZERO
 	_intent_direction = planar.limit_length(1.0)
+	var planar_facing := Vector3(facing_direction.x, 0.0, facing_direction.z)
+	_intent_facing = planar_facing.normalized() if planar_facing.is_finite() else Vector3.ZERO
 	if jump_pressed and not _jump_button_down:
 		_jump_edge_pending = true
 	_jump_button_down = jump_pressed
 	if slide_pressed and not _slide_button_down:
 		_slide_edge_pending = true
 	_slide_button_down = slide_pressed
+
+
+## Cancel queued locomotion intent and held buttons, for example before a pause.
+func clear_intent() -> void:
+	if _emitting_motion:
+		push_warning("ShCharacter3D.clear_intent() cannot run inside a motion update callback.")
+		return
+	_intent_direction = Vector3.ZERO
+	_intent_facing = Vector3.ZERO
+	_jump_button_down = false
+	_jump_edge_pending = false
+	_slide_button_down = false
+	_slide_edge_pending = false
+	_roll_buffer_timer = 0.0
 
 
 ## Teleport to a world-space foot pose and clear all buffered/transient motion.
@@ -155,17 +186,17 @@ func reset_to(pose: Transform3D) -> void:
 	global_transform = pose
 	reset_physics_interpolation()
 	velocity = Vector3.ZERO
-	_intent_direction = Vector3.ZERO
-	_jump_button_down = false
-	_jump_edge_pending = false
-	_slide_button_down = false
-	_slide_edge_pending = false
+	clear_intent()
 	_slide_timer = 0.0
 	_slide_speed = 0.0
 	_roll_timer = 0.0
-	_roll_buffer_timer = 0.0
 	_roll_landing_speed = 0.0
 	_resolved_planar_speed = 0.0
+	_resolved_intent = Vector2.ZERO
+	_resolved_local_travel = Vector2.ZERO
+	_resolved_local_velocity = Vector2.ZERO
+	_resolved_yaw_delta = 0.0
+	_last_turn_sign = 1.0
 	_was_reset = true
 	_request_fsm_reset()
 	_restore_standing_if_clear()
@@ -174,21 +205,19 @@ func reset_to(pose: Transform3D) -> void:
 
 ## Return a detached snapshot of the latest resolved state.
 func snapshot() -> ShCharacterSnapshot:
-	var facing := -global_basis.z
-	facing.y = 0.0
-	if facing.length_squared() > 0.000001:
-		facing = facing.normalized()
-	else:
-		facing = Vector3.FORWARD
 	var state_key := _state_key()
 	return ShCharacterSnapshot.new(
 		_is_supported_state(state_key),
 		_resolved_planar_speed,
 		velocity.y,
-		facing,
+		_facing_direction(),
 		_was_reset,
 		state_key == SLIDING_KEY,
-		state_key == ROLLING_KEY
+		state_key == ROLLING_KEY,
+		_resolved_local_travel,
+		_resolved_local_velocity,
+		_resolved_intent,
+		_resolved_yaw_delta
 	)
 
 
@@ -218,18 +247,37 @@ func _physics_process(delta: float) -> void:
 		ROLLING_KEY:
 			_update_rolling(delta)
 	var vertical_speed_before_move := velocity.y
+	var ground_locomotion_step := _state_key() == GROUNDED_KEY
 	var start_position := global_position
 	move_and_slide()
 	_resolve_locomotion_state(vertical_speed_before_move)
 	if not _is_action_state(_state_key()):
 		_restore_standing_if_clear()
 	var travelled := global_position - start_position
-	var planar_travelled := Vector2(travelled.x, travelled.z).length()
-	_resolved_planar_speed = planar_travelled / delta if delta > 0.0 else 0.0
-	_update_facing(travelled, delta)
+	_resolved_yaw_delta = _update_facing(travelled, delta)
+	var facing := _facing_direction()
+	var right := facing.cross(Vector3.UP)
+	_resolved_local_travel = Vector2(travelled.dot(right), travelled.dot(facing))
+	if ground_locomotion_step and _is_blocked_ceiling_recovery(_resolved_local_travel):
+		_resolved_local_travel = Vector2.ZERO
+	_resolved_local_velocity = _resolved_local_travel / delta if delta > 0.0 else Vector2.ZERO
+	_resolved_planar_speed = _resolved_local_velocity.length()
+	_resolved_intent = Vector2(_intent_direction.dot(right), _intent_direction.dot(facing))
 	_was_reset = false
 	_emit_motion_updated()
 	_resolving_physics = false
+
+
+func _is_blocked_ceiling_recovery(planar_travel: Vector2) -> bool:
+	if not is_on_floor() or not is_on_ceiling() or not Vector2(velocity.x, velocity.z).is_zero_approx():
+		return false
+	# A capsule pinned between a floor and an overhang can shift within the
+	# recovery margin even after collision cancels its horizontal velocity.
+	# Preserve actual travel along the edge and on a moving support.
+	var platform_velocity := get_platform_velocity()
+	var margin := minf(safe_margin, _MAX_BLOCKED_RECOVERY_TRAVEL)
+	return planar_travel.length_squared() <= margin * margin \
+		and Vector2(platform_velocity.x, platform_velocity.z).is_zero_approx()
 
 
 func _consume_slide_edge(slide_requested: bool) -> bool:
@@ -281,11 +329,8 @@ func _update_planar_velocity(delta: float) -> void:
 	var acceleration := ground_acceleration if grounded_before_move else air_acceleration
 	if _intent_direction.is_zero_approx():
 		acceleration = ground_braking if grounded_before_move else air_braking
-	elif grounded_before_move:
-		# Redirect existing momentum without changing acceleration from rest.
-		var redirected := target.normalized() * planar_velocity.length()
-		planar_velocity = planar_velocity.lerp(redirected, minf(_GROUND_TRACTION * delta, 1.0))
-	planar_velocity = planar_velocity.move_toward(target, maxf(0.0, acceleration) * delta)
+	var traction := _GROUND_TRACTION if grounded_before_move else 0.0
+	planar_velocity = Steering.planar_velocity(planar_velocity, target, acceleration, traction, delta)
 	velocity.x = planar_velocity.x
 	velocity.z = planar_velocity.z
 
@@ -326,23 +371,40 @@ func _resolve_rolling() -> void:
 		_send_event(_event_roll_finished)
 
 
-func _update_facing(travelled: Vector3, delta: float) -> void:
+func _update_facing(travelled: Vector3, delta: float) -> float:
 	var direction := Vector3(travelled.x, 0.0, travelled.z)
+	var heading_speed := turn_speed
 	if not _is_action_state(_state_key()):
-		if _intent_direction.is_zero_approx():
-			return
-		direction = _intent_direction
-		if is_on_wall():
-			# A small residual slide at a frontal impact is not a request to turn.
+		var travel_facing := _intent_facing.is_zero_approx()
+		direction = _intent_direction if travel_facing else _intent_facing
+		if is_on_wall() and not _intent_direction.is_zero_approx():
 			var normal := get_wall_normal()
 			normal.y = 0.0
-			var inward := -direction.normalized().dot(normal.normalized())
-			if inward > 0.0 and inward < _FRONTAL_WALL_DOT:
-				direction = direction.slide(normal.normalized())
+			normal = normal.normalized()
+			var inward := -_intent_direction.normalized().dot(normal)
+			if inward >= _FRONTAL_WALL_DOT:
+				direction = _intent_direction
+				# A strafe can reach the wall while still facing across the approach.
+				# Catch the contact heading promptly without turning before impact.
+				if not travel_facing:
+					heading_speed *= _FRONTAL_WALL_TURN_MULTIPLIER
+			elif travel_facing and inward > 0.0:
+				direction = direction.slide(normal)
 	if direction.length_squared() < 0.0000000001:
-		return
+		return 0.0
 	var target_yaw := atan2(-direction.x, -direction.z)
-	global_rotation.y = rotate_toward(global_rotation.y, target_yaw, maxf(0.0, turn_speed) * delta)
+	var current_yaw := global_rotation.y
+	var yaw_delta := Steering.yaw_step(current_yaw, target_yaw, heading_speed, delta, _last_turn_sign)
+	if not is_zero_approx(yaw_delta):
+		_last_turn_sign = signf(yaw_delta)
+		global_rotation.y = current_yaw + yaw_delta
+	return yaw_delta
+
+
+func _facing_direction() -> Vector3:
+	var facing := -global_basis.z
+	facing.y = 0.0
+	return facing.normalized() if facing.length_squared() > 0.000001 else Vector3.FORWARD
 
 
 func _request_fsm_reset() -> void:
