@@ -57,7 +57,12 @@ speed at contact reaches `-roll_min_fall_speed`, and lasts `roll_duration`.
 
 The body accelerates and brakes on the ground, steers and brakes in the air,
 applies gravity, and uses `move_and_slide()` once per physics tick. Its forward
-axis is local `-Z`; the body turns toward its resolved travel.
+axis is local `-Z`. Ground steering redirects existing momentum toward input
+before applying acceleration. Normal movement turns toward input on the ground
+and in the air, retaining heading on release. At a wall, input within about
+20 degrees of head-on keeps its heading. More oblique inward input turns
+along the wall. Slides and rolls follow resolved travel. Snapshot speed
+always measures actual displacement.
 
 The scene root is a foot-origin `CharacterBody3D`. Its `CollisionShape3D` child
 contains a capsule with radius 0.34 m and height 1.36 m, centered at y=0.68 m.

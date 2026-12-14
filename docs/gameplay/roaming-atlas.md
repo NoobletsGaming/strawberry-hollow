@@ -2,6 +2,8 @@
 
 Choose **Play** from the title screen to open the Roaming Atlas. Rooftop Gym is selected by default. First Steps Valley and Lake show **Coming soon** and still let you read their postcards. Select a pin to read its postcard, then choose **Play** on an available destination to visit it.
 
+**Character Practice** is an optional solo destination for trying Chibi's basic movement and animations. It opens on the same Atlas route and returns to its postcard when you leave.
+
 Choose **My Worlds** in the Atlas to browse the worlds saved on this device, including while offline. Create an independent Woodland world from a **Small** 64 × 64 m or **Standard** 128 × 128 m starter, then open it from the list. Rename a world from its entry; the rename keeps it as the same world. Unavailable entries stay listed with a reason so other worlds remain accessible. Create and rename while playing solo; those changes are unavailable while visiting a host or while a guest is connected to your hosted session. The game stores these worlds under `user://authored_worlds/local/`.
 
 To leave a world opened from My Worlds, pause, choose **Options**, then choose **Return to Atlas**. My Worlds reopens with that world selected and **Play** focused.

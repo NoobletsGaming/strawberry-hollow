@@ -1,7 +1,7 @@
 [gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://levels/character_playground/character_playground.gd" id="1_playground"]
-[ext_resource type="PackedScene" path="res://features/character/chibi.tscn" id="2_chibi"]
+[ext_resource type="PackedScene" path="res://features/character/chibi_player.tscn" id="2_player"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_day"]
 sky_top_color = Color(0.31, 0.55, 0.78, 1)
@@ -226,22 +226,8 @@ position = Vector3(0, 0.035, 0)
 mesh = SubResource("CylinderMesh_landing_center")
 material_override = SubResource("Material_landing_inner")
 
-[node name="Chibi" parent="." instance=ExtResource("2_chibi")]
+[node name="Player" parent="." instance=ExtResource("2_player")]
 position = Vector3(0, 0, 5)
-
-[node name="CameraRig" type="Node3D" parent="."]
-position = Vector3(0, 0.85, 5)
-
-[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
-spring_length = 5.4
-margin = 0.25
-collision_mask = 1
-
-[node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
-position = Vector3(0, 0, 5.4)
-current = true
-fov = 54.0
-near = 0.08
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

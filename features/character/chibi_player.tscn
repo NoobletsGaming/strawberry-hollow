@@ -1,0 +1,22 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://features/character/chibi_player.gd" id="1_player"]
+[ext_resource type="PackedScene" path="res://features/character/chibi.tscn" id="2_chibi"]
+
+[node name="ChibiPlayer" type="Node3D"]
+script = ExtResource("1_player")
+
+[node name="Chibi" parent="." instance=ExtResource("2_chibi")]
+
+[node name="CameraRig" type="Node3D" parent="."]
+position = Vector3(0, 0.85, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
+spring_length = 5.4
+margin = 0.25
+collision_mask = 1
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
+position = Vector3(0, 0, 5.4)
+fov = 54.0
+near = 0.08
