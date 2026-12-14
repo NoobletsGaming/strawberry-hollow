@@ -80,6 +80,8 @@ func _run_clean_project(project_path: String) -> void:
 	]))
 	_check(example.code == 0 and example.output.contains("EXAMPLE: grounded=true speed=1.80"),
 		"Standalone example walks in a clean project: %s" % example.output)
+	_check(example.output.contains("EXAMPLE: strafe=1.80 facing_forward=true"),
+		"Standalone example strafes with independent facing: %s" % example.output)
 	_check(not _has_script_error(example.output), "Standalone example has no script errors")
 	var boundary := _execute(PackedStringArray([
 		"--headless", "--path", project_path, "--script", "res://tests/test_sh_character_boundary.gd",

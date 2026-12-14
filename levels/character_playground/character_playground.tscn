@@ -247,5 +247,5 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_controls")
 layout_mode = 2
 theme_override_colors/font_color = Color(0.97, 0.91, 0.75, 1)
 theme_override_font_sizes/font_size = 16
-text = "MOVE   WASD / left stick       SHIFT   walk\nJUMP   Space / A       SLIDE / ROLL   C / Ctrl\nMOUSE   steer    HOLD RMB   free look    RIGHT STICK   orbit\nZOOM   wheel / scroll / pinch       ESC release / click recapture\nALT   cursor       RESET   R / View"
+text = "MOVE   WASD / left stick       SHIFT   walk\nJUMP   Space / A       SLIDE / ROLL   C / Ctrl\nMOUSE / RIGHT STICK   steer       W   follow camera\nZOOM   wheel / scroll / pinch       ESC release / click recapture\nALT   cursor       RESET   R / View"
 vertical_alignment = 1

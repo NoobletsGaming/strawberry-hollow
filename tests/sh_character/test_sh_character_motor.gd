@@ -103,6 +103,8 @@ func _run() -> void:
 	await _ticks(9)
 	_check(partner.snapshot().grounded, "Partner retains an independent grounded state")
 
+	await _check_independent_facing(walker)
+
 	var blocker := _add_character(world, Vector3(8.0, 0.0, 0.0))
 	await _ticks(4)
 	for _tick in 85:
@@ -131,6 +133,7 @@ func _run() -> void:
 			await _ticks(8)
 			_check(blocker.snapshot().facing.dot(Vector3.BACK) > 0.99,
 				"Steering away turns the body off the wall")
+	await _check_independent_wall_heading(blocker)
 	blocker.queue_free()
 
 	var slider := _add_character(world, Vector3(25.0, 0.0, 0.0))
@@ -325,6 +328,75 @@ func _run() -> void:
 
 	print("=== SH_CHARACTER MOTOR: %d checks, %d failures ===" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _check_independent_wall_heading(blocker: ShCharacter3D) -> void:
+	var start := Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(8.0, 0.0, -0.95))
+	blocker.reset_to(start)
+	await _ticks(3)
+	var approach := Vector3(0.05, 0.0, -1.0).normalized()
+	blocker.set_intent(approach, true, false, Vector3.RIGHT)
+	await _ticks(3)
+	_check(not blocker.is_on_wall() and blocker.snapshot().facing.dot(Vector3.RIGHT) > 0.99,
+		"Airborne strafe retains independent facing before the wall")
+	for _tick in 18:
+		if blocker.is_on_wall():
+			break
+		await physics_frame
+	_check(blocker.is_on_wall() and not blocker.snapshot().grounded,
+		"The independent heading fixture first meets the wall in midair")
+	await _ticks(3)
+	var frontal := blocker.snapshot()
+	_check(frontal.facing.dot(approach) > 0.99,
+		"A near-frontal wall jump aligns within four contact ticks even when starting sideways")
+	_check(frontal.local_travel.length() <= 0.01,
+		"A wall-blocked snapshot reports only resolved residual travel")
+
+	blocker.reset_to(start)
+	await _ticks(3)
+	blocker.set_intent(Vector3(1.0, 0.0, -1.0), false, false, Vector3.BACK)
+	await _ticks(16)
+	_check(blocker.is_on_wall() and blocker.global_position.x > start.origin.x + 0.35,
+		"A glancing approach continues sideways along the wall")
+	_check(blocker.snapshot().facing.dot(Vector3.BACK) > 0.99,
+		"A glancing approach retains independent facing beside the wall")
+
+
+func _check_independent_facing(walker: ShCharacter3D) -> void:
+	walker.reset_to(Transform3D(Basis.IDENTITY, Vector3(-5.0, 0.0, 0.0)))
+	await _ticks(4)
+	walker.set_intent(Vector3.RIGHT, false, false, Vector3.FORWARD)
+	await _ticks(20)
+	var strafe := walker.snapshot()
+	_check(strafe.facing.dot(Vector3.FORWARD) > 0.99 and strafe.local_velocity.x > 4.7,
+		"Explicit facing allows full-speed strafe")
+	_check(absf(strafe.local_travel.x * 60.0 - strafe.speed) < 0.01 and absf(strafe.local_travel.y) < 0.001,
+		"Resolved snapshot travel is measured per physics tick in the facing frame")
+	walker.set_intent(Vector3.BACK, false, false, Vector3.FORWARD)
+	await _ticks(20)
+	var backwards := walker.snapshot()
+	_check(backwards.local_intent.y < -0.99 and backwards.local_velocity.y < -4.7,
+		"Explicit facing yields signed rearward travel after the turn from a strafe")
+	walker.set_intent(Vector3.ZERO, false, false, Vector3.BACK)
+	await _ticks(6)
+	var turning := walker.snapshot()
+	_check(turning.yaw_delta > 0.0 and turning.facing.x < 0.0,
+		"A 180-degree pivot chooses a stable initial turn side")
+	await _ticks(10)
+	_check(walker.snapshot().facing.dot(Vector3.BACK) > 0.99, "The pivot reaches the new heading")
+	walker.set_intent(Vector3.FORWARD, true, true, Vector3.RIGHT)
+	walker.clear_intent()
+	await _ticks(3)
+	var cleared := walker.snapshot()
+	_check(cleared.grounded and not cleared.sliding and cleared.local_intent.is_zero_approx()
+		and cleared.yaw_delta == 0.0 and cleared.facing.dot(Vector3.BACK) > 0.99,
+		"Clearing intent drops queued actions and the independent facing request")
+	walker.reset_to(Transform3D(Basis.IDENTITY, Vector3(-5.0, 0.0, 0.0)))
+	var reset := walker.snapshot()
+	_check(reset.local_travel.is_zero_approx() and reset.local_velocity.is_zero_approx()
+		and reset.local_intent.is_zero_approx() and reset.yaw_delta == 0.0,
+		"Reset clears all angle, intent and travel facts")
+	_check(strafe.local_velocity.x > 4.7, "Later writes leave an earlier snapshot detached")
 
 
 func _check(condition: bool, message: String) -> void:

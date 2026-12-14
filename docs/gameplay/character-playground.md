@@ -10,13 +10,15 @@ character playground remains an isolated prototype scene.
 ## Controls
 
 - **WASD** or the **left stick** moves relative to the camera. Stick tilt moves
-  from walking to jogging. Hold **Shift** on the keyboard to walk.
+  from walking through jogging to running. Hold **Shift** on the keyboard to
+  walk at 1.8 m/s. Full movement reaches 4.8 m/s. The touch stick uses the
+  same speed range.
 - **Space** or gamepad **A** jumps. Hold **C** or **Ctrl**, or gamepad **B**, to
   slide; press it shortly before landing from a jump to roll.
-- The mouse starts captured on desktop. Move it to turn the camera and travel
-  direction together. Hold the **right mouse button** to look independently,
-  then release it to ease the view back toward the travel direction. The
-  gamepad **right stick** orbits the camera and steers movement orientation.
+- The mouse starts captured on desktop. Hold **W** and turn the camera to
+  steer. Mouse movement, right-stick look and touch look steer the same way
+  as Rooftop Gym. Holding or releasing the right mouse button leaves steering
+  unchanged. The view stays where you point it.
 - Use the mouse wheel, vertical two-finger touchpad scroll, or pinch to zoom.
   Scroll up or pinch outward to move closer; scroll down or pinch inward to
   move farther. Hold **Alt** to show the pointer temporarily; releasing Alt
@@ -32,8 +34,17 @@ screen. Separate fingers can move, look, and hold an action at the same time.
 
 ## Turning and stride
 
-Reverse direction while jogging and Chibi starts turning while slowing down.
-Stride timing follows actual ground speed. Running or jumping nearly straight
-into a wall keeps Chibi facing it, even with a slight
-sideways tilt of the stick. Steer diagonally into the wall to turn and move
-along it, or steer away to leave it.
+Chibi starts moving immediately. When you steer sideways, she steps into
+the turn and keeps turning until she faces the new path. A brief backward
+input lets her back away. Hold it for 300 ms to start turning around.
+Release or change direction to interrupt the turn.
+Chibi’s body turning never steers the camera.
+
+On a sharp change of direction, Chibi bends into the supporting leg and
+pushes off toward the new path. She leans slightly as she turns or brakes. These movements
+can be interrupted immediately. Stride timing follows actual ground speed.
+When Chibi cannot fit under the raised platform, her feet settle while
+you hold the direction. Steer away to move again.
+Running or jumping nearly straight into a wall keeps Chibi facing it, even
+with a slight sideways tilt of the stick. Steer diagonally to move along
+the wall, or steer away to leave it.

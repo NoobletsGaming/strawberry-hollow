@@ -4,9 +4,22 @@ extends Node3D
 ## Optional local input and camera wrapper for a bare Chibi actor.
 ## The actor owns movement; this wrapper samples local controls and presents a view.
 
-const WALK_JOG_RATIO := 1.8 / 4.8
-const LOOK_SENSITIVITY := 0.0035
-const STICK_LOOK_SPEED := 2.5
+# Match Rooftop Gym's camera input and render smoothing without the full runner.
+const MOUSE_LOOK_SENSITIVITY := 0.0028
+const TOUCH_LOOK_SENSITIVITY := 0.0055
+const STICK_LOOK_SPEED := 2.4
+const STICK_LOOK_DEADZONE := 0.16
+const LOOK_RESPONSE := 32.0
+const INITIAL_CAMERA_PITCH := -0.22
+const MIN_CAMERA_PITCH := deg_to_rad(-72.0)
+const MAX_CAMERA_PITCH := deg_to_rad(58.0)
+const FORWARD_TRAVEL_DOT := cos(deg_to_rad(55.0))
+const BACKSTEP_CONE_START := deg_to_rad(125.0)
+const BACKSTEP_TURN_DELAY := 0.30
+const TRAVEL_TURN_SPEED := 12.0
+const TRAVEL_TURN_ACCELERATION := 65.0
+const TRAVEL_COHERENCE_DOT := cos(deg_to_rad(18.0))
+const TRAVEL_HEADING_RESPONSE := 12.0
 const CAMERA_ZOOM_MIN := 2.4
 const CAMERA_ZOOM_MAX := 9.5
 const CAMERA_ZOOM_STEP := 0.65
@@ -23,10 +36,13 @@ const LOCAL_OWNER_META := &"_sh_chibi_player_local_owner"
 
 var _spawn_pose := Transform3D.IDENTITY
 var _camera_yaw := 0.0
-var _movement_yaw := 0.0
-var _camera_pitch := -0.28
-var _mouse_look_held := false
-var _returning_camera := false
+var _camera_pitch := INITIAL_CAMERA_PITCH
+var _display_yaw := 0.0
+var _display_pitch := INITIAL_CAMERA_PITCH
+var _look_accum := Vector2.ZERO
+var _camera_sensitivity := 1.0
+var _invert_y := false
+var _ignore_gamepad_look_until_neutral := false
 var _alt_pointer_held := false
 var _desktop_mouse_supported := false
 var _owns_mouse_capture := false
@@ -39,11 +55,16 @@ var _touch_slide := false
 var _jump_input_pending := false
 var _slide_input_pending := false
 var _last_gesture_event_id := 0
+var _held_travel_heading := Vector2.ZERO
+var _held_travel_seconds := 0.0
+var _travel_turn_rate := 0.0
 
 
 func _ready() -> void:
 	_ensure_input_defaults()
 	_spawn_pose = chibi.global_transform
+	_camera_yaw = atan2(_spawn_pose.basis.z.x, _spawn_pose.basis.z.z)
+	_display_yaw = _camera_yaw
 	_original_mouse_mode = Input.mouse_mode
 	_desktop_mouse_supported = DisplayServer.get_name() != "headless" and not OS.has_feature("mobile")
 	_owns_local_controls = _claim_local_controls()
@@ -63,21 +84,18 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _controls_enabled:
 		return
-	if _returning_camera:
-		var yaw_delta: float = wrapf(_movement_yaw - _camera_yaw, -PI, PI)
-		_camera_yaw = wrapf(_camera_yaw + yaw_delta * (1.0 - exp(-10.0 * delta)), -PI, PI)
-		if absf(yaw_delta) < 0.002:
-			_camera_yaw = _movement_yaw
-			_returning_camera = false
-		_apply_camera_orbit()
+	var look_weight := 1.0 - exp(-LOOK_RESPONSE * delta)
+	_display_yaw = wrapf(lerp_angle(_display_yaw, _camera_yaw, look_weight), -PI, PI)
+	_display_pitch = lerpf(_display_pitch, _camera_pitch, look_weight)
+	_apply_camera_orbit()
 	_update_camera(1.0 - exp(-14.0 * delta))
 
 
 func _physics_process(delta: float) -> void:
 	if not _controls_enabled:
 		return
-	_update_gamepad_orbit(delta)
-	_send_movement_intent()
+	_consume_look_input(delta)
+	_send_movement_intent(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -110,14 +128,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_camera_zoom(CAMERA_ZOOM_STEP * _wheel_scroll_factor(event.factor))
 			get_viewport().set_input_as_handled()
 			return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		if _owns_mouse_capture:
-			_mouse_look_held = event.pressed
-			_returning_camera = not event.pressed
-		get_viewport().set_input_as_handled()
-		return
 	if event is InputEventMouseMotion and _owns_mouse_capture:
-		look_by(event.relative)
+		_look_accum += event.relative * MOUSE_LOOK_SENSITIVITY
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT \
@@ -143,14 +155,9 @@ func set_controls_enabled(enabled: bool) -> void:
 		return
 	_controls_enabled = enabled
 	if not enabled:
-		_touch_move = Vector2.ZERO
-		_touch_jump = false
-		_touch_slide = false
-		_jump_input_pending = false
-		_slide_input_pending = false
-		_mouse_look_held = false
-		_returning_camera = false
-		chibi.set_intent(Vector3.ZERO, false, false)
+		_clear_local_input()
+		_ignore_gamepad_look_until_neutral = true
+		chibi.clear_intent()
 		_release_mouse_capture()
 	else:
 		_capture_mouse()
@@ -160,14 +167,11 @@ func set_controls_enabled(enabled: bool) -> void:
 func reset_player() -> void:
 	if not _owns_local_controls:
 		return
+	_clear_local_input()
 	chibi.reset_to(_spawn_pose)
-	_touch_move = Vector2.ZERO
-	_touch_jump = false
-	_touch_slide = false
-	_jump_input_pending = false
-	_slide_input_pending = false
-	_mouse_look_held = false
-	_returning_camera = true
+	_display_yaw = _camera_yaw
+	_display_pitch = _camera_pitch
+	_apply_camera_orbit()
 	_update_camera(1.0)
 
 
@@ -180,19 +184,17 @@ func set_touch_move(direction: Vector2) -> void:
 	_touch_move = direction.limit_length(1.0)
 
 
-## Apply a camera look delta measured in pixels (for mouse or touch input).
+## Queue touch look measured in pixels for the next physics tick.
 func look_by(pixel_delta: Vector2) -> void:
 	if not _owns_local_controls or not _controls_enabled or not pixel_delta.is_finite():
 		return
-	var yaw_delta: float = -pixel_delta.x * LOOK_SENSITIVITY
-	_camera_yaw = wrapf(_camera_yaw + yaw_delta, -PI, PI)
-	_camera_pitch = clampf(_camera_pitch - pixel_delta.y * LOOK_SENSITIVITY, -0.82, 0.08)
-	if _returning_camera and not _mouse_look_held:
-		_movement_yaw = wrapf(_movement_yaw + yaw_delta, -PI, PI)
-	elif not _mouse_look_held:
-		_movement_yaw = _camera_yaw
-		_returning_camera = false
-	_apply_camera_orbit()
+	_look_accum += pixel_delta * TOUCH_LOOK_SENSITIVITY
+
+
+## Apply the host's look sensitivity and vertical inversion to all devices.
+func set_camera_settings(sensitivity: float, invert_y: bool) -> void:
+	_camera_sensitivity = clampf(sensitivity, 0.5, 2.0)
+	_invert_y = invert_y
 
 
 ## Supply held touch actions through the same edge detection as keyboard input.
@@ -225,41 +227,93 @@ func _on_window_input(event: InputEvent) -> void:
 	_set_camera_zoom_factor((event as InputEventMagnifyGesture).factor)
 
 
-func _send_movement_intent() -> void:
-	var direction_2d := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+func _send_movement_intent(delta: float) -> void:
+	var direction_2d := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
 	direction_2d = (direction_2d + _touch_move).limit_length(1.0)
 	var local_input := Vector3(direction_2d.x, 0.0, direction_2d.y)
-	var direction := Basis(Vector3.UP, _movement_yaw) * local_input
+	var direction := local_input.rotated(Vector3.UP, _camera_yaw)
 	if Input.is_key_pressed(KEY_SHIFT):
-		direction *= WALK_JOG_RATIO
+		direction *= chibi.walk_input_magnitude
+	var facing := Vector3.ZERO
+	if direction.is_zero_approx():
+		_clear_travel_heading()
+	else:
+		facing = _movement_facing(direction_2d, delta)
 	chibi.set_intent(
 		direction,
 		_touch_jump or _jump_input_pending or Input.is_action_pressed("jump"),
-		_touch_slide or _slide_input_pending or Input.is_action_pressed("slide_roll")
+		_touch_slide or _slide_input_pending or Input.is_action_pressed("slide_roll"),
+		facing
 	)
 	_jump_input_pending = false
 	_slide_input_pending = false
 
 
-func _update_gamepad_orbit(delta: float) -> void:
-	var devices := Input.get_connected_joypads()
-	if devices.is_empty():
-		return
-	var device := devices[0]
-	var look_x := Input.get_joy_axis(device, JOY_AXIS_RIGHT_X)
-	var look_y := Input.get_joy_axis(device, JOY_AXIS_RIGHT_Y)
-	if Vector2(look_x, look_y).length_squared() < 0.025:
-		return
-	_camera_yaw = wrapf(_camera_yaw - look_x * STICK_LOOK_SPEED * delta, -PI, PI)
-	_camera_pitch = clampf(_camera_pitch - look_y * STICK_LOOK_SPEED * delta, -0.82, 0.08)
-	if not _mouse_look_held:
-		_movement_yaw = _camera_yaw
-		_returning_camera = false
-	_apply_camera_orbit()
+func _movement_facing(local_input: Vector2, delta: float) -> Vector3:
+	var heading := local_input.normalized()
+	if -heading.y >= FORWARD_TRAVEL_DOT:
+		_clear_travel_heading()
+		return Vector3(heading.x, 0.0, heading.y).rotated(Vector3.UP, _camera_yaw)
+	var body_back := chibi.global_basis.z
+	var current_yaw := atan2(body_back.x, body_back.z)
+	if _held_travel_heading.dot(heading) < TRAVEL_COHERENCE_DOT:
+		_held_travel_heading = heading
+		_held_travel_seconds = 0.0
+		_travel_turn_rate = 0.0
+	else:
+		# Smooth the facing request without filtering the actual movement input.
+		var blend := 1.0 - exp(-TRAVEL_HEADING_RESPONSE * delta)
+		_held_travel_heading = _held_travel_heading.lerp(heading, blend).normalized()
+	_held_travel_seconds = minf(BACKSTEP_TURN_DELAY, _held_travel_seconds + delta)
+	var local_travel_yaw := atan2(-_held_travel_heading.x, -_held_travel_heading.y)
+	if absf(local_travel_yaw) > BACKSTEP_CONE_START \
+			and not is_equal_approx(_held_travel_seconds, BACKSTEP_TURN_DELAY):
+		_travel_turn_rate = 0.0
+		return -body_back
+	return _ease_travel_turn(current_yaw, _camera_yaw + local_travel_yaw, delta)
+
+
+func _ease_travel_turn(current_yaw: float, target_yaw: float, delta: float) -> Vector3:
+	var remaining := angle_difference(current_yaw, target_yaw)
+	if absf(remaining) >= PI - 0.001:
+		# Keep an exact half-turn on one side while the input stays coherent.
+		remaining = -PI if _travel_turn_rate < 0.0 else PI
+	if _travel_turn_rate * remaining < 0.0:
+		_travel_turn_rate = 0.0
+	# Ramp up from rest and start braking in time to reach the requested heading.
+	var speed := minf(TRAVEL_TURN_SPEED, sqrt(2.0 * TRAVEL_TURN_ACCELERATION * absf(remaining)))
+	_travel_turn_rate = move_toward(
+		_travel_turn_rate, signf(remaining) * speed, TRAVEL_TURN_ACCELERATION * delta
+	)
+	var step := clampf(_travel_turn_rate * delta, -absf(remaining), absf(remaining))
+	if is_equal_approx(step, remaining):
+		_travel_turn_rate = 0.0
+	return Vector3.FORWARD.rotated(Vector3.UP, current_yaw + step)
+
+
+func _clear_travel_heading() -> void:
+	_held_travel_heading = Vector2.ZERO
+	_held_travel_seconds = 0.0
+	_travel_turn_rate = 0.0
+
+
+func _consume_look_input(delta: float) -> void:
+	var look := _look_accum
+	_look_accum = Vector2.ZERO
+	var gamepad := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	if gamepad.length_squared() < STICK_LOOK_DEADZONE * STICK_LOOK_DEADZONE:
+		_ignore_gamepad_look_until_neutral = false
+	elif not _ignore_gamepad_look_until_neutral:
+		look += gamepad * STICK_LOOK_SPEED * delta
+	look *= _camera_sensitivity
+	if _invert_y:
+		look.y = -look.y
+	_camera_yaw = wrapf(_camera_yaw - look.x, -PI, PI)
+	_camera_pitch = clampf(_camera_pitch - look.y, MIN_CAMERA_PITCH, MAX_CAMERA_PITCH)
 
 
 func _apply_camera_orbit() -> void:
-	camera_arm.rotation = Vector3(_camera_pitch, _camera_yaw, 0.0)
+	camera_arm.global_rotation = Vector3(_display_pitch, _display_yaw, 0.0)
 
 
 func _set_camera_zoom(distance_delta: float) -> void:
@@ -298,8 +352,7 @@ func _capture_mouse() -> void:
 func _release_mouse_capture() -> void:
 	if not _owns_local_controls:
 		return
-	_mouse_look_held = false
-	_returning_camera = true
+	_look_accum = Vector2.ZERO
 	_owns_mouse_capture = false
 	if _desktop_mouse_supported:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -309,13 +362,21 @@ func _notification(what: int) -> void:
 	if what != NOTIFICATION_APPLICATION_FOCUS_OUT or not _owns_local_controls:
 		return
 	_alt_pointer_held = false
+	_clear_local_input()
+	_ignore_gamepad_look_until_neutral = true
+	if is_instance_valid(chibi):
+		chibi.clear_intent()
+	_release_mouse_capture()
+
+
+func _clear_local_input() -> void:
+	_clear_travel_heading()
 	_touch_move = Vector2.ZERO
 	_touch_jump = false
 	_touch_slide = false
 	_jump_input_pending = false
 	_slide_input_pending = false
-	chibi.set_intent(Vector3.ZERO, false, false)
-	_release_mouse_capture()
+	_look_accum = Vector2.ZERO
 
 
 func _exit_tree() -> void:

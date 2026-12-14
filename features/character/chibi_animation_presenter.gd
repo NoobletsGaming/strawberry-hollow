@@ -1,57 +1,219 @@
 class_name ChibiAnimationPresenter
 extends Node
 
-## Turns resolved character motion into a small, presentation-only animation graph.
-## Physics remains owned by ShCharacter3D; no clip moves the body root.
+## Poses the rig from resolved motion. The motor owns all collision and root movement.
 
+const ChibiStrideStateScript := preload("res://features/character/chibi_stride_state.gd")
 const CHARACTER_LIBRARY_NAME: StringName = &"chibi"
+const UAL_LIBRARY_PATH := "res://assets/characters/animations/chibi_ual_library.tres"
 const WALK_SPEED := 1.8
-const JOG_SPEED := 4.8
-# Mean travel of both toe bones over 1/30 s centred on their lowest poses.
-const NATIVE_RUN_SPEED := (0.08349 + 0.10707) * 0.5 * 30.0
+const JOG_SPEED := 3.2
+const RUN_SPEED := 4.8
+const IDLE_BLEND_SPEED := 0.16
+const GAIT_DECELERATION := 30.0
 const AIRBORNE_SPEED_EPSILON := 0.02
 const LAND_BLEND_OUT_SECONDS := 0.46
 const BLEND_TIME := 0.12
-const REQUIRED_CLIP_NAMES: Array[StringName] = [
-	&"Idle", &"Walk_Fwd", &"Jog_Fwd", &"Jump_Start", &"Jump", &"Jump_Land",
-	&"Slide", &"LandRoll",
+const MAX_LEAN_RADIANS := deg_to_rad(25.0)
+const LEAN_RESPONSE := 12.0
+const DIRECTION_CHANGE_THRESHOLD := deg_to_rad(12.0)
+const DIRECTION_BLEND_PHASES := 0.25
+const REST_BEFORE_PUSH := 0.18
+const MAX_DIRECTION_RATE := 21.0
+const CUT_INTENT_DOT := 0.7071068
+const CUT_TRAVEL_DOT := 0.6427876
+const CUT_MIN_SPEED := 0.8
+const CUT_PLANT_SECONDS := 0.10
+const CUT_PUSH_SECONDS := 0.20
+const CUT_COOLDOWN_SECONDS := 0.34
+const CUT_PLANT_WEIGHT := 0.64
+const CUT_PUSH_WEIGHT := 0.36
+const UAL_PELVIS_LIFT_M := 0.064
+const UAL_MAX_RATE := 2.0
+const NATIVE_RUN_CYCLE_METRES := 1.52448
+const CUT_OVERLAY_BONES: Array[StringName] = [
+	&"pelvis", &"spine_01", &"spine_02",
+	&"thigh_l", &"calf_l", &"foot_l", &"ball_l",
+	&"thigh_r", &"calf_r", &"foot_r", &"ball_r",
 ]
+
 const MODEL_CLIPS: Dictionary = {
 	&"Idle": &"Anim_Chibi_Idle",
-	&"Walk_Fwd": &"Anim_Chibi_Run",
-	&"Jog_Fwd": &"Anim_Chibi_Run",
+	&"Run_Fwd": &"Anim_Chibi_Run",
 	&"Jump_Start": &"Anim_Chibi_JumpStart",
 	&"Jump": &"Anim_Chibi_FallLoop",
 	&"Jump_Land": &"Anim_Chibi_LandSoft",
 	&"Slide": &"Anim_Chibi_Slide",
 	&"LandRoll": &"Anim_Chibi_LandRoll",
 }
-const LOOPING_CLIPS: Array[StringName] = [
-	&"Idle", &"Walk_Fwd", &"Jog_Fwd", &"Jump", &"Slide",
+const UAL_CLIPS: Dictionary = {
+	&"Pivot_Left": &"Turn90_L",
+	&"Pivot_Right": &"Turn90_R",
+	&"Walk_Fwd": &"Walk_Fwd",
+	&"Walk_Back": &"Walk_Bwd",
+	&"Walk_Left": &"Walk_L",
+	&"Walk_Right": &"Walk_R",
+	&"Walk_FL": &"Walk_Fwd_L",
+	&"Walk_FR": &"Walk_Fwd_R",
+	&"Walk_BL": &"Walk_Bwd_L",
+	&"Walk_BR": &"Walk_Bwd_R",
+	&"Jog_Fwd": &"Jog_Fwd",
+	&"Jog_Back": &"Jog_Bwd",
+	&"Jog_Left": &"Jog_Left",
+	&"Jog_Right": &"Jog_Right",
+	&"Jog_FL": &"Jog_Fwd_L",
+	&"Jog_FR": &"Jog_Fwd_R",
+	&"Jog_BL": &"Jog_Bwd_L",
+	&"Jog_BR": &"Jog_Bwd_R",
+}
+const PRACTICE_CLIPS: Dictionary = {
+	&"Walk_Fwd": "res://assets/characters/animations/practice/Walk_Fwd.res",
+	&"Walk_Back": "res://assets/characters/animations/practice/Walk_Back.res",
+	&"Walk_Left": "res://assets/characters/animations/practice/Walk_Left.res",
+	&"Walk_Right": "res://assets/characters/animations/practice/Walk_Right.res",
+	&"Walk_FL": "res://assets/characters/animations/practice/Walk_FL.res",
+	&"Walk_FR": "res://assets/characters/animations/practice/Walk_FR.res",
+	&"Walk_BL": "res://assets/characters/animations/practice/Walk_BL.res",
+	&"Walk_BR": "res://assets/characters/animations/practice/Walk_BR.res",
+	&"Jog_Left": "res://assets/characters/animations/practice/Jog_Left.res",
+	&"Jog_Right": "res://assets/characters/animations/practice/Jog_Right.res",
+	&"Run_Back": "res://assets/characters/animations/practice/Run_Back.res",
+	&"Run_Left": "res://assets/characters/animations/practice/Run_Left.res",
+	&"Run_Right": "res://assets/characters/animations/practice/Run_Right.res",
+	&"Run_FL": "res://assets/characters/animations/practice/Run_FL.res",
+	&"Run_FR": "res://assets/characters/animations/practice/Run_FR.res",
+	&"Run_BL": "res://assets/characters/animations/practice/Run_BL.res",
+	&"Run_BR": "res://assets/characters/animations/practice/Run_BR.res",
+	&"Brake_L": "res://assets/characters/animations/practice/Brake_L.res",
+	&"Brake_R": "res://assets/characters/animations/practice/Brake_R.res",
+	&"Push_L": "res://assets/characters/animations/practice/Push_L.res",
+	&"Push_R": "res://assets/characters/animations/practice/Push_R.res",
+	&"Plant_L": "res://assets/characters/animations/practice/Plant_L.res",
+	&"Plant_R": "res://assets/characters/animations/practice/Plant_R.res",
+}
+const DIRECTION_SUFFIXES: Array[StringName] = [
+	&"Fwd", &"Back", &"Left", &"Right", &"FL", &"FR", &"BL", &"BR",
 ]
+const DIRECTION_POSITIONS: Dictionary = {
+	&"Fwd": Vector2(0.0, 1.0),
+	&"Back": Vector2(0.0, -1.0),
+	&"Left": Vector2(-1.0, 0.0),
+	&"Right": Vector2(1.0, 0.0),
+	&"FL": Vector2(-0.7071068, 0.7071068),
+	&"FR": Vector2(0.7071068, 0.7071068),
+	&"BL": Vector2(-0.7071068, -0.7071068),
+	&"BR": Vector2(0.7071068, -0.7071068),
+}
+const DIRECTION_RING: Array[StringName] = [
+	&"Fwd", &"FR", &"Right", &"BR", &"Back", &"BL", &"Left", &"FL",
+]
+const CONTACT_PHASE: Dictionary = {
+	# UAL's measured left-foot contact phase; custom clips use 0 and 0.5.
+	&"Walk_Fwd": 0.36, &"Walk_Back": 0.63,
+	&"Walk_Left": 0.68, &"Walk_Right": 0.68,
+	&"Walk_FL": 0.36, &"Walk_FR": 0.36,
+	&"Walk_BL": 0.60, &"Walk_BR": 0.63,
+	&"Jog_Fwd": 0.12, &"Jog_Back": 0.84,
+	&"Jog_Left": 0.20, &"Jog_Right": 0.65,
+	&"Jog_FL": 0.12, &"Jog_FR": 0.12,
+	&"Jog_BL": 0.84, &"Jog_BR": 0.85,
+	&"Run_Fwd": 0.0, &"Run_Back": 0.0,
+	&"Run_Left": 0.0, &"Run_Right": 0.0,
+	&"Run_FL": 0.0, &"Run_FR": 0.0,
+	&"Run_BL": 0.0, &"Run_BR": 0.0,
+}
+const CYCLE_DISTANCE: Dictionary = {
+	&"Walk": {
+		&"Fwd": 1.35, &"Back": 1.35, &"Left": 0.715, &"Right": 0.715,
+		&"FL": 0.855, &"FR": 0.855, &"BL": 0.98, &"BR": 0.98,
+	},
+	&"Jog": {
+		&"Fwd": 1.68, &"Back": 1.06, &"Left": 1.12, &"Right": 1.12,
+		&"FL": 1.68, &"FR": 1.68, &"BL": 1.12, &"BR": 1.12,
+	},
+	&"Run": {
+		&"Fwd": NATIVE_RUN_CYCLE_METRES, &"Back": 1.68,
+		&"Left": 1.68, &"Right": 1.68, &"FL": 1.68, &"FR": 1.68,
+		&"BL": 1.68, &"BR": 1.68,
+	},
+}
+const LOOPING_CLIPS: Array[StringName] = [
+	&"Idle", &"Walk_Fwd", &"Walk_Back", &"Walk_Left", &"Walk_Right",
+	&"Walk_FL", &"Walk_FR", &"Walk_BL", &"Walk_BR",
+	&"Jog_Fwd", &"Jog_Back", &"Jog_Left", &"Jog_Right",
+	&"Jog_FL", &"Jog_FR", &"Jog_BL", &"Jog_BR",
+	&"Run_Fwd", &"Run_Back", &"Run_Left", &"Run_Right",
+	&"Run_FL", &"Run_FR", &"Run_BL", &"Run_BR",
+	&"Jump", &"Slide",
+]
+const BASE_CLIP_NAMES: Array[StringName] = [
+	&"Idle", &"Run_Fwd", &"Walk_Fwd", &"Jog_Fwd",
+	&"Jump_Start", &"Jump", &"Jump_Land", &"Slide", &"LandRoll",
+]
+# Retain optional library keys for previews and overrides. Only ACTION_STATES
+# may replace the moving gait in the playback graph.
+const ACTION_CLIP_NAMES: Array[StringName] = [
+	&"Plant_L", &"Plant_R", &"Pivot_Left", &"Pivot_Right",
+	&"Brake_L", &"Brake_R", &"Push_L", &"Push_R",
+]
+const ACTION_STATES: Array[StringName] = [
+	&"Brake_L", &"Brake_R", &"Push_L", &"Push_R",
+]
+const TRANSIENT_ACTION_SECONDS: Dictionary = {
+	&"Brake_L": 0.20, &"Brake_R": 0.20,
+	&"Push_L": 0.20, &"Push_R": 0.20,
+}
+
+@export var use_ual_library := true
+## Optional per-instance Animation overrides keyed by stable local StringName keys.
+@export var clip_overrides: Dictionary[StringName, Animation] = {}
 
 @onready var character: ShCharacter3D = get_parent() as ShCharacter3D
 @onready var animation_tree: AnimationTree = get_node("../AnimationTree") as AnimationTree
+@onready var visual_pivot: Node3D = get_node("../VisualPivot") as Node3D
 @onready var model: Node3D = get_node("../VisualPivot/ChibiModel") as Node3D
-
-## Optional clips keyed by the stable local names listed in REQUIRED_CLIP_NAMES.
-## Overrides keep their authored direction and timing.
-@export var clip_overrides: Dictionary[StringName, Animation] = {}
 
 var animation_player: AnimationPlayer
 var local_animation_library: AnimationLibrary
+var _ual_library: AnimationLibrary
 var _playback: AnimationNodeStateMachinePlayback
+var _stride_state := ChibiStrideStateScript.new()
+var _clip_sources: Dictionary = {}
+var _clip_lengths: Dictionary = {}
+var _clip_contact_phase: Dictionary = {}
+var _clip_contact_key: Dictionary = {}
+var _base_pivot_rotation := Vector3.ZERO
+var _base_pivot_position := Vector3.ZERO
 var _has_snapshot := false
 var _was_grounded := false
 var _resolved_speed := 0.0
+var _gait_speed := 0.0
+var _previous_world_velocity := Vector3.ZERO
+var _previous_world_intent := Vector3.ZERO
+var _action_start_intent := Vector3.ZERO
+var _brake_latched := false
+var _rest_seconds := 1.0
+var _cut_elapsed := 0.0
+var _cut_cooldown := 0.0
+var _cut_overlay_nodes: Dictionary = {}
+var cut_accent_side: StringName = &""
+var cut_accent_stage: StringName = &""
+var cut_accent_serial := 0
+var _has_gait_direction := false
+var _direction_blend_active := false
+var _display_direction := Vector2(0.0, 1.0)
+var _direction_blend_start_phase := 0.0
 var _land_elapsed := 0.0
+var _action_elapsed := 0.0
 var _requested_state: StringName = &"Locomotion"
 
 
 func _ready() -> void:
-	if character == null or animation_tree == null or model == null:
-		push_error("ChibiAnimationPresenter requires a ShCharacter3D, AnimationTree, and ChibiModel.")
+	if character == null or animation_tree == null or visual_pivot == null or model == null:
+		push_error("ChibiAnimationPresenter requires a ShCharacter3D, AnimationTree, VisualPivot, and ChibiModel.")
 		return
+	_base_pivot_rotation = visual_pivot.rotation
+	_base_pivot_position = visual_pivot.position
 	animation_player = _find_animation_player(model)
 	if animation_player == null:
 		push_error("ChibiAnimationPresenter could not find Chibi's AnimationPlayer.")
@@ -64,113 +226,237 @@ func _ready() -> void:
 	animation_tree.anim_player = animation_tree.get_path_to(animation_player)
 	animation_tree.tree_root = _build_animation_graph()
 	animation_tree.process_priority = 10
+	animation_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	animation_tree.active = true
-	_set_locomotion_speed(0.0)
 	_playback = animation_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
 	if _playback == null:
 		push_error("ChibiAnimationPresenter could not access AnimationTree playback.")
 		return
 	_playback.start(&"Locomotion", true)
+	_set_direction(Vector2(0.0, 1.0), 0.0, 0.0)
+	_set_locomotion_parameters(0.0)
 	character.motion_updated.connect(_on_motion_updated)
 
 
-func _process(delta: float) -> void:
-	if _current_state() != &"Land":
-		_land_elapsed = 0.0
-		return
-	if _resolved_speed > AIRBORNE_SPEED_EPSILON:
-		_request_state(&"Locomotion")
-		return
-	_land_elapsed += delta
-	if _land_elapsed >= LAND_BLEND_OUT_SECONDS:
-		_request_state(&"Locomotion")
-
-
 func _on_motion_updated(state: ShCharacterSnapshot) -> void:
+	var delta := get_physics_process_delta_time()
+	if delta <= 0.0:
+		delta = 1.0 / 60.0
 	if state.was_reset:
 		_resolved_speed = 0.0
+		_action_start_intent = Vector3.ZERO
 		_land_elapsed = 0.0
+		_action_elapsed = 0.0
+		_brake_latched = false
+		_rest_seconds = 1.0
+		_previous_world_velocity = Vector3.ZERO
+		_previous_world_intent = Vector3.ZERO
+		_cut_elapsed = 0.0
+		_cut_cooldown = 0.0
+		_abort_cut_overlays()
+		_has_gait_direction = false
+		_direction_blend_active = false
+		_display_direction = Vector2(0.0, 1.0)
+		_direction_blend_start_phase = 0.0
 		_has_snapshot = false
 		_was_grounded = false
 		_requested_state = &"Locomotion"
-		_set_locomotion_speed(0.0)
+		_stride_state.reset()
+		_set_locomotion_parameters(0.0)
+		_set_phase(0.0)
 		_playback.start(&"Locomotion", true)
+		_apply_weight_visuals(delta)
+		_advance_animation_tree(delta)
 		return
 
+	var previous_speed := _resolved_speed
+	var current_world_intent := _to_world_vector(state.local_intent, state.facing)
+	var current_world_velocity := _to_world_vector(state.local_velocity, state.facing)
+	if _rest_seconds >= REST_BEFORE_PUSH and previous_speed < 0.10:
+		_has_gait_direction = false
+	var direction := _resolved_direction(state)
+	var cycle_distance := _cycle_distance_for(state, _display_direction if _has_gait_direction else direction)
+	_stride_state.update(state, delta, cycle_distance)
 	_resolved_speed = state.speed
-	_set_locomotion_speed(_resolved_speed)
+	_set_locomotion_parameters(state.speed, delta if state.grounded else 0.0)
+	_set_direction(direction, _stride_state.phase_total, state.speed)
+	_set_phase(_stride_state.phase)
+
 	if not _has_snapshot:
 		_has_snapshot = true
 		_was_grounded = state.grounded
+		_previous_world_velocity = current_world_velocity
+		_previous_world_intent = current_world_intent
 		if state.rolling:
 			_request_state(&"LandRoll")
 		elif state.sliding:
 			_request_state(&"Slide")
 		elif not state.grounded:
 			_request_state(&"JumpStart" if state.vertical_speed > AIRBORNE_SPEED_EPSILON else &"Fall")
+		_apply_weight_visuals(delta)
+		_advance_animation_tree(delta)
 		return
 
-	var was_grounded := _was_grounded
-	var current_state := _current_state()
+	_update_cut_accent(state, current_world_intent, delta)
+
+	var current := _current_state()
+	var timed_return := false
+	if current == &"Land":
+		if state.speed > AIRBORNE_SPEED_EPSILON or state.local_intent.length() > 0.05:
+			timed_return = true
+		else:
+			_land_elapsed += delta
+			timed_return = _land_elapsed >= LAND_BLEND_OUT_SECONDS
+	elif current in ACTION_STATES:
+		_action_elapsed += delta
+		timed_return = _action_elapsed >= float(TRANSIENT_ACTION_SECONDS[current])
+
 	var desired_state: StringName = &""
 	if state.rolling:
 		desired_state = &"LandRoll"
 	elif state.sliding:
 		desired_state = &"Slide"
 	elif not state.grounded:
-		if was_grounded:
-			desired_state = &"JumpStart" if state.vertical_speed > AIRBORNE_SPEED_EPSILON else &"Fall"
-		elif current_state == &"JumpStart" and state.vertical_speed <= 0.0:
-			desired_state = &"Fall"
-		elif current_state not in [&"JumpStart", &"Fall"]:
-			desired_state = &"Fall"
-	elif not was_grounded:
+		var rising := state.vertical_speed > AIRBORNE_SPEED_EPSILON
+		desired_state = &"JumpStart" if rising and (_was_grounded or current == &"JumpStart") else &"Fall"
+	elif not _was_grounded:
 		desired_state = &"Land"
-	elif current_state == &"Land" and _resolved_speed <= AIRBORNE_SPEED_EPSILON:
-		desired_state = &"Land"
-	else:
+	elif current in [&"Slide", &"LandRoll"]:
 		desired_state = &"Locomotion"
+	elif current == &"Land":
+		desired_state = &"Locomotion" if timed_return else &"Land"
 
 	if not desired_state.is_empty():
-		if desired_state == &"Land" and current_state != &"Land":
+		if desired_state == &"Land" and current != &"Land":
 			_land_elapsed = 0.0
 		_request_state(desired_state)
+	else:
+		var action := _choose_transient_action(
+			state, previous_speed, current_world_intent
+		)
+		if current in ACTION_STATES:
+			if not action.is_empty() and action != current:
+				_request_action(action, current_world_intent)
+			elif timed_return or _should_interrupt_action(current, state, previous_speed, current_world_intent):
+				_request_state(&"Locomotion")
+		elif not action.is_empty():
+			_request_action(action, current_world_intent)
+		else:
+			_request_state(&"Locomotion")
+
 	_was_grounded = state.grounded
+	_previous_world_velocity = current_world_velocity
+	_previous_world_intent = current_world_intent
+	_apply_weight_visuals(delta)
+	_advance_animation_tree(delta)
 
 
 func _mount_character_animations() -> bool:
 	local_animation_library = AnimationLibrary.new()
-	for local_name in REQUIRED_CLIP_NAMES:
-		var source_clip: Animation
-		var is_override := clip_overrides.has(local_name)
-		if is_override:
-			source_clip = clip_overrides[local_name]
-			if source_clip == null:
-				push_error("Chibi's clip override for %s is empty." % local_name)
-				return false
-		else:
-			var source_name: StringName = MODEL_CLIPS[local_name]
-			if not animation_player.has_animation(source_name):
-				push_error("Chibi's model is missing embedded clip %s for %s." % [source_name, local_name])
-				return false
-			source_clip = animation_player.get_animation(source_name)
-		if not _copy_animation(local_name, source_clip):
+	if use_ual_library and ResourceLoader.exists(UAL_LIBRARY_PATH):
+		_ual_library = ResourceLoader.load(UAL_LIBRARY_PATH) as AnimationLibrary
+
+	var names: Array[StringName] = BASE_CLIP_NAMES.duplicate()
+	for gait: StringName in [&"Walk", &"Jog", &"Run"]:
+		for suffix: StringName in DIRECTION_SUFFIXES:
+			var local_name := StringName(String(gait) + "_" + String(suffix))
+			if not names.has(local_name):
+				names.append(local_name)
+	names.append_array(ACTION_CLIP_NAMES)
+
+	for local_name: StringName in names:
+		var resolved := _resolve_source_clip(local_name)
+		if resolved.is_empty():
+			resolved = _resolve_fallback(local_name)
+		if resolved.is_empty():
+			if local_name in ACTION_CLIP_NAMES:
+				continue
+			push_error("Chibi could not resolve a source animation for %s." % local_name)
 			return false
+		var source_clip := resolved.get("animation") as Animation
+		var source_type := StringName(resolved.get("source", ""))
+		var contact_key := StringName(resolved.get("contact_key", local_name))
+		var already_prepared := bool(resolved.get("already_prepared", false))
+		if not _copy_animation(
+			local_name, source_clip, source_type, contact_key, already_prepared
+		):
+			return false
+
 	if animation_player.has_animation_library(CHARACTER_LIBRARY_NAME):
 		animation_player.remove_animation_library(CHARACTER_LIBRARY_NAME)
-	var library_error := animation_player.add_animation_library(
-		CHARACTER_LIBRARY_NAME,
-		local_animation_library
-	)
-	if library_error != OK:
-		push_error("Chibi could not mount local animation clips (error %d)." % library_error)
+	var error := animation_player.add_animation_library(CHARACTER_LIBRARY_NAME, local_animation_library)
+	if error != OK:
+		push_error("Chibi could not mount local animation clips (error %d)." % error)
 		return false
 	return true
 
 
+func _resolve_source_clip(local_name: StringName) -> Dictionary:
+	if clip_overrides.has(local_name):
+		var override_clip := clip_overrides[local_name] as Animation
+		if override_clip != null:
+			return {
+				"animation": override_clip, "source": &"custom",
+				"contact_key": local_name,
+			}
+
+	var practice_path := String(PRACTICE_CLIPS.get(local_name, ""))
+	if not practice_path.is_empty() and ResourceLoader.exists(practice_path):
+		var practice_clip := ResourceLoader.load(practice_path) as Animation
+		if practice_clip != null:
+			return {
+				"animation": practice_clip, "source": &"practice",
+				"contact_key": local_name,
+			}
+
+	if _ual_library != null and UAL_CLIPS.has(local_name):
+		var ual_name: StringName = UAL_CLIPS[local_name]
+		if _ual_library.has_animation(ual_name):
+			return {
+				"animation": _ual_library.get_animation(ual_name), "source": &"ual",
+				"contact_key": local_name,
+			}
+
+	var model_name: StringName = MODEL_CLIPS.get(local_name, &"")
+	if not model_name.is_empty() and animation_player.has_animation(model_name):
+		return {
+			"animation": animation_player.get_animation(model_name), "source": &"native",
+			"contact_key": local_name,
+		}
+	return {}
+
+
+func _resolve_fallback(local_name: StringName) -> Dictionary:
+	var candidates: Array[StringName] = []
+	var label := String(local_name)
+	if label.begins_with("Walk_"):
+		candidates = [&"Walk_Fwd", &"Run_Fwd"]
+	elif label.begins_with("Jog_"):
+		var suffix := label.trim_prefix("Jog_")
+		var walk_suffix := StringName("Walk_" + suffix)
+		candidates = [walk_suffix, &"Jog_Fwd", &"Run_Fwd"]
+	elif label.begins_with("Run_"):
+		var suffix := label.trim_prefix("Run_")
+		var jog_suffix := StringName("Jog_" + suffix)
+		var walk_suffix := StringName("Walk_" + suffix)
+		candidates = [jog_suffix, walk_suffix, &"Run_Fwd"]
+	for candidate: StringName in candidates:
+		if local_animation_library.has_animation(candidate):
+			return {
+				"animation": local_animation_library.get_animation(candidate),
+				"source": _clip_sources.get(candidate, &"fallback"),
+				"contact_key": _clip_contact_key.get(candidate, candidate),
+				"already_prepared": true,
+			}
+	return {}
+
+
 func _copy_animation(
 	local_name: StringName,
-	source_clip: Animation
+	source_clip: Animation,
+	source_type: StringName,
+	contact_key: StringName,
+	already_prepared: bool
 ) -> bool:
 	if source_clip == null:
 		push_error("Chibi could not find source animation for %s." % local_name)
@@ -179,49 +465,346 @@ func _copy_animation(
 	if clip == null:
 		push_error("Chibi could not make a local copy of %s." % local_name)
 		return false
+	_clip_lengths[local_name] = source_clip.length
+	_clip_contact_key[local_name] = contact_key
+	_clip_contact_phase[local_name] = CONTACT_PHASE.get(contact_key, 0.0)
+	if source_type == &"ual" and not already_prepared:
+		_lift_ual_pelvis(clip)
+		if String(local_name).begins_with("Jog_"):
+			_fit_jog_arms(clip, local_name)
 	_strip_root_bone_tracks(clip)
-	clip.loop_mode = (
-		Animation.LOOP_LINEAR if local_name in LOOPING_CLIPS else Animation.LOOP_NONE
-	)
+	clip.loop_mode = Animation.LOOP_LINEAR if local_name in LOOPING_CLIPS else Animation.LOOP_NONE
+	clip.resource_name = String(local_name)
 	var result := local_animation_library.add_animation(local_name, clip)
 	if result != OK:
 		push_error("Chibi could not register local clip %s (error %d)." % [local_name, result])
 		return false
+	_clip_sources[local_name] = source_type
 	return true
 
 
-func _set_locomotion_speed(speed: float) -> void:
-	animation_tree.set("parameters/Locomotion/blend_position", clampf(speed, 0.0, JOG_SPEED))
-	# Below walking speed the idle blend already shortens each step.
-	var rate := maxf(speed, WALK_SPEED) / NATIVE_RUN_SPEED if speed > 0.0 else 0.0
-	if not clip_overrides.has(&"Walk_Fwd"):
-		animation_tree.set("parameters/Locomotion/Walk/Cadence/scale", rate)
-	if not clip_overrides.has(&"Jog_Fwd"):
-		animation_tree.set("parameters/Locomotion/Jog/Cadence/scale", rate)
+# The imported jog tucks the elbows inside Chibi's jacket. Reuse only the
+# fitted arm swing at the same foot phase, preserving the jog's lower body.
+func _fit_jog_arms(jog: Animation, local_name: StringName) -> void:
+	var walk_name := StringName(String(local_name).replace("Jog_", "Walk_"))
+	if _clip_sources.get(walk_name) != &"practice":
+		return
+	var walk := local_animation_library.get_animation(walk_name)
+	var contact := float(_clip_contact_phase[local_name])
+	for joint in ["clavicle", "upperarm", "lowerarm", "hand"]:
+		for side in ["l", "r"]:
+			var path := NodePath("Armature/Skeleton3D:%s_%s" % [joint, side])
+			var source := walk.find_track(path, Animation.TYPE_ROTATION_3D)
+			if source < 0:
+				continue
+			var old := jog.find_track(path, Animation.TYPE_ROTATION_3D)
+			if old >= 0:
+				jog.remove_track(old)
+			var target := jog.add_track(Animation.TYPE_ROTATION_3D)
+			jog.track_set_path(target, path)
+			var samples := maxi(2, walk.track_get_key_count(source) - 1)
+			for sample in range(samples + 1):
+				var t := float(sample) / samples
+				var time := fposmod(t - contact, 1.0) * walk.length
+				jog.rotation_track_insert_key(target, t * jog.length, walk.rotation_track_interpolate(source, time))
 
 
-func _stride(local_name: StringName) -> AnimationRootNode:
-	var clip := _animation("chibi/" + local_name)
-	if clip_overrides.has(local_name):
-		return clip
-	# The embedded cycle moves planted toes towards the model's +Z front.
-	clip.play_mode = AnimationNodeAnimation.PLAY_MODE_BACKWARD
-	var stride := AnimationNodeBlendTree.new()
-	stride.add_node(&"Run", clip)
-	stride.add_node(&"Cadence", AnimationNodeTimeScale.new())
-	stride.connect_node(&"Cadence", 0, &"Run")
-	stride.connect_node(&"output", 0, &"Cadence")
-	return stride
-
-
-func _strip_root_bone_tracks(clip: Animation) -> void:
-	for track_index in range(clip.get_track_count() - 1, -1, -1):
+func _lift_ual_pelvis(clip: Animation) -> void:
+	for track_index in clip.get_track_count():
 		var path := clip.track_get_path(track_index)
-		if path.get_name_count() < 2 or path.get_subname_count() == 0:
+		if path.get_subname_count() == 0 or StringName(path.get_subname(0)) != &"pelvis":
 			continue
-		var parent_name := path.get_name(path.get_name_count() - 1)
-		if parent_name == "Skeleton3D" and path.get_subname(0) == "root":
-			clip.remove_track(track_index)
+		if clip.track_get_type(track_index) != Animation.TYPE_POSITION_3D:
+			continue
+		for key_index in clip.track_get_key_count(track_index):
+			var value: Variant = clip.track_get_key_value(track_index, key_index)
+			if value is Vector3:
+				value.y += UAL_PELVIS_LIFT_M
+				clip.track_set_key_value(track_index, key_index, value)
+
+
+func _set_locomotion_parameters(speed: float, delta := 0.0) -> void:
+	# Reversals can cross two gait boundaries in two ticks. Let the swing
+	# foot finish the transition while actual travel still drives phase.
+	var resolved := clampf(speed, 0.0, RUN_SPEED)
+	if delta > 0.0 and resolved > 0.0:
+		_gait_speed = maxf(resolved, _gait_speed - GAIT_DECELERATION * delta)
+	else:
+		_gait_speed = resolved
+	animation_tree.set(
+		"parameters/Locomotion/WalkJog/blend_amount",
+		clampf(inverse_lerp(WALK_SPEED, JOG_SPEED, _gait_speed), 0.0, 1.0)
+	)
+	animation_tree.set(
+		"parameters/Locomotion/JogRun/blend_amount",
+		clampf(inverse_lerp(JOG_SPEED, RUN_SPEED, _gait_speed), 0.0, 1.0)
+	)
+	animation_tree.set(
+		"parameters/Locomotion/IdleBlend/blend_amount",
+		clampf(resolved / IDLE_BLEND_SPEED, 0.0, 1.0)
+	)
+
+
+func _set_direction(direction: Vector2, phase_total: float, speed: float) -> void:
+	if direction.length_squared() < 0.0001:
+		return
+	direction = direction.normalized()
+	if speed > ChibiStrideStateScript.MIN_TRAVEL_SPEED:
+		var gap := _display_direction.angle_to(direction)
+		if not _has_gait_direction or absf(gap) <= DIRECTION_CHANGE_THRESHOLD:
+			# Small differences already follow the motor's eased body rotation.
+			_display_direction = direction
+			_direction_blend_active = false
+			_has_gait_direction = true
+		elif not _direction_blend_active:
+			# Keep the current contact on the redirect tick, then transfer the
+			# stride toward live travel without waiting for another footfall.
+			_direction_blend_start_phase = phase_total
+			_direction_blend_active = true
+		else:
+			var progress := smoothstep(0.0, DIRECTION_BLEND_PHASES, phase_total - _direction_blend_start_phase)
+			var limit := MAX_DIRECTION_RATE * get_physics_process_delta_time()
+			var turn := clampf(gap * progress, -limit, limit)
+			_display_direction = _display_direction.rotated(turn).normalized()
+			if is_equal_approx(turn, gap):
+				_direction_blend_active = false
+	animation_tree.set(
+		"parameters/Locomotion/WalkDirections/blend_position", _display_direction
+	)
+	animation_tree.set(
+		"parameters/Locomotion/JogDirections/blend_position", _display_direction
+	)
+	animation_tree.set(
+		"parameters/Locomotion/RunDirections/blend_position", _display_direction
+	)
+
+
+func _set_phase(phase: float) -> void:
+	if animation_tree == null:
+		return
+	animation_tree.set("parameters/Locomotion/Phase/seek_request", fposmod(phase, 1.0))
+
+
+func _resolved_direction(state: ShCharacterSnapshot) -> Vector2:
+	if state.local_velocity.length_squared() > 0.0004:
+		return state.local_velocity.normalized()
+	if state.local_intent.length_squared() > 0.0004:
+		return state.local_intent.normalized()
+	return Vector2(0.0, 1.0)
+
+
+func _cycle_distance_for(state: ShCharacterSnapshot, direction: Vector2) -> float:
+	var speed := maxf(state.speed, 0.0)
+	var walk_distance := _directional_cycle_distance(&"Walk", direction, speed)
+	var jog_distance := _directional_cycle_distance(&"Jog", direction, speed)
+	var run_distance := _directional_cycle_distance(&"Run", direction, speed)
+	if speed <= WALK_SPEED:
+		return walk_distance
+	if speed <= JOG_SPEED:
+		return lerpf(walk_distance, jog_distance, inverse_lerp(WALK_SPEED, JOG_SPEED, speed))
+	return lerpf(jog_distance, run_distance, inverse_lerp(JOG_SPEED, RUN_SPEED, speed))
+
+
+func _directional_cycle_distance(gait: StringName, direction: Vector2, speed: float) -> float:
+	if direction.length_squared() < 0.0001:
+		direction = Vector2(0.0, 1.0)
+	var angle := fposmod(atan2(direction.x, direction.y), TAU)
+	var sector_size := TAU / float(DIRECTION_RING.size())
+	var lower_index := int(floor(angle / sector_size)) % DIRECTION_RING.size()
+	var upper_index := (lower_index + 1) % DIRECTION_RING.size()
+	var blend := fposmod(angle, sector_size) / sector_size
+	var lower_suffix: StringName = DIRECTION_RING[lower_index]
+	var upper_suffix: StringName = DIRECTION_RING[upper_index]
+	var lower_name := StringName(String(gait) + "_" + String(lower_suffix))
+	var upper_name := StringName(String(gait) + "_" + String(upper_suffix))
+	var lower := _rate_limited_cycle_distance(gait, lower_suffix, lower_name, speed)
+	var upper := _rate_limited_cycle_distance(gait, upper_suffix, upper_name, speed)
+	return lerpf(lower, upper, blend)
+
+
+func _rate_limited_cycle_distance(
+	gait: StringName,
+	suffix: StringName,
+	local_name: StringName,
+	speed: float
+) -> float:
+	var resolved_key := StringName(_clip_contact_key.get(local_name, local_name))
+	var source_label := String(resolved_key)
+	var separator := source_label.find("_")
+	var source_gait := gait
+	var source_suffix := suffix
+	if separator >= 0:
+		source_gait = StringName(source_label.left(separator))
+		source_suffix = StringName(source_label.substr(separator + 1))
+	var source_distances: Dictionary = CYCLE_DISTANCE.get(source_gait, {})
+	var distance := float(source_distances.get(source_suffix, CYCLE_DISTANCE[gait][suffix]))
+	if _clip_sources.get(local_name, &"") == &"ual":
+		var source_length := float(_clip_lengths.get(local_name, 0.0))
+		if source_length > 0.0:
+			distance = maxf(distance, speed * source_length / UAL_MAX_RATE)
+	return distance
+
+
+func _choose_transient_action(
+	state: ShCharacterSnapshot,
+	previous_speed: float,
+	current_world_intent: Vector3
+) -> StringName:
+	if not state.grounded or state.sliding or state.rolling:
+		return &""
+	var side := _supporting_side()
+	if current_world_intent.length() < 0.05 and state.speed < 0.16:
+		_brake_latched = false
+	if current_world_intent.length() > 0.05 and state.speed > previous_speed + 0.04:
+		_brake_latched = false
+	var rested := _rest_seconds >= REST_BEFORE_PUSH
+	if current_world_intent.length() < 0.05 and state.speed < 0.10:
+		_rest_seconds += get_physics_process_delta_time()
+	else:
+		_rest_seconds = 0.0
+	var forward_start := state.local_intent.length() > 0.05 \
+		and state.local_intent.normalized().dot(Vector2(0.0, 1.0)) >= 0.85
+	if not _brake_latched and previous_speed > 0.9 \
+			and state.speed < previous_speed - 0.04 \
+			and _stride_state.braking > 0.035 \
+			and current_world_intent.length() < 0.05:
+		return StringName("Brake_" + side) if local_animation_library.has_animation(StringName("Brake_" + side)) else &""
+	if rested and forward_start and current_world_intent.length() > 0.05 \
+			and previous_speed < 0.10 and state.speed > 0.03 \
+			and state.local_travel.length() > 0.002:
+		return StringName("Push_" + side) if local_animation_library.has_animation(StringName("Push_" + side)) else &""
+	return &""
+
+
+func _update_cut_accent(
+	state: ShCharacterSnapshot, intent: Vector3, delta: float
+) -> void:
+	_cut_cooldown = maxf(_cut_cooldown - delta, 0.0)
+	if not state.grounded or state.sliding or state.rolling or intent.length() < 0.05:
+		_abort_cut_overlays()
+		return
+	var heading := intent.normalized()
+	var redirect := _previous_world_intent.length() > 0.05 \
+		and _previous_world_intent.normalized().dot(heading) < CUT_INTENT_DOT \
+		and _previous_world_velocity.normalized().dot(heading) < CUT_TRAVEL_DOT
+	if not cut_accent_stage.is_empty():
+		if redirect or state.speed < 0.001:
+			_abort_cut_overlays()
+			return
+		_cut_elapsed += delta
+		if _cut_elapsed >= CUT_PLANT_SECONDS + CUT_PUSH_SECONDS:
+			_abort_cut_overlays()
+			return
+		if _cut_elapsed >= CUT_PLANT_SECONDS:
+			cut_accent_stage = &"push"
+	elif redirect and _cut_cooldown <= 0.0 \
+			and _current_state() in [&"Locomotion", &"Push_L", &"Push_R"] \
+			and _previous_world_velocity.length() >= CUT_MIN_SPEED and state.speed >= CUT_MIN_SPEED:
+		# Choose the foot near contact, not the delayed visual body sway.
+		var side := "L" if cos(_stride_state.phase * TAU) >= 0.0 else "R"
+		if not _cut_overlay_nodes.has(StringName("Plant_" + side)) \
+				or not _cut_overlay_nodes.has(StringName("Push_" + side)):
+			return
+		if _current_state() != &"Locomotion":
+			# A cut can arrive during the fade into a standing push. Travel
+			# would queue behind that fade. Resume the shared phase immediately.
+			_playback.start(&"Locomotion", false)
+			_requested_state = &"Locomotion"
+		cut_accent_side = StringName(side)
+		cut_accent_stage = &"plant"
+		cut_accent_serial += 1
+		_cut_elapsed = 0.0
+		_cut_cooldown = CUT_COOLDOWN_SECONDS
+	else:
+		return
+
+	# Keep the gait advancing underneath. Overlap the two poses briefly so
+	# the supporting knee can unload without passing through a neutral pose.
+	var plant := clampf(_cut_elapsed / (CUT_PLANT_SECONDS * 1.5), 0.0, 1.0)
+	var push := clampf((_cut_elapsed - CUT_PLANT_SECONDS) / CUT_PUSH_SECONDS, 0.0, 1.0)
+	_sample_cut_pose("Plant", plant, CUT_PLANT_WEIGHT)
+	_sample_cut_pose("Push", push, CUT_PUSH_WEIGHT)
+
+
+func _sample_cut_pose(action: String, progress: float, strength: float) -> void:
+	var key := StringName(action + "_" + String(cut_accent_side))
+	var path: String = _cut_overlay_nodes[key]
+	var weight := strength * sin(PI * progress)
+	animation_tree.set(path + "Blend/blend_amount", weight)
+	if weight > 0.001:
+		animation_tree.set(path + "Seek/seek_request", progress * float(_clip_lengths[key]))
+
+
+func _abort_cut_overlays() -> void:
+	if cut_accent_side.is_empty():
+		return
+	_sample_cut_pose("Plant", 0.0, 0.0)
+	_sample_cut_pose("Push", 0.0, 0.0)
+	cut_accent_stage = &""
+	cut_accent_side = &""
+	_cut_elapsed = 0.0
+
+
+func _should_interrupt_action(
+	current: StringName,
+	state: ShCharacterSnapshot,
+	previous_speed: float,
+	current_world_intent: Vector3
+) -> bool:
+	var intent_released := current_world_intent.length() < 0.05
+	var intent_changed := not intent_released and _action_start_intent.length() > 0.05 \
+		and _action_start_intent.normalized().dot(current_world_intent.normalized()) < 0.4
+	if String(current).begins_with("Brake_"):
+		# A stop animation is allowed to finish after the player releases input.
+		return intent_changed or state.speed > previous_speed + 0.04
+	if String(current).begins_with("Push_"):
+		return intent_released or intent_changed or state.speed <= previous_speed
+	return intent_released
+
+
+func _supporting_side() -> String:
+	if _stride_state.support < -0.01:
+		return "L"
+	if _stride_state.support > 0.01:
+		return "R"
+	return "L" if _stride_state.phase < 0.5 else "R"
+
+
+func _to_world_vector(local_vector: Vector2, facing: Vector3) -> Vector3:
+	var forward := Vector3(facing.x, 0.0, facing.z).normalized()
+	if forward.length_squared() < 0.0001:
+		return Vector3.ZERO
+	var right := forward.cross(Vector3.UP).normalized()
+	return right * local_vector.x + forward * local_vector.y
+
+
+func _request_action(state_name: StringName, start_intent: Vector3) -> void:
+	_action_elapsed = 0.0
+	_action_start_intent = start_intent
+	if String(state_name).begins_with("Brake_"):
+		_brake_latched = true
+	_request_state(state_name)
+
+
+func _advance_animation_tree(delta: float) -> void:
+	if animation_tree != null and animation_tree.active:
+		animation_tree.advance(delta)
+
+
+func _apply_weight_visuals(delta: float) -> void:
+	if visual_pivot == null:
+		return
+	var target_pitch: float = _stride_state.lean.y * MAX_LEAN_RADIANS
+	var target_roll: float = _stride_state.lean.x * MAX_LEAN_RADIANS
+	var blend := 1.0 - exp(-LEAN_RESPONSE * delta)
+	visual_pivot.rotation.x = lerpf(visual_pivot.rotation.x, _base_pivot_rotation.x + target_pitch, blend)
+	visual_pivot.rotation.y = _base_pivot_rotation.y
+	visual_pivot.rotation.z = lerpf(visual_pivot.rotation.z, _base_pivot_rotation.z + target_roll, blend)
+	visual_pivot.position = _base_pivot_position + Vector3(
+		_stride_state.support * 0.025,
+		-absf(_stride_state.support) * 0.015,
+		0.0
+	)
 
 
 func _request_state(state_name: StringName) -> void:
@@ -232,59 +815,137 @@ func _request_state(state_name: StringName) -> void:
 
 
 func _current_state() -> StringName:
-	if _playback == null:
-		return _requested_state
-	var current := _playback.get_current_node()
-	return current if not current.is_empty() else _requested_state
+	# Travel is queued before AnimationTree reports its current node; decisions
+	# and timed exits use the request so stale render-frame state cannot win.
+	return _requested_state
 
 
 func _build_animation_graph() -> AnimationNodeStateMachine:
 	var graph := AnimationNodeStateMachine.new()
-	var locomotion := AnimationNodeBlendSpace1D.new()
-	locomotion.sync = true # Keep native copies in phase even at zero blend weight.
-	locomotion.min_space = 0.0
-	locomotion.max_space = JOG_SPEED
-	locomotion.snap = 0.05
-	locomotion.blend_mode = AnimationNodeBlendSpace1D.BLEND_MODE_INTERPOLATED
-	locomotion.add_blend_point(_animation(&"chibi/Idle"), 0.0, -1, &"Idle")
-	locomotion.add_blend_point(_stride(&"Walk_Fwd"), WALK_SPEED, -1, &"Walk")
-	locomotion.add_blend_point(_stride(&"Jog_Fwd"), JOG_SPEED, -1, &"Jog")
-	graph.add_node(&"Locomotion", locomotion, Vector2(0.0, 0.0))
-	graph.add_node(&"JumpStart", _animation(&"chibi/Jump_Start"), Vector2(240.0, -180.0))
-	graph.add_node(&"Fall", _animation(&"chibi/Jump"), Vector2(480.0, -60.0))
-	graph.add_node(&"Land", _animation(&"chibi/Jump_Land"), Vector2(720.0, 60.0))
-	graph.add_node(&"Slide", _animation(&"chibi/Slide"), Vector2(240.0, 180.0))
-	graph.add_node(&"LandRoll", _animation(&"chibi/LandRoll"), Vector2(480.0, 180.0))
-	_add_transition(graph, &"Locomotion", &"JumpStart")
-	_add_transition(graph, &"Locomotion", &"Fall")
-	_add_transition(graph, &"Locomotion", &"Slide")
-	_add_transition(graph, &"Locomotion", &"LandRoll")
-	_add_transition(graph, &"JumpStart", &"Fall")
-	_add_transition(graph, &"JumpStart", &"Land")
-	_add_transition(graph, &"JumpStart", &"Locomotion")
-	_add_transition(graph, &"JumpStart", &"LandRoll")
-	_add_transition(graph, &"Fall", &"Land")
-	_add_transition(graph, &"Fall", &"Locomotion")
-	_add_transition(graph, &"Fall", &"LandRoll")
-	_add_transition(graph, &"Land", &"Locomotion")
-	_add_transition(graph, &"Land", &"JumpStart")
-	_add_transition(graph, &"Land", &"Fall")
-	_add_transition(graph, &"Land", &"Slide")
-	_add_transition(graph, &"Land", &"LandRoll")
-	_add_transition(graph, &"Slide", &"Locomotion")
-	_add_transition(graph, &"Slide", &"JumpStart")
-	_add_transition(graph, &"Slide", &"Fall")
-	_add_transition(graph, &"Slide", &"LandRoll")
-	_add_transition(graph, &"LandRoll", &"Locomotion")
-	_add_transition(graph, &"LandRoll", &"Slide")
-	_add_transition(graph, &"LandRoll", &"JumpStart")
-	_add_transition(graph, &"LandRoll", &"Fall")
+	graph.add_node(&"Locomotion", _build_locomotion_graph(), Vector2(0.0, 0.0))
+	graph.add_node(&"JumpStart", _animation(&"chibi/Jump_Start"), Vector2(260.0, -220.0))
+	graph.add_node(&"Fall", _animation(&"chibi/Jump"), Vector2(500.0, -100.0))
+	graph.add_node(&"Land", _animation(&"chibi/Jump_Land"), Vector2(740.0, 20.0))
+	graph.add_node(&"Slide", _animation(&"chibi/Slide"), Vector2(260.0, 180.0))
+	graph.add_node(&"LandRoll", _animation(&"chibi/LandRoll"), Vector2(500.0, 180.0))
+
+	var state_names: Array[StringName] = [
+		&"Locomotion", &"JumpStart", &"Fall", &"Land", &"Slide", &"LandRoll",
+	]
+	for action_name: StringName in ACTION_STATES:
+		if not local_animation_library.has_animation(action_name):
+			continue
+		var node := _animation(StringName("chibi/" + String(action_name)))
+		node.use_custom_timeline = true
+		node.timeline_length = float(TRANSIENT_ACTION_SECONDS.get(action_name, 0.20))
+		node.stretch_time_scale = true
+		graph.add_node(action_name, node, Vector2(260.0 + state_names.size() * 170.0, 360.0))
+		state_names.append(action_name)
+	for from_state: StringName in state_names:
+		for to_state: StringName in state_names:
+			if from_state != to_state:
+				_add_transition(graph, from_state, to_state)
 	return graph
 
 
-func _animation(animation_name: StringName) -> AnimationNodeAnimation:
+func _build_locomotion_graph() -> AnimationNodeBlendTree:
+	var graph := AnimationNodeBlendTree.new()
+	graph.add_node(&"Idle", _animation(&"chibi/Idle"), Vector2(-500.0, -80.0))
+	graph.add_node(&"WalkDirections", _direction_space(&"Walk"), Vector2(-500.0, 100.0))
+	graph.add_node(&"JogDirections", _direction_space(&"Jog"), Vector2(-500.0, 280.0))
+	graph.add_node(&"RunDirections", _direction_space(&"Run"), Vector2(-500.0, 460.0))
+
+	var walk_jog := AnimationNodeBlend2.new()
+	walk_jog.sync = true
+	graph.add_node(&"WalkJog", walk_jog, Vector2(-260.0, 180.0))
+	graph.connect_node(&"WalkJog", 0, &"WalkDirections")
+	graph.connect_node(&"WalkJog", 1, &"JogDirections")
+
+	var jog_run := AnimationNodeBlend2.new()
+	jog_run.sync = true
+	graph.add_node(&"JogRun", jog_run, Vector2(-40.0, 300.0))
+	graph.connect_node(&"JogRun", 0, &"WalkJog")
+	graph.connect_node(&"JogRun", 1, &"RunDirections")
+
+	var phase := AnimationNodeTimeSeek.new()
+	phase.explicit_elapse = false
+	graph.add_node(&"Phase", phase, Vector2(180.0, 300.0))
+	graph.connect_node(&"Phase", 0, &"JogRun")
+	var gait_output: StringName = &"Phase"
+	for action: StringName in [&"Plant_L", &"Plant_R", &"Push_L", &"Push_R"]:
+		if local_animation_library.has_animation(action):
+			gait_output = _add_cut_overlay_layer(graph, gait_output, action)
+
+	var idle_blend := AnimationNodeBlend2.new()
+	idle_blend.sync = false
+	graph.add_node(&"IdleBlend", idle_blend, Vector2(400.0, 120.0))
+	graph.connect_node(&"IdleBlend", 0, &"Idle")
+	graph.connect_node(&"IdleBlend", 1, gait_output)
+	graph.connect_node(&"output", 0, &"IdleBlend")
+	return graph
+
+
+func _add_cut_overlay_layer(
+	graph: AnimationNodeBlendTree,
+	base_node: StringName,
+	clip_name: StringName
+) -> StringName:
+	var token := "Cut" + String(clip_name).replace("_", "")
+	var pose := StringName(token + "Pose")
+	var seek := StringName(token + "Seek")
+	var blend := StringName(token + "Blend")
+	var pos := Vector2(220.0 + 210.0 * _cut_overlay_nodes.size(), 500.0)
+	graph.add_node(pose, _animation(StringName("chibi/" + String(clip_name))), pos)
+	graph.add_node(seek, AnimationNodeTimeSeek.new(), pos + Vector2(0, 140))
+	graph.connect_node(seek, 0, pose)
+	var layer := AnimationNodeBlend2.new()
+	layer.filter_enabled = true
+	layer.sync = true
+	for bone in CUT_OVERLAY_BONES:
+		layer.set_filter_path(NodePath("Armature/Skeleton3D:" + String(bone)), true)
+	graph.add_node(blend, layer, pos + Vector2(0, 280))
+	graph.connect_node(blend, 0, base_node)
+	graph.connect_node(blend, 1, seek)
+	_cut_overlay_nodes[clip_name] = "parameters/Locomotion/" + token
+	return blend
+
+
+func _direction_space(gait: StringName) -> AnimationNodeBlendSpace2D:
+	var space := AnimationNodeBlendSpace2D.new()
+	space.min_space = Vector2(-1.0, -1.0)
+	space.max_space = Vector2(1.0, 1.0)
+	space.blend_mode = AnimationNodeBlendSpace2D.BLEND_MODE_INTERPOLATED
+	space.sync = true
+	space.sync_mode = AnimationNodeBlendSpace2D.SYNC_MODE_CYCLIC_MUTABLE
+	space.cyclic_length = 1.0
+	for suffix: StringName in DIRECTION_SUFFIXES:
+		var local_name := StringName(String(gait) + "_" + String(suffix))
+		space.add_blend_point(
+			_animation(StringName("chibi/" + String(local_name)), true),
+			DIRECTION_POSITIONS[suffix],
+			-1,
+			local_name
+		)
+	return space
+
+
+func _animation(animation_name: StringName, cyclic := false) -> AnimationNodeAnimation:
 	var animation_node := AnimationNodeAnimation.new()
 	animation_node.animation = animation_name
+	if cyclic:
+		animation_node.use_custom_timeline = true
+		animation_node.timeline_length = 1.0
+		animation_node.stretch_time_scale = true
+		animation_node.loop_mode = Animation.LOOP_LINEAR
+		var local_name := StringName(String(animation_name).trim_prefix("chibi/"))
+		if _clip_sources.get(local_name, &"") == &"ual":
+			var source_length := float(_clip_lengths.get(local_name, 0.0))
+			animation_node.start_offset = float(_clip_contact_phase.get(local_name, 0.0)) * source_length
+		if _clip_sources.get(local_name, &"") == &"native" \
+				and (String(local_name).begins_with("Walk_") \
+				or String(local_name).begins_with("Jog_") \
+				or String(local_name).begins_with("Run_")):
+			animation_node.play_mode = AnimationNodeAnimation.PLAY_MODE_BACKWARD
 	return animation_node
 
 
@@ -298,6 +959,16 @@ func _add_transition(
 	transition.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE
 	transition.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED
 	graph.add_transition(from, to, transition)
+
+
+func _strip_root_bone_tracks(clip: Animation) -> void:
+	for track_index in range(clip.get_track_count() - 1, -1, -1):
+		var path := clip.track_get_path(track_index)
+		if path.get_name_count() < 2 or path.get_subname_count() == 0:
+			continue
+		var parent_name := path.get_name(path.get_name_count() - 1)
+		if parent_name == "Skeleton3D" and path.get_subname(0) == "root":
+			clip.remove_track(track_index)
 
 
 func _find_animation_player(root: Node) -> AnimationPlayer:
