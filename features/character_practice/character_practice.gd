@@ -8,8 +8,17 @@ const MenuTouchPointer := preload("res://ui/hud/menu_touch_pointer.gd")
 
 signal return_to_atlas_requested(destination_id: StringName)
 
-@onready var player: ChibiPlayer = $Playground/Player
-@onready var touch_controls: CharacterPracticeTouchControls = $PracticeHUD/TouchControls
+## Node paths let another authored practice course reuse the same input, pause,
+## reset, and Atlas-return adapter without changing the small Character Practice
+## fixture's existing scene layout.
+@export var player_path := NodePath("Playground/Player")
+@export var touch_controls_path := NodePath("PracticeHUD/TouchControls")
+@export var playground_hud_path := NodePath("Playground/HUD")
+
+@onready var player: ChibiPlayer = get_node_or_null(player_path) as ChibiPlayer
+@onready var touch_controls: CharacterPracticeTouchControls = get_node_or_null(
+	touch_controls_path
+) as CharacterPracticeTouchControls
 
 var _touch_layout := false
 var _game_paused := false
@@ -26,15 +35,16 @@ func _enter_tree() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_touch_layout = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")
 	# Configure before the nested player scene captures the pointer in _ready.
-	var nested_player := get_node_or_null(^"Playground/Player")
+	var nested_player := get_node_or_null(player_path)
 	if nested_player != null:
 		nested_player.set("capture_pointer_on_ready", not _touch_layout)
 
 
 func _ready() -> void:
-	player.add_to_group(&"chibi_input")
+	if is_instance_valid(player):
+		player.add_to_group(&"chibi_input")
 	var settings := get_node_or_null("/root/GameSettings")
-	if settings != null:
+	if settings != null and is_instance_valid(player):
 		player.set_camera_settings(float(settings.get("sensitivity")), bool(settings.get("invert_y")))
 	_build_pause_menu()
 	touch_controls.move_changed.connect(_on_touch_move_changed)
@@ -44,7 +54,8 @@ func _ready() -> void:
 	touch_controls.reset_pressed.connect(reset_player)
 	touch_controls.pause_pressed.connect(toggle_pause)
 	touch_controls.set_touch_enabled(_touch_layout)
-	var playground_hud := get_node_or_null(^"Playground/HUD") as CanvasLayer
+	var playground_hud := get_node_or_null(playground_hud_path) as CanvasLayer \
+		if not playground_hud_path.is_empty() else null
 	if playground_hud != null:
 		playground_hud.visible = false
 	if not _touch_layout:

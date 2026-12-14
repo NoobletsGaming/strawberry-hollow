@@ -21,16 +21,18 @@ const MAP_WAYPOINTS := {
 	&"swim": "Swim Training Basin",
 }
 
-@export var player_path: NodePath = NodePath("ChibiRunner")
-@export var journal_area_name := "Rooftop Parkour Gym"
-## Arrival points in the same order as MAP_WAYPOINTS. The first is also fall recovery.
-@export var zone_spawns: Array[Vector3] = [
+const DEFAULT_ZONE_SPAWNS: Array[Vector3] = [
 	Vector3(0.0, 0.1, 6.0),     # Zone 1: Flow, Vaults & Slide Gates
 	Vector3(-18.0, 0.1, 2.0),   # Zone 2: Wall-Run Corridor & Beveled Ledge Tower
 	Vector3(38.5, 0.1, -23.8),  # Climb Tower: clear approach from its south face
 	Vector3(0.0, 0.1, -22.0),   # Zone 4: Aerial Apparatus Circuit
 	Vector3(24.0, 0.35, -16.0), # Zone 5: Dry approach to the basin
 ]
+
+@export var player_path: NodePath = NodePath("ChibiRunner")
+@export var journal_area_name := "Rooftop Parkour Gym"
+## Arrival points in the same order as MAP_WAYPOINTS. The first is also fall recovery.
+@export var zone_spawns: Array[Vector3] = DEFAULT_ZONE_SPAWNS.duplicate()
 
 ## This visit's world session, created in _ready() and freed with the level. Pass it down; never look it up.
 var world_session: WorldSession
@@ -323,11 +325,15 @@ func _physics_process(_delta: float) -> void:
 
 
 func get_map_waypoints() -> Array[Dictionary]:
+	return map_waypoints_for(zone_spawns)
+
+
+static func map_waypoints_for(spawns: Array[Vector3]) -> Array[Dictionary]:
 	var waypoints: Array[Dictionary] = []
 	var ids := MAP_WAYPOINTS.keys()
-	for index in mini(ids.size(), zone_spawns.size()):
+	for index in mini(ids.size(), spawns.size()):
 		var id: StringName = ids[index]
-		waypoints.append({"id": id, "label": MAP_WAYPOINTS[id], "position": zone_spawns[index]})
+		waypoints.append({"id": id, "label": MAP_WAYPOINTS[id], "position": spawns[index]})
 	return waypoints
 
 

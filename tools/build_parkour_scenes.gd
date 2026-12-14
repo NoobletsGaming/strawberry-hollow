@@ -4,6 +4,7 @@ extends SceneTree
 ##   - features/runner/vfx/{dust_puff, flow_sparkle, super_bounce_wind}.tscn
 ##   - features/runner/chibi_runner.tscn
 ##   - levels/rooftop_gym/rooftop_parkour_gym.tscn
+##   - levels/rooftop_gym/rooftop_gym_new_chibi.tscn (shared course, alternate actor)
 
 const CHIBI_GLB := preload("res://assets/characters/chibi_runner.glb")
 
@@ -30,6 +31,7 @@ const CLIMB_TOWER_POSITION := Vector3(38.5, 0.0, -28.2)
 const WIND_TUNNEL_POSITION := Vector3(16.0, 0.0, 15.0)
 const WIND_LAUNCH_PERCH_POSITION := Vector3(18.9, 0.0, 19.45)
 const RAISED_MEADOW_POSITION := Vector3(-15.0, 0.0, 14.0)
+const ROOFTOP_GYM_START_SPAWN := Vector3(0.0, 0.1, 6.0)
 
 
 func _init() -> void:
@@ -37,8 +39,12 @@ func _init() -> void:
 		_build_chibi_runner_scene()
 		quit(0)
 		return
+	if "--rooftop-new-chibi-only" in OS.get_cmdline_user_args():
+		_build_rooftop_gym_scene(true)
+		quit(0)
+		return
 	if "--rooftop-only" in OS.get_cmdline_user_args():
-		_build_rooftop_gym_scene()
+		_build_rooftop_gym_scene(false)
 		quit(0)
 		return
 
@@ -48,7 +54,8 @@ func _init() -> void:
 
 	_build_vfx_scenes()
 	_build_chibi_runner_scene()
-	_build_rooftop_gym_scene()
+	_build_rooftop_gym_scene(false)
+	_build_rooftop_gym_scene(true)
 	print("[BuildScenes] All scenes built cleanly.")
 	quit(0)
 
@@ -369,10 +376,15 @@ func _build_state_chart() -> Node:
 	return sc
 
 
-func _build_rooftop_gym_scene() -> void:
+func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 	var root := Node3D.new()
-	root.name = "RooftopParkourGym"
-	root.set_script(preload("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd"))
+	root.name = "RooftopGymNewChibi" if new_chibi else "RooftopParkourGym"
+	if new_chibi:
+		var new_chibi_script := load("res://levels/rooftop_gym/scripts/rooftop_gym_new_chibi.gd") as Script
+		assert(new_chibi_script != null, "Missing Rooftop Gym New Chibi controller script")
+		root.set_script(new_chibi_script)
+	else:
+		root.set_script(preload("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd"))
 	# A playable level: the shared WorldClock counts days while it is current.
 	root.add_to_group(&"world_time_level", true)
 
@@ -630,22 +642,50 @@ func _build_rooftop_gym_scene() -> void:
 	_add_zone_sign(root, "Zone 5: Swim Training Basin", Vector3(24.0, 3.2, -22.0))
 	_add_zone_sign(root, "Climb Tower", CLIMB_TOWER_POSITION + Vector3(3.4, 2.1, 3.0))
 
-	# Spawn ChibiRunner at Zone 1 Plaza
-	var chibi_scene: PackedScene = load("res://features/runner/chibi_runner.tscn")
-	var chibi := chibi_scene.instantiate() as Node3D
-	chibi.name = "ChibiRunner"
-	chibi.position = Vector3(0.0, 0.1, 6.0)
-	root.add_child(chibi)
+	# Both variants share this course assembly and authored starting pose. Their
+	# actor-specific nodes are added only after all geometry and fixtures exist.
+	var scene_path := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
+	if new_chibi:
+		var player_scene := load("res://features/character/chibi_player.tscn") as PackedScene
+		assert(player_scene != null, "Missing shared Chibi player scene")
+		var player := player_scene.instantiate() as Node3D
+		assert(player != null, "Could not instantiate the shared Chibi player scene")
+		player.name = "Player"
+		player.position = ROOFTOP_GYM_START_SPAWN
+		player.process_mode = Node.PROCESS_MODE_PAUSABLE
+		root.add_child(player)
 
-	var fall_meter := Node.new()
-	fall_meter.name = "TowerFallMeter"
-	fall_meter.set_script(TOWER_METER_SCRIPT)
-	fall_meter.set("player_path", NodePath("../ChibiRunner"))
-	fall_meter.set("launch_marker_path", NodePath("../ClimbTower/LaunchMarker"))
-	fall_meter.set("drop_water_path", NodePath("../TowerDropCourse/DropWater"))
-	root.add_child(fall_meter)
+		var practice_hud := CanvasLayer.new()
+		practice_hud.name = "PracticeHUD"
+		practice_hud.layer = 25
+		root.add_child(practice_hud)
 
-	_save_scene(root, "res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
+		var touch_controls := Control.new()
+		touch_controls.name = "TouchControls"
+		touch_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		touch_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		touch_controls.focus_mode = Control.FOCUS_NONE
+		var touch_controls_script := load("res://features/character_practice/practice_touch_controls.gd")
+		assert(touch_controls_script != null, "Missing Character Practice touch controls script")
+		touch_controls.set_script(touch_controls_script)
+		practice_hud.add_child(touch_controls)
+		scene_path = "res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn"
+	else:
+		var chibi_scene: PackedScene = load("res://features/runner/chibi_runner.tscn")
+		var chibi := chibi_scene.instantiate() as Node3D
+		chibi.name = "ChibiRunner"
+		chibi.position = ROOFTOP_GYM_START_SPAWN
+		root.add_child(chibi)
+
+		var fall_meter := Node.new()
+		fall_meter.name = "TowerFallMeter"
+		fall_meter.set_script(TOWER_METER_SCRIPT)
+		fall_meter.set("player_path", NodePath("../ChibiRunner"))
+		fall_meter.set("launch_marker_path", NodePath("../ClimbTower/LaunchMarker"))
+		fall_meter.set("drop_water_path", NodePath("../TowerDropCourse/DropWater"))
+		root.add_child(fall_meter)
+
+	_save_scene(root, scene_path)
 
 
 func _add_deck_section(parent: Node, section_name: String, corner: Vector2, opposite: Vector2, mat: Material) -> void:
