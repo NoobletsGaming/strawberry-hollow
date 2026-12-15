@@ -79,14 +79,14 @@ func _run() -> void:
 	var skeleton := chibi.get_node_or_null("VisualPivot/ChibiModel/Armature/Skeleton3D") as Skeleton3D
 	_check(skeleton != null, "Portable Chibi retains its imported Skeleton3D")
 	if skeleton != null:
-		var accessory_motion := skeleton.get_node_or_null("AccessoryMotion") as SkeletonModifier3D
-		_check(accessory_motion != null, "Portable rig includes the accessory motion modifier")
-		if accessory_motion != null:
-			var motion_script := accessory_motion.get_script() as Script
+		var pose_modifier := skeleton.get_node_or_null("PoseModifier") as ShPoseModifier3D
+		_check(pose_modifier != null, "Portable rig includes the single ordered pose modifier")
+		if pose_modifier != null:
+			var motion_script := pose_modifier.acting_adapter.get_script() as Script if pose_modifier.acting_adapter != null else null
 			_check(
 				motion_script != null
 					and motion_script.resource_path == "res://features/character/chibi_accessory_motion.gd",
-				"Accessory motion script resolves from the portable character files"
+				"Accessory motion adapter resolves from the portable character files"
 			)
 		_check(skeleton.find_bone("scarf_b_01") >= 0, "Portable rig includes the scarf motion bone")
 		_check(skeleton.find_bone("ahoge_01") >= 0, "Portable rig includes the sprout motion bone")

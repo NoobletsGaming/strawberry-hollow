@@ -196,6 +196,14 @@ var _ual_library: AnimationLibrary
 var _playback: AnimationNodeStateMachinePlayback
 var _stride_state := ChibiStrideStateScript.new()
 var _accessory_motion: ChibiAccessoryMotionScript
+var _pose_modifier: ShPoseModifier3D
+var ground_foot_mode: ChibiPosePreset.GroundFootMode = ChibiPosePreset.default_ground_foot_mode()
+var pose_modifier: ShPoseModifier3D:
+	get:
+		return _pose_modifier
+var pose_receiver: ShPoseReceiver:
+	get:
+		return _pose_modifier.receiver if _pose_modifier != null else null
 var _clip_sources: Dictionary = {}
 var _clip_lengths: Dictionary = {}
 var _clip_contact_phase: Dictionary = {}
@@ -262,8 +270,14 @@ func _ready() -> void:
 	var skeleton := model.get_node_or_null("Armature/Skeleton3D") as Skeleton3D
 	if skeleton != null:
 		_accessory_motion = ChibiAccessoryMotionScript.new()
-		_accessory_motion.name = "AccessoryMotion"
-		skeleton.add_child(_accessory_motion)
+		_pose_modifier = ShPoseModifier3D.new()
+		_pose_modifier.name = "PoseModifier"
+		_pose_modifier.rig_profile = ChibiPosePreset.build_rig_profile(skeleton)
+		_pose_modifier.acting_adapter = _accessory_motion
+		_pose_modifier.body_alignment_enabled = false
+		_pose_modifier.foot_ik_enabled = false
+		_pose_modifier.hand_ik_enabled = false
+		skeleton.add_child(_pose_modifier)
 	character.motion_updated.connect(_on_motion_updated)
 
 
@@ -272,6 +286,8 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	if delta <= 0.0:
 		delta = 1.0 / 60.0
 	if state.was_reset:
+		if _pose_modifier != null:
+			_pose_modifier.on_character_reset()
 		if _accessory_motion != null:
 			_accessory_motion.update_motion(state, wind_velocity, 0.0, delta)
 		_has_travel_heading = false

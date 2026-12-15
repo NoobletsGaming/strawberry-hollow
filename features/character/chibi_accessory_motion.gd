@@ -1,5 +1,5 @@
-extends SkeletonModifier3D
-## Layers jump weight, turning response and accessory follow-through over the current clip.
+extends ShPoseActingAdapter
+## Layers jump weight, turning response and accessory follow-through inside the single ShPoseModifier3D pass.
 
 const FULL_AIR_SPEED := 4.8
 const SPRING_RATE := 17.0
@@ -14,6 +14,7 @@ const LOAD_RELEASE_SECONDS := 0.075
 const DRIVE_PEAK_SECONDS := 0.095
 const DRIVE_END_SECONDS := 0.31
 
+var _skeleton: Skeleton3D
 var _pelvis := -1
 var _jump_load := 0.0
 var _launch_age := DRIVE_END_SECONDS
@@ -23,8 +24,13 @@ var _stride_bend := 0.0
 var _travel := Vector2.ZERO
 var _scarf_bone := -1
 var _sprout_bone := -1
+var _spine_01_bone := -1
 var _torso_bone := -1
 var _head_bone := -1
+var _pending_pelvis_offset_y := 0.0
+var _pending_jump_lean := 0.0
+var _pending_jump_drive := 0.0
+var _jump_pose_active := false
 ## Right bank and forward pitch in radians, following the visible heading.
 var torso_lean := Vector2.ZERO
 # Scarf pitch and roll, then sprout pitch and roll, in skeleton axes.
@@ -32,11 +38,14 @@ var _angles := Vector4.ZERO
 var _angular_velocity := Vector4.ZERO
 
 
-func _ready() -> void:
-	var skeleton := get_skeleton()
+func bind_skeleton(skeleton: Skeleton3D) -> void:
+	_skeleton = skeleton
+	if skeleton == null:
+		return
 	_pelvis = skeleton.find_bone("pelvis")
 	_scarf_bone = skeleton.find_bone("scarf_b_01")
 	_sprout_bone = skeleton.find_bone("ahoge_01")
+	_spine_01_bone = skeleton.find_bone("spine_01")
 	_torso_bone = skeleton.find_bone("spine_02")
 	_head_bone = skeleton.find_bone("head")
 	if _scarf_bone >= 0:
@@ -59,10 +68,16 @@ func update_motion(
 		_angles = Vector4.ZERO
 		_angular_velocity = Vector4.ZERO
 		torso_lean = Vector2.ZERO
+		_pending_pelvis_offset_y = 0.0
+		_pending_jump_lean = 0.0
+		_pending_jump_drive = 0.0
+		_jump_pose_active = false
 		return
 
+	if _skeleton == null or not is_instance_valid(_skeleton):
+		return
 	# Snapshot X is actor-right. The model's +X is left and +Z is forward.
-	var wind := get_skeleton().global_basis.inverse() * wind_velocity
+	var wind := _skeleton.global_basis.inverse() * wind_velocity
 	var visible_velocity := state.local_velocity.rotated(-visual_yaw_offset)
 	_update_jump(state, visible_velocity, stride_phase, delta)
 	var relative_air := Vector2(
@@ -88,11 +103,64 @@ func update_motion(
 	_angles += _angular_velocity * step
 
 
-func _process_modification_with_delta(_delta: float) -> void:
-	var skeleton := get_skeleton()
-	if _pelvis >= 0 and (_jump_load > 0.0 or _launch_age < DRIVE_END_SECONDS):
-		_pose_jump(skeleton)
+func apply_pre_ik_acting(skeleton: Skeleton3D) -> void:
+	_pending_pelvis_offset_y = 0.0
+	_pending_jump_lean = 0.0
+	_pending_jump_drive = 0.0
+	_jump_pose_active = _pelvis >= 0 and (_jump_load > 0.0 or _launch_age < DRIVE_END_SECONDS)
+	if not _jump_pose_active:
+		return
+
+	var drive := smoothstep(0.0, DRIVE_PEAK_SECONDS, _launch_age) * (
+		1.0 - smoothstep(DRIVE_PEAK_SECONDS, DRIVE_END_SECONDS, _launch_age)
+	)
+	var speed := _travel.length()
+	var bend := lerpf(0.53 * _jump_load, _stride_bend * _jump_load * _jump_load, speed)
+	var lowest := INF
+	for side in [1.0, -1.0]:
+		var suffix := "_l" if side > 0.0 else "_r"
+		var thigh := skeleton.find_bone("thigh" + suffix)
+		var calf := skeleton.find_bone("calf" + suffix)
+		var foot := skeleton.find_bone("foot" + suffix)
+		if thigh < 0 or calf < 0 or foot < 0:
+			continue
+		# Bend both knees from the live stride, keeping each sneaker's pitch.
+		# The support leg extends as the opposite thigh and arm drive forward.
+		var support: float = side * _launch_side * speed
+		var lift := support * drive
+		var flex := bend * (1.0 + 0.22 * support)
+		_rotate_joint(skeleton, thigh, -flex + 0.42 * lift, 0.0)
+		_rotate_joint(skeleton, calf, 1.82 * flex - 0.40 * lift, 0.0)
+		_rotate_joint(skeleton, foot, -0.82 * flex, 0.0)
+		var arm := skeleton.find_bone("upperarm" + suffix)
+		_rotate_joint(skeleton, arm, 0.50 * _jump_load - 0.30 * drive - 0.40 * lift, 0.0)
+		if _jump_load > 0.0:
+			lowest = minf(lowest, _sole_height(skeleton, foot))
+
+	if is_finite(lowest):
+		# Return pelvis drop to the single pelvis writer in ShPoseModifier3D.
+		var weight := 1.0 if _launch_age >= DRIVE_END_SECONDS else 1.0 - smoothstep(
+			0.0, LOAD_RELEASE_SECONDS, _launch_age
+		)
+		_pending_pelvis_offset_y = -clampf(lowest, -0.015, 0.085) * weight
+
+	_pending_jump_drive = drive
+	_pending_jump_lean = 0.15 * _jump_load + 0.22 * _travel.y * drive
+
+
+func compute_pelvis_offset_y(_skeleton: Skeleton3D) -> float:
+	return _pending_pelvis_offset_y
+
+
+func apply_pre_ik_torso(skeleton: Skeleton3D) -> void:
+	if _jump_pose_active:
+		_rotate_joint(skeleton, _spine_01_bone, _pending_jump_lean, _travel.x * 0.20 * _pending_jump_drive)
 	_rotate_joint(skeleton, _torso_bone, torso_lean.y, torso_lean.x)
+
+
+func apply_post_ik_secondary(skeleton: Skeleton3D) -> void:
+	if _jump_pose_active:
+		_rotate_joint(skeleton, _head_bone, -0.55 * _pending_jump_lean, 0.0)
 	_rotate_joint(skeleton, _head_bone, 0.0, -torso_lean.x * HEAD_BANK_COMPENSATION)
 	_rotate_joint(skeleton, _scarf_bone, _angles.x, _angles.y)
 	_rotate_joint(skeleton, _sprout_bone, _angles.z, _angles.w)
@@ -129,53 +197,12 @@ func _update_jump(
 	_travel = (velocity / FULL_AIR_SPEED).limit_length()
 
 
-func _pose_jump(skeleton: Skeleton3D) -> void:
-	var drive := smoothstep(0.0, DRIVE_PEAK_SECONDS, _launch_age) * (
-		1.0 - smoothstep(DRIVE_PEAK_SECONDS, DRIVE_END_SECONDS, _launch_age)
-	)
-	var speed := _travel.length()
-	var bend := lerpf(0.53 * _jump_load, _stride_bend * _jump_load * _jump_load, speed)
-	var lowest := INF
-	for side in [1.0, -1.0]:
-		var suffix := "_l" if side > 0.0 else "_r"
-		var thigh := skeleton.find_bone("thigh" + suffix)
-		var calf := skeleton.find_bone("calf" + suffix)
-		var foot := skeleton.find_bone("foot" + suffix)
-		if thigh < 0 or calf < 0 or foot < 0:
-			continue
-		# Bend both knees from the live stride, keeping each sneaker's pitch.
-		# The support leg extends as the opposite thigh and arm drive forward.
-		var support: float = side * _launch_side * speed
-		var lift := support * drive
-		var flex := bend * (1.0 + 0.22 * support)
-		_rotate_joint(skeleton, thigh, -flex + 0.42 * lift, 0.0)
-		_rotate_joint(skeleton, calf, 1.82 * flex - 0.40 * lift, 0.0)
-		_rotate_joint(skeleton, foot, -0.82 * flex, 0.0)
-		var arm := skeleton.find_bone("upperarm" + suffix)
-		_rotate_joint(skeleton, arm, 0.50 * _jump_load - 0.30 * drive - 0.40 * lift, 0.0)
-		if _jump_load > 0.0:
-			lowest = minf(lowest, _sole_height(skeleton, foot))
-
-	if is_finite(lowest):
-		# Translate the whole pose down to the lower sole. No leg target or
-		# constraint, so a recovering shoe is free to finish its arc.
-		var weight := 1.0 if _launch_age >= DRIVE_END_SECONDS else 1.0 - smoothstep(
-			0.0, LOAD_RELEASE_SECONDS, _launch_age
-		)
-		var hips := skeleton.get_bone_pose_position(_pelvis)
-		hips.y -= clampf(lowest, -0.015, 0.085) * weight
-		skeleton.set_bone_pose_position(_pelvis, hips)
-	var lean := 0.15 * _jump_load + 0.22 * _travel.y * drive
-	_rotate_joint(skeleton, skeleton.find_bone("spine_01"), lean, _travel.x * 0.20 * drive)
-	_rotate_joint(skeleton, _head_bone, -0.55 * lean, 0.0)
-
-
 func _sole_height(skeleton: Skeleton3D, foot: int) -> float:
 	# Revision 21 heel and toe offsets along the flat part of the sole.
 	var rest := skeleton.get_bone_global_rest(foot)
 	var posed := skeleton.get_bone_global_pose(foot) * rest.affine_inverse()
-	var heel := Vector3(rest.origin.x, 0.0, -0.085)
-	var toe := Vector3(rest.origin.x, 0.0, 0.155)
+	var heel := Vector3(rest.origin.x, 0.0, ChibiPosePreset.SOLE_HEEL_Z)
+	var toe := Vector3(rest.origin.x, 0.0, ChibiPosePreset.SOLE_TOE_Z)
 	return minf((posed * heel).y, (posed * toe).y)
 
 
