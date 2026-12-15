@@ -12,7 +12,7 @@ animation presentation to the caller.
 - No plugin registration or autoloads.
 
 The addon uses only Godot built-ins and `sh_fsm`. It is versioned independently
-at 0.3.0. The motor has no persistence and writes no files.
+at 0.4.0. The motor and pose modules have no persistence and write no files.
 
 ## Install and use
 
@@ -154,3 +154,38 @@ godot --headless --path . --script res://tests/run_all.gd -- --filter sh_charact
 Upgrading from 0.1.0 keeps existing scenes, tuning and three-argument intent
 calls valid. New independent facing and local snapshot fields are optional.
 Upgrading from 0.2.0 keeps jump timing and snapshot constructors compatible.
+Upgrading from 0.3.0 keeps existing motor scenes and APIs unchanged; the ordered
+pose and IK modules under `addons/sh_character/pose/` are opt-in.
+
+## Optional ordered pose and IK pass (`pose/`)
+
+`addons/sh_character/pose/` provides a rig-agnostic post-animation pose pipeline
+that keeps planted hands and feet locked to stationary, translating and rotating
+supports without moving the `CharacterBody3D` capsule. With no targets active,
+the modifier preserves the authored animation pose and any supplied acting
+adapter.
+
+| Public class | Responsibility |
+| --- | --- |
+| `ShSupportTarget` | Detached support-local contact target (`slot`, `token`, `WeakRef` + `support_id` + `support_rid`, `local_transform`, `pole_hint_local`, `Intent.LOCKED` / `SOFT_BRACE`, `Source.STATION` / `GROUND` / `TRAVERSAL` / `FIXTURE`, optional `valid_until_physics_frame`). Axis convention: `+Y` outward normal, `-Z` forward along fingers/toes, `+X` right. |
+| `ShPoseRigProfile` | Rig-specific bone names, sole/palm offsets, knee/elbow pole hints, bounded pelvis/protraction limits and acquire/release blend times. |
+| `ShPoseSlotFsm` | Per-slot `sh_fsm` discrete intent (`free` / `acquiring` / `held` / `releasing`, plus cancel/reset). Keeps all continuous weights and bone math outside `sh_fsm`. |
+| `ShPoseReceiver` | Per-actor optional target receiver keyed by `(slot, token)`. Supports hybrid latched holds, `update_local_transform()`, corner transfer blending with clearance arc, station-lock priority over ground sensing, automatic cleanup on freed/exited/expired supports and immediate `on_reset()` clear. |
+| `ShPoseActingAdapter` | Optional game-side hook for pre-IK limb acting, additive pelvis Y offset, pre-IK torso lean and post-IK independent secondary bones (`bind_skeleton`, `apply_pre_ik_acting`, `compute_pelvis_offset_y`, `apply_pre_ik_torso`, `apply_post_ik_secondary`). |
+| `ShPoseModifier3D` | Single ordered `SkeletonModifier3D` running (1) target validation, (2) pre-IK acting + single pelvis writer + pre-IK torso, (3) foot IK, (4) hand IK, (5) post-IK secondary bones, (6) post-write contact measurement (`measure_slot_contact_world`, `last_pelvis_pose_position`). |
+| `ShTwoBoneIK`, `ShBodyAlignmentSolver`, `ShFootIKSolver`, `ShHandIKSolver` | Analytical 2-bone limb IK, bounded multi-limb pelvis alignment (`LOCKED` feet govern drop, `LOCKED` hands govern lift/reach, `SOFT_BRACE` never pulls pelvis), sole alignment and clamped 3D palm alignment. |
+| `ShGroundFootSensor` | Optional physics-raycast grounded foot sensor (`Mode.OFF`, `Mode.IDLE_AND_SLOPES`, `Mode.FULL`) that submits `Source.GROUND` targets without moving the capsule or canceling `Source.STATION` locks. |
+
+```gdscript
+var receiver := ShPoseReceiver.new()
+var target := ShSupportTarget.new(
+	ShSupportTarget.SLOT_LEFT_HAND,
+	grip_node,
+	local_contact_transform,
+	ShSupportTarget.Intent.LOCKED,
+	ShSupportTarget.Source.STATION
+)
+var token := receiver.acquire(target)
+receiver.update_local_transform(ShSupportTarget.SLOT_LEFT_HAND, token, next_local_transform)
+receiver.release(ShSupportTarget.SLOT_LEFT_HAND, token)
+```

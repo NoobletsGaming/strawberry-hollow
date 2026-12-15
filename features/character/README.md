@@ -8,7 +8,7 @@ movement intent.
 
 ## Install and run
 
-Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.3.0, and `sh_fsm` at
+Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.4.0, and `sh_fsm` at
 `cda4c6c`. Copy the paths in [`install_manifest.json`](install_manifest.json)
 into the new project, including the `.import` and `.uid` companions. The GLB
 contains the model and animations; `import_chibi_runner.gd` sets its
@@ -164,7 +164,18 @@ toes. Gameplay clips stay in place without root translation or yaw; idle, run,
 fall, and slide loop, and takeoff and landing clips are one-shots. Update this
 contract and the presenter together if the rig or clip names change.
 
+The presenter mounts one ordered `PoseModifier` (`ShPoseModifier3D`) on
+`Armature/Skeleton3D`, configured with `ChibiPosePreset` for Revision 21 bone
+names, sole/palm offsets and bounded reach limits. `ChibiAccessoryMotion` runs
+as its `ShPoseActingAdapter` so jump acting, the single pelvis writer and torso
+lean finish before foot and hand IK, while head counter-roll, scarf and sprout
+run last without disturbing contacts. `ChibiAnimationPresenter.ground_foot_mode`
+defaults to `IDLE_AND_SLOPES` (idle, slopes and moving supports grounded while
+flat static walk/jog/run stays authored for `#229`), with `OFF` and `FULL`
+available. External stations submit optional targets through
+`ChibiAnimationPresenter.pose_receiver`.
+
 The runtime writes no files. Its public surface is `ChibiPlayer.chibi`,
 `set_controls_enabled()`, `reset_player()`, `set_touch_move()`, `look_by()`,
 `set_touch_actions()`, `set_camera_settings()`, `ShCharacter3D.set_intent()`, `reset_to()`, `snapshot()`,
-`motion_updated`, and `ChibiAnimationPresenter.clip_overrides`.
+`motion_updated`, `ChibiAnimationPresenter.clip_overrides`, `pose_modifier`, `pose_receiver`, and `ground_foot_mode`.
