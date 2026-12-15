@@ -11,6 +11,10 @@ class _SlotRecord extends RefCounted:
 	var active_target: ShSupportTarget
 	var active_world_transform: Transform3D = Transform3D.IDENTITY
 	var has_active_world_transform: bool = false
+	var transfer_from_world: Transform3D = Transform3D.IDENTITY
+	var transfer_progress: float = 1.0
+	var transfer_arc_height: float = 0.0
+	var transfer_active: bool = false
 	var cached_release_world_transform: Transform3D = Transform3D.IDENTITY
 	var has_cached_release_pose: bool = false
 	var blend_weight: float = 0.0
@@ -27,6 +31,10 @@ class _SlotRecord extends RefCounted:
 		active_target = null
 		active_world_transform = Transform3D.IDENTITY
 		has_active_world_transform = false
+		transfer_from_world = Transform3D.IDENTITY
+		transfer_progress = 1.0
+		transfer_arc_height = 0.0
+		transfer_active = false
 		cached_release_world_transform = Transform3D.IDENTITY
 		has_cached_release_pose = false
 		blend_weight = 0.0
@@ -62,11 +70,31 @@ func acquire(target: ShSupportTarget, current_physics_frame: int = -1) -> int:
 	if not _can_preempt(record, target, check_frame):
 		return 0
 
+	var prev_world := record.active_world_transform
+	var had_prev_hold := record.has_active_world_transform and record.active_target != null and record.blend_weight > 0.05
+	var prev_support_id := record.active_target.support_id if record.active_target != null else 0
+
 	_next_token += 1
 	var copy := target.duplicate_target()
 	copy.token = _next_token
 	record.active_target = copy
-	record.active_world_transform = copy.resolve_world_transform(false)
+	var new_world := copy.resolve_world_transform(false)
+	if had_prev_hold:
+		record.transfer_from_world = prev_world
+		record.transfer_progress = 0.0
+		record.transfer_active = true
+		var dist := prev_world.origin.distance_to(new_world.origin)
+		var normal_dot := prev_world.basis.y.normalized().dot(new_world.basis.y.normalized())
+		if prev_support_id != copy.support_id or normal_dot < 0.92 or dist > 0.08:
+			record.transfer_arc_height = clampf(dist * 0.25, 0.02, 0.06)
+		else:
+			record.transfer_arc_height = 0.0
+		record.active_world_transform = prev_world
+	else:
+		record.transfer_active = false
+		record.transfer_progress = 1.0
+		record.transfer_arc_height = 0.0
+		record.active_world_transform = new_world
 	record.has_active_world_transform = true
 	record.cached_release_world_transform = record.active_world_transform
 	record.has_cached_release_pose = true
@@ -130,10 +158,13 @@ func release(slot: StringName, token: int) -> bool:
 	if record.active_target.token != token:
 		return false
 	if record.active_target.is_valid(_current_physics_frame):
-		record.cached_release_world_transform = record.active_target.resolve_world_transform(false)
+		record.cached_release_world_transform = record.active_world_transform if record.has_active_world_transform else record.active_target.resolve_world_transform(false)
 		record.has_cached_release_pose = true
 	record.active_target = null
 	record.has_active_world_transform = false
+	record.transfer_active = false
+	record.transfer_progress = 1.0
+	record.transfer_arc_height = 0.0
 	record.has_measurement = false
 	if record.blend_weight <= 0.0001 or not record.has_cached_release_pose:
 		record.clear_immediately(false)
@@ -182,7 +213,28 @@ func validate_and_advance(
 			if not record.active_target.is_valid(physics_frame):
 				record.clear_immediately(false)
 				continue
-			record.active_world_transform = record.active_target.resolve_world_transform(allow_interpolation)
+			var live_world := record.active_target.resolve_world_transform(allow_interpolation)
+			if record.transfer_active:
+				if acquire_blend_seconds <= 0.0:
+					record.transfer_progress = 1.0
+				else:
+					record.transfer_progress = move_toward(
+						record.transfer_progress, 1.0, safe_delta / acquire_blend_seconds
+					)
+				var s := smoothstep(0.0, 1.0, record.transfer_progress)
+				var blended_origin := record.transfer_from_world.origin.lerp(live_world.origin, s)
+				if record.transfer_arc_height > 0.0:
+					var avg_normal := record.transfer_from_world.basis.y + live_world.basis.y
+					avg_normal = avg_normal.normalized() if avg_normal.length_squared() > 1e-6 else Vector3.UP
+					blended_origin += avg_normal * (sin(s * PI) * record.transfer_arc_height)
+				var blended_basis := record.transfer_from_world.basis.slerp(live_world.basis, s).orthonormalized()
+				record.active_world_transform = Transform3D(blended_basis, blended_origin)
+				if record.transfer_progress >= 0.9999:
+					record.transfer_active = false
+					record.transfer_progress = 1.0
+					record.active_world_transform = live_world
+			else:
+				record.active_world_transform = live_world
 			record.has_active_world_transform = true
 			record.cached_release_world_transform = record.active_world_transform
 			record.has_cached_release_pose = true
@@ -194,7 +246,7 @@ func validate_and_advance(
 				record.blend_weight = move_toward(
 					record.blend_weight, target_weight, safe_delta / acquire_blend_seconds
 				)
-			if record.fsm.state_key() == ShPoseSlotFsm.STATE_ACQUIRING and is_equal_approx(
+			if record.fsm.state_key() == ShPoseSlotFsm.STATE_ACQUIRING and not record.transfer_active and is_equal_approx(
 				record.blend_weight, target_weight
 			):
 				record.fsm.send_settled()
@@ -224,6 +276,15 @@ func slot_token(slot: StringName) -> int:
 func slot_weight(slot: StringName) -> float:
 	var record := _slots.get(slot) as _SlotRecord
 	return record.blend_weight if record != null else 0.0
+
+
+func is_slot_transferring(slot: StringName) -> bool:
+	var record := _slots.get(slot) as _SlotRecord
+	return record != null and record.transfer_active
+
+
+func is_slot_loaded(slot: StringName) -> bool:
+	return slot_state(slot) == ShPoseSlotFsm.STATE_HELD
 
 
 func slot_target(slot: StringName) -> ShSupportTarget:

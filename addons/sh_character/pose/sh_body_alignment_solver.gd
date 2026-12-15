@@ -66,6 +66,47 @@ static func compute_pelvis_offset(
 			horizontal_pull += Vector2(pull.x, pull.z)
 			horizontal_count += 1
 
+	# LOCKED hands contribute bounded upward lift and horizontal reach; SOFT_BRACE never pulls pelvis.
+	for hand_slot in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
+		if not receiver.has_active_or_releasing_pose(hand_slot):
+			continue
+		var weight := receiver.slot_weight(hand_slot)
+		if weight <= 0.0001:
+			continue
+		var active_target := receiver.slot_target(hand_slot)
+		if active_target != null and active_target.intent == ShSupportTarget.Intent.SOFT_BRACE:
+			continue
+
+		var chain := rig_profile.left_arm_bones if hand_slot == ShSupportTarget.SLOT_LEFT_HAND else rig_profile.right_arm_bones
+		if chain.size() < 3:
+			continue
+		var upper_idx := skeleton.find_bone(String(chain[0]))
+		var lower_idx := skeleton.find_bone(String(chain[1]))
+		var tip_idx := skeleton.find_bone(String(chain[2]))
+		if upper_idx < 0 or lower_idx < 0 or tip_idx < 0:
+			continue
+
+		var upper_pose := skeleton.get_bone_global_pose(upper_idx)
+		var lower_pose := skeleton.get_bone_global_pose(lower_idx)
+		var tip_pose := skeleton.get_bone_global_pose(tip_idx)
+		var palm_offset := rig_profile.contact_offset_for_slot(hand_slot)
+
+		var target_world := receiver.slot_world_transform(hand_slot)
+		var target_skel := skeleton_world_inv * target_world
+		var l1 := upper_pose.origin.distance_to(lower_pose.origin)
+		var l2 := lower_pose.origin.distance_to(tip_pose.origin)
+		var max_reach := (l1 + l2) * 0.985
+		var desired_wrist := target_skel.origin - tip_pose.basis * palm_offset.origin
+		var to_wrist := desired_wrist - upper_pose.origin
+		var dist := to_wrist.length()
+		if dist > max_reach and dist > 1e-5:
+			var pull := (to_wrist / dist) * (dist - max_reach) * weight
+			if pull.y > 0.0:
+				lift_needed = maxf(lift_needed, pull.y)
+			horizontal_pull += Vector2(pull.x, pull.z)
+			horizontal_count += 1
+
+	# When both feet and hands are LOCKED, feet govern downward drop and hands govern upward/horizontal reach.
 	var offset_y := drop_needed if drop_needed < 0.0 else lift_needed
 	offset_y = clampf(offset_y, -rig_profile.max_pelvis_drop, rig_profile.max_pelvis_lift)
 

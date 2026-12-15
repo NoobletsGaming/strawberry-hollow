@@ -37,7 +37,7 @@ func _run() -> void:
 	_check(_count_active_modifiers(skel_a) == 1, "actor A has exactly one active SkeletonModifier3D")
 	_check(_count_active_modifiers(skel_b) == 1, "actor B has exactly one active SkeletonModifier3D")
 	_check(presenter_a.pose_modifier != null and presenter_a.pose_receiver != null, "actor A exposes pose_modifier and pose_receiver")
-	_check(not presenter_a.pose_modifier.hand_ik_enabled, "hand IK stays disabled until Step 3")
+	_check(presenter_a.pose_modifier.body_alignment_enabled and presenter_a.pose_modifier.foot_ik_enabled and presenter_a.pose_modifier.hand_ik_enabled, "all ordered pose stages are active on Chibi")
 
 	# Verify idle sole measurement is finite and near ground y = 0.
 	var sole_sample := presenter_a.pose_modifier.measure_slot_contact_world(ShSupportTarget.SLOT_LEFT_FOOT)

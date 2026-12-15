@@ -64,5 +64,9 @@ static func _palm_offset_for_bone(skeleton: Skeleton3D, hand_bone: StringName) -
 	var idx := skeleton.find_bone(String(hand_bone))
 	if idx < 0:
 		return Transform3D.IDENTITY
-	# Default palm contact sits 3.5 cm distally along the hand bone until Step 3 refines palm rest basis.
-	return Transform3D(Basis.IDENTITY, Vector3(0.0, 0.035, 0.0))
+	var rest := skeleton.get_bone_global_rest(idx)
+	# Basis = rest.basis.inverse() aligns +Y of (bone_global * palm_offset) with outward normal
+	# and -Z with forward along fingers in the Revision 21 rest frame.
+	var palm_rest := rest.origin + Vector3(0.0, -0.035, 0.0)
+	var local_origin := rest.affine_inverse() * palm_rest
+	return Transform3D(rest.basis.inverse().orthonormalized(), local_origin)

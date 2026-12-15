@@ -143,8 +143,11 @@ func _solve_foot_ik(skeleton: Skeleton3D) -> void:
 	ShFootIKSolver.solve_feet(skeleton, rig_profile, receiver, skeleton_world.affine_inverse())
 
 
-func _solve_hand_ik(_skeleton: Skeleton3D) -> void:
-	pass
+func _solve_hand_ik(skeleton: Skeleton3D) -> void:
+	if rig_profile == null or receiver == null:
+		return
+	var skeleton_world := skeleton.get_global_transform_interpolated() if use_physics_interpolation else skeleton.global_transform
+	ShHandIKSolver.solve_hands(skeleton, rig_profile, receiver, skeleton_world.affine_inverse())
 
 
 func _record_post_write_measurements(skeleton: Skeleton3D) -> void:

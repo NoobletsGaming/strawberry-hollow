@@ -282,7 +282,7 @@ func _ready() -> void:
 		_pose_modifier.acting_adapter = _accessory_motion
 		_pose_modifier.body_alignment_enabled = true
 		_pose_modifier.foot_ik_enabled = true
-		_pose_modifier.hand_ik_enabled = false
+		_pose_modifier.hand_ik_enabled = true
 		_skeleton.add_child(_pose_modifier)
 		_ground_foot_sensor = ShGroundFootSensor.new()
 		_ground_foot_sensor.mode = ground_foot_mode as ShGroundFootSensor.Mode
