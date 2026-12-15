@@ -17,6 +17,8 @@ var acting_adapter: ShPoseActingAdapter
 var _pelvis_bone_idx: int = -1
 var _slot_tip_bones: Dictionary = {}
 var _bound_skeleton_id: int = 0
+var _last_pelvis_pose_position: Vector3 = Vector3.ZERO
+var _last_slot_world_contacts: Dictionary = {}
 
 
 func _init() -> void:
@@ -32,7 +34,13 @@ func on_character_reset() -> void:
 		receiver.on_reset()
 
 
+func last_pelvis_pose_position() -> Vector3:
+	return _last_pelvis_pose_position
+
+
 func measure_slot_contact_world(slot: StringName) -> Dictionary:
+	if _last_slot_world_contacts.has(slot):
+		return _last_slot_world_contacts[slot]
 	var skeleton := get_skeleton()
 	if skeleton == null or rig_profile == null:
 		return {"valid": false}
@@ -119,12 +127,20 @@ func _cache_bones(skeleton: Skeleton3D) -> void:
 			_slot_tip_bones[slot_name] = skeleton.find_bone(String(bone_name))
 
 
-func _solve_body_alignment(_skeleton: Skeleton3D) -> Vector3:
-	return Vector3.ZERO
+func _solve_body_alignment(skeleton: Skeleton3D) -> Vector3:
+	if rig_profile == null or receiver == null:
+		return Vector3.ZERO
+	var skeleton_world := skeleton.get_global_transform_interpolated() if use_physics_interpolation else skeleton.global_transform
+	return ShBodyAlignmentSolver.compute_pelvis_offset(
+		skeleton, rig_profile, receiver, skeleton_world.affine_inverse()
+	)
 
 
-func _solve_foot_ik(_skeleton: Skeleton3D) -> void:
-	pass
+func _solve_foot_ik(skeleton: Skeleton3D) -> void:
+	if rig_profile == null or receiver == null:
+		return
+	var skeleton_world := skeleton.get_global_transform_interpolated() if use_physics_interpolation else skeleton.global_transform
+	ShFootIKSolver.solve_feet(skeleton, rig_profile, receiver, skeleton_world.affine_inverse())
 
 
 func _solve_hand_ik(_skeleton: Skeleton3D) -> void:
@@ -132,18 +148,23 @@ func _solve_hand_ik(_skeleton: Skeleton3D) -> void:
 
 
 func _record_post_write_measurements(skeleton: Skeleton3D) -> void:
-	if receiver == null or rig_profile == null:
+	if _pelvis_bone_idx >= 0:
+		_last_pelvis_pose_position = skeleton.get_bone_pose_position(_pelvis_bone_idx)
+	if rig_profile == null:
 		return
 	var skeleton_world := skeleton.get_global_transform_interpolated() if use_physics_interpolation else skeleton.global_transform
 	for slot_name in ShSupportTarget.VALID_SLOTS:
-		var target := receiver.slot_target(slot_name)
-		if target == null:
-			continue
 		var tip_idx: int = _slot_tip_bones.get(slot_name, -1)
 		if tip_idx < 0:
 			continue
 		var bone_global := skeleton.get_bone_global_pose(tip_idx)
 		var offset := rig_profile.contact_offset_for_slot(slot_name)
-		var measured_world := (skeleton_world * (bone_global * offset)).origin
-		var target_world := receiver.slot_world_transform(slot_name).origin
-		receiver.record_measurement(slot_name, measured_world, target_world)
+		var world_contact := skeleton_world * (bone_global * offset)
+		_last_slot_world_contacts[slot_name] = {
+			"valid": true,
+			"transform": world_contact,
+			"position": world_contact.origin,
+		}
+		if receiver != null and receiver.slot_target(slot_name) != null:
+			var target_world := receiver.slot_world_transform(slot_name).origin
+			receiver.record_measurement(slot_name, world_contact.origin, target_world)

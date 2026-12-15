@@ -197,7 +197,13 @@ var _playback: AnimationNodeStateMachinePlayback
 var _stride_state := ChibiStrideStateScript.new()
 var _accessory_motion: ChibiAccessoryMotionScript
 var _pose_modifier: ShPoseModifier3D
-var ground_foot_mode: ChibiPosePreset.GroundFootMode = ChibiPosePreset.default_ground_foot_mode()
+var _ground_foot_sensor: ShGroundFootSensor
+var _skeleton: Skeleton3D
+var ground_foot_mode: ChibiPosePreset.GroundFootMode = ChibiPosePreset.default_ground_foot_mode():
+	set(value):
+		ground_foot_mode = value
+		if _ground_foot_sensor != null:
+			_ground_foot_sensor.mode = value as ShGroundFootSensor.Mode
 var pose_modifier: ShPoseModifier3D:
 	get:
 		return _pose_modifier
@@ -267,17 +273,20 @@ func _ready() -> void:
 	_playback.start(&"Locomotion", true)
 	_set_direction(Vector2(0.0, 1.0), 0.0, 0.0)
 	_set_locomotion_parameters(0.0)
-	var skeleton := model.get_node_or_null("Armature/Skeleton3D") as Skeleton3D
-	if skeleton != null:
+	_skeleton = model.get_node_or_null("Armature/Skeleton3D") as Skeleton3D
+	if _skeleton != null:
 		_accessory_motion = ChibiAccessoryMotionScript.new()
 		_pose_modifier = ShPoseModifier3D.new()
 		_pose_modifier.name = "PoseModifier"
-		_pose_modifier.rig_profile = ChibiPosePreset.build_rig_profile(skeleton)
+		_pose_modifier.rig_profile = ChibiPosePreset.build_rig_profile(_skeleton)
 		_pose_modifier.acting_adapter = _accessory_motion
-		_pose_modifier.body_alignment_enabled = false
-		_pose_modifier.foot_ik_enabled = false
+		_pose_modifier.body_alignment_enabled = true
+		_pose_modifier.foot_ik_enabled = true
 		_pose_modifier.hand_ik_enabled = false
-		skeleton.add_child(_pose_modifier)
+		_skeleton.add_child(_pose_modifier)
+		_ground_foot_sensor = ShGroundFootSensor.new()
+		_ground_foot_sensor.mode = ground_foot_mode as ShGroundFootSensor.Mode
+		_ground_foot_sensor.collision_mask = character.collision_mask
 	character.motion_updated.connect(_on_motion_updated)
 
 
@@ -286,6 +295,8 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	if delta <= 0.0:
 		delta = 1.0 / 60.0
 	if state.was_reset:
+		if _ground_foot_sensor != null and pose_receiver != null:
+			_ground_foot_sensor.clear(pose_receiver)
 		if _pose_modifier != null:
 			_pose_modifier.on_character_reset()
 		if _accessory_motion != null:
@@ -345,6 +356,17 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	_set_locomotion_parameters(state.speed, delta if state.grounded else 0.0)
 	_set_direction(direction, _stride_state.phase_total, state.speed)
 	_set_phase(_stride_state.phase)
+	if _ground_foot_sensor != null and _pose_modifier != null and _skeleton != null:
+		_ground_foot_sensor.mode = ground_foot_mode as ShGroundFootSensor.Mode
+		_ground_foot_sensor.update(
+			character,
+			_skeleton,
+			_pose_modifier.rig_profile,
+			_pose_modifier.receiver,
+			state,
+			_stride_state.phase,
+			cut_accent_stage != &""
+		)
 
 	if not _has_snapshot:
 		_has_snapshot = true

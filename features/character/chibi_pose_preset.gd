@@ -54,9 +54,10 @@ static func _sole_offset_for_bone(skeleton: Skeleton3D, foot_bone: StringName) -
 		return Transform3D.IDENTITY
 	var rest := skeleton.get_bone_global_rest(idx)
 	# Sole contact rests on y = 0.0 beneath the foot bone in skeleton rest pose.
+	# Basis = rest.basis.inverse() aligns +Y of (bone_global * sole_offset) with the sole normal.
 	var sole_rest := Vector3(rest.origin.x, 0.0, rest.origin.z + SOLE_MID_Z)
 	var local_origin := rest.affine_inverse() * sole_rest
-	return Transform3D(Basis.IDENTITY, local_origin)
+	return Transform3D(rest.basis.inverse().orthonormalized(), local_origin)
 
 
 static func _palm_offset_for_bone(skeleton: Skeleton3D, hand_bone: StringName) -> Transform3D:
