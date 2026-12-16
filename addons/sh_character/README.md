@@ -12,7 +12,7 @@ animation presentation to the caller.
 - No plugin registration or autoloads.
 
 The addon uses only Godot built-ins and `sh_fsm`. It is versioned independently
-at 0.4.0. The motor and pose modules have no persistence and write no files.
+at 0.5.0. The motor, pose, and traversal modules have no persistence and write no files.
 
 ## Install and use
 
@@ -178,6 +178,8 @@ calls valid. New independent facing and local snapshot fields are optional.
 Upgrading from 0.2.0 keeps jump timing and snapshot constructors compatible.
 Upgrading from 0.3.0 keeps existing motor scenes and APIs unchanged; the ordered
 pose and IK modules under `addons/sh_character/pose/` are opt-in.
+Upgrading from 0.4.0 keeps existing motor and pose scenes and APIs unchanged;
+adaptive traversal under `addons/sh_character/traversal/` is opt-in.
 
 ## Optional ordered pose and IK pass (`pose/`)
 
@@ -210,4 +212,40 @@ var target := ShSupportTarget.new(
 var token := receiver.acquire(target)
 receiver.update_local_transform(ShSupportTarget.SLOT_LEFT_HAND, token, next_local_transform)
 receiver.release(ShSupportTarget.SLOT_LEFT_HAND, token)
+```
+
+## Optional adaptive traversal (`traversal/`)
+
+`addons/sh_character/traversal/` provides generic physics-probed adaptive
+traversal for `ShCharacter3D`: two-hand Kong vault, one-hand Speed vault,
+two-hand pull-up mantle, jump-reachable ledge catch/hang/shimmy/climb-up, and
+airborne wall run / directional wall kick. `ShTraversalController` uses
+`ShFsmMachine` (`idle`, `vaulting`, `mantling`, `ledge_hanging`,
+`wall_running`), runs at `process_physics_priority = 3` (yielding to
+higher-priority station interactors), drives motion exclusively through
+`ShCharacter3D` external control, tracks moving supports in support-local space,
+and optionally submits `ShSupportTarget.Source.TRAVERSAL` hand locks to
+`ShPoseReceiver`.
+
+| Public class | Responsibility |
+| --- | --- |
+| `ShTraversalOffer` | Detached probe result (`Kind.NONE`, `VAULT_KONG`, `VAULT_SPEED`, `MANTLE`, `LEDGE_HANG`, `WALL_RUN`, or typed `rejection_reason`), weak support reference (`get_support_node()`), world contact/landing geometry, `hand_side`, `wall_side`, and support-local hand-plant transforms (`hand_left_local`, `hand_right_local`). Helpers: `is_valid()`, `is_vault()`, `is_wall_run()`, `rejected(reason)`. |
+| `ShVaultMantleProbe` | Stateless physics probe (`probe(character, approach_direction, collision_mask, allow_ledge_hang)`) validating front face, overhead ceiling, obstacle height/depth classification, apex and standing landing clearance, slope limits, and support-local hand frames. |
+| `ShWallRunProbe` | Stateless physics probe (`probe(character, approach_direction, collision_mask, blocked_support_id)`) validating airborne vertical side walls, floor clearance, upper wall continuation, approach angle/speed, and same-wall re-latch cooldowns. |
+| `ShTraversalController` | `Node` controller wiring `character_path`, optional `pose_receiver_owner_path`, and optional `external_priority_owner_path`. Exposes `probe_vault_or_mantle()`, `try_vault_or_mantle()`, `probe_wall_run()`, `try_wall_run()`, `try_wall_kick()`, `try_climb_from_ledge()`, `cancel_traversal()`, `is_traversal_active()`, `get_state_key()`, `get_active_kind()`, `get_active_kind_key()`, `get_traversal_progress()`, `get_hand_side()`, `get_wall_side()`, `get_shimmy_velocity()`, `get_shimmy_phase()`, `get_active_offer()`, `get_last_rejection_reason()`, `set_pose_receiver_override()`, and `clear_pose_receiver_override()`. |
+
+Signals on `ShTraversalController`:
+
+- `traversal_started(kind: ShTraversalOffer.Kind, offer: ShTraversalOffer)`
+- `traversal_finished(kind: ShTraversalOffer.Kind, reason: StringName)`
+- `traversal_rejected(reason: StringName)`
+
+```gdscript
+var traversal := ShTraversalController.new()
+character.add_child(traversal)
+traversal.character_path = traversal.get_path_to(character)
+# Optional: yield to a higher-priority station interactor exposing is_station_active()
+# traversal.external_priority_owner_path = traversal.get_path_to(station_interactor)
+if traversal.try_vault_or_mantle(Vector3.FORWARD):
+	print("Started traversal: %s" % traversal.get_active_kind_key())
 ```

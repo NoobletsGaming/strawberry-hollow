@@ -25,11 +25,14 @@ notes for that small course appear at the end of the turning section.
   walk at 1.8 m/s on the ground, or hold **Left Shift** (gamepad **LB**) to
   **Grip** and hold the rope swing. Full movement reaches 4.8 m/s. The touch
   stick uses the same speed range.
-- **Space** or gamepad **A** jumps. Hold **C** or **Ctrl**, or gamepad **B**, to
-  slide; press it shortly before landing from a jump to roll. On the rope swing,
-  press **Jump** while holding **Grip** for a 360° backflip launch, release
-  **Grip** before full swing for a shallow leap, or release **Grip** at full
-  swing/descending (or press **Slide**) for a clean fall.
+- **Space** or gamepad **A** jumps. Near a clear obstacle or ledge, **Jump**
+  also triggers vaulting, mantling, climbing up from a ledge hang, or kicking
+  off a wall run. Hold **C** or **Ctrl**, or gamepad **B**, to slide, cancel an
+  active traversal or drop from a ledge/wall run, or press it shortly before
+  landing from a jump to roll. On the rope swing, press **Jump** while holding
+  **Grip** for a 360° backflip launch, release **Grip** before full swing for a
+  shallow leap, or release **Grip** at full swing/descending (or press
+  **Slide**) for a clean fall.
 - The mouse starts captured on desktop. Hold **W** and turn the camera to
   steer. Mouse movement, right-stick look and touch look steer the same way
   as Rooftop Gym. Holding or releasing the right mouse button leaves steering
@@ -74,6 +77,34 @@ level ground. A tap is enough to jump and you can keep steering through
 the takeoff. If she reaches an edge during preparation, she jumps as the
 ground falls away.
 
+## Adaptive traversal
+
+Away from authored station interactions, Chibi responds to obstacles, ledges,
+and vertical walls through the generic `ShTraversalController` pipeline (driving
+`ShCharacter3D` external control with optional `#129` `ShPoseReceiver`
+`Source.TRAVERSAL` hand locks):
+
+- **Vault & Mantle (Zone 1: `VaultBar_Low`, `VaultBar_Med`, `VaultBar_High`)** —
+  Press **Jump** while approaching a clear obstacle. Low thin bars trigger a
+  two-hand **Kong Vault**, medium thin bars trigger a one-hand **Speed Vault**,
+  and taller or deeper ledges trigger a two-hand pull-up **Mantle** onto the top
+  surface. Blocked top clearance, steep surfaces, or unlandable tops safely
+  reject and keep ordinary movement control.
+- **Ledge Catch, Hang, Shimmy & Climb-Up (Zone 2: `LedgeFlat_180`)** — Jump
+  toward a higher reachable ledge to catch and hang with two-hand contact. Steer
+  left or right along the edge to **Shimmy**, press **Jump** (or steer forward)
+  to **Climb Up**, or press **Slide** (or steer away) to drop cleanly.
+- **Wall Run & Wall Kick (Zone 2: `WallRun_Left1`, `WallRun_Right1`,
+  `WallRun_LandingPad`)** — Jump alongside a tall vertical wall at running speed
+  while steering forward along it to latch into a **Wall Run**. Press **Jump**
+  mid-run to **Wall Kick** across to an opposite wall or landing pad; re-latching
+  the same wall is prevented until Chibi lands. Pressing **Slide**, steering
+  away, or running past the end of the wall exits cleanly.
+- **Station Priority, Cancellation & Reset** — Authored Rooftop Gym stations
+  (`ParkourStationInteractor`) always take priority over adaptive traversal.
+  Pressing **Slide**, resetting (`R` / `Back` / touch `Reset`), or losing the
+  supporting obstacle releases hand locks and restores normal control safely.
+
 ## Rooftop station support
 
 The New Chibi route keeps the Rooftop Gym fixtures for comparison. The player
@@ -101,9 +132,8 @@ with optional `#129` `ShPoseReceiver` foot/hand IK):
 - **Moving platform (`TranslatingPlatform`)** — Passive carry with stable idle
   footing and normal walk/jump departure.
 
-Tower climbing, `RotatingGrip`, swimming, and wind-tunnel launching remain
-deferred (freeform traversal and climbing are tracked in
-[#230](https://github.com/NoobletsGaming/strawberry-hollow/issues/230)).
+Crouch/crawl, tower climbing, `RotatingGrip`, swimming, and wind-tunnel
+launching remain deferred to follow-up work.
 Ordinary course collision still applies, and falling below the course or
 entering the pool safely returns Chibi to the authored start. The original
 **Rooftop Gym** and its multiplayer path remain unchanged.
