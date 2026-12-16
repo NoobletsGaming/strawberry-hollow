@@ -15,7 +15,7 @@ var _pulley: Node3D = null
 func _ready() -> void:
 	super._ready()
 	_build_visuals()
-	_update_capability_visuals()
+	_update_rope_visual()
 
 
 func _build_visuals() -> void:
@@ -97,6 +97,10 @@ func get_pulley_handle_world_pos() -> Vector3:
 	if _pulley != null:
 		return _pulley.to_global(Vector3(0.0, -0.76, 0.0))
 	return get_rope_world_pos_at_t(_rider_t) - Vector3(0.0, 0.76, 0.0)
+
+
+func get_pulley_node() -> Node3D:
+	return _pulley
 
 
 func _update_pulley_visual() -> void:

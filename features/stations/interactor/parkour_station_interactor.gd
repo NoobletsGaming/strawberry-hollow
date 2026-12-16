@@ -69,6 +69,32 @@ const POLE_HOP_MIN_ARC := 0.45
 const POLE_HOP_MAX_ARC := 1.05
 const TRAVERSAL_CONTACT_SLOP := 0.02
 const TRAVERSAL_PATH_SECTIONS := 6
+const LINE_HANG_CAPSULE_HEIGHT := 0.92
+const LINE_MAX_ENTRY_DISTANCE := 0.65
+const LINE_COOLDOWN_DROP := 0.50
+const LINE_COOLDOWN_SLOTH_JUMP := 0.45
+const LINE_COOLDOWN_ZIP_JUMP := 0.50
+const LINE_COOLDOWN_ZIP_END := 0.55
+const SLOTH_CRAWL_SPEED := 0.92
+const SLOTH_INPUT_THRESHOLD := 0.22
+const SLOTH_END_MARGIN := 0.24
+const SLOTH_CRAWL_CYCLE_METRES := 0.58
+const SLOTH_END_FORWARD_SPEED := 2.10
+const SLOTH_END_UP_SPEED := 2.30
+const SLOTH_JUMP_FORWARD_SPEED := 3.20
+const SLOTH_JUMP_UP_SPEED := 2.80
+const ZIP_MIN_SLOPE_ACCEL := 2.40
+const ZIP_ENTRY_SETTLE_DURATION := 0.22
+const ZIP_ENTRY_CATCH_DIP := 0.035
+const SLOTH_ENTRY_SETTLE_DURATION := 0.18
+const ZIP_END_MARGIN := 0.36
+const ZIP_JUMP_FORWARD_RATIO := 0.85
+const ZIP_JUMP_UP_SPEED := 4.40
+const ZIP_END_FORWARD_RATIO := 0.72
+const ZIP_END_UP_SPEED := 1.90
+const ZIP_FULL_SWING_PROGRESS := 0.50
+const ZIP_HAND_HALF_SPAN := 0.14
+const SLOTH_HAND_FORWARD_OFFSET := 0.08
 const MOVEMENT_MODE_LOCOMOTION := &"Locomotion"
 const MOVEMENT_MODE_TRAMPOLINE_COMPRESS := &"TrampolineCompress"
 const MOVEMENT_MODE_POLE_ATTRACT := &"PoleAttract"
@@ -76,6 +102,8 @@ const MOVEMENT_MODE_POLE_PERCH := &"PolePerch"
 const MOVEMENT_MODE_POLE_HOP := &"PoleHop"
 const MOVEMENT_MODE_BALANCE_BEAM := &"BalanceBeam"
 const MOVEMENT_MODE_BALANCE_ROPE := &"BalanceRope"
+const MOVEMENT_MODE_ZIP_LINE := &"ZipLine"
+const MOVEMENT_MODE_SLOTH_LINE := &"RopeLine"
 
 @export var character_path: NodePath
 @export var pose_receiver_owner_path: NodePath
@@ -89,8 +117,14 @@ var character: ShCharacter3D
 var trampoline_cooldown: float = 0.0
 var pole_cooldown: float = 0.0
 var beam_cooldown: float = 0.0
+var line_cooldown: float = 0.0
 var balance_progress: float = 0.0
 var balance_direction: float = 1.0
+var line_progress: float = 0.0
+var line_distance: float = 0.0
+var line_length: float = 0.0
+var zip_speed: float = 0.0
+var zip_swing_amount: float = 0.0
 var super_bounce_active: bool = false
 var super_bounce_grace_timer: float = 0.0
 var last_trampoline_velocity: float = 0.0
@@ -154,6 +188,14 @@ var _balance_entry_offset: Vector3 = Vector3.ZERO
 var _balance_entry_elapsed: float = 0.0
 var _balance_entry_duration: float = 0.0
 var _balance_entry_carry_speed: float = 0.0
+var _line_is_zip: bool = false
+var _line_facing_sign: float = 1.0
+var _line_time: float = 0.0
+var _line_zip_min: float = 3.80
+var _line_zip_max: float = 7.40
+var _line_crawl_phase: float = 0.0
+var _line_pose_support_id: int = 0
+var _line_entry_offset: Vector3 = Vector3.ZERO
 var _left_shift_key_down: bool = false
 var _gamepad_perch_hold_down: bool = false
 var _touch_perch_hold_down: bool = false
@@ -172,6 +214,8 @@ func _ready() -> void:
 	if is_instance_valid(character) and not character.motion_updated.is_connected(_on_character_motion_updated):
 		character.motion_updated.connect(_on_character_motion_updated)
 	_station_registry = ParkourStationRegistry.get_for_scene(_find_station_scene_root())
+	if is_instance_valid(character) and _station_registry != null:
+		_station_registry.register_actor_interactor(character, self)
 	_offer_resolver = ParkourStationOfferResolver.new()
 	_offer_resolver.name = "StationOfferResolver"
 	_offer_resolver.process_physics_priority = 2
@@ -182,6 +226,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_clear_perch_hold_inputs()
 	release_active_station(&"exited_tree")
+	if is_instance_valid(character) and _station_registry != null:
+		_station_registry.unregister_actor_interactor(character, self)
 	if is_instance_valid(character) and character.motion_updated.is_connected(_on_character_motion_updated):
 		character.motion_updated.disconnect(_on_character_motion_updated)
 	_station_registry = null
@@ -272,6 +318,10 @@ func get_movement_mode() -> StringName:
 		return MOVEMENT_MODE_BALANCE_BEAM
 	if _active_mode == int(ParkourStationOffer.Mode.BALANCE_ROPE):
 		return MOVEMENT_MODE_BALANCE_ROPE
+	if _active_mode == int(ParkourStationOffer.Mode.ZIP_LINE):
+		return MOVEMENT_MODE_ZIP_LINE
+	if _active_mode == int(ParkourStationOffer.Mode.SLOTH_LINE):
+		return MOVEMENT_MODE_SLOTH_LINE
 	return MOVEMENT_MODE_LOCOMOTION
 
 
@@ -305,6 +355,7 @@ func release_active_station(reason: StringName = &"cancelled") -> bool:
 		return false
 	var released_mode := _active_mode as ParkourStationOffer.Mode
 	var active_trampoline := get_active_support() as ParkourStationTrampolineSupport
+	var active_line := get_active_support() as ParkourStationLineSupport
 	var previous_perch_phase := perch_phase
 	var perch_release_pos := _perch_top_pos if previous_perch_phase == PerchPhase.PERCHING else Vector3.INF
 	var perch_release_vel := Vector3.ZERO
@@ -329,6 +380,18 @@ func release_active_station(reason: StringName = &"cancelled") -> bool:
 			perch_release_vel = Vector3.DOWN
 		else:
 			perch_release_vel = Vector3.ZERO
+	elif released_mode == ParkourStationOffer.Mode.ZIP_LINE \
+		or released_mode == ParkourStationOffer.Mode.SLOTH_LINE:
+		perch_release_pos = Vector3.INF
+		if reason == &"support_lost":
+			perch_release_vel = Vector3.DOWN * 1.5
+		elif reason == &"blocked":
+			perch_release_vel = Vector3.DOWN
+		elif reason == &"dropped" and released_mode == ParkourStationOffer.Mode.ZIP_LINE \
+			and active_line != null:
+			perch_release_vel = _perch_planar_dir(active_line.get_line_direction()) * zip_speed
+		else:
+			perch_release_vel = Vector3.ZERO
 	_active_mode = NO_ACTIVE_MODE
 	_active_support_ref = null
 	trampoline_phase = TrampolinePhase.NONE
@@ -343,9 +406,13 @@ func release_active_station(reason: StringName = &"cancelled") -> bool:
 	super_bounce_active = false
 	_reset_perch_runtime_state()
 	_reset_balance_runtime_state()
+	_reset_line_runtime_state()
 	_set_balance_presentation(false)
+	_set_hang_presentation(&"")
 	if active_trampoline != null:
 		active_trampoline.set_compression_depth(0.0)
+	if active_line != null:
+		active_line.notify_rider_release()
 	if is_instance_valid(character) and character.is_external_control_active() and reason != &"reset":
 		if released_mode == ParkourStationOffer.Mode.TRAMPOLINE:
 			character.end_external_control(Vector3.ZERO, _pad_rest_position())
@@ -499,6 +566,19 @@ func evaluate_station_offer(offer: ParkourStationOffer) -> ParkourStationEntryRe
 			if not _traversal_segment_clear(character.global_position, target, _balance_clearance_excludes(support)):
 				return ParkourStationEntryResult.reject(&"blocked")
 			return ParkourStationEntryResult.accept()
+		ParkourStationOffer.Mode.SLOTH_LINE, ParkourStationOffer.Mode.ZIP_LINE:
+			var support := offer.support as ParkourStationLineSupport
+			if support == null:
+				return ParkourStationEntryResult.reject(&"invalid_support")
+			if line_cooldown > 0.0 or support.is_line_occupied():
+				return ParkourStationEntryResult.reject(&"cooldown_or_occupied")
+			var plan := support.make_line_entry_plan(offer.contact)
+			if not plan.valid:
+				return ParkourStationEntryResult.reject(&"invalid_contact")
+			if character.global_position.distance_to(plan.target_feet) > LINE_MAX_ENTRY_DISTANCE \
+				or not _traversal_segment_clear(character.global_position, plan.target_feet, [], LINE_HANG_CAPSULE_HEIGHT):
+				return ParkourStationEntryResult.reject(&"blocked")
+			return ParkourStationEntryResult.accept()
 		_:
 			return ParkourStationEntryResult.reject(&"unsupported_mode")
 
@@ -524,6 +604,7 @@ func _physics_process(delta: float) -> void:
 	trampoline_cooldown = maxf(0.0, trampoline_cooldown - delta)
 	pole_cooldown = maxf(0.0, pole_cooldown - delta)
 	beam_cooldown = maxf(0.0, beam_cooldown - delta)
+	line_cooldown = maxf(0.0, line_cooldown - delta)
 	var was_in_exclusive_mode := get_movement_mode() != MOVEMENT_MODE_LOCOMOTION
 	var jump_pressed_now := character.was_jump_pressed_last_tick()
 	_update_active_station(delta)
@@ -574,6 +655,10 @@ func _update_active_station(delta: float) -> void:
 		_update_balance_station(delta, false)
 	elif _active_mode == int(ParkourStationOffer.Mode.BALANCE_ROPE):
 		_update_balance_station(delta, true)
+	elif _active_mode == int(ParkourStationOffer.Mode.ZIP_LINE):
+		_update_zip_line(delta)
+	elif _active_mode == int(ParkourStationOffer.Mode.SLOTH_LINE):
+		_update_sloth_line(delta)
 
 
 func _update_trampoline_compressing(delta: float, support: ParkourStationTrampolineSupport) -> void:
@@ -714,6 +799,8 @@ func _commit_station_offer(offer: ParkourStationOffer) -> bool:
 			return _commit_perch_offer(offer, offer.support as ParkourStationPerchSupport)
 		ParkourStationOffer.Mode.BALANCE_BEAM, ParkourStationOffer.Mode.BALANCE_ROPE:
 			return _commit_balance_offer(offer, offer.support as ParkourStationBalanceSupport)
+		ParkourStationOffer.Mode.SLOTH_LINE, ParkourStationOffer.Mode.ZIP_LINE:
+			return _commit_line_offer(offer, offer.support as ParkourStationLineSupport)
 	return false
 
 
@@ -900,6 +987,22 @@ func _reset_balance_runtime_state() -> void:
 	_balance_entry_elapsed = 0.0
 	_balance_entry_duration = 0.0
 	_balance_entry_carry_speed = 0.0
+
+
+func _reset_line_runtime_state() -> void:
+	line_progress = 0.0
+	line_distance = 0.0
+	line_length = 0.0
+	zip_speed = 0.0
+	zip_swing_amount = 0.0
+	_line_is_zip = false
+	_line_facing_sign = 1.0
+	_line_time = 0.0
+	_line_zip_min = 3.80
+	_line_zip_max = 7.40
+	_line_crawl_phase = 0.0
+	_line_pose_support_id = 0
+	_line_entry_offset = Vector3.ZERO
 
 
 func _commit_perch_offer(
@@ -1682,6 +1785,284 @@ func _set_balance_presentation(active: bool, walk_phase: float = -1.0) -> void:
 		presenter.call("set_balance_presentation", active, walk_phase)
 
 
+func _set_hang_presentation(mode: StringName = &"", phase_or_swing: float = 0.0) -> void:
+	var presenter: Node = null
+	if not pose_receiver_owner_path.is_empty():
+		presenter = get_node_or_null(pose_receiver_owner_path)
+	elif is_instance_valid(character):
+		presenter = character.get_node_or_null("AnimationPresenter")
+	if is_instance_valid(presenter) and presenter.has_method("set_hang_presentation"):
+		presenter.call("set_hang_presentation", mode, phase_or_swing)
+
+
+func _commit_line_offer(
+	offer: ParkourStationOffer,
+	support: ParkourStationLineSupport
+) -> bool:
+	if offer == null or offer.contact == null or support == null or not is_instance_valid(character):
+		return false
+	var plan := support.make_line_entry_plan(offer.contact)
+	if not plan.valid \
+		or character.global_position.distance_to(plan.target_feet) > LINE_MAX_ENTRY_DISTANCE \
+		or not _traversal_segment_clear(character.global_position, plan.target_feet, [], LINE_HANG_CAPSULE_HEIGHT):
+		return false
+	var entry_planar_speed := Vector2(character.velocity.x, character.velocity.z).length()
+	var start_pos := character.global_position
+	if has_active_station():
+		release_active_station(&"interrupted")
+	if not character.begin_external_control(false, Vector3.INF, LINE_HANG_CAPSULE_HEIGHT):
+		return false
+
+	_active_mode = int(offer.mode)
+	_active_support_ref = weakref(support)
+	_line_is_zip = offer.mode == ParkourStationOffer.Mode.ZIP_LINE
+	line_length = plan.length
+	if _line_is_zip:
+		line_distance = clampf(plan.progress * line_length, 0.15, maxf(0.15, line_length - 0.95))
+	else:
+		line_distance = clampf(plan.progress * line_length, 0.28, maxf(0.28, line_length - 0.28))
+	line_progress = clampf(line_distance / maxf(line_length, 0.001), 0.0, 1.0)
+	_line_time = 0.0
+	_line_crawl_phase = 0.0
+	_line_pose_support_id = 0
+	_line_zip_min = plan.speed_limits.x
+	_line_zip_max = plan.speed_limits.y
+	zip_speed = clampf(entry_planar_speed, _line_zip_min, _line_zip_max)
+	zip_swing_amount = 0.0
+
+	var line_xz := _perch_planar_dir(plan.direction)
+	if line_xz.is_zero_approx():
+		line_xz = _actor_planar_forward()
+	_line_facing_sign = 1.0 if (_line_is_zip or _actor_planar_forward().dot(line_xz) >= 0.0) else -1.0
+
+	support.notify_rider_attach(line_progress)
+	var target_feet := support.get_line_feet_at(line_progress, _line_is_zip)
+	_line_entry_offset = start_pos - target_feet
+	var initial_vel := line_xz * (zip_speed if _line_is_zip else 0.0)
+	character.step_external_motion(start_pos, initial_vel, line_xz * _line_facing_sign, 0.0, false)
+	if _line_is_zip:
+		_set_hang_presentation(&"zip_glide", zip_swing_amount)
+	else:
+		_set_hang_presentation(&"sloth_hang")
+	_update_line_pose_targets(support, _line_is_zip)
+	station_entered.emit(offer.mode, support)
+	return true
+
+
+func _update_zip_line(delta: float) -> void:
+	var support := get_active_support() as ParkourStationLineSupport
+	var capability := support as ParkourStationCapability
+	if support == null or not support.is_available() \
+		or (capability != null and not capability.enabled):
+		line_cooldown = LINE_COOLDOWN_DROP
+		release_active_station(&"support_lost")
+		return
+	if character.was_jump_pressed_last_tick():
+		_finish_zip_line(support, true)
+		return
+	if character.was_slide_pressed_last_tick():
+		_drop_from_line(support, true)
+		return
+
+	var line_dir := support.get_line_direction()
+	var line_xz := _perch_planar_dir(line_dir)
+	if line_xz.is_zero_approx():
+		line_xz = _actor_planar_forward()
+	_line_time += delta
+	var slope_accel := maxf(ZIP_MIN_SLOPE_ACCEL, -line_dir.y * character.gravity)
+	zip_speed = clampf(zip_speed + slope_accel * delta, _line_zip_min, _line_zip_max)
+	line_distance += zip_speed * delta
+	line_progress = clampf(line_distance / maxf(line_length, 0.001), 0.0, 1.0)
+	if line_distance >= line_length - ZIP_END_MARGIN:
+		_finish_zip_line(support, false)
+		return
+
+	var target_feet := support.get_line_feet_at(line_progress, true)
+	var next_feet := target_feet
+	if _line_time < ZIP_ENTRY_SETTLE_DURATION:
+		var entry_t := smoothstep(0.0, 1.0, _line_time / ZIP_ENTRY_SETTLE_DURATION)
+		var catch_dip := Vector3.DOWN * (sin(PI * entry_t) * ZIP_ENTRY_CATCH_DIP)
+		next_feet = target_feet + _line_entry_offset * (1.0 - entry_t) + catch_dip
+	if not _traversal_segment_clear(character.global_position, next_feet, [], LINE_HANG_CAPSULE_HEIGHT):
+		line_cooldown = LINE_COOLDOWN_DROP
+		release_active_station(&"blocked")
+		return
+
+	support.set_rider_progress(line_progress)
+	zip_swing_amount = _compute_zip_swing_amount(line_progress)
+	character.step_external_motion(next_feet, line_xz * zip_speed, line_xz, 0.0, false)
+	_set_hang_presentation(&"zip_glide", zip_swing_amount)
+	_update_line_pose_targets(support, true)
+
+
+func _finish_zip_line(support: ParkourStationLineSupport, jumped_off: bool) -> void:
+	var dir := _actor_planar_forward()
+	if is_instance_valid(support):
+		var line_xz := _perch_planar_dir(support.get_line_direction())
+		if not line_xz.is_zero_approx():
+			dir = line_xz
+	var fwd_mult := ZIP_JUMP_FORWARD_RATIO if jumped_off else ZIP_END_FORWARD_RATIO
+	var up_vel := ZIP_JUMP_UP_SPEED if jumped_off else ZIP_END_UP_SPEED
+	var launch_vel := Vector3(dir.x * zip_speed * fwd_mult, up_vel, dir.z * zip_speed * fwd_mult)
+	line_cooldown = LINE_COOLDOWN_ZIP_JUMP if jumped_off else LINE_COOLDOWN_ZIP_END
+	character.launch(launch_vel, Vector3.INF, 0.0 if jumped_off else 0.22)
+	release_active_station(&"jumped" if jumped_off else &"completed")
+
+
+func _update_sloth_line(delta: float) -> void:
+	var support := get_active_support() as ParkourStationLineSupport
+	var capability := support as ParkourStationCapability
+	if support == null or not support.is_available() \
+		or (capability != null and not capability.enabled):
+		line_cooldown = LINE_COOLDOWN_DROP
+		release_active_station(&"support_lost")
+		return
+	if character.was_jump_pressed_last_tick():
+		_jump_off_sloth_line()
+		return
+	if character.was_slide_pressed_last_tick():
+		_drop_from_line(support, false)
+		return
+
+	var line_dir := support.get_line_direction()
+	var line_xz := _perch_planar_dir(line_dir)
+	if line_xz.is_zero_approx():
+		line_xz = _actor_planar_forward()
+	var wish := character.get_intent_direction()
+	var along := clampf(wish.dot(line_xz), -1.0, 1.0)
+	var step_dir := 1.0 if along > SLOTH_INPUT_THRESHOLD else (-1.0 if along < -SLOTH_INPUT_THRESHOLD else 0.0)
+
+	_line_time += delta
+	if step_dir != 0.0:
+		_line_facing_sign = step_dir
+	line_distance = clampf(line_distance + step_dir * SLOTH_CRAWL_SPEED * delta, 0.0, line_length)
+	line_progress = clampf(line_distance / maxf(line_length, 0.001), 0.0, 1.0)
+
+	if line_distance <= SLOTH_END_MARGIN or line_distance >= line_length - SLOTH_END_MARGIN:
+		var exit_sign := 1.0 if line_distance >= line_length - SLOTH_END_MARGIN else -1.0
+		var launch_vel := line_xz * (exit_sign * SLOTH_END_FORWARD_SPEED) + Vector3.UP * SLOTH_END_UP_SPEED
+		line_cooldown = LINE_COOLDOWN_DROP
+		character.launch(launch_vel)
+		release_active_station(&"completed")
+		return
+
+	var target_feet := support.get_line_feet_at(line_progress, false)
+	var next_feet := target_feet
+	if _line_time < SLOTH_ENTRY_SETTLE_DURATION:
+		var entry_t := smoothstep(0.0, 1.0, _line_time / SLOTH_ENTRY_SETTLE_DURATION)
+		next_feet = target_feet + _line_entry_offset * (1.0 - entry_t)
+	if not _traversal_segment_clear(character.global_position, next_feet, [], LINE_HANG_CAPSULE_HEIGHT):
+		line_cooldown = LINE_COOLDOWN_DROP
+		release_active_station(&"blocked")
+		return
+
+	support.set_rider_progress(line_progress)
+	var face := line_xz * _line_facing_sign
+	var crawling := absf(step_dir) > 0.5
+	if crawling:
+		_line_crawl_phase = fposmod(_line_crawl_phase + (SLOTH_CRAWL_SPEED * delta) / SLOTH_CRAWL_CYCLE_METRES, 1.0)
+		_set_hang_presentation(&"sloth_crawl", _line_crawl_phase)
+	else:
+		_set_hang_presentation(&"sloth_hang")
+	character.step_external_motion(next_feet, line_xz * (step_dir * SLOTH_CRAWL_SPEED), face, 0.0, false)
+	_update_line_pose_targets(support, false)
+
+
+func _jump_off_sloth_line() -> void:
+	var fwd := _actor_planar_forward()
+	var launch_vel := fwd * SLOTH_JUMP_FORWARD_SPEED + Vector3.UP * SLOTH_JUMP_UP_SPEED
+	line_cooldown = LINE_COOLDOWN_SLOTH_JUMP
+	character.launch(launch_vel)
+	release_active_station(&"jumped")
+
+
+func _drop_from_line(_support: ParkourStationLineSupport, _is_zip: bool) -> void:
+	line_cooldown = LINE_COOLDOWN_DROP
+	release_active_station(&"dropped")
+
+
+func _compute_zip_swing_amount(progress: float) -> float:
+	var ramp_progress := smoothstep(0.0, ZIP_FULL_SWING_PROGRESS, clampf(progress, 0.0, 1.0))
+	var ramp_time := smoothstep(0.0, ZIP_ENTRY_SETTLE_DURATION, _line_time)
+	return clampf(ramp_progress * ramp_time, 0.0, 1.0)
+
+
+func _update_line_pose_targets(support: ParkourStationLineSupport, is_zip: bool) -> void:
+	var receiver := get_pose_receiver()
+	if receiver == null or support == null:
+		return
+	var support_node: Node3D = support
+	if is_zip:
+		var pulley := support.get_pulley_node()
+		if is_instance_valid(pulley) and pulley.is_inside_tree():
+			support_node = pulley
+	if not is_instance_valid(support_node) or not support_node.is_inside_tree():
+		return
+
+	var support_id := support_node.get_instance_id()
+	var support_changed := support_id != _line_pose_support_id
+	var support_inv := support_node.global_transform.affine_inverse()
+	var frame := Engine.get_physics_frames()
+	var line_xz := _perch_planar_dir(support.get_line_direction())
+	if line_xz.is_zero_approx():
+		line_xz = _actor_planar_forward()
+
+	for side in 2:
+		var slot := ShSupportTarget.SLOT_LEFT_HAND if side == 0 else ShSupportTarget.SLOT_RIGHT_HAND
+		var side_sign := -1.0 if side == 0 else 1.0
+		var palm_world := Vector3.ZERO
+		var world_basis := Basis.IDENTITY
+		var pole_world := Vector3.DOWN
+
+		if is_zip:
+			var right := line_xz.cross(Vector3.UP).normalized()
+			var half_span := minf(ZIP_HAND_HALF_SPAN, maxf(0.06, support.get_pulley_handle_half_width() - 0.04))
+			var handle_world := support.get_pulley_handle_world_pos()
+			palm_world = handle_world + right * (side_sign * half_span) + Vector3.DOWN * 0.025
+			world_basis = ShTwoBoneIK.basis_from_forward_up(line_xz, Vector3.UP)
+			pole_world = (Vector3.DOWN * 0.70 - line_xz * 0.50 + right * (side_sign * 0.35)).normalized()
+		else:
+			var face := line_xz * _line_facing_sign
+			var right := face.cross(Vector3.UP).normalized()
+			var rope_world := support.get_rope_world_pos_at_t(line_progress)
+			var sloth_entry_offset := Vector3.ZERO
+			if _line_time < SLOTH_ENTRY_SETTLE_DURATION:
+				var entry_t := smoothstep(0.0, 1.0, _line_time / SLOTH_ENTRY_SETTLE_DURATION)
+				sloth_entry_offset = _line_entry_offset * (1.0 - entry_t)
+			var rope_r := support.get_line_rope_radius()
+			var crawl_reach := sin(_line_crawl_phase * TAU) * 0.055 * side_sign if _line_crawl_phase > 0.0 else 0.0
+			palm_world = rope_world + sloth_entry_offset \
+				+ face * (SLOTH_HAND_FORWARD_OFFSET + crawl_reach) \
+				+ right * (side_sign * (rope_r + 0.012)) \
+				- Vector3.UP * 0.012
+			world_basis = ShTwoBoneIK.basis_from_forward_up(face, Vector3.UP)
+			pole_world = (Vector3.DOWN * 0.65 - face * 0.45 + right * (side_sign * 0.40)).normalized()
+
+		var local_contact := support_inv * Transform3D(world_basis, palm_world)
+		var pole_local := (support_inv.basis * pole_world).normalized()
+		var target := ShSupportTarget.new(
+			slot,
+			support_node,
+			local_contact,
+			ShSupportTarget.Intent.LOCKED,
+			ShSupportTarget.Source.STATION,
+			0,
+			-1,
+			pole_local,
+			1.0
+		)
+		var token := int(_held_pose_tokens.get(slot, 0))
+		if not support_changed and token > 0 and receiver.slot_token(slot) == token:
+			receiver.update_target(slot, token, target)
+		else:
+			_release_pose_slot(receiver, slot)
+			var new_token := receiver.acquire(target, frame)
+			if new_token > 0:
+				_held_pose_tokens[slot] = new_token
+
+	_line_pose_support_id = support_id
+
+
 func _balance_clearance_excludes(support: ParkourStationBalanceSupport) -> Array[RID]:
 	var excludes: Array[RID] = []
 	if not is_instance_valid(support):
@@ -1701,17 +2082,21 @@ func _balance_clearance_excludes(support: ParkourStationBalanceSupport) -> Array
 func _traversal_segment_clear(
 	from_feet: Vector3,
 	to_feet: Vector3,
-	extra_exclude: Array[RID] = []
+	extra_exclude: Array[RID] = [],
+	capsule_height_override: float = -1.0
 ) -> bool:
 	if not is_instance_valid(character) or character.get_world_3d() == null:
 		return false
 	var standing_radius := character.get_standing_capsule_radius()
 	var standing_height := character.get_standing_capsule_height()
+	var effective_height := standing_height
+	if is_finite(capsule_height_override) and capsule_height_override > 0.0:
+		effective_height = clampf(capsule_height_override, standing_radius * 2.0, standing_height)
 	var radius := maxf(0.05, standing_radius - TRAVERSAL_CONTACT_SLOP)
-	var height := maxf(radius * 2.0, standing_height - TRAVERSAL_CONTACT_SLOP * 2.0)
+	var height := maxf(radius * 2.0, effective_height - TRAVERSAL_CONTACT_SLOP * 2.0)
 	_traversal_capsule.radius = radius
 	_traversal_capsule.height = height
-	var offset := Vector3.UP * (standing_height * 0.5)
+	var offset := Vector3.UP * (effective_height * 0.5)
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _traversal_capsule
 	query.transform = Transform3D(Basis.IDENTITY, from_feet + offset)
@@ -1870,6 +2255,7 @@ func _on_character_motion_updated(state: ShCharacterSnapshot) -> void:
 	trampoline_cooldown = 0.0
 	pole_cooldown = 0.0
 	beam_cooldown = 0.0
+	line_cooldown = 0.0
 	trampoline_pump_tier = 0
 	trampoline_compression_duration = 0.0
 	trampoline_compression_depth = 0.0
@@ -1885,7 +2271,9 @@ func _on_character_motion_updated(state: ShCharacterSnapshot) -> void:
 	_trampoline_lift_pending = false
 	_reset_perch_runtime_state()
 	_reset_balance_runtime_state()
+	_reset_line_runtime_state()
 	_set_balance_presentation(false)
+	_set_hang_presentation(&"")
 
 
 func _release_tracked_pose_tokens() -> void:
@@ -1920,6 +2308,8 @@ func _resolve_character() -> void:
 func _get_station_registry() -> ParkourStationRegistry:
 	if _station_registry == null and is_inside_tree():
 		_station_registry = ParkourStationRegistry.get_for_scene(_find_station_scene_root())
+		if is_instance_valid(character) and _station_registry != null:
+			_station_registry.register_actor_interactor(character, self)
 	return _station_registry
 
 

@@ -60,6 +60,9 @@ const MODEL_CLIPS: Dictionary = {
 	&"LandRoll": &"Anim_Chibi_LandRoll",
 	&"BeamIdle": &"Anim_Chibi_BeamIdle",
 	&"BeamWalk": &"Anim_Chibi_BeamWalk",
+	&"ZipGlide": &"Anim_Chibi_ZipGlide",
+	&"SlothHang": &"Anim_Chibi_SlothHang",
+	&"SlothCrawl": &"Anim_Chibi_SlothCrawl",
 }
 const UAL_CLIPS: Dictionary = {
 	&"Pivot_Left": &"Turn90_L",
@@ -160,10 +163,10 @@ const LOOPING_CLIPS: Array[StringName] = [
 	&"Jog_FL", &"Jog_FR", &"Jog_BL", &"Jog_BR",
 	&"Run_Fwd", &"Run_Back", &"Run_Left", &"Run_Right",
 	&"Run_FL", &"Run_FR", &"Run_BL", &"Run_BR",
-	&"Jump", &"Slide", &"BeamIdle", &"BeamWalk",
+	&"Jump", &"Slide", &"BeamIdle", &"BeamWalk", &"ZipGlide", &"SlothHang", &"SlothCrawl",
 ]
 const OPTIONAL_POSE_CLIP_NAMES: Array[StringName] = [
-	&"BeamIdle", &"BeamWalk",
+	&"BeamIdle", &"BeamWalk", &"ZipGlide", &"SlothHang", &"SlothCrawl",
 ]
 const BASE_CLIP_NAMES: Array[StringName] = [
 	&"Idle", &"Run_Fwd", &"Walk_Fwd", &"Jog_Fwd",
@@ -253,6 +256,9 @@ var _requested_state: StringName = &"Locomotion"
 var _balance_pose_active := false
 var _balance_walk_active := false
 var _balance_walk_phase := 0.0
+var _hang_pose_mode: StringName = &""
+var _hang_swing_amount := 0.0
+var _hang_crawl_phase := -1.0
 
 
 ## Optional posture override for narrow-surface balancing when the model provides
@@ -266,6 +272,24 @@ func set_balance_presentation(active: bool, walk_phase: float = -1.0) -> void:
 	_balance_walk_active = walk_phase >= 0.0
 	if _balance_walk_active:
 		_balance_walk_phase = fposmod(walk_phase, 1.0)
+
+
+## Optional posture override for overhead glide or hang traversal when the model provides
+## ZipGlide, SlothHang, or SlothCrawl clips.
+## `mode`: `&"zip_glide"`, `&"sloth_hang"`, `&"sloth_crawl"`, or `&""` (off).
+## `phase_or_swing`: for `&"zip_glide"`, normalized 0..1 flying/paragliding leg swing amount;
+## for `&"sloth_crawl"`, normalized 0..1 crawl cycle phase (< 0 lets the clip loop freely).
+func set_hang_presentation(mode: StringName = &"", phase_or_swing: float = 0.0) -> void:
+	_hang_pose_mode = mode
+	if mode == &"zip_glide":
+		_hang_swing_amount = clampf(phase_or_swing, 0.0, 1.0)
+		_hang_crawl_phase = -1.0
+	elif mode == &"sloth_crawl":
+		_hang_swing_amount = 0.0
+		_hang_crawl_phase = fposmod(phase_or_swing, 1.0) if phase_or_swing >= 0.0 else -1.0
+	else:
+		_hang_swing_amount = 0.0
+		_hang_crawl_phase = -1.0
 
 
 func _ready() -> void:
@@ -351,6 +375,9 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_balance_pose_active = false
 		_balance_walk_active = false
 		_balance_walk_phase = 0.0
+		_hang_pose_mode = &""
+		_hang_swing_amount = 0.0
+		_hang_crawl_phase = -1.0
 		_stride_state.reset()
 		_set_locomotion_parameters(0.0)
 		_set_phase(0.0)
@@ -372,6 +399,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	var cycle_distance := _cycle_distance_for(state, cycle_direction)
 	_stride_state.update(state, delta, cycle_distance)
 	if _accessory_motion != null:
+		_accessory_motion.hang_glide_swing = _hang_swing_amount if _hang_pose_mode == &"zip_glide" else 0.0
 		_accessory_motion.update_motion(
 			state, wind_velocity, _stride_state.phase, delta, _travel_yaw_offset, visible_yaw_delta
 		)
@@ -428,6 +456,14 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		desired_state = &"LandRoll"
 	elif state.sliding:
 		desired_state = &"Slide"
+	elif _hang_pose_mode == &"zip_glide" and local_animation_library.has_animation(&"ZipGlide"):
+		desired_state = &"ZipGlide"
+	elif _hang_pose_mode == &"sloth_crawl" and local_animation_library.has_animation(&"SlothCrawl"):
+		desired_state = &"SlothCrawl"
+		if _hang_crawl_phase >= 0.0:
+			animation_tree.set("parameters/SlothCrawl/Phase/seek_request", _hang_crawl_phase)
+	elif _hang_pose_mode == &"sloth_hang" and local_animation_library.has_animation(&"SlothHang"):
+		desired_state = &"SlothHang"
 	elif not state.grounded:
 		var rising := state.vertical_speed > AIRBORNE_SPEED_EPSILON
 		var started_jump := state.just_jumped or (rising and (_was_grounded or current == &"JumpStart"))
@@ -442,7 +478,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		desired_state = &"Locomotion"
 	elif not _was_grounded:
 		desired_state = &"Land"
-	elif current in [&"Slide", &"LandRoll", &"BeamIdle", &"BeamWalk"]:
+	elif current in [&"Slide", &"LandRoll", &"BeamIdle", &"BeamWalk", &"ZipGlide", &"SlothHang", &"SlothCrawl"]:
 		desired_state = &"Locomotion"
 	elif current == &"Land":
 		desired_state = &"Locomotion" if timed_return else &"Land"
@@ -893,7 +929,8 @@ func _update_cut_accent(
 	state: ShCharacterSnapshot, intent: Vector3, delta: float
 ) -> void:
 	_cut_cooldown = maxf(_cut_cooldown - delta, 0.0)
-	if not state.grounded or state.sliding or state.rolling or _balance_pose_active or intent.length() < 0.05:
+	if not state.grounded or state.sliding or state.rolling or _balance_pose_active \
+			or not _hang_pose_mode.is_empty() or intent.length() < 0.05:
 		_abort_cut_overlays()
 		return
 	var heading := intent.normalized()
@@ -1058,6 +1095,22 @@ func _build_animation_graph() -> AnimationNodeStateMachine:
 		beam_walk.connect_node(&"output", 0, &"Phase")
 		graph.add_node(&"BeamWalk", beam_walk, Vector2(500.0, -40.0))
 		state_names.append(&"BeamWalk")
+	if local_animation_library.has_animation(&"ZipGlide"):
+		graph.add_node(&"ZipGlide", _animation(&"chibi/ZipGlide"), Vector2(740.0, -140.0))
+		state_names.append(&"ZipGlide")
+	if local_animation_library.has_animation(&"SlothHang"):
+		graph.add_node(&"SlothHang", _animation(&"chibi/SlothHang"), Vector2(740.0, -40.0))
+		state_names.append(&"SlothHang")
+	if local_animation_library.has_animation(&"SlothCrawl"):
+		var sloth_crawl := AnimationNodeBlendTree.new()
+		sloth_crawl.add_node(&"Anim", _animation(&"chibi/SlothCrawl", true), Vector2(-180.0, 0.0))
+		var sloth_phase := AnimationNodeTimeSeek.new()
+		sloth_phase.explicit_elapse = false
+		sloth_crawl.add_node(&"Phase", sloth_phase, Vector2(40.0, 0.0))
+		sloth_crawl.connect_node(&"Phase", 0, &"Anim")
+		sloth_crawl.connect_node(&"output", 0, &"Phase")
+		graph.add_node(&"SlothCrawl", sloth_crawl, Vector2(980.0, -40.0))
+		state_names.append(&"SlothCrawl")
 	for action_name: StringName in ACTION_STATES:
 		if not local_animation_library.has_animation(action_name):
 			continue
@@ -1181,7 +1234,11 @@ func _add_transition(
 	to: StringName
 ) -> void:
 	var transition := AnimationNodeStateMachineTransition.new()
-	if to == &"JumpStart":
+	var from_sloth := from in [&"SlothHang", &"SlothCrawl"]
+	var to_sloth := to in [&"SlothHang", &"SlothCrawl"]
+	if from_sloth != to_sloth:
+		transition.xfade_time = 0.0
+	elif to == &"JumpStart":
 		transition.xfade_time = TAKEOFF_BLEND_TIME
 	elif to in [&"BeamIdle", &"BeamWalk"] and not (from in [&"BeamIdle", &"BeamWalk"]):
 		transition.xfade_time = BALANCE_BLEND_TIME

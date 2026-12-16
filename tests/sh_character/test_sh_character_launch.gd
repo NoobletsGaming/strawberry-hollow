@@ -473,6 +473,21 @@ func _test_external_control_end_and_reset(world: Node3D) -> void:
 		"end_external_control() exits cleanly after start_pos check")
 	await _ticks(3)
 
+	# begin_external_control() optional capsule_height + launch() compact_hold_seconds
+	_check(character.begin_external_control(false, Vector3(-48.0, 0.5, 0.0), 0.92),
+		"begin_external_control() accepts optional compact capsule_height")
+	_check(absf(_capsule(character).height - 0.92) < 0.005,
+		"begin_external_control() applies requested compact capsule_height (%.2f)" % _capsule(character).height)
+	_check(character.launch(Vector3(0.0, 2.0, -3.0), Vector3.INF, 0.15),
+		"launch() accepts optional compact_hold_seconds from external control")
+	await _ticks(3)
+	_check(absf(_capsule(character).height - 0.92) < 0.005,
+		"launch(compact_hold_seconds) preserves compact capsule during hold window")
+	await _ticks(12)
+	_check(absf(_capsule(character).height - character.get_standing_capsule_height()) < 0.005,
+		"launch(compact_hold_seconds) restores standing capsule once hold expires in clear space")
+	await _ticks(4)
+
 	# reset_to() during EXTERNAL_KEY clears external control and jump_anticipation
 	_check(character.begin_external_control(true),
 		"reset_to fixture enters external control")

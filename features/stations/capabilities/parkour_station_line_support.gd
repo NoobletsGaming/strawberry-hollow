@@ -41,6 +41,22 @@ func get_line_grab_connector_world(progress: float) -> Vector3:
 	return get_rope_world_pos_at_t(progress)
 
 
+func get_pulley_handle_world_pos() -> Vector3:
+	return get_rope_world_pos_at_t(0.0) - Vector3.UP * 0.76
+
+
+func get_pulley_node() -> Node3D:
+	return null
+
+
+func get_pulley_handle_half_width() -> float:
+	return 0.22
+
+
+func get_line_rope_radius() -> float:
+	return 0.032
+
+
 func get_line_feet_at(progress: float, is_zip: bool) -> Vector3:
 	var rope_position := get_rope_world_pos_at_t(progress)
 	if not is_zip:

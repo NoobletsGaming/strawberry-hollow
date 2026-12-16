@@ -131,6 +131,7 @@ var _external_target_position: Vector3 = Vector3.ZERO
 var _external_velocity_hint: Vector3 = Vector3.ZERO
 var _external_facing: Vector3 = Vector3.ZERO
 var _external_preparation_load: float = 0.0
+var _compact_capsule_timer: float = 0.0
 var _capsule: CapsuleShape3D
 var _standing_clearance: CapsuleShape3D
 var _standing_capsule_height: float = 0.0
@@ -228,6 +229,7 @@ func reset_to(pose: Transform3D) -> void:
 	_resolved_yaw_delta = 0.0
 	_last_turn_sign = 1.0
 	_was_reset = true
+	_compact_capsule_timer = 0.0
 	_clear_external_state()
 	_request_fsm_reset()
 	_restore_standing_if_clear()
@@ -237,7 +239,13 @@ func reset_to(pose: Transform3D) -> void:
 ## Apply an external launch velocity and enter the airborne locomotion state.
 ## Cancels active grounded actions or external control and applies lift on the next physics tick.
 ## An optional finite `launch_position` repositions the body before launching.
-func launch(launch_velocity: Vector3, launch_position: Vector3 = Vector3.INF) -> bool:
+## An optional positive `compact_hold_seconds` delays restoring standing capsule height
+## so a tucked exit can clear a nearby overhead obstacle before expanding.
+func launch(
+	launch_velocity: Vector3,
+	launch_position: Vector3 = Vector3.INF,
+	compact_hold_seconds: float = 0.0
+) -> bool:
 	if _resolving_physics or _emitting_motion:
 		push_warning("ShCharacter3D.launch() cannot run inside physics resolution or a motion update callback.")
 		return false
@@ -257,7 +265,11 @@ func launch(launch_velocity: Vector3, launch_position: Vector3 = Vector3.INF) ->
 	_roll_landing_speed = 0.0
 	if launch_position != Vector3.INF and launch_position.is_finite():
 		global_position = launch_position
-	_restore_standing_if_clear()
+	if is_finite(compact_hold_seconds) and compact_hold_seconds > 0.0:
+		_compact_capsule_timer = maxf(_compact_capsule_timer, compact_hold_seconds)
+	else:
+		_compact_capsule_timer = 0.0
+		_restore_standing_if_clear()
 	velocity = launch_velocity
 	var lifting_up := launch_velocity.y > 0.0
 	_jump_lift_pending_motion = lifting_up
@@ -273,9 +285,12 @@ func is_external_control_active() -> bool:
 ## Hand body positioning over to an external controller while keeping input
 ## telemetry and snapshot emission active.
 ## An optional finite `start_position` repositions the body immediately on entry.
+## An optional positive `capsule_height` sets a compact external collision capsule
+## (clamped to `[2 * radius, standing_height]`), restoring when clear on exit.
 func begin_external_control(
 	supported: bool = true,
-	start_position: Vector3 = Vector3.INF
+	start_position: Vector3 = Vector3.INF,
+	capsule_height: float = -1.0
 ) -> bool:
 	if _resolving_physics or _emitting_motion:
 		push_warning("ShCharacter3D.begin_external_control() cannot run inside physics resolution or a motion update callback.")
@@ -296,7 +311,13 @@ func begin_external_control(
 	_launch_just_started = false
 	if start_position != Vector3.INF and start_position.is_finite():
 		global_position = start_position
-	_restore_standing_if_clear()
+	if is_finite(capsule_height) and capsule_height > 0.0 and _capsule != null:
+		var max_height := _standing_capsule_height if _standing_capsule_height > 0.0 else _capsule.height
+		_set_capsule_height(clampf(capsule_height, _capsule.radius * 2.0, max_height))
+		_compact_capsule_timer = 0.0
+	else:
+		_compact_capsule_timer = 0.0
+		_restore_standing_if_clear()
 	_external_supported = supported
 	_external_has_target = false
 	_external_target_position = global_position
@@ -470,6 +491,7 @@ func _physics_process(delta: float) -> void:
 		_step_external_physics(delta)
 		return
 	_roll_buffer_timer = maxf(0.0, _roll_buffer_timer - delta)
+	_compact_capsule_timer = maxf(0.0, _compact_capsule_timer - delta)
 	var began_slide := _consume_slide_edge(slide_requested)
 
 	if _jump_lift_pending_motion:
@@ -496,7 +518,7 @@ func _physics_process(delta: float) -> void:
 	var start_position := global_position
 	move_and_slide()
 	_resolve_locomotion_state(vertical_speed_before_move)
-	if not _is_action_state(_state_key()):
+	if not _is_action_state(_state_key()) and _compact_capsule_timer <= 0.0:
 		_restore_standing_if_clear()
 	var travelled := global_position - start_position
 	_resolved_yaw_delta = _update_facing(travelled, delta)

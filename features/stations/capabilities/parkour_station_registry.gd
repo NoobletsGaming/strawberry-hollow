@@ -14,6 +14,7 @@ var _balance_endpoints: Array[Node] = []
 var _perch_hop_targets: Array[Node] = []
 var _capabilities_by_support_body: Dictionary = {}
 var _pending_offers_by_actor: Dictionary = {}
+var _actor_interactors: Dictionary = {}
 
 
 static func get_for_scene(scene: Node) -> ParkourStationRegistry:
@@ -78,6 +79,42 @@ func get_capabilities_for_body(body: PhysicsBody3D) -> Array[Node]:
 	if not _capabilities_by_support_body.has(body_id):
 		return []
 	return _capabilities_by_support_body[body_id]
+
+
+func register_actor_interactor(actor_body: Node, interactor: Node) -> void:
+	if not is_instance_valid(actor_body) or not is_instance_valid(interactor):
+		return
+	_actor_interactors[actor_body.get_instance_id()] = weakref(interactor)
+
+
+func unregister_actor_interactor(actor_body: Node, interactor: Node = null) -> void:
+	if not is_instance_valid(actor_body):
+		return
+	var body_id := actor_body.get_instance_id()
+	if not _actor_interactors.has(body_id):
+		return
+	if interactor != null:
+		var existing_ref := _actor_interactors[body_id] as WeakRef
+		if existing_ref != null and existing_ref.get_ref() != interactor:
+			return
+	_actor_interactors.erase(body_id)
+
+
+func get_actor_interactor(actor_body: Node) -> Node:
+	if not is_instance_valid(actor_body):
+		return null
+	var body_id := actor_body.get_instance_id()
+	if not _actor_interactors.has(body_id):
+		return null
+	var ref := _actor_interactors[body_id] as WeakRef
+	if ref == null:
+		_actor_interactors.erase(body_id)
+		return null
+	var interactor := ref.get_ref() as Node
+	if not is_instance_valid(interactor) or interactor.is_queued_for_deletion():
+		_actor_interactors.erase(body_id)
+		return null
+	return interactor
 
 
 func register_offer(actor: Node, offer: ParkourStationOffer) -> bool:
@@ -152,3 +189,4 @@ func _clear(scene_id: int) -> void:
 	_perch_hop_targets.clear()
 	_capabilities_by_support_body.clear()
 	_pending_offers_by_actor.clear()
+	_actor_interactors.clear()
