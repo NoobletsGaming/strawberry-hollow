@@ -21,6 +21,7 @@ const WATER_RECOVERY_DEPTH := 0.15
 var _journal: Journal
 var _show_touch_controls := false
 var _water_bodies: Array[WaterBody3D] = []
+var _station_interactor: Node
 
 
 func _init() -> void:
@@ -40,7 +41,23 @@ func _ready() -> void:
 		player.camera_arm.spring_length = CAMERA_ARM_LENGTH
 		player.camera.fov = CAMERA_FOV
 		player.refresh_camera_target()
+		_station_interactor = player.get_node_or_null("StationInteractor")
+	if is_instance_valid(touch_controls):
+		touch_controls.set_grip_enabled(true)
+		if not touch_controls.grip_changed.is_connected(_on_touch_grip_changed):
+			touch_controls.grip_changed.connect(_on_touch_grip_changed)
 	_cache_water_bodies()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_station_interactor) and _station_interactor.has_method("set_touch_perch_hold"):
+		_station_interactor.call("set_touch_perch_hold", false)
+	super._exit_tree()
+
+
+func _on_touch_grip_changed(pressed: bool) -> void:
+	if is_instance_valid(_station_interactor) and _station_interactor.has_method("set_touch_perch_hold"):
+		_station_interactor.call("set_touch_perch_hold", pressed)
 
 
 func resume_game() -> void:

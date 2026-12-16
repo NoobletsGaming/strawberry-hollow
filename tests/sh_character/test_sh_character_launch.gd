@@ -454,6 +454,25 @@ func _test_external_control_end_and_reset(world: Node3D) -> void:
 		and character.get_locomotion_state_key() == ShCharacter3D.GROUNDED_KEY,
 		"end_external_control() settles cleanly back onto floor without launching")
 
+	# begin_external_control(true, start_pos) repositions immediately without a tick-1 speed spike
+	var centered_pos := Vector3(-47.6, 0.25, 0.15)
+	_check(character.begin_external_control(true, centered_pos),
+		"begin_external_control(true, start_pos) enters external control with optional centering")
+	_check(character.global_position.is_equal_approx(centered_pos),
+		"begin_external_control(true, start_pos) repositions immediately on entry")
+	_check(character.step_external_motion(centered_pos, Vector3.ZERO, Vector3.ZERO, 0.35, true),
+		"step_external_motion() holds centered start_pos cleanly")
+	await physics_frame
+	var centered_snap := character.snapshot()
+	_check(character.global_position.is_equal_approx(centered_pos)
+		and is_zero_approx(centered_snap.speed)
+		and centered_snap.grounded
+		and absf(centered_snap.jump_anticipation - 0.35) < 0.001,
+		"begin_external_control(true, start_pos) keeps first external tick speed at zero (speed=%.4f)" % centered_snap.speed)
+	_check(character.end_external_control(Vector3.ZERO, Vector3(-48.0, 0.02, 0.0)),
+		"end_external_control() exits cleanly after start_pos check")
+	await _ticks(3)
+
 	# reset_to() during EXTERNAL_KEY clears external control and jump_anticipation
 	_check(character.begin_external_control(true),
 		"reset_to fixture enters external control")

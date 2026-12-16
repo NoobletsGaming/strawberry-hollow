@@ -35,6 +35,10 @@ func get_perch_attachment_world() -> Vector3:
 	return get_top_world_position()
 
 
+func get_perch_surface_radius() -> float:
+	return pole_radius * 1.18
+
+
 func creates_support_collision_at_runtime() -> bool:
 	return true
 

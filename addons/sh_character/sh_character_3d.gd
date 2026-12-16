@@ -272,7 +272,11 @@ func is_external_control_active() -> bool:
 
 ## Hand body positioning over to an external controller while keeping input
 ## telemetry and snapshot emission active.
-func begin_external_control(supported: bool = true) -> bool:
+## An optional finite `start_position` repositions the body immediately on entry.
+func begin_external_control(
+	supported: bool = true,
+	start_position: Vector3 = Vector3.INF
+) -> bool:
 	if _resolving_physics or _emitting_motion:
 		push_warning("ShCharacter3D.begin_external_control() cannot run inside physics resolution or a motion update callback.")
 		return false
@@ -290,6 +294,8 @@ func begin_external_control(supported: bool = true) -> bool:
 	_roll_landing_speed = 0.0
 	_jump_lift_pending_motion = false
 	_launch_just_started = false
+	if start_position != Vector3.INF and start_position.is_finite():
+		global_position = start_position
 	_restore_standing_if_clear()
 	_external_supported = supported
 	_external_has_target = false

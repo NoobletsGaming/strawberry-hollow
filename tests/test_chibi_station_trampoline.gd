@@ -35,9 +35,9 @@ class MockTrampolineCapability extends ParkourStationTrampolineSupport:
 		bounce_count += 1
 
 
-class MockPerchCapability extends ParkourStationCapability:
+class MockUnsupportedModeCapability extends ParkourStationCapability:
 	func get_station_mode() -> ParkourStationOffer.Mode:
-		return ParkourStationOffer.Mode.PERCH
+		return ParkourStationOffer.Mode.ROPE_SWING
 
 
 var _checks: int = 0
@@ -528,17 +528,17 @@ func _test_bare_rejection_matrix(
 	_check(outside_landing_offer == null and not outside_res.accepted and outside_res.reason == &"invalid_contact",
 		"Out-of-radius contact is rejected with 'invalid_contact'")
 
-	# 9. unsupported_mode: non-trampoline mode
-	var perch_cap := MockPerchCapability.new()
-	fixture.add_child(perch_cap)
+	# 9. unsupported_mode: not-yet-integrated station mode
+	var unsupported_cap := MockUnsupportedModeCapability.new()
+	fixture.add_child(unsupported_cap)
 	await _ticks(1)
-	var perch_contact := interactor.capture_station_contact(
+	var unsupported_contact := interactor.capture_station_contact(
 		ParkourStationContact.Opportunity.LANDING, -3.0, false
 	)
-	var perch_offer := perch_cap.make_offer(perch_contact)
-	var perch_res := interactor.request_station_entry(perch_offer)
-	perch_cap.queue_free()
-	_check(not perch_res.accepted and perch_res.reason == &"unsupported_mode",
+	var unsupported_offer := unsupported_cap.make_offer(unsupported_contact)
+	var unsupported_res := interactor.request_station_entry(unsupported_offer)
+	unsupported_cap.queue_free()
+	_check(not unsupported_res.accepted and unsupported_res.reason == &"unsupported_mode",
 		"Unsupported station mode is rejected with 'unsupported_mode'")
 
 	# 10. already_accepted (duplicate in same physics tick leaves state untouched)
