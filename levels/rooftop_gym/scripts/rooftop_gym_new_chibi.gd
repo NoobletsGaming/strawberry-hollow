@@ -42,6 +42,12 @@ func _ready() -> void:
 		player.camera.fov = CAMERA_FOV
 		player.refresh_camera_target()
 		_station_interactor = player.get_node_or_null("StationInteractor")
+		var traversal_controller := player.chibi.get_node_or_null("TraversalController")
+		if is_instance_valid(traversal_controller) and is_instance_valid(_station_interactor):
+			traversal_controller.set(
+				"external_priority_owner_path",
+				traversal_controller.get_path_to(_station_interactor)
+			)
 	if is_instance_valid(touch_controls):
 		touch_controls.set_grip_enabled(true)
 		if not touch_controls.grip_changed.is_connected(_on_touch_grip_changed):

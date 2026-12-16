@@ -71,7 +71,8 @@ func _run_clean_project(project_path: String) -> void:
 	var cache_path := project_path.path_join(".godot/global_script_class_cache.cfg")
 	var cache := FileAccess.get_file_as_string(cache_path) if FileAccess.file_exists(cache_path) else ""
 	_check(cache.contains("ShCharacter3D") and cache.contains("ShCharacterSnapshot")
-		and cache.contains("ShFsmMachine"), "Clean import registers the motor, snapshot, and dependency classes")
+		and cache.contains("ShTraversalController") and cache.contains("ShFsmMachine"),
+		"Clean import registers the motor, snapshot, traversal, and dependency classes")
 	_check(not DirAccess.dir_exists_absolute(project_path.path_join("features"))
 		and not FileAccess.file_exists(project_path.path_join("settings/game_settings.gd")),
 		"Clean project contains no Strawberry Hollow game code")
@@ -82,6 +83,8 @@ func _run_clean_project(project_path: String) -> void:
 		"Standalone example walks in a clean project: %s" % example.output)
 	_check(example.output.contains("EXAMPLE: strafe=1.80 facing_forward=true"),
 		"Standalone example strafes with independent facing: %s" % example.output)
+	_check(example.output.contains("EXAMPLE: traversal_ok=true"),
+		"Standalone example exercises adaptive traversal in a clean project: %s" % example.output)
 	_check(not _has_script_error(example.output), "Standalone example has no script errors")
 	var boundary := _execute(PackedStringArray([
 		"--headless", "--path", project_path, "--script", "res://tests/test_sh_character_boundary.gd",

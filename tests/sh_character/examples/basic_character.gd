@@ -39,7 +39,27 @@ func _run() -> void:
 	var pose_ok := token > 0 and receiver.slot_world_transform(ShSupportTarget.SLOT_LEFT_HAND).origin.distance_to(expected) < 0.001
 	var released := receiver.release(ShSupportTarget.SLOT_LEFT_HAND, token)
 	print("EXAMPLE: pose_ok=%s released=%s" % [pose_ok, released])
-	quit(0 if walked and strafed and pose_ok and released else 1)
+
+	# Exercise optional adaptive traversal probe outside Strawberry Hollow.
+	var bar := StaticBody3D.new()
+	bar.position = Vector3(0.0, 0.30, -2.0)
+	var bar_col := CollisionShape3D.new()
+	var bar_box := BoxShape3D.new()
+	bar_box.size = Vector3(2.4, 0.60, 0.40)
+	bar_col.shape = bar_box
+	bar.add_child(bar_col)
+	world.add_child(bar)
+	var traversal := ShTraversalController.new()
+	character.add_child(traversal)
+	traversal.character_path = traversal.get_path_to(character)
+	character.reset_to(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -1.25)))
+	await physics_frame
+	await physics_frame
+	var offer := traversal.probe_vault_or_mantle(Vector3.FORWARD)
+	var traversal_ok := offer.is_valid() and offer.is_vault() and traversal.try_vault_or_mantle(Vector3.FORWARD)
+	traversal.cancel_traversal(&"example_done")
+	print("EXAMPLE: traversal_ok=%s" % traversal_ok)
+	quit(0 if walked and strafed and pose_ok and released and traversal_ok else 1)
 
 
 func _add_floor(parent: Node3D) -> void:
