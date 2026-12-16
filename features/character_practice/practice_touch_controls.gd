@@ -13,16 +13,18 @@ const LAVENDER := Color("c8b6df")
 const MOVE_REACH := 62.0
 const STICK_DIAMETER := 106.0
 
-enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, RESET, PAUSE }
+enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, RESET, PAUSE, GRIP }
 
 signal move_changed(direction: Vector2)
 signal look_delta(pixel_delta: Vector2)
 signal jump_changed(pressed: bool)
 signal slide_changed(pressed: bool)
+signal grip_changed(pressed: bool)
 signal reset_pressed
 signal pause_pressed
 
 var _touch_enabled := false
+var _grip_enabled := false
 var _bounds := Rect2()
 var _layout_scale := 1.0
 var _owners: Dictionary[int, int] = {}
@@ -32,6 +34,7 @@ var _move_index := -1
 var _look_index := -1
 var _jump_index := -1
 var _slide_index := -1
+var _grip_index := -1
 var _move_origin := Vector2.ZERO
 var _move_offset := Vector2.ZERO
 
@@ -60,6 +63,23 @@ func set_touch_enabled(enabled: bool) -> void:
 
 func is_touch_enabled() -> bool:
 	return _touch_enabled
+
+
+func set_grip_enabled(enabled: bool) -> void:
+	if _grip_enabled == enabled:
+		return
+	_grip_enabled = enabled
+	if not _grip_enabled and _grip_index >= 0:
+		_owners.erase(_grip_index)
+		_touch_origins.erase(_grip_index)
+		_touch_positions.erase(_grip_index)
+		_grip_index = -1
+		grip_changed.emit(false)
+	queue_redraw()
+
+
+func is_grip_enabled() -> bool:
+	return _grip_enabled
 
 
 func active_touch_count() -> int:
@@ -106,6 +126,8 @@ func _begin_touch(index: int, point: Vector2) -> void:
 		return
 	if role == Role.SLIDE and _slide_index >= 0:
 		return
+	if role == Role.GRIP and (_grip_index >= 0 or not _grip_enabled):
+		return
 	_owners[index] = role
 	_touch_origins[index] = point
 	_touch_positions[index] = point
@@ -123,6 +145,9 @@ func _begin_touch(index: int, point: Vector2) -> void:
 		Role.SLIDE:
 			_slide_index = index
 			slide_changed.emit(true)
+		Role.GRIP:
+			_grip_index = index
+			grip_changed.emit(true)
 		Role.RESET:
 			reset_pressed.emit()
 		Role.PAUSE:
@@ -166,6 +191,9 @@ func _end_touch(index: int, point: Vector2, canceled: bool) -> void:
 		Role.SLIDE:
 			_slide_index = -1
 			slide_changed.emit(false)
+		Role.GRIP:
+			_grip_index = -1
+			grip_changed.emit(false)
 	queue_redraw()
 
 
@@ -178,6 +206,8 @@ func _role_at(point: Vector2) -> int:
 		return Role.JUMP
 	if _button_rect(Role.SLIDE).has_point(point):
 		return Role.SLIDE
+	if _grip_enabled and _button_rect(Role.GRIP).has_point(point):
+		return Role.GRIP
 	if point.x < _bounds.position.x + _bounds.size.x * 0.43 \
 			and point.y > _bounds.position.y + _bounds.size.y * 0.42:
 		return Role.MOVE if _move_index < 0 else Role.NONE
@@ -193,6 +223,8 @@ func _button_center(role: int) -> Vector2:
 			return corner + Vector2(-82.0, -80.0) * _layout_scale
 		Role.SLIDE:
 			return corner + Vector2(-192.0, -76.0) * _layout_scale
+		Role.GRIP:
+			return corner + Vector2(-82.0, -182.0) * _layout_scale
 		Role.RESET:
 			return _bounds.position + Vector2(52.0, 52.0) * _layout_scale
 		Role.PAUSE:
@@ -201,7 +233,7 @@ func _button_center(role: int) -> Vector2:
 
 
 func _button_diameter(role: int) -> float:
-	return (96.0 if role == Role.JUMP else 78.0 if role == Role.SLIDE else 96.0) * _layout_scale
+	return (96.0 if role == Role.JUMP else 78.0 if role in [Role.SLIDE, Role.GRIP] else 96.0) * _layout_scale
 
 
 func _button_rect(role: int) -> Rect2:
@@ -217,6 +249,8 @@ func _reset_touches() -> void:
 			jump_changed.emit(false)
 		elif role == Role.SLIDE:
 			slide_changed.emit(false)
+		elif role == Role.GRIP:
+			grip_changed.emit(false)
 	_owners.clear()
 	_touch_origins.clear()
 	_touch_positions.clear()
@@ -224,6 +258,7 @@ func _reset_touches() -> void:
 	_look_index = -1
 	_jump_index = -1
 	_slide_index = -1
+	_grip_index = -1
 	_move_offset = Vector2.ZERO
 	queue_redraw()
 
@@ -256,6 +291,9 @@ func _draw() -> void:
 		false, "RESET")
 	_draw_circle_control(_button_center(Role.PAUSE), _button_diameter(Role.PAUSE), LAVENDER,
 		false, "PAUSE")
+	if _grip_enabled:
+		_draw_circle_control(_button_center(Role.GRIP), _button_diameter(Role.GRIP), PEACH,
+			_grip_index >= 0, "GRIP")
 	_draw_circle_control(_button_center(Role.SLIDE), _button_diameter(Role.SLIDE), LAVENDER,
 		_slide_index >= 0, "SLIDE")
 	_draw_circle_control(_button_center(Role.JUMP), _button_diameter(Role.JUMP), MINT,

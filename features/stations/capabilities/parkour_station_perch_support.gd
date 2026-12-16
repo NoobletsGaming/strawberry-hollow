@@ -25,6 +25,10 @@ func get_perch_attachment_world() -> Vector3:
 	return global_position
 
 
+func get_perch_surface_radius() -> float:
+	return 0.18
+
+
 func can_hop_to() -> bool:
 	return true
 

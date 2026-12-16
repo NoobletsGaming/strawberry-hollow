@@ -18,7 +18,12 @@ var _has_rider: bool = false
 var _rider_t: float = 0.5
 var _current_sag: float = 0.10
 var _sag_vel: float = 0.0
-var _tracked_player: ParkourController
+var _tracked_actors: Array[Node3D] = []
+var _tracked_player: Node = null:
+	set(value):
+		_tracked_player = value
+		if value == null:
+			_tracked_actors.clear()
 
 
 func _station_configuration_is_valid() -> bool:
@@ -48,8 +53,15 @@ func _physics_process(delta: float) -> void:
 		_sag_vel += ((target_sag - _current_sag) * spring_strength - damping * _sag_vel) * dt
 		_current_sag = clampf(_current_sag + _sag_vel * dt, -0.55, 0.75)
 	_update_capability_visuals()
-	if not _has_rider and is_instance_valid(_tracked_player):
-		_try_attach(_tracked_player)
+	if not _has_rider and not _tracked_actors.is_empty():
+		var index := _tracked_actors.size() - 1
+		while index >= 0:
+			var actor := _tracked_actors[index]
+			if not is_instance_valid(actor) or actor.is_queued_for_deletion():
+				_tracked_actors.remove_at(index)
+			else:
+				_try_attach(actor)
+			index -= 1
 
 
 func get_station_mode() -> ParkourStationOffer.Mode:
@@ -169,7 +181,7 @@ func _build_capture_area() -> void:
 	var area := Area3D.new()
 	area.name = "LineTrigger"
 	area.collision_layer = 8
-	area.collision_mask = 2
+	area.collision_mask = 3
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(1.85, 2.20 if is_zip_line else 1.90, get_line_length() + 0.90)
@@ -185,27 +197,51 @@ func _build_capture_area() -> void:
 
 
 func _on_body_entered(body: Node3D) -> void:
-	if body is ParkourController:
-		_tracked_player = body as ParkourController
+	if body == null or body is StaticBody3D:
+		return
+	if not _tracked_actors.has(body):
+		_tracked_actors.append(body)
 
 
 func _on_body_exited(body: Node3D) -> void:
+	_tracked_actors.erase(body)
 	if body == _tracked_player:
 		_tracked_player = null
 
 
-func _try_attach(player: ParkourController) -> void:
-	if not is_instance_valid(player):
+func _try_attach(actor: Node3D) -> void:
+	if not is_instance_valid(actor):
 		return
-	var read_view := player.get_read_view()
-	var contact := player.capture_station_contact(
-		ParkourStationContact.Opportunity.AIRBORNE_GRAB,
-		0.0,
-		read_view.is_grounded()
-	)
+	var interactor: Node = _station_registry.get_actor_interactor(actor) \
+		if is_instance_valid(_station_registry) else null
+	var contact: ParkourStationContact = null
+	if is_instance_valid(interactor) and interactor.has_method("capture_station_contact"):
+		var was_grounded := (actor as CharacterBody3D).is_on_floor() if actor is CharacterBody3D else false
+		contact = interactor.call(
+			"capture_station_contact",
+			ParkourStationContact.Opportunity.AIRBORNE_GRAB,
+			0.0,
+			was_grounded
+		) as ParkourStationContact
+	elif actor.has_method("capture_station_contact"):
+		var was_grounded := false
+		if actor.has_method("get_read_view"):
+			var read_view: Variant = actor.call("get_read_view")
+			if read_view != null and read_view.has_method("is_grounded"):
+				was_grounded = bool(read_view.call("is_grounded"))
+		elif actor is CharacterBody3D:
+			was_grounded = (actor as CharacterBody3D).is_on_floor()
+		contact = actor.call(
+			"capture_station_contact",
+			ParkourStationContact.Opportunity.AIRBORNE_GRAB,
+			0.0,
+			was_grounded
+		) as ParkourStationContact
+	if contact == null:
+		return
 	var offer := make_grab_offer(contact)
 	if offer != null:
-		register_offer_for_actor(player, offer)
+		register_offer_for_actor(actor, offer)
 
 
 func _update_capability_visuals() -> void:

@@ -32,6 +32,14 @@ func get_perch_attachment_world() -> Vector3:
 	return to_global(attachment_offset)
 
 
+func get_perch_surface_radius() -> float:
+	return usable_radius
+
+
+func allows_approach_contact(contact: ParkourStationContact, target: Vector3) -> bool:
+	return _approach_is_allowed(contact, target)
+
+
 func make_landing_offer(contact: ParkourStationContact) -> ParkourStationOffer:
 	if not _contact_can_perch(contact):
 		return null

@@ -31,7 +31,7 @@ const DIRECTION_SPACES: Dictionary = {
 	&"Jog": &"JogDirections",
 	&"Run": &"RunDirections",
 }
-const EXPECTED_LOCAL_CLIP_COUNT := 38 # 24 gait loops, 6 base clips and 8 accents.
+const EXPECTED_LOCAL_CLIP_COUNT := 46 # 24 gait loops, 6 base clips, 8 accents, and 8 optional pose clips.
 
 var _failed := false
 

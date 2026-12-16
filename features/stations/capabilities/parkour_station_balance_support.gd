@@ -55,6 +55,10 @@ func get_balance_grip_reach_distance() -> float:
 	return 0.23
 
 
+func get_balance_grip_radius() -> float:
+	return 0.0
+
+
 func get_balance_grip(
 	_side: int, _previous_progress: float, _progress: float, _direction: float
 ) -> Vector4:

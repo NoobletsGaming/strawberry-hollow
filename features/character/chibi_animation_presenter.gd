@@ -15,6 +15,7 @@ const GAIT_DECELERATION := 30.0
 const AIRBORNE_SPEED_EPSILON := 0.02
 const LAND_BLEND_OUT_SECONDS := 0.46
 const BLEND_TIME := 0.12
+const BALANCE_BLEND_TIME := 0.14
 const TAKEOFF_BLEND_TIME := 0.06
 const MAX_LEAN_RADIANS := deg_to_rad(25.0)
 const LEAN_RESPONSE := 12.0
@@ -57,6 +58,14 @@ const MODEL_CLIPS: Dictionary = {
 	&"Jump_Land": &"Anim_Chibi_LandSoft",
 	&"Slide": &"Anim_Chibi_Slide",
 	&"LandRoll": &"Anim_Chibi_LandRoll",
+	&"BeamIdle": &"Anim_Chibi_BeamIdle",
+	&"BeamWalk": &"Anim_Chibi_BeamWalk",
+	&"ZipGlide": &"Anim_Chibi_ZipGlide",
+	&"SlothHang": &"Anim_Chibi_SlothHang",
+	&"SlothCrawl": &"Anim_Chibi_SlothCrawl",
+	&"RopeSwing": &"Anim_Chibi_RopeSwing",
+	&"RopeSwingFwd": &"Anim_Chibi_RopeSwingFwd",
+	&"RopeSwingBack": &"Anim_Chibi_RopeSwingBack",
 }
 const UAL_CLIPS: Dictionary = {
 	&"Pivot_Left": &"Turn90_L",
@@ -157,7 +166,12 @@ const LOOPING_CLIPS: Array[StringName] = [
 	&"Jog_FL", &"Jog_FR", &"Jog_BL", &"Jog_BR",
 	&"Run_Fwd", &"Run_Back", &"Run_Left", &"Run_Right",
 	&"Run_FL", &"Run_FR", &"Run_BL", &"Run_BR",
-	&"Jump", &"Slide",
+	&"Jump", &"Slide", &"BeamIdle", &"BeamWalk", &"ZipGlide", &"SlothHang", &"SlothCrawl",
+	&"RopeSwing", &"RopeSwingFwd", &"RopeSwingBack",
+]
+const OPTIONAL_POSE_CLIP_NAMES: Array[StringName] = [
+	&"BeamIdle", &"BeamWalk", &"ZipGlide", &"SlothHang", &"SlothCrawl",
+	&"RopeSwing", &"RopeSwingFwd", &"RopeSwingBack",
 ]
 const BASE_CLIP_NAMES: Array[StringName] = [
 	&"Idle", &"Run_Fwd", &"Walk_Fwd", &"Jog_Fwd",
@@ -244,6 +258,85 @@ var _direction_blend_start_phase := 0.0
 var _land_elapsed := 0.0
 var _action_elapsed := 0.0
 var _requested_state: StringName = &"Locomotion"
+var _balance_pose_active := false
+var _balance_walk_active := false
+var _balance_walk_phase := 0.0
+var _hang_pose_mode: StringName = &""
+var _hang_swing_amount := 0.0
+var _hang_crawl_phase := -1.0
+var _swing_pose_mode: StringName = &""
+var _swing_lean_radians := 0.0
+var _swing_pump_sample := Vector2.ZERO
+var _aerial_flip_active := false
+var _aerial_flip_pitch := 0.0
+var _aerial_flip_progress := 0.0
+var _aerial_flip_pivot_height := 0.68
+var _pivot_override_active := false
+
+
+## Optional posture override for narrow-surface balancing when the model provides
+## BeamIdle and BeamWalk clips. Pass walk_phase < 0.0 for the idle balance stance.
+func set_balance_presentation(active: bool, walk_phase: float = -1.0) -> void:
+	_balance_pose_active = active
+	if not active:
+		_balance_walk_active = false
+		_balance_walk_phase = 0.0
+		return
+	_balance_walk_active = walk_phase >= 0.0
+	if _balance_walk_active:
+		_balance_walk_phase = fposmod(walk_phase, 1.0)
+
+
+## Optional posture override for overhead glide or hang traversal when the model provides
+## ZipGlide, SlothHang, or SlothCrawl clips.
+## `mode`: `&"zip_glide"`, `&"sloth_hang"`, `&"sloth_crawl"`, or `&""` (off).
+## `phase_or_swing`: for `&"zip_glide"`, normalized 0..1 flying/paragliding leg swing amount;
+## for `&"sloth_crawl"`, normalized 0..1 crawl cycle phase (< 0 lets the clip loop freely).
+func set_hang_presentation(mode: StringName = &"", phase_or_swing: float = 0.0) -> void:
+	_hang_pose_mode = mode
+	if mode == &"zip_glide":
+		_hang_swing_amount = clampf(phase_or_swing, 0.0, 1.0)
+		_hang_crawl_phase = -1.0
+	elif mode == &"sloth_crawl":
+		_hang_swing_amount = 0.0
+		_hang_crawl_phase = fposmod(phase_or_swing, 1.0) if phase_or_swing >= 0.0 else -1.0
+	else:
+		_hang_swing_amount = 0.0
+		_hang_crawl_phase = -1.0
+
+
+## Optional posture override for pendulum swing traversal when the model provides
+## RopeSwing, RopeSwingFwd, or RopeSwingBack clips.
+## `mode`: `&"rope_swing"`, `&"rope_swing_fwd"`, `&"rope_swing_back"`, or `&""` (off).
+func set_swing_presentation(
+	mode: StringName = &"",
+	lean_radians: float = 0.0,
+	pump_sample: Vector2 = Vector2.ZERO
+) -> void:
+	_swing_pose_mode = mode
+	if mode.is_empty():
+		_swing_lean_radians = 0.0
+		_swing_pump_sample = Vector2.ZERO
+	else:
+		_swing_lean_radians = lean_radians if is_finite(lean_radians) else 0.0
+		_swing_pump_sample = pump_sample if pump_sample.is_finite() else Vector2.ZERO
+
+
+## Optional visual 360-degree aerial flip pitch and tuck/open acting override.
+func set_aerial_flip_presentation(
+	active: bool,
+	pitch_radians: float = 0.0,
+	progress: float = 0.0,
+	pivot_height: float = 0.68
+) -> void:
+	_aerial_flip_active = active
+	if not active:
+		_aerial_flip_pitch = 0.0
+		_aerial_flip_progress = 0.0
+		return
+	_aerial_flip_pitch = pitch_radians if is_finite(pitch_radians) else 0.0
+	_aerial_flip_progress = clampf(progress, 0.0, 1.0) if is_finite(progress) else 0.0
+	_aerial_flip_pivot_height = clampf(pivot_height, 0.25, 1.20) if is_finite(pivot_height) else 0.68
 
 
 func _ready() -> void:
@@ -308,6 +401,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_travel_body_lean = Vector2.ZERO
 		if face_travel:
 			visual_pivot.rotation = _base_pivot_rotation
+		visual_pivot.position = _base_pivot_position
 		_resolved_speed = 0.0
 		_action_start_intent = Vector3.ZERO
 		_land_elapsed = 0.0
@@ -326,6 +420,19 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_has_snapshot = false
 		_was_grounded = false
 		_requested_state = &"Locomotion"
+		_balance_pose_active = false
+		_balance_walk_active = false
+		_balance_walk_phase = 0.0
+		_hang_pose_mode = &""
+		_hang_swing_amount = 0.0
+		_hang_crawl_phase = -1.0
+		_swing_pose_mode = &""
+		_swing_lean_radians = 0.0
+		_swing_pump_sample = Vector2.ZERO
+		_aerial_flip_active = false
+		_aerial_flip_pitch = 0.0
+		_aerial_flip_progress = 0.0
+		_pivot_override_active = false
 		_stride_state.reset()
 		_set_locomotion_parameters(0.0)
 		_set_phase(0.0)
@@ -347,6 +454,10 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	var cycle_distance := _cycle_distance_for(state, cycle_direction)
 	_stride_state.update(state, delta, cycle_distance)
 	if _accessory_motion != null:
+		_accessory_motion.hang_glide_swing = _hang_swing_amount if _hang_pose_mode == &"zip_glide" else 0.0
+		_accessory_motion.swing_pump_active = not _swing_pose_mode.is_empty()
+		_accessory_motion.swing_pump_sample = _swing_pump_sample
+		_accessory_motion.aerial_flip_progress = _aerial_flip_progress if _aerial_flip_active else -1.0
 		_accessory_motion.update_motion(
 			state, wind_velocity, _stride_state.phase, delta, _travel_yaw_offset, visible_yaw_delta
 		)
@@ -403,15 +514,38 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		desired_state = &"LandRoll"
 	elif state.sliding:
 		desired_state = &"Slide"
+	elif _hang_pose_mode == &"zip_glide" and local_animation_library.has_animation(&"ZipGlide"):
+		desired_state = &"ZipGlide"
+	elif _hang_pose_mode == &"sloth_crawl" and local_animation_library.has_animation(&"SlothCrawl"):
+		desired_state = &"SlothCrawl"
+		if _hang_crawl_phase >= 0.0:
+			animation_tree.set("parameters/SlothCrawl/Phase/seek_request", _hang_crawl_phase)
+	elif _hang_pose_mode == &"sloth_hang" and local_animation_library.has_animation(&"SlothHang"):
+		desired_state = &"SlothHang"
+	elif _swing_pose_mode == &"rope_swing_fwd" and local_animation_library.has_animation(&"RopeSwingFwd"):
+		desired_state = &"RopeSwingFwd"
+	elif _swing_pose_mode == &"rope_swing_back" and local_animation_library.has_animation(&"RopeSwingBack"):
+		desired_state = &"RopeSwingBack"
+	elif not _swing_pose_mode.is_empty() and local_animation_library.has_animation(&"RopeSwing"):
+		desired_state = &"RopeSwing"
 	elif not state.grounded:
-		var rising := state.vertical_speed > AIRBORNE_SPEED_EPSILON
-		var started_jump := state.just_jumped or (rising and (_was_grounded or current == &"JumpStart"))
-		desired_state = &"JumpStart" if started_jump else &"Fall"
+		if _aerial_flip_active:
+			desired_state = &"Fall"
+		else:
+			var rising := state.vertical_speed > AIRBORNE_SPEED_EPSILON
+			var started_jump := state.just_jumped or (rising and (_was_grounded or current == &"JumpStart"))
+			desired_state = &"JumpStart" if started_jump else &"Fall"
+	elif _balance_pose_active and local_animation_library.has_animation(&"BeamIdle"):
+		if _balance_walk_active and local_animation_library.has_animation(&"BeamWalk"):
+			desired_state = &"BeamWalk"
+			animation_tree.set("parameters/BeamWalk/Phase/seek_request", _balance_walk_phase)
+		else:
+			desired_state = &"BeamIdle"
 	elif state.jump_anticipation > 0.0:
 		desired_state = &"Locomotion"
 	elif not _was_grounded:
 		desired_state = &"Land"
-	elif current in [&"Slide", &"LandRoll"]:
+	elif current in [&"Slide", &"LandRoll", &"BeamIdle", &"BeamWalk", &"ZipGlide", &"SlothHang", &"SlothCrawl", &"RopeSwing", &"RopeSwingFwd", &"RopeSwingBack"]:
 		desired_state = &"Locomotion"
 	elif current == &"Land":
 		desired_state = &"Locomotion" if timed_return else &"Land"
@@ -453,13 +587,14 @@ func _mount_character_animations() -> bool:
 			if not names.has(local_name):
 				names.append(local_name)
 	names.append_array(ACTION_CLIP_NAMES)
+	names.append_array(OPTIONAL_POSE_CLIP_NAMES)
 
 	for local_name: StringName in names:
 		var resolved := _resolve_source_clip(local_name)
 		if resolved.is_empty():
 			resolved = _resolve_fallback(local_name)
 		if resolved.is_empty():
-			if local_name in ACTION_CLIP_NAMES:
+			if local_name in ACTION_CLIP_NAMES or local_name in OPTIONAL_POSE_CLIP_NAMES:
 				continue
 			push_error("Chibi could not resolve a source animation for %s." % local_name)
 			return false
@@ -694,7 +829,8 @@ func _update_travel_heading(
 		_has_travel_heading = true
 	var desired_heading := _travel_heading
 	var cruise_easing := 0.0
-	if not state.grounded or state.sliding or state.rolling or _faces_into_wall(world_intent):
+	if not state.grounded or state.sliding or state.rolling or _faces_into_wall(world_intent) \
+			or (character != null and character.is_external_control_active()):
 		_travel_pivot_direction = Vector3.ZERO
 		desired_heading = motor_heading
 	elif world_intent.length_squared() > 0.0025:
@@ -754,7 +890,8 @@ func _faces_into_wall(world_intent: Vector3) -> bool:
 
 func _travel_lean(state: ShCharacterSnapshot, visible_yaw_rate: float, delta: float) -> Vector2:
 	var target := Vector2.ZERO
-	if state.grounded and not state.sliding and not state.rolling:
+	if state.grounded and not state.sliding and not state.rolling \
+			and not (character != null and character.is_external_control_active()):
 		var acceleration := _stride_state.lean.rotated(-_travel_yaw_offset) / ChibiStrideStateScript.WEIGHT
 		if state.local_intent.length_squared() > 0.0025:
 			var turn_load := clampf(visible_yaw_rate / 7.0, -1.0, 1.0) * minf(state.speed / JOG_SPEED, 1.0)
@@ -859,7 +996,9 @@ func _update_cut_accent(
 	state: ShCharacterSnapshot, intent: Vector3, delta: float
 ) -> void:
 	_cut_cooldown = maxf(_cut_cooldown - delta, 0.0)
-	if not state.grounded or state.sliding or state.rolling or intent.length() < 0.05:
+	if not state.grounded or state.sliding or state.rolling or _balance_pose_active \
+			or not _hang_pose_mode.is_empty() or not _swing_pose_mode.is_empty() \
+			or _aerial_flip_active or intent.length() < 0.05:
 		_abort_cut_overlays()
 		return
 	var heading := intent.normalized()
@@ -971,7 +1110,27 @@ func _advance_animation_tree(delta: float) -> void:
 
 
 func _apply_weight_visuals(delta: float) -> void:
-	if visual_pivot == null or face_travel:
+	if visual_pivot == null:
+		return
+	var yaw := _base_pivot_rotation.y + (_travel_yaw_offset if face_travel else 0.0)
+	var base_basis := Basis(Vector3.UP, yaw)
+	if not _swing_pose_mode.is_empty():
+		visual_pivot.basis = (Basis(Vector3.RIGHT, _swing_lean_radians) * base_basis).orthonormalized()
+		visual_pivot.position = _base_pivot_position
+		_pivot_override_active = true
+		return
+	if _aerial_flip_active:
+		var flip_basis := (Basis(Vector3.RIGHT, _aerial_flip_pitch) * base_basis).orthonormalized()
+		var center := Vector3.UP * _aerial_flip_pivot_height
+		visual_pivot.basis = flip_basis
+		visual_pivot.position = _base_pivot_position + center - flip_basis * center
+		_pivot_override_active = true
+		return
+	if _pivot_override_active:
+		visual_pivot.basis = base_basis
+		visual_pivot.position = _base_pivot_position
+		_pivot_override_active = false
+	if face_travel:
 		return
 	var target_pitch: float = _stride_state.lean.y * MAX_LEAN_RADIANS
 	var target_roll: float = _stride_state.lean.x * MAX_LEAN_RADIANS
@@ -1011,6 +1170,44 @@ func _build_animation_graph() -> AnimationNodeStateMachine:
 	var state_names: Array[StringName] = [
 		&"Locomotion", &"JumpStart", &"Fall", &"Land", &"Slide", &"LandRoll",
 	]
+	if local_animation_library.has_animation(&"BeamIdle"):
+		graph.add_node(&"BeamIdle", _animation(&"chibi/BeamIdle"), Vector2(260.0, -40.0))
+		state_names.append(&"BeamIdle")
+	if local_animation_library.has_animation(&"BeamWalk"):
+		var beam_walk := AnimationNodeBlendTree.new()
+		beam_walk.add_node(&"Anim", _animation(&"chibi/BeamWalk", true), Vector2(-180.0, 0.0))
+		var beam_phase := AnimationNodeTimeSeek.new()
+		beam_phase.explicit_elapse = false
+		beam_walk.add_node(&"Phase", beam_phase, Vector2(40.0, 0.0))
+		beam_walk.connect_node(&"Phase", 0, &"Anim")
+		beam_walk.connect_node(&"output", 0, &"Phase")
+		graph.add_node(&"BeamWalk", beam_walk, Vector2(500.0, -40.0))
+		state_names.append(&"BeamWalk")
+	if local_animation_library.has_animation(&"ZipGlide"):
+		graph.add_node(&"ZipGlide", _animation(&"chibi/ZipGlide"), Vector2(740.0, -140.0))
+		state_names.append(&"ZipGlide")
+	if local_animation_library.has_animation(&"SlothHang"):
+		graph.add_node(&"SlothHang", _animation(&"chibi/SlothHang"), Vector2(740.0, -40.0))
+		state_names.append(&"SlothHang")
+	if local_animation_library.has_animation(&"SlothCrawl"):
+		var sloth_crawl := AnimationNodeBlendTree.new()
+		sloth_crawl.add_node(&"Anim", _animation(&"chibi/SlothCrawl", true), Vector2(-180.0, 0.0))
+		var sloth_phase := AnimationNodeTimeSeek.new()
+		sloth_phase.explicit_elapse = false
+		sloth_crawl.add_node(&"Phase", sloth_phase, Vector2(40.0, 0.0))
+		sloth_crawl.connect_node(&"Phase", 0, &"Anim")
+		sloth_crawl.connect_node(&"output", 0, &"Phase")
+		graph.add_node(&"SlothCrawl", sloth_crawl, Vector2(980.0, -40.0))
+		state_names.append(&"SlothCrawl")
+	if local_animation_library.has_animation(&"RopeSwing"):
+		graph.add_node(&"RopeSwing", _animation(&"chibi/RopeSwing"), Vector2(740.0, 120.0))
+		state_names.append(&"RopeSwing")
+	if local_animation_library.has_animation(&"RopeSwingFwd"):
+		graph.add_node(&"RopeSwingFwd", _animation(&"chibi/RopeSwingFwd"), Vector2(980.0, 120.0))
+		state_names.append(&"RopeSwingFwd")
+	if local_animation_library.has_animation(&"RopeSwingBack"):
+		graph.add_node(&"RopeSwingBack", _animation(&"chibi/RopeSwingBack"), Vector2(980.0, 220.0))
+		state_names.append(&"RopeSwingBack")
 	for action_name: StringName in ACTION_STATES:
 		if not local_animation_library.has_animation(action_name):
 			continue
@@ -1134,7 +1331,16 @@ func _add_transition(
 	to: StringName
 ) -> void:
 	var transition := AnimationNodeStateMachineTransition.new()
-	transition.xfade_time = TAKEOFF_BLEND_TIME if to == &"JumpStart" else BLEND_TIME
+	var from_sloth := from in [&"SlothHang", &"SlothCrawl"]
+	var to_sloth := to in [&"SlothHang", &"SlothCrawl"]
+	if from_sloth != to_sloth:
+		transition.xfade_time = 0.0
+	elif to == &"JumpStart":
+		transition.xfade_time = TAKEOFF_BLEND_TIME
+	elif to in [&"BeamIdle", &"BeamWalk"] and not (from in [&"BeamIdle", &"BeamWalk"]):
+		transition.xfade_time = BALANCE_BLEND_TIME
+	else:
+		transition.xfade_time = BLEND_TIME
 	transition.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE
 	transition.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED
 	graph.add_transition(from, to, transition)

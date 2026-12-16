@@ -22,10 +22,14 @@ notes for that small course appear at the end of the turning section.
 
 - **WASD** or the **left stick** moves relative to the camera. Stick tilt moves
   from walking through jogging to running. Hold **Shift** on the keyboard to
-  walk at 1.8 m/s. Full movement reaches 4.8 m/s. The touch stick uses the
-  same speed range.
+  walk at 1.8 m/s on the ground, or hold **Left Shift** (gamepad **LB**) to
+  **Grip** and hold the rope swing. Full movement reaches 4.8 m/s. The touch
+  stick uses the same speed range.
 - **Space** or gamepad **A** jumps. Hold **C** or **Ctrl**, or gamepad **B**, to
-  slide; press it shortly before landing from a jump to roll.
+  slide; press it shortly before landing from a jump to roll. On the rope swing,
+  press **Jump** while holding **Grip** for a 360° backflip launch, release
+  **Grip** before full swing for a shallow leap, or release **Grip** at full
+  swing/descending (or press **Slide**) for a clean fall.
 - The mouse starts captured on desktop. Hold **W** and turn the camera to
   steer. Mouse movement, right-stick look and touch look steer the same way
   as Rooftop Gym. Holding or releasing the right mouse button leaves steering
@@ -40,8 +44,9 @@ notes for that small course appear at the end of the turning section.
   (New Chibi) postcard. Pause stops movement and camera zoom.
 
 On a landscape touchscreen, drag the lower-left stick to move, drag the open
-right side to look, and use **Jump**, **Slide**, **Reset**, and **Pause** on the
-screen. Separate fingers can move, look, and hold an action at the same time.
+right side to look, and use **Jump**, **Slide**, **Grip**, **Reset**, and
+**Pause** on the screen. Separate fingers can move, look, and hold an action at
+the same time.
 
 ## Turning and stride
 
@@ -72,10 +77,33 @@ ground falls away.
 ## Rooftop station support
 
 The New Chibi route keeps the Rooftop Gym fixtures for comparison. The player
-can run, turn, jump, steer the camera, pause, reset, and return to the Atlas.
-The new Chibi does not use the runner-only station abilities yet: trampoline
-bounce, balance and perch, rope swing and line travel, tower climbing,
-swimming, and wind-tunnel launching are unavailable. Ordinary course collision
-still applies. Falling below the course or entering the pool safely returns
-Chibi to the authored start. The station abilities are tracked in [Gemini
-Neon (#231)](https://github.com/NoobletsGaming/strawberry-hollow/issues/231).
+can run, turn, jump, steer the camera, pause, reset, and return to the Atlas,
+and use the supported Aerial Apparatus and course stations through the shared
+station capability pipeline (`ParkourStationInteractor` driving `ShCharacter3D`
+with optional `#129` `ShPoseReceiver` foot/hand IK):
+
+- **Trampoline (`Trampoline_01`)** — Landing on the mat launches Chibi upward;
+  holding Jump reaches a higher rebound, and Slide/roll exits cleanly.
+- **Pole perch & hop (`ParkourPole_01..05`)** — Jump onto pole caps to perch
+  with foot lock, steer and press Jump to hop between poles or jump off, or
+  press Slide to drop cleanly.
+- **Balance rope (`BalanceRopePractice`) & balance beam (`BalanceBeam_01`)** —
+  Walk onto either apparatus from either end, round the balance-rope corner post
+  while holding movement, stop by releasing input, or Jump/Slide off.
+- **Zip line (`ZipLine_01`) & sloth line (`SlothLine_01`)** — Jump into the
+  overhead line trigger to latch and ride along the sagging cable; Jump or Slide
+  releases cleanly.
+- **Rope swing (`RopeSwing_01`)** — Hold **Grip** (**Left Shift** / **LB** /
+  touch **GRIP**) within reach to catch and swing. Press **Jump** while holding
+  **Grip** for a tangent 360° backflip onto the far pad, release **Grip** before
+  full swing for a shallow leap, or release **Grip** at full swing/descending
+  (or press **Slide**) for a clean fall.
+- **Moving platform (`TranslatingPlatform`)** — Passive carry with stable idle
+  footing and normal walk/jump departure.
+
+Tower climbing, `RotatingGrip`, swimming, and wind-tunnel launching remain
+deferred (freeform traversal and climbing are tracked in
+[#230](https://github.com/NoobletsGaming/strawberry-hollow/issues/230)).
+Ordinary course collision still applies, and falling below the course or
+entering the pool safely returns Chibi to the authored start. The original
+**Rooftop Gym** and its multiplayer path remain unchanged.
