@@ -3,8 +3,12 @@
 Station behaviours are reusable capability nodes. Attach them to ordinary
 collision-ready geometry. The supporting body does not need a station script or
 a station-specific root type. A capability owns its authored contact settings
-and offers them through the shared typed station contract. The runner decides
-whether to accept an offer.
+and offers them through the shared typed station contract. The actor's station
+consumer—either the legacy runner (`ParkourController`) or New Chibi's
+`ParkourStationInteractor` (`features/stations/interactor/parkour_station_interactor.gd`,
+driving `ShCharacter3D` with optional `#129` `ShPoseReceiver` IK)—decides
+whether to accept an offer. Station gameplay remains solver-optional and works
+end-to-end with no pose receiver attached.
 
 ## Add a perch to ordinary geometry
 
@@ -81,7 +85,8 @@ surface, as the stock trampoline does.
   defines the rope route.
 - **Sloth line and zip line** — Add `ParkourLineCapability` to a line anchor.
   Configure **End Offset**, **Is Zip Line**, sag, and speed values. The
-  capability builds its air grab trigger, samples the sagging line and offers
+  capability builds an actor-neutral air grab trigger (serving both legacy
+  runner and `ShCharacter3D` actors), samples the sagging line and offers
   the typed entry plan. The stock `ParkourLine` scene adapter inherits it and
   provides the cable and pulley visuals.
 - **Rope swing** — Add `ParkourRopeSwingCapability` at the authored anchor
