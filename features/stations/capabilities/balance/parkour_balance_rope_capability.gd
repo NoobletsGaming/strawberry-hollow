@@ -69,6 +69,10 @@ func get_balance_radius() -> float:
 	return maxf(0.0, rope_radius)
 
 
+func get_balance_grip_radius() -> float:
+	return maxf(0.0, grip_radius)
+
+
 func get_balance_progress(world_position: Vector3) -> float:
 	if not _ensure_geometry() or get_balance_length() <= 0.0:
 		return 0.0

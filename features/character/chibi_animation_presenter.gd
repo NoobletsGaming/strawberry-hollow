@@ -15,6 +15,7 @@ const GAIT_DECELERATION := 30.0
 const AIRBORNE_SPEED_EPSILON := 0.02
 const LAND_BLEND_OUT_SECONDS := 0.46
 const BLEND_TIME := 0.12
+const BALANCE_BLEND_TIME := 0.14
 const TAKEOFF_BLEND_TIME := 0.06
 const MAX_LEAN_RADIANS := deg_to_rad(25.0)
 const LEAN_RESPONSE := 12.0
@@ -57,6 +58,8 @@ const MODEL_CLIPS: Dictionary = {
 	&"Jump_Land": &"Anim_Chibi_LandSoft",
 	&"Slide": &"Anim_Chibi_Slide",
 	&"LandRoll": &"Anim_Chibi_LandRoll",
+	&"BeamIdle": &"Anim_Chibi_BeamIdle",
+	&"BeamWalk": &"Anim_Chibi_BeamWalk",
 }
 const UAL_CLIPS: Dictionary = {
 	&"Pivot_Left": &"Turn90_L",
@@ -157,7 +160,10 @@ const LOOPING_CLIPS: Array[StringName] = [
 	&"Jog_FL", &"Jog_FR", &"Jog_BL", &"Jog_BR",
 	&"Run_Fwd", &"Run_Back", &"Run_Left", &"Run_Right",
 	&"Run_FL", &"Run_FR", &"Run_BL", &"Run_BR",
-	&"Jump", &"Slide",
+	&"Jump", &"Slide", &"BeamIdle", &"BeamWalk",
+]
+const OPTIONAL_POSE_CLIP_NAMES: Array[StringName] = [
+	&"BeamIdle", &"BeamWalk",
 ]
 const BASE_CLIP_NAMES: Array[StringName] = [
 	&"Idle", &"Run_Fwd", &"Walk_Fwd", &"Jog_Fwd",
@@ -244,6 +250,22 @@ var _direction_blend_start_phase := 0.0
 var _land_elapsed := 0.0
 var _action_elapsed := 0.0
 var _requested_state: StringName = &"Locomotion"
+var _balance_pose_active := false
+var _balance_walk_active := false
+var _balance_walk_phase := 0.0
+
+
+## Optional posture override for narrow-surface balancing when the model provides
+## BeamIdle and BeamWalk clips. Pass walk_phase < 0.0 for the idle balance stance.
+func set_balance_presentation(active: bool, walk_phase: float = -1.0) -> void:
+	_balance_pose_active = active
+	if not active:
+		_balance_walk_active = false
+		_balance_walk_phase = 0.0
+		return
+	_balance_walk_active = walk_phase >= 0.0
+	if _balance_walk_active:
+		_balance_walk_phase = fposmod(walk_phase, 1.0)
 
 
 func _ready() -> void:
@@ -326,6 +348,9 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_has_snapshot = false
 		_was_grounded = false
 		_requested_state = &"Locomotion"
+		_balance_pose_active = false
+		_balance_walk_active = false
+		_balance_walk_phase = 0.0
 		_stride_state.reset()
 		_set_locomotion_parameters(0.0)
 		_set_phase(0.0)
@@ -407,11 +432,17 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		var rising := state.vertical_speed > AIRBORNE_SPEED_EPSILON
 		var started_jump := state.just_jumped or (rising and (_was_grounded or current == &"JumpStart"))
 		desired_state = &"JumpStart" if started_jump else &"Fall"
+	elif _balance_pose_active and local_animation_library.has_animation(&"BeamIdle"):
+		if _balance_walk_active and local_animation_library.has_animation(&"BeamWalk"):
+			desired_state = &"BeamWalk"
+			animation_tree.set("parameters/BeamWalk/Phase/seek_request", _balance_walk_phase)
+		else:
+			desired_state = &"BeamIdle"
 	elif state.jump_anticipation > 0.0:
 		desired_state = &"Locomotion"
 	elif not _was_grounded:
 		desired_state = &"Land"
-	elif current in [&"Slide", &"LandRoll"]:
+	elif current in [&"Slide", &"LandRoll", &"BeamIdle", &"BeamWalk"]:
 		desired_state = &"Locomotion"
 	elif current == &"Land":
 		desired_state = &"Locomotion" if timed_return else &"Land"
@@ -453,13 +484,14 @@ func _mount_character_animations() -> bool:
 			if not names.has(local_name):
 				names.append(local_name)
 	names.append_array(ACTION_CLIP_NAMES)
+	names.append_array(OPTIONAL_POSE_CLIP_NAMES)
 
 	for local_name: StringName in names:
 		var resolved := _resolve_source_clip(local_name)
 		if resolved.is_empty():
 			resolved = _resolve_fallback(local_name)
 		if resolved.is_empty():
-			if local_name in ACTION_CLIP_NAMES:
+			if local_name in ACTION_CLIP_NAMES or local_name in OPTIONAL_POSE_CLIP_NAMES:
 				continue
 			push_error("Chibi could not resolve a source animation for %s." % local_name)
 			return false
@@ -694,7 +726,8 @@ func _update_travel_heading(
 		_has_travel_heading = true
 	var desired_heading := _travel_heading
 	var cruise_easing := 0.0
-	if not state.grounded or state.sliding or state.rolling or _faces_into_wall(world_intent):
+	if not state.grounded or state.sliding or state.rolling or _faces_into_wall(world_intent) \
+			or (character != null and character.is_external_control_active()):
 		_travel_pivot_direction = Vector3.ZERO
 		desired_heading = motor_heading
 	elif world_intent.length_squared() > 0.0025:
@@ -754,7 +787,8 @@ func _faces_into_wall(world_intent: Vector3) -> bool:
 
 func _travel_lean(state: ShCharacterSnapshot, visible_yaw_rate: float, delta: float) -> Vector2:
 	var target := Vector2.ZERO
-	if state.grounded and not state.sliding and not state.rolling:
+	if state.grounded and not state.sliding and not state.rolling \
+			and not (character != null and character.is_external_control_active()):
 		var acceleration := _stride_state.lean.rotated(-_travel_yaw_offset) / ChibiStrideStateScript.WEIGHT
 		if state.local_intent.length_squared() > 0.0025:
 			var turn_load := clampf(visible_yaw_rate / 7.0, -1.0, 1.0) * minf(state.speed / JOG_SPEED, 1.0)
@@ -859,7 +893,7 @@ func _update_cut_accent(
 	state: ShCharacterSnapshot, intent: Vector3, delta: float
 ) -> void:
 	_cut_cooldown = maxf(_cut_cooldown - delta, 0.0)
-	if not state.grounded or state.sliding or state.rolling or intent.length() < 0.05:
+	if not state.grounded or state.sliding or state.rolling or _balance_pose_active or intent.length() < 0.05:
 		_abort_cut_overlays()
 		return
 	var heading := intent.normalized()
@@ -1011,6 +1045,19 @@ func _build_animation_graph() -> AnimationNodeStateMachine:
 	var state_names: Array[StringName] = [
 		&"Locomotion", &"JumpStart", &"Fall", &"Land", &"Slide", &"LandRoll",
 	]
+	if local_animation_library.has_animation(&"BeamIdle"):
+		graph.add_node(&"BeamIdle", _animation(&"chibi/BeamIdle"), Vector2(260.0, -40.0))
+		state_names.append(&"BeamIdle")
+	if local_animation_library.has_animation(&"BeamWalk"):
+		var beam_walk := AnimationNodeBlendTree.new()
+		beam_walk.add_node(&"Anim", _animation(&"chibi/BeamWalk", true), Vector2(-180.0, 0.0))
+		var beam_phase := AnimationNodeTimeSeek.new()
+		beam_phase.explicit_elapse = false
+		beam_walk.add_node(&"Phase", beam_phase, Vector2(40.0, 0.0))
+		beam_walk.connect_node(&"Phase", 0, &"Anim")
+		beam_walk.connect_node(&"output", 0, &"Phase")
+		graph.add_node(&"BeamWalk", beam_walk, Vector2(500.0, -40.0))
+		state_names.append(&"BeamWalk")
 	for action_name: StringName in ACTION_STATES:
 		if not local_animation_library.has_animation(action_name):
 			continue
@@ -1134,7 +1181,12 @@ func _add_transition(
 	to: StringName
 ) -> void:
 	var transition := AnimationNodeStateMachineTransition.new()
-	transition.xfade_time = TAKEOFF_BLEND_TIME if to == &"JumpStart" else BLEND_TIME
+	if to == &"JumpStart":
+		transition.xfade_time = TAKEOFF_BLEND_TIME
+	elif to in [&"BeamIdle", &"BeamWalk"] and not (from in [&"BeamIdle", &"BeamWalk"]):
+		transition.xfade_time = BALANCE_BLEND_TIME
+	else:
+		transition.xfade_time = BLEND_TIME
 	transition.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE
 	transition.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED
 	graph.add_transition(from, to, transition)
