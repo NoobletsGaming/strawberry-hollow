@@ -521,6 +521,9 @@ func _physics_process(delta: float) -> void:
 	if not _is_action_state(_state_key()) and _compact_capsule_timer <= 0.0:
 		_restore_standing_if_clear()
 	var travelled := global_position - start_position
+	if _was_grounded_before_last_move and is_on_floor():
+		var platform_velocity := get_platform_velocity()
+		travelled -= Vector3(platform_velocity.x, 0.0, platform_velocity.z) * delta
 	_resolved_yaw_delta = _update_facing(travelled, delta)
 	var facing := _facing_direction()
 	var right := facing.cross(Vector3.UP)

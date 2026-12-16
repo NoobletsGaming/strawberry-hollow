@@ -37,7 +37,7 @@ class MockTrampolineCapability extends ParkourStationTrampolineSupport:
 
 class MockUnsupportedModeCapability extends ParkourStationCapability:
 	func get_station_mode() -> ParkourStationOffer.Mode:
-		return ParkourStationOffer.Mode.ROPE_SWING
+		return 99 as ParkourStationOffer.Mode
 
 
 var _checks: int = 0

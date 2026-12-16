@@ -120,18 +120,17 @@ func _update_foot(
 
 	var is_idle := state.speed < IDLE_SPEED_THRESHOLD
 	var is_slope := hit_normal.y < SLOPE_NORMAL_Y_THRESHOLD
-	var is_moving_support := collider is AnimatableBody3D or collider is RigidBody3D
 
 	if mode == Mode.IDLE_AND_SLOPES:
-		if not (is_idle or is_slope or is_moving_support):
+		if not (is_idle or is_slope):
 			_release_ground(receiver, slot)
 			return
-		_acquire_or_update_idle_ground(receiver, slot, collider, hit_pos, hit_normal, state.facing, physics_frame)
+		_acquire_or_update_idle_ground(receiver, slot, collider, hit_pos, hit_normal, state.facing, physics_frame, is_idle)
 		return
 
 	# Mode.FULL: stationary locks both feet; moving uses stride-phase + contact-height hysteresis.
 	if is_idle:
-		_acquire_or_update_idle_ground(receiver, slot, collider, hit_pos, hit_normal, state.facing, physics_frame)
+		_acquire_or_update_idle_ground(receiver, slot, collider, hit_pos, hit_normal, state.facing, physics_frame, true)
 		return
 
 	if cut_active:
@@ -171,14 +170,15 @@ func _acquire_or_update_idle_ground(
 	hit_pos: Vector3,
 	hit_normal: Vector3,
 	facing: Vector3,
-	physics_frame: int
+	physics_frame: int,
+	keep_moving_latch: bool = true
 ) -> void:
 	var existing := receiver.slot_target(slot)
 	var local_contact := _build_local_contact(collider, hit_pos, hit_normal, facing)
 	if existing != null and existing.source == ShSupportTarget.Source.GROUND \
 			and existing.get_support() == collider:
 		# On a moving/rotating support while idle, keep the latched local contact so the sole follows without sliding!
-		if collider is AnimatableBody3D or collider is RigidBody3D:
+		if keep_moving_latch and (collider is AnimatableBody3D or collider is RigidBody3D):
 			return
 		receiver.update_local_transform(slot, existing.token, local_contact)
 		return

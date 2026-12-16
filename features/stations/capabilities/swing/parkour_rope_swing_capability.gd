@@ -7,6 +7,7 @@ extends ParkourStationSwingSupport
 const PALETTE := preload("res://features/stations/station_palette.gd")
 const Cable := preload("res://features/stations/rope_swing/scripts/rope_swing_cable.gd")
 const CONNECTOR_REACH := 0.70
+const INTERACTOR_CONNECTOR_REACH := 1.15
 const GRIP_SPACING := 0.36
 const GRIP_DROP := 0.17
 const GRIP_BACKSET := 0.075
@@ -128,10 +129,10 @@ func _build_visuals_and_trigger() -> void:
 	_grab_area = Area3D.new()
 	_grab_area.name = "GrabTrigger"
 	_grab_area.collision_layer = 8 # Layer 4 InteractiveTrigger
-	_grab_area.collision_mask = 2 # Layer 2 Player
+	_grab_area.collision_mask = 3 # Layers 1 (World/ShCharacter3D) | 2 (Legacy Player)
 	var col := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
-	shape.radius = CONNECTOR_REACH
+	shape.radius = INTERACTOR_CONNECTOR_REACH
 	col.shape = shape
 	_grab_area.add_child(col)
 	_handle.add_child(_grab_area)
@@ -169,9 +170,16 @@ func get_connector_velocity() -> Vector3:
 
 
 func get_hand_grip_world(side: int) -> Vector3:
+	return _handle.get_global_transform_interpolated() * get_swing_hand_grip_local(side)
+
+
+func get_swing_handle_node() -> Node3D:
+	return _handle
+
+
+func get_swing_hand_grip_local(side: int) -> Vector3:
 	var lateral := (-0.5 if side == 0 else 0.5) * GRIP_SPACING
-	var grip := Vector3(lateral, -GRIP_DROP + 0.02, GRIP_BACKSET)
-	return _handle.get_global_transform_interpolated() * grip
+	return Vector3(lateral, -GRIP_DROP + 0.02, GRIP_BACKSET)
 
 
 func get_swing_anchor_world() -> Vector3:
@@ -258,14 +266,33 @@ func _physics_process(delta: float) -> void:
 	_update_handle()
 	if is_ridden:
 		return
+	var connector := get_swing_connector_world()
 	for body in _grab_area.get_overlapping_bodies():
-		var player := body as ParkourController
-		if player == null:
+		if body == null or body is StaticBody3D or not is_instance_valid(body):
 			continue
-		var contact := player.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB)
-		if contact.capsule_center.distance_to(get_swing_connector_world()) > CONNECTOR_REACH:
+		var interactor: Node = _station_registry.get_actor_interactor(body) \
+			if is_instance_valid(_station_registry) else null
+		var contact: ParkourStationContact = null
+		var reach := CONNECTOR_REACH
+		if is_instance_valid(interactor) and interactor.has_method("capture_station_contact"):
+			var was_grounded := (body as CharacterBody3D).is_on_floor() if body is CharacterBody3D else false
+			contact = interactor.call(
+				"capture_station_contact",
+				ParkourStationContact.Opportunity.AIRBORNE_GRAB,
+				0.0,
+				was_grounded
+			) as ParkourStationContact
+			reach = INTERACTOR_CONNECTOR_REACH
+		elif body.has_method("capture_station_contact"):
+			contact = body.call(
+				"capture_station_contact",
+				ParkourStationContact.Opportunity.AIRBORNE_GRAB
+			) as ParkourStationContact
+		if contact == null:
 			continue
-		if register_offer_for_actor(player, make_swing_offer(contact)):
+		if contact.capsule_center.distance_to(connector) > reach:
+			continue
+		if register_offer_for_actor(body, make_swing_offer(contact)):
 			break
 
 

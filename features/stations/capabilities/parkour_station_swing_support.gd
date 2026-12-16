@@ -51,6 +51,14 @@ func get_swing_hand_grip_world(_side: int) -> Vector3:
 	return Vector3.INF
 
 
+func get_swing_handle_node() -> Node3D:
+	return null
+
+
+func get_swing_hand_grip_local(_side: int) -> Vector3:
+	return Vector3.ZERO
+
+
 func make_swing_offer(contact: ParkourStationContact) -> ParkourStationOffer:
 	if contact == null:
 		return null
@@ -59,7 +67,10 @@ func make_swing_offer(contact: ParkourStationContact) -> ParkourStationOffer:
 	return make_offer(contact, connector, distance_score)
 
 
-func make_swing_entry_plan(contact: ParkourStationContact) -> ParkourStationSwingEntryPlan:
+func make_swing_entry_plan(
+	contact: ParkourStationContact,
+	max_entry_distance: float = 0.70
+) -> ParkourStationSwingEntryPlan:
 	var plan := ParkourStationSwingEntryPlan.new()
 	if contact == null or not is_available() or is_swing_occupied():
 		return plan
@@ -92,7 +103,7 @@ func make_swing_entry_plan(contact: ParkourStationContact) -> ParkourStationSwin
 	var pendulum_knot := plan.anchor + rope_direction * plan.length
 	plan.target_feet = ParkourSwingSolver.feet_at(plan.plane_forward,
 		plan.connector if plan.moving else pendulum_knot, plan.angle + 0.42)
-	if contact.actor_position.distance_to(plan.target_feet) > 0.70:
+	if contact.actor_position.distance_to(plan.target_feet) > maxf(0.1, max_entry_distance):
 		return plan
 	plan.entry_offset = plan.connector - pendulum_knot
 	var tangent := plan.plane_forward * cos(plan.angle) + Vector3.UP * sin(plan.angle)

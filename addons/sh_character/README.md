@@ -85,7 +85,9 @@ ground and in the air, retaining heading on release. At a wall, input within
 about 20 degrees of head-on keeps its approach heading even with an explicit
 heading request. More oblique inward input turns along the wall in travel-facing
 mode. Slides and rolls own their heading and follow resolved travel. Snapshot
-speed measures planar displacement per tick after collision. When the body
+speed measures planar displacement per tick after collision, subtracting
+horizontal moving-platform carry while grounded so standing idle on a
+moving `AnimatableBody3D` reports zero travel speed. When the body
 is grounded against a low ceiling and horizontal velocity is zero, tiny
 collision recovery adjustments do not count as steps. This affects reported
 motion only. The physics engine still resolves the contact.
