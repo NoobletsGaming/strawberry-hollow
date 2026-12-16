@@ -2,7 +2,7 @@ class_name ShTraversalOffer
 extends RefCounted
 
 ## Detached result of an adaptive traversal probe (kong vault, speed vault,
-## pull-up mantle, ledge hang, or typed rejection).
+## pull-up mantle, ledge hang, wall run, or typed rejection).
 
 enum Kind {
 	NONE,
@@ -10,6 +10,7 @@ enum Kind {
 	VAULT_SPEED,
 	MANTLE,
 	LEDGE_HANG,
+	WALL_RUN,
 }
 
 var kind: Kind = Kind.NONE
@@ -29,6 +30,8 @@ var hand_left_local: Transform3D = Transform3D.IDENTITY
 var hand_right_local: Transform3D = Transform3D.IDENTITY
 ## For one-hand vaults: +1.0 = right hand planted, -1.0 = left hand planted.
 var hand_side: float = 1.0
+## For wall runs: +1.0 = wall on character's right, -1.0 = wall on character's left.
+var wall_side: float = 0.0
 var rejection_reason: StringName = &""
 
 
@@ -45,6 +48,10 @@ func is_valid() -> bool:
 
 func is_vault() -> bool:
 	return kind == Kind.VAULT_KONG or kind == Kind.VAULT_SPEED
+
+
+func is_wall_run() -> bool:
+	return kind == Kind.WALL_RUN
 
 
 func get_support_node() -> Node3D:

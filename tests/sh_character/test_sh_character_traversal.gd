@@ -30,6 +30,8 @@ func _run() -> void:
 	await _test_high_bar_mantle_stands_on_top()
 	await _test_ledge_hang_climb_and_drop()
 	await _test_safe_rejections()
+	await _test_wall_run_kick_and_chain()
+	await _test_wall_run_rejections_and_cancels()
 	await _test_station_priority_and_preemption()
 	await _test_reset_and_support_loss()
 	print("=== SH_CHARACTER TRAVERSAL: %d checks, %d failures ===" % [_checks, _failures])
@@ -220,6 +222,121 @@ func _test_safe_rejections() -> void:
 		"Low ceiling above bar rejects with no_top_clearance (got=%s)" % blocked_offer.rejection_reason)
 	bar.queue_free()
 	ceiling.queue_free()
+	await _step_frames(2)
+
+
+func _test_wall_run_kick_and_chain() -> void:
+	# Build a generic 2-wall corridor (2.4 m inner gap) to verify left wall run,
+	# same-wall re-latch guard, wall kick across to opposite wall, and wall-end exit.
+	var left_wall := _add_box("WallLeft", Vector3(-16.0, 2.2, -5.0), Vector3(0.5, 4.4, 9.0))
+	var right_wall := _add_box("WallRight", Vector3(-13.1, 2.2, -9.0), Vector3(0.5, 4.4, 9.0))
+	_reset_actor(Vector3(-15.35, 0.0, 1.5))
+	await _step_frames(6)
+
+	var latched_left := false
+	var saw_same_wall_block := false
+	var latched_right := false
+	var exited_wall_end := false
+	var left_frames := 0
+
+	for frame in 300:
+		var intent := Vector3.FORWARD
+		var jump_now := false
+		if not latched_left:
+			intent = Vector3(-0.15, 0.0, -1.0).normalized()
+			jump_now = _character.global_position.z < -0.1 and _character.is_on_floor()
+		elif not latched_right:
+			left_frames += 1
+			if left_frames == 14 and _controller.get_state_key() == ShTraversalController.WALL_RUNNING_KEY:
+				jump_now = true
+			elif left_frames > 14:
+				# Right after kicking off left_wall, verify same-wall probe is rejected if tested directly
+				if left_frames == 22 and _controller.get_state_key() == ShTraversalController.IDLE_KEY:
+					saw_same_wall_block = true
+				intent = Vector3(0.25, 0.0, -1.0).normalized()
+		else:
+			intent = Vector3.FORWARD
+
+		_character.set_intent(intent, jump_now, false)
+		await physics_frame
+
+		var state := _controller.get_state_key()
+		if not latched_left and state == ShTraversalController.WALL_RUNNING_KEY:
+			latched_left = true
+			_check(_controller.get_wall_side() < 0.0
+				and _controller.get_active_kind_key() == ShTraversalController.KIND_KEY_WALL_RUN,
+				"Generic left wall run sets wall_side < 0 and kind wall_run")
+		elif latched_left and not latched_right and left_frames > 14 \
+				and state == ShTraversalController.WALL_RUNNING_KEY:
+			latched_right = true
+			_check(_controller.get_wall_side() > 0.0,
+				"Wall kick chains cleanly to opposite right wall (side=%.1f)" % _controller.get_wall_side())
+		elif latched_right and state == ShTraversalController.IDLE_KEY:
+			exited_wall_end = true
+			break
+
+	_character.clear_intent()
+	_check(latched_left, "Generic airborne approach latches into left wall run")
+	_check(saw_same_wall_block, "Wall kick returns cleanly to airborne state before opposite wall catch")
+	_check(latched_right, "Opposite wall catches cleanly without needing to land first")
+	_check(exited_wall_end, "Running past wall end exits cleanly back to idle")
+
+	# Verify same-wall re-latch is rejected while still airborne after wall kick.
+	_reset_actor(Vector3(-15.35, 0.0, 1.5))
+	await _step_frames(6)
+	var latched_again := false
+	for frame in 80:
+		var intent := Vector3(-0.15, 0.0, -1.0).normalized()
+		var jump_now := _character.global_position.z < -0.1 and _character.is_on_floor()
+		_character.set_intent(intent, jump_now, false)
+		await physics_frame
+		if _controller.get_state_key() == ShTraversalController.WALL_RUNNING_KEY:
+			latched_again = true
+			break
+	_check(latched_again, "Landing/reset clears same-wall lock so left wall latches again")
+	if latched_again:
+		await _step_frames(8)
+		_check(_controller.try_wall_kick(), "try_wall_kick() launches off active wall")
+		await _step_frames(10)
+		var same_wall_offer := _controller.wall_probe.probe(
+			_character, Vector3.FORWARD, 0, left_wall.get_instance_id()
+		)
+		_check(not same_wall_offer.is_valid(), "Same-wall re-latch is rejected until grounded")
+
+	_character.clear_intent()
+	left_wall.queue_free()
+	right_wall.queue_free()
+	await _step_frames(2)
+
+
+func _test_wall_run_rejections_and_cancels() -> void:
+	# Short wall (< min_wall_upper_check) must be rejected.
+	var short_wall := _add_box("ShortWall", Vector3(-16.0, 0.45, -5.0), Vector3(0.5, 0.9, 8.0))
+	_reset_actor(Vector3(-15.35, 1.0, -3.0))
+	await _step_frames(2)
+	_character.velocity = Vector3(0.0, 0.5, -4.5)
+	var short_offer := _controller.probe_wall_run(Vector3.FORWARD)
+	_check(not short_offer.is_valid(), "Short wall rejects wall run (reason=%s)" % short_offer.rejection_reason)
+	short_wall.queue_free()
+
+	# Slow speed must be rejected even beside a tall wall.
+	var tall_wall := _add_box("TallWallCancel", Vector3(-16.0, 2.2, -5.0), Vector3(0.5, 4.4, 9.0))
+	_reset_actor(Vector3(-15.35, 1.2, -3.0))
+	await _step_frames(2)
+	_character.velocity = Vector3(0.0, 0.0, -0.5)
+	var slow_offer := _controller.probe_wall_run(Vector3.FORWARD)
+	_check(not slow_offer.is_valid() and slow_offer.rejection_reason == &"too_slow",
+		"Slow speed rejects wall run with too_slow (got=%s)" % slow_offer.rejection_reason)
+
+	# Freed wall mid-wall-run cancels safely.
+	_character.velocity = Vector3(0.0, 0.5, -4.8)
+	_check(_controller.try_wall_run(Vector3.FORWARD), "try_wall_run() starts on valid tall wall")
+	await _step_frames(3)
+	tall_wall.queue_free()
+	await _step_frames(3)
+	_check(_controller.get_state_key() == ShTraversalController.IDLE_KEY
+		and not _character.is_external_control_active(),
+		"Freed wall mid-wall-run cancels safely and releases external control")
 	await _step_frames(2)
 
 

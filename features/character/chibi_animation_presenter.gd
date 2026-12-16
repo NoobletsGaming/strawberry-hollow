@@ -463,11 +463,13 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 			_accessory_motion.traversal_kind = traversal_node.call("get_active_kind_key") as StringName
 			_accessory_motion.traversal_progress = float(traversal_node.call("get_traversal_progress"))
 			_accessory_motion.traversal_hand_side = float(traversal_node.call("get_hand_side"))
+			_accessory_motion.traversal_wall_side = float(traversal_node.call("get_wall_side")) if traversal_node.has_method("get_wall_side") else 0.0
 			_accessory_motion.traversal_shimmy_velocity = float(traversal_node.call("get_shimmy_velocity"))
 			_accessory_motion.traversal_shimmy_phase = float(traversal_node.call("get_shimmy_phase"))
 		else:
 			_accessory_motion.traversal_kind = &""
 			_accessory_motion.traversal_progress = 0.0
+			_accessory_motion.traversal_wall_side = 0.0
 			_accessory_motion.traversal_shimmy_velocity = 0.0
 			_accessory_motion.traversal_shimmy_phase = 0.0
 		_accessory_motion.update_motion(
@@ -482,6 +484,22 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_set_locomotion_parameters(0.0, 0.0)
 		_request_state(&"Locomotion")
 		_was_grounded = false
+		_previous_world_velocity = current_world_velocity
+		_previous_world_intent = current_world_intent
+		_apply_weight_visuals(delta)
+		_advance_animation_tree(delta)
+		return
+	if _accessory_motion != null and _accessory_motion.traversal_kind == &"wall_run":
+		_accessory_motion.torso_lean = Vector2.ZERO
+		if _ground_foot_sensor != null and pose_receiver != null:
+			_ground_foot_sensor.clear(pose_receiver)
+		_resolved_speed = state.speed
+		var wall_stride_speed := maxf(state.speed * 1.15, 5.4)
+		_set_locomotion_parameters(wall_stride_speed, delta)
+		_set_direction(Vector2.UP, _stride_state.phase_total, wall_stride_speed)
+		_set_phase(_stride_state.phase)
+		_request_state(&"Locomotion")
+		_was_grounded = true
 		_previous_world_velocity = current_world_velocity
 		_previous_world_intent = current_world_intent
 		_apply_weight_visuals(delta)
