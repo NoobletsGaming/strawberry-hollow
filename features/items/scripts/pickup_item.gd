@@ -38,15 +38,23 @@ func is_reachable(picker: PhysicsBody3D, origin: Vector3) -> bool:
 
 
 func take(picker: PhysicsBody3D, origin: Vector3) -> void:
-	if _taken or item_definition == null or quantity <= 0:
+	if picker == null or not picker.has_method("accept_pickup"):
 		return
-	if not picker.has_method("accept_pickup") or not is_reachable(picker, origin):
-		return
+	take_with_receiver(picker, origin, Callable(picker, &"accept_pickup"))
+
+
+## Offer this pickup to an explicit receiver callable `(definition: ItemDefinition, count: int) -> int`
+## so an adapter can own inventory mutations without adding game methods to a generic body.
+func take_with_receiver(picker: PhysicsBody3D, origin: Vector3, accept_callback: Callable) -> int:
+	if _taken or picker == null or item_definition == null or quantity <= 0:
+		return 0
+	if not accept_callback.is_valid() or not is_reachable(picker, origin):
+		return 0
 	_taken = true
-	var accepted_count := int(picker.call("accept_pickup", item_definition, quantity))
+	var accepted_count := int(accept_callback.call(item_definition, quantity))
 	if accepted_count <= 0:
 		_taken = false
-		return
+		return 0
 	accepted_count = mini(accepted_count, quantity)
 	quantity -= accepted_count
 	if quantity <= 0:
@@ -56,6 +64,7 @@ func take(picker: PhysicsBody3D, origin: Vector3) -> void:
 	else:
 		_taken = false
 	_report_pickup(picker, accepted_count)
+	return accepted_count
 
 
 ## After the actor's inventory accepted `accepted_count`: the local signal,
