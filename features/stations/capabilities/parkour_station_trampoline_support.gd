@@ -25,5 +25,17 @@ func on_bounce_accepted() -> void:
 	pass
 
 
+func get_bounce_attachment_world() -> Vector3:
+	return global_position
+
+
+func get_usable_radius() -> float:
+	return 0.98
+
+
+func set_compression_depth(_depth: float) -> void:
+	pass
+
+
 func make_landing_offer(contact: ParkourStationContact) -> ParkourStationOffer:
 	return make_offer(contact)

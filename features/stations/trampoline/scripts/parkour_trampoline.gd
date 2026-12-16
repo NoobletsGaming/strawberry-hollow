@@ -11,6 +11,7 @@ const PALETTE := preload("res://features/stations/station_palette.gd")
 
 var _pad_mesh: MeshInstance3D
 var _squish_timer: float = 0.0
+var _compression_depth: float = 0.0
 
 const PAD_RADIUS := 0.98
 const PAD_TOP := 0.32
@@ -90,16 +91,54 @@ func _build_trampoline() -> void:
 	add_child(_pad_mesh)
 
 
+func get_compression_depth() -> float:
+	return _compression_depth
+
+
+func get_usable_radius() -> float:
+	return usable_radius
+
+
+func set_compression_depth(depth: float) -> void:
+	_compression_depth = clampf(depth, 0.0, 0.26) if is_finite(depth) else 0.0
+	if _pad_mesh == null:
+		return
+	if _compression_depth > 0.0001:
+		_pad_mesh.position.y = 0.27 - _compression_depth
+		_pad_mesh.scale = Vector3(
+			1.0 + _compression_depth * 0.25,
+			maxf(0.55, 1.0 - _compression_depth * 1.5),
+			1.0 + _compression_depth * 0.25
+		)
+	elif _squish_timer <= 0.0:
+		_pad_mesh.position.y = 0.27
+		_pad_mesh.scale = Vector3.ONE
+
+
 func on_bounce_accepted() -> void:
+	_compression_depth = 0.0
+	if _pad_mesh != null:
+		_pad_mesh.position.y = 0.27
 	super.on_bounce_accepted()
 	_squish_timer = 0.32
 
 
 func _process(delta: float) -> void:
-	if _squish_timer > 0.0 and _pad_mesh != null:
+	if _pad_mesh == null:
+		return
+	if _compression_depth > 0.0001:
+		_pad_mesh.position.y = 0.27 - _compression_depth
+		_pad_mesh.scale = Vector3(
+			1.0 + _compression_depth * 0.25,
+			maxf(0.55, 1.0 - _compression_depth * 1.5),
+			1.0 + _compression_depth * 0.25
+		)
+		return
+	_pad_mesh.position.y = 0.27
+	if _squish_timer > 0.0:
 		_squish_timer = maxf(0.0, _squish_timer - delta)
 		var u := 1.0 - (_squish_timer / 0.32)
 		var bounce := sin(u * PI * 3.0) * (1.0 - u) * 0.35
 		_pad_mesh.scale = Vector3(1.0 + bounce * 0.35, maxf(0.35, 1.0 - bounce), 1.0 + bounce * 0.35)
-	elif _pad_mesh != null:
+	else:
 		_pad_mesh.scale = Vector3.ONE

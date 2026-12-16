@@ -62,6 +62,7 @@ consumed once, even if the current state rejects it.
 | Airborne | Jump presses are discarded. A slide press opens a `roll_buffer_window` in seconds. On landing, an unexpired request and downward speed of at least `roll_min_fall_speed` start a roll. Otherwise the actor lands normally. Landing clears the request. |
 | Sliding | The slide gets a speed boost, follows its launch direction and decelerates. Release returns control before the next step. A press and release between ticks still gives one slide step. Running out of time or speed ends the slide after its final step. |
 | Rolling | The roll follows its landing direction at `roll_speed` for `roll_duration`. Releasing the button does not interrupt it. |
+| External | An external controller drives foot position, velocity hint, optional facing, preparation load, and support state without gravity or `move_and_slide()`. Input edges and held levels are still sampled every physics tick. |
 
 Both actions count as grounded in snapshots. Losing support cancels either
 action. Reset clears queued presses and the landing request from any state.
@@ -105,7 +106,24 @@ child pivot so animation never moves the collision body.
 | `set_intent(direction: Vector3, jump_pressed: bool, slide_pressed: bool = false, facing_direction: Vector3 = Vector3.ZERO) -> void` | Queue world-space planar travel and optional facing plus held jump/slide-roll levels for the next physics tick. Zero or non-finite `facing_direction` selects travel-facing. |
 | `clear_intent() -> void` | Clear queued travel and facing along with held or pending actions and the airborne roll buffer. Use when giving up control, such as before pausing. |
 | `reset_to(pose: Transform3D) -> void` | Teleport to a world-space foot pose, clear velocity and queued input, and publish a reset snapshot. Ground contact is resolved on the next physics tick. Non-finite transforms are ignored. |
+| `launch(launch_velocity: Vector3, launch_position: Vector3 = Vector3.INF) -> bool` | Transition into `airborne` from any locomotion state (including `external`), cancel active grounded actions/timers, optionally reposition to a finite `launch_position`, restore standing capsule height when clear, and set `velocity` for the next physics tick without emitting `motion_updated` synchronously. Positive `launch_velocity.y` preserves full initial lift on the next tick and publishes `just_jumped == true`. Rejects non-finite velocities, unready machines, and reentrant calls. |
+| `is_external_control_active() -> bool` | Whether the locomotion FSM is currently in the `external` state. |
+| `begin_external_control(supported: bool = true) -> bool` | Enter `external` control from any locomotion state, cancel active grounded actions and timers, restore standing capsule height when clear, and zero velocity. Rejects unready machines and reentrant calls. |
+| `step_external_motion(target_position: Vector3, velocity_hint: Vector3 = Vector3.ZERO, facing_direction: Vector3 = Vector3.ZERO, preparation_load: float = 0.0, supported: bool = true) -> bool` | Queue the next externally driven foot position, velocity hint, optional horizontal facing direction, clamped preparation load (`0..1`), and snapshot support flag while in `external` control. Rejects calls outside `external`, non-finite inputs, and reentrant calls. |
+| `end_external_control(release_velocity: Vector3 = Vector3.ZERO, release_position: Vector3 = Vector3.INF) -> bool` | Exit `external` control into `airborne`, optionally repositioning to a finite `release_position` and applying `release_velocity` without setting `just_jumped`. Returns `false` if not in `external` control or on invalid/reentrant calls. |
+| `dampen_upward_velocity(scale: float) -> bool` | Multiply rising airborne `velocity.y` by `clampf(scale, 0.0, 1.0)` and clear pending initial lift. Returns `false` outside `airborne`, when `velocity.y <= 0.0`, on non-finite `scale`, or on reentrant calls. |
 | `snapshot() -> ShCharacterSnapshot` | Return current detached motion facts for late observers. |
+| `was_grounded_before_last_move() -> bool` | Whether `is_on_floor()` was true at the start of the latest physics tick, before `move_and_slide()`. Cleared on `reset_to()`. |
+| `last_pre_move_vertical_speed() -> float` | Vertical velocity sampled right before `move_and_slide()` on the latest physics tick. Cleared on `reset_to()`. |
+| `is_jump_held() -> bool` | Current held level of the jump input from `set_intent()`. |
+| `was_jump_pressed_last_tick() -> bool` | Whether a fresh jump press edge was consumed on the latest physics tick. Cleared on `clear_intent()` and `reset_to()`. |
+| `is_slide_held() -> bool` | Current held level of the slide/roll input from `set_intent()`. |
+| `was_slide_pressed_last_tick() -> bool` | Whether a fresh slide/roll press edge was consumed on the latest physics tick. Cleared on `clear_intent()` and `reset_to()`. |
+| `get_intent_direction() -> Vector3` | Latest clamped horizontal world-space movement intent direction. |
+| `get_standing_capsule_radius() -> float` | Standing collision capsule radius in metres (defaults to `0.34`). |
+| `get_standing_capsule_height() -> float` | Standing collision capsule height in metres (defaults to `1.36`). |
+| `get_capsule_center_world() -> Vector3` | World-space center of the currently active collision capsule (`global_position + Vector3.UP * (capsule.height * 0.5)`). |
+| `get_locomotion_state_key() -> StringName` | Current locomotion FSM state key (`grounded`, `airborne`, `sliding`, `rolling`, or `external`). |
 | `motion_updated(state: ShCharacterSnapshot)` | Emitted once after each resolved physics tick and once after reset. |
 | `ShCharacterSnapshot.grounded: bool` | Whether the locomotion state has resolved grounded contact. |
 | `ShCharacterSnapshot.speed: float` | Resolved horizontal travel speed in metres per second, after collision response. |
@@ -119,12 +137,14 @@ child pivot so animation never moves the collision body.
 | `ShCharacterSnapshot.local_intent: Vector2` | Movement input sampled for the latest tick, in the same frame and limited to unit length. |
 | `ShCharacterSnapshot.yaw_delta: float` | Change in heading since the start of the latest tick in radians. Positive turns left. |
 | `ShCharacter3D.jump_anticipation_seconds: float` | Optional grounded preparation time after accepting a jump. Defaults to 0.0 for immediate takeoff. |
-| `ShCharacterSnapshot.jump_anticipation: float` | Fraction of the configured preparation elapsed, from 0 to 1. Progress 1 is the last grounded preparation step. The value is 0 outside preparation. |
+| `ShCharacterSnapshot.jump_anticipation: float` | Fraction of the configured preparation elapsed, from 0 to 1, or the clamped `preparation_load` while in `external` control. Progress 1 is the last grounded preparation step. The value is 0 outside preparation. |
 | `ShCharacterSnapshot.just_jumped: bool` | True on the physics tick an accepted jump launches, including an early launch at the edge. |
 
 Snapshot fields are read-only properties. Each signal carries a detached
 snapshot, so a listener cannot change what another listener sees. Calls to
-`set_intent()`, `clear_intent()` or `reset_to()` from inside a `motion_updated` callback are
+`set_intent()`, `clear_intent()`, `reset_to()`, `launch()`,
+`begin_external_control()`, `step_external_motion()`, `end_external_control()`,
+or `dampen_upward_velocity()` from inside a `motion_updated` callback are
 rejected to keep signal delivery coherent. Startup begins airborne and becomes
 grounded only after a physics tick confirms support. Resetting a grounded body
 returns it to airborne until support is resolved again.

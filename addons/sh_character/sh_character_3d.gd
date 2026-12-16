@@ -10,6 +10,7 @@ const GROUNDED_KEY: StringName = &"grounded"
 const AIRBORNE_KEY: StringName = &"airborne"
 const SLIDING_KEY: StringName = &"sliding"
 const ROLLING_KEY: StringName = &"rolling"
+const EXTERNAL_KEY: StringName = &"external"
 
 const Steering := preload("sh_character_steering.gd")
 const _GROUND_TRACTION := 8.0
@@ -21,6 +22,7 @@ static var _state_grounded := ShFsmStateId.new(GROUNDED_KEY)
 static var _state_airborne := ShFsmStateId.new(AIRBORNE_KEY)
 static var _state_sliding := ShFsmStateId.new(SLIDING_KEY)
 static var _state_rolling := ShFsmStateId.new(ROLLING_KEY)
+static var _state_external := ShFsmStateId.new(EXTERNAL_KEY)
 static var _event_jump := ShFsmEventId.new(&"jump")
 static var _event_left_support := ShFsmEventId.new(&"left_support")
 static var _event_landed := ShFsmEventId.new(&"landed")
@@ -29,6 +31,9 @@ static var _event_slide_finished := ShFsmEventId.new(&"slide_finished")
 static var _event_roll_landed := ShFsmEventId.new(&"roll_landed")
 static var _event_roll_finished := ShFsmEventId.new(&"roll_finished")
 static var _event_reset := ShFsmEventId.new(&"reset")
+static var _event_launch := ShFsmEventId.new(&"launch")
+static var _event_enter_external := ShFsmEventId.new(&"enter_external")
+static var _event_exit_external := ShFsmEventId.new(&"exit_external")
 static var _shared_locomotion_definition: ShFsmDefinition
 
 
@@ -104,6 +109,11 @@ var _jump_anticipation_elapsed := 0.0
 var _jump_anticipation_duration := 0.0
 var _just_jumped := false
 var _jump_lift_pending_motion := false
+var _launch_just_started: bool = false
+var _was_grounded_before_last_move: bool = false
+var _last_pre_move_vertical_speed: float = 0.0
+var _last_jump_pressed: bool = false
+var _last_slide_pressed: bool = false
 var _slide_button_down: bool = false
 var _slide_edge_pending: bool = false
 var _resolved_planar_speed: float = 0.0
@@ -115,6 +125,12 @@ var _roll_timer: float = 0.0
 var _roll_buffer_timer: float = 0.0
 var _roll_direction: Vector3 = Vector3.FORWARD
 var _roll_landing_speed: float = 0.0
+var _external_supported: bool = false
+var _external_has_target: bool = false
+var _external_target_position: Vector3 = Vector3.ZERO
+var _external_velocity_hint: Vector3 = Vector3.ZERO
+var _external_facing: Vector3 = Vector3.ZERO
+var _external_preparation_load: float = 0.0
 var _capsule: CapsuleShape3D
 var _standing_clearance: CapsuleShape3D
 var _standing_capsule_height: float = 0.0
@@ -179,6 +195,8 @@ func clear_intent() -> void:
 	_slide_button_down = false
 	_slide_edge_pending = false
 	_roll_buffer_timer = 0.0
+	_last_jump_pressed = false
+	_last_slide_pressed = false
 
 
 ## Teleport to a world-space foot pose and clear all buffered/transient motion.
@@ -196,6 +214,9 @@ func reset_to(pose: Transform3D) -> void:
 	clear_intent()
 	_just_jumped = false
 	_jump_lift_pending_motion = false
+	_launch_just_started = false
+	_was_grounded_before_last_move = false
+	_last_pre_move_vertical_speed = 0.0
 	_slide_timer = 0.0
 	_slide_speed = 0.0
 	_roll_timer = 0.0
@@ -207,16 +228,205 @@ func reset_to(pose: Transform3D) -> void:
 	_resolved_yaw_delta = 0.0
 	_last_turn_sign = 1.0
 	_was_reset = true
+	_clear_external_state()
 	_request_fsm_reset()
 	_restore_standing_if_clear()
 	_emit_motion_updated()
+
+
+## Apply an external launch velocity and enter the airborne locomotion state.
+## Cancels active grounded actions or external control and applies lift on the next physics tick.
+## An optional finite `launch_position` repositions the body before launching.
+func launch(launch_velocity: Vector3, launch_position: Vector3 = Vector3.INF) -> bool:
+	if _resolving_physics or _emitting_motion:
+		push_warning("ShCharacter3D.launch() cannot run inside physics resolution or a motion update callback.")
+		return false
+	if _machine == null:
+		push_warning("ShCharacter3D.launch() ignored before the locomotion machine is ready.")
+		return false
+	if not launch_velocity.is_finite():
+		push_warning("ShCharacter3D.launch() ignored a velocity with non-finite values.")
+		return false
+	if _state_key() != AIRBORNE_KEY:
+		_send_event(_event_launch)
+	_clear_jump_anticipation()
+	_roll_buffer_timer = 0.0
+	_slide_timer = 0.0
+	_slide_speed = 0.0
+	_roll_timer = 0.0
+	_roll_landing_speed = 0.0
+	if launch_position != Vector3.INF and launch_position.is_finite():
+		global_position = launch_position
+	_restore_standing_if_clear()
+	velocity = launch_velocity
+	var lifting_up := launch_velocity.y > 0.0
+	_jump_lift_pending_motion = lifting_up
+	_launch_just_started = lifting_up
+	return true
+
+
+## Whether an external controller currently drives the body pose and velocity.
+func is_external_control_active() -> bool:
+	return _state_key() == EXTERNAL_KEY
+
+
+## Hand body positioning over to an external controller while keeping input
+## telemetry and snapshot emission active.
+func begin_external_control(supported: bool = true) -> bool:
+	if _resolving_physics or _emitting_motion:
+		push_warning("ShCharacter3D.begin_external_control() cannot run inside physics resolution or a motion update callback.")
+		return false
+	if _machine == null:
+		push_warning("ShCharacter3D.begin_external_control() ignored before the locomotion machine is ready.")
+		return false
+	if _state_key() != EXTERNAL_KEY:
+		if not _send_event(_event_enter_external):
+			return false
+	_clear_jump_anticipation()
+	_roll_buffer_timer = 0.0
+	_slide_timer = 0.0
+	_slide_speed = 0.0
+	_roll_timer = 0.0
+	_roll_landing_speed = 0.0
+	_jump_lift_pending_motion = false
+	_launch_just_started = false
+	_restore_standing_if_clear()
+	_external_supported = supported
+	_external_has_target = false
+	_external_target_position = global_position
+	_external_velocity_hint = Vector3.ZERO
+	_external_facing = Vector3.ZERO
+	_external_preparation_load = 0.0
+	velocity = Vector3.ZERO
+	return true
+
+
+## Queue the next externally driven foot position, velocity hint, optional
+## horizontal facing direction, preparation load, and support state.
+func step_external_motion(
+	target_position: Vector3,
+	velocity_hint: Vector3 = Vector3.ZERO,
+	facing_direction: Vector3 = Vector3.ZERO,
+	preparation_load: float = 0.0,
+	supported: bool = true
+) -> bool:
+	if _resolving_physics or _emitting_motion:
+		push_warning("ShCharacter3D.step_external_motion() cannot run inside physics resolution or a motion update callback.")
+		return false
+	if _state_key() != EXTERNAL_KEY:
+		push_warning("ShCharacter3D.step_external_motion() requires active external control.")
+		return false
+	if not target_position.is_finite() or not velocity_hint.is_finite() or not is_finite(preparation_load):
+		push_warning("ShCharacter3D.step_external_motion() ignored non-finite values.")
+		return false
+	_external_has_target = true
+	_external_target_position = target_position
+	_external_velocity_hint = velocity_hint
+	_external_supported = supported
+	_external_preparation_load = clampf(preparation_load, 0.0, 1.0)
+	var planar_facing := Vector3(facing_direction.x, 0.0, facing_direction.z)
+	_external_facing = planar_facing.normalized() \
+		if facing_direction.is_finite() and not planar_facing.is_zero_approx() else Vector3.ZERO
+	return true
+
+
+## Return control from an external controller back to standard locomotion.
+func end_external_control(
+	release_velocity: Vector3 = Vector3.ZERO,
+	release_position: Vector3 = Vector3.INF
+) -> bool:
+	if _resolving_physics or _emitting_motion:
+		push_warning("ShCharacter3D.end_external_control() cannot run inside physics resolution or a motion update callback.")
+		return false
+	if _state_key() != EXTERNAL_KEY:
+		return false
+	if not release_velocity.is_finite():
+		push_warning("ShCharacter3D.end_external_control() ignored a velocity with non-finite values.")
+		return false
+	if release_position != Vector3.INF and release_position.is_finite():
+		global_position = release_position
+	if not _send_event(_event_exit_external):
+		return false
+	velocity = release_velocity
+	_jump_lift_pending_motion = release_velocity.y > 0.0
+	_launch_just_started = false
+	return true
+
+
+## Scale down rising airborne vertical speed, for example on an early jump release.
+func dampen_upward_velocity(scale: float) -> bool:
+	if _resolving_physics or _emitting_motion:
+		push_warning("ShCharacter3D.dampen_upward_velocity() cannot run inside physics resolution or a motion update callback.")
+		return false
+	if _state_key() != AIRBORNE_KEY or not is_finite(scale) or velocity.y <= 0.0:
+		return false
+	velocity.y *= clampf(scale, 0.0, 1.0)
+	_jump_lift_pending_motion = false
+	return true
+
+
+## Whether the body was on the floor at the start of the latest physics tick, before move_and_slide().
+func was_grounded_before_last_move() -> bool:
+	return _was_grounded_before_last_move
+
+
+## Vertical velocity immediately before move_and_slide() on the latest physics tick.
+func last_pre_move_vertical_speed() -> float:
+	return _last_pre_move_vertical_speed
+
+
+## Whether the jump input level is currently held.
+func is_jump_held() -> bool:
+	return _jump_button_down
+
+
+## Whether a fresh jump press edge was consumed on the latest physics tick.
+func was_jump_pressed_last_tick() -> bool:
+	return _last_jump_pressed
+
+
+## Whether the slide/roll input level is currently held.
+func is_slide_held() -> bool:
+	return _slide_button_down
+
+
+## Whether a fresh slide/roll press edge was consumed on the latest physics tick.
+func was_slide_pressed_last_tick() -> bool:
+	return _last_slide_pressed
+
+
+## Latest queued horizontal world-space movement intent direction.
+func get_intent_direction() -> Vector3:
+	return _intent_direction
+
+
+## Standing collision capsule radius in metres.
+func get_standing_capsule_radius() -> float:
+	return _standing_clearance.radius if _standing_clearance != null else 0.34
+
+
+## Standing collision capsule height in metres.
+func get_standing_capsule_height() -> float:
+	return _standing_capsule_height if _standing_capsule_height > 0.0 else 1.36
+
+
+## World-space center of the currently active collision capsule.
+func get_capsule_center_world() -> Vector3:
+	return global_position + Vector3.UP * ((_capsule.height * 0.5) if _capsule != null else 0.68)
+
+
+## Current locomotion state key.
+func get_locomotion_state_key() -> StringName:
+	return _state_key()
 
 
 ## Return a detached snapshot of the latest resolved state.
 func snapshot() -> ShCharacterSnapshot:
 	var state_key := _state_key()
 	var anticipation := 0.0
-	if _jump_anticipation_duration > 0.0:
+	if state_key == EXTERNAL_KEY:
+		anticipation = _external_preparation_load
+	elif _jump_anticipation_duration > 0.0:
 		anticipation = _jump_anticipation_elapsed / _jump_anticipation_duration
 	return ShCharacterSnapshot.new(
 		_is_supported_state(state_key),
@@ -239,11 +449,20 @@ func _physics_process(delta: float) -> void:
 	if _machine == null or _resolving_physics:
 		return
 	_resolving_physics = true
+	_was_grounded_before_last_move = is_on_floor()
 	_just_jumped = false
+	if _launch_just_started:
+		_just_jumped = true
+		_launch_just_started = false
 	var jump_requested := _jump_edge_pending
 	_jump_edge_pending = false
+	_last_jump_pressed = jump_requested
 	var slide_requested := _slide_edge_pending
 	_slide_edge_pending = false
+	_last_slide_pressed = slide_requested
+	if _state_key() == EXTERNAL_KEY:
+		_step_external_physics(delta)
+		return
 	_roll_buffer_timer = maxf(0.0, _roll_buffer_timer - delta)
 	var began_slide := _consume_slide_edge(slide_requested)
 
@@ -266,6 +485,7 @@ func _physics_process(delta: float) -> void:
 		ROLLING_KEY:
 			_update_rolling(delta)
 	var vertical_speed_before_move := velocity.y
+	_last_pre_move_vertical_speed = vertical_speed_before_move
 	var ground_locomotion_step := _state_key() == GROUNDED_KEY
 	var start_position := global_position
 	move_and_slide()
@@ -279,6 +499,34 @@ func _physics_process(delta: float) -> void:
 	_resolved_local_travel = Vector2(travelled.dot(right), travelled.dot(facing))
 	if ground_locomotion_step and _is_blocked_ceiling_recovery(_resolved_local_travel):
 		_resolved_local_travel = Vector2.ZERO
+	_resolved_local_velocity = _resolved_local_travel / delta if delta > 0.0 else Vector2.ZERO
+	_resolved_planar_speed = _resolved_local_velocity.length()
+	_resolved_intent = Vector2(_intent_direction.dot(right), _intent_direction.dot(facing))
+	_was_reset = false
+	_emit_motion_updated()
+	_resolving_physics = false
+
+
+func _step_external_physics(delta: float) -> void:
+	var start_position := global_position
+	if _external_has_target:
+		global_position = _external_target_position
+	velocity = _external_velocity_hint
+	_last_pre_move_vertical_speed = velocity.y
+	if not _external_facing.is_zero_approx():
+		var target_yaw := atan2(-_external_facing.x, -_external_facing.z)
+		var current_yaw := global_rotation.y
+		var yaw_delta := Steering.yaw_step(current_yaw, target_yaw, turn_speed, delta, _last_turn_sign)
+		if not is_zero_approx(yaw_delta):
+			_last_turn_sign = signf(yaw_delta)
+			global_rotation.y = current_yaw + yaw_delta
+		_resolved_yaw_delta = yaw_delta
+	else:
+		_resolved_yaw_delta = 0.0
+	var travelled := global_position - start_position
+	var facing := _facing_direction()
+	var right := facing.cross(Vector3.UP)
+	_resolved_local_travel = Vector2(travelled.dot(right), travelled.dot(facing))
 	_resolved_local_velocity = _resolved_local_travel / delta if delta > 0.0 else Vector2.ZERO
 	_resolved_planar_speed = _resolved_local_velocity.length()
 	_resolved_intent = Vector2(_intent_direction.dot(right), _intent_direction.dot(facing))
@@ -366,7 +614,7 @@ func _update_rolling(delta: float) -> void:
 func _update_planar_velocity(delta: float) -> void:
 	var planar_velocity := Vector3(velocity.x, 0.0, velocity.z)
 	var target := _intent_direction * maxf(0.0, jog_speed)
-	var grounded_before_move := is_on_floor()
+	var grounded_before_move := is_on_floor() and _state_key() != AIRBORNE_KEY
 	var acceleration := ground_acceleration if grounded_before_move else air_acceleration
 	if _intent_direction.is_zero_approx():
 		acceleration = ground_braking if grounded_before_move else air_braking
@@ -524,6 +772,17 @@ func _on_locomotion_exit(state: StringName) -> void:
 		_slide_timer = 0.0
 	elif state == ROLLING_KEY:
 		_roll_timer = 0.0
+	elif state == EXTERNAL_KEY:
+		_clear_external_state()
+
+
+func _clear_external_state() -> void:
+	_external_supported = false
+	_external_has_target = false
+	_external_target_position = Vector3.ZERO
+	_external_velocity_hint = Vector3.ZERO
+	_external_facing = Vector3.ZERO
+	_external_preparation_load = 0.0
 
 
 func _on_locomotion_enter(state: StringName) -> void:
@@ -567,6 +826,8 @@ func _state_key() -> StringName:
 
 
 func _is_supported_state(state_key: StringName) -> bool:
+	if state_key == EXTERNAL_KEY:
+		return _external_supported
 	return state_key == GROUNDED_KEY or state_key == SLIDING_KEY or state_key == ROLLING_KEY
 
 
@@ -594,8 +855,11 @@ static func _locomotion_definition() -> ShFsmDefinition:
 		_event_roll_landed,
 		_event_roll_finished,
 		_event_reset,
+		_event_launch,
+		_event_enter_external,
+		_event_exit_external,
 	]
-	for state: ShFsmStateId in [_state_grounded, _state_airborne, _state_sliding, _state_rolling]:
+	for state: ShFsmStateId in [_state_grounded, _state_airborne, _state_sliding, _state_rolling, _state_external]:
 		builder.add_state(state)
 	for event in events:
 		builder.add_event(event)
@@ -636,6 +900,36 @@ static func _locomotion_definition() -> ShFsmDefinition:
 	))
 	builder.add_transition(ShFsmTransition.new(
 		&"reset_rolling", _state_rolling, _event_reset, _state_airborne
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"launch_from_ground", _state_grounded, _event_launch, _state_airborne
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"launch_from_slide", _state_sliding, _event_launch, _state_airborne
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"launch_from_roll", _state_rolling, _event_launch, _state_airborne
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"enter_external_from_ground", _state_grounded, _event_enter_external, _state_external
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"enter_external_from_airborne", _state_airborne, _event_enter_external, _state_external
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"enter_external_from_slide", _state_sliding, _event_enter_external, _state_external
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"enter_external_from_roll", _state_rolling, _event_enter_external, _state_external
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"exit_external", _state_external, _event_exit_external, _state_airborne
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"launch_from_external", _state_external, _event_launch, _state_airborne
+	))
+	builder.add_transition(ShFsmTransition.new(
+		&"reset_external", _state_external, _event_reset, _state_airborne
 	))
 	var built := builder.build(_state_airborne)
 	if built.definition == null:

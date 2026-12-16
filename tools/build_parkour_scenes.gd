@@ -655,6 +655,15 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 		root.add_child(player)
 
+		var station_interactor_script := load("res://features/stations/interactor/parkour_station_interactor.gd") as Script
+		assert(station_interactor_script != null, "Missing ParkourStationInteractor script")
+		var station_interactor := Node.new()
+		station_interactor.name = "StationInteractor"
+		station_interactor.set_script(station_interactor_script)
+		station_interactor.set("character_path", NodePath("../Chibi"))
+		player.add_child(station_interactor)
+		station_interactor.owner = root
+
 		var practice_hud := CanvasLayer.new()
 		practice_hud.name = "PracticeHUD"
 		practice_hud.layer = 25
