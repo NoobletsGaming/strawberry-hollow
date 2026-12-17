@@ -38,8 +38,75 @@ func _initialize() -> void:
 func _run() -> void:
 	await _run_bare_character_suite()
 	await _run_rooftop_gym_suite()
+	await _test_new_chibi_overlap()
 	print("=== CHIBI STATION POLE: %d checks, %d failures ===" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _test_new_chibi_overlap() -> void:
+	# Reuse the authored ordinary body with both capabilities on one shape.
+	var authored := (load("res://tests/fixtures/station_capabilities/station_authoring_playtest.tscn") as PackedScene).instantiate()
+	var body := authored.get_node("MultiCapabilityBody") as StaticBody3D
+	authored.remove_child(body)
+	authored.free()
+	var fixture := Node3D.new()
+	root.add_child(fixture)
+	current_scene = fixture
+	body.position = Vector3(0.0, 0.6, 0.0)
+	fixture.add_child(body)
+	var perch := body.get_node("PerchCapability") as ParkourPerchCapability
+	var trampoline := body.get_node("TrampolineCapability") as ParkourTrampolineCapability
+	var player := (load("res://features/character/chibi_player.tscn") as PackedScene).instantiate() as ChibiPlayer
+	player.capture_pointer_on_ready = false
+	fixture.add_child(player)
+	player.set_process(false)
+	player.set_physics_process(false)
+	var interactor := InteractorScript.new()
+	interactor.character_path = NodePath("../Chibi")
+	player.add_child(interactor)
+	var character := player.get_node("Chibi") as ShCharacter3D
+	await _ticks(3)
+	var receiver := interactor.get_pose_receiver()
+	_check(receiver != null, "New Chibi overlap fixture resolves its live pose receiver")
+	var events := _attach_event_log(interactor)
+	for with_receiver: bool in [true, false]:
+		if with_receiver:
+			interactor.clear_pose_receiver_override()
+		else:
+			interactor.set_pose_receiver(null)
+		for prefer_perch: bool in [false, true]:
+			perch.priority = 20 if prefer_perch else 0
+			trampoline.priority = 10
+			interactor.set_perch_hold_override(true)
+			character.reset_to(Transform3D(Basis.IDENTITY, perch.get_perch_attachment_world() + Vector3.UP * 0.015))
+			character.velocity = Vector3.DOWN * 5.0
+			events.clear()
+			for _frame in 12:
+				await physics_frame
+				if not events.entered.is_empty():
+					break
+			var expected := ParkourStationOffer.Mode.PERCH if prefer_perch else ParkourStationOffer.Mode.TRAMPOLINE
+			var label := "live receiver" if with_receiver else "no receiver"
+			_check(events.entered.size() == 1 and events.entered[0].mode == expected,
+				"New Chibi selects the higher-priority overlapping capability (%s, %s)" % [label, "perch" if prefer_perch else "trampoline"])
+			if with_receiver and prefer_perch:
+				await _ticks(3)
+				var original_token := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT)
+				interactor.set_pose_receiver(null)
+				var released := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT) == 0
+				await _ticks(2)
+				interactor.clear_pose_receiver_override()
+				await _ticks(3)
+				var new_token := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT)
+				_check(original_token > 0 and released and new_token > 0 and new_token != original_token,
+					"Perch reacquires its foot target when the live receiver is restored")
+			interactor.release_active_station(&"reset")
+			character.reset_to(Transform3D(Basis.IDENTITY, Vector3(4.0, 2.0, 0.0)))
+			await _ticks(3)
+	events.disconnect_all()
+	fixture.queue_free()
+	current_scene = null
+	await process_frame
 
 
 func _run_bare_character_suite() -> void:

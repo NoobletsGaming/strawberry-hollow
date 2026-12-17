@@ -234,7 +234,7 @@ var _rope_previous_progress := 0.0
 var _rope_guide_bend: ParkourStationBalanceBend
 var _rope_guide_bend_identity: int = -1
 var _rope_guide_axis := Vector3.ZERO
-var _beam_footing := preload("res://features/runner/movement/balance_footing.gd").new()
+var _beam_footing := preload("res://features/stations/movement/balance_footing.gd").new()
 var _beam_progress: float = 0.0
 var _beam_direction := 1.0
 

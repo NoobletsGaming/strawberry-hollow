@@ -7,6 +7,9 @@ extends RefCounted
 var character: ShCharacter3D
 var _release_callback: Callable
 var _owner_ref: WeakRef
+var interactor: ParkourStationInteractor:
+	get:
+		return _owner_ref.get_ref() as ParkourStationInteractor if _owner_ref != null else null
 
 
 func bind_lifecycle(owner: Node) -> bool:
@@ -64,6 +67,14 @@ func tick_cooldown(_delta: float) -> void:
 ## Called after the active station update and before ordinary idle probes.
 func before_idle_motion(_jump_pressed: bool) -> void:
 	pass
+
+
+func try_airborne_entry(_registry: ParkourStationRegistry) -> bool:
+	return false
+
+
+func try_grounded_entry(_registry: ParkourStationRegistry) -> bool:
+	return false
 
 
 ## Called after the ordinary idle probes when no station was entered.

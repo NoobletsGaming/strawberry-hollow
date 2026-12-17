@@ -33,10 +33,45 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	_test_shared_footing_isolation()
+	_test_contacts_on_moving_support()
 	await _run_bare_character_suite()
 	await _run_rooftop_gym_suite()
 	print("=== CHIBI STATION BALANCE: %d checks, %d failures ===" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _test_shared_footing_isolation() -> void:
+	var footing_script := preload("res://features/stations/movement/balance_footing.gd")
+	var first := footing_script.new()
+	var second := footing_script.new()
+	first.reset(2.0, 1.0, 8.0)
+	second.reset(5.0, -1.0, 8.0)
+	var second_foot := second.foot_at(0, 1.0)
+	first.advance(2.0, 2.1, 0.06)
+	_check(first.foot_at(1, 1.0).y > 0.0 or first.foot_at(0, 1.0).y > 0.0,
+		"Shared footing advances a swinging foot")
+	_check(second.foot_at(0, 1.0).is_equal_approx(second_foot),
+		"Separate actors keep independent footing")
+
+
+func _test_contacts_on_moving_support() -> void:
+	var contacts := ParkourStationContacts.new()
+	var receiver := ShPoseReceiver.new()
+	contacts.set_receiver(receiver)
+	var support := Node3D.new()
+	root.add_child(support)
+	var slot := ShSupportTarget.SLOT_LEFT_FOOT
+	var local_pose := Transform3D(Basis.IDENTITY, Vector3(0.4, 0.0, 0.0))
+	contacts.set_target(slot, support, local_pose)
+	var token := receiver.slot_token(slot)
+	support.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(2.0, 1.0, 3.0))
+	receiver.validate_and_advance(0.1, Engine.get_physics_frames(), 0.06, 0.10, false)
+	_check(token > 0 and receiver.slot_world_transform(slot).origin.is_equal_approx(
+		(support.global_transform * local_pose).origin), "Station contact follows moving support")
+	contacts.release_all()
+	_check(receiver.slot_token(slot) == 0, "Station contacts release owned targets")
+	support.free()
 
 
 func _run_bare_character_suite() -> void:
