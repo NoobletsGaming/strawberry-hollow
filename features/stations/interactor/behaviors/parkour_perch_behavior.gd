@@ -6,7 +6,6 @@ extends ParkourStationBehavior
 enum Phase { NONE, ATTRACTING, PERCHING, HOPPING }
 
 const COOLDOWN_SECONDS := 0.35
-const RELEASE_COOLDOWN_SECONDS := 0.16
 const PERCH_MAX_IMPACT_VELOCITY := 1.8
 const PERCH_ATTRACT_HORIZONTAL_RADIUS := 1.45
 const PERCH_ATTRACT_MIN_HEIGHT_BELOW := -0.40
@@ -93,7 +92,6 @@ var _pole_hop_alpha := 0.0
 var _pole_hop_duration := 0.40
 var _pole_hop_arc := 0.65
 var _pole_hop_arriving := false
-var _perch_last_vel_hint := Vector3.ZERO
 var _perch_pose_facing := Vector3.FORWARD
 var _perch_pose_support_id := 0
 
@@ -215,7 +213,6 @@ func enter(offer: ParkourStationOffer) -> bool:
 	_perch_top_pos = target
 	hold_time = 0.0
 	crunch_load = 0.0 if attracting else _perch_crouch_load_at(0.0)
-	_perch_last_vel_hint = Vector3.ZERO
 	if attracting:
 		_perch_attract_start = start
 		_perch_attract_end = target
@@ -245,6 +242,10 @@ func try_airborne_entry(registry: ParkourStationRegistry) -> bool:
 
 func update(delta: float, raw_support: ParkourStationSupport) -> void:
 	var support := raw_support as ParkourStationPerchSupport
+	if character.was_slide_pressed_last_tick():
+		cooldown = COOLDOWN_SECONDS
+		request_release(&"dropped")
+		return
 	if phase == Phase.HOPPING:
 		_update_pole_hop(delta)
 		return
@@ -252,10 +253,6 @@ func update(delta: float, raw_support: ParkourStationSupport) -> void:
 	if support == null or not support.is_available() or (capability != null and not capability.enabled):
 		cooldown = COOLDOWN_SECONDS
 		request_release(&"support_lost")
-		return
-	if not is_hold_pressed():
-		cooldown = RELEASE_COOLDOWN_SECONDS
-		request_release(&"released")
 		return
 	if phase == Phase.ATTRACTING:
 		_update_perch_attracting(delta, support)
@@ -269,11 +266,8 @@ func exit(reason: StringName, _support: ParkourStationSupport) -> void:
 	if reason == &"support_lost":
 		velocity = Vector3.DOWN * 1.5
 		position = Vector3.INF
-	elif reason == &"blocked":
+	elif reason == &"blocked" or reason == &"dropped":
 		velocity = Vector3.DOWN
-		position = Vector3.INF
-	elif reason == &"released" and (phase == Phase.HOPPING or phase == Phase.ATTRACTING):
-		velocity = _perch_last_vel_hint
 		position = Vector3.INF
 	_clear_runtime(reason)
 	if is_instance_valid(character) and character.is_external_control_active() and reason != &"reset":
@@ -306,7 +300,6 @@ func _clear_runtime(reason: StringName) -> void:
 	_pole_hop_duration = 0.40
 	_pole_hop_arc = 0.65
 	_pole_hop_arriving = false
-	_perch_last_vel_hint = Vector3.ZERO
 	_perch_pose_facing = Vector3.FORWARD
 	_perch_pose_support_id = 0
 
@@ -368,7 +361,6 @@ func _update_perch_attracting(delta: float, support: ParkourStationPerchSupport)
 		_perch_attract_arriving = false
 		hold_time = 0.0
 		crunch_load = _perch_crouch_load_at(0.0)
-		_perch_last_vel_hint = Vector3.ZERO
 		_acquire_perch_pose_targets(support)
 		character.step_external_motion(_perch_top_pos, Vector3.ZERO, Vector3.ZERO, crunch_load, true)
 		return
@@ -408,7 +400,6 @@ func _jump_or_hop_off_pole(support: ParkourStationPerchSupport, delta: float) ->
 		var dist := _pole_hop_start.distance_to(_pole_hop_end)
 		_pole_hop_duration = clampf(dist / POLE_HOP_SPEED, POLE_HOP_MIN_DURATION, POLE_HOP_MAX_DURATION)
 		_pole_hop_arc = clampf(dist * POLE_HOP_ARC_RATIO, POLE_HOP_MIN_ARC, POLE_HOP_MAX_ARC)
-		_perch_last_vel_hint = Vector3.ZERO
 		_step_pole_hop_arc(delta)
 		return
 
@@ -429,7 +420,6 @@ func _step_perch_attract_curve(delta: float) -> void:
 		request_release(&"blocked")
 		return
 	var vel_hint := (next_pos - character.global_position) / maxf(delta, 0.001)
-	_perch_last_vel_hint = vel_hint
 	var facing_dir := interactor.planar_direction(_perch_attract_end - _perch_attract_start)
 	character.step_external_motion(next_pos, vel_hint, facing_dir, 0.0, false)
 	if _perch_attract_alpha >= 1.0:
@@ -444,7 +434,6 @@ func _step_pole_hop_arc(delta: float) -> void:
 		request_release(&"blocked")
 		return
 	var vel_hint := (next_pos - character.global_position) / maxf(delta, 0.001)
-	_perch_last_vel_hint = vel_hint
 	var facing_dir := interactor.planar_direction(_pole_hop_end - _pole_hop_start)
 	character.step_external_motion(next_pos, vel_hint, facing_dir, 0.0, false)
 	if _pole_hop_alpha >= 1.0:
@@ -625,10 +614,6 @@ func clear_hold_inputs() -> void:
 
 
 func _update_pole_hop(delta: float) -> void:
-	if not is_hold_pressed():
-		cooldown = RELEASE_COOLDOWN_SECONDS
-		request_release(&"released")
-		return
 	var source := _resolve_perch_ref(_pole_hop_source_ref)
 	var target := _resolve_perch_ref(_pole_hop_target_ref)
 	var source_cap := source as ParkourStationCapability
@@ -653,7 +638,6 @@ func _update_pole_hop(delta: float) -> void:
 		_pole_hop_source_ref = null
 		_pole_hop_target_ref = null
 		_pole_hop_arriving = false
-		_perch_last_vel_hint = Vector3.ZERO
 		_acquire_perch_pose_targets(target)
 		character.step_external_motion(_perch_top_pos, Vector3.ZERO, Vector3.ZERO, crunch_load, true)
 		interactor.notify_support_entered(target)
@@ -694,3 +678,7 @@ func _update_perch_pose_targets(support: ParkourStationPerchSupport) -> void:
 	for slot: StringName in [ShSupportTarget.SLOT_LEFT_FOOT, ShSupportTarget.SLOT_RIGHT_FOOT]:
 		interactor.contacts.set_target(slot, support_node, locals[slot] as Transform3D)
 	_perch_pose_facing = forward
+
+
+func clear_input() -> void:
+	clear_hold_inputs()

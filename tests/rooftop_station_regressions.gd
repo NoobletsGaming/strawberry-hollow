@@ -3,7 +3,7 @@ extends RefCounted
 ## Input-driven regression coverage for the generated rooftop aerial stations.
 
 const OPEN_DECK := Vector3(4.0, 0.08, 21.0)
-const ParkourSwingSolver := preload("res://features/runner/movement/parkour_swing_solver.gd")
+const ParkourSwingSolver := preload("res://features/stations/movement/parkour_swing_solver.gd")
 
 var _tree: SceneTree
 var _gym: Node3D

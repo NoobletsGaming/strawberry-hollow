@@ -135,3 +135,49 @@ The check saves the fixture as a scene under `user://`, reloads it, checks the
 Inspector-authored fields and default support binding, then exercises the
 single-perch and multi-capability routes with desktop and simulated landscape
 touch input.
+
+## Actor behavior and lifecycle
+
+`ParkourStationInteractor` selects offers and owns the active session for one
+actor. Each registered `ParkourStationBehavior` owns its runtime state. The
+stock registration maps trampoline, perch, beam and rope balance, zip and sloth
+line, and rope swing to their respective behaviors. Beam and rope share one
+behavior instance, as do zip and sloth line. Separate actors always need
+separate instances.
+
+To supply a behavior for an existing offer mode, create a
+`ParkourStationBehavior` subclass and register a fresh instance before the
+actor enters the scene tree. Replacement must be explicit. Registration is
+closed once the interactor enters the tree.
+
+```gdscript
+var behavior := MyPerchBehavior.new()
+var registered := interactor.register_behavior(
+    ParkourStationOffer.Mode.PERCH, behavior, true
+)
+assert(registered)
+```
+
+The behavior can implement `evaluate` to reject an offer without changing
+state, `can_enter` to recheck mutable conditions, and `enter` to acquire
+control. A failed `enter` must leave no control or support state behind.
+`committed` runs after the interactor installs the session. The interactor
+calls `update` while that session is active and `exit` after clearing it.
+Call `request_release` to end the session. Release callbacks from an older
+session cannot end a later one. Release contact targets and presentation in
+`exit`, and clear persistent state in `reset`. The interactor releases any
+remaining shared contact targets on exit or reset.
+
+The optional hooks route input and focus loss, cooldown ticks, idle entry
+probes and side contacts to each registered instance once. `after_motion`
+runs after the active update even after release, allowing swing backflip
+presentation to finish during ordinary locomotion. The character remains the
+motion authority. Behaviors submit requests through its existing methods.
+
+Designers can reuse the same capability on ordinary geometry or attach
+multiple capabilities to one support. Configure the capability's settings
+and priority in the Inspector. Keep actor state in the behavior and authored
+geometry and tuning in the capability. The
+[`test_parkour_station_behavior.gd`](../../tests/test_parkour_station_behavior.gd)
+fixture registers a small independent behavior and checks rejection, failed
+entry, routing, release, stale callbacks and re-entry.

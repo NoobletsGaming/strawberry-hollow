@@ -24,6 +24,16 @@ const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_c
 const InteractorScript := preload("res://features/stations/interactor/parkour_station_interactor.gd")
 const MAX_IK_ERROR_CM := 3.0
 
+class FixtureBounce extends ParkourStationTrampolineSupport:
+	var bounces := 0
+
+	func get_station_mode() -> ParkourStationOffer.Mode:
+		return ParkourStationOffer.Mode.TRAMPOLINE
+
+	func on_bounce_accepted() -> void:
+		bounces += 1
+
+
 var _checks: int = 0
 var _failures: int = 0
 
@@ -33,10 +43,61 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	await _test_generic_line_handoff()
 	await _run_bare_character_suite()
 	await _run_rooftop_gym_suite()
 	print("=== CHIBI STATION LINE: %d checks, %d failures ===" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _test_generic_line_handoff() -> void:
+	var fixture := Node3D.new()
+	root.add_child(fixture)
+	current_scene = fixture
+	# A plain body holds the anchor well below the rider. The landing body is
+	# directly below the middle of the line.
+	var anchor_body := _make_box(fixture, "AnchorBody", Vector3(20, -4, 0), Vector3.ONE)
+	var anchor := ParkourLineCapability.new()
+	anchor.position = Vector3(0, 7, 0)
+	anchor.end_offset = Vector3.FORWARD * 8.0
+	anchor_body.add_child(anchor)
+	var landing := _make_box(fixture, "LandingBody", Vector3(20, 1.2, -4), Vector3(3, 1, 3))
+	var bounce := FixtureBounce.new()
+	bounce.position.y = 0.5
+	landing.add_child(bounce)
+	var actor := BARE_CHARACTER_SCENE.instantiate() as ShCharacter3D
+	actor.collision_layer = 2
+	actor.collision_mask = 1
+	actor.position = Vector3(24, 5, 0)
+	fixture.add_child(actor)
+	var interactor := InteractorScript.new()
+	actor.add_child(interactor)
+	var events := _attach_event_log(interactor)
+	await _ticks(2)
+	_reset_bare(actor, anchor.get_line_feet_at(0.5, false))
+	var contact := interactor.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB)
+	var offer := anchor.make_grab_offer(contact)
+	var entered := offer != null and interactor.request_station_entry(offer).accepted
+	_check(entered and anchor.is_line_occupied() and interactor.get_pose_receiver() == null
+		and anchor.resolved_support_body() == anchor_body,
+		"A plain collision body accepts a line anchor without stock art or IK")
+	await _ticks(3)
+	actor.set_intent(Vector3.ZERO, false, true)
+	await _ticks(1)
+	actor.set_intent(Vector3.ZERO, false, false)
+	var dropped := not anchor.is_line_occupied() and events.released.size() == 1 and not interactor.has_active_station()
+	for _tick in 45:
+		await _ticks(1)
+		if bounce.bounces > 0:
+			break
+	_check(dropped and bounce.bounces == 1 and events.released.size() >= 1
+		and events.released[0].reason == &"dropped",
+		"An actor drops from the generic line onto a trampoline without a reset")
+	events.disconnect_all()
+	fixture.queue_free()
+	current_scene = null
+	await process_frame
+	await process_frame
 
 
 func _run_bare_character_suite() -> void:

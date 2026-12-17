@@ -1,7 +1,7 @@
 class_name ParkourSwingSolver
 extends RefCounted
 
-## 120Hz substepped energy-capped pendulum solver used by the shared runner.
+## 120Hz substepped energy-capped pendulum solver for swing supports and riders.
 
 
 static func advance(

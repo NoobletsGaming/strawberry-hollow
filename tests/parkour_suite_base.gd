@@ -9,7 +9,7 @@ var _passed: int = 0
 var _failed: int = 0
 
 const LEVEL_PROGRESS_PROVIDER := preload("res://ui/hud/journal_level_progress_provider.gd")
-const ParkourSwingSolver := preload("res://features/runner/movement/parkour_swing_solver.gd")
+const ParkourSwingSolver := preload("res://features/stations/movement/parkour_swing_solver.gd")
 
 
 func _init() -> void:

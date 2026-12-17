@@ -89,3 +89,22 @@ func reset() -> void:
 func request_release(reason: StringName) -> void:
 	if _release_callback.is_valid():
 		_release_callback.call(reason)
+
+
+## Input and focus changes are routed once per actor, even outside a session.
+func handle_input(_event: InputEvent) -> void:
+	pass
+
+
+func clear_input() -> void:
+	pass
+
+
+## Presentation can continue after release without retaining an active station.
+func after_motion(_delta: float) -> void:
+	pass
+
+
+## Offer an interaction for a non-floor contact, when supported by this behavior.
+func make_side_offer(_capability: ParkourStationCapability, _contact: ParkourStationContact) -> ParkourStationOffer:
+	return null

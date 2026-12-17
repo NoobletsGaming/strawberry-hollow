@@ -9,7 +9,9 @@ const BALANCE_INPUT_THRESHOLD := 0.12
 const BALANCE_TURN_THRESHOLD := 0.65
 const BALANCE_MAX_UPWARD_SPEED := 1.5
 const BALANCE_JUMP_OFF_SPEED := 3.8
-const BALANCE_ROPE_APPROACH_MIN_INTENT_SQ := 0.09
+const BALANCE_ROPE_APPROACH_MIN_INTENT_SQ := 0.0001
+const BALANCE_EXIT_CLEARANCE := 0.85
+const BALANCE_EXIT_HEIGHT_CLEARANCE := 0.55
 const BALANCE_ROPE_GRIP_LOCK_WEIGHT := 0.95
 const BALANCE_ENTRY_BLEND_SPEED := 2.8
 const BALANCE_ENTRY_MIN_DURATION := 0.10
@@ -30,6 +32,7 @@ var _entry_offset := Vector3.ZERO
 var _entry_elapsed := 0.0
 var _entry_duration := 0.0
 var _entry_carry_speed := 0.0
+var _exit_support_ref: WeakRef
 
 
 func movement_mode() -> StringName:
@@ -38,6 +41,17 @@ func movement_mode() -> StringName:
 
 func tick_cooldown(delta: float) -> void:
 	cooldown = maxf(0.0, cooldown - delta)
+	if _exit_support_ref == null:
+		return
+	var support := _exit_support_ref.get_ref() as ParkourStationBalanceSupport
+	if not is_instance_valid(support) or not is_instance_valid(character):
+		_exit_support_ref = null
+		return
+	var nearest := support.get_balance_feet_at(support.get_balance_progress(character.global_position))
+	var offset := character.global_position - nearest
+	if Vector2(offset.x, offset.z).length() > BALANCE_EXIT_CLEARANCE \
+		or absf(offset.y) > BALANCE_EXIT_HEIGHT_CLEARANCE:
+		_exit_support_ref = null
 
 
 func evaluate(offer: ParkourStationOffer) -> ParkourStationEntryResult:
@@ -46,9 +60,7 @@ func evaluate(offer: ParkourStationOffer) -> ParkourStationEntryResult:
 	var support := offer.support as ParkourStationBalanceSupport
 	if support == null or support.get_balance_length() <= 0.0:
 		return ParkourStationEntryResult.reject(&"invalid_support")
-	if not interactor.is_perch_hold_pressed():
-		return ParkourStationEntryResult.reject(&"hold_not_pressed")
-	if cooldown > 0.0:
+	if cooldown > 0.0 or (_exit_support_ref != null and _exit_support_ref.get_ref() == support):
 		return ParkourStationEntryResult.reject(&"cooldown")
 	if (not offer.contact.was_on_floor and offer.contact.impact_velocity > BALANCE_MAX_UPWARD_SPEED) \
 		or character.velocity.y > BALANCE_MAX_UPWARD_SPEED:
@@ -131,16 +143,22 @@ func committed(raw_support: ParkourStationSupport) -> void:
 	_update_pose_targets(support)
 
 
-func exit(reason: StringName, _support: ParkourStationSupport) -> void:
+func exit(reason: StringName, support: ParkourStationSupport) -> void:
+	interactor.set_balance_presentation(false)
+	if reason in [&"jumped", &"dropped", &"completed"] and is_instance_valid(support):
+		_exit_support_ref = weakref(support)
 	if is_instance_valid(character) and character.is_external_control_active() and reason != &"reset":
 		var velocity := Vector3.DOWN * 1.5 if reason == &"support_lost" else (
-			Vector3.DOWN if reason == &"blocked" else Vector3.ZERO)
+			Vector3.DOWN if reason == &"blocked" or reason == &"dropped" else Vector3.ZERO)
 		character.end_external_control(velocity)
 	_clear_runtime()
 
 
 func reset() -> void:
+	if interactor != null:
+		interactor.set_balance_presentation(false)
 	cooldown = 0.0
+	_exit_support_ref = null
 	_clear_runtime()
 
 
@@ -180,10 +198,6 @@ func update(delta: float, raw_support: ParkourStationSupport) -> void:
 		cooldown = BALANCE_COOLDOWN_SECONDS
 		request_release(&"support_lost")
 		return
-	if not interactor.is_perch_hold_pressed():
-		cooldown = 0.0
-		request_release(&"released")
-		return
 	if character.was_jump_pressed_last_tick():
 		cooldown = BALANCE_COOLDOWN_SECONDS
 		var launch_pos := support.get_balance_feet_at(progress)
@@ -191,6 +205,10 @@ func update(delta: float, raw_support: ParkourStationSupport) -> void:
 			+ Vector3.UP * character.jump_velocity
 		character.launch(launch_vel, launch_pos)
 		request_release(&"jumped")
+		return
+	if character.was_slide_pressed_last_tick():
+		cooldown = BALANCE_COOLDOWN_SECONDS
+		request_release(&"dropped")
 		return
 
 	var previous_progress := progress
@@ -271,14 +289,11 @@ func update(delta: float, raw_support: ParkourStationSupport) -> void:
 func _wish_direction() -> Vector3:
 	if not is_instance_valid(character):
 		return Vector3.ZERO
-	var wish := character.get_intent_direction()
-	if interactor.is_left_shift_pressed() and Input.is_key_pressed(KEY_SHIFT) and character.walk_input_magnitude > 0.01:
-		wish = (wish / character.walk_input_magnitude).limit_length(1.0)
-	return wish
+	return character.get_intent_direction()
 
 
 func try_grounded_entry(registry: ParkourStationRegistry) -> bool:
-	if not interactor.is_perch_hold_pressed() or cooldown > 0.0 or registry == null:
+	if cooldown > 0.0 or registry == null:
 		return false
 	if not is_instance_valid(character):
 		return false
@@ -394,3 +409,22 @@ func make_step_offer(capability: ParkourStationCapability, contact: ParkourStati
 	step_contact.support_body = contact.support_body
 	step_contact.support_shape_index = contact.support_shape_index
 	return beam.make_landing_offer(step_contact)
+
+
+func make_side_offer(capability: ParkourStationCapability, contact: ParkourStationContact) -> ParkourStationOffer:
+	var beam := capability as ParkourBalanceBeamCapability
+	if beam == null or contact == null:
+		return null
+	var length := beam.get_balance_length()
+	var approach := _wish_direction().normalized()
+	var axis := beam.get_balance_axis_at(0.0)
+	if length <= 0.0:
+		return null
+	var near_start := contact.actor_position.distance_to(beam.get_balance_feet_at(0.0))
+	var near_end := contact.actor_position.distance_to(beam.get_balance_feet_at(length))
+	var reach := contact.capsule_radius + beam.beam_radius + 0.20
+	var inward := (near_start <= reach and approach.dot(axis) >= 0.5) \
+		or (near_end <= reach and approach.dot(axis) <= -0.5)
+	if not inward:
+		return null
+	return make_step_offer(capability, contact)

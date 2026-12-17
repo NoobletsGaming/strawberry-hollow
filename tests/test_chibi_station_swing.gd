@@ -1,14 +1,14 @@
 extends "res://tests/sandboxed_test.gd"
 
 ## Comprehensive verification for ParkourStationInteractor RopeSwing support,
-## actor-neutral ParkourRopeSwingCapability capture triggers, 3-point Jump release
-## (early leap / mid-high backflip / full-release fall), and live #129 ShPoseReceiver
+## actor-neutral ParkourRopeSwingCapability capture triggers, persistent grip
+## after entry, Jump backflip, and live #129 ShPoseReceiver
 ## LOCKED hand targets:
 ## 1. Bare ShCharacter3D on layer 1 + ParkourStationInteractor + ParkourRopeSwing (pose_receiver == null)
 ##    - Actor-neutral GrabTrigger capture on layer 1 from SwingStartPad edge jump
 ##    - Side flyby rejection (+1.40 m)
 ##    - Pendulum pumping & heading steering
-##    - 3-point Jump release: early_leap (boost), backflip (tangent + 360° turn), full_release_fall (drop)
+##    - Grip release holds, Jump backflip
 ##    - Slide drop ('dropped'), moving-handle re-grab after cooldown
 ##    - Rejection matrix (cooldown_or_occupied, wrong_contact, invalid_contact, blocked, stale_offer)
 ##    - Mid-swing obstruction ('blocked'), support disable ('support_lost'), reset_to() ('reset')
@@ -19,9 +19,10 @@ extends "res://tests/sandboxed_test.gd"
 
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const SWING_SCENE := preload("res://features/stations/rope_swing/parkour_rope_swing.tscn")
+const TRAMPOLINE_SCENE := preload("res://features/stations/trampoline/parkour_trampoline.tscn")
 const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
 const InteractorScript := preload("res://features/stations/interactor/parkour_station_interactor.gd")
-const SwingSolverScript := preload("res://features/runner/movement/parkour_swing_solver.gd")
+const SwingSolverScript := preload("res://features/stations/movement/parkour_swing_solver.gd")
 const MAX_IK_ERROR_CM := 3.0
 
 var _checks: int = 0
@@ -75,11 +76,113 @@ func _run_bare_character_suite() -> void:
 
 	await _test_bare_catch_pump_steer_and_3point_releases(fixture, character, interactor, swing)
 	await _test_bare_slide_regrab_rejections_and_guards(fixture, character, interactor, swing)
+	await _test_release_to_another_station(fixture, character, interactor, swing)
 
 	fixture.queue_free()
 	current_scene = null
 	await process_frame
 	await process_frame
+
+
+func _test_release_to_another_station(
+	fixture: Node3D, character: ShCharacter3D, interactor: InteractorScript, swing: ParkourRopeSwing
+) -> void:
+	var trampoline := TRAMPOLINE_SCENE.instantiate() as ParkourTrampoline
+	trampoline.position = Vector3(100.0, 0.0, 0.0)
+	fixture.add_child(trampoline)
+	swing.reset_fixture()
+	var mounted := await _bare_mount_at_state(character, interactor, swing, 0.4, 1.1)
+	await _ticks(2)
+	var result := {"accepted": false}
+	# Enter another station from the release notification without resetting the motor.
+	var enter_next := func(mode: ParkourStationOffer.Mode, reason: StringName) -> void:
+		if mode != ParkourStationOffer.Mode.ROPE_SWING or reason != &"jumped":
+			return
+		trampoline.position = character.global_position - Vector3.UP * ParkourTrampoline.PAD_TOP
+		var contact := interactor.capture_station_contact(ParkourStationContact.Opportunity.LANDING, -6.0, false)
+		var offer := trampoline.make_landing_offer(contact)
+		var decision := interactor.request_station_entry(offer) if offer != null else null
+		result.accepted = decision != null and decision.accepted
+	interactor.station_released.connect(enter_next)
+	character.set_intent(Vector3.FORWARD, true, false)
+	await _ticks(1)
+	character.set_intent(Vector3.ZERO, false, false)
+	interactor.station_released.disconnect(enter_next)
+	_check(mounted and result.accepted and not swing.is_ridden and not interactor.swing_backflip_active
+		and interactor.get_active_mode() == ParkourStationOffer.Mode.TRAMPOLINE,
+		"Swing release can enter a trampoline without reset or resurrecting the backflip (mounted=%s accepted=%s mode=%s flip=%s)" %
+		[mounted, result.accepted, interactor.get_active_mode(), interactor.swing_backflip_active])
+	interactor.release_active_station(&"cancelled")
+	trampoline.position = Vector3(100.0, 0.0, 0.0)
+	# Use a fresh motor so its floor contact cannot persist from the forced handoff.
+	character.queue_free()
+	character = BARE_CHARACTER_SCENE.instantiate() as ShCharacter3D
+	swing.position = Vector3(30.0, 20.0, -10.0)
+	character.position = Vector3(30.0, 30.0, 0.0)
+	fixture.add_child(character)
+	interactor = InteractorScript.new()
+	character.add_child(interactor)
+	await _ticks(3)
+	swing.reset_fixture()
+	var sweet_angle := SwingSolverScript.maximum_arc(swing.get_swing_max_angle()) * 0.74
+	mounted = await _bare_mount_at_state(character, interactor, swing, sweet_angle, 1.15)
+	await _ticks(2)
+	interactor.swing_angle = sweet_angle
+	interactor.swing_angular_velocity = 1.15
+	interactor._swing._swing_lean = sweet_angle + 0.42
+	var physical := {"entered": false, "flip_started": false, "released": false,
+		"position": Vector3.ZERO, "velocity": Vector3.ZERO}
+	var place_landing := func(mode: ParkourStationOffer.Mode, reason: StringName) -> void:
+		if mode != ParkourStationOffer.Mode.ROPE_SWING or reason != &"jumped":
+			return
+		physical.released = true
+		physical.position = character.global_position
+		physical.velocity = character.velocity
+	var observe_entry := func(mode: ParkourStationOffer.Mode, _support: ParkourStationSupport) -> void:
+		if mode == ParkourStationOffer.Mode.TRAMPOLINE:
+			physical.entered = true
+	interactor.station_released.connect(place_landing)
+	interactor.station_entered.connect(observe_entry)
+	character.set_intent(Vector3.FORWARD, true, false)
+	await _ticks(1)
+	character.set_intent(Vector3.ZERO, false, false)
+	physical.flip_started = interactor.swing_backflip_active
+	interactor.set_perch_hold_override(false)
+	for _tick in 5:
+		await _ticks(1)
+		physical.flip_started = physical.flip_started or interactor.swing_backflip_active
+	if physical.released:
+		var t := 0.4
+		var landing: Vector3 = physical.position + physical.velocity * t
+		landing.y -= 0.5 * character.gravity * t * t
+		trampoline.global_position = landing - Vector3.UP * ParkourTrampoline.PAD_TOP
+	for _tick in 45:
+		await _ticks(1)
+		physical.flip_started = physical.flip_started or interactor.swing_backflip_active
+		if physical.entered:
+			break
+	interactor.station_released.disconnect(place_landing)
+	interactor.station_entered.disconnect(observe_entry)
+	_check(mounted and physical.flip_started and physical.entered and not swing.is_ridden and not interactor.swing_backflip_active,
+		"Swing launch lands on a trampoline and cancels its airborne flip without reset (mounted=%s flip=%s entered=%s ridden=%s active=%s)" %
+		[mounted, physical.flip_started, physical.entered, swing.is_ridden, interactor.swing_backflip_active])
+	interactor.release_active_station(&"cancelled")
+	interactor.set_perch_hold_override(true)
+	swing.reset_fixture()
+	mounted = await _bare_mount_at_state(character, interactor, swing, 0.4, 1.1)
+	await _ticks(2)
+	var reset_on_release := func(mode: ParkourStationOffer.Mode, reason: StringName) -> void:
+		if mode == ParkourStationOffer.Mode.ROPE_SWING and reason == &"jumped":
+			character.reset_to(Transform3D(Basis.IDENTITY, Vector3(0.0, 2.24, -3.25)))
+	interactor.station_released.connect(reset_on_release)
+	character.set_intent(Vector3.FORWARD, true, false)
+	await _ticks(1)
+	character.set_intent(Vector3.ZERO, false, false)
+	interactor.station_released.disconnect(reset_on_release)
+	_check(mounted and not interactor.has_active_station() and not interactor.swing_backflip_active
+		and interactor.last_swing_release_kind == &"" and not swing.is_ridden,
+		"Reset from a swing release notification cannot resurrect the airborne flip")
+	trampoline.queue_free()
 
 
 func _test_bare_catch_pump_steer_and_3point_releases(
@@ -90,51 +193,39 @@ func _test_bare_catch_pump_steer_and_3point_releases(
 ) -> void:
 	var events := _attach_event_log(interactor)
 
-	# 0. Without Left Shift / Grip held, RopeSwing rejects entry with 'hold_not_pressed'
+	# Grip is required to enter.
 	swing.reset_fixture()
 	interactor.set_perch_hold_override(false)
 	var rest_feet_no_hold: Vector3 = SwingSolverScript.feet_at(Vector3.FORWARD, swing.get_connector_world(), 0.42)
 	_reset_bare(character, rest_feet_no_hold)
-	await _ticks(1)
 	var c_no_hold := interactor.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB, 0.0, false)
 	var o_no_hold := swing.make_swing_offer(c_no_hold)
 	var res_no_hold := interactor.evaluate_station_offer(o_no_hold)
 	_check(o_no_hold != null and not res_no_hold.accepted and res_no_hold.reason == &"hold_not_pressed",
-		"RopeSwing rejects entry when Grip (Left Shift) is not held ('hold_not_pressed')")
+		"RopeSwing rejects entry without Grip")
 
-	# 1. Edge jump from SwingStartPad (Z = -5.85) with Grip held catches via forgiving layer-1 GrabTrigger
+	# Edge jump from SwingStartPad with Grip held.
 	swing.reset_fixture()
 	interactor.set_perch_hold_override(true)
 	events.clear()
 	var mounted := await _bare_run_up_to_swing(character, interactor, -5.85)
 	_check(mounted and swing.is_ridden and interactor.get_movement_mode() == InteractorScript.MOVEMENT_MODE_ROPE_SWING
 		and events.entered.size() == 1 and events.entered[0].mode == ParkourStationOffer.Mode.ROPE_SWING,
-		"Bare layer-1 ShCharacter3D catches RopeSwing cleanly with Grip held from SwingStartPad edge jump")
+		"Bare layer-1 ShCharacter3D catches RopeSwing with Grip from SwingStartPad edge jump")
+	interactor.set_perch_hold_override(false)
+	await _ticks(30)
+	_check(interactor.get_movement_mode() == InteractorScript.MOVEMENT_MODE_ROPE_SWING and swing.is_ridden
+		and events.released.is_empty(), "Releasing Grip keeps the rider attached")
 
 	# Pump & steer test
-	var initial_fwd: Vector3 = interactor.get("_swing_plane_fwd")
+	var initial_fwd: Vector3 = interactor._swing._swing_plane_fwd
 	character.set_intent(Vector3(1.0, 0.0, -1.0).normalized(), false, false)
 	await _ticks(18)
-	var steered_fwd: Vector3 = interactor.get("_swing_plane_fwd")
+	var steered_fwd: Vector3 = interactor._swing._swing_plane_fwd
 	_check(rad_to_deg(absf(initial_fwd.signed_angle_to(steered_fwd, Vector3.UP))) > 6.0,
 		"Lateral input steers the swing plane smoothly")
 
-	# 2. Release Shift (without Jump) before full swing -> shallow leap (no backflip)
-	swing.reset_fixture()
-	var ok_early := await _bare_mount_at_state(character, interactor, swing, deg_to_rad(18.0), 1.2)
-	events.clear()
-	interactor.set_perch_hold_override(false)
-	character.set_intent(Vector3.FORWARD, false, false)
-	await _ticks(1)
-	character.set_intent(Vector3.ZERO, false, false)
-	_check(ok_early and not interactor.has_active_station() and not swing.is_ridden
-		and interactor.last_swing_release_kind == &"early_leap"
-		and not interactor.swing_backflip_active
-		and character.velocity.y > 1.5
-		and events.released.size() == 1 and events.released[0].reason == &"jumped",
-		"Releasing Grip before full swing performs shallow leap without backflip (vy=%.2f)" % character.velocity.y)
-
-	# 3. Shift + Jump together -> tangent backflip and finishes cleanly
+	# 3. Jump -> tangent backflip and finishes cleanly
 	swing.reset_fixture()
 	var full_arc: float = SwingSolverScript.maximum_arc(swing.get_swing_max_angle())
 	var sweet_angle := full_arc * 0.74
@@ -147,6 +238,12 @@ func _test_bare_catch_pump_steer_and_3point_releases(
 	await _ticks(1)
 	var flip_started := interactor.swing_backflip_active
 	var flip_vel_y := character.velocity.y
+	interactor.set_perch_hold_override(true)
+	var flip_contact := interactor.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB)
+	var flip_offer := swing.make_swing_offer(flip_contact)
+	var flip_guard := interactor.evaluate_station_offer(flip_offer)
+	_check(flip_started and not flip_guard.accepted and flip_guard.reason == &"flip_in_progress",
+		"The launching swing cannot recatch its rider during the backflip")
 	interactor.set_perch_hold_override(false)
 	character.set_intent(Vector3.ZERO, false, false)
 	var saw_mid_progress := false
@@ -158,37 +255,24 @@ func _test_bare_catch_pump_steer_and_3point_releases(
 			break
 	_check(ok_flip and flip_started and saw_mid_progress and not interactor.swing_backflip_active
 		and interactor.last_swing_release_kind == &"backflip"
+		and events.entered.is_empty()
 		and absf(flip_vel_y - expected_flip_vel.y) < 0.60
 		and events.released.size() == 1 and events.released[0].reason == &"jumped",
-		"Holding Grip + Jump launches backflip and finishes cleanly (vy=%.2f)" % flip_vel_y)
+		"Jump launches backflip and finishes cleanly (mounted=%s started=%s mid=%s active=%s kind=%s vy=%.2f expected=%.2f releases=%s)" % [
+			ok_flip, flip_started, saw_mid_progress, interactor.swing_backflip_active,
+			interactor.last_swing_release_kind, flip_vel_y, expected_flip_vel.y, events.released])
 
-	# 4. Release Shift at full swing (>= 90%) or while descending -> Chibi just falls
-	swing.reset_fixture()
-	var ok_full := await _bare_mount_at_state(character, interactor, swing, full_arc * 0.93, 0.35)
-	events.clear()
-	interactor.set_perch_hold_override(false)
-	character.set_intent(Vector3.FORWARD, false, false)
-	await _ticks(1)
-	character.set_intent(Vector3.ZERO, false, false)
-	_check(ok_full and not interactor.has_active_station() and not interactor.swing_backflip_active
-		and interactor.last_swing_release_kind == &"full_release_fall"
-		and character.velocity.y <= 0.05
-		and events.released.size() == 1 and events.released[0].reason == &"dropped",
-		"Releasing Grip at full swing drops cleanly without boost or backflip (vy=%.2f)" % character.velocity.y)
+	# Grip release keeps the rider attached at the full arc and on descent too.
+	for test_arc: Vector2 in [Vector2(full_arc * 0.93, 0.35), Vector2(full_arc * 0.72, -1.1)]:
+		swing.reset_fixture()
+		var mounted_at_arc := await _bare_mount_at_state(character, interactor, swing, test_arc.x, test_arc.y)
+		events.clear()
+		interactor.set_perch_hold_override(false)
+		await _ticks(12)
+		_check(mounted_at_arc and interactor.has_active_station() and swing.is_ridden
+			and not interactor.swing_backflip_active and events.released.is_empty(),
+			"Releasing Grip holds through the swing at angle %.2f" % test_arc.x)
 
-	swing.reset_fixture()
-	var ok_desc := await _bare_mount_at_state(character, interactor, swing, full_arc * 0.72, -1.1)
-	events.clear()
-	interactor.set_perch_hold_override(false)
-	character.set_intent(Vector3.FORWARD, false, false)
-	await _ticks(1)
-	character.set_intent(Vector3.ZERO, false, false)
-	_check(ok_desc and not interactor.has_active_station() and not interactor.swing_backflip_active
-		and interactor.last_swing_release_kind == &"full_release_fall"
-		and character.velocity.y <= 0.05,
-		"Releasing Grip on descending arc drops cleanly without boost or backflip")
-
-	interactor.set_perch_hold_override(true)
 	events.disconnect_all()
 
 
@@ -203,6 +287,7 @@ func _test_bare_slide_regrab_rejections_and_guards(
 	# 1. Slide drop ('dropped') & moving handle continues swinging
 	swing.reset_fixture()
 	var mounted := await _bare_mount_at_state(character, interactor, swing, deg_to_rad(25.0), 1.4)
+	interactor.set_perch_hold_override(false)
 	await _ticks(4)
 	events.clear()
 	var before_conn := swing.get_connector_world()
@@ -217,6 +302,7 @@ func _test_bare_slide_regrab_rejections_and_guards(
 		"Slide drops cleanly from RopeSwing while the empty handle keeps swinging")
 
 	# 2. Rejection matrix: cooldown_or_occupied, wrong_contact, stale_offer, side flyby
+	interactor.set_perch_hold_override(true)
 	var c_cd := interactor.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB, 0.0, false)
 	var o_cd := swing.make_swing_offer(c_cd)
 	var res_cd := interactor.evaluate_station_offer(o_cd)
@@ -349,10 +435,13 @@ func _test_gym_rope_swing(
 			mounted = true
 			break
 	_check(mounted and swing.is_ridden,
-		"RopeSwing_01 %s catches cleanly from SwingStartPad run-up jump" % label)
+		"RopeSwing_01 %s catches from a SwingStartPad run-up jump with Grip" % label)
 	if not mounted:
 		player.set_touch_move(Vector2.ZERO)
 		return
+
+	interactor.set_perch_hold_override(false)
+	var held_after_release := false
 
 	var saw_swing_anim := false
 	var saw_pivot_lean := false
@@ -369,6 +458,8 @@ func _test_gym_rope_swing(
 		await process_frame
 		if interactor.get_movement_mode() != InteractorScript.MOVEMENT_MODE_ROPE_SWING:
 			break
+		if _tick == 15:
+			held_after_release = swing.is_ridden
 		var req_state: StringName = presenter.get("_requested_state")
 		if req_state in [&"RopeSwing", &"RopeSwingFwd", &"RopeSwingBack"]:
 			saw_swing_anim = true
@@ -392,9 +483,11 @@ func _test_gym_rope_swing(
 
 		var arc_ratio := absf(interactor.swing_angle) / maxf(full_arc, 0.1)
 		if interactor.swing_angle > 0.0 and interactor.swing_angular_velocity > 0.55 \
-			and arc_ratio >= 0.65 and arc_ratio < InteractorScript.SWING_FULL_RELEASE_ARC_RATIO:
+			and arc_ratio >= 0.65 and arc_ratio < 0.90:
 			reached_backflip_window = true
 			break
+
+	_check(held_after_release, "RopeSwing_01 %s stays attached after Grip is released" % label)
 
 	# Trigger backflip Jump in sweet spot while holding forward
 	player.set_touch_move(Vector2.UP)
@@ -521,8 +614,8 @@ func _bare_mount_at_state(
 			return false
 	interactor.swing_angle = angle
 	interactor.swing_angular_velocity = ang_vel
-	interactor.set("_swing_plane_fwd", Vector3.FORWARD)
-	interactor.set("_swing_lean", angle + 0.42)
+	interactor._swing._swing_plane_fwd = Vector3.FORWARD
+	interactor._swing._swing_lean = angle + 0.42
 	return true
 
 
