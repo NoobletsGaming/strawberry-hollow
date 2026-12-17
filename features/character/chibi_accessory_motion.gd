@@ -13,8 +13,14 @@ const HEAD_BANK_COMPENSATION := 0.75
 const LOAD_RELEASE_SECONDS := 0.075
 const DRIVE_PEAK_SECONDS := 0.095
 const DRIVE_END_SECONDS := 0.31
+const ChibiActionGroundingScript := preload("res://features/character/chibi_action_grounding.gd")
 
 var _skeleton: Skeleton3D
+var _action_grounding := ChibiActionGroundingScript.new()
+var action_floor_normal := Vector3.ZERO
+var action_floor_point := Vector3.ZERO
+var action_slide_duration := 0.85
+var action_roll_duration := 0.8
 var _pelvis := -1
 var _jump_load := 0.0
 var _launch_age := DRIVE_END_SECONDS
@@ -56,8 +62,13 @@ var _angles := Vector4.ZERO
 var _angular_velocity := Vector4.ZERO
 
 
+func action_is_active() -> bool:
+	return _action_grounding.is_active()
+
+
 func bind_skeleton(skeleton: Skeleton3D) -> void:
 	_skeleton = skeleton
+	_action_grounding.bind_skeleton(skeleton)
 	if skeleton == null:
 		return
 	_pelvis = skeleton.find_bone("pelvis")
@@ -81,6 +92,7 @@ func update_motion(
 	visual_yaw_delta := 0.0
 ) -> void:
 	if state.was_reset:
+		_action_grounding.reset()
 		_jump_load = 0.0
 		_launch_age = DRIVE_END_SECONDS
 		_angles = Vector4.ZERO
@@ -108,6 +120,8 @@ func update_motion(
 
 	if _skeleton == null or not is_instance_valid(_skeleton):
 		return
+	_action_grounding.update(state, delta, action_floor_normal, action_floor_point,
+		action_slide_duration, action_roll_duration)
 	# Snapshot X is actor-right. The model's +X is left and +Z is forward.
 	var wind := _skeleton.global_basis.inverse() * wind_velocity
 	var visible_velocity := state.local_velocity.rotated(-visual_yaw_offset)
@@ -154,6 +168,10 @@ func apply_pre_ik_acting(skeleton: Skeleton3D) -> void:
 	_pending_pelvis_offset_y = 0.0
 	_pending_jump_lean = 0.0
 	_pending_jump_drive = 0.0
+	if _action_grounding.is_active():
+		_jump_pose_active = false
+		_pending_pelvis_offset_y = _action_grounding.apply_pose(skeleton, _rotate_joint_3)
+		return
 	if _glide_swing > 0.001 and _pelvis >= 0:
 		_jump_pose_active = false
 		var s := _glide_swing

@@ -80,6 +80,28 @@ provide world-space motion. Omit the last argument for travel-facing movement.
 The presenter reads resolved `motion_updated(ShCharacterSnapshot)` values and
 poses the rig; the motor remains the sole owner of body position.
 
+`ChibiActionGrounding` adds slide and landing-roll acting through the existing
+pose adapter. The presenter samples the floor beneath the motor during these
+actions. A bounded visual tilt follows the support, and a single pelvis
+correction brings the body toward the surface. The slide lowers one forearm
+and keeps the legs bent. The roll follows the clip through a shoulder tuck,
+then opens into recovery. Feet receive a clearance correction only when they
+would cross the support plane. Airborne, reset and external-control states
+clear the action layer. Collision, action timing and input remain motor-owned.
+
+The `CONTACT_PROBES` in `chibi_action_grounding.gd` are Revision 21 rig-local
+samples. To rebuild them after a rig change, import `chibi_runner.glb` and bind
+the visible skinned mesh vertices to the skeleton using each skin's bind pose.
+Classify vertices by their largest skin weight with the regions in
+`tools/character_baseline/chibi_skin_contact_probe.gd`. For each region, keep
+the vertex with the greatest dot product in each of the six axis directions
+and eight diagonal directions. Store each influence's bone name, bind-pose
+local position and weight, rounded to five decimal places. Resolve names on
+bind and measure the weighted posed points against the sampled floor plane.
+The runtime uses these fixed samples without scanning the mesh. Compare them
+with the independent skin probe using the `--suite=body` launcher command in
+the [contact baseline guide](../../tools/character_baseline/chibi_contact_baseline.md).
+
 The presenter mounts these stable keys in the per-instance `chibi` animation
 library. `clip_overrides` accepts compatible `Animation` resources keyed by
 these names; assign overrides before the scene enters the tree.

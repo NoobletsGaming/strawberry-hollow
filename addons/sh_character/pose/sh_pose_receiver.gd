@@ -16,6 +16,7 @@ class _SlotRecord extends RefCounted:
 	var transfer_arc_height: float = 0.0
 	var transfer_active: bool = false
 	var cached_release_world_transform: Transform3D = Transform3D.IDENTITY
+	var cached_release_target: ShSupportTarget
 	var has_cached_release_pose: bool = false
 	var blend_weight: float = 0.0
 	var acquire_blend_seconds: float = -1.0
@@ -38,6 +39,7 @@ class _SlotRecord extends RefCounted:
 		transfer_arc_height = 0.0
 		transfer_active = false
 		cached_release_world_transform = Transform3D.IDENTITY
+		cached_release_target = null
 		has_cached_release_pose = false
 		blend_weight = 0.0
 		acquire_blend_seconds = -1.0
@@ -82,6 +84,7 @@ func acquire(target: ShSupportTarget, current_physics_frame: int = -1) -> int:
 	var copy := target.duplicate_target()
 	copy.token = _next_token
 	record.active_target = copy
+	record.cached_release_target = null
 	record.acquire_blend_seconds = copy.acquire_blend_seconds
 	record.release_blend_seconds = copy.release_blend_seconds
 	var new_world := copy.resolve_world_transform(false)
@@ -165,6 +168,7 @@ func release(slot: StringName, token: int) -> bool:
 		return false
 	if record.active_target.token != token:
 		return false
+	record.cached_release_target = record.active_target.duplicate_target()
 	if record.active_target.is_valid(_current_physics_frame):
 		record.cached_release_world_transform = record.active_world_transform if record.has_active_world_transform else record.active_target.resolve_world_transform(false)
 		record.has_cached_release_pose = true
@@ -268,6 +272,7 @@ func validate_and_advance(
 			if record.blend_weight <= 0.0001:
 				record.blend_weight = 0.0
 				record.has_cached_release_pose = false
+				record.cached_release_target = null
 				record.fsm.send_release_finished()
 
 
@@ -300,6 +305,16 @@ func is_slot_loaded(slot: StringName) -> bool:
 func slot_target(slot: StringName) -> ShSupportTarget:
 	var record := _slots.get(slot) as _SlotRecord
 	return record.active_target if record != null else null
+
+
+## Metadata for the pose being blended, including a released target.
+func slot_effective_target(slot: StringName) -> ShSupportTarget:
+	var record := _slots.get(slot) as _SlotRecord
+	if record == null:
+		return null
+	if record.active_target != null:
+		return record.active_target
+	return record.cached_release_target if record.has_cached_release_pose and record.fsm.is_releasing() else null
 
 
 func slot_world_transform(slot: StringName) -> Transform3D:

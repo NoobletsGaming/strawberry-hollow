@@ -19,6 +19,7 @@ var _slot_tip_bones: Dictionary = {}
 var _bound_skeleton_id: int = 0
 var _last_pelvis_pose_position: Vector3 = Vector3.ZERO
 var _last_slot_world_contacts: Dictionary = {}
+var _foot_pull_cache: Dictionary = {}
 
 
 func _init() -> void:
@@ -30,6 +31,7 @@ func _ready() -> void:
 
 
 func on_character_reset() -> void:
+	_foot_pull_cache.clear()
 	if receiver != null:
 		receiver.on_reset()
 
@@ -109,6 +111,7 @@ func _ensure_bound() -> void:
 	if current_id == _bound_skeleton_id:
 		return
 	_bound_skeleton_id = current_id
+	_foot_pull_cache.clear()
 	_cache_bones(skeleton)
 	if acting_adapter != null:
 		acting_adapter.bind_skeleton(skeleton)
@@ -132,7 +135,7 @@ func _solve_body_alignment(skeleton: Skeleton3D) -> Vector3:
 		return Vector3.ZERO
 	var skeleton_world := skeleton.get_global_transform_interpolated() if use_physics_interpolation else skeleton.global_transform
 	return ShBodyAlignmentSolver.compute_pelvis_offset(
-		skeleton, rig_profile, receiver, skeleton_world.affine_inverse()
+		skeleton, rig_profile, receiver, skeleton_world.affine_inverse(), _foot_pull_cache
 	)
 
 

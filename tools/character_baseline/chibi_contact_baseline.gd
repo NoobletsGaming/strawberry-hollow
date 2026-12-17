@@ -5,6 +5,8 @@ extends SceneTree
 ## diagnostic estimates from the authored contact convention, independent of IK.
 
 const CHIBI := preload("res://features/character/chibi.tscn")
+const SkinProbe := preload("res://tools/character_baseline/chibi_skin_contact_probe.gd")
+const NoActionGrounding := preload("res://tools/character_baseline/chibi_no_action_grounding.gd")
 const LEFT := ShSupportTarget.SLOT_LEFT_FOOT
 const RIGHT := ShSupportTarget.SLOT_RIGHT_FOOT
 
@@ -38,7 +40,9 @@ var presenter: ChibiAnimationPresenter
 var pelvis_probe: PelvisProbe
 var modifier: ShPoseModifier3D
 var receiver: ShPoseReceiver
-var floor_body: AnimatableBody3D
+var skin_probe: SkinProbe
+var floor_body: PhysicsBody3D
+var crest_exit: StaticBody3D
 var rear: Camera3D
 var side: Camera3D
 var side_view: SubViewport
@@ -48,6 +52,7 @@ var tick := 0
 var out_dir := "/tmp/243-contact-baseline"
 var suite := "all"
 var camera_view := "rear"
+var action_grounding := true
 var caption: Label
 var render := false
 var pending_capture := ""
@@ -59,6 +64,11 @@ var capture_busy := false
 var capture_ticks: Dictionary = {}
 var finished := false
 var last_sample_frame := -1
+var action_ticks := 0
+var recovered_ticks := 0
+var missing_actions := 0
+var roll_requested := false
+var warmup_ticks := 0
 var frames: FileAccess
 var rows: FileAccess
 
@@ -70,6 +80,8 @@ func _initialize() -> void:
 			suite = arg.trim_prefix("--suite=")
 		elif arg.begins_with("--view="):
 			camera_view = arg.trim_prefix("--view=")
+		elif arg == "--actions=off":
+			action_grounding = false
 		elif arg == "--render":
 			render = true
 	call_deferred("_setup")
@@ -88,8 +100,12 @@ func _setup() -> void:
 	root.size = Vector2i(1280, 720)
 	world = Node3D.new()
 	root.add_child(world)
-	floor_body = AnimatableBody3D.new()
-	floor_body.sync_to_physics = false
+	if suite == "body":
+		floor_body = StaticBody3D.new()
+	else:
+		var moving_floor := AnimatableBody3D.new()
+		moving_floor.sync_to_physics = false
+		floor_body = moving_floor
 	world.add_child(floor_body)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -104,14 +120,33 @@ func _setup() -> void:
 	mat.albedo_color = Color(0.28, 0.48, 0.35)
 	mesh.material_override = mat
 	floor_body.add_child(mesh)
+	if suite == "body":
+		crest_exit = StaticBody3D.new()
+		world.add_child(crest_exit)
+		var exit_shape := CollisionShape3D.new()
+		var exit_box := BoxShape3D.new()
+		exit_box.size = Vector3(24, 1, 24)
+		exit_shape.shape = exit_box
+		crest_exit.add_child(exit_shape)
+		var exit_mesh := MeshInstance3D.new()
+		var exit_surface := BoxMesh.new()
+		exit_surface.size = exit_box.size
+		exit_mesh.mesh = exit_surface
+		exit_mesh.material_override = mat
+		crest_exit.add_child(exit_mesh)
 	actor = CHIBI.instantiate() as ShCharacter3D
 	world.add_child(actor)
 	presenter = actor.get_node("AnimationPresenter") as ChibiAnimationPresenter
 	presenter.face_travel = true
+	if not action_grounding:
+		presenter._accessory_motion._action_grounding = NoActionGrounding.new()
 	modifier = presenter.pose_modifier
 	receiver = presenter.pose_receiver
 	modifier.use_physics_interpolation = false
 	var skeleton := modifier.get_skeleton()
+	if suite == "body":
+		skin_probe = SkinProbe.new()
+		skin_probe.bind(skeleton)
 	pelvis_probe = PelvisProbe.new()
 	pelvis_probe.name = "BaselinePelvisProbe"
 	pelvis_probe.bone_index = skeleton.find_bone(String(modifier.rig_profile.pelvis_bone))
@@ -145,7 +180,7 @@ func _setup() -> void:
 		side.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		side_view.add_child(side)
 		side.current = true
-	if suite in ["cinema", "platforms"]:
+	if suite in ["cinema", "platforms", "body"]:
 		var overlay := CanvasLayer.new()
 		root.add_child(overlay)
 		caption = Label.new()
@@ -169,6 +204,16 @@ func _build_cases() -> void:
 	var file := FileAccess.open("res://tools/character_baseline/chibi_contact_capture_ticks.json", FileAccess.READ)
 	if file != null:
 		capture_ticks = JSON.parse_string(file.get_as_text())
+	if suite == "body":
+		for surface in ["flat", "up20", "down20"]:
+			for trace in ["slide_hold", "roll_land"]:
+				for mode in ["body_off", "body_on"]:
+					cases.append({"surface": surface, "speed": 4.8 if trace == "slide_hold" else 1.8,
+						"mode": mode, "trace": trace})
+		for surface in ["crest20", "cross20"]:
+			for mode in ["body_off", "body_on"]:
+				cases.append({"surface": surface, "speed": 3.2, "mode": mode, "trace": "steady"})
+		return
 	if suite == "platforms":
 		for surface: String in ["translate", "rotate", "cross20"]:
 			var speeds := [1.8, 3.2, 4.8] if surface != "cross20" else [3.2, 4.8]
@@ -216,6 +261,14 @@ func _build_cases() -> void:
 					cases.append({"surface": surface, "speed": 4.8, "mode": mode, "trace": trace})
 
 func _next_case() -> void:
+	if suite == "body" and case_index >= 0:
+		var previous := cases[case_index]
+		if previous.trace in ["slide_hold", "roll_land"] and action_ticks == 0:
+			missing_actions += 1
+			printerr("Missing requested action in body case ", case_index, " ", previous)
+		elif previous.trace == "roll_land" and recovered_ticks == 0:
+			missing_actions += 1
+			printerr("Missing roll recovery in body case ", case_index)
 	case_index += 1
 	if case_index >= cases.size():
 		finished = true
@@ -226,19 +279,30 @@ func _next_case() -> void:
 			_finish_capture_report()
 		return
 	tick = 0
+	action_ticks = 0
+	recovered_ticks = 0
+	roll_requested = false
 	var c := cases[case_index]
 	presenter.ground_foot_mode = ChibiPosePreset.GroundFootMode.OFF if c.mode == "off" else ChibiPosePreset.GroundFootMode.IDLE_AND_SLOPES
+	if suite == "body":
+		modifier.body_alignment_enabled = c.mode == "body_on"
+		# A slightly higher diagnostic jump permits a valid roll even uphill.
+		actor.jump_velocity = 7.0 if c.trace == "roll_land" else 5.5
 	receiver.clear_all()
 	_set_floor(0)
-	var surface_top := floor_body.global_transform * Vector3(0, 0.5, 4)
+	var surface_top := floor_body.global_transform * Vector3(0, 0.5, -10.5 if c.surface == "crest20" else 4)
 	actor.reset_to(Transform3D(Basis.IDENTITY, surface_top + Vector3.UP * 0.04))
 	actor.set_intent(Vector3.ZERO, false)
+	if suite == "body":
+		# Let the new static surface reach the physics server before spawning.
+		warmup_ticks = 3
+		actor.set_physics_process(false)
 
 func _set_floor(t: float) -> void:
 	var c := cases[case_index]
 	var angle := 0.0
 	var roll := 0.0
-	if c.surface == "up20":
+	if c.surface in ["up20", "crest20"]:
 		angle = deg_to_rad(20)
 	elif c.surface == "down20":
 		angle = deg_to_rad(-20)
@@ -246,6 +310,18 @@ func _set_floor(t: float) -> void:
 		roll = deg_to_rad(20)
 	var basis := Basis.from_euler(Vector3(angle, 0, roll))
 	var shift := Vector3.ZERO
+	if suite == "body":
+		var crest: bool = c.surface == "crest20"
+		var floor_shape := floor_body.get_child(0) as CollisionShape3D
+		var floor_mesh := floor_body.get_child(1) as MeshInstance3D
+		(floor_shape.shape as BoxShape3D).size.z = 24 if crest else 80
+		(floor_mesh.mesh as BoxMesh).size.z = 24 if crest else 80
+		crest_exit.collision_layer = 1 if crest else 0
+		(crest_exit.get_child(1) as MeshInstance3D).visible = crest
+		var exit_basis := Basis(Vector3.RIGHT, deg_to_rad(-20))
+		crest_exit.global_transform = Transform3D(exit_basis, exit_basis * Vector3(0, -0.5, -12))
+		if crest:
+			shift = basis * Vector3(0, 0, 12)
 	if c.surface == "translate":
 		shift.x = sin(t * 1.7) * 0.55
 		shift.z = sin(t * 1.2) * 0.45
@@ -256,8 +332,19 @@ func _set_floor(t: float) -> void:
 func _drive() -> void:
 	if finished:
 		return
-	if tick >= 90:
+	if warmup_ticks > 0:
+		warmup_ticks -= 1
+		if warmup_ticks == 0:
+			var current := cases[case_index]
+			var top := floor_body.global_transform * Vector3(0, 0.5, -10.5 if current.surface == "crest20" else 4)
+			receiver.clear_all()
+			actor.reset_to(Transform3D(Basis.IDENTITY, top + Vector3.UP * 0.04))
+			actor.set_physics_process(true)
+		return
+	if tick >= (145 if suite == "body" and cases[case_index].trace == "roll_land" else 90):
 		_next_case()
+		if warmup_ticks > 0:
+			return
 	if finished:
 		return
 	var c := cases[case_index]
@@ -278,6 +365,14 @@ func _drive() -> void:
 		jump = tick == 35
 	elif c.trace == "slide":
 		slide = tick == 35
+	elif c.trace == "slide_hold":
+		slide = tick >= 35 and tick < 65
+	elif c.trace == "roll_land":
+		jump = tick == 15
+		var state := actor.snapshot()
+		if not roll_requested and not state.grounded and state.vertical_speed < -3.0:
+			slide = true
+			roll_requested = true
 	actor.set_intent(direction, jump, slide)
 	tick += 1
 
@@ -292,6 +387,12 @@ func _sample() -> void:
 	var phase := presenter._stride_state.phase
 	var sample_tick := tick - 1
 	var state := actor.snapshot()
+	if suite == "body":
+		var trace: String = c.trace
+		if (trace == "slide_hold" and state.sliding) or (trace == "roll_land" and state.rolling):
+			action_ticks += 1
+		elif action_ticks > 0 and state.grounded and not state.sliding and not state.rolling:
+			recovered_ticks += 1
 	var row := {
 		"case": case_index, "surface": c.surface, "speed_requested": c.speed,
 		"mode": c.mode, "trace": c.trace, "tick": sample_tick,
@@ -304,6 +405,23 @@ func _sample() -> void:
 		"pelvis_offset": _v(modifier.last_pelvis_pose_position() - pelvis_probe.base_position),
 		"feet": {}
 	}
+	if suite == "body":
+		row["jump_velocity"] = actor.jump_velocity
+		row["action_grounding"] = action_grounding
+		row["skin_rest_error_max_m"] = skin_probe.rest_error_max_m
+		row["skin_clearance"] = skin_probe.measure(floor_body, crest_exit if c.surface == "crest20" else null)
+		var skeleton := modifier.get_skeleton()
+		var lower_spine := skeleton.find_bone("spine_01")
+		var upper_spine := skeleton.find_bone("spine_02")
+		row["torso_valid"] = lower_spine >= 0 and upper_spine >= 0
+		if lower_spine >= 0 and upper_spine >= 0:
+			var a := skeleton.global_transform * skeleton.get_bone_global_pose(lower_spine).origin
+			var b := skeleton.global_transform * skeleton.get_bone_global_pose(upper_spine).origin
+			var up := (b - a).normalized()
+			var forward := Vector3(state.facing.x, 0, state.facing.z).normalized()
+			var right := forward.cross(Vector3.UP)
+			row["torso_lean_deg"] = rad_to_deg(atan2(up.dot(forward), up.dot(Vector3.UP)))
+			row["torso_side_deg"] = rad_to_deg(atan2(up.dot(right), up.dot(Vector3.UP)))
 	for slot in [LEFT, RIGHT]:
 		var left: bool = slot == LEFT
 		# Nominal loading around authored footfall, allowing overlap at walking speed.
@@ -317,18 +435,24 @@ func _sample() -> void:
 		var foot := {"expected": expected, "valid": contact.get("valid", false),
 			"token": receiver.slot_token(slot), "weight": receiver.slot_weight(slot),
 			"state": str(receiver.slot_state(slot)), "source": "", "support_id": 0}
+		var surface_body := floor_body
 		if contact.get("valid", false):
 			var p: Vector3 = contact.position
+			if c.surface == "crest20" and p.z < 0:
+				surface_body = crest_exit
 			foot["position"] = _v(p)
-			foot["height"] = (floor_body.global_transform.affine_inverse() * p).y - 0.5
-			foot["support_local_position"] = _v(floor_body.global_transform.affine_inverse() * p)
+			foot["height"] = (surface_body.global_transform.affine_inverse() * p).y - 0.5
+			foot["support_local_position"] = _v(surface_body.global_transform.affine_inverse() * p)
 		if target != null:
 			var anchor := target.resolve_world_transform(false)
+			var target_support := target.get_support()
+			if c.surface == "crest20" and (target_support == floor_body or target_support == crest_exit):
+				surface_body = target_support as PhysicsBody3D
 			foot["source"] = str(target.source)
 			foot["support_id"] = target.support_id
 			foot["local_anchor"] = _v(target.local_transform.origin)
 			foot["world_anchor"] = _v(anchor.origin)
-			foot["normal_error_deg"] = rad_to_deg(anchor.basis.y.normalized().angle_to(floor_body.global_basis.y.normalized()))
+			foot["normal_error_deg"] = rad_to_deg(anchor.basis.y.normalized().angle_to(surface_body.global_basis.y.normalized()))
 			if contact.get("valid", false):
 				foot["error_m"] = (contact.position as Vector3).distance_to(anchor.origin)
 				foot["support_local_position"] = _v(floor_body.global_transform.affine_inverse() * (contact.position as Vector3))
@@ -353,6 +477,9 @@ func _view() -> void:
 	var focus := actor.global_position + Vector3.UP * 0.85
 	if camera_view == "side":
 		rear.global_position = focus + Vector3(2.35, 0.30, 0)
+	elif camera_view == "ground":
+		focus = actor.global_position + Vector3.UP * 0.30
+		rear.global_position = actor.global_position + Vector3(1.65, 0.30, 0)
 	else:
 		rear.global_position = focus + Vector3(0, 0.30, 2.35)
 	if caption != null and case_index >= 0 and case_index < cases.size():
@@ -383,7 +510,7 @@ func _finish_capture_report() -> void:
 			requested_captures, matched_captures, dropped_captures])
 		if frames != null:
 			frames.close()
-	quit()
+	quit(1 if missing_actions > 0 else 0)
 
 func _capture_views(name: String, expected_frame: int) -> void:
 	await RenderingServer.frame_post_draw

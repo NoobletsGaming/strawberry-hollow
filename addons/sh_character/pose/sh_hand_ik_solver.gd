@@ -55,6 +55,7 @@ static func _solve_hand_slot(
 	var target_world := receiver.slot_world_transform(slot_name)
 	var target_skel := skeleton_world_inv * target_world
 	var active_target := receiver.slot_target(slot_name)
+	var intent_target := receiver.slot_effective_target(slot_name)
 
 	# Align full 3D palm frame (+Y normal, -Z forward along fingers) clamped to natural wrist limits.
 	var anim_palm_basis := (tip_pose.basis * palm_offset.basis).orthonormalized()
@@ -65,7 +66,7 @@ static func _solve_hand_slot(
 
 	var effective_weight := weight
 	var max_protraction := rig_profile.max_arm_protraction
-	if active_target != null and active_target.intent == ShSupportTarget.Intent.SOFT_BRACE:
+	if intent_target != null and intent_target.intent == ShSupportTarget.Intent.SOFT_BRACE:
 		max_protraction = 0.0
 		var l1 := upper_pose.origin.distance_to(lower_pose.origin)
 		var l2 := lower_pose.origin.distance_to(tip_pose.origin)

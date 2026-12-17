@@ -454,6 +454,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	var cycle_distance := _cycle_distance_for(state, cycle_direction)
 	_stride_state.update(state, delta, cycle_distance)
 	if _accessory_motion != null:
+		_update_action_support(state)
 		_accessory_motion.hang_glide_swing = _hang_swing_amount if _hang_pose_mode == &"zip_glide" else 0.0
 		_accessory_motion.swing_pump_active = not _swing_pose_mode.is_empty()
 		_accessory_motion.swing_pump_sample = _swing_pump_sample
@@ -615,6 +616,32 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	_previous_world_intent = current_world_intent
 	_apply_weight_visuals(delta)
 	_advance_animation_tree(delta)
+
+
+func _update_action_support(state: ShCharacterSnapshot) -> void:
+	_accessory_motion.action_floor_normal = Vector3.ZERO
+	if character == null or not state.grounded or character.is_external_control_active():
+		return
+	if not (state.sliding or state.rolling or _accessory_motion.action_is_active()):
+		return
+	if not character.is_on_floor() or character.get_world_3d() == null:
+		return
+	var space := character.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(
+		character.global_position + Vector3.UP * 0.35,
+		character.global_position - Vector3.UP * 0.7,
+		character.collision_mask, [character.get_rid()]
+	)
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var normal: Vector3 = hit["normal"]
+	if normal.dot(character.get_floor_normal()) < 0.85:
+		return
+	_accessory_motion.action_floor_normal = normal
+	_accessory_motion.action_floor_point = hit["position"]
+	_accessory_motion.action_slide_duration = character.slide_duration
+	_accessory_motion.action_roll_duration = character.roll_duration
 
 
 func _mount_character_animations() -> bool:

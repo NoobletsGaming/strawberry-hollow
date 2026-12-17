@@ -12,7 +12,7 @@ animation presentation to the caller.
 - No plugin registration or autoloads.
 
 The addon uses only Godot built-ins and `sh_fsm`. It is versioned independently
-at 0.5.1. The motor, pose, and traversal modules have no persistence and write no files.
+at 0.5.2. The motor, pose, and traversal modules have no persistence and write no files.
 
 ## Install and use
 
@@ -199,6 +199,26 @@ adapter.
 | `ShPoseModifier3D` | Single ordered `SkeletonModifier3D` running (1) target validation, (2) pre-IK acting + single pelvis writer + pre-IK torso, (3) foot IK, (4) hand IK, (5) post-IK secondary bones, (6) post-write contact measurement (`measure_slot_contact_world`, `last_pelvis_pose_position`). |
 | `ShTwoBoneIK`, `ShBodyAlignmentSolver`, `ShFootIKSolver`, `ShHandIKSolver` | Analytical 2-bone limb IK, bounded multi-limb pelvis alignment (`LOCKED` feet govern drop, `LOCKED` hands govern lift/reach, `SOFT_BRACE` never pulls pelvis), sole alignment and clamped 3D palm alignment. |
 | `ShGroundFootSensor` | Optional physics-raycast grounded foot sensor (`Mode.OFF`, `Mode.IDLE_AND_SLOPES`, `Mode.FULL`) that submits `Source.GROUND` targets without moving the capsule or canceling `Source.STATION` locks. |
+
+`ShPoseReceiver.slot_target()` returns the active target or null after release.
+`slot_effective_target()` also returns the cached target while its pose fades,
+so solvers can retain its intent. The cached target is cleared when the fade
+ends or the slot resets. The helper returns null when no active or fading pose
+exists. A released support may already have been freed, so check `get_support()`
+before using it. Existing `slot_target()` callers retain their active-only behavior.
+
+`ShBodyAlignmentSolver.compute_pelvis_offset()` projects locked feet toward
+their reachable ankle positions using the same tilted foot basis as
+`ShFootIKSolver.desired_basis()`. It leaves the pelvis in place when the knee
+can reach the target and respects the rig's correction limits. Soft braces
+remain excluded from pelvis correction throughout release.
+The optional final `foot_pull_cache` argument retains each active ground pull
+so it can fade during release without chasing the old anchor. Keep a separate
+dictionary per character and clear it on reset, skeleton rebinding or when
+replacing the solver context. `ShPoseModifier3D` owns and resets this cache
+automatically. Cache entries are checked against the receiver and target token.
+Existing four-argument calls remain valid and use a fresh cache on each call,
+so they do not retain ground pull during release.
 
 Call `ShGroundFootSensor.update()` with the character, skeleton, rig profile,
 receiver, motion snapshot and normalized stride phase. The optional cut flag

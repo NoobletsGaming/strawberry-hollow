@@ -28,6 +28,32 @@ walk, jog and run speeds, plus cross-slope jog and run, each with sensing OFF
 and default. Use `--fixed-fps 60 --write-movie /absolute/path/platforms.avi`
 for the movie and write samples to a separate output directory.
 
+`--suite=body --view=side` compares body alignment OFF and ON with ground
+sensing unchanged. Cases 0–11 cover held slides and landing rolls on flat,
+uphill and downhill surfaces. Cases 12–15 cover a crest and cross-slope.
+Slides and steady travel run for 90 ticks. Rolls run for 145 ticks to include
+recovery. The diagnostic roll jump uses 7 m/s initial velocity so the uphill
+landing meets the normal roll threshold. The script presses slide while
+descending and checks that rolling and subsequent grounded recovery occur.
+Body surfaces are static and settle for three physics ticks before each
+spawn. Check `jump_velocity`, `sliding`, `rolling` and `grounded` in the
+samples. Run with `--fixed-fps 60 --write-movie /absolute/path/body.avi`
+for continuous footage, with a separate output directory for samples.
+Body samples also record `torso_lean_deg` and `torso_side_deg` from the
+world-space direction between `spine_01` and `spine_02`, relative to the
+actor's facing and world up. Check `torso_valid` before using them.
+The `skin_clearance` field reports the minimum signed distance in metres
+from sampled skinned vertices to the fixture plane for each region. Negative
+values indicate penetration. It includes belly, back, shoulder, forearm,
+hand, head, thigh, calf and shoe. The deterministic sample contains up to
+160 vertices per region and uses the imported skin weights and bind poses.
+`skin_rest_error_max_m` checks reconstruction at rest on a small subset.
+These measurements exclude unskinned accessories and do not establish full
+mesh clearance. Use `--view=ground` for a closer ground-level view, or
+`--view=side` for the existing gameplay-distance side view.
+Add `--actions=off` to run the same cases with only the new action
+correction disabled. Other pose layers and the motor remain active.
+
 Samples are taken on the modifier's completion signal, once per physics
 frame. The presenter updates stride phase before the ground sensor, then
 advances animation after sensing. The sensor can therefore raycast the

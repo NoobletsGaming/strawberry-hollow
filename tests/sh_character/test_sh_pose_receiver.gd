@@ -14,6 +14,7 @@ func _run() -> void:
 	_test_expiry_tree_exit_and_freed_support()
 	_test_reset_and_two_independent_receivers()
 	_test_target_blend_durations()
+	_test_effective_target_lifetime()
 
 	if _failed:
 		quit(1)
@@ -188,6 +189,34 @@ func _test_reset_and_two_independent_receivers() -> void:
 	_check(b.slot_state(ShSupportTarget.SLOT_LEFT_HAND) == ShPoseSlotFsm.STATE_HELD, "resetting receiver A leaves receiver B held")
 
 	support.queue_free()
+
+
+func _test_effective_target_lifetime() -> void:
+	var receiver := ShPoseReceiver.new()
+	var support := Node3D.new()
+	root.add_child(support)
+	var slot := ShSupportTarget.SLOT_LEFT_HAND
+	_check(receiver.slot_effective_target(slot) == null, "free slot has no effective target")
+	var soft := ShSupportTarget.new(slot, support, Transform3D.IDENTITY,
+		ShSupportTarget.Intent.SOFT_BRACE, ShSupportTarget.Source.FIXTURE)
+	var token := receiver.acquire(soft)
+	receiver.validate_and_advance(0.1, 61, 0.06, 0.1, false)
+	receiver.release(slot, token)
+	receiver.validate_and_advance(0.025, 62, 0.06, 0.1, false)
+	var fading := receiver.slot_effective_target(slot)
+	_check(receiver.slot_target(slot) == null and fading != null
+		and fading.intent == ShSupportTarget.Intent.SOFT_BRACE and fading.token == token,
+		"release retains the original target intent and token")
+	var locked := ShSupportTarget.new(slot, support)
+	var locked_token := receiver.acquire(locked)
+	var effective := receiver.slot_effective_target(slot)
+	_check(locked_token > token and effective != null and effective.intent == ShSupportTarget.Intent.LOCKED,
+		"new acquisition replaces cached release metadata")
+	receiver.release(slot, locked_token)
+	receiver.validate_and_advance(0.2, 63, 0.06, 0.1, false)
+	_check(receiver.slot_effective_target(slot) == null, "finished release clears effective metadata")
+	receiver.clear_all()
+	support.free()
 
 
 func _test_target_blend_durations() -> void:
