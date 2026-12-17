@@ -3,7 +3,7 @@ extends "res://tests/sandboxed_test.gd"
 ## Tower input and authored gap audit.
 ## Runs with the project tests: godot --headless --path . --script res://tests/run_all.gd -- --filter tower_gap
 
-const TOWER_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_climb_tower.tscn")
+const TOWER_SCENE := preload("res://features/stations/climb_tower/climb_tower.tscn")
 const RUNNER_SCENE := preload("res://features/runner/chibi_runner.tscn")
 const MOTION := preload("res://features/runner/climbing/wall_climb_motion.gd")
 
