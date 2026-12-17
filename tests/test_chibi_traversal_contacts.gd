@@ -6,6 +6,12 @@ const GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
 const HANDS: Array[StringName] = [
 	ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND
 ]
+## Expected Chibi contact intervals, independent of controller settings.
+const KONG_RELEASE := 0.30
+const SPEED_RELEASE := 0.28
+const MANTLE_RELEASE := 0.32
+const MANTLE_PLANT := 0.10
+const MANTLE_DURATION := 0.48
 
 var _gym: Node3D
 var _actor: ShCharacter3D
@@ -15,6 +21,10 @@ var _modifier: ShPoseModifier3D
 var _failures := 0
 var _route_support: Node3D
 var _pose_stats: Dictionary = {}
+var _started_frames: Dictionary = {}
+var _expected_frames: Dictionary = {}
+var _release_stats: Dictionary = {}
+var _last_started_kind := ShTraversalOffer.Kind.NONE
 
 
 func _initialize() -> void:
@@ -22,6 +32,13 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var defaults := ShTraversalController.new()
+	_check(is_equal_approx(defaults.kong_hand_release_progress, 0.66)
+		and is_equal_approx(defaults.speed_hand_release_progress, 0.68)
+		and is_equal_approx(defaults.mantle_hand_release_progress, 0.80)
+		and is_zero_approx(defaults.mantle_hand_plant_progress),
+		"Generic traversal retains its default hand release timings")
+	defaults.free()
 	_gym = GYM.instantiate() as Node3D
 	root.add_child(_gym)
 	await _step(5)
@@ -43,6 +60,7 @@ func _run() -> void:
 		return
 	_modifier.use_physics_interpolation = false
 	_modifier.modification_processed.connect(_on_pose_processed)
+	_traversal.traversal_started.connect(_on_traversal_started)
 	await _bar_route("VaultBar_Low", ShTraversalOffer.Kind.VAULT_KONG)
 	await _bar_route("VaultBar_Med", ShTraversalOffer.Kind.VAULT_SPEED)
 	await _bar_route("VaultBar_High", ShTraversalOffer.Kind.MANTLE)
@@ -58,19 +76,20 @@ func _bar_route(bar_name: String, kind: ShTraversalOffer.Kind) -> void:
 		return
 	_route_support = bar
 	_pose_stats.clear()
+	_expected_frames.clear()
+	_release_stats.clear()
 	_actor.clear_intent()
 	_actor.reset_to(Transform3D(Basis.IDENTITY, Vector3(bar.global_position.x, 0.0, bar.global_position.z + 1.15)))
 	await _step(6)
-	var stats := _new_stats()
 	for frame in 65:
 		_actor.set_intent(Vector3.FORWARD, frame >= 4 and frame <= 8, false)
 		await physics_frame
 		await process_frame
 		if _traversal.get_active_kind() == kind:
-			_sample(kind, bar, stats)
+			_sample(kind, bar)
 	_actor.clear_intent()
 	await _step(10)
-	_finish_stats(bar_name, kind, stats)
+	_finish_stats(bar_name, kind)
 	_check(_receiver.slot_target(HANDS[0]) == null and _receiver.slot_target(HANDS[1]) == null,
 		bar_name + " releases hand targets")
 
@@ -81,31 +100,33 @@ func _ledge_route() -> void:
 		return
 	_route_support = ledge
 	_pose_stats.clear()
+	_expected_frames.clear()
+	_release_stats.clear()
 	_actor.clear_intent()
 	_actor.reset_to(Transform3D(Basis.IDENTITY, Vector3(ledge.global_position.x + 2.25, 0.0, ledge.global_position.z)))
 	await _step(6)
-	var hang_stats := _new_stats()
-	var mantle_stats := _new_stats()
 	for frame in 60:
 		_actor.set_intent(Vector3.LEFT, frame >= 3 and frame <= 10, false)
 		await physics_frame
 		await process_frame
 		if _traversal.get_active_kind() == ShTraversalOffer.Kind.LEDGE_HANG:
-			_sample(ShTraversalOffer.Kind.LEDGE_HANG, ledge, hang_stats)
+			_sample(ShTraversalOffer.Kind.LEDGE_HANG, ledge)
 			break
-	await _step(12)
-	if _traversal.get_active_kind() == ShTraversalOffer.Kind.LEDGE_HANG:
-		_sample(ShTraversalOffer.Kind.LEDGE_HANG, ledge, hang_stats)
+	for _frame in 12:
+		await physics_frame
+		await process_frame
+		if _traversal.get_active_kind() == ShTraversalOffer.Kind.LEDGE_HANG:
+			_sample(ShTraversalOffer.Kind.LEDGE_HANG, ledge)
 	for frame in 60:
 		_actor.set_intent(Vector3.LEFT, frame >= 1 and frame <= 4, false)
 		await physics_frame
 		await process_frame
 		if _traversal.get_active_kind() == ShTraversalOffer.Kind.MANTLE:
-			_sample(ShTraversalOffer.Kind.MANTLE, ledge, mantle_stats)
+			_sample(ShTraversalOffer.Kind.MANTLE, ledge)
 	_actor.clear_intent()
 	await _step(10)
-	_finish_stats("LedgeFlat_180 hang", ShTraversalOffer.Kind.LEDGE_HANG, hang_stats)
-	_finish_stats("LedgeFlat_180 climb", ShTraversalOffer.Kind.MANTLE, mantle_stats)
+	_finish_stats("LedgeFlat_180 hang", ShTraversalOffer.Kind.LEDGE_HANG)
+	_finish_stats("LedgeFlat_180 climb", ShTraversalOffer.Kind.MANTLE)
 
 
 func _wall_route() -> void:
@@ -132,76 +153,117 @@ func _wall_route() -> void:
 	print("Wall run | %d frames | no traversal hand target (unsupported grip)" % wall_frames)
 
 
-func _new_stats() -> Dictionary:
-	return {"frames": 0, "loaded": 0, "samples": 0, "max_cm": 0.0, "worst_frame": -1}
-
-
-func _sample(kind: ShTraversalOffer.Kind, support: Node3D, stats: Dictionary) -> void:
-	stats.frames += 1
+func _sample(kind: ShTraversalOffer.Kind, support: Node3D) -> void:
 	var offer := _traversal.get("_active_offer") as ShTraversalOffer
 	if not _check(offer != null and offer.get_support_node() == support, "Offer uses actual route support"):
 		return
-	for index in HANDS.size():
-		var hand := HANDS[index]
-		var release_progress := 0.80
-		if kind == ShTraversalOffer.Kind.VAULT_KONG:
-			release_progress = 0.66
-		elif kind == ShTraversalOffer.Kind.VAULT_SPEED:
-			release_progress = 0.68
-		var released := kind != ShTraversalOffer.Kind.LEDGE_HANG \
-			and _traversal.get_traversal_progress() >= release_progress
-		var expected := kind != ShTraversalOffer.Kind.VAULT_SPEED or (
-			(index == 0 and offer.hand_side < 0.0) or (index == 1 and offer.hand_side >= 0.0)
-		)
+	var progress := _traversal.get_traversal_progress()
+	var release := _release_progress(kind)
+	for hand in HANDS:
 		var target := _receiver.slot_target(hand)
-		if released:
-			_check(target == null, "Traversal releases target at the authored phase")
+		var free_hand := kind == ShTraversalOffer.Kind.VAULT_SPEED and hand == ShSupportTarget.SLOT_LEFT_HAND
+		if free_hand or (kind != ShTraversalOffer.Kind.LEDGE_HANG and progress >= release) \
+				or _before_plant(kind, offer, progress):
+			_check(target == null, "Traversal leaves the hand unclaimed outside the contact interval")
 			continue
-		if not expected:
-			_check(target == null, "Speed vault leaves free hand unclaimed")
-			continue
-		if not _check(target != null and target.source == ShSupportTarget.Source.TRAVERSAL
-				and target.get_support() == support, "Expected traversal hand target on route support"):
-			continue
-		var local := offer.hand_left_local if index == 0 else offer.hand_right_local
-		_check(target.local_transform.is_equal_approx(local), "Receiver retains offer's support-local anchor")
-		if _receiver.is_slot_loaded(hand):
-			stats.loaded += 1
-			var sample := _modifier.measure_slot_contact_world(hand)
-			if not _check(sample.get("valid", false), "Loaded hand has a final rig sample"):
-				continue
-			stats.samples += 1
-			var expected_world := support.global_transform * local.origin
-			var error_cm := (sample["position"] as Vector3).distance_to(expected_world) * 100.0
-			if error_cm > stats.max_cm:
-				stats.max_cm = error_cm
-				stats.worst_frame = Engine.get_physics_frames()
+		_check(target != null and target.source == ShSupportTarget.Source.TRAVERSAL
+			and target.get_support() == support, "Expected traversal hand target on route support")
+		var frame := Engine.get_physics_frames()
+		if frame >= _settled_frame(kind, offer, frame):
+			var key := "%d/%s" % [kind, hand]
+			if not _expected_frames.has(key):
+				_expected_frames[key] = {}
+			_expected_frames[key][frame] = true
 
 
-func _finish_stats(label: String, kind: ShTraversalOffer.Kind, stats: Dictionary) -> void:
-	_check(stats.frames > 0 and stats.loaded > 0 and stats.samples == stats.loaded,
-		label + " has observed loaded samples")
-	print("%s | target frames %d | loaded %d / samples %d | max %.2f cm at physics frame %d (alignment review pending)" %
-		[label, stats.frames, stats.loaded, stats.samples, stats.max_cm, stats.worst_frame])
+func _release_progress(kind: ShTraversalOffer.Kind) -> float:
+	if kind == ShTraversalOffer.Kind.VAULT_KONG:
+		return KONG_RELEASE
+	if kind == ShTraversalOffer.Kind.VAULT_SPEED:
+		return SPEED_RELEASE
+	return MANTLE_RELEASE
+
+
+func _before_plant(kind: ShTraversalOffer.Kind, offer: ShTraversalOffer, progress: float) -> bool:
+	return kind == ShTraversalOffer.Kind.MANTLE and offer.kind == ShTraversalOffer.Kind.MANTLE and progress < MANTLE_PLANT
+
+
+func _settled_frame(kind: ShTraversalOffer.Kind, offer: ShTraversalOffer, frame: int) -> int:
+	var start: int = _started_frames.get(kind, frame)
+	if kind == ShTraversalOffer.Kind.MANTLE and offer.kind == ShTraversalOffer.Kind.MANTLE:
+		start += int(ceil(MANTLE_PLANT * MANTLE_DURATION * Engine.physics_ticks_per_second))
+	return start + int(ceil(_modifier.rig_profile.acquire_blend_seconds * Engine.physics_ticks_per_second))
+
+
+func _finish_stats(label: String, kind: ShTraversalOffer.Kind) -> void:
 	var loaded_hands := 0
 	for hand in HANDS:
 		var key := "%d/%s" % [kind, hand]
 		var trace: Dictionary = _pose_stats.get(key, {})
-		if trace.is_empty():
-			_check(kind == ShTraversalOffer.Kind.VAULT_SPEED, label + " has post-modifier " + hand)
-			print("%s / %s | no post-modifier loaded samples" % [label, hand])
+		if not _check(not trace.is_empty(), label + " has post-modifier trace for " + hand):
 			continue
-		_check(trace.held > 0, label + " has held post-modifier samples for " + hand)
-		if trace.held > 0:
-			loaded_hands += 1
-		print("%s / %s | held %d, first %.2f cm at %d, last %.2f cm at %d, >3cm %d, worst %.2f cm at frame %d, blended %d" %
-			[label, hand, trace.held, trace.first_cm, trace.first_frame, trace.last_cm, trace.last_frame, trace.over,
-				trace.worst_cm, trace.worst_frame, trace.blended])
-		print("%s / %s | definitely unreachable %d, worst reach excess %.2f cm, >3cm without proven impossibility %d, unknown %d, transfers excluded %d" %
-			[label, hand, trace.unreachable, trace.worst_excess_cm, trace.over_without_proof,
-				trace.reach_unknown, trace.transfers])
+		if kind == ShTraversalOffer.Kind.VAULT_SPEED and hand == ShSupportTarget.SLOT_LEFT_HAND:
+			_check(trace.unexpected == 0, label + " leaves the left hand free")
+			continue
+		loaded_hands += 1
+		var expected_frames: Dictionary = _expected_frames.get(key, {})
+		var sampled_frames: Dictionary = trace.sampled_frames
+		var absent_frames := 0
+		for frame in expected_frames:
+			if not sampled_frames.has(frame):
+				absent_frames += 1
+		_check(expected_frames.size() > 0 and absent_frames == 0,
+			label + " has a post-modifier sample for every expected physics frame for " + hand)
+		print("%s / %s | expected %d, observed %d, missing %d, >3cm %d, worst %.2f cm at %d, first %.2f cm at %d, last %.2f cm at %d, blended %d" %
+			[label, hand, trace.expected, trace.held, trace.missing, trace.over, trace.worst_cm,
+				trace.worst_frame, trace.first_cm, trace.first_frame, trace.last_cm, trace.last_frame, trace.blended])
+		print("%s / %s | reach impossible %d, worst excess %.2f cm, unknown %d, transfers %d" %
+			[label, hand, trace.unreachable, trace.worst_excess_cm, trace.reach_unknown, trace.transfers])
+		_check(trace.expected >= 3 and trace.held == trace.expected and trace.missing == 0,
+			label + " covers every expected held frame for " + hand)
+		_check(trace.over == 0, label + " remains within 3 cm for " + hand)
 	_check(loaded_hands == (1 if kind == ShTraversalOffer.Kind.VAULT_SPEED else 2),
 		label + " has the expected number of post-modifier loaded hands")
+	if kind != ShTraversalOffer.Kind.LEDGE_HANG:
+		for hand in HANDS:
+			if kind == ShTraversalOffer.Kind.VAULT_SPEED and hand == ShSupportTarget.SLOT_LEFT_HAND:
+				continue
+			var key := "%d/%s" % [kind, hand]
+			var release: Dictionary = _release_stats.get(key, {})
+			_check(not release.is_empty() and release.frames > 0 and release.rises == 0,
+				label + " fades the released hand monotonically for " + hand)
+			_check(_receiver.slot_effective_target(hand) == null,
+				label + " clears the released hand after blending")
+			if not release.is_empty():
+				print("%s / %s | release blend %d frames, weight %.3f to %.3f" %
+					[label, hand, release.frames, release.first, release.last])
+
+
+func _on_traversal_started(kind: ShTraversalOffer.Kind, offer: ShTraversalOffer) -> void:
+	_last_started_kind = kind
+	var frame := Engine.get_physics_frames()
+	# Climbing from a hang retains its already acquired hands.
+	if kind == ShTraversalOffer.Kind.MANTLE and offer.kind == ShTraversalOffer.Kind.LEDGE_HANG:
+		frame -= int(ceil(_modifier.rig_profile.acquire_blend_seconds * Engine.physics_ticks_per_second)) + 2
+	_started_frames[kind] = frame
+
+
+## Reconstruct the intended contact from the probe's surface geometry, independently
+## of the submitted target and receiver state. These routes use static supports.
+func _expected_palm(offer: ShTraversalOffer, hand: StringName) -> Vector3:
+	var up := offer.top_normal_world.normalized()
+	var forward := (offer.travel_direction - up * offer.travel_direction.dot(up)).normalized()
+	if forward.length_squared() < 0.0001:
+		forward = offer.travel_direction.normalized()
+	var right := forward.cross(up).normalized()
+	if right.length_squared() < 0.0001:
+		right = Vector3.RIGHT
+	var center := offer.top_point_world + forward * 0.08
+	var span := 0.16
+	if offer.kind == ShTraversalOffer.Kind.LEDGE_HANG:
+		center = Vector3(offer.front_hit_world.x, offer.top_point_world.y, offer.front_hit_world.z) + forward * 0.035
+		span = 0.17
+	return center + right * (span if hand == ShSupportTarget.SLOT_RIGHT_HAND else -span)
 
 
 ## The modifier emits this after its ordered pose pass and post-write measurement.
@@ -210,57 +272,96 @@ func _finish_stats(label: String, kind: ShTraversalOffer.Kind, stats: Dictionary
 func _on_pose_processed() -> void:
 	if not is_instance_valid(_route_support) or _traversal == null:
 		return
+	_record_release_blends()
 	var kind := _traversal.get_active_kind()
-	if kind == ShTraversalOffer.Kind.NONE:
+	if kind == ShTraversalOffer.Kind.NONE or kind == ShTraversalOffer.Kind.WALL_RUN:
 		return
+	var offer := _traversal.get("_active_offer") as ShTraversalOffer
+	if offer == null or offer.get_support_node() != _route_support:
+		return
+	var frame := Engine.get_physics_frames()
+	var progress := _traversal.get_traversal_progress()
+	var release := _release_progress(kind)
+	var settled_frame := _settled_frame(kind, offer, frame)
 	for hand in HANDS:
-		var target := _receiver.slot_effective_target(hand)
-		if target == null or target.source != ShSupportTarget.Source.TRAVERSAL \
-				or target.get_support() != _route_support:
-			continue
 		var key := "%d/%s" % [kind, hand]
 		if not _pose_stats.has(key):
-			_pose_stats[key] = {"held": 0, "blended": 0, "over": 0, "first_cm": 0.0,
+			_pose_stats[key] = {"expected": 0, "held": 0, "blended": 0, "over": 0, "first_cm": 0.0,
 				"last_cm": 0.0, "worst_cm": 0.0, "worst_frame": -1, "first_frame": -1,
 				"last_frame": -1, "sample_frame": -1, "unreachable": 0, "worst_excess_cm": 0.0,
-				"over_without_proof": 0, "reach_unknown": 0, "transfers": 0}
+				"reach_unknown": 0, "transfers": 0, "missing": 0, "unexpected": 0,
+				"sampled_frames": {}}
 		var trace: Dictionary = _pose_stats[key]
-		var frame := Engine.get_physics_frames()
 		if trace.sample_frame == frame:
 			continue
 		trace.sample_frame = frame
-		if _receiver.is_slot_transferring(hand):
-			trace.transfers += 1
+		var target := _receiver.slot_target(hand)
+
+		# The Gym speed vault approaches from its right-hand plant side.
+		var free_hand := kind == ShTraversalOffer.Kind.VAULT_SPEED and hand == ShSupportTarget.SLOT_LEFT_HAND
+		var released := kind != ShTraversalOffer.Kind.LEDGE_HANG and progress >= release
+		if free_hand or released or _before_plant(kind, offer, progress):
+			if target != null and target.source == ShSupportTarget.Source.TRAVERSAL:
+				trace.unexpected += 1
 			continue
-		if not _receiver.is_slot_loaded(hand) or _receiver.slot_weight(hand) < 0.999:
+		if frame < settled_frame:
 			trace.blended += 1
+			continue
+		trace.expected += 1
+		if target == null or target.source != ShSupportTarget.Source.TRAVERSAL \
+				or target.get_support() != _route_support or not _receiver.is_slot_loaded(hand) \
+				or _receiver.slot_weight(hand) < 0.999 or _receiver.is_slot_transferring(hand):
+			trace.missing += 1
+			continue
+		var expected := _expected_palm(offer, hand)
+		if target.resolve_world_transform(false).origin.distance_to(expected) > 0.001:
+			trace.missing += 1
 			continue
 		var sample := _modifier.measure_slot_contact_world(hand)
 		if not sample.get("valid", false):
-			_check(false, "Post-modifier held hand has no sample")
+			trace.missing += 1
 			continue
-		var expected := _route_support.global_transform * target.local_transform.origin
 		var error_cm := (sample["position"] as Vector3).distance_to(expected) * 100.0
 		if trace.held == 0:
 			trace.first_cm = error_cm
 			trace.first_frame = frame
 		trace.held += 1
+		trace.sampled_frames[frame] = true
 		trace.last_cm = error_cm
 		trace.last_frame = frame
 		if error_cm > 3.0:
 			trace.over += 1
-		var excess_cm := _reach_excess_cm(hand, _route_support.global_transform * target.local_transform.origin)
+		var excess_cm := _reach_excess_cm(hand, expected)
 		if is_nan(excess_cm):
 			trace.reach_unknown += 1
 		elif excess_cm > 0.01:
-			# A 0.01 cm margin avoids classifying floating-point noise as proof.
 			trace.unreachable += 1
 			trace.worst_excess_cm = maxf(trace.worst_excess_cm, excess_cm)
-		if error_cm > 3.0 and (is_nan(excess_cm) or excess_cm <= 0.01):
-			trace.over_without_proof += 1
 		if error_cm > trace.worst_cm:
 			trace.worst_cm = error_cm
-			trace.worst_frame = Engine.get_physics_frames()
+			trace.worst_frame = frame
+
+
+func _record_release_blends() -> void:
+	for hand in HANDS:
+		var target := _receiver.slot_effective_target(hand)
+		if target == null or target.source != ShSupportTarget.Source.TRAVERSAL \
+				or target.get_support() != _route_support or _receiver.slot_target(hand) != null:
+			continue
+		var key := "%d/%s" % [_last_started_kind, hand]
+		var frame := Engine.get_physics_frames()
+		var weight := _receiver.slot_weight(hand)
+		if not _release_stats.has(key):
+			_release_stats[key] = {"frames": 0, "first": weight, "last": weight, "rises": 0, "frame": -1}
+		var release: Dictionary = _release_stats[key]
+		if release.frame == frame:
+			continue
+		if weight > float(release.last) + 0.001:
+			release.rises += 1
+		release.frames += 1
+		release.last = weight
+		release.frame = frame
+
 
 
 ## Upper bound on palm reach from the final upper-arm origin. The current

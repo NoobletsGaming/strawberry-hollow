@@ -373,6 +373,8 @@ func _ready() -> void:
 		_pose_modifier.name = "PoseModifier"
 		_pose_modifier.rig_profile = ChibiPosePreset.build_rig_profile(_skeleton)
 		_pose_modifier.acting_adapter = _accessory_motion
+		_accessory_motion.traversal_receiver = _pose_modifier.receiver
+		_accessory_motion.traversal_rig = _pose_modifier.rig_profile
 		_pose_modifier.body_alignment_enabled = true
 		_pose_modifier.foot_ik_enabled = true
 		_pose_modifier.hand_ik_enabled = true

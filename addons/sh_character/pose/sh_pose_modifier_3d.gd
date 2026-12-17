@@ -78,9 +78,10 @@ func _process_modification_with_delta(delta: float) -> void:
 	var pelvis_offset := Vector3.ZERO
 	if acting_adapter != null:
 		acting_adapter.apply_pre_ik_acting(skeleton)
-		pelvis_offset.y += acting_adapter.compute_pelvis_offset_y(skeleton)
 	if body_alignment_enabled:
 		pelvis_offset += _solve_body_alignment(skeleton)
+	if acting_adapter != null:
+		pelvis_offset = acting_adapter.compute_pelvis_offset(skeleton, pelvis_offset)
 	if _pelvis_bone_idx >= 0 and not pelvis_offset.is_zero_approx():
 		var hips := skeleton.get_bone_pose_position(_pelvis_bone_idx)
 		skeleton.set_bone_pose_position(_pelvis_bone_idx, hips + pelvis_offset)

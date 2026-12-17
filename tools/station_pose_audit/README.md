@@ -64,3 +64,47 @@ Use the recorded frame numbers when matching images to rows. The images
 are diagnostic stills and do not provide time-accurate playback. A post or
 the character can obscure a hand in some views. Repeat with
 `--reverse-view` or a different `--turn-at=` value to inspect the other side.
+
+## Traversal movies
+
+The traversal capture uses the live New Chibi Gym routes from
+`tests/test_chibi_traversal_contacts.gd`. Run it through the launcher with a
+fresh movie path and output directory. For a side view, use the following
+command.
+
+```sh
+godot --path . --script res://tools/launch.gd -- -- --script res://tools/station_pose_audit/traversal_capture.gd --rendering-method mobile --resolution 1280x720 --fixed-fps 60 --write-movie /tmp/traversal-side.avi -- --cases=low,medium,high,ledge,wall --view=side --output=/tmp/traversal-side
+```
+
+Use `--view=three-quarter` for the second view. The default cases are
+`low,medium,high,ledge,wall`, and any subset can be selected with
+`--cases=`. The camera follows the actor from the near side and checks the
+path for solid obstacles. The Gym supplies the lighting.
+
+For a headless check, omit the movie and rendering options and pass
+`--headless` after the launcher's second `--`. The script writes
+`traversal.json` with a row per process frame, including the route, input
+action, traversal state, actor position and velocity, and camera position.
+Hand samples come from the latest completed pose modifier pass. The
+`contact_process_frame` and `contact_physics_frame` fields identify that
+pass. When a target exists, the sample records the actual hand, receiver
+target, support-local anchor transformed to world space, and their errors
+in centimetres. Check `seen` and the exit status for missing traversal
+states. Use the frame numbers to match cuts in the movie to trace rows.
+
+Each row also contains `skin_clipping` for bars and the ledge. The capture
+samples up to 128 imported skin vertices per region, classified by their
+bone weights into head, lower body, thigh, shin and shoe. It poses their
+weighted influences after the modifier and measures signed distance to the
+live collision box. `min_distance_cm` is negative inside the box, and
+`inside` counts sampled vertices inside it. `nearest_world` locates the
+sample with the smallest distance. The wall route has no selected box.
+These are sampled vertex distances to collision geometry. Triangles can
+intersect between samples, and the visible obstacle mesh can differ from its
+collision box. Review the movie alongside the trace.
+
+For an authored-animation control, append `--bare` and use a separate movie
+path and output directory. This disables the entire pose modifier while the
+same actor, animation and traversal controller run. The trace marks
+`pose_modifier` as `disabled` and omits hand and skin measurements. The
+default output directory for this mode is `/tmp/chibi-traversal-audit-bare`.

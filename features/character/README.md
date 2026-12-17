@@ -8,7 +8,7 @@ movement intent.
 
 ## Install and run
 
-Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.4.0, and `sh_fsm` at
+Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.6.0, and `sh_fsm` at
 `cda4c6c`. Copy the paths in [`install_manifest.json`](install_manifest.json)
 into the new project, including the `.import` and `.uid` companions. The GLB
 contains the model and animations; `import_chibi_runner.gd` sets its
@@ -88,6 +88,15 @@ and keeps the legs bent. The roll follows the clip through a shoulder tuck,
 then opens into recovery. Feet receive a clearance correction only when they
 would cross the support plane. Airborne, reset and external-control states
 clear the action layer. Collision, action timing and input remain motor-owned.
+
+`ChibiTraversalReach` adjusts visual pelvis placement toward the existing
+traversal hand anchors within the authored limits. It keeps the support-local
+anchors fixed and uses the hand solver's bounded wrist basis. Vault and mantle
+acting tuck the legs for clearance. A ledge climb carries the hanging pose into
+the pull-up. The hand plant and release fractions are authored on the
+`TraversalController` in `chibi.tscn`. The motor retains control of the path and
+collision. Use the [traversal capture](../../tools/station_pose_audit/README.md)
+to review loaded contacts and sampled skin clearance together.
 
 The `CONTACT_PROBES` in `chibi_action_grounding.gd` are Revision 21 rig-local
 samples. To rebuild them after a rig change, import `chibi_runner.glb` and bind

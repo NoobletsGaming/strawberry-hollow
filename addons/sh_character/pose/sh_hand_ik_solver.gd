@@ -57,12 +57,7 @@ static func _solve_hand_slot(
 	var active_target := receiver.slot_target(slot_name)
 	var intent_target := receiver.slot_effective_target(slot_name)
 
-	# Align full 3D palm frame (+Y normal, -Z forward along fingers) clamped to natural wrist limits.
-	var anim_palm_basis := (tip_pose.basis * palm_offset.basis).orthonormalized()
-	var target_basis := target_skel.basis.orthonormalized()
-	var delta_q := (target_basis * anim_palm_basis.inverse()).orthonormalized().get_rotation_quaternion()
-	var clamped_q := _clamp_quaternion_angle(delta_q, MAX_WRIST_ROTATION_RADIANS)
-	var desired_hand_basis := (Basis(clamped_q) * tip_pose.basis).orthonormalized()
+	var desired_hand_basis := desired_basis(tip_pose, target_skel, palm_offset)
 
 	var effective_weight := weight
 	var max_protraction := rig_profile.max_arm_protraction
@@ -107,6 +102,15 @@ static func _solve_hand_slot(
 		blended_hand_basis,
 		true
 	)
+
+
+## Return the bounded wrist basis used to locate the hand's target position.
+static func desired_basis(tip_pose: Transform3D, target_skel: Transform3D, palm_offset: Transform3D) -> Basis:
+	var anim_palm_basis := (tip_pose.basis * palm_offset.basis).orthonormalized()
+	var target_basis := target_skel.basis.orthonormalized()
+	var delta_q := (target_basis * anim_palm_basis.inverse()).orthonormalized().get_rotation_quaternion()
+	var clamped_q := _clamp_quaternion_angle(delta_q, MAX_WRIST_ROTATION_RADIANS)
+	return (Basis(clamped_q) * tip_pose.basis).orthonormalized()
 
 
 static func _clamp_quaternion_angle(q: Quaternion, max_angle: float) -> Quaternion:

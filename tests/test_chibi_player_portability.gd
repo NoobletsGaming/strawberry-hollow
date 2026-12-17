@@ -156,7 +156,7 @@ func _run_missing_dependency_project(project_path: String) -> void:
 	_check(diagnostic_found,
 		"Missing dependency is named by Godot when the preset loads: %s" % combined_output)
 	_check(result.code == 0 and result.output.contains("EXPECTED MISSING DEPENDENCY:")
-		and result.output.contains("sh_character 0.4.0"),
+		and result.output.contains("sh_character 0.6.0"),
 		"Preset reports its missing motor dependency clearly: %s" % result.output)
 
 
