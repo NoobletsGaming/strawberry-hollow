@@ -69,6 +69,8 @@ var traversal_rig: ShPoseRigProfile
 var _ledge_hang_time := 0.0
 var _wall_run_blend := 0.0
 var sloth_mount: ChibiSlothMountScript
+## Normalized time of a launched sloth exit, or -1 when inactive.
+var sloth_dismount_progress := -1.0
 # Scarf pitch and roll, then sprout pitch and roll, in skeleton axes.
 var _angles := Vector4.ZERO
 var _angular_velocity := Vector4.ZERO
@@ -128,6 +130,7 @@ func update_motion(
 		swing_pump_active = false
 		swing_pump_sample = Vector2.ZERO
 		aerial_flip_progress = -1.0
+		sloth_dismount_progress = -1.0
 		traversal_kind = &""
 		_last_traversal_kind = &""
 		_mantle_from_hang = false
@@ -199,6 +202,20 @@ func apply_pre_ik_acting(skeleton: Skeleton3D) -> void:
 	if sloth_mount != null and sloth_mount.is_active():
 		_jump_pose_active = false
 		sloth_mount.apply_pose(skeleton, _pelvis, traversal_receiver, _rotate_joint)
+		return
+	if sloth_dismount_progress >= 0.0:
+		_jump_pose_active = false
+		var t := clampf(sloth_dismount_progress, 0.0, 1.0)
+		# Let the knees unhook in sequence, draw in briefly, then lengthen
+		# into the takeoff pose as the authored clips blend.
+		var tuck := smoothstep(0.08, 0.38, t) * (1.0 - smoothstep(0.45, 0.92, t))
+		for side in [1.0, -1.0]:
+			var suffix := "_l" if side > 0.0 else "_r"
+			var release := smoothstep(0.0, 0.28, t) if side > 0.0 else smoothstep(0.08, 0.38, t)
+			var hook := smoothstep(0.0, 0.12, t) * (1.0 - release)
+			_rotate_joint(skeleton, skeleton.find_bone("thigh" + suffix), deg_to_rad(12.0 * hook - 22.0 * tuck), 0.0)
+			_rotate_joint(skeleton, skeleton.find_bone("calf" + suffix), deg_to_rad(-18.0 * hook + 36.0 * tuck), 0.0)
+			_rotate_joint(skeleton, skeleton.find_bone("foot" + suffix), deg_to_rad(10.0 * tuck), 0.0)
 		return
 	if _action_grounding.is_active():
 		_jump_pose_active = false
@@ -339,6 +356,10 @@ func apply_pre_ik_torso(skeleton: Skeleton3D) -> void:
 		return
 	if sloth_mount != null and sloth_mount.is_active():
 		sloth_mount.apply_torso(skeleton, _spine_01_bone, _rotate_joint)
+	if sloth_dismount_progress >= 0.0:
+		var t := clampf(sloth_dismount_progress, 0.0, 1.0)
+		var tuck := smoothstep(0.06, 0.36, t) * (1.0 - smoothstep(0.42, 0.94, t))
+		_rotate_joint(skeleton, _spine_01_bone, deg_to_rad(10.0 * tuck), 0.0)
 	if _glide_swing > 0.001:
 		_rotate_joint(skeleton, _spine_01_bone, -deg_to_rad(12.0) * _glide_swing, 0.0)
 	if swing_pump_active:

@@ -215,6 +215,12 @@ contact. Free hands and traversal acting keep their own animation. During a
 sloth catch, a bounded visual pelvis correction helps the hands reach the
 fixed rope as the motor settles.
 
+On a launched sloth departure, the presenter blends the hanging or crawling
+pose into takeoff over 280 ms. The knees release in sequence, briefly tuck,
+then extend as the body turns toward the jump. The motor launches immediately
+and station contacts release on departure. Dropping, resetting, reattaching,
+or handing control to another controller clears the departure acting.
+
 While moving on slopes or moving supports, the sensor uses stride phase and
 sole height to select each foot independently. Planted contacts follow the
 support's local frame until lift-off or excessive stretch. Ordinary flat travel

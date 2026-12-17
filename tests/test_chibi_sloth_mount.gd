@@ -68,6 +68,34 @@ func _test_station_motion() -> void:
 	var head := skeleton.find_bone("head")
 	var hip_samples: Dictionary = {}
 	var head_samples: Dictionary = {}
+	var exit_samples: Dictionary = {"tracking": false}
+	# Read the evaluated rig while the modifier owns the pose. Sampling the
+	# presenter alone would miss a discontinuity in the skeleton itself.
+	modifier.modification_processed.connect(func() -> void:
+		if pelvis < 0 or head < 0:
+			return
+		var frame := Engine.get_physics_frames()
+		var hip_world := skeleton.global_transform * skeleton.get_bone_global_pose(pelvis).origin
+		var head_world := skeleton.global_transform * skeleton.get_bone_global_pose(head).origin
+		var axis := (head_world - hip_world).normalized()
+		if not bool(exit_samples["tracking"]):
+			exit_samples["last_axis"] = axis
+			exit_samples["last_frame"] = frame
+			return
+		if frame == int(exit_samples.get("last_frame", -1)):
+			return
+		if frame == int(exit_samples.get("last_frame", -2)) + 1:
+			var previous: Vector3 = exit_samples["last_axis"]
+			var step := previous.angle_to(axis)
+			exit_samples["max_step"] = maxf(float(exit_samples.get("max_step", 0.0)), step)
+			exit_samples["pairs"] = int(exit_samples.get("pairs", 0)) + 1
+		if not interactor.has_active_station():
+			exit_samples["released_samples"] = int(exit_samples.get("released_samples", 0)) + 1
+			if int(exit_samples["released_samples"]) >= 18:
+				exit_samples["recovery_up"] = maxf(float(exit_samples.get("recovery_up", -1.0)), axis.y)
+		exit_samples["last_axis"] = axis
+		exit_samples["last_frame"] = frame
+	)
 	# Skeleton modifiers restore the input pose after processing. Read the
 	# evaluated bones from the modifier's completion signal.
 	modifier.modification_processed.connect(func() -> void:
@@ -165,13 +193,29 @@ func _test_station_motion() -> void:
 	_check(forward_distance > initial_distance + 0.3 and reverse_distance < forward_distance - 0.3
 		and absf(angle_difference(forward_yaw, reverse_yaw)) > 2.8, "Crawl and reversal retain station motion")
 	_check(absf(interactor.line_distance - reverse_distance) < 0.02, "Hang holds position when input stops")
-	actor.set_intent(Vector3.ZERO, true)
+	var release_axis: Vector3 = exit_samples.get("last_axis", Vector3.UP)
+	exit_samples["tracking"] = true
+	var release_position := actor.global_position
+	# A fresh direction on the jump frame must reach locomotion immediately.
+	actor.set_intent(Vector3.RIGHT, true)
 	await _ticks(2)
-	actor.set_intent(Vector3.ZERO, false)
+	actor.set_intent(Vector3.RIGHT, false)
 	_check(not interactor.has_active_station() and not line.is_line_occupied(), "Jump interrupts the mount and frees the line")
 	_check(not presenter.sloth_mount.is_active() and presenter.sloth_mount.get_sample().is_zero_approx(),
 		"Jump clears the live mount immediately")
-	await _ticks(50)
+	await _ticks(5)
+	_check(actor.global_position.x > release_position.x + 0.015,
+		"Jump accepts a new lateral direction without waiting for the pose")
+	actor.set_intent(Vector3.ZERO, false)
+	await _ticks(43)
+	exit_samples["tracking"] = false
+	_check(release_axis.y < 0.0, "Jump starts from an inverted evaluated pose (up=%.3f)" % release_axis.y)
+	_check(int(exit_samples.get("pairs", 0)) >= 15
+		and float(exit_samples.get("max_step", INF)) < deg_to_rad(65.0),
+		"Evaluated head-to-hip direction stays continuous through release (%s rad, %s pairs)" % [
+			exit_samples.get("max_step", "missing"), exit_samples.get("pairs", 0)])
+	_check(float(exit_samples.get("recovery_up", -1.0)) > 0.55,
+		"The released body recovers upright (%s up)" % exit_samples.get("recovery_up", "missing"))
 	actor.reset_to(Transform3D(Basis.IDENTITY, line.get_line_feet_at(0.5, false)))
 	contact = interactor.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB, 0.0, false)
 	offer = line.make_grab_offer(contact)
@@ -187,6 +231,12 @@ func _test_station_motion() -> void:
 	actor.set_intent(Vector3.ZERO, false)
 	_check(not interactor.has_active_station() and not presenter.sloth_mount.is_active(),
 		"Jump interrupts a live mid-tuck immediately")
+	# Reset while the jump acting is still in progress. Subsequent mounting
+	# must start cleanly and no old station state may return.
+	actor.reset_to(Transform3D(Basis.IDENTITY, Vector3(30.0, 4.0, 0.0)))
+	await _ticks(4)
+	_check(not interactor.has_active_station() and not line.is_line_occupied()
+		and not presenter.sloth_mount.is_active(), "Reset during the jump leaves no station attachment")
 	await _ticks(50)
 	actor.reset_to(Transform3D(Basis.IDENTITY, line.get_line_feet_at(0.5, false)))
 	contact = interactor.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB, 0.0, false)

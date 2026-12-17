@@ -6,6 +6,7 @@ extends Node
 const ChibiStrideStateScript := preload("res://features/character/chibi_stride_state.gd")
 const ChibiAccessoryMotionScript := preload("res://features/character/chibi_accessory_motion.gd")
 const ChibiSlothMountScript := preload("res://features/character/chibi_sloth_mount.gd")
+const ChibiSlothDismountScript := preload("res://features/character/chibi_sloth_dismount.gd")
 const CHARACTER_LIBRARY_NAME: StringName = &"chibi"
 const UAL_LIBRARY_PATH := "res://assets/characters/animations/chibi_ual_library.tres"
 const WALK_SPEED := 1.8
@@ -264,6 +265,7 @@ var _balance_walk_active := false
 var _balance_walk_phase := 0.0
 var _hang_pose_mode: StringName = &""
 var sloth_mount := ChibiSlothMountScript.new()
+var _sloth_dismount := ChibiSlothDismountScript.new()
 var _hang_swing_amount := 0.0
 var _hang_crawl_phase := -1.0
 var _swing_pose_mode: StringName = &""
@@ -435,6 +437,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_balance_walk_phase = 0.0
 		_hang_pose_mode = &""
 		sloth_mount.reset()
+		_sloth_dismount.reset()
 		_hang_swing_amount = 0.0
 		_hang_crawl_phase = -1.0
 		_swing_pose_mode = &""
@@ -464,9 +467,15 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	var cycle_direction := _display_direction if _has_gait_direction and not face_travel else direction
 	var cycle_distance := _cycle_distance_for(state, cycle_direction)
 	_stride_state.update(state, delta, cycle_distance)
+	# A drop or a new controller immediately takes over the pose.
+	var interrupted := state.grounded or state.sliding or state.rolling or not _hang_pose_mode.is_empty() \
+			or character.is_external_control_active() or _aerial_flip_active or not _swing_pose_mode.is_empty()
+	var launched := state.just_jumped and _requested_state in [&"SlothHang", &"SlothCrawl"]
+	_sloth_dismount.update(_skeleton, launched, interrupted, delta)
 	sloth_mount.update(_hang_pose_mode in [&"sloth_hang", &"sloth_crawl"], delta)
 	if _accessory_motion != null:
 		_accessory_motion.sloth_mount = sloth_mount
+		_accessory_motion.sloth_dismount_progress = _sloth_dismount.progress()
 		_update_action_support(state)
 		_accessory_motion.hang_glide_swing = _hang_swing_amount if _hang_pose_mode == &"zip_glide" else 0.0
 		_accessory_motion.swing_pump_active = not _swing_pose_mode.is_empty()
@@ -1192,6 +1201,7 @@ func _request_action(state_name: StringName, start_intent: Vector3) -> void:
 func _advance_animation_tree(delta: float) -> void:
 	if animation_tree != null and animation_tree.active:
 		animation_tree.advance(delta)
+		_sloth_dismount.blend(_skeleton)
 
 
 func _apply_weight_visuals(delta: float) -> void:
@@ -1420,9 +1430,8 @@ func _add_transition(
 	var to_sloth := to in [&"SlothHang", &"SlothCrawl"]
 	if to_sloth and not from_sloth:
 		transition.xfade_time = ChibiSlothMountScript.HANG_ENTRY_SECONDS
-	elif from_sloth and to_sloth:
-		transition.xfade_time = 0.0
-	elif from_sloth and not to_sloth:
+	elif from_sloth or to_sloth:
+		# The departure helper handles the jump blend.
 		transition.xfade_time = 0.0
 	elif to == &"JumpStart":
 		transition.xfade_time = TAKEOFF_BLEND_TIME
