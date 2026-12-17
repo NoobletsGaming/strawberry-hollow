@@ -228,7 +228,7 @@ func _prepare_rooftop_tower(level: Node3D) -> Node3D:
 		if not (node is Node3D):
 			continue
 		var script := node.get_script() as Script
-		if script == null or not script.resource_path.ends_with("/rooftop_climb_tower.gd"):
+		if script == null or not script.resource_path.ends_with("/climb_tower.gd"):
 			continue
 		if node.has_method("_build_tower"):
 			node.call("_build_tower")
@@ -252,7 +252,7 @@ func _append_authored_nodes(node: Node, parent_transform: Transform3D, scene_roo
 		if node.name in ["RooftopDeck", "RaisedMeadow"]:
 			return
 		var script := node.get_script() as Script
-		if script != null and script.resource_path.ends_with("/rooftop_climb_tower.gd"):
+		if script != null and script.resource_path.ends_with("/climb_tower.gd"):
 			return
 	var local_transform := parent_transform
 	if node is Node3D and not scene_root:

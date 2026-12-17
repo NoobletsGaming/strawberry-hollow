@@ -1,7 +1,7 @@
 extends "res://tests/sandboxed_test.gd"
 
 const RUNNER_SCENE := preload("res://features/runner/chibi_runner.tscn")
-const TOWER_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_climb_tower.tscn")
+const TOWER_SCENE := preload("res://features/stations/climb_tower/climb_tower.tscn")
 const WALL_MOTION := preload("res://features/runner/climbing/wall_climb_motion.gd")
 const LEDGE_OFFER := preload("res://features/runner/movement/parkour_ledge_anchor_offer.gd")
 const NEAR_EDGE := Vector3(-0.24, 1.65, 0.8)
