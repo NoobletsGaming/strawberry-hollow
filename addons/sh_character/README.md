@@ -203,6 +203,11 @@ adapter.
 | `ShTwoBoneIK`, `ShBodyAlignmentSolver`, `ShFootIKSolver`, `ShHandIKSolver` | Analytical 2-bone limb IK, bounded multi-limb pelvis alignment (`LOCKED` feet govern drop, `LOCKED` hands govern lift/reach, `SOFT_BRACE` never pulls pelvis), sole alignment and clamped 3D palm alignment. |
 | `ShGroundFootSensor` | Optional physics-raycast grounded foot sensor (`Mode.OFF`, `Mode.IDLE_AND_SLOPES`, `Mode.FULL`) that submits `Source.GROUND` targets without moving the capsule or canceling `Source.STATION` locks. |
 
+For up to 0.15 seconds after a slide, uphill foot contacts wait for three
+successive non-rising sole-clearance intervals before acquiring a lock. Each
+foot settles independently. Flat, downhill and cross-slope travel retain the
+usual stance rules.
+
 `ShPoseReceiver.slot_target()` returns the active target or null after release.
 `slot_effective_target()` also returns the cached target while its pose fades,
 so solvers can retain its intent. The cached target is cleared when the fade

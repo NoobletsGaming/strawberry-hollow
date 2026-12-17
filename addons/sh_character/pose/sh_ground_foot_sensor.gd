@@ -25,6 +25,10 @@ const TRAVEL_ACQUIRE_SECONDS := 0.02
 const FAST_ACQUIRE_SECONDS := 0.016
 const TRAVEL_RELEASE_SECONDS := 0.025
 const MAX_PLANT_SPEED := 2.5
+const SLIDE_UPHILL_DOT_THRESHOLD := -0.10
+const SLIDE_CLEARANCE_TOLERANCE := 0.0005
+const SLIDE_SETTLE_FRAMES := 3
+const SLIDE_RECOVERY_SECONDS := 0.15
 
 var mode: Mode = Mode.IDLE_AND_SLOPES
 var collision_mask: int = 1
@@ -39,6 +43,7 @@ var _support_motion: Dictionary = {}
 var _blocked_stance: Dictionary = {}
 var _travel_tokens: Dictionary = {}
 var _sole_samples: Dictionary = {}
+var _slide_recovery: Dictionary = {}
 
 
 func clear(receiver: ShPoseReceiver) -> void:
@@ -51,6 +56,7 @@ func clear(receiver: ShPoseReceiver) -> void:
 	_blocked_stance.clear()
 	_travel_tokens.clear()
 	_sole_samples.clear()
+	_slide_recovery.clear()
 
 
 func update(
@@ -64,8 +70,17 @@ func update(
 ) -> void:
 	if receiver == null or actor == null or skeleton == null or rig_profile == null:
 		return
-	if mode == Mode.OFF or state == null or state.was_reset or not state.grounded \
-			or state.sliding or state.rolling or state.jump_anticipation > 0.0:
+	if mode == Mode.OFF or state == null or state.was_reset:
+		clear(receiver)
+		return
+	if state.sliding:
+		clear(receiver)
+		var frame := Engine.get_physics_frames()
+		_slide_recovery[ShSupportTarget.SLOT_LEFT_FOOT] = {"start": frame}
+		_slide_recovery[ShSupportTarget.SLOT_RIGHT_FOOT] = {"start": frame}
+		return
+	if not state.grounded \
+			or state.rolling or state.jump_anticipation > 0.0:
 		clear(receiver)
 		return
 
@@ -109,6 +124,7 @@ func _update_foot(
 	if existing != null and (existing.source != ShSupportTarget.Source.GROUND \
 			or existing.token != int(_ground_tokens.get(slot, 0))):
 		_ground_tokens[slot] = 0
+		_slide_recovery.erase(slot)
 		return
 
 	var tip_bone := rig_profile.tip_bone_for_slot(slot)
@@ -124,6 +140,8 @@ func _update_foot(
 	var query := PhysicsRayQueryParameters3D.create(ray_from, ray_to, collision_mask, exclude)
 	var hit := space.intersect_ray(query)
 	if hit.is_empty():
+		if _slide_recovery.has(slot):
+			_slide_recovery[slot] = {"start": _slide_recovery[slot]["start"]}
 		_support_motion.erase(slot)
 		_sole_samples.erase(slot)
 		_blocked_stance.erase(slot)
@@ -156,6 +174,7 @@ func _update_foot(
 
 	if mode == Mode.IDLE_AND_SLOPES and not (is_idle or is_slope or support_moving):
 		_blocked_stance.erase(slot)
+		_slide_recovery.erase(slot)
 		_release_ground(receiver, slot)
 		return
 
@@ -163,9 +182,18 @@ func _update_foot(
 		_release_ground(receiver, slot)
 		return
 
+	# A slide-to-walk blend can pass a low sole through the uphill surface
+	# while it is still rising. Require settling relative to that surface
+	# before allowing this foot to acquire a new lock.
+	var sole_clearance := foot_world.origin.y - hit_pos.y
+	if not _slide_recovery_ready(slot, state.facing, hit_normal, collider, sole_clearance, physics_frame):
+		_release_ground(receiver, slot)
+		return
+
 	if is_idle:
 		_blocked_stance.erase(slot)
 		_acquire_or_update_idle_ground(receiver, slot, collider, hit_pos, hit_normal, state.facing, physics_frame, support_moving)
+		_slide_recovery.erase(slot)
 		return
 
 	var in_stance := _in_stance_window(stride_phase, is_left, state.facing, hit_normal)
@@ -203,8 +231,38 @@ func _update_foot(
 		var target := _travel_target(slot, collider, local_contact, state.speed)
 		_ground_tokens[slot] = receiver.acquire(target, physics_frame)
 		_travel_tokens[slot] = _ground_tokens[slot]
+		_slide_recovery.erase(slot)
 	elif support_changed or (planted_token > 0 and not is_planted):
 		_release_ground(receiver, slot)
+
+
+func _slide_recovery_ready(
+	slot: StringName, facing: Vector3, normal: Vector3, collider: Node3D, clearance: float, frame: int
+) -> bool:
+	if not _slide_recovery.has(slot):
+		return true
+	var previous: Dictionary = _slide_recovery[slot]
+	var start_frame := int(previous["start"])
+	if frame - start_frame > ceili(SLIDE_RECOVERY_SECONDS * Engine.physics_ticks_per_second):
+		_slide_recovery.erase(slot)
+		return true
+	var forward := Vector3(facing.x, 0.0, facing.z).normalized()
+	if forward.dot(normal) >= SLIDE_UPHILL_DOT_THRESHOLD:
+		# Preserve the usual gait on flat, downhill and cross-slope surfaces.
+		_slide_recovery.erase(slot)
+		return true
+	var settled := 0
+	if int(previous.get("id", 0)) == collider.get_instance_id():
+		var elapsed := frame - int(previous["frame"])
+		if elapsed == 0:
+			return int(previous["settled"]) >= SLIDE_SETTLE_FRAMES and clearance <= PLANT_HEIGHT_ENTER + 0.04
+		if elapsed == 1 and clearance <= float(previous["clearance"]) + SLIDE_CLEARANCE_TOLERANCE:
+			settled = int(previous["settled"]) + 1
+	_slide_recovery[slot] = {
+		"start": start_frame, "id": collider.get_instance_id(), "frame": frame,
+		"clearance": clearance, "settled": settled,
+	}
+	return settled >= SLIDE_SETTLE_FRAMES and clearance <= PLANT_HEIGHT_ENTER + 0.04
 
 
 func _travel_target(slot: StringName, collider: Node3D, local_contact: Transform3D, speed: float) -> ShSupportTarget:
