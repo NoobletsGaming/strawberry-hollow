@@ -1,0 +1,77 @@
+{
+  "flat|0.0|steady": [
+    54
+  ],
+  "flat|1.8|steady": [
+    50
+  ],
+  "flat|3.2|steady": [
+    50
+  ],
+  "flat|4.8|steady": [
+    50
+  ],
+  "up20|0.0|steady": [
+    54
+  ],
+  "up20|1.8|steady": [
+    54,
+    60
+  ],
+  "up20|3.2|steady": [
+    54
+  ],
+  "up20|4.8|steady": [
+    54
+  ],
+  "down20|0.0|steady": [
+    54
+  ],
+  "down20|1.8|steady": [
+    53,
+    55
+  ],
+  "down20|3.2|steady": [
+    54
+  ],
+  "down20|4.8|steady": [
+    54
+  ],
+  "cross20|0.0|steady": [
+    54
+  ],
+  "cross20|1.8|steady": [
+    53,
+    55
+  ],
+  "cross20|3.2|steady": [
+    54
+  ],
+  "cross20|4.8|steady": [
+    54
+  ],
+  "translate|0.0|steady": [
+    54
+  ],
+  "translate|1.8|steady": [
+    50
+  ],
+  "translate|3.2|steady": [
+    50
+  ],
+  "translate|4.8|steady": [
+    50
+  ],
+  "rotate|0.0|steady": [
+    54
+  ],
+  "rotate|1.8|steady": [
+    50
+  ],
+  "rotate|3.2|steady": [
+    50
+  ],
+  "rotate|4.8|steady": [
+    50
+  ]
+}
