@@ -131,9 +131,15 @@ with optional `#129` `ShPoseReceiver` foot/hand IK):
   (or press **Slide**) for a clean fall.
 - **Moving platform (`TranslatingPlatform`)** — Passive carry with stable idle
   footing and normal walk/jump departure.
+- **Climb tower (`ClimbTower`)** — Approach or jump onto any of the four faces
+  to mount the masonry holds upright with arms raised. Hold **A / D** to shuffle
+  side-to-side along a ledge and stop at its edge, then press **Jump** to leap
+  to the next ledge or wrap a paired corner. Press **W + Jump** to climb up one
+  ledge at a time (and mantle onto the roof deck at the top), **S + Jump** to
+  move one ledge down, or **Slide** (`C` / `Ctrl` / `B`) to drop cleanly.
 
-Crouch/crawl, tower climbing, `RotatingGrip`, swimming, and wind-tunnel
-launching remain deferred to follow-up work.
+Crouch/crawl, `RotatingGrip`, swimming, and wind-tunnel launching remain
+deferred to follow-up work.
 Ordinary course collision still applies, and falling below the course or
 entering the pool safely returns Chibi to the authored start. The original
 **Rooftop Gym** and its multiplayer path remain unchanged.

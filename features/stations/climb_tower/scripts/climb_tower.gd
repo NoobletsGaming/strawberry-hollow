@@ -187,6 +187,13 @@ func _build_tower() -> void:
 	launch_marker.position = Vector3(0.0, BODY_HEIGHT, -1.85)
 	add_child(launch_marker)
 
+	if get_node_or_null("ParkourClimbCapability") == null:
+		var climb_cap := ParkourClimbCapability.new()
+		climb_cap.name = "ParkourClimbCapability"
+		climb_cap.approach_radius = OUTER_HALF_EXTENT + 1.4
+		climb_cap.max_climb_height = BODY_HEIGHT + 0.5
+		add_child(climb_cap)
+
 
 func _course_shift(row: int) -> float:
 	var shifts: Array[float] = [0.0, 0.12, -0.10, 0.18, -0.14, 0.14, 0.0, -0.16, 0.10, 0.0, -0.12, 0.08]
