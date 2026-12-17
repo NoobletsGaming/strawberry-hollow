@@ -12,21 +12,29 @@ HOME=/tmp/243-home godot --headless --path . --script res://tools/launch.gd -- \
 python3 tools/character_baseline/summarize_chibi_contacts.py /tmp/243-all/samples.jsonl
 ```
 
-For rendered pairs, omit the child's `--headless` and add
-`--rendering-method mobile` before `--fixed-fps` and `--render` after the
-second separator. `--suite=focus` covers steady travel and transitions.
+For rendered still pairs, omit the child's `--headless` and
+`--fixed-fps 60`. Add `--rendering-method mobile` before `--script` and
+`--render` after the second separator. Fixed FPS can advance physics before
+the rendered frame is captured on a busy renderer. Check `frames.jsonl` for
+`matched`, `mismatched` and `dropped` entries and the final capture counts.
+Only matched pairs should be used for frame-specific comparisons. `--suite=focus` covers steady travel and transitions.
 `--suite=review` selects uphill and downhill walking, and `--suite=landing`
 selects the jump and landing. `--suite=quick` runs the uphill pair.
 `--suite=cinema --view=rear` or `--view=side` can be combined with Godot's
 `--write-movie /absolute/path/view.avi` option. The movie includes an input
 label. Run each view separately with the same options.
+`--suite=platforms --view=side` records translating and rotating platforms at
+walk, jog and run speeds, plus cross-slope jog and run, each with sensing OFF
+and default. Use `--fixed-fps 60 --write-movie /absolute/path/platforms.avi`
+for the movie and write samples to a separate output directory.
 
 Samples are taken on the modifier's completion signal, once per physics
 frame. The presenter updates stride phase before the ground sensor, then
 advances animation after sensing. The sensor can therefore raycast the
 previous animation pose. The recorded phase is the current phase, and the
 contact is measured after the modifier's writes. Rendered frames are captured
-after drawing. `frames.jsonl` records their physics and process frame numbers.
+after drawing. `frames.jsonl` records the requested and captured physics frames
+when available, along with the process frame and capture status.
 
 Expected stance is a provisional phase estimate, independent of target state.
 It uses left contact at phase 0 and right contact at 0.5, with stance lasting

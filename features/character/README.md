@@ -175,6 +175,12 @@ flat static walk/jog/run stays authored for `#229`), with `OFF` and `FULL`
 available. External stations submit optional targets through
 `ChibiAnimationPresenter.pose_receiver`.
 
+While moving on slopes or moving supports, the sensor uses stride phase and
+sole height to select each foot independently. Planted contacts follow the
+support's local frame until lift-off or excessive stretch. Ordinary flat travel
+remains authored, and station targets keep priority. Ground contacts clear on
+takeoff, sliding, rolling, reset and cut accents.
+
 The runtime writes no files. Its public surface is `ChibiPlayer.chibi`,
 `set_controls_enabled()`, `reset_player()`, `set_touch_move()`, `look_by()`,
 `set_touch_actions()`, `set_camera_settings()`, `ShCharacter3D.set_intent()`, `reset_to()`, `snapshot()`,

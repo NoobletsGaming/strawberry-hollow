@@ -51,6 +51,10 @@ var camera_view := "rear"
 var caption: Label
 var render := false
 var pending_capture := ""
+var pending_physics_frame := -1
+var requested_captures := 0
+var matched_captures := 0
+var dropped_captures := 0
 var capture_busy := false
 var capture_ticks: Dictionary = {}
 var finished := false
@@ -141,7 +145,7 @@ func _setup() -> void:
 		side.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		side_view.add_child(side)
 		side.current = true
-	if suite == "cinema":
+	if suite in ["cinema", "platforms"]:
 		var overlay := CanvasLayer.new()
 		root.add_child(overlay)
 		caption = Label.new()
@@ -165,6 +169,13 @@ func _build_cases() -> void:
 	var file := FileAccess.open("res://tools/character_baseline/chibi_contact_capture_ticks.json", FileAccess.READ)
 	if file != null:
 		capture_ticks = JSON.parse_string(file.get_as_text())
+	if suite == "platforms":
+		for surface: String in ["translate", "rotate", "cross20"]:
+			var speeds := [1.8, 3.2, 4.8] if surface != "cross20" else [3.2, 4.8]
+			for speed: float in speeds:
+				for mode in ["off", "default"]:
+					cases.append({"surface": surface, "speed": speed, "mode": mode, "trace": "steady"})
+		return
 	if suite == "review":
 		for surface in ["up20", "down20"]:
 			for mode in ["off", "default"]:
@@ -211,8 +222,8 @@ func _next_case() -> void:
 		rows.flush()
 		rows.close()
 		print("Baseline complete: ", cases.size(), " cases in ", out_dir)
-		if not capture_busy:
-			quit()
+		if not capture_busy and pending_capture.is_empty():
+			_finish_capture_report()
 		return
 	tick = 0
 	var c := cases[case_index]
@@ -243,6 +254,8 @@ func _set_floor(t: float) -> void:
 	floor_body.global_transform = Transform3D(basis, shift - basis * Vector3(0, 0.5, 0))
 
 func _drive() -> void:
+	if finished:
+		return
 	if tick >= 90:
 		_next_case()
 	if finished:
@@ -325,8 +338,14 @@ func _sample() -> void:
 	var wanted: Array = capture_ticks.get(capture_key, [34, 40, 50, 60, 70, 82, 86] if c.trace != "steady" else [50])
 	if suite == "quick":
 		wanted = [45, 50, 55, 60]
-	if render and wanted.any(func(t: Variant) -> bool: return int(t) == sample_tick) and pending_capture.is_empty():
-		pending_capture = "case_%03d_tick_%03d" % [case_index, sample_tick]
+	if render and wanted.any(func(t: Variant) -> bool: return int(t) == sample_tick):
+		requested_captures += 1
+		var name := "case_%03d_tick_%03d" % [case_index, sample_tick]
+		if capture_busy or not pending_capture.is_empty():
+			_record_dropped_capture(name, "capture still busy")
+		else:
+			pending_capture = name
+			pending_physics_frame = Engine.get_physics_frames()
 
 func _view() -> void:
 	if actor == null:
@@ -346,14 +365,39 @@ func _view() -> void:
 		side.look_at(focus)
 	if render and not pending_capture.is_empty() and not capture_busy:
 		var name := pending_capture
+		var expected_frame := pending_physics_frame
 		pending_capture = ""
 		capture_busy = true
-		_capture_views(name)
+		_capture_views(name, expected_frame)
 
-func _capture_views(name: String) -> void:
-	await RenderingServer.frame_post_draw
+func _record_dropped_capture(name: String, reason: String) -> void:
+	dropped_captures += 1
+	push_warning("Dropped capture %s: %s" % [name, reason])
 	if frames != null:
-		frames.store_line(JSON.stringify({"name": name, "physics_frame": Engine.get_physics_frames(), "process_frame": Engine.get_process_frames()}))
+		frames.store_line(JSON.stringify({"name": name, "status": "dropped", "reason": reason}))
+		frames.flush()
+
+func _finish_capture_report() -> void:
+	if render:
+		print("Captures requested: %d, matched: %d, dropped or mismatched: %d" % [
+			requested_captures, matched_captures, dropped_captures])
+		if frames != null:
+			frames.close()
+	quit()
+
+func _capture_views(name: String, expected_frame: int) -> void:
+	await RenderingServer.frame_post_draw
+	var actual_frame := Engine.get_physics_frames()
+	var matched := actual_frame == expected_frame
+	if matched:
+		matched_captures += 1
+	else:
+		dropped_captures += 1
+		push_warning("Capture %s missed physics frame %d (got %d)" % [name, expected_frame, actual_frame])
+	if frames != null:
+		frames.store_line(JSON.stringify({"name": name, "status": "matched" if matched else "mismatched",
+			"expected_physics_frame": expected_frame, "physics_frame": actual_frame,
+			"process_frame": Engine.get_process_frames()}))
 		frames.flush()
 	var a := root.get_texture().get_image()
 	var b := side_view.get_texture().get_image()
@@ -361,5 +405,5 @@ func _capture_views(name: String) -> void:
 		a.save_png(out_dir.path_join(name + "_rear.png"))
 		b.save_png(out_dir.path_join(name + "_side.png"))
 	capture_busy = false
-	if finished:
-		quit()
+	if finished and pending_capture.is_empty():
+		_finish_capture_report()

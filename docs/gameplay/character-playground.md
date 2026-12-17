@@ -67,6 +67,8 @@ when she brakes.
 These movements can be interrupted immediately. Stride timing follows actual
 ground speed. In a straight run at full speed, Chibi takes a compact step
 about every 200 ms.
+On slopes and moving platforms, her supporting foot follows the surface as
+the other foot lifts. Standing on a moving platform carries her with it.
 In the internal small-course fixture, when Chibi cannot fit under the raised
 platform, her feet settle while you hold the direction. Steer away to move
 again. Running or jumping nearly straight into its low wall keeps Chibi facing

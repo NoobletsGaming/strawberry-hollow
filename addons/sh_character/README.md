@@ -12,7 +12,7 @@ animation presentation to the caller.
 - No plugin registration or autoloads.
 
 The addon uses only Godot built-ins and `sh_fsm`. It is versioned independently
-at 0.5.0. The motor, pose, and traversal modules have no persistence and write no files.
+at 0.5.1. The motor, pose, and traversal modules have no persistence and write no files.
 
 ## Install and use
 
@@ -199,6 +199,28 @@ adapter.
 | `ShPoseModifier3D` | Single ordered `SkeletonModifier3D` running (1) target validation, (2) pre-IK acting + single pelvis writer + pre-IK torso, (3) foot IK, (4) hand IK, (5) post-IK secondary bones, (6) post-write contact measurement (`measure_slot_contact_world`, `last_pelvis_pose_position`). |
 | `ShTwoBoneIK`, `ShBodyAlignmentSolver`, `ShFootIKSolver`, `ShHandIKSolver` | Analytical 2-bone limb IK, bounded multi-limb pelvis alignment (`LOCKED` feet govern drop, `LOCKED` hands govern lift/reach, `SOFT_BRACE` never pulls pelvis), sole alignment and clamped 3D palm alignment. |
 | `ShGroundFootSensor` | Optional physics-raycast grounded foot sensor (`Mode.OFF`, `Mode.IDLE_AND_SLOPES`, `Mode.FULL`) that submits `Source.GROUND` targets without moving the capsule or canceling `Source.STATION` locks. |
+
+Call `ShGroundFootSensor.update()` with the character, skeleton, rig profile,
+receiver, motion snapshot and normalized stride phase. The optional cut flag
+releases ground contacts during a direction change. Call `clear(receiver)` on
+teardown. `IDLE_AND_SLOPES` also senses moving supports and leaves ordinary
+flat travel authored. `FULL` enables sensing during flat travel for diagnostics
+or callers that choose it. Both moving modes gate each foot by stride phase,
+sole height and motion relative to the support. The speed check needs samples
+from consecutive physics ticks. The sensor allows for lateral slope height,
+retains planted contacts in support space, and releases them on
+lift-off, excessive stretch, support loss or reset. Surface normals define the
+target's up axis. A changed support can blend through the receiver. Each sensor
+releases only its own tokens. The caller supplies the rig's contact offsets and
+stride phase, which must match the animation's foot timing.
+`ShSupportTarget.acquire_blend_seconds` and `release_blend_seconds` override
+the rig's blend durations for a target and its release. Negative values use
+the rig defaults. The ground sensor uses shorter durations for travel contacts
+and retains the defaults for idle contacts. Other target producers keep the
+rig defaults unless they explicitly set an override.
+
+The [standalone ground contact example](../../tests/sh_character/examples/ground_contacts.gd)
+uses a synthetic rig and support to exercise the sensor without game assets.
 
 ```gdscript
 var receiver := ShPoseReceiver.new()

@@ -13,6 +13,7 @@ func _run() -> void:
 	_test_station_priority_over_ground()
 	_test_expiry_tree_exit_and_freed_support()
 	_test_reset_and_two_independent_receivers()
+	_test_target_blend_durations()
 
 	if _failed:
 		quit(1)
@@ -187,6 +188,49 @@ func _test_reset_and_two_independent_receivers() -> void:
 	_check(b.slot_state(ShSupportTarget.SLOT_LEFT_HAND) == ShPoseSlotFsm.STATE_HELD, "resetting receiver A leaves receiver B held")
 
 	support.queue_free()
+
+
+func _test_target_blend_durations() -> void:
+	var receiver := ShPoseReceiver.new()
+	var support := Node3D.new()
+	root.add_child(support)
+	var slot := ShSupportTarget.SLOT_LEFT_FOOT
+	var target := ShSupportTarget.new(slot, support)
+	target.acquire_blend_seconds = 0.2
+	target.release_blend_seconds = 0.4
+	var token := receiver.acquire(target, 50)
+	# The receiver owns a copy, including the optional durations.
+	target.acquire_blend_seconds = 0.0
+	target.release_blend_seconds = 0.0
+	receiver.validate_and_advance(0.05, 51, 0.05, 0.1, false)
+	_check(is_equal_approx(receiver.slot_weight(slot), 0.25), "target overrides acquire duration")
+	receiver.validate_and_advance(0.15, 52, 0.05, 0.1, false)
+	_check(receiver.slot_state(slot) == ShPoseSlotFsm.STATE_HELD, "override reaches held")
+	receiver.release(slot, token)
+	receiver.validate_and_advance(0.1, 53, 0.05, 0.1, false)
+	_check(is_equal_approx(receiver.slot_weight(slot), 0.75), "cached target overrides release duration")
+	receiver.validate_and_advance(0.3, 54, 0.05, 0.1, false)
+	_check(receiver.slot_state(slot) == ShPoseSlotFsm.STATE_FREE, "overridden release completes")
+
+	var default_token := receiver.acquire(ShSupportTarget.new(slot, support), 55)
+	receiver.validate_and_advance(0.05, 56, 0.1, 0.2, false)
+	_check(is_equal_approx(receiver.slot_weight(slot), 0.5), "default target uses caller acquire duration")
+	receiver.release(slot, default_token)
+	receiver.validate_and_advance(0.05, 57, 0.1, 0.2, false)
+	_check(is_equal_approx(receiver.slot_weight(slot), 0.25), "default target uses caller release duration")
+	receiver.clear_all()
+
+	var instant := ShSupportTarget.new(slot, support)
+	instant.acquire_blend_seconds = 0.0
+	instant.release_blend_seconds = 0.0
+	var instant_token := receiver.acquire(instant, 58)
+	receiver.validate_and_advance(0.0, 59, 0.1, 0.2, false)
+	_check(is_equal_approx(receiver.slot_weight(slot), 1.0), "zero acquire duration applies immediately")
+	receiver.release(slot, instant_token)
+	receiver.validate_and_advance(0.0, 60, 0.1, 0.2, false)
+	_check(receiver.slot_state(slot) == ShPoseSlotFsm.STATE_FREE, "zero release duration applies immediately")
+	receiver.clear_all()
+	support.free()
 
 
 func _check(condition: bool, message: String) -> void:
