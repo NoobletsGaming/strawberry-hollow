@@ -6,7 +6,7 @@ const IntentScript := preload("res://features/world_editor/fixtures/world_fixtur
 const Policy := preload("res://features/world_editor/fixtures/world_fixture_policy.gd")
 const Reference := preload("res://features/world_editor/types/world_placement_reference.gd")
 const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
-const PostScene := preload("res://features/stations/balance_rope/balance_rope_post.tscn")
+const PostScene := preload("res://features/stations/balance/rope/balance_rope_post.tscn")
 
 const LEVEL_ID := "9a000000-0000-4000-8000-000000000001"
 const BEAM_ID := "9a000000-0000-4000-8000-000000000002"

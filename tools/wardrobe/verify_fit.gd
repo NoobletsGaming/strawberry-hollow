@@ -243,7 +243,7 @@ func _run() -> void:
 	sloth_line.notify_rider_release()
 	sloth_line._current_sag = sloth_line.rest_sag
 	sloth_line._sag_vel = 0.0
-	sloth_line._tracked_player = null
+	sloth_line.clear_capture_candidates()
 	sloth_line.set_rider_progress(0.5)
 	sloth_line._update_rope_visual()
 	var rope_mid := sloth_line.get_rope_world_pos_at_t(0.5)

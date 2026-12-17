@@ -547,7 +547,7 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 		Vector3(0.0, 1.2, -37.0),
 	]
 	for i in pole_offsets.size():
-		var pole := preload("res://features/stations/pole/parkour_pole.tscn").instantiate() as ParkourPole
+		var pole := preload("res://features/stations/perch/parkour_pole.tscn").instantiate() as ParkourPole
 		pole.name = "ParkourPole_%02d" % (i + 1)
 		pole.position = pole_offsets[i]
 		z4.add_child(pole)
@@ -555,7 +555,7 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 
 	# Balance Beam
 	_add_box(z4, "BeamStartPad", Vector3(6.5, 0.8, -24.5), Vector3(3.0, 1.6, 2.8), mat_white, mat_lavender, 0.11)
-	var beam := preload("res://features/stations/balance_beam/parkour_balance_beam.tscn").instantiate() as ParkourBalanceBeam
+	var beam := preload("res://features/stations/balance/beam/parkour_balance_beam.tscn").instantiate() as ParkourBalanceBeam
 	beam.name = "BalanceBeam_01"
 	beam.position = Vector3(6.5, 1.6, -26.0)
 	z4.add_child(beam)
@@ -595,7 +595,7 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 	_add_box(z4, "SwingStartStep", Vector3(-11.5, 0.55, -22.2), Vector3(2.4, 1.10, 1.4), mat_white, mat_peach, 0.11)
 	_add_box(z4, "SwingStartPad", Vector3(-11.5, 1.1, -24.5), Vector3(3.4, 2.2, 3.0), mat_white, mat_coral, 0.12)
 	_add_box(z4, "SwingGantry", Vector3(-11.5, 5.5, -30.0), Vector3(4.2, 0.35, 0.35), mat_support)
-	var swing := preload("res://features/stations/rope_swing/parkour_rope_swing.tscn").instantiate() as ParkourRopeSwing
+	var swing := preload("res://features/stations/swing/parkour_rope_swing.tscn").instantiate() as ParkourRopeSwing
 	swing.name = "RopeSwing_01"
 	swing.position = Vector3(-11.5, 5.3, -30.0)
 	z4.add_child(swing)
@@ -655,7 +655,7 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 		root.add_child(player)
 
-		var station_interactor_script := load("res://features/stations/interactor/parkour_station_interactor.gd") as Script
+		var station_interactor_script := load("res://features/stations/core/chibi_station_interactor.gd") as Script
 		assert(station_interactor_script != null, "Missing ParkourStationInteractor script")
 		var station_interactor := Node.new()
 		station_interactor.name = "StationInteractor"
@@ -790,14 +790,14 @@ func _add_balance_rope_practice(parent: Node3D, body_mat: Material, cap_mat: Mat
 	parent.add_child(practice)
 	var posts: Array[BalanceRopePost] = []
 	for point in [Vector3(-9, 0, -35), Vector3(-9, 0, -39), Vector3(-13, 0, -39)]:
-		var post := preload("res://features/stations/balance_rope/balance_rope_post.tscn").instantiate() as BalanceRopePost
+		var post := preload("res://features/stations/balance/rope/balance_rope_post.tscn").instantiate() as BalanceRopePost
 		post.name = "BalanceRopePost_%d" % (posts.size() + 1)
 		practice.add_child(post)
 		post.position = point
 		post.body_material = body_mat
 		post.match_collar_to_grip = true
 		posts.append(post)
-	var rope := preload("res://features/stations/balance_rope/balance_rope.tscn").instantiate() as BalanceRope
+	var rope := preload("res://features/stations/balance/rope/balance_rope.tscn").instantiate() as BalanceRope
 	practice.add_child(rope)
 	for post in posts:
 		rope.post_paths.append(rope.get_path_to(post))

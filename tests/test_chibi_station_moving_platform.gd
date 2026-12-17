@@ -18,7 +18,7 @@ const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d
 const CHIBI_SCENE := preload("res://features/character/chibi.tscn")
 const PLATFORM_SCENE := preload("res://features/stations/moving_platform/translating_platform.tscn")
 const ROTATING_GRIP_SCENE := preload("res://features/stations/rotating_grip/rotating_grip.tscn")
-const InteractorScript := preload("res://features/stations/interactor/parkour_station_interactor.gd")
+const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 const MAX_IK_ERROR_CM := 3.0
 
 var _checks: int = 0
@@ -126,6 +126,7 @@ func _run_bare_platform_suite() -> void:
 		if interactor.get_movement_mode() == InteractorScript.MOVEMENT_MODE_POLE_PERCH:
 			entered = true
 			break
+	interactor.set_perch_hold_override(false)
 	await _ticks(20)
 	var followed_platform := interactor.has_active_station() \
 		and character.global_position.distance_to(perch.get_perch_attachment_world()) < 0.15
@@ -134,7 +135,7 @@ func _run_bare_platform_suite() -> void:
 	await _ticks(2)
 	_check(entered and followed_platform and not interactor.has_active_station()
 		and events.released.size() == 1 and events.released[0].reason == &"support_lost",
-		"Platform-hosted station follows TranslatingPlatform and cancels cleanly ('support_lost') on removal")
+		"Platform-hosted station follows TranslatingPlatform after Grip release and cancels cleanly ('support_lost') on removal")
 	interactor.clear_perch_hold_override()
 	events.disconnect_all()
 

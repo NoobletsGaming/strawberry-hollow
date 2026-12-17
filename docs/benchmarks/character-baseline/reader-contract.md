@@ -39,12 +39,12 @@ Files are sorted by path. `Q` marks observations, `R` marks requests or writes, 
 | `features/network/session_lan/lan_region_session.gd` | `global_transform` (network pose); `get_map_character_marker()` | `reset_for_respawn()`, `global_transform` and `reset_physics_interpolation()` (spawn placement) | `camera_ctrl`, `chibi_input`, `touch_hud` | `get_parent()` to place avatars; `inventory`, `hotbar`; typed runner binding |
 | `features/sky/debug/sky_preview.gd` | — | — | `chibi_input`, `touch_hud`; calls HUD `_reset_touches()` | typed runner argument |
 | `features/sky/world_sky.gd` | — | — | `camera_ctrl.sync_water_ambient_lighting()` | player-group lookup and typed runner cast |
-| `features/stations/balance_beam/scripts/parkour_balance_beam.gd` | `current_state`, `global_position`, `config.capsule_radius` | `try_enter_balance_beam()` | — | typed `ParkourController` callback |
-| `features/stations/balance_rope/scripts/balance_rope.gd` | `current_state`, `global_position`, `config.capsule_radius` | `try_enter_balance_rope()` | — | `player` callback is untyped |
-| `features/stations/line/scripts/parkour_line.gd` | `is_on_floor()`, `get_capsule_center()` | `try_enter_parkour_line()` | — | typed collision-body check and stored runner reference |
-| `features/stations/pole/scripts/parkour_pole.gd` | `current_state`, `global_position`, `config.capsule_radius` | `try_enter_pole_perch()` | — | typed `ParkourController` callback |
-| `features/stations/rope_swing/scripts/parkour_rope_swing.gd` | `get_capsule_center()` | `try_enter_rope_swing()` | — | collision body cast to `ParkourController` |
-| `features/stations/trampoline/scripts/parkour_trampoline.gd` | `current_state`, `global_position`, `config.capsule_radius` | `trigger_trampoline_bounce()` | — | typed `ParkourController` callback |
+| `features/stations/balance/beam/parkour_balance_beam.gd` | `current_state`, `global_position`, `config.capsule_radius` | `try_enter_balance_beam()` | — | typed `ParkourController` callback |
+| `features/stations/balance/rope/balance_rope.gd` | `current_state`, `global_position`, `config.capsule_radius` | `try_enter_balance_rope()` | — | `player` callback is untyped |
+| `features/stations/line/parkour_line.gd` | `is_on_floor()`, `get_capsule_center()` | `try_enter_parkour_line()` | — | typed collision-body check and stored runner reference |
+| `features/stations/perch/parkour_pole.gd` | `current_state`, `global_position`, `config.capsule_radius` | `try_enter_pole_perch()` | — | typed `ParkourController` callback |
+| `features/stations/swing/parkour_rope_swing.gd` | `get_capsule_center()` | `try_enter_rope_swing()` | — | collision body cast to `ParkourController` |
+| `features/stations/trampoline/parkour_trampoline.gd` | `current_state`, `global_position`, `config.capsule_radius` | `trigger_trampoline_bounce()` | — | typed `ParkourController` callback |
 | `features/vegetation/plant_response/plant_proximity_response.gd` | `global_position`, `global_basis`, `config.capsule_height`, `get_active_water()` (null test), `wind_field` | — | — | typed runner binding; water is currently returned as a mutable node |
 | `features/vegetation/raised_meadow/raised_meadow.gd` | — | — | — | typed runner is forwarded to grass and plant-response components |
 | `features/vegetation/reactive_grass/reactive_grass_interaction.gd` | `get_global_transform_interpolated()` | `add_child()` (adds the grass proxy to runner) | — | typed runner binding |

@@ -5,9 +5,9 @@ const AuthoredWorldRootScript := preload("res://features/world_loading/authored_
 const Policy := preload("res://features/world_editor/fixtures/world_fixture_policy.gd")
 const Reference := preload("res://features/world_editor/types/world_placement_reference.gd")
 const BridgeScene := preload("res://assets/environment/woodland/forest/autumn_leaf_bridge.glb")
-const BeamScene := preload("res://features/stations/balance_beam/parkour_balance_beam.tscn")
-const RouteScene := preload("res://features/stations/balance_rope/balance_rope.tscn")
-const PostScene := preload("res://features/stations/balance_rope/balance_rope_post.tscn")
+const BeamScene := preload("res://features/stations/balance/beam/parkour_balance_beam.tscn")
+const RouteScene := preload("res://features/stations/balance/rope/balance_rope.tscn")
+const PostScene := preload("res://features/stations/balance/rope/balance_rope_post.tscn")
 
 const LEVEL_ID := "8a000000-0000-4000-8000-000000000001"
 const ROUTE_ID := "8a000000-0000-4000-8000-000000000002"

@@ -6,11 +6,11 @@ extends "res://tests/sandboxed_test.gd"
 ##    - Strictly Left Shift (KEY_LOCATION_LEFT), gamepad LB, and touch GRIP hold routing (Right Shift ignored)
 ##    - Landing without Left Shift stays in normal locomotion and easily walks/falls off the narrow cap
 ##    - Mid-air Left Shift magnetic attraction -> landing crunch -> steady small crouch
-##    - Mid-attraction Left Shift release -> immediate return to airborne locomotion
-##    - Staying planted in place while holding Shift + pressing A / S / D / W to rotate & aim
-##    - Releasing Left Shift on perch -> immediate normal stance -> easy fall off cap
+##    - Grip release during attraction still lands and latches
+##    - Staying planted while pressing A / S / D / W to rotate and aim
+##    - Grip release retains the perch; Slide drops
 ##    - Smooth slick pole-to-pole PoleHop chaining & directional Jump dismount
-##    - Releasing Left Shift mid-hop -> immediate tangent airborne motion (no auto-latch)
+##    - Grip release mid-hop still lands on the destination pole
 ##    - Rejection matrix (hold_not_pressed, cooldown, impact_too_fast, moving_up, blocked,
 ##      allowed_approach_directions, wrong_state, stale_offer, allow_hop_to/from)
 ##    - Support removal during perch & hop, mid-hop obstruction, reset_to() during perch & hop
@@ -18,13 +18,13 @@ extends "res://tests/sandboxed_test.gd"
 ##    - End-to-end both WITH live #129 ShPoseReceiver and WITHOUT (set_pose_receiver(null))
 ##    - Live #129 foot-lock verification: Source.STATION LOCKED tokens, <= 3.0 cm sole contact error,
 ##      orbit update_local_transform while aiming, ShGroundFootSensor non-interference,
-##      release on PoleHop / Shift release / Player.reset_player()
+##      release on PoleHop / Slide / Player.reset_player()
 ##    - Touch GRIP button wiring on PracticeTouchControls alongside JUMP & MOVE
 
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
-const POLE_SCENE := preload("res://features/stations/pole/parkour_pole.tscn")
+const POLE_SCENE := preload("res://features/stations/perch/parkour_pole.tscn")
 const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
-const InteractorScript := preload("res://features/stations/interactor/parkour_station_interactor.gd")
+const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 const MAX_FOOT_ERROR_CM := 3.0
 
 var _checks: int = 0
@@ -38,8 +38,75 @@ func _initialize() -> void:
 func _run() -> void:
 	await _run_bare_character_suite()
 	await _run_rooftop_gym_suite()
+	await _test_new_chibi_overlap()
 	print("=== CHIBI STATION POLE: %d checks, %d failures ===" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _test_new_chibi_overlap() -> void:
+	# Reuse the authored ordinary body with both capabilities on one shape.
+	var authored := (load("res://tests/fixtures/station_capabilities/station_authoring_playtest.tscn") as PackedScene).instantiate()
+	var body := authored.get_node("MultiCapabilityBody") as StaticBody3D
+	authored.remove_child(body)
+	authored.free()
+	var fixture := Node3D.new()
+	root.add_child(fixture)
+	current_scene = fixture
+	body.position = Vector3(0.0, 0.6, 0.0)
+	fixture.add_child(body)
+	var perch := body.get_node("PerchCapability") as ParkourPerchCapability
+	var trampoline := body.get_node("TrampolineCapability") as ParkourTrampolineCapability
+	var player := (load("res://features/character/chibi_player.tscn") as PackedScene).instantiate() as ChibiPlayer
+	player.capture_pointer_on_ready = false
+	fixture.add_child(player)
+	player.set_process(false)
+	player.set_physics_process(false)
+	var interactor := InteractorScript.new()
+	interactor.character_path = NodePath("../Chibi")
+	player.add_child(interactor)
+	var character := player.get_node("Chibi") as ShCharacter3D
+	await _ticks(3)
+	var receiver := interactor.get_pose_receiver()
+	_check(receiver != null, "New Chibi overlap fixture resolves its live pose receiver")
+	var events := _attach_event_log(interactor)
+	for with_receiver: bool in [true, false]:
+		if with_receiver:
+			interactor.clear_pose_receiver_override()
+		else:
+			interactor.set_pose_receiver(null)
+		for prefer_perch: bool in [false, true]:
+			perch.priority = 20 if prefer_perch else 0
+			trampoline.priority = 10
+			interactor.set_perch_hold_override(true)
+			character.reset_to(Transform3D(Basis.IDENTITY, perch.get_perch_attachment_world() + Vector3.UP * 0.015))
+			character.velocity = Vector3.DOWN * 5.0
+			events.clear()
+			for _frame in 12:
+				await physics_frame
+				if not events.entered.is_empty():
+					break
+			var expected := ParkourStationOffer.Mode.PERCH if prefer_perch else ParkourStationOffer.Mode.TRAMPOLINE
+			var label := "live receiver" if with_receiver else "no receiver"
+			_check(events.entered.size() == 1 and events.entered[0].mode == expected,
+				"New Chibi selects the higher-priority overlapping capability (%s, %s)" % [label, "perch" if prefer_perch else "trampoline"])
+			if with_receiver and prefer_perch:
+				await _ticks(3)
+				var original_token := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT)
+				interactor.set_pose_receiver(null)
+				var released := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT) == 0
+				await _ticks(2)
+				interactor.clear_pose_receiver_override()
+				await _ticks(3)
+				var new_token := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT)
+				_check(original_token > 0 and released and new_token > 0 and new_token != original_token,
+					"Perch reacquires its foot target when the live receiver is restored")
+			interactor.release_active_station(&"reset")
+			character.reset_to(Transform3D(Basis.IDENTITY, Vector3(4.0, 2.0, 0.0)))
+			await _ticks(3)
+	events.disconnect_all()
+	fixture.queue_free()
+	current_scene = null
+	await process_frame
 
 
 func _run_bare_character_suite() -> void:
@@ -259,8 +326,6 @@ func _test_bare_shift_release_mid_attract_and_on_perch(
 ) -> void:
 	var events := _attach_event_log(interactor)
 	var top := pole_1.get_top_world_position()
-
-	# (a) Release Shift mid-attraction -> immediate airborne return
 	interactor.set_perch_hold_override(false)
 	_reset_bare(character, top + Vector3(0.0, 0.20, 1.15))
 	await _ticks(1)
@@ -269,40 +334,22 @@ func _test_bare_shift_release_mid_attract_and_on_perch(
 	await _ticks(2)
 	var was_attracting := interactor.perch_phase == InteractorScript.PerchPhase.ATTRACTING
 	interactor.set_perch_hold_override(false)
-	await _ticks(2)
-	_check(was_attracting
-		and not interactor.has_active_station()
-		and not character.is_external_control_active()
-		and events.released.size() == 1
-		and events.released[0].reason == &"released",
-		"Releasing Left Shift mid-attraction cancels cleanly back to normal airborne motion")
-
-	# (b) Release Shift while perched -> returns to normal stance and easily falls off
-	_reset_bare(character, top + Vector3.UP * 0.35)
-	await _ticks(1)
-	events.clear()
-	interactor.set_perch_hold_override(true)
 	for _tick in 30:
 		await _ticks(1)
 		if interactor.perch_phase == InteractorScript.PerchPhase.PERCHING:
 			break
-	var was_crouched := interactor.perch_phase == InteractorScript.PerchPhase.PERCHING \
-		and character.snapshot().jump_anticipation > 0.25
-	interactor.set_perch_hold_override(false)
+	_check(was_attracting and interactor.perch_phase == InteractorScript.PerchPhase.PERCHING
+		and character.is_external_control_active() and events.released.is_empty(),
+		"Releasing Grip during attraction still lands on the pole")
+	await _ticks(12)
+	var stayed := interactor.perch_phase == InteractorScript.PerchPhase.PERCHING \
+		and character.global_position.distance_to(top) < 0.12
+	character.set_intent(Vector3.ZERO, false, true)
 	await _ticks(2)
-	var returned_to_normal: bool = not interactor.has_active_station() \
-		and not character.is_external_control_active() \
-		and is_zero_approx(character.snapshot().jump_anticipation) \
-		and events.released.size() == 1 \
-		and events.released[0].reason == &"released"
-	for _tick in 28:
-		character.set_intent(Vector3.LEFT, false, false)
-		await _ticks(1)
 	character.set_intent(Vector3.ZERO, false, false)
-	_check(was_crouched and returned_to_normal and character.global_position.y < top.y - 0.25,
-		"Releasing Left Shift on perch exits crouch to normal stance and lets Chibi easily fall off (y=%.2fm)"
-		% character.global_position.y)
-
+	_check(stayed and not interactor.has_active_station() and not character.is_external_control_active()
+		and events.released.size() == 1 and events.released[0].reason == &"dropped",
+		"Grip release keeps the perch latched and Slide drops cleanly")
 	interactor.clear_perch_hold_override()
 	events.disconnect_all()
 
@@ -394,9 +441,8 @@ func _test_bare_shift_release_mid_hop(
 	pole_2: ParkourPole
 ) -> void:
 	var events := _attach_event_log(interactor)
-	var top_1 := pole_1.get_top_world_position()
 	interactor.set_perch_hold_override(false)
-	_reset_bare(character, top_1 + Vector3.UP * 0.25)
+	_reset_bare(character, pole_1.get_top_world_position() + Vector3.UP * 0.25)
 	await _ticks(1)
 	events.clear()
 	interactor.set_perch_hold_override(true)
@@ -404,27 +450,25 @@ func _test_bare_shift_release_mid_hop(
 		await _ticks(1)
 		if interactor.perch_phase == InteractorScript.PerchPhase.PERCHING:
 			break
-
-	# Start hop to Pole_02, then release Shift mid-flight
 	character.set_intent(Vector3.FORWARD, true, false)
 	await _ticks(1)
 	character.set_intent(Vector3.ZERO, false, false)
 	await _ticks(8)
 	var mid_hop := interactor.perch_phase == InteractorScript.PerchPhase.HOPPING
 	interactor.set_perch_hold_override(false)
-	await _ticks(1)
-	var tangent_vel := character.velocity
-	var released_mid_hop: bool = not interactor.has_active_station() \
-		and not character.is_external_control_active() \
-		and events.released.size() == 1 \
-		and events.released[0].reason == &"released" \
-		and tangent_vel.z < -2.0
 	for _tick in 45:
 		await _ticks(1)
-	_check(mid_hop and released_mid_hop and not interactor.has_active_station(),
-		"Releasing Left Shift mid-hop converts immediately to tangent airborne motion without latching Pole_02 (vz=%.2f)"
-		% tangent_vel.z)
-
+		if interactor.perch_phase == InteractorScript.PerchPhase.PERCHING:
+			break
+	_check(mid_hop and interactor.perch_phase == InteractorScript.PerchPhase.PERCHING
+		and character.global_position.distance_to(pole_2.get_top_world_position()) < 0.12,
+		"Releasing Grip mid-hop still completes the pole hop")
+	events.clear()
+	character.set_intent(Vector3.ZERO, false, true)
+	await _ticks(2)
+	character.set_intent(Vector3.ZERO, false, false)
+	_check(not interactor.has_active_station() and events.released.size() == 1
+		and events.released[0].reason == &"dropped", "Slide drops from the destination pole")
 	interactor.clear_perch_hold_override()
 	events.disconnect_all()
 
@@ -768,7 +812,7 @@ func _run_rooftop_gym_suite() -> void:
 		"clear_pose_receiver_override() restores live ShPoseReceiver")
 
 	# 3. Live #129 ShPoseReceiver foot-lock accuracy, orbit update_local_transform,
-	#    ShGroundFootSensor priority, and release on Shift-release & Player.reset_player()
+	#    ShGroundFootSensor priority, Grip release, Slide & Player.reset_player()
 	await _test_gym_live_pose_handoff(player, interactor, modifier, receiver, poles[0], poles[1])
 
 	gym.queue_free()
@@ -1004,16 +1048,24 @@ func _test_gym_live_pose_handoff(
 		"PoleHop releases feet in flight and locks fresh tokens on Pole_02 <= %.1f cm (L=%.2f cm, R=%.2f cm)"
 		% [MAX_FOOT_ERROR_CM, hop_err_l_cm, hop_err_r_cm])
 
-	# Releasing Left Shift releases station foot locks cleanly
+	# Grip release retains station foot locks until Slide.
 	interactor.set_perch_hold_override(false)
 	await _ticks(2)
 	await process_frame
 	var lt_after_release := receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT)
 	var rt_after_release := receiver.slot_target(ShSupportTarget.SLOT_RIGHT_FOOT)
-	var released_station_locks := (lt_after_release == null or lt_after_release.source != ShSupportTarget.Source.STATION) \
-		and (rt_after_release == null or rt_after_release.source != ShSupportTarget.Source.STATION)
-	_check(released_station_locks and not interactor.has_active_station(),
-		"Releasing Left Shift releases Source.STATION foot locks cleanly")
+	var retained := lt_after_release != null and lt_after_release.source == ShSupportTarget.Source.STATION \
+		and rt_after_release != null and rt_after_release.source == ShSupportTarget.Source.STATION
+	player.set_touch_actions(false, true)
+	await _ticks(2)
+	player.set_touch_actions(false, false)
+	await process_frame
+	var lt_dropped := receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT)
+	var rt_dropped := receiver.slot_target(ShSupportTarget.SLOT_RIGHT_FOOT)
+	var released_station_locks := (lt_dropped == null or lt_dropped.source != ShSupportTarget.Source.STATION) \
+		and (rt_dropped == null or rt_dropped.source != ShSupportTarget.Source.STATION)
+	_check(retained and released_station_locks and not interactor.has_active_station(),
+		"Grip release retains pole foot locks and Slide clears them")
 
 	# Re-perch on Pole_01, then call Player.reset_player(): clears interactor and ShPoseReceiver immediately
 	interactor.set_perch_hold_override(true)
