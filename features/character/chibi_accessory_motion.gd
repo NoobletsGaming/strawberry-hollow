@@ -15,6 +15,7 @@ const DRIVE_PEAK_SECONDS := 0.095
 const DRIVE_END_SECONDS := 0.31
 const ChibiActionGroundingScript := preload("res://features/character/chibi_action_grounding.gd")
 const ChibiTraversalReachScript := preload("res://features/character/chibi_traversal_reach.gd")
+const ChibiSlothMountScript := preload("res://features/character/chibi_sloth_mount.gd")
 
 var _skeleton: Skeleton3D
 var _action_grounding := ChibiActionGroundingScript.new()
@@ -62,6 +63,7 @@ var traversal_receiver: ShPoseReceiver
 var traversal_rig: ShPoseRigProfile
 var _ledge_hang_time := 0.0
 var _wall_run_blend := 0.0
+var sloth_mount: ChibiSlothMountScript
 # Scarf pitch and roll, then sprout pitch and roll, in skeleton axes.
 var _angles := Vector4.ZERO
 var _angular_velocity := Vector4.ZERO
@@ -178,6 +180,12 @@ func apply_pre_ik_acting(skeleton: Skeleton3D) -> void:
 	_pending_pelvis_offset_y = 0.0
 	_pending_jump_lean = 0.0
 	_pending_jump_drive = 0.0
+	if sloth_mount != null:
+		sloth_mount.clear_pose()
+	if sloth_mount != null and sloth_mount.is_active():
+		_jump_pose_active = false
+		sloth_mount.apply_pose(skeleton, _pelvis, traversal_receiver, _rotate_joint)
+		return
 	if _action_grounding.is_active():
 		_jump_pose_active = false
 		_pending_pelvis_offset_y = _action_grounding.apply_pose(skeleton, _rotate_joint_3)
@@ -290,6 +298,8 @@ func compute_pelvis_offset_y(_skeleton: Skeleton3D) -> float:
 
 func compute_pelvis_offset(skeleton: Skeleton3D, alignment: Vector3) -> Vector3:
 	var base := super.compute_pelvis_offset(skeleton, alignment)
+	if sloth_mount != null and sloth_mount.is_active():
+		return sloth_mount.adjust_pelvis_offset(base)
 	if traversal_kind not in [&"vault_kong", &"vault_speed", &"mantle", &"ledge_hang"]:
 		return base
 	return ChibiTraversalReachScript.correct_pelvis(skeleton, traversal_receiver, traversal_rig, base, traversal_kind, traversal_progress, _mantle_from_hang)
@@ -298,6 +308,8 @@ func compute_pelvis_offset(skeleton: Skeleton3D, alignment: Vector3) -> Vector3:
 func apply_pre_ik_torso(skeleton: Skeleton3D) -> void:
 	if not traversal_kind.is_empty():
 		return
+	if sloth_mount != null and sloth_mount.is_active():
+		sloth_mount.apply_torso(skeleton, _spine_01_bone, _rotate_joint)
 	if _glide_swing > 0.001:
 		_rotate_joint(skeleton, _spine_01_bone, -deg_to_rad(12.0) * _glide_swing, 0.0)
 	if swing_pump_active:

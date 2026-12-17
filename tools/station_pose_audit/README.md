@@ -108,3 +108,26 @@ path and output directory. This disables the entire pose modifier while the
 same actor, animation and traversal controller run. The trace marks
 `pose_modifier` as `disabled` and omits hand and skin measurements. The
 default output directory for this mode is `/tmp/chibi-traversal-audit-bare`.
+
+## Sloth mount movies
+
+The sloth capture follows the live New Chibi Gym approach, jump, catch,
+hang, crawl and jump release. The first pass stops directional input during
+the catch to show the idle hang. The second keeps moving through the catch.
+The camera stays on the same world side and follows the full body. Add
+`--reverse` for the alternate angle. Use separate output and movie paths
+for each build.
+
+```sh
+godot --path . --script res://tools/launch.gd -- -- --script res://tools/station_pose_audit/sloth_capture.gd --rendering-method mobile --resolution 1280x720 --fixed-fps 60 --write-movie /tmp/sloth-ik.avi -- --output=/tmp/sloth-ik
+```
+
+The `sloth_frames.json` marks identify the process and physics frames for
+each phase, including the player's world position. At 60 FPS the expected
+idle phases begin at process frames 20 (approach), 52 (jump), 57 (mounted),
+135 (crawl), and 185 (drop). The moving pass begins at 223, 255, 260, 268,
+and 328 respectively.
+Use the marks from the actual run when comparing movies. The script exits
+with a failure if either mount is missed. For a headless check, omit
+`--write-movie` and the rendering options and add `--headless` after the
+launcher's second `--`.
