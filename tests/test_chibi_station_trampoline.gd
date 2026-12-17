@@ -21,6 +21,8 @@ class MockTrampolineCapability extends ParkourStationTrampolineSupport:
 	var bounce_count: int = 0
 	var accept_contacts: bool = true
 	var last_compression_depth: float = 0.0
+	var base_velocity: float = 9.0
+	var depth_updates: int = 0
 
 	func get_station_mode() -> ParkourStationOffer.Mode:
 		return ParkourStationOffer.Mode.TRAMPOLINE
@@ -30,6 +32,10 @@ class MockTrampolineCapability extends ParkourStationTrampolineSupport:
 
 	func set_compression_depth(depth: float) -> void:
 		last_compression_depth = depth
+		depth_updates += 1
+
+	func get_base_bounce_velocity() -> float:
+		return base_velocity
 
 	func on_bounce_accepted() -> void:
 		bounce_count += 1
@@ -108,6 +114,8 @@ func _run_bare_character_suite() -> void:
 	await _test_bare_reset_during_compression_and_midair(character, interactor, trampoline)
 	await _test_bare_interruption(fixture, character, interactor, trampoline)
 	await _test_bare_registered_offer_consumer(fixture, character, interactor)
+	await _test_inspector_trampoline_landing(fixture, character, interactor)
+	await _test_generic_trampoline_actor_isolation(fixture)
 
 	fixture.queue_free()
 	current_scene = null
@@ -838,6 +846,173 @@ func _test_bare_registered_offer_consumer(
 		% mock_cap.bounce_count)
 	interactor.release_active_station(&"cancelled")
 	mock_body.queue_free()
+	await _ticks(2)
+
+
+func _test_inspector_trampoline_landing(
+	fixture: Node3D, character: ShCharacter3D, interactor: InteractorScript
+) -> void:
+	var body := StaticBody3D.new()
+	body.position = Vector3(-4.0, 0.0, 0.0)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2.0, 1.0, 2.0)
+	collision.shape = shape
+	body.add_child(collision)
+	var capability := ParkourTrampolineCapability.new()
+	capability.position.y = 0.5
+	body.add_child(capability)
+	fixture.add_child(body)
+	await _ticks(2)
+	var events := _attach_event_log(interactor)
+	var bounces: Array[bool] = []
+	var on_bounce := func() -> void: bounces.append(true)
+	capability.bounce_accepted.connect(on_bounce)
+	_reset_bare(character, capability.global_position + Vector3.UP * 2.35)
+	character.set_intent(Vector3.ZERO, true)
+	var entered := false
+	var compressed := false
+	for _tick in 120:
+		await _ticks(1)
+		entered = entered or interactor.get_active_support() == capability
+		compressed = compressed or interactor.trampoline_compression_progress > 0.0
+		if not events.released.is_empty():
+			break
+	_check(interactor.get_pose_receiver() == null and capability.resolved_support_body() == body
+		and entered and compressed and bounces.size() == 1 and events.entered.size() == 1
+		and events.released.size() == 1 and events.released[0].reason == &"completed",
+		"Inspector trampoline on plain collision geometry accepts a physical landing without stock root or IK")
+	character.set_intent(Vector3.ZERO, false)
+	capability.bounce_accepted.disconnect(on_bounce)
+	events.disconnect_all()
+	body.queue_free()
+	await _ticks(2)
+
+
+func _test_generic_trampoline_actor_isolation(fixture: Node3D) -> void:
+	var bodies: Array[StaticBody3D] = []
+	var supports: Array[MockTrampolineCapability] = []
+	var actors: Array[ShCharacter3D] = []
+	var interactors: Array[InteractorScript] = []
+	var logs: Array[_EventLog] = []
+	for x in [-6.0, -9.0]:
+		var body := StaticBody3D.new()
+		body.position = Vector3(x, 0.0, 0.0)
+		var collision := CollisionShape3D.new()
+		collision.shape = BoxShape3D.new()
+		body.add_child(collision)
+		var support := MockTrampolineCapability.new()
+		support.position.y = 0.5
+		body.add_child(support)
+		fixture.add_child(body)
+		var actor := BARE_CHARACTER_SCENE.instantiate() as ShCharacter3D
+		actor.collision_layer = 2
+		actor.collision_mask = 1
+		# Keep the actor clear of the support until the explicit request.
+		actor.position = body.position + Vector3(1.5, 4.0, 0.0)
+		fixture.add_child(actor)
+		var interactor := InteractorScript.new()
+		actor.add_child(interactor)
+		bodies.append(body)
+		supports.append(support)
+		actors.append(actor)
+		interactors.append(interactor)
+		logs.append(_attach_event_log(interactor))
+	await _ticks(2)
+	for index in 2:
+		_reset_bare(actors[index], supports[index].global_position)
+
+	# An invalid launch profile passes offer evaluation but fails entry.
+	# The same-frame retry must be possible without partial state or signals.
+	supports[0].base_velocity = -1.0
+	var contact := interactors[0].capture_station_contact(
+		ParkourStationContact.Opportunity.LANDING, -5.0, false
+	)
+	var offer := supports[0].make_landing_offer(contact)
+	var evaluated := interactors[0].evaluate_station_offer(offer)
+	var failed := interactors[0].request_station_entry(offer)
+	_check(evaluated.accepted and not failed.accepted and failed.reason == &"blocked"
+		and not interactors[0].has_active_station() and not actors[0].is_external_control_active()
+		and logs[0].entered.is_empty() and logs[0].released.is_empty()
+		and supports[0].depth_updates == 0,
+		"Failed generic trampoline entry leaves no partial session or support changes")
+	supports[0].base_velocity = 9.0
+	for index in 2:
+		actors[index].set_intent(Vector3.ZERO, true)
+		var landing := interactors[index].capture_station_contact(
+			ParkourStationContact.Opportunity.LANDING, -5.0, false
+		)
+		var result := interactors[index].request_station_entry(supports[index].make_landing_offer(landing))
+		_check(result.accepted and interactors[index].get_active_support() == supports[index],
+			"Actor %d enters its own plain collision body without stock trampoline or IK" % index)
+	await _ticks(3)
+	var first_depth := supports[0].last_compression_depth
+	var second_depth := supports[1].last_compression_depth
+	var released := interactors[0].release_active_station(&"cancelled")
+	var duplicate := interactors[0].release_active_station(&"cancelled")
+	_check(released and not duplicate and logs[0].released.size() == 1
+		and logs[1].released.is_empty() and interactors[1].get_active_support() == supports[1]
+		and first_depth > 0.0 and second_depth > 0.0
+		and is_zero_approx(supports[0].last_compression_depth)
+		and is_equal_approx(supports[1].last_compression_depth, second_depth),
+		"Releasing one actor clears its target once and preserves the other actor's compression")
+	for _tick in 30:
+		await _ticks(1)
+		if supports[1].bounce_count > 0:
+			break
+	var cooldown_contact := interactors[1].capture_station_contact(
+		ParkourStationContact.Opportunity.LANDING, -5.0, false
+	)
+	var retry := interactors[1].request_station_entry(supports[1].make_landing_offer(cooldown_contact))
+	_check(supports[1].bounce_count == 1 and not retry.accepted and retry.reason == &"cooldown"
+		and interactors[1].trampoline_cooldown > 0.0 and interactors[0].trampoline_cooldown == 0.0
+		and supports[0].bounce_count == 0,
+		"Immediate generic trampoline retry retains only the launching actor's cooldown")
+	for _tick in 25:
+		if interactors[1].trampoline_cooldown <= 0.0:
+			break
+		await _ticks(1)
+	# A failed replacement must not interrupt the active airborne session.
+	supports[0].base_velocity = -1.0
+	var replacement_contact := interactors[1].capture_station_contact(
+		ParkourStationContact.Opportunity.LANDING, -5.0, false
+	)
+	var replacement := supports[0].make_landing_offer(replacement_contact)
+	var replacement_decision := interactors[1].evaluate_station_offer(replacement)
+	var entered_before := logs[1].entered.size()
+	var released_before := logs[1].released.size()
+	var was_airborne := interactors[1].trampoline_phase == InteractorScript.TrampolinePhase.AIRBORNE
+	var failed_replacement := interactors[1].request_station_entry(replacement)
+	_check(was_airborne and interactors[1].trampoline_cooldown <= 0.0
+		and replacement_decision.accepted and not failed_replacement.accepted
+		and failed_replacement.reason == &"blocked"
+		and interactors[1].get_active_support() == supports[1]
+		and interactors[1].trampoline_phase == InteractorScript.TrampolinePhase.AIRBORNE
+		and logs[1].entered.size() == entered_before and logs[1].released.size() == released_before,
+		"Invalid replacement velocity preserves the airborne session without a release or entry (air=%s decision=%s result=%s phase=%d active=%s counts=%d/%d -> %d/%d)"
+		% [was_airborne, replacement_decision.reason, failed_replacement.reason,
+			interactors[1].trampoline_phase, interactors[1].get_active_support() == supports[1],
+			entered_before, released_before, logs[1].entered.size(), logs[1].released.size()])
+	# Delayed callbacks from an interrupted session cannot release its successor.
+	var behavior := interactors[1]._behavior_for_mode(int(ParkourStationOffer.Mode.TRAMPOLINE))
+	var old_release := behavior._release_callback
+	supports[0].base_velocity = 9.0
+	var accepted_replacement := interactors[1].request_station_entry(replacement)
+	var new_entered := logs[1].entered.size()
+	var new_released := logs[1].released.size()
+	if old_release.is_valid():
+		old_release.call(&"completed")
+	_check(accepted_replacement.accepted and old_release.is_valid()
+		and new_entered == entered_before + 1 and new_released == released_before + 1
+		and logs[1].released[new_released - 1].reason == &"interrupted"
+		and interactors[1].get_active_support() == supports[0]
+		and logs[1].entered.size() == new_entered and logs[1].released.size() == new_released,
+		"Stale release callback cannot terminate a replacement trampoline session")
+	for index in 2:
+		logs[index].disconnect_all()
+		interactors[index].release_active_station(&"cancelled")
+		actors[index].queue_free()
+		bodies[index].queue_free()
 	await _ticks(2)
 
 

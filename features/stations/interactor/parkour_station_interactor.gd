@@ -25,14 +25,6 @@ enum PerchPhase {
 const BalanceFootingScript := preload("res://features/runner/movement/balance_footing.gd")
 const ParkourSwingSolverScript := preload("res://features/runner/movement/parkour_swing_solver.gd")
 const NO_ACTIVE_MODE := -1
-const TRAMPOLINE_COOLDOWN_SECONDS := 0.25
-const TRAMPOLINE_MIN_IMPACT_VELOCITY := -0.1
-const TRAMPOLINE_MAX_PUMP_TIER := 3
-const TRAMPOLINE_PASSIVE_VELOCITY_RATIO := 0.62
-const TRAMPOLINE_TIER1_VELOCITY_RATIO := 0.78
-const TRAMPOLINE_TIER2_VELOCITY_RATIO := 1.00
-const TRAMPOLINE_CANCEL_REBOUND_SECONDS := 0.08
-const TRAMPOLINE_MIDAIR_CANCEL_SCALE := 0.35
 const POLE_COOLDOWN_SECONDS := 0.35
 const POLE_RELEASE_COOLDOWN_SECONDS := 0.16
 const BALANCE_COOLDOWN_SECONDS := 0.35
@@ -126,7 +118,11 @@ const MOVEMENT_MODE_ROPE_SWING := &"RopeSwing"
 			release_active_station(&"disabled")
 
 var character: ShCharacter3D
-var trampoline_cooldown: float = 0.0
+var trampoline_cooldown: float:
+	get:
+		return _trampoline.cooldown
+	set(value):
+		_trampoline.cooldown = value
 var pole_cooldown: float = 0.0
 var beam_cooldown: float = 0.0
 var line_cooldown: float = 0.0
@@ -143,41 +139,62 @@ var swing_angular_velocity: float = 0.0
 var swing_backflip_active: bool = false
 var swing_backflip_progress: float = -1.0
 var last_swing_release_kind: StringName = &""
-var super_bounce_active: bool = false
-var super_bounce_grace_timer: float = 0.0
-var last_trampoline_velocity: float = 0.0
-var last_trampoline_super_mult: float = 1.22
-var trampoline_phase: TrampolinePhase = TrampolinePhase.NONE
-var trampoline_pump_tier: int = 0
-var trampoline_compression_duration: float = 0.0
-var trampoline_compression_depth: float = 0.0
-var trampoline_compression_progress: float = 0.0
+var super_bounce_active: bool:
+	get:
+		return _trampoline.super_bounce_active
+	set(value):
+		_trampoline.super_bounce_active = value
+var super_bounce_grace_timer: float:
+	get:
+		return _trampoline.super_bounce_grace_timer
+	set(value):
+		_trampoline.super_bounce_grace_timer = value
+var last_trampoline_velocity: float:
+	get:
+		return _trampoline.last_velocity
+	set(value):
+		_trampoline.last_velocity = value
+var last_trampoline_super_mult: float:
+	get:
+		return _trampoline.last_super_mult
+	set(value):
+		_trampoline.last_super_mult = value
+var trampoline_phase: TrampolinePhase:
+	get:
+		return _trampoline.phase() as TrampolinePhase
+var trampoline_pump_tier: int:
+	get:
+		return _trampoline.pump_tier
+	set(value):
+		_trampoline.pump_tier = value
+var trampoline_compression_duration: float:
+	get:
+		return _trampoline.compression_duration
+	set(value):
+		_trampoline.compression_duration = value
+var trampoline_compression_depth: float:
+	get:
+		return _trampoline.compression_depth
+	set(value):
+		_trampoline.compression_depth = value
+var trampoline_compression_progress: float:
+	get:
+		return _trampoline.compression_progress
+	set(value):
+		_trampoline.compression_progress = value
 var perch_phase: PerchPhase = PerchPhase.NONE
 var perch_hold_time: float = 0.0
 var perch_crunch_load: float = 0.0
 
+var _trampoline := ParkourTrampolineBehavior.new()
+var _behaviors: Dictionary[int, ParkourStationBehavior] = {}
+var _owned_behaviors: Array[ParkourStationBehavior] = []
 var _station_registry: ParkourStationRegistry
 var _offer_resolver: ParkourStationOfferResolver
 var _active_mode: int = NO_ACTIVE_MODE
+var _next_behavior_session: int = 0
+var _active_behavior_session: int = 0
 var _active_support_ref: WeakRef
-var _trampoline_lift_pending: bool = false
-var _trampoline_elapsed: float = 0.0
-var _trampoline_powered: bool = false
-var _trampoline_absorb_only: bool = false
-var _trampoline_cancelled_midway: bool = false
-var _trampoline_unpowered_bounced: bool = false
-var _trampoline_impact_velocity: float = 0.0
-var _trampoline_peak_prep: float = 0.0
-var _trampoline_launch_y: float = 0.0
-var _trampoline_pad_top_y: float = 0.0
-var _trampoline_attachment_world: Vector3 = Vector3.ZERO
-var _trampoline_usable_radius: float = 0.98
-var _trampoline_anchor_xz: Vector2 = Vector2.ZERO
-var _trampoline_entry_planar_vel: Vector3 = Vector3.ZERO
-var _current_compression_depth: float = 0.0
-var _current_prep_load: float = 0.0
-var _cancel_start_depth: float = 0.0
-var _cancel_start_prep: float = 0.0
 var _perch_top_pos: Vector3 = Vector3.ZERO
 var _perch_attract_start: Vector3 = Vector3.ZERO
 var _perch_attract_end: Vector3 = Vector3.ZERO
@@ -238,6 +255,38 @@ var _last_station_entry_physics_frame: int = -1
 var _pose_receiver_override: ShPoseReceiver
 var _has_pose_receiver_override: bool = false
 var _held_pose_tokens: Dictionary = {}
+
+
+func _init() -> void:
+	register_behavior(ParkourStationOffer.Mode.TRAMPOLINE, _trampoline)
+
+
+## Register an actor-local behavior before use. An explicit registration takes
+## precedence over the temporary bridge for the remaining station families.
+func register_behavior(mode: ParkourStationOffer.Mode, behavior: ParkourStationBehavior) -> bool:
+	if behavior == null or has_active_station() or _behaviors.has(int(mode)):
+		return false
+	if not behavior.bind_lifecycle(self):
+		return false
+	_behaviors[int(mode)] = behavior
+	if not _owned_behaviors.has(behavior):
+		_owned_behaviors.append(behavior)
+	return true
+
+
+func _behavior_for_mode(mode: int) -> ParkourStationBehavior:
+	var behavior: ParkourStationBehavior = _behaviors.get(mode)
+	if behavior != null:
+		behavior.character = character
+	return behavior
+
+
+func _release_from_behavior(reason: StringName, behavior_id: int, session: int) -> void:
+	var behavior: ParkourStationBehavior = _behaviors.get(_active_mode)
+	if behavior == null or behavior.get_instance_id() != behavior_id \
+		or session != _active_behavior_session:
+		return
+	release_active_station(reason)
 
 
 func _ready() -> void:
@@ -336,9 +385,9 @@ func get_active_support() -> ParkourStationSupport:
 
 
 func get_movement_mode() -> StringName:
-	if trampoline_phase == TrampolinePhase.COMPRESSING \
-		or trampoline_phase == TrampolinePhase.REBOUND_CANCEL:
-		return MOVEMENT_MODE_TRAMPOLINE_COMPRESS
+	var behavior := _behavior_for_mode(_active_mode)
+	if behavior != null:
+		return behavior.movement_mode()
 	match perch_phase:
 		PerchPhase.ATTRACTING:
 			return MOVEMENT_MODE_POLE_ATTRACT
@@ -388,7 +437,18 @@ func release_active_station(reason: StringName = &"cancelled") -> bool:
 	if _active_mode == NO_ACTIVE_MODE:
 		return false
 	var released_mode := _active_mode as ParkourStationOffer.Mode
-	var active_trampoline := get_active_support() as ParkourStationTrampolineSupport
+	var behavior := _behavior_for_mode(_active_mode)
+	if behavior != null:
+		var support := get_active_support()
+		_active_mode = NO_ACTIVE_MODE
+		_active_support_ref = null
+		_active_behavior_session = 0
+		behavior.end_session()
+		behavior.exit(reason, support)
+		_clear_legacy_presentation_on_release(reason)
+		_release_tracked_pose_tokens()
+		station_released.emit(released_mode, reason)
+		return true
 	var active_line := get_active_support() as ParkourStationLineSupport
 	var active_swing := get_active_support() as ParkourStationSwingSupport
 	var previous_perch_phase := perch_phase
@@ -441,39 +501,31 @@ func release_active_station(reason: StringName = &"cancelled") -> bool:
 			perch_release_vel = Vector3.ZERO
 	_active_mode = NO_ACTIVE_MODE
 	_active_support_ref = null
-	trampoline_phase = TrampolinePhase.NONE
-	_trampoline_lift_pending = false
-	_trampoline_elapsed = 0.0
-	trampoline_compression_progress = 0.0
-	_current_compression_depth = 0.0
-	_current_prep_load = 0.0
-	_trampoline_powered = false
-	_trampoline_absorb_only = false
 	super_bounce_grace_timer = 0.0
 	super_bounce_active = false
 	_reset_perch_runtime_state()
 	_reset_balance_runtime_state()
 	_reset_line_runtime_state()
 	_reset_swing_runtime_state()
-	_set_balance_presentation(false)
-	_set_hang_presentation(&"")
-	_set_swing_presentation(&"")
-	if reason != &"jumped" and reason != &"dropped":
-		_clear_swing_backflip()
-	if active_trampoline != null:
-		active_trampoline.set_compression_depth(0.0)
+	_clear_legacy_presentation_on_release(reason)
 	if active_line != null:
 		active_line.notify_rider_release()
 	if active_swing != null:
 		active_swing.set_swing_ridden(false)
 	if is_instance_valid(character) and character.is_external_control_active() and reason != &"reset":
-		if released_mode == ParkourStationOffer.Mode.TRAMPOLINE:
-			character.end_external_control(Vector3.ZERO, _pad_rest_position())
-		else:
-			character.end_external_control(perch_release_vel, perch_release_pos)
+		character.end_external_control(perch_release_vel, perch_release_pos)
 	_release_tracked_pose_tokens()
 	station_released.emit(released_mode, reason)
 	return true
+
+
+## Retire this bridge when all station families own their presentation.
+func _clear_legacy_presentation_on_release(reason: StringName) -> void:
+	_set_balance_presentation(false)
+	_set_hang_presentation(&"")
+	_set_swing_presentation(&"")
+	if reason != &"jumped" and reason != &"dropped":
+		_clear_swing_backflip()
 
 
 func capture_station_contact(
@@ -542,19 +594,11 @@ func evaluate_station_offer(offer: ParkourStationOffer) -> ParkourStationEntryRe
 	if not offer.source.accepts_contact(offer.contact):
 		return ParkourStationEntryResult.reject(&"invalid_contact")
 
+	var behavior := _behavior_for_mode(int(offer.mode))
+	if behavior != null:
+		return behavior.evaluate(offer)
+
 	match offer.mode:
-		ParkourStationOffer.Mode.TRAMPOLINE:
-			var support := offer.support as ParkourStationTrampolineSupport
-			if support == null:
-				return ParkourStationEntryResult.reject(&"invalid_support")
-			if trampoline_cooldown > 0.0:
-				return ParkourStationEntryResult.reject(&"cooldown")
-			if offer.contact.was_on_floor or offer.contact.impact_velocity >= TRAMPOLINE_MIN_IMPACT_VELOCITY:
-				return ParkourStationEntryResult.reject(&"wrong_contact")
-			var trampoline_cap := offer.source as ParkourTrampolineCapability
-			if trampoline_cap != null and trampoline_cap.make_landing_offer(offer.contact) == null:
-				return ParkourStationEntryResult.reject(&"invalid_contact")
-			return ParkourStationEntryResult.accept()
 		ParkourStationOffer.Mode.PERCH:
 			var support := offer.support as ParkourStationPerchSupport
 			if support == null:
@@ -659,7 +703,26 @@ func request_station_entry(offer: ParkourStationOffer) -> ParkourStationEntryRes
 		return decision
 	var previous_accepted_frame := _last_station_entry_physics_frame
 	_last_station_entry_physics_frame = Engine.get_physics_frames()
-	if not _commit_station_offer(offer):
+	var behavior := _behavior_for_mode(int(offer.mode))
+	var committed := false
+	if behavior != null:
+		if behavior.can_enter(offer):
+			if has_active_station():
+				release_active_station(&"interrupted")
+			committed = behavior.enter(offer)
+		if committed:
+			_active_mode = int(offer.mode)
+			_active_support_ref = weakref(offer.support)
+			_next_behavior_session += 1
+			_active_behavior_session = _next_behavior_session
+			behavior.begin_session(Callable(self, "_release_from_behavior").bind(
+				behavior.get_instance_id(), _active_behavior_session
+			))
+			behavior.committed(offer.support)
+			station_entered.emit(offer.mode, offer.support)
+	else:
+		committed = _commit_legacy_station_offer(offer)
+	if not committed:
 		_last_station_entry_physics_frame = previous_accepted_frame
 		var failed := ParkourStationEntryResult.reject(&"blocked")
 		station_offer_rejected.emit(offer, failed.reason)
@@ -670,7 +733,9 @@ func request_station_entry(offer: ParkourStationOffer) -> ParkourStationEntryRes
 func _physics_process(delta: float) -> void:
 	if not enabled or not is_instance_valid(character):
 		return
-	trampoline_cooldown = maxf(0.0, trampoline_cooldown - delta)
+	for behavior: ParkourStationBehavior in _owned_behaviors:
+		behavior.character = character
+		behavior.tick_cooldown(delta)
 	pole_cooldown = maxf(0.0, pole_cooldown - delta)
 	beam_cooldown = maxf(0.0, beam_cooldown - delta)
 	line_cooldown = maxf(0.0, line_cooldown - delta)
@@ -681,9 +746,8 @@ func _physics_process(delta: float) -> void:
 	_update_swing_backflip(delta)
 	if was_in_exclusive_mode or get_movement_mode() != MOVEMENT_MODE_LOCOMOTION:
 		return
-	if jump_pressed_now and character.was_grounded_before_last_move():
-		_trampoline_cancelled_midway = false
-		_trampoline_unpowered_bounced = false
+	for behavior: ParkourStationBehavior in _owned_behaviors:
+		behavior.before_idle_motion(jump_pressed_now)
 	if not character.is_on_floor():
 		if is_perch_hold_pressed() and pole_cooldown <= 0.0:
 			_try_attract_midair_perch()
@@ -692,29 +756,17 @@ func _physics_process(delta: float) -> void:
 		return
 	if is_perch_hold_pressed() and beam_cooldown <= 0.0 and _try_mount_balance_rope_from_approach():
 		return
-	if _active_mode == NO_ACTIVE_MODE and not _is_standing_on_trampoline():
-		trampoline_pump_tier = 0
-		_trampoline_cancelled_midway = false
-		_trampoline_unpowered_bounced = false
+	if _active_mode == NO_ACTIVE_MODE:
+		for behavior: ParkourStationBehavior in _owned_behaviors:
+			behavior.after_idle_motion(_get_station_registry())
 
 
 func _update_active_station(delta: float) -> void:
-	if _active_mode == int(ParkourStationOffer.Mode.TRAMPOLINE):
-		var support := get_active_support() as ParkourStationTrampolineSupport
-		var capability := support as ParkourStationCapability
-		if support == null or not support.is_available() \
-			or (capability != null and not capability.enabled):
-			trampoline_pump_tier = 0
-			release_active_station(&"support_lost")
-			return
-		match trampoline_phase:
-			TrampolinePhase.COMPRESSING:
-				_update_trampoline_compressing(delta, support)
-			TrampolinePhase.REBOUND_CANCEL:
-				_update_trampoline_rebound_cancel(delta, support)
-			TrampolinePhase.AIRBORNE:
-				_update_trampoline_airborne()
-	elif _active_mode == int(ParkourStationOffer.Mode.PERCH):
+	var behavior := _behavior_for_mode(_active_mode)
+	if behavior != null:
+		behavior.update(delta, get_active_support())
+		return
+	if _active_mode == int(ParkourStationOffer.Mode.PERCH):
 		match perch_phase:
 			PerchPhase.ATTRACTING:
 				_update_perch_attracting(delta)
@@ -734,140 +786,8 @@ func _update_active_station(delta: float) -> void:
 		_update_rope_swing(delta)
 
 
-func _update_trampoline_compressing(delta: float, support: ParkourStationTrampolineSupport) -> void:
-	if not _trampoline_powered and character.is_jump_held():
-		trampoline_pump_tier = 1
-		_trampoline_cancelled_midway = false
-		_trampoline_unpowered_bounced = false
-		_configure_trampoline_profile(
-			last_trampoline_velocity,
-			last_trampoline_super_mult,
-			_trampoline_impact_velocity,
-			true,
-			false,
-			trampoline_pump_tier
-		)
-	elif _trampoline_powered and not character.is_jump_held():
-		trampoline_phase = TrampolinePhase.REBOUND_CANCEL
-		_cancel_start_depth = _current_compression_depth
-		_cancel_start_prep = _current_prep_load
-		_trampoline_elapsed = 0.0
-		trampoline_pump_tier = 0
-		_trampoline_cancelled_midway = true
-		_trampoline_powered = false
-		super_bounce_active = false
-		return
-
-	_trampoline_elapsed += delta
-	var u := clampf(_trampoline_elapsed / maxf(trampoline_compression_duration, 0.001), 0.0, 1.0)
-	trampoline_compression_progress = u
-
-	var depth := 0.0
-	var prep := 0.10
-	if u < 0.42:
-		var s := smoothstep(0.0, 0.42, u)
-		depth = trampoline_compression_depth * s
-		prep = maxf(0.10, _trampoline_peak_prep * s)
-	elif u < 0.72:
-		depth = trampoline_compression_depth
-		prep = _trampoline_peak_prep
-	else:
-		var r := smoothstep(0.72, 1.0, u)
-		depth = trampoline_compression_depth * (1.0 - r)
-		prep = maxf(0.10, _trampoline_peak_prep * (1.0 - 0.15 * r))
-
-	_trampoline_entry_planar_vel = _trampoline_entry_planar_vel.move_toward(Vector3.ZERO, 8.0 * delta)
-	var intent := character.get_intent_direction()
-	var step_planar := Vector2(
-		_trampoline_entry_planar_vel.x * 0.35 + intent.x * character.jog_speed * 0.35,
-		_trampoline_entry_planar_vel.z * 0.35 + intent.z * character.jog_speed * 0.35
-	) * delta
-	_trampoline_anchor_xz = _clamp_anchor_xz(
-		_trampoline_anchor_xz + step_planar,
-		Vector2(_trampoline_attachment_world.x, _trampoline_attachment_world.z),
-		_trampoline_usable_radius * 0.88
-	)
-
-	if u < 1.0:
-		_current_compression_depth = depth
-		_current_prep_load = prep
-		support.set_compression_depth(depth)
-		character.step_external_motion(
-			Vector3(_trampoline_anchor_xz.x, _trampoline_pad_top_y - depth, _trampoline_anchor_xz.y),
-			Vector3.ZERO,
-			intent,
-			prep,
-			true
-		)
-		return
-
-	support.set_compression_depth(0.0)
-	var pad_rest := _pad_rest_position()
-	if _trampoline_absorb_only:
-		character.end_external_control(Vector3.ZERO, pad_rest)
-		trampoline_cooldown = TRAMPOLINE_COOLDOWN_SECONDS
-		release_active_station(&"absorbed")
-		return
-
-	var planar := (_trampoline_entry_planar_vel + intent * character.jog_speed * 0.55) \
-		.limit_length(maxf(0.0, character.jog_speed))
-	character.launch(Vector3(planar.x, _trampoline_launch_y, planar.z), pad_rest)
-	support.on_bounce_accepted()
-	trampoline_phase = TrampolinePhase.AIRBORNE
-	trampoline_cooldown = TRAMPOLINE_COOLDOWN_SECONDS
-	_trampoline_lift_pending = true
-	_trampoline_cancelled_midway = false
-	trampoline_compression_progress = 0.0
-	_current_compression_depth = 0.0
-	_current_prep_load = 0.0
-
-
-func _update_trampoline_rebound_cancel(delta: float, support: ParkourStationTrampolineSupport) -> void:
-	_trampoline_elapsed += delta
-	var r := clampf(_trampoline_elapsed / TRAMPOLINE_CANCEL_REBOUND_SECONDS, 0.0, 1.0)
-	var depth := lerpf(_cancel_start_depth, 0.0, r)
-	var prep := lerpf(_cancel_start_prep, 0.0, r)
-	if r < 1.0:
-		_current_compression_depth = depth
-		_current_prep_load = prep
-		support.set_compression_depth(depth)
-		character.step_external_motion(
-			Vector3(_trampoline_anchor_xz.x, _trampoline_pad_top_y - depth, _trampoline_anchor_xz.y),
-			Vector3.ZERO,
-			character.get_intent_direction(),
-			prep,
-			true
-		)
-		return
-	support.set_compression_depth(0.0)
-	character.end_external_control(Vector3.ZERO, _pad_rest_position())
-	trampoline_cooldown = TRAMPOLINE_COOLDOWN_SECONDS
-	release_active_station(&"cancelled")
-
-
-func _update_trampoline_airborne() -> void:
-	if _trampoline_lift_pending:
-		_trampoline_lift_pending = false
-		if character.is_on_floor():
-			release_active_station(&"landed")
-			return
-	if _trampoline_powered and not character.is_jump_held() and character.velocity.y > 0.0:
-		character.dampen_upward_velocity(TRAMPOLINE_MIDAIR_CANCEL_SCALE)
-		trampoline_pump_tier = 0
-		_trampoline_cancelled_midway = true
-		super_bounce_active = false
-		release_active_station(&"cancelled")
-		return
-	if character.is_on_floor():
-		release_active_station(&"landed")
-	elif character.velocity.y <= 0.0:
-		release_active_station(&"completed")
-
-
-func _commit_station_offer(offer: ParkourStationOffer) -> bool:
+func _commit_legacy_station_offer(offer: ParkourStationOffer) -> bool:
 	match offer.mode:
-		ParkourStationOffer.Mode.TRAMPOLINE:
-			return _commit_trampoline_offer(offer, offer.support as ParkourStationTrampolineSupport)
 		ParkourStationOffer.Mode.PERCH:
 			return _commit_perch_offer(offer, offer.support as ParkourStationPerchSupport)
 		ParkourStationOffer.Mode.BALANCE_BEAM, ParkourStationOffer.Mode.BALANCE_ROPE:
@@ -877,153 +797,6 @@ func _commit_station_offer(offer: ParkourStationOffer) -> bool:
 		ParkourStationOffer.Mode.ROPE_SWING:
 			return _commit_swing_offer(offer, offer.support as ParkourStationSwingSupport)
 	return false
-
-
-func _commit_trampoline_offer(
-	offer: ParkourStationOffer,
-	support: ParkourStationTrampolineSupport
-) -> bool:
-	if offer == null or offer.contact == null or support == null or not is_instance_valid(character):
-		return false
-	var base_velocity := support.get_base_bounce_velocity()
-	var super_mult := support.get_super_bounce_multiplier()
-	if not is_finite(base_velocity) or base_velocity <= 0.0 \
-		or not is_finite(super_mult) or super_mult <= 0.0:
-		return false
-	var impact_velocity := offer.contact.impact_velocity \
-		if is_finite(offer.contact.impact_velocity) else 0.0
-
-	var powered := false
-	var absorb_only := false
-	var next_tier := trampoline_pump_tier
-	var next_unpowered_bounced := _trampoline_unpowered_bounced
-	if character.is_jump_held():
-		powered = true
-		absorb_only = false
-		next_tier = clampi(trampoline_pump_tier + 1, 1, TRAMPOLINE_MAX_PUMP_TIER)
-		next_unpowered_bounced = false
-	elif _trampoline_cancelled_midway or _trampoline_unpowered_bounced or absf(impact_velocity) < 2.2:
-		powered = false
-		absorb_only = true
-		next_tier = 0
-	else:
-		powered = false
-		absorb_only = false
-		next_tier = 0
-		next_unpowered_bounced = true
-
-	var attachment := support.get_bounce_attachment_world()
-	if not attachment.is_finite():
-		attachment = character.global_position
-	var pad_top_y := attachment.y if absf(attachment.y - character.global_position.y) <= 0.5 \
-		else character.global_position.y
-	var usable_radius := maxf(0.1, support.get_usable_radius())
-	var anchor_xz := _clamp_anchor_xz(
-		Vector2(character.global_position.x, character.global_position.z),
-		Vector2(attachment.x, attachment.z),
-		usable_radius * 0.88
-	)
-	var entry_planar_vel := Vector3(character.velocity.x, 0.0, character.velocity.z)
-
-	if has_active_station():
-		release_active_station(&"interrupted")
-	if not character.begin_external_control(true):
-		return false
-
-	trampoline_pump_tier = next_tier
-	_trampoline_unpowered_bounced = next_unpowered_bounced
-	if powered:
-		_trampoline_cancelled_midway = false
-	_trampoline_impact_velocity = impact_velocity
-	_trampoline_attachment_world = attachment
-	_trampoline_pad_top_y = pad_top_y
-	_trampoline_usable_radius = usable_radius
-	_trampoline_anchor_xz = anchor_xz
-	_trampoline_entry_planar_vel = entry_planar_vel
-	last_trampoline_velocity = base_velocity
-	last_trampoline_super_mult = super_mult
-	_configure_trampoline_profile(
-		base_velocity,
-		super_mult,
-		impact_velocity,
-		powered,
-		absorb_only,
-		trampoline_pump_tier
-	)
-
-	trampoline_phase = TrampolinePhase.COMPRESSING
-	_trampoline_elapsed = 0.0
-	trampoline_compression_progress = 0.0
-	_current_compression_depth = 0.0
-	_current_prep_load = 0.12
-	super_bounce_grace_timer = 0.0
-	_trampoline_lift_pending = false
-	_active_mode = int(ParkourStationOffer.Mode.TRAMPOLINE)
-	_active_support_ref = weakref(support)
-
-	support.set_compression_depth(0.0)
-	character.step_external_motion(
-		Vector3(_trampoline_anchor_xz.x, _trampoline_pad_top_y, _trampoline_anchor_xz.y),
-		Vector3.ZERO,
-		character.get_intent_direction(),
-		0.12,
-		true
-	)
-	station_entered.emit(ParkourStationOffer.Mode.TRAMPOLINE, support)
-	return true
-
-
-func _configure_trampoline_profile(
-	base_velocity: float,
-	super_mult: float,
-	impact_velocity: float,
-	powered: bool,
-	absorb_only: bool,
-	pump_tier: int
-) -> void:
-	var impact_factor := clampf((absf(impact_velocity) - 4.0) / 8.5, 0.0, 1.0)
-	_trampoline_powered = powered
-	_trampoline_absorb_only = absorb_only
-	super_bounce_active = powered
-	if not powered:
-		if absorb_only:
-			trampoline_compression_duration = 0.11
-			trampoline_compression_depth = 0.06
-			_trampoline_peak_prep = 0.40
-			_trampoline_launch_y = 0.0
-		else:
-			trampoline_compression_duration = 0.12
-			trampoline_compression_depth = 0.07
-			_trampoline_peak_prep = 0.45
-			_trampoline_launch_y = base_velocity * TRAMPOLINE_PASSIVE_VELOCITY_RATIO
-		return
-	match pump_tier:
-		1:
-			trampoline_compression_duration = 0.16 + 0.03 * impact_factor
-			trampoline_compression_depth = 0.09
-			_trampoline_peak_prep = 0.62
-			_trampoline_launch_y = base_velocity * TRAMPOLINE_TIER1_VELOCITY_RATIO
-		2:
-			trampoline_compression_duration = 0.26 + 0.04 * impact_factor
-			trampoline_compression_depth = 0.15
-			_trampoline_peak_prep = 0.82
-			_trampoline_launch_y = base_velocity * TRAMPOLINE_TIER2_VELOCITY_RATIO
-		_:
-			trampoline_compression_duration = 0.38 + 0.05 * impact_factor
-			trampoline_compression_depth = 0.21 + 0.02 * impact_factor
-			_trampoline_peak_prep = 1.00
-			_trampoline_launch_y = base_velocity * super_mult
-
-
-func _clamp_anchor_xz(point: Vector2, center: Vector2, max_radius: float) -> Vector2:
-	var offset := point - center
-	if offset.length() > max_radius:
-		offset = offset.normalized() * max_radius
-	return center + offset
-
-
-func _pad_rest_position() -> Vector3:
-	return Vector3(_trampoline_anchor_xz.x, _trampoline_pad_top_y, _trampoline_anchor_xz.y)
 
 
 func _reset_perch_runtime_state() -> void:
@@ -2513,32 +2286,6 @@ func _traversal_path_clear(path: Callable) -> bool:
 	return true
 
 
-func _is_standing_on_trampoline() -> bool:
-	if not is_instance_valid(character) or not character.is_on_floor():
-		return false
-	var registry := _get_station_registry()
-	if registry == null:
-		return false
-	var floor_normal_dot_min := cos(character.floor_max_angle)
-	for index in character.get_slide_collision_count():
-		var collision := character.get_slide_collision(index)
-		if collision == null:
-			continue
-		for contact_index in collision.get_collision_count():
-			if collision.get_normal(contact_index).dot(Vector3.UP) < floor_normal_dot_min:
-				continue
-			var body := collision.get_collider(contact_index) as PhysicsBody3D
-			if not is_instance_valid(body):
-				continue
-			var shape_index := collision.get_collider_shape_index(contact_index)
-			for candidate in registry.get_capabilities_for_body(body):
-				var support := candidate as ParkourStationTrampolineSupport
-				if is_instance_valid(support) and support.enabled and support.is_available() \
-					and support.owns_support_contact(body, shape_index):
-					return true
-	return false
-
-
 func _try_land_top_station() -> bool:
 	if not is_instance_valid(character):
 		return false
@@ -2635,25 +2382,14 @@ func _on_character_motion_updated(state: ShCharacterSnapshot) -> void:
 	if state == null or not state.was_reset:
 		return
 	release_active_station(&"reset")
-	trampoline_cooldown = 0.0
+	for behavior: ParkourStationBehavior in _owned_behaviors:
+		behavior.reset()
 	pole_cooldown = 0.0
 	beam_cooldown = 0.0
 	line_cooldown = 0.0
 	swing_cooldown = 0.0
 	last_swing_release_kind = &""
-	trampoline_pump_tier = 0
-	trampoline_compression_duration = 0.0
-	trampoline_compression_depth = 0.0
-	trampoline_compression_progress = 0.0
-	_trampoline_cancelled_midway = false
-	_trampoline_unpowered_bounced = false
-	_trampoline_powered = false
-	_trampoline_absorb_only = false
-	super_bounce_grace_timer = 0.0
-	super_bounce_active = false
-	last_trampoline_velocity = 0.0
 	_last_station_entry_physics_frame = -1
-	_trampoline_lift_pending = false
 	_reset_perch_runtime_state()
 	_reset_balance_runtime_state()
 	_reset_line_runtime_state()
