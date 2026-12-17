@@ -280,6 +280,8 @@ var _pivot_override_active := false
 ## BeamIdle and BeamWalk clips. Pass walk_phase < 0.0 for the idle balance stance.
 func set_balance_presentation(active: bool, walk_phase: float = -1.0) -> void:
 	_balance_pose_active = active
+	if _accessory_motion != null:
+		_accessory_motion.balance_presentation_active = active
 	if not active:
 		_balance_walk_active = false
 		_balance_walk_phase = 0.0
@@ -427,6 +429,8 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_was_grounded = false
 		_requested_state = &"Locomotion"
 		_balance_pose_active = false
+		if _accessory_motion != null:
+			_accessory_motion.balance_presentation_active = false
 		_balance_walk_active = false
 		_balance_walk_phase = 0.0
 		_hang_pose_mode = &""

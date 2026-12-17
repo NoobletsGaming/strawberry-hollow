@@ -16,8 +16,13 @@ const DRIVE_END_SECONDS := 0.31
 const ChibiActionGroundingScript := preload("res://features/character/chibi_action_grounding.gd")
 const ChibiTraversalReachScript := preload("res://features/character/chibi_traversal_reach.gd")
 const ChibiSlothMountScript := preload("res://features/character/chibi_sloth_mount.gd")
+const ChibiStationHands := preload("res://features/character/chibi_station_hands.gd")
+const ChibiPosePresetScript := preload("res://features/character/chibi_pose_preset.gd")
 
 var _skeleton: Skeleton3D
+var balance_presentation_active := false
+var _base_palms: Array[Transform3D] = []
+var _station_palms: Array[Transform3D] = []
 var _action_grounding := ChibiActionGroundingScript.new()
 var action_floor_normal := Vector3.ZERO
 var action_floor_point := Vector3.ZERO
@@ -76,8 +81,16 @@ func action_is_active() -> bool:
 func bind_skeleton(skeleton: Skeleton3D) -> void:
 	_skeleton = skeleton
 	_action_grounding.bind_skeleton(skeleton)
+	_base_palms.clear()
+	_station_palms.clear()
 	if skeleton == null:
 		return
+	if traversal_rig != null:
+		_base_palms = [traversal_rig.left_palm_offset, traversal_rig.right_palm_offset]
+		_station_palms = [
+			ChibiPosePresetScript.station_palm_offset(skeleton, &"hand_l"),
+			ChibiPosePresetScript.station_palm_offset(skeleton, &"hand_r"),
+		]
 	_pelvis = skeleton.find_bone("pelvis")
 	_scarf_bone = skeleton.find_bone("scarf_b_01")
 	_sprout_bone = skeleton.find_bone("ahoge_01")
@@ -177,6 +190,7 @@ func update_motion(
 
 
 func apply_pre_ik_acting(skeleton: Skeleton3D) -> void:
+	_update_station_palms()
 	_pending_pelvis_offset_y = 0.0
 	_pending_jump_lean = 0.0
 	_pending_jump_drive = 0.0
@@ -292,6 +306,19 @@ func apply_pre_ik_acting(skeleton: Skeleton3D) -> void:
 	_pending_jump_lean = 0.15 * _jump_load + 0.22 * _travel.y * drive
 
 
+func _update_station_palms() -> void:
+	if traversal_rig == null or _base_palms.size() != 2 or _station_palms.size() != 2:
+		return
+	var slots := [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]
+	for side in 2:
+		var target := traversal_receiver.slot_effective_target(slots[side]) if traversal_receiver != null else null
+		var palm := _station_palms[side] if target != null and target.source == ShSupportTarget.Source.STATION else _base_palms[side]
+		if side == 0:
+			traversal_rig.left_palm_offset = palm
+		else:
+			traversal_rig.right_palm_offset = palm
+
+
 func compute_pelvis_offset_y(_skeleton: Skeleton3D) -> float:
 	return _pending_pelvis_offset_y
 
@@ -299,7 +326,9 @@ func compute_pelvis_offset_y(_skeleton: Skeleton3D) -> float:
 func compute_pelvis_offset(skeleton: Skeleton3D, alignment: Vector3) -> Vector3:
 	var base := super.compute_pelvis_offset(skeleton, alignment)
 	if sloth_mount != null and sloth_mount.is_active():
-		return sloth_mount.adjust_pelvis_offset(base)
+		var mount_offset := sloth_mount.adjust_pelvis_offset(base)
+		return ChibiTraversalReachScript.correct_pelvis(
+			skeleton, traversal_receiver, traversal_rig, mount_offset, &"sloth", 0.0, false)
 	if traversal_kind not in [&"vault_kong", &"vault_speed", &"mantle", &"ledge_hang"]:
 		return base
 	return ChibiTraversalReachScript.correct_pelvis(skeleton, traversal_receiver, traversal_rig, base, traversal_kind, traversal_progress, _mantle_from_hang)
@@ -325,9 +354,11 @@ func apply_pre_ik_torso(skeleton: Skeleton3D) -> void:
 	if _jump_pose_active:
 		_rotate_joint(skeleton, _spine_01_bone, _pending_jump_lean, _travel.x * 0.20 * _pending_jump_drive)
 	_rotate_joint(skeleton, _torso_bone, torso_lean.y, torso_lean.x)
+	ChibiStationHands.prepare(skeleton, traversal_receiver, traversal_rig)
 
 
 func apply_post_ik_secondary(skeleton: Skeleton3D) -> void:
+	ChibiStationHands.curl(skeleton, traversal_receiver, balance_presentation_active)
 	if _glide_swing > 0.001:
 		_rotate_joint(skeleton, _head_bone, -deg_to_rad(28.0) * _glide_swing, 0.0)
 	if traversal_kind == &"ledge_hang":

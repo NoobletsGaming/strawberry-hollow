@@ -22,6 +22,8 @@ var last_sample_tick := -1
 var capture_images := true
 var reverse_view := false
 var reverse_rope := false
+var hands_view := false
+var marks: Array[Dictionary] = []
 var turn_at := 4.2
 var selected_cases := PackedStringArray(["beam", "rope", "pole", "zip", "sloth", "swing", "trampoline"])
 var receiver_modes := PackedStringArray(["on", "off"])
@@ -30,6 +32,9 @@ var outcomes: Array[Dictionary] = []
 var events: Array[Dictionary] = []
 var route_metrics: Dictionary = {}
 var failures: Array[String] = []
+var intended_move := Vector2.ZERO
+var intended_jump := false
+var intended_slide := false
 
 
 func _initialize() -> void:
@@ -48,6 +53,8 @@ func _run() -> void:
 			reverse_view = true
 		if arg == "--reverse-rope":
 			reverse_rope = true
+		if arg == "--hands":
+			hands_view = true
 		if arg.begins_with("--turn-at="):
 			turn_at = float(arg.trim_prefix("--turn-at="))
 		if arg.begins_with("--cases="):
@@ -90,6 +97,8 @@ func _run() -> void:
 	root.add_child(camera)
 	camera.current = true
 	camera.fov = 42.0
+	if hands_view:
+		process_frame.connect(_follow)
 	await _ticks(8)
 	for mode in receiver_modes:
 		if mode not in ["on", "off"]:
@@ -111,7 +120,8 @@ func _run() -> void:
 	var file := FileAccess.open(output.path_join("contacts.json"), FileAccess.WRITE)
 	file.store_string(JSON.stringify({"engine": Engine.get_version_info(),
 		"renderer": RenderingServer.get_current_rendering_method(),
-		"resolution": str(root.size), "failures": failures, "outcomes": outcomes, "events": events, "rows": rows}, "  "))
+		"resolution": str(root.size), "hands_view": hands_view, "marks": marks,
+		"failures": failures, "outcomes": outcomes, "events": events, "rows": rows}, "  "))
 	file.close()
 	print("station audit: ", rows.size(), " ticks, ", frame_count, " images at ", output)
 	if not failures.is_empty():
@@ -122,14 +132,30 @@ func _run() -> void:
 func _ticks(count: int) -> void:
 	for i in count:
 		await physics_frame
+		# The window can lose focus during movie capture and clear touch input.
+		# Restore the scripted controls before the next physics update.
+		if is_instance_valid(player):
+			player.set_touch_move(intended_move)
+			player.set_touch_actions(intended_jump, intended_slide)
 		await process_frame
+
+
+func _set_move(direction: Vector2) -> void:
+	intended_move = direction
+	player.set_touch_move(direction)
+
+
+func _set_actions(jump: bool, slide: bool) -> void:
+	intended_jump = jump
+	intended_slide = slide
+	player.set_touch_actions(jump, slide)
 
 
 func _place(pose: Transform3D) -> void:
 	interactor.set_perch_hold_override(false)
 	interactor.release_active_station(&"reset")
-	player.set_touch_move(Vector2.ZERO)
-	player.set_touch_actions(false, false)
+	_set_move(Vector2.ZERO)
+	_set_actions(false, false)
 	# Scripted movement uses the world-aligned camera frame for every route.
 	# Prevent prior interactive camera input from changing its direction.
 	player.set("_camera_yaw", 0.0)
@@ -169,6 +195,7 @@ func _route(gym: Node3D, route: String) -> void:
 	last_sample_tick = -1
 	route_tick = 0
 	route_metrics = {}
+	_mark("start")
 	var row_start := rows.size()
 	var event_start := events.size()
 	match route:
@@ -226,9 +253,10 @@ func _route(gym: Node3D, route: String) -> void:
 		failures.append("%s (%s) did not complete" % [route, receiver_mode])
 	outcomes.append(result)
 	print("station audit outcome ", result)
+	_mark("end")
 	case_name = ""
-	player.set_touch_move(Vector2.ZERO)
-	player.set_touch_actions(false, false)
+	_set_move(Vector2.ZERO)
+	_set_actions(false, false)
 	interactor.clear_perch_hold_override()
 
 
@@ -263,7 +291,8 @@ func _step(count: int = 1) -> void:
 	for _i in count:
 		await _ticks(1)
 		route_tick += 1
-		_follow()
+		if not hands_view:
+			_follow()
 		if capture_images and route_tick % 6 == 0:
 			await RenderingServer.frame_post_draw
 			var image := root.get_texture().get_image()
@@ -274,7 +303,7 @@ func _step(count: int = 1) -> void:
 
 func _balance_route(bend: bool) -> void:
 	interactor.set_perch_hold_override(true)
-	player.set_touch_move(Vector2.RIGHT if bend and reverse_rope else Vector2.UP)
+	_set_move(Vector2.RIGHT if bend and reverse_rope else Vector2.UP)
 	var turned := false
 	var mounted := false
 	var reverse_turn := 0.0
@@ -286,14 +315,15 @@ func _balance_route(bend: bool) -> void:
 		mounted = mounted or interactor.has_active_station()
 		var turn_now := interactor.balance_progress < reverse_turn if reverse_rope else interactor.balance_progress > turn_at
 		if bend and interactor.has_active_station() and not turned and turn_now:
-			player.set_touch_move(Vector2.DOWN if reverse_rope else Vector2.LEFT)
+			_mark("turn_input")
+			_set_move(Vector2.DOWN if reverse_rope else Vector2.LEFT)
 			turned = true
 		if mounted and not interactor.has_active_station():
 			break
 
 
 func _run_to_z(z: float, limit: int) -> void:
-	player.set_touch_move(Vector2.UP)
+	_set_move(Vector2.UP)
 	for _i in limit:
 		await _step()
 		if player.chibi.global_position.z <= z:
@@ -301,16 +331,16 @@ func _run_to_z(z: float, limit: int) -> void:
 
 
 func _jump(ticks: int = 2) -> void:
-	player.set_touch_actions(true, false)
+	_set_actions(true, false)
 	await _step(ticks)
-	player.set_touch_actions(false, false)
+	_set_actions(false, false)
 
 
 func _pole_route() -> void:
 	await _run_to_z(-22.95, 25)
 	await _jump(5)
 	await _step(12)
-	player.set_touch_move(Vector2.ZERO)
+	_set_move(Vector2.ZERO)
 	interactor.set_perch_hold_override(true)
 	for _i in 55:
 		await _step()
@@ -320,10 +350,10 @@ func _pole_route() -> void:
 	for _hop in 4:
 		if interactor.perch_phase != ChibiStationInteractor.PerchPhase.PERCHING:
 			return
-		player.set_touch_move(Vector2.UP)
+		_set_move(Vector2.UP)
 		await _step(2)
 		await _jump()
-		player.set_touch_move(Vector2.ZERO)
+		_set_move(Vector2.ZERO)
 		var hopped := false
 		for _i in 65:
 			await _step()
@@ -335,7 +365,7 @@ func _pole_route() -> void:
 			return
 		# Allow the landing contact to reach the held state before the next hop.
 		await _step(6)
-	player.set_touch_move(Vector2.UP)
+	_set_move(Vector2.UP)
 	await _step(2)
 	await _jump()
 	interactor.set_perch_hold_override(false)
@@ -350,7 +380,7 @@ func _line_route(sloth: bool) -> void:
 	await _run_to_z(-25.00 if sloth else -25.15, 70)
 	await _jump()
 	if sloth:
-		player.set_touch_move(Vector2.ZERO)
+		_set_move(Vector2.ZERO)
 	var mode := ChibiStationInteractor.MOVEMENT_MODE_SLOTH_LINE if sloth else ChibiStationInteractor.MOVEMENT_MODE_ZIP_LINE
 	for _i in 45:
 		await _step()
@@ -358,14 +388,14 @@ func _line_route(sloth: bool) -> void:
 			break
 	if sloth and interactor.get_movement_mode() == mode:
 		await _step(18)
-		player.set_touch_move(Vector2.UP)
+		_set_move(Vector2.UP)
 		route_metrics["line_before"] = interactor.line_distance
 		await _step(40)
 		route_metrics["line_forward"] = interactor.line_distance
-		player.set_touch_move(Vector2.DOWN)
+		_set_move(Vector2.DOWN)
 		await _step(40)
 		route_metrics["line_reverse"] = interactor.line_distance
-		player.set_touch_move(Vector2.ZERO)
+		_set_move(Vector2.ZERO)
 		await _jump()
 		await _step(8)
 	else:
@@ -373,7 +403,7 @@ func _line_route(sloth: bool) -> void:
 			if interactor.get_movement_mode() != mode:
 				break
 			await _step()
-		player.set_touch_move(Vector2.ZERO)
+		_set_move(Vector2.ZERO)
 		await _step(60)
 
 
@@ -393,14 +423,14 @@ func _swing_route() -> void:
 		return
 	var full_arc := SwingSolverScript.maximum_arc(swing.get_swing_max_angle())
 	for _i in 260:
-		player.set_touch_move(Vector2.UP if interactor.swing_angular_velocity >= 0.0 else Vector2.DOWN)
+		_set_move(Vector2.UP if interactor.swing_angular_velocity >= 0.0 else Vector2.DOWN)
 		await _step()
 		if interactor.get_movement_mode() != ChibiStationInteractor.MOVEMENT_MODE_ROPE_SWING:
 			return
 		var ratio := absf(interactor.swing_angle) / maxf(full_arc, 0.1)
 		if interactor.swing_angle > 0.0 and interactor.swing_angular_velocity > 0.55 and ratio >= 0.65 and ratio < 0.90:
 			route_metrics["flip_window_ratio"] = ratio
-			player.set_touch_move(Vector2.UP)
+			_set_move(Vector2.UP)
 			await _jump()
 			route_metrics["release_kind"] = str(interactor.last_swing_release_kind)
 			break
@@ -408,13 +438,13 @@ func _swing_route() -> void:
 		await _step()
 		if player.chibi.is_on_floor():
 			break
-	player.set_touch_move(Vector2.ZERO)
+	_set_move(Vector2.ZERO)
 	await _step(6)
 
 
 func _trampoline_route() -> void:
 	# Hold Jump through compression and rebound for the three-stage pump.
-	player.set_touch_actions(true, false)
+	_set_actions(true, false)
 	var cycles := 0
 	var compressing := false
 	var airborne := false
@@ -425,12 +455,12 @@ func _trampoline_route() -> void:
 		if interactor.trampoline_phase == ChibiStationInteractor.TrampolinePhase.COMPRESSING:
 			compressing = true
 			if cycles == 2:
-				player.set_touch_move(Vector2.UP)
+				_set_move(Vector2.UP)
 		elif compressing and interactor.trampoline_phase == ChibiStationInteractor.TrampolinePhase.AIRBORNE:
 			airborne = true
 			peak = maxf(peak, player.chibi.global_position.y)
 			if cycles == 2:
-				player.set_touch_move(Vector2.UP)
+				_set_move(Vector2.UP)
 		elif compressing and airborne and not interactor.has_active_station():
 			peaks.append(maxf(peak, player.chibi.global_position.y))
 			peak = -INF
@@ -439,30 +469,44 @@ func _trampoline_route() -> void:
 			airborne = false
 			if cycles >= 3:
 				break
-	player.set_touch_actions(false, false)
+	_set_actions(false, false)
 	route_metrics["launch_peaks"] = peaks
 	for _i in 100:
 		await _step()
 		if player.chibi.is_on_floor() and not interactor.has_active_station():
 			break
-	player.set_touch_move(Vector2.ZERO)
+	_set_move(Vector2.ZERO)
 	await _step(6)
 
 
 func _on_entered(mode: ParkourStationOffer.Mode, support: ParkourStationSupport) -> void:
 	if not case_name.is_empty():
+		_mark("entered_" + ParkourStationOffer.Mode.keys()[mode])
 		events.append({"case": case_name, "receiver": receiver_mode, "tick": Engine.get_physics_frames() - case_start,
+			"process_frame": Engine.get_process_frames(), "physics_frame": Engine.get_physics_frames(),
 			"event": "entered", "mode": ParkourStationOffer.Mode.keys()[mode],
 			"support": str(support.get_path()) if is_instance_valid(support) else ""})
 
 
 func _on_released(mode: ParkourStationOffer.Mode, reason: StringName) -> void:
 	if not case_name.is_empty():
+		_mark("released_" + str(reason))
 		events.append({"case": case_name, "receiver": receiver_mode, "tick": Engine.get_physics_frames() - case_start,
+			"process_frame": Engine.get_process_frames(), "physics_frame": Engine.get_physics_frames(),
 			"event": "released", "mode": ParkourStationOffer.Mode.keys()[mode], "reason": str(reason)})
 
 
+func _mark(label: String) -> void:
+	marks.append({"case": case_name, "receiver": receiver_mode, "reverse_rope": case_name == "rope" and reverse_rope,
+		"phase": label, "tick": Engine.get_physics_frames() - case_start,
+		"process_frame": Engine.get_process_frames(), "physics_frame": Engine.get_physics_frames()})
+
+
 func _follow() -> void:
+	if not is_instance_valid(player) or not is_instance_valid(camera) or case_name.is_empty():
+		return
+	if root.get_camera_3d() != camera:
+		camera.make_current()
 	var position := player.chibi.global_position
 	var forward := -player.chibi.global_basis.z
 	forward.y = 0
@@ -470,6 +514,43 @@ func _follow() -> void:
 	var side := forward.cross(Vector3.UP).normalized() * (-1.0 if case_name == "rope" else 1.0)
 	if reverse_view:
 		side = -side
+	if hands_view:
+		var focus := position + Vector3.UP * 1.15
+		var receiver := presenter.pose_receiver
+		var total := Vector3.ZERO
+		var count := 0
+		for slot in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
+			if receiver.has_active_or_releasing_pose(slot):
+				total += receiver.slot_world_transform(slot).origin
+				count += 1
+		if count > 0:
+			focus = total / float(count)
+		var offset := side * 1.55 - forward * 0.48 + Vector3.UP * 0.38
+		match case_name:
+			"rope":
+				var tangent := forward
+				var radial := side
+				var rope := interactor.get_active_support() as ParkourBalanceRopeCapability
+				if rope != null:
+					tangent = rope.get_balance_axis_at(interactor.balance_progress)
+					var bend := rope.get_balance_bend_at(interactor.balance_progress, 100.0)
+					if bend != null:
+						radial = rope.get_balance_feet_at(interactor.balance_progress) - bend.center
+						radial.y = 0.0
+						if radial.length_squared() > 0.0001:
+							radial = radial.normalized()
+						else:
+							radial = tangent.cross(Vector3.UP) * float(bend.turn)
+				if reverse_view:
+					tangent = -tangent
+				offset = (tangent + radial * 0.25 + Vector3.UP * 0.12).normalized() * 1.1
+			"zip", "swing":
+				offset = forward * 1.05 + side * 0.55 + Vector3.UP * 0.20
+			"sloth":
+				offset = side * 1.55 - forward * 0.15 - Vector3.UP * 0.18
+		camera.global_position = focus + offset
+		camera.look_at(focus, Vector3.UP)
+		return
 	camera.global_position = position + side * 3.0 - forward * 1.15 + Vector3.UP * 1.45
 	camera.look_at(position + Vector3.UP * 0.85, Vector3.UP)
 
@@ -487,12 +568,17 @@ func _on_modified() -> void:
 		var entry := {"state": str(receiver.slot_state(slot)), "weight": receiver.slot_weight(slot),
 			"token": receiver.slot_token(slot), "transferring": receiver.is_slot_transferring(slot),
 			"loaded": receiver.is_slot_loaded(slot)}
+		var measured := presenter.pose_modifier.measure_slot_contact_world(slot)
+		if measured.valid and slot in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
+			var palm: Transform3D = measured.transform
+			entry["palm_position"] = _vec(palm.origin)
+			entry["palm_up"] = _vec(palm.basis.y.normalized())
+			entry["fingers_forward"] = _vec(-palm.basis.z.normalized())
 		if target != null:
 			entry["source"] = ShSupportTarget.Source.keys()[target.source]
 			entry["intent"] = ShSupportTarget.Intent.keys()[target.intent]
 			entry["effective_token"] = target.token
 			var support := target.get_support()
-			var measured := presenter.pose_modifier.measure_slot_contact_world(slot)
 			if measured.valid and receiver.has_active_or_releasing_pose(slot):
 				var expected := receiver.slot_world_transform(slot)
 				var actual: Transform3D = measured.transform
@@ -501,6 +587,11 @@ func _on_modified() -> void:
 				entry["expected"] = _vec(expected.origin)
 				entry["actual"] = _vec(actual.origin)
 				entry["error_cm"] = actual.origin.distance_to(expected.origin) * 100.0
+				if slot in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
+					entry["target_up"] = _vec(expected.basis.y.normalized())
+					entry["target_forward"] = _vec(-expected.basis.z.normalized())
+					entry["palm_angle_deg"] = rad_to_deg(actual.basis.y.angle_to(expected.basis.y))
+					entry["finger_angle_deg"] = rad_to_deg((-actual.basis.z).angle_to(-expected.basis.z))
 				if support != null:
 					var support_expected := support.global_transform * target.local_transform
 					entry["support_expected"] = _vec(support_expected.origin)

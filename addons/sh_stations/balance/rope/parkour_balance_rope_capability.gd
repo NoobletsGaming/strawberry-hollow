@@ -12,6 +12,7 @@ const DEFAULT_LANDING_EXTRA_REACH := 0.055
 const DEFAULT_ENDPOINT_HEIGHT_TOLERANCE := 0.10
 const DEFAULT_MIN_APPROACH_DOT := 0.45
 const DEFAULT_MAX_LANDING_IMPACT_SPEED := 1.5
+const GUIDE_APPROACH_REACH_SCALE := 1.9
 const ROUTE_GEOMETRY := preload("res://addons/sh_stations/balance/rope/balance_rope_path.gd")
 
 @export var ordered_post_paths: Array[NodePath] = []
@@ -71,6 +72,10 @@ func get_balance_radius() -> float:
 
 func get_balance_grip_radius() -> float:
 	return maxf(0.0, grip_radius)
+
+
+func get_balance_grip_reach_distance() -> float:
+	return grip_reach * GUIDE_APPROACH_REACH_SCALE
 
 
 func get_balance_progress(world_position: Vector3) -> float:
@@ -142,11 +147,14 @@ func get_balance_grip(
 	side: int, previous_progress: float, progress: float, direction: float
 ) -> Vector4:
 	var sample_progress := lerpf(previous_progress, progress, Engine.get_physics_interpolation_fraction())
-	var bend := get_balance_bend_at(sample_progress, grip_reach)
+	var bend := get_balance_bend_at(sample_progress, get_balance_grip_reach_distance())
 	if bend == null or side != (0 if bend.turn * direction > 0.0 else 1):
 		return Vector4.ZERO
-	var weight := smoothstep(bend.start - grip_reach, bend.start, sample_progress) \
-		* (1.0 - smoothstep(bend.end, bend.end + grip_reach, sample_progress))
+	var lead_reach := get_balance_grip_reach_distance()
+	var start_reach := lead_reach if direction > 0.0 else grip_reach
+	var end_reach := grip_reach if direction > 0.0 else lead_reach
+	var weight := smoothstep(bend.start - start_reach, bend.start, sample_progress) \
+		* (1.0 - smoothstep(bend.end, bend.end + end_reach, sample_progress))
 	var contact := get_balance_feet_at(clampf(sample_progress, bend.start, bend.end))
 	var radial := contact - bend.center
 	radial.y = 0.0
@@ -157,7 +165,7 @@ func get_balance_grip(
 
 
 func get_balance_grip_normal(wrist: Vector3, progress: float) -> Vector3:
-	var bend := get_balance_bend_at(progress, grip_reach + 0.04)
+	var bend := get_balance_bend_at(progress, get_balance_grip_reach_distance() + 0.04)
 	if bend == null:
 		return global_basis.x.normalized()
 	var radial := wrist - bend.center

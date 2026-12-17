@@ -65,6 +65,25 @@ are diagnostic stills and do not provide time-accurate playback. A post or
 the character can obscure a hand in some views. Repeat with
 `--reverse-view` or a different `--turn-at=` value to inspect the other side.
 
+For hand close-ups, add `--hands --no-images` and use Godot's movie output.
+Run the rope twice, once with `--reverse-rope`, to review both directions.
+Use `--reverse-view` for the opposite camera side and `--receiver=off` for
+the control. For example, from the project root
+
+```sh
+godot --path . --script res://tools/launch.gd -- -- --script res://tools/station_pose_audit/station_capture.gd --rendering-method mobile --resolution 1280x720 --fixed-fps 60 --write-movie /tmp/hands.avi -- --hands --no-images --cases=rope,zip,sloth,swing --receiver=on --output=/tmp/hands
+```
+
+The trace's `marks` and `events` include process and physics frame numbers
+for finding route starts, turns, mounts and releases in the movie. Hand slots
+record the measured palm position, +Y axis and finger direction. Active targets
+also record the corresponding target axes and angular differences in degrees.
+The close-up camera follows the midpoint of available hand targets and falls
+back to the actor when no hand target is present. Rope views look along the
+route tangent with a slight outward offset, zip and swing views look from the
+front, and sloth views look from below the side. Use `--reverse-view` to change
+the viewing angle where available.
+
 ## Traversal movies
 
 The traversal capture uses the live New Chibi Gym routes from

@@ -1,5 +1,5 @@
 extends RefCounted
-## Visual body placement for Chibi's fixed traversal hand anchors.
+## Visual body placement for Chibi's fixed hand anchors.
 
 const REACH_MARGIN := 0.004
 const HANDS := [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]
@@ -16,7 +16,8 @@ static func correct_pelvis(
 	for hand: StringName in HANDS:
 		var target := receiver.slot_effective_target(hand)
 		var weight := receiver.slot_weight(hand)
-		if target == null or target.source != ShSupportTarget.Source.TRAVERSAL or weight <= 0.0001:
+		var source := ShSupportTarget.Source.STATION if kind == &"sloth" else ShSupportTarget.Source.TRAVERSAL
+		if target == null or target.source != source or weight <= 0.0001:
 			continue
 		var chain := rig.left_arm_bones if hand == ShSupportTarget.SLOT_LEFT_HAND else rig.right_arm_bones
 		if chain.size() < 3:
@@ -48,6 +49,12 @@ static func correct_pelvis(
 	var max_up := lerpf(0.14, 0.52, hang_weight)
 	var max_horizontal := lerpf(0.18 if kind == &"mantle" else 0.10, 0.025, hang_weight)
 	var max_down := 0.085 if kind == &"vault_kong" else 0.015
+	if kind == &"sloth":
+		# During the catch, move the visual hips toward the real rope rather
+		# than carrying the grip away from its support with the actor.
+		max_up = 0.22
+		max_down = 0.22
+		max_horizontal = 0.22
 	# Project toward the fixed wrists while keeping each candidate clear of the
 	# obstacle. Reapply the bounds during iteration to favor upward motion on a hang.
 	var correction := Vector3.ZERO
@@ -62,6 +69,8 @@ static func correct_pelvis(
 				correction += to_wrist * ((distance - reach) / distance)
 			var horizontal := Vector2(correction.x, correction.z).limit_length(max_horizontal)
 			correction = Vector3(horizontal.x, clampf(correction.y, -max_down * (1.0 - hang_weight), max_up), horizontal.y)
+			if kind == &"sloth":
+				correction = correction.limit_length(0.22)
 	if kind == &"mantle" and from_hang:
 		# Keep the hips behind the wall while the knees clear its face.
 		var away := smoothstep(0.02, 0.07, progress) * (1.0 - smoothstep(0.10, 0.18, progress))

@@ -206,6 +206,15 @@ flat static walk/jog/run stays authored for `#229`), with `OFF` and `FULL`
 available. External stations submit optional targets through
 `ChibiAnimationPresenter.pose_receiver`.
 
+Station palm contact frames derive from each hand's rest knuckles, with +Y
+pointing out of the palm and -Z along the fingers. The per-actor rig retains
+its existing traversal offsets and uses the station frames only while a
+station hand target is active or releasing. Station grips add bounded
+forearm roll before IK and finger curl after IK, weighted by the hand's
+contact. Free hands and traversal acting keep their own animation. During a
+sloth catch, a bounded visual pelvis correction helps the hands reach the
+fixed rope as the motor settles.
+
 While moving on slopes or moving supports, the sensor uses stride phase and
 sole height to select each foot independently. Planted contacts follow the
 support's local frame until lift-off or excessive stretch. Ordinary flat travel
