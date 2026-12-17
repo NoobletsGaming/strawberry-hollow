@@ -14,7 +14,7 @@ extends "res://tests/sandboxed_test.gd"
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const TRAMPOLINE_SCENE := preload("res://features/stations/trampoline/parkour_trampoline.tscn")
 const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
-const InteractorScript := preload("res://features/stations/interactor/parkour_station_interactor.gd")
+const InteractorScript := preload("res://features/stations/core/parkour_station_interactor.gd")
 
 
 class MockTrampolineCapability extends ParkourStationTrampolineSupport:

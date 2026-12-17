@@ -18,11 +18,11 @@ extends "res://tests/sandboxed_test.gd"
 ##    - Handle-local LOCKED hand IK <= 3.0 cm, backflip crossing to SwingEndPad, clean release & reset
 
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
-const SWING_SCENE := preload("res://features/stations/rope_swing/parkour_rope_swing.tscn")
+const SWING_SCENE := preload("res://features/stations/swing/parkour_rope_swing.tscn")
 const TRAMPOLINE_SCENE := preload("res://features/stations/trampoline/parkour_trampoline.tscn")
 const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
-const InteractorScript := preload("res://features/stations/interactor/parkour_station_interactor.gd")
-const SwingSolverScript := preload("res://features/stations/movement/parkour_swing_solver.gd")
+const InteractorScript := preload("res://features/stations/core/parkour_station_interactor.gd")
+const SwingSolverScript := preload("res://features/stations/swing/parkour_swing_solver.gd")
 const MAX_IK_ERROR_CM := 3.0
 
 var _checks: int = 0

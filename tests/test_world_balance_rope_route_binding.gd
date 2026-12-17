@@ -3,8 +3,8 @@ extends "res://tests/sandboxed_test.gd"
 const Binding := preload("res://features/world_editor/links/world_balance_rope_route_binding.gd")
 const Index := preload("res://features/world_editor/links/world_placement_reference_index.gd")
 const Reference := preload("res://features/world_editor/types/world_placement_reference.gd")
-const ROUTE_SCENE := preload("res://features/stations/balance_rope/balance_rope.tscn")
-const POST_SCENE := preload("res://features/stations/balance_rope/balance_rope_post.tscn")
+const ROUTE_SCENE := preload("res://features/stations/balance/rope/balance_rope.tscn")
+const POST_SCENE := preload("res://features/stations/balance/rope/balance_rope_post.tscn")
 
 const LEVEL_ID := "9b92ecba-85bc-496e-b0cc-96dce0954e02"
 const ROUTE_ID := "30000000-0000-4000-8000-000000000001"

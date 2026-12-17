@@ -39,14 +39,14 @@ const WallClimbMotion := preload("res://features/runner/climbing/wall_climb_moti
 const WallClimbGeometry := preload("res://features/runner/climbing/wall_climb_geometry.gd")
 const ParkourContactSnapshot := preload("res://features/runner/movement/parkour_contact_snapshot.gd")
 const ParkourLedgeTransfer := preload("res://features/runner/movement/parkour_ledge_transfer.gd")
-const ParkourSwingSolver := preload("res://features/stations/movement/parkour_swing_solver.gd")
+const ParkourSwingSolver := preload("res://features/stations/swing/parkour_swing_solver.gd")
 const ParkourStationOfferResolver := preload("res://features/runner/movement/parkour_station_offer_resolver.gd")
 const RunnerWindField3D := preload("res://features/runner/movement/wind_field_3d.gd")
 const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 const PlayerInventory := preload("res://features/items/inventory/player_inventory.gd")
 const PlayerHotbar := preload("res://features/items/inventory/player_hotbar.gd")
 const ItemDefinition := preload("res://features/items/inventory/item_definition.gd")
-const ParkourStationArbitrator := preload("res://features/stations/capabilities/parkour_station_arbitrator.gd")
+const ParkourStationArbitrator := preload("res://features/stations/core/parkour_station_arbitrator.gd")
 const BALANCE_WALK_SPEED := 1.70
 const BALANCE_TURN_SPEED := 10.5
 const WIND_MAX_BACKSTEP_SPEED := 0.8
@@ -234,7 +234,7 @@ var _rope_previous_progress := 0.0
 var _rope_guide_bend: ParkourStationBalanceBend
 var _rope_guide_bend_identity: int = -1
 var _rope_guide_axis := Vector3.ZERO
-var _beam_footing := preload("res://features/stations/movement/balance_footing.gd").new()
+var _beam_footing := preload("res://features/stations/balance/balance_footing.gd").new()
 var _beam_progress: float = 0.0
 var _beam_direction := 1.0
 

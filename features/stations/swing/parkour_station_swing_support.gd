@@ -4,7 +4,7 @@ extends ParkourStationCapability
 
 ## Typed support interface for same-tick swing samples and rider actions.
 
-const ParkourSwingSolver := preload("res://features/stations/movement/parkour_swing_solver.gd")
+const ParkourSwingSolver := preload("res://features/stations/swing/parkour_swing_solver.gd")
 
 
 func get_swing_anchor_world() -> Vector3:

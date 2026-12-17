@@ -11,7 +11,7 @@ const SWING_STEER_DEG_PER_SEC := 55.0
 const SWING_PUMP_ANIM_THRESHOLD := 0.25
 const SWING_BACKFLIP_DURATION := 0.78
 const SWING_BACKFLIP_MAX_INITIAL_TURN_SLOPE := 0.22
-const Solver := preload("res://features/stations/movement/parkour_swing_solver.gd")
+const Solver := preload("res://features/stations/swing/parkour_swing_solver.gd")
 
 const IDLE := &"idle"
 const GRIP := &"gripping"

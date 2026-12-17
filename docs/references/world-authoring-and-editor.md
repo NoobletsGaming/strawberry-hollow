@@ -32,7 +32,7 @@ Use a `journal_map.json` in the level folder for optional `area_name`, `bounds_x
 
 In-game placement cards are listed in [`designer_placement_catalog.json`](../../config/designer_placement_catalog.json) and resolved through [`AuthoredWorldCatalog`](../../features/world_loading/authored_world_catalog.gd). Each card points to an existing reusable scene and uses a stable asset ID. Catalog membership does not grant player build permissions or unlocks.
 
-When authoring a level or a reusable fixture in Godot, instance the feature's root scene directly from the FileSystem dock or Scene dock. Save the instance in the level-owned scene and keep its placement and local overrides there. For example, the [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) exposes length, radius, and `show_default_mesh`; those settings build the same collision and balance interaction in play. An authored beam can hide its default visual and add level-owned dressing.
+When authoring a level or a reusable fixture in Godot, instance the feature's root scene directly from the FileSystem dock or Scene dock. Save the instance in the level-owned scene and keep its placement and local overrides there. For example, the [balance-beam scene](../../features/stations/balance/beam/parkour_balance_beam.tscn) exposes length, radius, and `show_default_mesh`; those settings build the same collision and balance interaction in play. An authored beam can hide its default visual and add level-owned dressing.
 
 See [water placement](#water-placement) for authored water fixtures.
 

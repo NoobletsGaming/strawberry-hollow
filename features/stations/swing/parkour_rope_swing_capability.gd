@@ -5,7 +5,7 @@ extends ParkourStationSwingSupport
 ## The gantry anchor is at this node's origin. The runner drives the loaded handle.
 
 const PALETTE := preload("res://features/stations/station_palette.gd")
-const Cable := preload("res://features/stations/rope_swing/scripts/rope_swing_cable.gd")
+const Cable := preload("res://features/stations/swing/rope_swing_cable.gd")
 const CONNECTOR_REACH := 0.70
 const INTERACTOR_CONNECTOR_REACH := 1.15
 const GRIP_SPACING := 0.36

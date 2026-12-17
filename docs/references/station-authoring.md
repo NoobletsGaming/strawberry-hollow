@@ -5,7 +5,7 @@ collision-ready geometry. The supporting body does not need a station script or
 a station-specific root type. A capability owns its authored contact settings
 and offers them through the shared typed station contract. The actor's station
 consumer—either the legacy runner (`ParkourController`) or New Chibi's
-`ParkourStationInteractor` (`features/stations/interactor/parkour_station_interactor.gd`,
+`ParkourStationInteractor` (`features/stations/core/parkour_station_interactor.gd`,
 driving `ShCharacter3D` with optional `#129` `ShPoseReceiver` IK)—decides
 whether to accept an offer. Station gameplay remains solver-optional and works
 end-to-end with no pose receiver attached.
@@ -181,3 +181,26 @@ geometry and tuning in the capability. The
 [`test_parkour_station_behavior.gd`](../../tests/test_parkour_station_behavior.gd)
 fixture registers a small independent behavior and checks rejection, failed
 entry, routing, release, stale callbacks and re-entry.
+
+## Station file layout
+
+| Family | Location and ownership |
+| --- | --- |
+| Core | `features/stations/core/` contains the offer contract, registry, arbitration, actor interactor, shared contacts and behavior base. |
+| Perch | `features/stations/perch/` contains the perch support, capability, behavior and stock pole. |
+| Balance | `features/stations/balance/` contains shared footing, bends, support and behavior. The `beam/` and `rope/` folders contain their respective capabilities and stock geometry. |
+| Line | `features/stations/line/` contains the line support, entry plan, capability, behavior and stock scene. |
+| Swing | `features/stations/swing/` contains swing support, entry plan, capability, behavior, solver and stock cable scene scripts. |
+| Trampoline | `features/stations/trampoline/` contains the support, capability, behavior and stock scene. |
+
+The earlier `capabilities/`, `interactor/` and `movement/` folders were
+split by family. The stock `pole/`, `balance_beam/`, `balance_rope/` and
+`rope_swing/` content moved to the locations above. The shared palette,
+moving platform and rotating grip keep their existing locations. Resource UIDs
+move with their scripts.
+
+The offer, registry, arbitration, support and lifecycle contracts are candidates
+for reuse by other projects. Stock scenes, meshes, visual palettes and the
+specific traversal rules and tuning remain game content. The actor integration
+currently uses Chibi's station behaviors and the shared character and state
+machine APIs. The folder layout alone does not define an independent addon API.

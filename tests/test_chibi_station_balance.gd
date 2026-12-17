@@ -17,11 +17,11 @@ extends "res://tests/sandboxed_test.gd"
 ##      clean release on bend exit, Slide, jump-off, step-off, and Player.reset_player()
 
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
-const BEAM_SCENE := preload("res://features/stations/balance_beam/parkour_balance_beam.tscn")
-const ROPE_SCENE := preload("res://features/stations/balance_rope/balance_rope.tscn")
-const POST_SCENE := preload("res://features/stations/balance_rope/balance_rope_post.tscn")
+const BEAM_SCENE := preload("res://features/stations/balance/beam/parkour_balance_beam.tscn")
+const ROPE_SCENE := preload("res://features/stations/balance/rope/balance_rope.tscn")
+const POST_SCENE := preload("res://features/stations/balance/rope/balance_rope_post.tscn")
 const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
-const InteractorScript := preload("res://features/stations/interactor/parkour_station_interactor.gd")
+const InteractorScript := preload("res://features/stations/core/parkour_station_interactor.gd")
 const MAX_IK_ERROR_CM := 3.0
 
 var _checks: int = 0
@@ -42,7 +42,7 @@ func _run() -> void:
 
 
 func _test_shared_footing_isolation() -> void:
-	var footing_script := preload("res://features/stations/movement/balance_footing.gd")
+	var footing_script := preload("res://features/stations/balance/balance_footing.gd")
 	var first := footing_script.new()
 	var second := footing_script.new()
 	first.reset(2.0, 1.0, 8.0)

@@ -1,6 +1,6 @@
 [gd_scene load_steps=11 format=3 uid="uid://ci841h58h6jnu"]
 
-[ext_resource type="Script" path="res://features/stations/balance_rope/scripts/balance_rope_post.gd" id="1"]
+[ext_resource type="Script" path="res://features/stations/balance/rope/balance_rope_post.gd" id="1"]
 
 [sub_resource type="StandardMaterial3D" id="PostMaterial"]
 albedo_color = Color(0.30, 0.23, 0.39, 1)
