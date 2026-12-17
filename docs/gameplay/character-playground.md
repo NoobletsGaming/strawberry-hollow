@@ -21,18 +21,19 @@ notes for that small course appear at the end of the turning section.
 ## Controls
 
 - **WASD** or the **left stick** moves relative to the camera. Stick tilt moves
-  from walking through jogging to running. Hold **Shift** on the keyboard to
-  walk at 1.8 m/s on the ground, or hold **Left Shift** (gamepad **LB**) to
-  **Grip** and hold the rope swing. Full movement reaches 4.8 m/s. The touch
-  stick uses the same speed range.
+  from walking through jogging to running. Full movement reaches 4.8 m/s.
+  Hold **Shift** on the keyboard to sprint at 6 m/s. Pale wind trails appear
+  behind Chibi at sprint speed and fade as she slows. The touch stick uses the
+  same analog speed range. Hold **Grip** (**Left Shift** / **LB** / touch
+  **GRIP**) to catch a swing or pole perch. Balance stations accept a walking
+  approach without Grip.
 - **Space** or gamepad **A** jumps. Near a clear obstacle or ledge, **Jump**
   also triggers vaulting, mantling, climbing up from a ledge hang, or kicking
   off a wall run. Hold **C** or **Ctrl**, or gamepad **B**, to slide, cancel an
   active traversal or drop from a ledge/wall run, or press it shortly before
-  landing from a jump to roll. On the rope swing, press **Jump** while holding
-  **Grip** for a 360° backflip launch, release **Grip** before full swing for a
-  shallow leap, or release **Grip** at full swing/descending (or press
-  **Slide**) for a clean fall.
+  landing from a jump to roll. Once attached to a station, releasing **Grip**
+  leaves Chibi attached. Press **Jump** to backflip from the rope swing or
+  **Slide** for a clean fall.
 - The mouse starts captured on desktop. Hold **W** and turn the camera to
   steer. Mouse movement, right-stick look and touch look steer the same way
   as Rooftop Gym. Holding or releasing the right mouse button leaves steering
@@ -115,20 +116,18 @@ with optional `#129` `ShPoseReceiver` foot/hand IK):
 
 - **Trampoline (`Trampoline_01`)** — Landing on the mat launches Chibi upward;
   holding Jump reaches a higher rebound, and Slide/roll exits cleanly.
-- **Pole perch & hop (`ParkourPole_01..05`)** — Jump onto pole caps to perch
-  with foot lock, steer and press Jump to hop between poles or jump off, or
-  press Slide to drop cleanly.
+- **Pole perch & hop (`ParkourPole_01..05`)** — Hold **Grip** as you jump onto
+  pole caps to perch with foot lock. Release **Grip** to stay perched, steer
+  and press **Jump** to hop between poles or jump off, or press **Slide** to drop.
 - **Balance rope (`BalanceRopePractice`) & balance beam (`BalanceBeam_01`)** —
-  Walk onto either apparatus from either end, round the balance-rope corner post
-  while holding movement, stop by releasing input, or Jump/Slide off.
+  Walk onto either apparatus from either end to balance. Move around the
+  rope's corner post, stop by releasing movement, or **Jump** or **Slide** off.
 - **Zip line (`ZipLine_01`) & sloth line (`SlothLine_01`)** — Jump into the
   overhead line trigger to latch and ride along the sagging cable; Jump or Slide
   releases cleanly.
-- **Rope swing (`RopeSwing_01`)** — Hold **Grip** (**Left Shift** / **LB** /
-  touch **GRIP**) within reach to catch and swing. Press **Jump** while holding
-  **Grip** for a tangent 360° backflip onto the far pad, release **Grip** before
-  full swing for a shallow leap, or release **Grip** at full swing/descending
-  (or press **Slide**) for a clean fall.
+- **Rope swing (`RopeSwing_01`)** — Hold **Grip** within reach to catch and
+  swing. Releasing **Grip** keeps Chibi attached. Press **Jump** for a 360°
+  backflip launch or **Slide** for a clean fall.
 - **Moving platform (`TranslatingPlatform`)** — Passive carry with stable idle
   footing and normal walk/jump departure.
 

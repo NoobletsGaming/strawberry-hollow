@@ -6,9 +6,9 @@ extends "res://tests/sandboxed_test.gd"
 
 const FIXTURE := preload("res://tests/fixtures/station_capabilities/station_authoring_playtest.tscn")
 const RUNNER_SCENE_PATH := "res://features/runner/chibi_runner.tscn"
-const PERCH_SCRIPT := preload("res://features/stations/capabilities/perch/parkour_perch_capability.gd")
-const TRAMPOLINE_SCRIPT := preload("res://features/stations/capabilities/trampoline/parkour_trampoline_capability.gd")
-const REGISTRY_SCRIPT := preload("res://features/stations/capabilities/parkour_station_registry.gd")
+const PERCH_SCRIPT := preload("res://addons/sh_stations/perch/parkour_perch_capability.gd")
+const TRAMPOLINE_SCRIPT := preload("res://addons/sh_stations/trampoline/parkour_trampoline_capability.gd")
+const REGISTRY_SCRIPT := preload("res://addons/sh_stations/core/parkour_station_registry.gd")
 const ROUND_TRIP_PATH := "user://station_authoring_playtest_round_trip.tscn"
 const START_POSITION := Vector3(0.0, 0.64, 1.1)
 const MULTI_START_POSITION := Vector3(4.0, 0.64, 1.1)

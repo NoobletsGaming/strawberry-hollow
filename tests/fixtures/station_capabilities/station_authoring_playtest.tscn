@@ -1,8 +1,8 @@
 [gd_scene load_steps=19 format=3]
 
 [ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="1_runner"]
-[ext_resource type="Script" path="res://features/stations/capabilities/perch/parkour_perch_capability.gd" id="2_perch"]
-[ext_resource type="Script" path="res://features/stations/capabilities/trampoline/parkour_trampoline_capability.gd" id="3_trampoline"]
+[ext_resource type="Script" path="res://addons/sh_stations/perch/parkour_perch_capability.gd" id="2_perch"]
+[ext_resource type="Script" path="res://addons/sh_stations/trampoline/parkour_trampoline_capability.gd" id="3_trampoline"]
 
 [sub_resource type="Environment" id="Environment_authoring"]
 background_mode = 1

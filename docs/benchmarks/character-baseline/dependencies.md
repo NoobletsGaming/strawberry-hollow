@@ -49,11 +49,11 @@ The following source index lists direct references to `ParkourController` or the
 | `features/network/session_lan/lan_region_session.gd` | `camera_ctrl`, `chibi_input`, `get_map_character_marker`, `get_parent`, `global_transform`, `hotbar`, `inventory`, `reset_for_respawn`, `reset_physics_interpolation`, `touch_hud` |
 | `features/sky/debug/sky_preview.gd` | `chibi_input`, `touch_hud` |
 | `features/sky/world_sky.gd` | `camera_ctrl` |
-| `features/stations/balance_beam/scripts/parkour_balance_beam.gd` | `add_child`, `collision_layer`, `config`, `current_state`, `global_position`, `set_meta`, `try_enter_balance_beam` |
-| `features/stations/line/scripts/parkour_line.gd` | `get_capsule_center`, `is_on_floor`, `try_enter_parkour_line` |
-| `features/stations/pole/scripts/parkour_pole.gd` | `add_child`, `collision_layer`, `config`, `current_state`, `global_position`, `set_meta`, `try_enter_pole_perch` |
-| `features/stations/rope_swing/scripts/parkour_rope_swing.gd` | `get_capsule_center`, `try_enter_rope_swing` |
-| `features/stations/trampoline/scripts/parkour_trampoline.gd` | `config`, `current_state`, `global_position`, `trigger_trampoline_bounce` |
+| `features/stations/balance/beam/parkour_balance_beam.gd` | `add_child`, `collision_layer`, `config`, `current_state`, `global_position`, `set_meta`, `try_enter_balance_beam` |
+| `features/stations/line/parkour_line.gd` | `get_capsule_center`, `is_on_floor`, `try_enter_parkour_line` |
+| `features/stations/perch/parkour_pole.gd` | `add_child`, `collision_layer`, `config`, `current_state`, `global_position`, `set_meta`, `try_enter_pole_perch` |
+| `features/stations/swing/parkour_rope_swing.gd` | `get_capsule_center`, `try_enter_rope_swing` |
+| `features/stations/trampoline/parkour_trampoline.gd` | `config`, `current_state`, `global_position`, `trigger_trampoline_bounce` |
 | `features/vegetation/plant_response/plant_proximity_response.gd` | `config`, `get_active_water`, `global_basis`, `global_position`, `wind_field`, `y` |
 | `features/vegetation/raised_meadow/raised_meadow.gd` | Type or scene binding |
 | `features/vegetation/reactive_grass/reactive_grass_interaction.gd` | `add_child`, `get_global_transform_interpolated` |

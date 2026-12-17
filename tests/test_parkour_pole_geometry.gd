@@ -5,7 +5,7 @@ extends "res://tests/sandboxed_test.gd"
 ## gate beams sat within 2.5 cm of their posts' faces, and RollDropStep2 was
 ## exactly as wide as RollDropStep1.
 
-const POLE_SCENE := preload("res://features/stations/pole/parkour_pole.tscn")
+const POLE_SCENE := preload("res://features/stations/perch/parkour_pole.tscn")
 const GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const EPSILON := 0.001
 const MIN_FACE_GAP := 0.05

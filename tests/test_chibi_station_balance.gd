@@ -3,25 +3,25 @@ extends "res://tests/sandboxed_test.gd"
 ## Comprehensive verification for ParkourStationInteractor BalanceBeam & BalanceRope
 ## support and live #129 ShPoseReceiver foot + post-grip hand handoff:
 ## 1. Bare ShCharacter3D + ParkourStationInteractor + ParkourBalanceBeam & BalanceRope (pose_receiver == null)
-##    - Without Left Shift / GRIP: no auto-latch; walking/stepping easily falls off narrow beam/rope
-##    - With Left Shift / GRIP held: enters BalanceBeam / BalanceRope, walks, reverses, steps off ('completed'),
+##    - Slow and normal approaches mount beam/rope without Grip; side flybys are rejected
+##    - Enters BalanceBeam / BalanceRope, walks, reverses, steps off ('completed'),
 ##      jumps off ('jumped'), guides around 90-deg rope bend, blocks cleanly on obstacle
-##    - Releasing Left Shift mid-beam/mid-rope: immediately releases ('released') to normal standing locomotion -> falls off
-##    - Rejection matrix (hold_not_pressed, cooldown, wrong_contact, blocked, stale_offer, wrong_state)
+##    - Grip release retains beam/rope balance; Slide drops cleanly
+##    - Rejection matrix (cooldown, wrong_contact, blocked, stale_offer, wrong_state)
 ##    - Support removal ('support_lost') and reset_to() ('reset')
 ## 2. Full rooftop_gym_new_chibi.tscn (Zone4_AerialCircuit/BalanceRopePractice + BalanceBeam_01)
 ##    - End-to-end both WITH live #129 ShPoseReceiver and WITHOUT (set_pose_receiver(null))
-##    - BeamIdle / BeamWalk balance formation on ChibiAnimationPresenter while holding Shift, cleared on release
+##    - BeamIdle / BeamWalk balance formation persists after Grip release and clears on Slide
 ##    - Live #129 IK checks: <= 3.0 cm foot sole error on rounded beam/rope against ShGroundFootSensor,
 ##      <= 3.0 cm inside-hand palm error on BalanceRopePost_2 collar (left forward, right reverse, opposite hand free),
-##      clean release on bend exit, Shift-release, jump-off, step-off, and Player.reset_player()
+##      clean release on bend exit, Slide, jump-off, step-off, and Player.reset_player()
 
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
-const BEAM_SCENE := preload("res://features/stations/balance_beam/parkour_balance_beam.tscn")
-const ROPE_SCENE := preload("res://features/stations/balance_rope/balance_rope.tscn")
-const POST_SCENE := preload("res://features/stations/balance_rope/balance_rope_post.tscn")
+const BEAM_SCENE := preload("res://features/stations/balance/beam/parkour_balance_beam.tscn")
+const ROPE_SCENE := preload("res://features/stations/balance/rope/balance_rope.tscn")
+const POST_SCENE := preload("res://features/stations/balance/rope/balance_rope_post.tscn")
 const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
-const InteractorScript := preload("res://features/stations/interactor/parkour_station_interactor.gd")
+const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 const MAX_IK_ERROR_CM := 3.0
 
 var _checks: int = 0
@@ -33,10 +33,45 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	_test_shared_footing_isolation()
+	_test_contacts_on_moving_support()
 	await _run_bare_character_suite()
 	await _run_rooftop_gym_suite()
 	print("=== CHIBI STATION BALANCE: %d checks, %d failures ===" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _test_shared_footing_isolation() -> void:
+	var footing_script := preload("res://addons/sh_stations/balance/balance_footing.gd")
+	var first := footing_script.new()
+	var second := footing_script.new()
+	first.reset(2.0, 1.0, 8.0)
+	second.reset(5.0, -1.0, 8.0)
+	var second_foot := second.foot_at(0, 1.0)
+	first.advance(2.0, 2.1, 0.06)
+	_check(first.foot_at(1, 1.0).y > 0.0 or first.foot_at(0, 1.0).y > 0.0,
+		"Shared footing advances a swinging foot")
+	_check(second.foot_at(0, 1.0).is_equal_approx(second_foot),
+		"Separate actors keep independent footing")
+
+
+func _test_contacts_on_moving_support() -> void:
+	var contacts := ParkourStationContacts.new()
+	var receiver := ShPoseReceiver.new()
+	contacts.set_receiver(receiver)
+	var support := Node3D.new()
+	root.add_child(support)
+	var slot := ShSupportTarget.SLOT_LEFT_FOOT
+	var local_pose := Transform3D(Basis.IDENTITY, Vector3(0.4, 0.0, 0.0))
+	contacts.set_target(slot, support, local_pose)
+	var token := receiver.slot_token(slot)
+	support.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(2.0, 1.0, 3.0))
+	receiver.validate_and_advance(0.1, Engine.get_physics_frames(), 0.06, 0.10, false)
+	_check(token > 0 and receiver.slot_world_transform(slot).origin.is_equal_approx(
+		(support.global_transform * local_pose).origin), "Station contact follows moving support")
+	contacts.release_all()
+	_check(receiver.slot_token(slot) == 0, "Station contacts release owned targets")
+	support.free()
 
 
 func _run_bare_character_suite() -> void:
@@ -91,7 +126,7 @@ func _run_bare_character_suite() -> void:
 	_check(interactor.character == character and interactor.get_pose_receiver() == null,
 		"Bare balance fixture binds ShCharacter3D with pose_receiver == null")
 
-	await _test_bare_beam_no_shift_and_shift_crossing(fixture, character, interactor, beam)
+	await _test_bare_beam_automatic_entry_and_crossing(fixture, character, interactor, beam)
 	await _test_bare_beam_mid_release_jump_obstacle_and_reset(fixture, character, interactor, beam)
 	await _test_bare_beam_rejections_and_support_loss(fixture, character, interactor, beam)
 	await _test_bare_rope_endpoint_bend_reversal_and_release(character, interactor, rope)
@@ -102,7 +137,7 @@ func _run_bare_character_suite() -> void:
 	await process_frame
 
 
-func _test_bare_beam_no_shift_and_shift_crossing(
+func _test_bare_beam_automatic_entry_and_crossing(
 	_fixture: Node3D,
 	character: ShCharacter3D,
 	interactor: InteractorScript,
@@ -111,33 +146,12 @@ func _test_bare_beam_no_shift_and_shift_crossing(
 	var events := _attach_event_log(interactor)
 	var beam_mid := beam.to_global(Vector3(0.0, beam.beam_radius, -4.0))
 
-	# 1. Landing on beam WITHOUT Shift stays in normal locomotion and easily falls off sideways
+	# A slow approach mounts without Grip.
 	interactor.set_perch_hold_override(false)
-	_reset_bare(character, beam_mid + Vector3.UP * 0.25)
-	await _ticks(1)
-	events.clear()
-	for _tick in 25:
-		await _ticks(1)
-		if character.is_on_floor():
-			break
-	var stayed_normal := character.is_on_floor() \
-		and not interactor.has_active_station() \
-		and not interactor.has_balance_footing() \
-		and events.entered.is_empty()
-	for _tick in 30:
-		character.set_intent(Vector3.RIGHT, false, false)
-		await _ticks(1)
-	character.set_intent(Vector3.ZERO, false, false)
-	_check(stayed_normal and character.global_position.y < beam_mid.y - 0.25,
-		"Without Left Shift, landing on BalanceBeam stays in normal locomotion and falls off sideways (y=%.2fm)"
-		% character.global_position.y)
-
-	# 2. Walking from BeamStartPad onto BalanceBeam WITH Left Shift crosses and steps off onto BeamEndPad
 	_reset_bare(character, Vector3(0.0, 1.62, -2.55))
 	await _ticks(4)
 	events.clear()
-	interactor.set_perch_hold_override(true)
-	character.set_intent(Vector3.FORWARD, false, false)
+	character.set_intent(Vector3.FORWARD * 0.20, false, false)
 	var mounted := false
 	for _tick in 65:
 		await _ticks(1)
@@ -147,6 +161,7 @@ func _test_bare_beam_no_shift_and_shift_crossing(
 	var reached_mid := false
 	var stepped_off := false
 	if mounted:
+		character.set_intent(Vector3.FORWARD, false, false)
 		for _tick in 360:
 			await _ticks(1)
 			if interactor.balance_progress >= 4.0:
@@ -162,7 +177,7 @@ func _test_bare_beam_no_shift_and_shift_crossing(
 		and events.entered.size() == 1
 		and events.released.size() == 1
 		and events.released[0].reason == &"completed",
-		"Holding Left Shift crosses BalanceBeam and steps off cleanly onto BeamEndPad (z=%.2fm)"
+		"Slow approach without Grip mounts BalanceBeam and steps onto BeamEndPad (z=%.2fm)"
 		% character.global_position.z)
 
 	# 3. Reversal mid-beam via BalanceFooting.prepare_turn()
@@ -203,7 +218,7 @@ func _test_bare_beam_mid_release_jump_obstacle_and_reset(
 	var events := _attach_event_log(interactor)
 	var beam_mid := beam.to_global(Vector3(0.0, beam.beam_radius, -4.0))
 
-	# 1. Releasing Left Shift in the middle of the beam returns to normal locomotion and falls off
+	# Slide exits after the latch, even after Grip is released.
 	interactor.set_perch_hold_override(true)
 	_reset_bare(character, beam_mid + Vector3.UP * 0.08)
 	await _ticks(1)
@@ -214,25 +229,17 @@ func _test_bare_beam_mid_release_jump_obstacle_and_reset(
 			break
 	var was_balancing := interactor.has_balance_footing()
 	interactor.set_perch_hold_override(false)
+	await _ticks(5)
+	var stayed := interactor.has_balance_footing() and character.is_external_control_active() \
+		and events.released.is_empty()
+	character.set_intent(Vector3.ZERO, false, true)
 	await _ticks(2)
-	var released_ok: bool = not interactor.has_active_station() \
-		and not character.is_external_control_active() \
-		and is_zero_approx(interactor.beam_cooldown) \
-		and events.released.size() == 1 \
-		and events.released[0].reason == &"released"
-	# Re-pressing Left Shift immediately re-enters BalanceBeam without a walk delay
-	interactor.set_perch_hold_override(true)
-	await _ticks(2)
-	var reentered_immediately := interactor.get_movement_mode() == InteractorScript.MOVEMENT_MODE_BALANCE_BEAM
-	interactor.set_perch_hold_override(false)
-	await _ticks(2)
-	for _tick in 30:
-		character.set_intent(Vector3.LEFT, false, false)
-		await _ticks(1)
 	character.set_intent(Vector3.ZERO, false, false)
-	_check(was_balancing and released_ok and reentered_immediately and character.global_position.y < beam_mid.y - 0.25,
-		"Releasing Left Shift mid-beam exits cleanly, re-pressing re-enters immediately, and staying released falls off (y=%.2fm)"
-		% character.global_position.y)
+	await _ticks(45)
+	_check(was_balancing and stayed and not interactor.has_active_station()
+		and not character.is_external_control_active() and events.released.size() == 1
+		and events.released[0].reason == &"dropped",
+		"Slide drops from the beam without immediately reattaching")
 
 	# 2. Pressing Jump mid-beam launches cleanly ('jumped')
 	interactor.set_perch_hold_override(true)
@@ -301,13 +308,16 @@ func _test_bare_beam_rejections_and_support_loss(
 	var beam_cap := beam.get_node("StationCapability") as ParkourBalanceBeamCapability
 	var beam_mid := beam.to_global(Vector3(0.0, beam.beam_radius, -4.0))
 
-	# 1. hold_not_pressed
+	# A valid offer needs no Grip.
 	interactor.set_perch_hold_override(false)
 	_reset_bare(character, beam_mid)
-	var c_hold := interactor.capture_station_contact(ParkourStationContact.Opportunity.LANDING, -1.0, false)
-	var r_hold := interactor.request_station_entry(beam_cap.make_landing_offer(c_hold))
-	_check(not r_hold.accepted and r_hold.reason == &"hold_not_pressed",
-		"BALANCE_BEAM offer without Left Shift is rejected with 'hold_not_pressed'")
+	var c_free := interactor.capture_station_contact(ParkourStationContact.Opportunity.LANDING, -1.0, false)
+	var r_free := interactor.request_station_entry(beam_cap.make_landing_offer(c_free))
+	_check(r_free.accepted, "A valid BALANCE_BEAM offer is accepted without Grip")
+	interactor.release_active_station(&"cancelled")
+	_reset_bare(character, Vector3(4.0, 0.1, 0.0))
+	await _ticks(1)
+	_reset_bare(character, beam_mid)
 
 	# 2. cooldown
 	interactor.set_perch_hold_override(true)
@@ -378,24 +388,12 @@ func _test_bare_rope_endpoint_bend_reversal_and_release(
 	var events := _attach_event_log(interactor)
 	var bend := rope.geometry.bends[0]
 
-	# 1. Walking toward rope endpoint WITHOUT Left Shift does NOT auto-latch
+	# Approach the endpoint slowly without Grip.
 	interactor.set_perch_hold_override(false)
 	_reset_bare(character, Vector3(-8.57, 0.88, -4.45))
 	await _ticks(5)
 	events.clear()
-	for _tick in 30:
-		character.set_intent(Vector3.FORWARD, false, false)
-		await _ticks(1)
-	character.set_intent(Vector3.ZERO, false, false)
-	_check(not interactor.has_active_station() and events.entered.is_empty(),
-		"Walking onto BalanceRope without Left Shift does not auto-latch")
-
-	# 2. Holding Left Shift mounts endpoint, guides around 90-deg bend, and steps off onto far pad
-	_reset_bare(character, Vector3(-8.57, 0.88, -4.45))
-	await _ticks(5)
-	events.clear()
-	interactor.set_perch_hold_override(true)
-	character.set_intent(Vector3.FORWARD, false, false)
+	character.set_intent(Vector3.FORWARD * 0.20, false, false)
 	var mounted := false
 	for _tick in 70:
 		await _ticks(1)
@@ -404,6 +402,7 @@ func _test_bare_rope_endpoint_bend_reversal_and_release(
 			break
 	var crossed_bend := false
 	if mounted:
+		character.set_intent(Vector3.FORWARD, false, false)
 		for _tick in 260:
 			await _ticks(1)
 			if interactor.balance_progress >= bend.end + 0.30:
@@ -425,11 +424,12 @@ func _test_bare_rope_endpoint_bend_reversal_and_release(
 		and events.entered.size() == 1
 		and events.released.size() == 1
 		and events.released[0].reason == &"completed",
-		"Bare BalanceRope mounts endpoint, rounds 90-deg bend holding approach, and steps off ('completed')")
+		"Slow approach without Grip mounts BalanceRope, rounds the bend, and steps off ('completed')")
 
-	# 3. Releasing Left Shift mid-rope exits ('released') and falls off narrow rope
+	# Grip release retains rope balance until Slide.
 	var mid_bend := (bend.start + bend.end) * 0.5
 	var mid_pos := rope.feet_at(mid_bend)
+	interactor.set_perch_hold_override(true)
 	_reset_bare(character, mid_pos + Vector3.UP * 0.08)
 	await _ticks(1)
 	events.clear()
@@ -439,17 +439,14 @@ func _test_bare_rope_endpoint_bend_reversal_and_release(
 			break
 	var on_rope := interactor.get_movement_mode() == InteractorScript.MOVEMENT_MODE_BALANCE_ROPE
 	interactor.set_perch_hold_override(false)
+	await _ticks(5)
+	var stayed := interactor.has_balance_footing() and events.released.is_empty()
+	character.set_intent(Vector3.ZERO, false, true)
 	await _ticks(2)
-	var released_rope: bool = not interactor.has_active_station() \
-		and events.released.size() == 1 \
-		and events.released[0].reason == &"released"
-	for _tick in 30:
-		character.set_intent(Vector3.RIGHT, false, false)
-		await _ticks(1)
 	character.set_intent(Vector3.ZERO, false, false)
-	_check(on_rope and released_rope and character.global_position.y < mid_pos.y - 0.25,
-		"Releasing Left Shift mid-BalanceRope exits immediately and lets Chibi fall off (y=%.2fm)"
-		% character.global_position.y)
+	_check(on_rope and stayed and not interactor.has_active_station()
+		and events.released.size() == 1 and events.released[0].reason == &"dropped",
+		"Grip release retains rope balance until Slide drops")
 
 	interactor.clear_perch_hold_override()
 	events.disconnect_all()
@@ -499,7 +496,7 @@ func _run_rooftop_gym_suite() -> void:
 	_check(interactor.get_pose_receiver() == receiver,
 		"clear_pose_receiver_override() restores live ShPoseReceiver")
 
-	# 3. Shift-release mid-beam, jump from rope bend, and Player.reset_player()
+	# 3. Grip release and Slide on beam, jump from rope bend, and Player.reset_player()
 	await _test_gym_release_jump_and_reset(player, presenter, interactor, receiver, beam, rope)
 
 	gym.queue_free()
@@ -757,7 +754,7 @@ func _test_gym_release_jump_and_reset(
 ) -> void:
 	var events := _attach_event_log(interactor)
 
-	# 1. Release Left Shift in the middle of BalanceBeam_01 -> exits formation, releases IK, falls off
+	# Grip release preserves formation and locks until Slide.
 	var beam_mid := beam.to_global(Vector3(0.0, beam.beam_radius, -4.0))
 	interactor.set_perch_hold_override(true)
 	player.set_touch_move(Vector2.ZERO)
@@ -773,23 +770,22 @@ func _test_gym_release_jump_and_reset(
 	await process_frame
 	var in_formation: bool = presenter.get("_requested_state") in [&"BeamIdle", &"BeamWalk"]
 	interactor.set_perch_hold_override(false)
+	await _ticks(3)
+	await process_frame
+	var stayed: bool = interactor.has_active_station() and presenter.get("_requested_state") in [&"BeamIdle", &"BeamWalk"]
+	player.set_touch_actions(false, true)
 	await _ticks(2)
+	player.set_touch_actions(false, false)
 	await process_frame
 	var exited_formation: bool = not interactor.has_active_station() \
-		and presenter.get("_requested_state") == &"Locomotion" \
-		and events.released.size() == 1 \
-		and events.released[0].reason == &"released"
+		and presenter.get("_requested_state") == &"Locomotion" and events.released.size() == 1 \
+		and events.released[0].reason == &"dropped"
 	var lt := receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT)
 	var rt := receiver.slot_target(ShSupportTarget.SLOT_RIGHT_FOOT)
 	var station_locks_gone := (lt == null or lt.source != ShSupportTarget.Source.STATION) \
 		and (rt == null or rt.source != ShSupportTarget.Source.STATION)
-	player.set_touch_move(Vector2.RIGHT)
-	await _ticks(28)
-	player.set_touch_move(Vector2.ZERO)
-	_check(in_formation and exited_formation and station_locks_gone
-		and player.chibi.global_position.y < beam_mid.y - 0.25,
-		"Releasing Left Shift mid-BalanceBeam_01 exits formation, clears IK locks, and falls off (y=%.2fm)"
-		% player.chibi.global_position.y)
+	_check(in_formation and stayed and exited_formation and station_locks_gone,
+		"Grip release retains beam formation and Slide clears station locks")
 
 	# 2. Jump from BalanceRopePractice post bend releases both foot and hand locks immediately
 	var bend := rope.geometry.bends[0]
