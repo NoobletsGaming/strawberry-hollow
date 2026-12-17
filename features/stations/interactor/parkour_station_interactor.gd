@@ -24,6 +24,8 @@ enum PerchPhase {
 
 const BalanceFootingScript := preload("res://features/runner/movement/balance_footing.gd")
 const ParkourSwingSolverScript := preload("res://features/runner/movement/parkour_swing_solver.gd")
+const WallClimbMotionScript := preload("res://features/runner/climbing/wall_climb_motion.gd")
+const WallClimbGeometryScript := preload("res://features/runner/climbing/wall_climb_geometry.gd")
 const NO_ACTIVE_MODE := -1
 const TRAMPOLINE_COOLDOWN_SECONDS := 0.25
 const TRAMPOLINE_MIN_IMPACT_VELOCITY := -0.1
@@ -116,6 +118,23 @@ const MOVEMENT_MODE_BALANCE_ROPE := &"BalanceRope"
 const MOVEMENT_MODE_ZIP_LINE := &"ZipLine"
 const MOVEMENT_MODE_SLOTH_LINE := &"RopeLine"
 const MOVEMENT_MODE_ROPE_SWING := &"RopeSwing"
+const MOVEMENT_MODE_CLIMB_TOWER := &"ClimbTower"
+const CLIMB_TOWER_COOLDOWN_SECONDS := 0.35
+const CLIMB_TOWER_PROBE_INTERVAL := 0.05
+const CLIMB_TOWER_BODY_INSET := 0.16
+const CLIMB_TOWER_MANTLE_DURATION := 0.28
+const CLIMB_TOWER_CATCH_BLEND_DURATION := 0.14
+const CLIMB_DISPLAY_SMOOTH_RATE := 18.0
+const CLIMB_MIN_HAND_FOOT_GAP := 0.52
+const CLIMB_SKIP_FOOT_SEARCH_DEPTH := 1.05
+const CLIMB_FALLBACK_HAND_FOOT_GAP := 0.64
+const CLIMB_DEFAULT_LIMB_OFFSETS: Array[Vector3] = [
+	Vector3(-0.14, 0.72, 0.0),
+	Vector3(0.14, 0.72, 0.0),
+	Vector3(-0.08, 0.38, 0.0),
+	Vector3(0.08, 0.38, 0.0),
+]
+const CLIMB_DEFAULT_LIMB_LENGTHS: Array[float] = [0.42, 0.42, 0.44, 0.44]
 
 @export var character_path: NodePath
 @export var pose_receiver_owner_path: NodePath
@@ -131,6 +150,7 @@ var pole_cooldown: float = 0.0
 var beam_cooldown: float = 0.0
 var line_cooldown: float = 0.0
 var swing_cooldown: float = 0.0
+var climb_cooldown: float = 0.0
 var balance_progress: float = 0.0
 var balance_direction: float = 1.0
 var line_progress: float = 0.0
@@ -238,6 +258,22 @@ var _last_station_entry_physics_frame: int = -1
 var _pose_receiver_override: ShPoseReceiver
 var _has_pose_receiver_override: bool = false
 var _held_pose_tokens: Dictionary = {}
+var _wall_climb := WallClimbMotionScript.new()
+var _wall_climb_configured: bool = false
+var _climb_probe_timer: float = 0.0
+var _climb_mantling: bool = false
+var _climb_mantle_elapsed: float = 0.0
+var _climb_mantle_start: Vector3 = Vector3.ZERO
+var _climb_mantle_end: Vector3 = Vector3.ZERO
+var _climb_mantle_facing: Vector3 = Vector3.FORWARD
+var _climb_release_velocity: Vector3 = Vector3.ZERO
+var _climb_release_position: Vector3 = Vector3.INF
+var _climb_pose_support_id: int = 0
+var _climb_entry_blend_elapsed: float = 0.0
+var _climb_entry_start_pos: Vector3 = Vector3.ZERO
+var _climb_logical_pos: Vector3 = Vector3.ZERO
+var _climb_display_pos: Vector3 = Vector3.ZERO
+var _climb_has_logical_pos: bool = false
 
 
 func _ready() -> void:
@@ -356,6 +392,8 @@ func get_movement_mode() -> StringName:
 		return MOVEMENT_MODE_SLOTH_LINE
 	if _active_mode == int(ParkourStationOffer.Mode.ROPE_SWING):
 		return MOVEMENT_MODE_ROPE_SWING
+	if _active_mode == int(ParkourStationOffer.Mode.CLIMB_TOWER):
+		return MOVEMENT_MODE_CLIMB_TOWER
 	return MOVEMENT_MODE_LOCOMOTION
 
 
@@ -439,6 +477,15 @@ func release_active_station(reason: StringName = &"cancelled") -> bool:
 			perch_release_vel = Vector3(lin_vel.x, minf(lin_vel.y, 0.0), lin_vel.z)
 		else:
 			perch_release_vel = Vector3.ZERO
+	elif released_mode == ParkourStationOffer.Mode.CLIMB_TOWER:
+		perch_release_vel = _climb_release_velocity
+		perch_release_pos = _climb_release_position
+		if reason == &"support_lost":
+			perch_release_vel = Vector3.DOWN * 1.5
+			perch_release_pos = Vector3.INF
+		elif reason == &"blocked":
+			perch_release_vel = Vector3.DOWN
+			perch_release_pos = Vector3.INF
 	_active_mode = NO_ACTIVE_MODE
 	_active_support_ref = null
 	trampoline_phase = TrampolinePhase.NONE
@@ -455,9 +502,11 @@ func release_active_station(reason: StringName = &"cancelled") -> bool:
 	_reset_balance_runtime_state()
 	_reset_line_runtime_state()
 	_reset_swing_runtime_state()
+	_reset_climb_runtime_state()
 	_set_balance_presentation(false)
 	_set_hang_presentation(&"")
 	_set_swing_presentation(&"")
+	_set_climb_presentation(false)
 	if reason != &"jumped" and reason != &"dropped":
 		_clear_swing_backflip()
 	if active_trampoline != null:
@@ -648,6 +697,15 @@ func evaluate_station_offer(offer: ParkourStationOffer) -> ParkourStationEntryRe
 			if not _traversal_segment_clear(character.global_position, plan.target_feet, [], SWING_HANG_CAPSULE_HEIGHT):
 				return ParkourStationEntryResult.reject(&"blocked")
 			return ParkourStationEntryResult.accept()
+		ParkourStationOffer.Mode.CLIMB_TOWER:
+			var support := offer.support as ParkourClimbCapability
+			if support == null or not support.is_climb_ready():
+				return ParkourStationEntryResult.reject(&"invalid_support")
+			if climb_cooldown > 0.0:
+				return ParkourStationEntryResult.reject(&"cooldown")
+			if not support.is_actor_within_approach_bounds(offer.contact.actor_position):
+				return ParkourStationEntryResult.reject(&"out_of_range")
+			return ParkourStationEntryResult.accept()
 		_:
 			return ParkourStationEntryResult.reject(&"unsupported_mode")
 
@@ -675,6 +733,8 @@ func _physics_process(delta: float) -> void:
 	beam_cooldown = maxf(0.0, beam_cooldown - delta)
 	line_cooldown = maxf(0.0, line_cooldown - delta)
 	swing_cooldown = maxf(0.0, swing_cooldown - delta)
+	climb_cooldown = maxf(0.0, climb_cooldown - delta)
+	_climb_probe_timer = maxf(0.0, _climb_probe_timer - delta)
 	var was_in_exclusive_mode := get_movement_mode() != MOVEMENT_MODE_LOCOMOTION
 	var jump_pressed_now := character.was_jump_pressed_last_tick()
 	_update_active_station(delta)
@@ -687,8 +747,14 @@ func _physics_process(delta: float) -> void:
 	if not character.is_on_floor():
 		if is_perch_hold_pressed() and pole_cooldown <= 0.0:
 			_try_attract_midair_perch()
+			if has_active_station():
+				return
+		if climb_cooldown <= 0.0 and _try_mount_climb_tower(false, jump_pressed_now):
+			return
 		return
 	if _try_land_top_station():
+		return
+	if climb_cooldown <= 0.0 and _try_mount_climb_tower(true, jump_pressed_now):
 		return
 	if is_perch_hold_pressed() and beam_cooldown <= 0.0 and _try_mount_balance_rope_from_approach():
 		return
@@ -732,6 +798,8 @@ func _update_active_station(delta: float) -> void:
 		_update_sloth_line(delta)
 	elif _active_mode == int(ParkourStationOffer.Mode.ROPE_SWING):
 		_update_rope_swing(delta)
+	elif _active_mode == int(ParkourStationOffer.Mode.CLIMB_TOWER):
+		_update_climb_tower(delta)
 
 
 func _update_trampoline_compressing(delta: float, support: ParkourStationTrampolineSupport) -> void:
@@ -876,6 +944,8 @@ func _commit_station_offer(offer: ParkourStationOffer) -> bool:
 			return _commit_line_offer(offer, offer.support as ParkourStationLineSupport)
 		ParkourStationOffer.Mode.ROPE_SWING:
 			return _commit_swing_offer(offer, offer.support as ParkourStationSwingSupport)
+		ParkourStationOffer.Mode.CLIMB_TOWER:
+			return _commit_climb_offer(offer, offer.support as ParkourClimbCapability)
 	return false
 
 
@@ -1914,6 +1984,16 @@ func _set_aerial_flip_presentation(
 		presenter.call("set_aerial_flip_presentation", active, pitch_radians, progress, pivot_height)
 
 
+func _set_climb_presentation(active: bool, move_input: Vector2 = Vector2.ZERO, reaching: bool = false) -> void:
+	var presenter: Node = null
+	if not pose_receiver_owner_path.is_empty():
+		presenter = get_node_or_null(pose_receiver_owner_path)
+	elif is_instance_valid(character):
+		presenter = character.get_node_or_null("AnimationPresenter")
+	if is_instance_valid(presenter) and presenter.has_method("set_climb_presentation"):
+		presenter.call("set_climb_presentation", active, move_input, reaching)
+
+
 func _commit_line_offer(
 	offer: ParkourStationOffer,
 	support: ParkourStationLineSupport
@@ -2640,6 +2720,8 @@ func _on_character_motion_updated(state: ShCharacterSnapshot) -> void:
 	beam_cooldown = 0.0
 	line_cooldown = 0.0
 	swing_cooldown = 0.0
+	climb_cooldown = 0.0
+	_climb_probe_timer = 0.0
 	last_swing_release_kind = &""
 	trampoline_pump_tier = 0
 	trampoline_compression_duration = 0.0
@@ -2658,9 +2740,11 @@ func _on_character_motion_updated(state: ShCharacterSnapshot) -> void:
 	_reset_balance_runtime_state()
 	_reset_line_runtime_state()
 	_reset_swing_runtime_state()
+	_reset_climb_runtime_state()
 	_set_balance_presentation(false)
 	_set_hang_presentation(&"")
 	_set_swing_presentation(&"")
+	_set_climb_presentation(false)
 	_clear_swing_backflip()
 
 
@@ -2708,3 +2792,406 @@ func _find_station_scene_root() -> Node:
 	while cursor.get_parent() != null and cursor.get_parent() != get_tree().root:
 		cursor = cursor.get_parent()
 	return cursor
+
+
+func get_wall_climb_motion() -> WallClimbMotionScript:
+	return _wall_climb
+
+
+func _ensure_wall_climb_setup() -> bool:
+	if _wall_climb_configured:
+		return true
+	if not is_instance_valid(character):
+		return false
+	var collider := character.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collider == null:
+		return false
+	_wall_climb.setup(
+		character,
+		collider,
+		CLIMB_DEFAULT_LIMB_OFFSETS.duplicate(),
+		CLIMB_DEFAULT_LIMB_LENGTHS.duplicate(),
+		CLIMB_TOWER_BODY_INSET
+	)
+	_wall_climb_configured = true
+	return true
+
+
+func _reset_climb_runtime_state() -> void:
+	_wall_climb.reset()
+	_climb_mantling = false
+	_climb_mantle_elapsed = 0.0
+	_climb_mantle_start = Vector3.ZERO
+	_climb_mantle_end = Vector3.ZERO
+	_climb_mantle_facing = Vector3.FORWARD
+	_climb_release_velocity = Vector3.ZERO
+	_climb_release_position = Vector3.INF
+	_climb_pose_support_id = 0
+	_climb_entry_blend_elapsed = 0.0
+	_climb_entry_start_pos = Vector3.ZERO
+	_climb_logical_pos = Vector3.ZERO
+	_climb_display_pos = Vector3.ZERO
+	_climb_has_logical_pos = false
+
+
+func _try_mount_climb_tower(grounded: bool, manual_jump: bool) -> bool:
+	if not is_instance_valid(character) or _climb_probe_timer > 0.0:
+		return false
+	var registry := _get_station_registry()
+	if registry == null:
+		return false
+	var climb_caps := registry.get_climb_tower_capabilities()
+	if climb_caps.is_empty():
+		return false
+
+	var intent := character.get_intent_direction()
+	var approach := Vector3(intent.x, 0.0, intent.z)
+	if approach.length_squared() < 0.04:
+		if grounded and not manual_jump:
+			return false
+		approach = _actor_planar_forward()
+	else:
+		approach = approach.normalized()
+
+	var actor_pos := character.global_position
+	var best_cap: ParkourClimbCapability = null
+	var best_dist := INF
+	for node in climb_caps:
+		var cap := node as ParkourClimbCapability
+		if cap == null or not cap.is_actor_within_approach_bounds(actor_pos):
+			continue
+		var climb_root := cap.get_climb_root()
+		if climb_root == null:
+			continue
+		var to_tower := climb_root.global_position - actor_pos
+		to_tower.y = 0.0
+		if to_tower.length_squared() > 0.01 and approach.dot(to_tower.normalized()) < 0.25:
+			continue
+		var dist := to_tower.length()
+		if dist < best_dist:
+			best_dist = dist
+			best_cap = cap
+	if best_cap == null:
+		return false
+
+	_climb_probe_timer = CLIMB_TOWER_PROBE_INTERVAL
+	var opportunity := ParkourStationContact.Opportunity.APPROACH if grounded \
+		else ParkourStationContact.Opportunity.AIRBORNE_GRAB
+	var contact := capture_station_contact(
+		opportunity,
+		character.velocity.y,
+		grounded,
+		approach
+	)
+	var offer := best_cap.try_create_offer(contact)
+	if offer == null:
+		return false
+	var decision := request_station_entry(offer)
+	return decision.accepted
+
+
+func _commit_climb_offer(
+	offer: ParkourStationOffer,
+	support: ParkourClimbCapability
+) -> bool:
+	if offer == null or offer.contact == null or support == null or not support.is_climb_ready():
+		return false
+	if not is_instance_valid(character) or not _ensure_wall_climb_setup():
+		return false
+	var approach := offer.contact.approach_direction
+	approach.y = 0.0
+	if approach.length_squared() < 0.01:
+		approach = _actor_planar_forward()
+	else:
+		approach = approach.normalized()
+	var grounded := offer.contact.was_on_floor
+	var manual := character.was_jump_pressed_last_tick()
+	var saved_pos := character.global_position
+	if not _wall_climb.try_attach(approach, manual, grounded, INF, false):
+		return false
+	var attach_pos := character.global_position
+	character.global_position = saved_pos
+	if not character.begin_external_control(true, saved_pos):
+		_wall_climb.reset()
+		return false
+	var wall_normal: Vector3 = _wall_climb.frame.z
+	character.step_external_motion(saved_pos, Vector3.ZERO, -wall_normal, 0.0, true)
+	_active_mode = int(ParkourStationOffer.Mode.CLIMB_TOWER)
+	_active_support_ref = weakref(support)
+	_climb_mantling = false
+	_climb_mantle_elapsed = 0.0
+	_climb_release_velocity = Vector3.ZERO
+	_climb_release_position = Vector3.INF
+	_climb_pose_support_id = 0
+	_climb_entry_blend_elapsed = 0.0
+	_climb_entry_start_pos = saved_pos
+	_climb_logical_pos = attach_pos
+	_climb_display_pos = saved_pos
+	_climb_has_logical_pos = true
+	_set_climb_presentation(true, Vector2.ZERO, false)
+	_update_climb_pose_targets(support.get_climb_root())
+	station_entered.emit(ParkourStationOffer.Mode.CLIMB_TOWER, support)
+	return true
+
+
+func _climb_move_input_from_intent() -> Vector2:
+	if not is_instance_valid(character):
+		return Vector2.ZERO
+	var intent := character.get_intent_direction()
+	var planar := Vector3(intent.x, 0.0, intent.z)
+	if planar.length_squared() < 0.0004:
+		return Vector2.ZERO
+	var right := _wall_climb.frame.x
+	var outward := _wall_climb.frame.z
+	var move := Vector2(planar.dot(right), planar.dot(outward))
+	if move.length() > 1.0:
+		move = move.normalized()
+	return move
+
+
+func _try_begin_climb_summit_mantle() -> bool:
+	var lip := _wall_climb.find_mantle_edge(true)
+	if lip.is_empty():
+		return false
+	var landing: Vector3 = lip.get("landing", Vector3.INF)
+	if landing == Vector3.INF or not landing.is_finite():
+		return false
+	_climb_mantling = true
+	_climb_mantle_elapsed = 0.0
+	_climb_mantle_start = character.global_position
+	_climb_mantle_end = landing
+	var wall_normal: Vector3 = _wall_climb.frame.z
+	_climb_mantle_facing = -wall_normal if wall_normal.length_squared() > 0.01 else _actor_planar_forward()
+	_release_tracked_pose_tokens()
+	_wall_climb.reset()
+	return true
+
+
+func _update_climb_tower(delta: float) -> void:
+	var support := get_active_support() as ParkourClimbCapability
+	if support == null or not support.is_climb_ready():
+		release_active_station(&"support_lost")
+		return
+	if not character.is_external_control_active():
+		release_active_station(&"external_control_lost")
+		return
+
+	if _climb_mantling:
+		_climb_mantle_elapsed += delta
+		var t := clampf(_climb_mantle_elapsed / CLIMB_TOWER_MANTLE_DURATION, 0.0, 1.0)
+		var smooth := smoothstep(0.0, 1.0, t)
+		var arc := Vector3.UP * (sin(t * PI) * 0.22)
+		var pos := _climb_mantle_start.lerp(_climb_mantle_end, smooth) + arc
+		character.step_external_motion(pos, Vector3.ZERO, _climb_mantle_facing, 0.0, true)
+		_set_climb_presentation(true, Vector2(0.0, -1.0), true)
+		if t >= 1.0:
+			climb_cooldown = CLIMB_TOWER_COOLDOWN_SECONDS
+			_climb_release_velocity = Vector3.ZERO
+			_climb_release_position = _climb_mantle_end
+			release_active_station(&"topped_out")
+		return
+
+	if _climb_has_logical_pos:
+		character.global_position = _climb_logical_pos
+
+	var move := _climb_move_input_from_intent()
+	var jump_pressed := character.was_jump_pressed_last_tick()
+	var slide_pressed := character.was_slide_pressed_last_tick()
+
+	if slide_pressed:
+		climb_cooldown = CLIMB_TOWER_COOLDOWN_SECONDS
+		_climb_release_velocity = _wall_climb.frame.z * 1.10 + Vector3.DOWN * 0.50
+		_climb_release_position = Vector3.INF
+		release_active_station(&"dropped")
+		return
+
+	# Vertical movement requires explicit Space (Jump) with W (up) or S (down).
+	# Side-to-side A/D shuffles cleanly to the real ledge edge at full strength
+	# (even with an angled camera) and stops at the edge until Space is pressed.
+	var lateral_input := signf(move.x) if absf(move.x) >= 0.20 else 0.0
+	var tick_move := Vector2(lateral_input, 0.0)
+	var up_pressed := jump_pressed and move.y < -0.25
+	var down_pressed := jump_pressed and move.y > 0.25
+
+	if _wall_climb.is_lateral_gap_flight():
+		if jump_pressed or _wall_climb.is_lateral_gap_catch_ready():
+			var launch_sign := _wall_climb.get_lateral_gap_launch_sign()
+			var catch_x := lateral_input if absf(lateral_input) > 0.1 else launch_sign
+			_wall_climb.request_lateral_gap_two_hand_catch(Vector2(catch_x, 0.0))
+	elif up_pressed:
+		if not _wall_climb.try_jump(Vector2(0.0, -1.0)):
+			if _try_begin_climb_summit_mantle():
+				return
+			# Allow short 0.33 m upward ledge steps on W + Space.
+			tick_move = Vector2(0.0, -1.0)
+	elif down_pressed:
+		if not _wall_climb.try_jump(Vector2(0.0, 1.0)):
+			# Allow short downward ledge steps on S + Space.
+			tick_move = Vector2(0.0, 1.0)
+	elif jump_pressed:
+		if _wall_climb.has_pending_lateral_gap():
+			_wall_climb.try_start_pending_lateral_gap()
+		elif absf(lateral_input) > 0.25:
+			_wall_climb.try_jump(Vector2(lateral_input, 0.0))
+
+	var result := _wall_climb.tick(tick_move, delta, not jump_pressed)
+	if result == WallClimbMotionScript.Result.FALL:
+		climb_cooldown = CLIMB_TOWER_COOLDOWN_SECONDS
+		_climb_release_velocity = _wall_climb.outward_velocity
+		_climb_release_position = Vector3.INF
+		release_active_station(&"dropped")
+		return
+
+	if result == WallClimbMotionScript.Result.CAUGHT and up_pressed:
+		if _try_begin_climb_summit_mantle():
+			return
+
+	_climb_logical_pos = character.global_position
+	var display_pos := _climb_logical_pos
+	if _climb_entry_blend_elapsed < CLIMB_TOWER_CATCH_BLEND_DURATION:
+		_climb_entry_blend_elapsed = minf(_climb_entry_blend_elapsed + delta, CLIMB_TOWER_CATCH_BLEND_DURATION)
+		var blend_t := smoothstep(0.0, 1.0, _climb_entry_blend_elapsed / CLIMB_TOWER_CATCH_BLEND_DURATION)
+		display_pos = _climb_entry_start_pos.lerp(_climb_logical_pos, blend_t)
+	else:
+		var smooth_w := 1.0 - exp(-CLIMB_DISPLAY_SMOOTH_RATE * delta)
+		display_pos = _climb_display_pos.lerp(_climb_logical_pos, smooth_w)
+	_climb_display_pos = display_pos
+	character.global_position = display_pos
+
+	var normal := _wall_climb.get_presentation_normal()
+	var facing := -normal if normal.length_squared() > 0.01 else _actor_planar_forward()
+	character.step_external_motion(display_pos, _wall_climb.outward_velocity, facing, 0.0, true)
+	var reaching := _wall_climb.phase == WallClimbMotionScript.Phase.REACH \
+		or _wall_climb.phase == WallClimbMotionScript.Phase.JUMP \
+		or _wall_climb.phase == WallClimbMotionScript.Phase.CORNER
+	_set_climb_presentation(true, tick_move, reaching)
+	_update_climb_pose_targets(support.get_climb_root())
+
+
+func _find_lower_foot_ledge(
+	climb_root: Node3D,
+	foot_world: Vector3,
+	wall_normal: Vector3,
+	hand_y: float
+) -> Vector3:
+	if not is_instance_valid(character) or not character.is_inside_tree():
+		return Vector3.INF
+	var world := character.get_world_3d()
+	if world == null:
+		return Vector3.INF
+	var space := world.direct_space_state
+	if space == null:
+		return Vector3.INF
+	# Skip the overly-close ledge and raycast straight down along the ledge face
+	# to find the next comfortable lower foothold (0.52..1.05 m below hands).
+	var probe_xz := foot_world - wall_normal * 0.025
+	var top_y := minf(foot_world.y - 0.14, hand_y - CLIMB_MIN_HAND_FOOT_GAP)
+	var bottom_y := maxf(0.05, hand_y - CLIMB_SKIP_FOOT_SEARCH_DEPTH)
+	if top_y <= bottom_y:
+		return Vector3.INF
+	var query := PhysicsRayQueryParameters3D.create(
+		Vector3(probe_xz.x, top_y, probe_xz.z),
+		Vector3(probe_xz.x, bottom_y, probe_xz.z),
+		1,
+		[character.get_rid()]
+	)
+	query.collide_with_areas = false
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return Vector3.INF
+	var hit_normal: Vector3 = hit.get("normal", Vector3.ZERO)
+	if hit_normal.dot(Vector3.UP) < 0.75:
+		return Vector3.INF
+	var hit_pos: Vector3 = hit.get("position", Vector3.INF)
+	if hit_pos == Vector3.INF or not hit_pos.is_finite():
+		return Vector3.INF
+	var collider := hit.get("collider") as Node
+	if collider == null or (collider != climb_root and not climb_root.is_ancestor_of(collider)):
+		return Vector3.INF
+	return hit_pos
+
+
+func _update_climb_pose_targets(climb_root: Node3D) -> void:
+	var receiver := get_pose_receiver()
+	if receiver == null or not is_instance_valid(climb_root) or not climb_root.is_inside_tree():
+		return
+	var support_id := climb_root.get_instance_id()
+	var support_changed := support_id != _climb_pose_support_id
+	var support_inv := climb_root.global_transform.affine_inverse()
+	var frame := Engine.get_physics_frames()
+	var wall_normal := _wall_climb.get_presentation_normal()
+	var facing := -wall_normal if wall_normal.length_squared() > 0.01 else _actor_planar_forward()
+	var wall_right := _wall_climb.frame.x
+	var slots: Array[StringName] = [
+		ShSupportTarget.SLOT_LEFT_HAND,
+		ShSupportTarget.SLOT_RIGHT_HAND,
+		ShSupportTarget.SLOT_LEFT_FOOT,
+		ShSupportTarget.SLOT_RIGHT_FOOT,
+	]
+	var hand_y_sum := 0.0
+	var hand_count := 0
+	for h in 2:
+		var hc: Dictionary = _wall_climb.contacts[h] if h < _wall_climb.contacts.size() else {}
+		if not hc.is_empty() and hc.has("point"):
+			var hp: Vector3 = hc["point"]
+			if hp.is_finite():
+				hand_y_sum += hp.y
+				hand_count += 1
+	var avg_hand_y := hand_y_sum / float(hand_count) if hand_count > 0 else (character.global_position.y + 0.78)
+	var hand_forward := (facing * 0.90 - Vector3.UP * 0.44).normalized()
+	var hand_up := (Vector3.UP * 0.90 + wall_normal * 0.44).normalized()
+	var hand_basis := ShTwoBoneIK.basis_from_forward_up(hand_forward, hand_up)
+	var foot_basis := ShTwoBoneIK.basis_from_forward_up(facing, Vector3.UP)
+
+	for limb in 4:
+		var slot := slots[limb]
+		var contact: Dictionary = _wall_climb.contacts[limb] if limb < _wall_climb.contacts.size() else {}
+		if contact.is_empty() or not contact.has("point"):
+			_release_pose_slot(receiver, slot)
+			continue
+		var point_world: Vector3 = contact["point"]
+		if not point_world.is_finite():
+			_release_pose_slot(receiver, slot)
+			continue
+		var side_sign := -1.0 if limb % 2 == 0 else 1.0
+		var pole_world: Vector3
+		var world_basis: Basis
+		if limb < 2:
+			# Seat palm cleanly onto the front-top lip so fingers drape over the ledge.
+			point_world = point_world + wall_normal * 0.016 + Vector3.UP * 0.008
+			world_basis = hand_basis
+			pole_world = (Vector3.DOWN * 0.62 + wall_normal * 0.48 + wall_right * (side_sign * 0.62)).normalized()
+		else:
+			# If the lower ledge is too close to the hands, skip it for the next
+			# comfortable lower ledge so Chibi stays upright / semi-crunched.
+			if avg_hand_y - point_world.y < CLIMB_MIN_HAND_FOOT_GAP:
+				var lower_ledge := _find_lower_foot_ledge(climb_root, point_world, wall_normal, avg_hand_y)
+				if lower_ledge != Vector3.INF:
+					point_world = lower_ledge
+				else:
+					point_world.y = maxf(character.global_position.y + 0.06, avg_hand_y - CLIMB_FALLBACK_HAND_FOOT_GAP)
+			point_world = point_world + wall_normal * 0.015
+			world_basis = foot_basis
+			pole_world = (wall_normal * 0.82 + wall_right * (side_sign * 0.35) + Vector3.UP * 0.22).normalized()
+		var local_contact := support_inv * Transform3D(world_basis, point_world)
+		var pole_local := (support_inv.basis * pole_world).normalized()
+		var target := ShSupportTarget.new(
+			slot,
+			climb_root,
+			local_contact,
+			ShSupportTarget.Intent.LOCKED,
+			ShSupportTarget.Source.STATION,
+			0,
+			-1,
+			pole_local,
+			1.0
+		)
+		var token := int(_held_pose_tokens.get(slot, 0))
+		if not support_changed and token > 0 and receiver.slot_token(slot) == token:
+			receiver.update_target(slot, token, target)
+		else:
+			_release_pose_slot(receiver, slot)
+			var new_token := receiver.acquire(target, frame)
+			if new_token > 0:
+				_held_pose_tokens[slot] = new_token
+	_climb_pose_support_id = support_id

@@ -11,6 +11,7 @@ enum Mode {
 	SLOTH_LINE,
 	ZIP_LINE,
 	ROPE_SWING,
+	CLIMB_TOWER,
 }
 
 var mode: Mode = Mode.PERCH

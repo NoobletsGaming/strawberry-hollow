@@ -8,10 +8,12 @@ static var _scenes: Dictionary[int, ParkourStationRegistry] = {}
 
 const ROLE_BALANCE_ENDPOINT := 1
 const ROLE_PERCH_HOP_TARGET := 2
+const ROLE_CLIMB_TOWER := 4
 
 var _capabilities: Array[Node] = []
 var _balance_endpoints: Array[Node] = []
 var _perch_hop_targets: Array[Node] = []
+var _climb_towers: Array[Node] = []
 var _capabilities_by_support_body: Dictionary = {}
 var _pending_offers_by_actor: Dictionary = {}
 var _actor_interactors: Dictionary = {}
@@ -38,12 +40,16 @@ func register_capability(capability: Node, roles: int = 0) -> void:
 	if is_instance_valid(capability) and (roles & ROLE_PERCH_HOP_TARGET) != 0 \
 		and not _perch_hop_targets.has(capability):
 		_perch_hop_targets.append(capability)
+	if is_instance_valid(capability) and (roles & ROLE_CLIMB_TOWER) != 0 \
+		and not _climb_towers.has(capability):
+		_climb_towers.append(capability)
 
 
 func unregister_capability(capability: Node) -> void:
 	_capabilities.erase(capability)
 	_balance_endpoints.erase(capability)
 	_perch_hop_targets.erase(capability)
+	_climb_towers.erase(capability)
 
 
 func register_support_body(capability: ParkourStationCapability, body: PhysicsBody3D) -> void:
@@ -182,11 +188,16 @@ func get_perch_hop_capabilities() -> Array[Node]:
 	return _perch_hop_targets
 
 
+func get_climb_tower_capabilities() -> Array[Node]:
+	return _climb_towers
+
+
 func _clear(scene_id: int) -> void:
 	_scenes.erase(scene_id)
 	_capabilities.clear()
 	_balance_endpoints.clear()
 	_perch_hop_targets.clear()
+	_climb_towers.clear()
 	_capabilities_by_support_body.clear()
 	_pending_offers_by_actor.clear()
 	_actor_interactors.clear()

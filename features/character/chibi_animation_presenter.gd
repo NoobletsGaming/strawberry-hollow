@@ -271,6 +271,9 @@ var _aerial_flip_active := false
 var _aerial_flip_pitch := 0.0
 var _aerial_flip_progress := 0.0
 var _aerial_flip_pivot_height := 0.68
+var _climb_pose_active := false
+var _climb_move_input := Vector2.ZERO
+var _climb_reaching := false
 var _pivot_override_active := false
 
 
@@ -337,6 +340,22 @@ func set_aerial_flip_presentation(
 	_aerial_flip_pitch = pitch_radians if is_finite(pitch_radians) else 0.0
 	_aerial_flip_progress = clampf(progress, 0.0, 1.0) if is_finite(progress) else 0.0
 	_aerial_flip_pivot_height = clampf(pivot_height, 0.25, 1.20) if is_finite(pivot_height) else 0.68
+
+
+## Optional posture override for wall climbing when an external climb controller
+## drives hand and foot contacts on a vertical surface.
+func set_climb_presentation(
+	active: bool,
+	move_input: Vector2 = Vector2.ZERO,
+	reaching: bool = false
+) -> void:
+	_climb_pose_active = active
+	if not active:
+		_climb_move_input = Vector2.ZERO
+		_climb_reaching = false
+		return
+	_climb_move_input = move_input if move_input.is_finite() else Vector2.ZERO
+	_climb_reaching = reaching
 
 
 func _ready() -> void:
@@ -570,6 +589,9 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		desired_state = &"RopeSwingBack"
 	elif not _swing_pose_mode.is_empty() and local_animation_library.has_animation(&"RopeSwing"):
 		desired_state = &"RopeSwing"
+	elif _climb_pose_active:
+		# Stay upright while ShPoseReceiver reaches arms up onto the masonry holds.
+		desired_state = &"Locomotion"
 	elif not state.grounded:
 		if _aerial_flip_active:
 			desired_state = &"Fall"

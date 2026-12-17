@@ -93,6 +93,11 @@ surface, as the stock trampoline does.
   origin. Configure **Rope Length**, **Max Swing Angle Deg**, **Swing Pump
   Accel**, and **Launch Boost Up**. The capability supplies the cable, handle,
   and grab trigger. The stock `ParkourRopeSwing` scene adapter inherits it.
+- **Climb tower** — Instance `features/stations/climb_tower/climb_tower.tscn`
+  in any level. It builds the four-face masonry holds and attaches
+  `ParkourClimbCapability` automatically so `ParkourStationInteractor` discovers
+  and climbs it on New Chibi while preserving `get_climb_capability()` for the
+  legacy runner.
 
 All capabilities inherit **Enabled**, **Priority**, **Support Body**, and
 optional **Support Shape** from `ParkourStationCapability`. Stock beam and
