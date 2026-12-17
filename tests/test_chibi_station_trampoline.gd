@@ -103,6 +103,7 @@ func _run_bare_character_suite() -> void:
 		and interactor.trampoline_phase == InteractorScript.TrampolinePhase.NONE,
 		"Interactor starts idle with no active station")
 
+	_test_visible_pad_at_compression(trampoline)
 	await _test_bare_three_stage_pumping(character, interactor, trampoline)
 	await _test_bare_mid_compression_cancel(character, interactor, trampoline)
 	await _test_bare_midair_cancel(character, interactor, trampoline)
@@ -121,6 +122,66 @@ func _run_bare_character_suite() -> void:
 	current_scene = null
 	await process_frame
 	await process_frame
+
+
+func _test_visible_pad_at_compression(trampoline: ParkourTrampoline) -> void:
+	# Test the rendered triangles, including the frame, from above the actual pad.
+	# A solid frame can hide a depressed pad even when its collision is correct.
+	var pad := trampoline.get("_pad_mesh") as MeshInstance3D
+	if pad == null or not pad.mesh is CylinderMesh:
+		_check(false, "Trampoline exposes a visible cylindrical pad")
+		return
+	var pad_mesh := pad.mesh as CylinderMesh
+	var visible_meshes: Array[MeshInstance3D] = []
+	for node in trampoline.find_children("*", "MeshInstance3D", true, false):
+		var instance := node as MeshInstance3D
+		if instance.mesh != null and instance.is_visible_in_tree():
+			visible_meshes.append(instance)
+	for depth: float in [0.0, 0.13, 0.26, 0.0]:
+		trampoline.set_compression_depth(depth)
+		var samples := 0
+		var obstructed := 0
+		for radius_fraction: float in [0.12, 0.45, 0.75, 0.97]:
+			for sector in 16:
+				var angle := TAU * (float(sector) + 0.31) / 16.0
+				var radius := pad_mesh.top_radius * radius_fraction
+				var point := pad.to_global(Vector3(cos(angle) * radius, 0.0, sin(angle) * radius))
+				var nearest := _top_visible_mesh(visible_meshes, point)
+				samples += 1
+				if nearest != pad:
+					obstructed += 1
+		_check(obstructed == 0, "Visible pad is unobstructed at %.2fm compression (%d/%d blocked)"
+			% [depth, obstructed, samples])
+		if is_equal_approx(depth, 0.26):
+			var visible_rim := 0
+			for sector in 16:
+				var angle := TAU * (float(sector) + 0.31) / 16.0
+				var point := trampoline.to_global(Vector3(cos(angle) * 1.15, 0.0, sin(angle) * 1.15))
+				var nearest := _top_visible_mesh(visible_meshes, point)
+				if nearest != null and nearest != pad:
+					visible_rim += 1
+			_check(visible_rim == 16, "Frame remains visible around the compressed pad (%d/16)" % visible_rim)
+
+
+func _top_visible_mesh(meshes: Array[MeshInstance3D], point: Vector3) -> MeshInstance3D:
+	var start := point + Vector3.UP * 2.0
+	var end := point - Vector3.UP * 2.0
+	var best_height := -INF
+	var best: MeshInstance3D = null
+	for instance in meshes:
+		var local_start := instance.to_local(start)
+		var local_end := instance.to_local(end)
+		var faces := instance.mesh.get_faces()
+		for i in range(0, faces.size(), 3):
+			var hit: Variant = Geometry3D.segment_intersects_triangle(
+				local_start, local_end, faces[i], faces[i + 1], faces[i + 2])
+			if hit == null:
+				continue
+			var world_hit := instance.to_global(hit as Vector3)
+			if world_hit.y > best_height:
+				best_height = world_hit.y
+				best = instance
+	return best
 
 
 func _test_bare_three_stage_pumping(

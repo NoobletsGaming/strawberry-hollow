@@ -16,6 +16,11 @@ var _compression_depth: float = 0.0
 const PAD_RADIUS := 0.98
 const PAD_TOP := 0.32
 const LANDING_HEIGHT_TOLERANCE := 0.08
+const FRAME_SEGMENTS := 64
+const FRAME_INNER_BOTTOM := 1.055
+const FRAME_INNER_TOP := 1.11
+
+static var _frame_mesh: ArrayMesh
 
 
 func creates_support_collision_at_runtime() -> bool:
@@ -39,12 +44,9 @@ func _build_trampoline() -> void:
 	frame.add_child(fcol)
 
 	var ring := MeshInstance3D.new()
-	var rm := CylinderMesh.new()
-	rm.top_radius = 1.18
-	rm.bottom_radius = 1.24
-	rm.height = 0.24
-	ring.mesh = rm
-	ring.position = Vector3(0.0, 0.12, 0.0)
+	if _frame_mesh == null:
+		_frame_mesh = _make_frame_mesh()
+	ring.mesh = _frame_mesh
 	var rmat: Material = frame_material
 	if rmat == null:
 		var default_frame := StandardMaterial3D.new()
@@ -89,6 +91,60 @@ func _build_trampoline() -> void:
 		top_material = default_pad
 	_pad_mesh.material_override = top_material
 	add_child(_pad_mesh)
+
+
+## The sloped inner wall leaves room for the expanded pad at full compression
+## and during the brief rebound squish. The closed bottom covers the gap below it.
+static func _make_frame_mesh() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_frame_strip(surface, 1.24, 0.0, 1.18, 0.24, Vector2(1.0, 0.25))
+	_add_frame_strip(surface, 1.18, 0.24, FRAME_INNER_TOP, 0.24, Vector2(0.0, 1.0))
+	_add_frame_strip(surface, FRAME_INNER_TOP, 0.24, FRAME_INNER_BOTTOM, 0.0,
+		Vector2(-1.0, (FRAME_INNER_TOP - FRAME_INNER_BOTTOM) / 0.24))
+	for i in FRAME_SEGMENTS:
+		var a := TAU * float(i) / FRAME_SEGMENTS
+		var b := TAU * float((i + 1) % FRAME_SEGMENTS) / FRAME_SEGMENTS
+		var dir_a := Vector3(cos(a), 0.0, sin(a))
+		var dir_b := Vector3(cos(b), 0.0, sin(b))
+		for point in [dir_a * FRAME_INNER_BOTTOM, dir_b * FRAME_INNER_BOTTOM, Vector3.ZERO]:
+			surface.set_normal(Vector3.UP)
+			surface.set_uv(_frame_planar_uv(point))
+			surface.add_vertex(point)
+		for point in [dir_b * 1.24, dir_a * 1.24, Vector3.ZERO]:
+			surface.set_normal(Vector3.DOWN)
+			surface.set_uv(_frame_planar_uv(point))
+			surface.add_vertex(point)
+	surface.index()
+	return surface.commit()
+
+
+static func _add_frame_strip(surface: SurfaceTool, radius_a: float, height_a: float,
+		radius_b: float, height_b: float, radial_normal: Vector2) -> void:
+	for i in FRAME_SEGMENTS:
+		var a := TAU * float(i) / FRAME_SEGMENTS
+		var b := TAU * float((i + 1) % FRAME_SEGMENTS) / FRAME_SEGMENTS
+		var dir_a := Vector3(cos(a), 0.0, sin(a))
+		var dir_b := Vector3(cos(b), 0.0, sin(b))
+		var normal_a := (dir_a * radial_normal.x + Vector3.UP * radial_normal.y).normalized()
+		var normal_b := (dir_b * radial_normal.x + Vector3.UP * radial_normal.y).normalized()
+		var points := [dir_a * radius_a + Vector3.UP * height_a,
+			dir_b * radius_a + Vector3.UP * height_a,
+			dir_b * radius_b + Vector3.UP * height_b,
+			dir_a * radius_b + Vector3.UP * height_b]
+		var normals := [normal_a, normal_b, normal_b, normal_a]
+		var u_a := float(i) / FRAME_SEGMENTS
+		var u_b := float(i + 1) / FRAME_SEGMENTS
+		var uvs := [Vector2(u_a, 1.0 - height_a / 0.24), Vector2(u_b, 1.0 - height_a / 0.24),
+			Vector2(u_b, 1.0 - height_b / 0.24), Vector2(u_a, 1.0 - height_b / 0.24)]
+		for corner in [0, 1, 2, 0, 2, 3]:
+			surface.set_normal(normals[corner])
+			surface.set_uv(_frame_planar_uv(points[corner]) if is_equal_approx(height_a, height_b) else uvs[corner])
+			surface.add_vertex(points[corner])
+
+
+static func _frame_planar_uv(point: Vector3) -> Vector2:
+	return Vector2(point.x, point.z) / 2.48 + Vector2.ONE * 0.5
 
 
 func get_compression_depth() -> float:
