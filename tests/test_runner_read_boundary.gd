@@ -3,7 +3,9 @@ extends "res://tests/sandboxed_test.gd"
 ## that still needs commands, presentation, components or hierarchy is listed
 ## by exact file and member below; new direct reads must move to get_read_view().
 
-const SOURCE_ROOTS := ["res://features/", "res://levels/", "res://ui/", "res://settings/"]
+const SOURCE_ROOTS := [
+	"res://features/", "res://levels/", "res://ui/", "res://settings/", "res://addons/sh_stations/"
+]
 const RUNNER_ROOT := "res://features/runner/"
 const CONTROLLER_SCRIPT := "res://features/runner/movement/parkour_controller.gd"
 const WORLD_SKY_SCRIPT := "res://features/sky/world_sky.gd"
@@ -33,8 +35,6 @@ const LEGACY_ALLOWLIST := {
 	],
 	"features/sky/debug/sky_preview.gd": ["chibi_input", "touch_hud"],
 	"features/sky/world_sky.gd": ["camera_ctrl", "group:player"],
-	"features/stations/line/parkour_line_capability.gd": ["capture_station_contact"],
-	"features/stations/swing/parkour_rope_swing_capability.gd": ["capture_station_contact"],
 	"features/vegetation/plant_response/plant_proximity_response.gd": ["config", "global_basis", "wind_field"],
 	"features/vegetation/reactive_grass/reactive_grass_interaction.gd": ["add_child", "get_global_transform_interpolated"],
 	"features/environment/woodland/ambient_breeze_modifier.gd": ["global_basis", "scarf_glide_phase", "wind_velocity"],
@@ -229,7 +229,7 @@ func _runner_aliases(path: String, lines: PackedStringArray) -> Dictionary:
 			aliases[match.get_string(1)] = true
 		for match: RegExMatch in _regex_matches(code,
 				"\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*(?:Node3D|CharacterBody3D|PhysicsBody3D)\\b"):
-			if match.get_string(1) in ["runner", "_runner", "runner_body", "_tracked_player"]:
+			if match.get_string(1) in ["runner", "_runner", "runner_body"]:
 				aliases[match.get_string(1)] = true
 		for match: RegExMatch in _regex_matches(code,
 				"(?:var\\s+|@export\\s+var\\s+|@onready\\s+var\\s+)([A-Za-z_][A-Za-z0-9_]*)\\s*(?::[^=]+)?(?::=|=).*get_(?:first_node|nodes)_in_group\\s*\\(\\s*&?[\\\"']player[\\\"']"):

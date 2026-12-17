@@ -2,7 +2,7 @@ class_name ParkourBalanceBehavior
 extends ParkourStationBehavior
 
 ## Beam and rope share actor-local footing, entry blending and movement rules.
-const Footing := preload("res://features/stations/balance/balance_footing.gd")
+const Footing := preload("res://addons/sh_stations/balance/balance_footing.gd")
 const BALANCE_COOLDOWN_SECONDS := 0.35
 const BALANCE_WALK_SPEED := 1.70
 const BALANCE_INPUT_THRESHOLD := 0.12

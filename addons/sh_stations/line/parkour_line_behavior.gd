@@ -188,7 +188,7 @@ func committed(raw_support: ParkourStationSupport) -> void:
 	var support := raw_support as ParkourStationLineSupport
 	support.notify_rider_attach(progress)
 	_attached = true
-	interactor.set_hang_presentation(&"zip_glide" if _is_zip else &"sloth_hang", zip_swing_amount)
+	interactor.set_hang_presentation(&"zip" if _is_zip else &"sloth", zip_swing_amount)
 	_update_line_pose_targets(support, _is_zip)
 
 
@@ -296,7 +296,7 @@ func _update_zip_line(delta: float, support: ParkourStationLineSupport) -> void:
 	support.set_rider_progress(progress)
 	zip_swing_amount = _compute_zip_swing_amount(progress)
 	character.step_external_motion(next_feet, line_xz * zip_speed, line_xz, 0.0, false)
-	interactor.set_hang_presentation(&"zip_glide", zip_swing_amount)
+	interactor.set_hang_presentation(&"zip", zip_swing_amount)
 	_update_line_pose_targets(support, true)
 
 
@@ -351,9 +351,9 @@ func _update_sloth_line(delta: float, support: ParkourStationLineSupport) -> voi
 	var crawling := absf(step_dir) > 0.5
 	if crawling:
 		_crawl_phase = fposmod(_crawl_phase + (SLOTH_CRAWL_SPEED * delta) / SLOTH_CRAWL_CYCLE_METRES, 1.0)
-		interactor.set_hang_presentation(&"sloth_crawl", _crawl_phase)
+		interactor.set_hang_presentation(&"crawl", _crawl_phase)
 	else:
-		interactor.set_hang_presentation(&"sloth_hang")
+		interactor.set_hang_presentation(&"sloth")
 	character.step_external_motion(next_feet, line_xz * (step_dir * SLOTH_CRAWL_SPEED), face, 0.0, false)
 	_update_line_pose_targets(support, false)
 

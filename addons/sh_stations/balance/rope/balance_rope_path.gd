@@ -35,7 +35,7 @@ static func validation_error(anchors: PackedVector3Array) -> String:
 		if i >= 2 and absf(_axis(anchors[i - 2], anchors[i - 1]).signed_angle_to(
 			_axis(anchors[i - 1], anchors[i]), Vector3.UP
 		)) > MAX_TURN:
-			return "Open the turn to give Chibi room around the post."
+			return "Open the turn to give the actor room around the post."
 	return ""
 
 

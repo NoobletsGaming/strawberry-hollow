@@ -8,20 +8,6 @@ signal station_entered(mode: ParkourStationOffer.Mode, support: ParkourStationSu
 signal station_released(mode: ParkourStationOffer.Mode, reason: StringName)
 signal station_offer_rejected(offer: ParkourStationOffer, reason: StringName)
 
-enum TrampolinePhase {
-	NONE,
-	COMPRESSING,
-	REBOUND_CANCEL,
-	AIRBORNE,
-}
-
-enum PerchPhase {
-	NONE,
-	ATTRACTING,
-	PERCHING,
-	HOPPING,
-}
-
 const NO_ACTIVE_MODE := -1
 const TRAVERSAL_CONTACT_SLOP := 0.02
 const TRAVERSAL_PATH_SECTIONS := 6
@@ -37,7 +23,6 @@ const MOVEMENT_MODE_SLOTH_LINE := &"RopeLine"
 const MOVEMENT_MODE_ROPE_SWING := &"RopeSwing"
 
 @export var character_path: NodePath
-@export var pose_receiver_owner_path: NodePath
 @export var enabled: bool = true:
 	set(value):
 		enabled = value
@@ -45,113 +30,6 @@ const MOVEMENT_MODE_ROPE_SWING := &"RopeSwing"
 			release_active_station(&"disabled")
 
 var character: ShCharacter3D
-var _trampoline := ParkourTrampolineBehavior.new()
-var _perch := ParkourPerchBehavior.new()
-var _balance := ParkourBalanceBehavior.new()
-var _line := ParkourLineBehavior.new()
-var _swing := ParkourSwingBehavior.new()
-var trampoline_cooldown: float:
-	get:
-		return _trampoline.cooldown
-	set(value):
-		_trampoline.cooldown = value
-var pole_cooldown: float:
-	get: return _perch.cooldown
-	set(value): _perch.cooldown = value
-var beam_cooldown: float:
-	get: return _balance.cooldown
-	set(value): _balance.cooldown = value
-var balance_progress: float:
-	get: return _balance.progress
-	set(value): _balance.progress = value
-var balance_direction: float:
-	get: return _balance.direction
-	set(value): _balance.direction = value
-var line_cooldown: float:
-	get: return _line.cooldown
-	set(value): _line.cooldown = value
-var line_progress: float:
-	get: return _line.progress
-	set(value): _line.progress = value
-var line_distance: float:
-	get: return _line.distance
-	set(value): _line.distance = value
-var line_length: float:
-	get: return _line.length
-	set(value): _line.length = value
-var zip_speed: float:
-	get: return _line.zip_speed
-	set(value): _line.zip_speed = value
-var zip_swing_amount: float:
-	get: return _line.zip_swing_amount
-	set(value): _line.zip_swing_amount = value
-var swing_cooldown: float:
-	get: return _swing.swing_cooldown
-	set(value): _swing.swing_cooldown = value
-var swing_angle: float:
-	get: return _swing.swing_angle
-	set(value): _swing.swing_angle = value
-var swing_angular_velocity: float:
-	get: return _swing.swing_angular_velocity
-	set(value): _swing.swing_angular_velocity = value
-var swing_backflip_active: bool:
-	get: return _swing.swing_backflip_active
-var swing_backflip_progress: float:
-	get: return _swing.swing_backflip_progress
-	set(value): _swing.swing_backflip_progress = value
-var last_swing_release_kind: StringName:
-	get: return _swing.last_swing_release_kind
-	set(value): _swing.last_swing_release_kind = value
-var super_bounce_active: bool:
-	get:
-		return _trampoline.super_bounce_active
-	set(value):
-		_trampoline.super_bounce_active = value
-var super_bounce_grace_timer: float:
-	get:
-		return _trampoline.super_bounce_grace_timer
-	set(value):
-		_trampoline.super_bounce_grace_timer = value
-var last_trampoline_velocity: float:
-	get:
-		return _trampoline.last_velocity
-	set(value):
-		_trampoline.last_velocity = value
-var last_trampoline_super_mult: float:
-	get:
-		return _trampoline.last_super_mult
-	set(value):
-		_trampoline.last_super_mult = value
-var trampoline_phase: TrampolinePhase:
-	get:
-		return _trampoline.phase() as TrampolinePhase
-var trampoline_pump_tier: int:
-	get:
-		return _trampoline.pump_tier
-	set(value):
-		_trampoline.pump_tier = value
-var trampoline_compression_duration: float:
-	get:
-		return _trampoline.compression_duration
-	set(value):
-		_trampoline.compression_duration = value
-var trampoline_compression_depth: float:
-	get:
-		return _trampoline.compression_depth
-	set(value):
-		_trampoline.compression_depth = value
-var trampoline_compression_progress: float:
-	get:
-		return _trampoline.compression_progress
-	set(value):
-		_trampoline.compression_progress = value
-var perch_phase: PerchPhase:
-	get: return _perch.phase as PerchPhase
-var perch_hold_time: float:
-	get: return _perch.hold_time
-var perch_crunch_load: float:
-	get: return _perch.crunch_load
-
 var _contacts := ParkourStationContacts.new()
 var contacts: ParkourStationContacts:
 	get:
@@ -171,16 +49,6 @@ var _traversal_capsule: CapsuleShape3D = CapsuleShape3D.new()
 var _last_station_entry_physics_frame: int = -1
 var _pose_receiver_override: ShPoseReceiver
 var _has_pose_receiver_override: bool = false
-
-
-func _init() -> void:
-	register_behavior(ParkourStationOffer.Mode.TRAMPOLINE, _trampoline)
-	register_behavior(ParkourStationOffer.Mode.PERCH, _perch)
-	register_behavior(ParkourStationOffer.Mode.BALANCE_BEAM, _balance)
-	register_behavior(ParkourStationOffer.Mode.BALANCE_ROPE, _balance)
-	register_behavior(ParkourStationOffer.Mode.SLOTH_LINE, _line)
-	register_behavior(ParkourStationOffer.Mode.ZIP_LINE, _line)
-	register_behavior(ParkourStationOffer.Mode.ROPE_SWING, _swing)
 
 
 ## Register an actor-local behavior. Replacement is explicit and only allowed
@@ -231,8 +99,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	for behavior: ParkourStationBehavior in _input_recipients():
-		behavior.clear_input()
+	_clear_input()
 	release_active_station(&"exited_tree")
 	_contacts.release_all()
 	if is_instance_valid(character) and _station_registry != null:
@@ -242,53 +109,43 @@ func _exit_tree() -> void:
 	_station_registry = null
 
 
-## Grip remains shared by balance and swing if the perch behavior is replaced.
-func _input_recipients() -> Array[ParkourStationBehavior]:
-	var recipients := _owned_behaviors.duplicate()
-	if not recipients.has(_perch):
-		recipients.append(_perch)
-	return recipients
+var _grip_pressed := false
 
 
 func _input(event: InputEvent) -> void:
-	for behavior: ParkourStationBehavior in _input_recipients():
+	for behavior: ParkourStationBehavior in _owned_behaviors:
 		behavior.handle_input(event)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		for behavior: ParkourStationBehavior in _input_recipients():
-			behavior.clear_input()
+		_clear_input()
 
 
-func is_perch_hold_pressed() -> bool:
-	return _perch.is_hold_pressed()
+func _clear_input() -> void:
+	_grip_pressed = false
+	for behavior: ParkourStationBehavior in _owned_behaviors:
+		behavior.clear_input()
+	_clear_adapter_input()
 
 
-func is_left_shift_pressed() -> bool:
-	return _perch.is_left_shift_pressed()
+func _clear_adapter_input() -> void:
+	pass
+
+
+## Supply the caller's grip action before the next physics tick.
+func set_grip_pressed(pressed: bool) -> void:
+	_grip_pressed = pressed
 
 
 func is_grip_hold_pressed() -> bool:
-	return is_perch_hold_pressed()
+	return _grip_pressed
 
 
 func has_balance_footing() -> bool:
 	return (_active_mode == int(ParkourStationOffer.Mode.BALANCE_BEAM)
 		or _active_mode == int(ParkourStationOffer.Mode.BALANCE_ROPE)) \
 		and get_active_support() != null
-
-
-func set_touch_perch_hold(held: bool) -> void:
-	_perch.set_touch_hold(held)
-
-
-func set_perch_hold_override(held: bool) -> void:
-	_perch.set_hold_override(held)
-
-
-func clear_perch_hold_override() -> void:
-	_perch.clear_hold_override()
 
 
 func has_active_station() -> bool:
@@ -313,17 +170,9 @@ func get_movement_mode() -> StringName:
 	return behavior.movement_mode() if behavior != null else MOVEMENT_MODE_LOCOMOTION
 
 
+## Bind an optional pose receiver using set_pose_receiver().
 func get_pose_receiver() -> ShPoseReceiver:
-	if _has_pose_receiver_override:
-		return _pose_receiver_override
-	var owner_node: Node = null
-	if not pose_receiver_owner_path.is_empty():
-		owner_node = get_node_or_null(pose_receiver_owner_path)
-	elif is_instance_valid(character):
-		owner_node = character.get_node_or_null("AnimationPresenter")
-	if is_instance_valid(owner_node):
-		return owner_node.get("pose_receiver") as ShPoseReceiver
-	return null
+	return _pose_receiver_override
 
 
 func set_pose_receiver(receiver: ShPoseReceiver) -> void:
@@ -534,53 +383,25 @@ func planar_direction(delta_vec: Vector3) -> Vector3:
 	return planar.normalized() if planar.length_squared() > 0.0001 else Vector3.ZERO
 
 
-func set_balance_presentation(active: bool, walk_phase: float = -1.0) -> void:
-	var presenter: Node = null
-	if not pose_receiver_owner_path.is_empty():
-		presenter = get_node_or_null(pose_receiver_owner_path)
-	elif is_instance_valid(character):
-		presenter = character.get_node_or_null("AnimationPresenter")
-	if is_instance_valid(presenter) and presenter.has_method("set_balance_presentation"):
-		presenter.call("set_balance_presentation", active, walk_phase)
+## Override these hooks to integrate a game's presentation system.
+func set_balance_presentation(_active: bool, _walk_phase: float = -1.0) -> void:
+	pass
 
 
-func set_hang_presentation(mode: StringName = &"", phase_or_swing: float = 0.0) -> void:
-	var presenter: Node = null
-	if not pose_receiver_owner_path.is_empty():
-		presenter = get_node_or_null(pose_receiver_owner_path)
-	elif is_instance_valid(character):
-		presenter = character.get_node_or_null("AnimationPresenter")
-	if is_instance_valid(presenter) and presenter.has_method("set_hang_presentation"):
-		presenter.call("set_hang_presentation", mode, phase_or_swing)
+func set_hang_presentation(_mode: StringName = &"", _phase_or_swing: float = 0.0) -> void:
+	pass
 
 
 func set_swing_presentation(
-	mode: StringName = &"",
-	lean_radians: float = 0.0,
-	pump_sample: Vector2 = Vector2.ZERO
+	_mode: StringName = &"", _lean_radians: float = 0.0, _pump_sample: Vector2 = Vector2.ZERO
 ) -> void:
-	var presenter: Node = null
-	if not pose_receiver_owner_path.is_empty():
-		presenter = get_node_or_null(pose_receiver_owner_path)
-	elif is_instance_valid(character):
-		presenter = character.get_node_or_null("AnimationPresenter")
-	if is_instance_valid(presenter) and presenter.has_method("set_swing_presentation"):
-		presenter.call("set_swing_presentation", mode, lean_radians, pump_sample)
+	pass
 
 
 func set_aerial_flip_presentation(
-	active: bool,
-	pitch_radians: float = 0.0,
-	progress: float = 0.0,
-	pivot_height: float = 0.68
+	_active: bool, _pitch_radians: float = 0.0, _progress: float = 0.0, _pivot_height: float = 0.68
 ) -> void:
-	var presenter: Node = null
-	if not pose_receiver_owner_path.is_empty():
-		presenter = get_node_or_null(pose_receiver_owner_path)
-	elif is_instance_valid(character):
-		presenter = character.get_node_or_null("AnimationPresenter")
-	if is_instance_valid(presenter) and presenter.has_method("set_aerial_flip_presentation"):
-		presenter.call("set_aerial_flip_presentation", active, pitch_radians, progress, pivot_height)
+	pass
 
 
 func traversal_segment_clear(
@@ -733,7 +554,6 @@ func _resolve_character() -> void:
 	if parent_character != null:
 		character = parent_character
 		return
-	character = parent.get_node_or_null("Chibi") as ShCharacter3D
 
 
 func _get_station_registry() -> ParkourStationRegistry:

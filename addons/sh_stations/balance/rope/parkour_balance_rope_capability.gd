@@ -12,7 +12,7 @@ const DEFAULT_LANDING_EXTRA_REACH := 0.055
 const DEFAULT_ENDPOINT_HEIGHT_TOLERANCE := 0.10
 const DEFAULT_MIN_APPROACH_DOT := 0.45
 const DEFAULT_MAX_LANDING_IMPACT_SPEED := 1.5
-const ROUTE_GEOMETRY := preload("res://features/stations/balance/rope/balance_rope_path.gd")
+const ROUTE_GEOMETRY := preload("res://addons/sh_stations/balance/rope/balance_rope_path.gd")
 
 @export var ordered_post_paths: Array[NodePath] = []
 @export var attachment_offsets: PackedVector3Array = PackedVector3Array()

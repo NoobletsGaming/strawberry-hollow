@@ -155,7 +155,7 @@ func evaluate(offer: ParkourStationOffer) -> ParkourStationEntryResult:
 	var support := offer.support as ParkourStationPerchSupport
 	if support == null:
 		return ParkourStationEntryResult.reject(&"invalid_support")
-	if not is_hold_pressed():
+	if not interactor.is_grip_hold_pressed():
 		return ParkourStationEntryResult.reject(&"hold_not_pressed")
 	if cooldown > 0.0:
 		return ParkourStationEntryResult.reject(&"cooldown")
@@ -235,7 +235,7 @@ func committed(support: ParkourStationSupport) -> void:
 
 func try_airborne_entry(registry: ParkourStationRegistry) -> bool:
 	if is_instance_valid(character) and not character.is_on_floor() and cooldown <= 0.0 \
-		and is_hold_pressed():
+		and interactor.is_grip_hold_pressed():
 		return _try_attract_midair_perch(registry)
 	return false
 
@@ -564,55 +564,6 @@ func _build_perch_foot_locals(
 
 
 
-var _left_shift_key_down := false
-var _gamepad_perch_hold_down := false
-var _touch_perch_hold_down := false
-var _perch_hold_override := false
-var _has_perch_hold_override := false
-
-
-func handle_input(event: InputEvent) -> void:
-	if event is InputEventKey:
-		var key_event := event as InputEventKey
-		if (key_event.physical_keycode == KEY_SHIFT or key_event.keycode == KEY_SHIFT) \
-			and key_event.location == KEY_LOCATION_LEFT:
-			_left_shift_key_down = key_event.pressed
-	elif event is InputEventJoypadButton:
-		var button_event := event as InputEventJoypadButton
-		if button_event.button_index == JOY_BUTTON_LEFT_SHOULDER:
-			_gamepad_perch_hold_down = button_event.pressed
-
-
-func is_hold_pressed() -> bool:
-	if _has_perch_hold_override:
-		return _perch_hold_override
-	return _left_shift_key_down or _gamepad_perch_hold_down or _touch_perch_hold_down
-
-
-func is_left_shift_pressed() -> bool:
-	return _left_shift_key_down
-
-
-func set_touch_hold(held: bool) -> void:
-	_touch_perch_hold_down = held
-
-
-func set_hold_override(held: bool) -> void:
-	_has_perch_hold_override = true
-	_perch_hold_override = held
-
-
-func clear_hold_override() -> void:
-	_has_perch_hold_override = false
-	_perch_hold_override = false
-
-
-func clear_hold_inputs() -> void:
-	_left_shift_key_down = false
-	_gamepad_perch_hold_down = false
-	_touch_perch_hold_down = false
-
-
 func _update_pole_hop(delta: float) -> void:
 	var source := _resolve_perch_ref(_pole_hop_source_ref)
 	var target := _resolve_perch_ref(_pole_hop_target_ref)
@@ -678,7 +629,3 @@ func _update_perch_pose_targets(support: ParkourStationPerchSupport) -> void:
 	for slot: StringName in [ShSupportTarget.SLOT_LEFT_FOOT, ShSupportTarget.SLOT_RIGHT_FOOT]:
 		interactor.contacts.set_target(slot, support_node, locals[slot] as Transform3D)
 	_perch_pose_facing = forward
-
-
-func clear_input() -> void:
-	clear_hold_inputs()

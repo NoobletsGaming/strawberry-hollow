@@ -655,7 +655,7 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 		root.add_child(player)
 
-		var station_interactor_script := load("res://features/stations/core/parkour_station_interactor.gd") as Script
+		var station_interactor_script := load("res://features/stations/core/chibi_station_interactor.gd") as Script
 		assert(station_interactor_script != null, "Missing ParkourStationInteractor script")
 		var station_interactor := Node.new()
 		station_interactor.name = "StationInteractor"

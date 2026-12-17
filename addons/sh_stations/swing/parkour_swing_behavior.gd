@@ -11,7 +11,7 @@ const SWING_STEER_DEG_PER_SEC := 55.0
 const SWING_PUMP_ANIM_THRESHOLD := 0.25
 const SWING_BACKFLIP_DURATION := 0.78
 const SWING_BACKFLIP_MAX_INITIAL_TURN_SLOPE := 0.22
-const Solver := preload("res://features/stations/swing/parkour_swing_solver.gd")
+const Solver := preload("res://addons/sh_stations/swing/parkour_swing_solver.gd")
 
 const IDLE := &"idle"
 const GRIP := &"gripping"
@@ -193,7 +193,7 @@ func committed(raw_support: ParkourStationSupport) -> void:
 	support.set_swing_ridden_pose(_entry_connector, _swing_plane_fwd)
 	var tangent := _swing_plane_fwd * cos(swing_angle) + Vector3.UP * sin(swing_angle)
 	character.step_external_motion(character.global_position, tangent * (swing_angular_velocity * _swing_length), _swing_plane_fwd, 0.0, false)
-	interactor.set_swing_presentation(&"rope_swing", _swing_lean, _swing_pump_sample())
+	interactor.set_swing_presentation(&"swing", _swing_lean, _swing_pump_sample())
 	_update_swing_pose_targets(support)
 
 
@@ -254,8 +254,8 @@ func update(delta: float, raw_support: ParkourStationSupport) -> void:
 	support.set_swing_ridden_pose(knot, _swing_plane_fwd)
 	character.step_external_motion(target_feet, lin_vel, _swing_plane_fwd, 0.0, false)
 
-	var swing_anim := &"rope_swing_fwd" if pump_in > SWING_PUMP_ANIM_THRESHOLD \
-		else (&"rope_swing_back" if pump_in < -SWING_PUMP_ANIM_THRESHOLD else &"rope_swing")
+	var swing_anim := &"swing_forward" if pump_in > SWING_PUMP_ANIM_THRESHOLD \
+		else (&"swing_back" if pump_in < -SWING_PUMP_ANIM_THRESHOLD else &"swing")
 	interactor.set_swing_presentation(swing_anim, _swing_lean, _swing_pump_sample())
 	_update_swing_pose_targets(support)
 

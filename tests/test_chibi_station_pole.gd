@@ -24,7 +24,7 @@ extends "res://tests/sandboxed_test.gd"
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const POLE_SCENE := preload("res://features/stations/perch/parkour_pole.tscn")
 const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
-const InteractorScript := preload("res://features/stations/core/parkour_station_interactor.gd")
+const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 const MAX_FOOT_ERROR_CM := 3.0
 
 var _checks: int = 0

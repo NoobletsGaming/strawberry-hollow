@@ -7,7 +7,7 @@ const ROPE_LIGHT := Color(0.85, 0.61, 0.37)
 const ROPE_SIDES := 12
 const COLLISION_WIDTH := 0.10
 const COLLISION_DEPTH := 0.085
-const BalanceRopeCapability := preload("res://features/stations/balance/rope/parkour_balance_rope_capability.gd")
+const BalanceRopeCapability := preload("res://addons/sh_stations/balance/rope/parkour_balance_rope_capability.gd")
 
 @export var post_paths: Array[NodePath] = []
 

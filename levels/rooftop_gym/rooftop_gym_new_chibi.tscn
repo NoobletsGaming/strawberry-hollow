@@ -33,7 +33,7 @@
 [ext_resource type="Script" path="res://features/vegetation/raised_meadow/raised_meadow.gd" id="31_tanxo"]
 [ext_resource type="PackedScene" path="res://features/character/chibi_player.tscn" id="32_feb73"]
 [ext_resource type="Script" path="res://features/character/chibi_player.gd" id="33_hwbdp"]
-[ext_resource type="Script" path="res://features/stations/core/parkour_station_interactor.gd" id="34_e7ukd"]
+[ext_resource type="Script" path="res://features/stations/core/chibi_station_interactor.gd" id="34_e7ukd"]
 [ext_resource type="Script" path="res://features/character_practice/practice_touch_controls.gd" id="35_336rw"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_8oaqg"]

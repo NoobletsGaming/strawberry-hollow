@@ -21,7 +21,7 @@ extends "res://tests/sandboxed_test.gd"
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const LINE_SCENE := preload("res://features/stations/line/parkour_line.tscn")
 const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
-const InteractorScript := preload("res://features/stations/core/parkour_station_interactor.gd")
+const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 const MAX_IK_ERROR_CM := 3.0
 
 class FixtureBounce extends ParkourStationTrampolineSupport:

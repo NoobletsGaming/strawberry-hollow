@@ -9,7 +9,7 @@ var _passed: int = 0
 var _failed: int = 0
 
 const LEVEL_PROGRESS_PROVIDER := preload("res://ui/hud/journal_level_progress_provider.gd")
-const ParkourSwingSolver := preload("res://features/stations/swing/parkour_swing_solver.gd")
+const ParkourSwingSolver := preload("res://addons/sh_stations/swing/parkour_swing_solver.gd")
 
 
 func _init() -> void:
@@ -581,7 +581,7 @@ func _test_full_gym_and_physics() -> void:
 			sloth_line.notify_rider_release()
 			sloth_line._current_sag = sloth_line.rest_sag
 			sloth_line._sag_vel = 0.0
-			sloth_line._tracked_player = null
+			sloth_line.clear_capture_candidates()
 			sloth_line.set_rider_progress(0.5)
 			sloth_line._update_rope_visual()
 			while Engine.get_physics_frames() % 2 != phase_offset:

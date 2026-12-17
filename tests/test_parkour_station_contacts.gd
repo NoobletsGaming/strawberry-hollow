@@ -1,6 +1,6 @@
 extends "res://tests/sandboxed_test.gd"
 
-const Contacts := preload("res://features/stations/core/parkour_station_contacts.gd")
+const Contacts := preload("res://addons/sh_stations/core/parkour_station_contacts.gd")
 const LEFT := ShSupportTarget.SLOT_LEFT_FOOT
 const RIGHT := ShSupportTarget.SLOT_RIGHT_HAND
 

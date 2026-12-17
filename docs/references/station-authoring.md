@@ -4,9 +4,10 @@ Station behaviours are reusable capability nodes. Attach them to ordinary
 collision-ready geometry. The supporting body does not need a station script or
 a station-specific root type. A capability owns its authored contact settings
 and offers them through the shared typed station contract. The actor's station
-consumer—either the legacy runner (`ParkourController`) or New Chibi's
-`ParkourStationInteractor` (`features/stations/core/parkour_station_interactor.gd`,
-driving `ShCharacter3D` with optional `#129` `ShPoseReceiver` IK)—decides
+consumer, either the legacy runner (`ParkourController`) or New Chibi's
+`ChibiStationInteractor` (`features/stations/core/chibi_station_interactor.gd`,
+extending the shared `ParkourStationInteractor` and driving `ShCharacter3D`
+with optional `#129` `ShPoseReceiver` IK), decides
 whether to accept an offer. Station gameplay remains solver-optional and works
 end-to-end with no pose receiver attached.
 
@@ -140,10 +141,10 @@ touch input.
 
 `ParkourStationInteractor` selects offers and owns the active session for one
 actor. Each registered `ParkourStationBehavior` owns its runtime state. The
-stock registration maps trampoline, perch, beam and rope balance, zip and sloth
-line, and rope swing to their respective behaviors. Beam and rope share one
-behavior instance, as do zip and sloth line. Separate actors always need
-separate instances.
+base interactor starts with no registered behaviors. Chibi's adapter registers
+trampoline, perch, beam and rope balance, zip and sloth line, and rope swing.
+Beam and rope share one behavior instance, as do zip and sloth line. Separate
+actors always need separate instances.
 
 To supply a behavior for an existing offer mode, create a
 `ParkourStationBehavior` subclass and register a fresh instance before the
@@ -151,9 +152,9 @@ actor enters the scene tree. Replacement must be explicit. Registration is
 closed once the interactor enters the tree.
 
 ```gdscript
-var behavior := MyPerchBehavior.new()
+var behavior := ParkourPerchBehavior.new()
 var registered := interactor.register_behavior(
-    ParkourStationOffer.Mode.PERCH, behavior, true
+    ParkourStationOffer.Mode.PERCH, behavior
 )
 assert(registered)
 ```
@@ -166,7 +167,11 @@ calls `update` while that session is active and `exit` after clearing it.
 Call `request_release` to end the session. Release callbacks from an older
 session cannot end a later one. Release contact targets and presentation in
 `exit`, and clear persistent state in `reset`. The interactor releases any
-remaining shared contact targets on exit or reset.
+remaining shared contact targets on exit or reset. Supply grip with
+`set_grip_pressed`, and optionally bind a `ShPoseReceiver` with
+`set_pose_receiver`. Presentation hooks are available for the caller to
+override. Chibi's adapter maps keyboard, controller and touch Grip and translates
+the line and swing cues to its animation clips.
 
 The optional hooks route input and focus loss, cooldown ticks, idle entry
 probes and side contacts to each registered instance once. `after_motion`
@@ -186,21 +191,16 @@ entry, routing, release, stale callbacks and re-entry.
 
 | Family | Location and ownership |
 | --- | --- |
-| Core | `features/stations/core/` contains the offer contract, registry, arbitration, actor interactor, shared contacts and behavior base. |
-| Perch | `features/stations/perch/` contains the perch support, capability, behavior and stock pole. |
-| Balance | `features/stations/balance/` contains shared footing, bends, support and behavior. The `beam/` and `rope/` folders contain their respective capabilities and stock geometry. |
-| Line | `features/stations/line/` contains the line support, entry plan, capability, behavior and stock scene. |
-| Swing | `features/stations/swing/` contains swing support, entry plan, capability, behavior, solver and stock cable scene scripts. |
-| Trampoline | `features/stations/trampoline/` contains the support, capability, behavior and stock scene. |
+| Core | `addons/sh_stations/core/` contains the offer contract, registry, arbitration, actor interactor, shared contacts and behavior base. |
+| Perch | `addons/sh_stations/perch/` contains support, capability and behavior. The stock pole lives in `features/stations/perch/`. |
+| Balance | `addons/sh_stations/balance/` contains footing, bends, support and behavior. The `beam/` and `rope/` folders contain their capabilities and route sampling. Stock geometry lives under `features/stations/balance/`. |
+| Line | `addons/sh_stations/line/` contains support, entry plan, capability and behavior. Stock scenes and visuals live in `features/stations/line/`. |
+| Swing | `addons/sh_stations/swing/` contains support, entry plan, capability, behavior and solver. Stock visuals live in `features/stations/swing/`. |
+| Trampoline | `addons/sh_stations/trampoline/` contains support, capability and behavior. Stock geometry lives in `features/stations/trampoline/`. |
 
-The earlier `capabilities/`, `interactor/` and `movement/` folders were
-split by family. The stock `pole/`, `balance_beam/`, `balance_rope/` and
-`rope_swing/` content moved to the locations above. The shared palette,
-moving platform and rotating grip keep their existing locations. Resource UIDs
-move with their scripts.
-
-The offer, registry, arbitration, support and lifecycle contracts are candidates
-for reuse by other projects. Stock scenes, meshes, visual palettes and the
-specific traversal rules and tuning remain game content. The actor integration
-currently uses Chibi's station behaviors and the shared character and state
-machine APIs. The folder layout alone does not define an independent addon API.
+The shared palette, moving platform and rotating grip remain under
+`features/stations/`. Resource UIDs move with their scripts. The addon uses
+`sh_character` and `sh_fsm` for movement, optional contacts and guarded
+transitions. Stock scenes, meshes, visual palettes, Chibi input and animation
+integration remain game content. See the [addon guide](../../addons/sh_stations/README.md)
+for the public API and standalone example.

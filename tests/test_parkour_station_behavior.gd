@@ -108,12 +108,9 @@ func _run() -> void:
 	var stale_release := probe._release_callback
 	interactor._physics_process(0.016)
 	_check(probe.updates == 1 and probe.ticks == 1 and probe.after_ticks == 1, "update and post-motion routed once")
-	var shift := InputEventKey.new()
-	shift.physical_keycode = KEY_SHIFT
-	shift.location = KEY_LOCATION_LEFT
-	shift.pressed = true
-	interactor._input(shift)
-	_check(interactor.is_grip_hold_pressed(), "shared grip survives perch replacement")
+	interactor.set_grip_pressed(true)
+	_check(interactor.is_grip_hold_pressed(), "generic grip can be supplied")
+	interactor._input(InputEventKey.new())
 	interactor._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_check(not interactor.is_grip_hold_pressed(), "focus loss clears shared grip")
 	_check(probe.inputs == 1 and probe.clears == 1 and perch_probe.inputs == 1

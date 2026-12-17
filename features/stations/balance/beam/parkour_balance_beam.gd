@@ -6,7 +6,7 @@ extends Node3D
 
 const PALETTE := preload("res://features/stations/station_palette.gd")
 const TOP_HEIGHT_TOLERANCE := 0.10
-const BalanceBeamCapability := preload("res://features/stations/balance/beam/parkour_balance_beam_capability.gd")
+const BalanceBeamCapability := preload("res://addons/sh_stations/balance/beam/parkour_balance_beam_capability.gd")
 
 var _station_capability: ParkourBalanceBeamCapability
 

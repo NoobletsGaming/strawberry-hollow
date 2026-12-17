@@ -18,7 +18,7 @@ const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d
 const CHIBI_SCENE := preload("res://features/character/chibi.tscn")
 const PLATFORM_SCENE := preload("res://features/stations/moving_platform/translating_platform.tscn")
 const ROTATING_GRIP_SCENE := preload("res://features/stations/rotating_grip/rotating_grip.tscn")
-const InteractorScript := preload("res://features/stations/core/parkour_station_interactor.gd")
+const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 const MAX_IK_ERROR_CM := 3.0
 
 var _checks: int = 0

@@ -19,11 +19,6 @@ var _rider_t: float = 0.5
 var _current_sag: float = 0.10
 var _sag_vel: float = 0.0
 var _tracked_actors: Array[Node3D] = []
-var _tracked_player: Node = null:
-	set(value):
-		_tracked_player = value
-		if value == null:
-			_tracked_actors.clear()
 
 
 func _station_configuration_is_valid() -> bool:
@@ -205,8 +200,10 @@ func _on_body_entered(body: Node3D) -> void:
 
 func _on_body_exited(body: Node3D) -> void:
 	_tracked_actors.erase(body)
-	if body == _tracked_player:
-		_tracked_player = null
+
+
+func clear_capture_candidates() -> void:
+	_tracked_actors.clear()
 
 
 func _try_attach(actor: Node3D) -> void:
@@ -224,13 +221,7 @@ func _try_attach(actor: Node3D) -> void:
 			was_grounded
 		) as ParkourStationContact
 	elif actor.has_method("capture_station_contact"):
-		var was_grounded := false
-		if actor.has_method("get_read_view"):
-			var read_view: Variant = actor.call("get_read_view")
-			if read_view != null and read_view.has_method("is_grounded"):
-				was_grounded = bool(read_view.call("is_grounded"))
-		elif actor is CharacterBody3D:
-			was_grounded = (actor as CharacterBody3D).is_on_floor()
+		var was_grounded := (actor as CharacterBody3D).is_on_floor() if actor is CharacterBody3D else false
 		contact = actor.call(
 			"capture_station_contact",
 			ParkourStationContact.Opportunity.AIRBORNE_GRAB,

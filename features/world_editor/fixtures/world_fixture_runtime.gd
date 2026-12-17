@@ -17,7 +17,7 @@ const ColliderBuilder := preload("res://addons/sh_placement/scripts/sh_placement
 const PlacementIndex := preload("res://features/world_editor/links/world_placement_reference_index.gd")
 const RouteBinding := preload("res://features/world_editor/links/world_balance_rope_route_binding.gd")
 const PlacementReference := preload("res://features/world_editor/types/world_placement_reference.gd")
-const BalanceRopePathScript := preload("res://features/stations/balance/rope/balance_rope_path.gd")
+const BalanceRopePathScript := preload("res://addons/sh_stations/balance/rope/balance_rope_path.gd")
 
 var last_error: StringName = &""
 var last_error_detail := ""
