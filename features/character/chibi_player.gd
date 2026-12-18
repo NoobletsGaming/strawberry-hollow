@@ -67,9 +67,13 @@ var _travel_turn_rate := 0.0
 var _keyboard_sprinting := false
 var _pre_sprint_speed := 0.0
 var _sprint_trail: SPRINT_TRAIL
+var _camera_ceiling_y := INF
+var _camera_length_before_ceiling := 0.0
 
 
 func _ready() -> void:
+	# Sample local input before optional movement adapters and the motor.
+	process_physics_priority = -30
 	_ensure_input_defaults()
 	_animation_presenter.face_travel = true
 	_spawn_pose = chibi.global_transform
@@ -236,6 +240,30 @@ func set_touch_actions(jump: bool, slide: bool) -> void:
 	_touch_slide = slide
 
 
+## Held actions are shared by keyboard, controller and touch.
+func is_rise_held() -> bool:
+	return _controls_enabled and (_touch_jump or Input.is_action_pressed(&"jump"))
+
+
+func is_dive_held() -> bool:
+	return _controls_enabled and (_touch_slide or Input.is_action_pressed(&"slide_roll"))
+
+
+## Constrain the camera below a low ceiling. Pass INF to restore the authored view.
+func set_camera_ceiling(ceiling_y: float = INF) -> void:
+	if not is_node_ready():
+		return
+	var was_constrained := is_finite(_camera_ceiling_y)
+	var constrained := is_finite(ceiling_y)
+	if constrained and not was_constrained:
+		_camera_length_before_ceiling = camera_arm.spring_length
+	elif was_constrained and not constrained:
+		camera_arm.spring_length = _camera_length_before_ceiling
+	_camera_ceiling_y = ceiling_y
+	if constrained:
+		camera_arm.spring_length = 1.5
+
+
 func _on_window_input(event: InputEvent) -> void:
 	if not _controls_enabled or not _owns_local_controls:
 		return
@@ -372,6 +400,11 @@ func _apply_camera_orbit() -> void:
 func _set_camera_zoom(distance_delta: float) -> void:
 	if not _controls_enabled:
 		return
+	if is_finite(_camera_ceiling_y):
+		_camera_length_before_ceiling = clampf(
+			_camera_length_before_ceiling + distance_delta, camera_zoom_min, camera_zoom_max
+		)
+		return
 	camera_arm.spring_length = clampf(
 		camera_arm.spring_length + distance_delta,
 		camera_zoom_min,
@@ -381,6 +414,11 @@ func _set_camera_zoom(distance_delta: float) -> void:
 
 func _set_camera_zoom_factor(factor: float) -> void:
 	if not _controls_enabled or not is_finite(factor) or factor <= 0.0:
+		return
+	if is_finite(_camera_ceiling_y):
+		_camera_length_before_ceiling = clampf(
+			_camera_length_before_ceiling / factor, camera_zoom_min, camera_zoom_max
+		)
 		return
 	camera_arm.spring_length = clampf(
 		camera_arm.spring_length / factor,
@@ -446,7 +484,13 @@ func _exit_tree() -> void:
 
 func _update_camera(weight: float) -> void:
 	var target := chibi.global_position + camera_target_offset
+	if is_finite(_camera_ceiling_y):
+		target.x = chibi.global_position.x
+		target.z = chibi.global_position.z
+		target.y = minf(chibi.global_position.y + 0.53, _camera_ceiling_y - 0.22)
 	camera_rig.global_position = camera_rig.global_position.lerp(target, clampf(weight, 0.0, 1.0))
+	if is_finite(_camera_ceiling_y):
+		camera_rig.global_position.y = minf(camera_rig.global_position.y, _camera_ceiling_y - 0.22)
 
 
 func _claim_local_controls() -> bool:

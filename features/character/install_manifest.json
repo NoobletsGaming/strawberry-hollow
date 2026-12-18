@@ -32,6 +32,16 @@
       "source": "assets/characters/chibi_personality.scn",
       "destination": "assets/characters/chibi_personality.scn",
       "kind": "file"
+    },
+    {
+      "source": "assets/characters/chibi_dive_gear.glb",
+      "destination": "assets/characters/chibi_dive_gear.glb",
+      "kind": "file"
+    },
+    {
+      "source": "assets/characters/chibi_dive_gear.glb.import",
+      "destination": "assets/characters/chibi_dive_gear.glb.import",
+      "kind": "file"
     }
   ]
 }

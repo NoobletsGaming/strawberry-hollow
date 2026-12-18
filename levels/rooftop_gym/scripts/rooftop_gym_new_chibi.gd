@@ -7,12 +7,12 @@ const Gym := preload("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd
 const ProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const ORIGINAL_GYM := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 
-const WaterBody3D := preload("res://features/water/scripts/water_body_3d.gd")
 const RunnerWindField3D := preload("res://features/runner/movement/wind_field_3d.gd")
 const ChibiActorReadViewScript := preload("res://features/character_adapters/chibi_actor_read_view.gd")
 const ChibiPickupAdapterScript := preload("res://features/character_adapters/chibi_pickup_adapter.gd")
 const ChibiCarryAdapterScript := preload("res://features/character_adapters/chibi_carry_adapter.gd")
 const ChibiWindAdapterScript := preload("res://features/character_adapters/chibi_wind_adapter.gd")
+const ChibiWaterAdapterScript := preload("res://features/character_adapters/chibi_water_adapter.gd")
 const InventoryHotbarHUDScript := preload("res://ui/hud/inventory_hotbar_hud.gd")
 const PickupFeedbackScript := preload("res://ui/hud/pickup_feedback.gd")
 
@@ -23,17 +23,16 @@ const CAMERA_ZOOM_MIN := 1.9
 const CAMERA_ZOOM_MAX := 3.7
 const CAMERA_ZOOM_STEP := 0.125
 const SAFE_FALL_Y := -10.0
-const WATER_RECOVERY_DEPTH := 0.15
 
 var world_session: WorldSession
 var pickup_adapter: ChibiPickupAdapter
 var carry_adapter: ChibiCarryAdapter
 var wind_adapter: ChibiWindAdapter
+var water_adapter: ChibiWaterAdapter
 var actor_read_view: ChibiActorReadView
 
 var _journal: Journal
 var _show_touch_controls := false
-var _water_bodies: Array[WaterBody3D] = []
 var _station_interactor: Node
 var _traversal_controller: Node
 var _adapter_hud_layer: CanvasLayer
@@ -71,10 +70,11 @@ func _ready() -> void:
 		touch_controls.set_grip_enabled(true)
 		if not touch_controls.grip_changed.is_connected(_on_touch_grip_changed):
 			touch_controls.grip_changed.connect(_on_touch_grip_changed)
-	_cache_water_bodies()
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(water_adapter):
+		water_adapter.unbind()
 	if is_instance_valid(pickup_adapter):
 		pickup_adapter.unbind()
 	if is_instance_valid(carry_adapter):
@@ -94,7 +94,6 @@ func _setup_character_adapters() -> void:
 	if not is_instance_valid(player) or not is_instance_valid(player.chibi):
 		return
 	var presenter := player.chibi.get_node_or_null("AnimationPresenter") as ChibiAnimationPresenter
-	actor_read_view = ChibiActorReadViewScript.new(player.chibi)
 
 	pickup_adapter = ChibiPickupAdapterScript.new() as ChibiPickupAdapter
 	pickup_adapter.name = "PickupAdapter"
@@ -120,6 +119,12 @@ func _setup_character_adapters() -> void:
 		presenter,
 		get_node_or_null("WindTunnel") as RunnerWindField3D
 	)
+
+	water_adapter = ChibiWaterAdapterScript.new() as ChibiWaterAdapter
+	water_adapter.name = "WaterAdapter"
+	add_child(water_adapter)
+	water_adapter.bind(player.chibi, presenter, player, Callable(self, &"_is_actor_busy_for_carry"))
+	actor_read_view = ChibiActorReadViewScript.new(player.chibi, Callable(water_adapter, &"get_water_state"))
 
 	if is_instance_valid(_journal):
 		_journal.bind_player_inventory(pickup_adapter.inventory, pickup_adapter.hotbar)
@@ -167,6 +172,8 @@ func pause_game() -> void:
 
 
 func reset_player() -> void:
+	if is_instance_valid(water_adapter):
+		water_adapter.reset()
 	if is_instance_valid(carry_adapter):
 		carry_adapter.reset_transient_presentation()
 	if is_instance_valid(wind_adapter):
@@ -208,29 +215,12 @@ func _physics_process(_delta: float) -> void:
 	if _game_paused or not is_instance_valid(player) or not is_instance_valid(player.chibi):
 		return
 	var feet := player.chibi.global_position
-	if feet.y < SAFE_FALL_Y or _is_submerged(feet):
+	if feet.y < SAFE_FALL_Y:
 		player.reset_player()
 		# Let the motor finish clearing stale acting state on respawn first.
 		var face := player.chibi.get_node_or_null("HeroFace")
 		if face != null:
 			face.call_deferred(&"react", "embarrassed", 1.2)
-
-
-func _cache_water_bodies() -> void:
-	_water_bodies.clear()
-	for node in find_children("*", "Node3D", true, false):
-		if node is WaterBody3D:
-			_water_bodies.append(node as WaterBody3D)
-
-
-func _is_submerged(feet: Vector3) -> bool:
-	for water in _water_bodies:
-		if not is_instance_valid(water) or not water.contains_horizontal(feet):
-			continue
-		var surface_y := water.get_surface_height_at(feet)
-		if is_finite(surface_y) and feet.y <= surface_y - WATER_RECOVERY_DEPTH:
-			return true
-	return false
 
 
 func _build_desktop_hints() -> void:

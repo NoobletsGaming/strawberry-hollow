@@ -70,6 +70,26 @@ traction redirects travel. The view follows the player's look input. The host ca
 `set_camera_settings(sensitivity, invert_y)` to apply
 the player's look preferences. Use `look_by` for touch drag deltas.
 
+## Optional water controls
+
+A host that supplies water physics can read `is_dive_held()` (Slide) and
+`is_rise_held()` (Jump) from the player. Both include touch input.
+Use `set_camera_ceiling(world_y)` under a low roof and call
+`set_camera_ceiling()` on exit to restore the chosen zoom.
+
+Call `ChibiAnimationPresenter.set_water_presentation(state)` before the
+motor steps. Set `swimming` when the host takes swim control, pass
+`wet_depth` in metres and `pitch_degrees` for the body tilt. Supply
+`surface_weight`, `tread_weight` and `speed` from zero to one, and a
+signed `turn` from −1 to 1. Continue sending depth on the way out so the
+goggles return to the forehead in shallow water. Call
+`clear_water_presentation()` on reset or unbind. The snorkel outlet
+returned by `get_snorkel_outlet_world()` is finite only once deployed.
+
+The portable player includes the gear and animations. Strawberry Hollow
+supplies volume queries and swimming through its
+[water adapter](../character_adapters/README.md).
+
 ## Actor and animation interface
 
 `chibi.tscn` contains the `ShCharacter3D` motor, model, `AnimationTree`, and
@@ -124,6 +144,8 @@ these names; assign overrides before the scene enters the tree.
 | `Push_L/R`, `Brake_L/R`, `Plant_L/R` | Practice one-shots | Left or right support |
 | `Pivot_Left/Right` | UAL turn poses | Optional poses, excluded from moving turns |
 | `Jump_Start`, `Jump` | `Anim_Chibi_JumpStart`, `Anim_Chibi_FallLoop` | Takeoff and fall |
+| `Swim_Fwd`, `Swim_Idle` | UAL or embedded swim | Underwater stroke and idle |
+| `SurfaceSwim`, `TreadWater` | Optional embedded clips | Surface stroke and treading |
 | `Jump_Land` | `Anim_Chibi_LandSoft` | Landing |
 | `Slide`, `LandRoll` | `Anim_Chibi_Slide`, `Anim_Chibi_LandRoll` | Slide and roll |
 

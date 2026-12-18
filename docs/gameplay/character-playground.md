@@ -34,6 +34,14 @@ notes for that small course appear at the end of the turning section.
   landing from a jump to roll. Once attached to a station, releasing **Grip**
   leaves Chibi attached. Press **Jump** to backflip from the rope swing or
   **Slide** for a clean fall.
+- In water, move down the bank to wade and begin swimming in the deep basin.
+  Steer with the same movement and camera controls. Hold **Slide** to dive or
+  **Jump** to rise, including with the landscape touch buttons. Release movement
+  to glide to a stop. Swim toward a shallow bank to regain footing and walk out.
+  A low roof limits how far you can rise in the underwater tunnel.
+- Chibi’s forehead goggles move over her eyes and the snorkel deploys when
+  swimming begins. They stay fitted at the surface and underwater, then retract
+  as she returns to wading. Reset restores the dry gear pose.
 - The mouse starts captured on desktop. Hold **W** and turn the camera to
   steer. Mouse movement, right-stick look and touch look steer the same way
   as Rooftop Gym. Holding or releasing the right mouse button leaves steering
@@ -136,8 +144,8 @@ with optional `#129` `ShPoseReceiver` foot/hand IK):
 - **Moving platform (`TranslatingPlatform`)** — Passive carry with stable idle
   footing and normal walk/jump departure.
 
-Crouch/crawl, tower climbing, `RotatingGrip`, swimming, and wind-tunnel
+Crouch/crawl, tower climbing, `RotatingGrip`, and wind-tunnel
 launching remain deferred to follow-up work.
-Ordinary course collision still applies, and falling below the course or
-entering the pool safely returns Chibi to the authored start. The original
+Ordinary course collision still applies. Falling below the course returns Chibi
+to the authored start. The original
 **Rooftop Gym** and its multiplayer path remain unchanged.

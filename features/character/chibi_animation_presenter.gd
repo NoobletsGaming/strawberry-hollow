@@ -76,8 +76,14 @@ const MODEL_CLIPS: Dictionary = {
 	&"RopeSwing": &"Anim_Chibi_RopeSwing",
 	&"RopeSwingFwd": &"Anim_Chibi_RopeSwingFwd",
 	&"RopeSwingBack": &"Anim_Chibi_RopeSwingBack",
+	&"Swim_Fwd": &"Anim_Chibi_Swim",
+	&"Swim_Idle": &"Anim_Chibi_Swim",
+	&"SurfaceSwim": &"Anim_Chibi_SurfaceSwim",
+	&"TreadWater": &"Anim_Chibi_TreadWater",
 }
 const UAL_CLIPS: Dictionary = {
+	&"Swim_Fwd": &"Swim_Fwd",
+	&"Swim_Idle": &"Swim_Idle",
 	&"Pivot_Left": &"Turn90_L",
 	&"Pivot_Right": &"Turn90_R",
 	&"Walk_Fwd": &"Walk_Fwd",
@@ -178,10 +184,12 @@ const LOOPING_CLIPS: Array[StringName] = [
 	&"Run_FL", &"Run_FR", &"Run_BL", &"Run_BR",
 	&"Jump", &"Slide", &"BeamIdle", &"BeamWalk", &"ZipGlide", &"SlothHang", &"SlothCrawl",
 	&"RopeSwing", &"RopeSwingFwd", &"RopeSwingBack",
+	&"Swim_Fwd", &"Swim_Idle", &"SurfaceSwim", &"TreadWater",
 ]
 const OPTIONAL_POSE_CLIP_NAMES: Array[StringName] = [
 	&"BeamIdle", &"BeamWalk", &"ZipGlide", &"SlothHang", &"SlothCrawl",
 	&"RopeSwing", &"RopeSwingFwd", &"RopeSwingBack",
+	&"Swim_Fwd", &"Swim_Idle", &"SurfaceSwim", &"TreadWater",
 ]
 const BASE_CLIP_NAMES: Array[StringName] = [
 	&"Idle", &"Run_Fwd", &"Walk_Fwd", &"Jog_Fwd",
@@ -295,6 +303,109 @@ var _aerial_flip_pitch := 0.0
 var _aerial_flip_progress := 0.0
 var _aerial_flip_pivot_height := 0.68
 var _pivot_override_active := false
+var dive_gear: ChibiDiveGear
+var _water: Dictionary = {}
+var _hand_tokens: Array[int] = [0, 0]
+var _hand_rest_frames: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
+var _swim_ik_suspended := false
+var _previous_foot_ik := true
+var _previous_body_alignment := true
+
+
+## Submit the resolved water pose from the movement owner each physics tick.
+func set_water_presentation(state: Dictionary) -> void:
+	_water = state.duplicate()
+
+
+## Clear presentation immediately on reset or when the water adapter unbinds.
+func clear_water_presentation() -> void:
+	_water.clear()
+	_release_gear_hands()
+	if dive_gear != null:
+		dive_gear.reset()
+	_set_swim_ik_suspended(false)
+
+
+func _set_swim_ik_suspended(suspended: bool) -> void:
+	if _pose_modifier == null or suspended == _swim_ik_suspended:
+		return
+	_swim_ik_suspended = suspended
+	if suspended:
+		_previous_foot_ik = _pose_modifier.foot_ik_enabled
+		_previous_body_alignment = _pose_modifier.body_alignment_enabled
+		_pose_modifier.foot_ik_enabled = false
+		_pose_modifier.body_alignment_enabled = false
+	else:
+		_pose_modifier.foot_ik_enabled = _previous_foot_ik
+		_pose_modifier.body_alignment_enabled = _previous_body_alignment
+
+
+func get_snorkel_outlet_world() -> Vector3:
+	return dive_gear.get_snorkel_outlet_world() if dive_gear != null else Vector3.INF
+
+
+func _is_swimming() -> bool:
+	return bool(_water.get("swimming", false))
+
+
+func _update_water_gear(delta: float) -> void:
+	if dive_gear == null:
+		return
+	dive_gear.advance(delta, "PoolSwim" if _is_swimming() else "Locomotion", float(_water.get("wet_depth", 0.0)))
+	var receiver := pose_receiver
+	if receiver == null or dive_gear.gesture_weight <= 0.001:
+		_release_gear_hands()
+		return
+	for side in 2:
+		var lateral := 1.0 if side == 0 else -1.0
+		var slot := ShSupportTarget.SLOT_LEFT_HAND if side == 0 else ShSupportTarget.SLOT_RIGHT_HAND
+		var fingers := Vector3(-0.30 * lateral, 0.90, -0.21).normalized()
+		var normal := Vector3(0.37 * lateral, 0.10, 0.92).normalized()
+		var z_axis := -fingers
+		var x_axis := normal.cross(z_axis).normalized()
+		var y_axis := z_axis.cross(x_axis).normalized()
+		var frame := dive_gear.get_grip_frame()
+		# The rig's fingers point along their authored rest frame. Rotate that
+		# frame toward the rim before submitting the palm contact.
+		var palm_basis := frame.basis * Basis(x_axis, y_axis, z_axis) * _hand_rest_frames[side].inverse()
+		var point := dive_gear.get_grip(lateral) - frame.basis * fingers * 0.095 + palm_basis * Vector3(0.0, -0.035, 0.0)
+		var target := ShSupportTarget.new(
+			slot, dive_gear, Transform3D(palm_basis, point),
+			ShSupportTarget.Intent.LOCKED, ShSupportTarget.Source.FIXTURE, 30, -1,
+			Vector3(lateral * 0.75, -0.50, 0.29), dive_gear.gesture_weight
+		)
+		target.use_interpolated_transform = false
+		if _hand_tokens[side] == 0 or not receiver.update_target(slot, _hand_tokens[side], target):
+			_hand_tokens[side] = receiver.acquire(target)
+
+
+func _release_gear_hands() -> void:
+	var receiver := pose_receiver
+	if receiver != null:
+		for side in 2:
+			var slot := ShSupportTarget.SLOT_LEFT_HAND if side == 0 else ShSupportTarget.SLOT_RIGHT_HAND
+			if _hand_tokens[side] > 0:
+				receiver.release(slot, _hand_tokens[side])
+	_hand_tokens = [0, 0]
+
+
+func _cache_hand_rest_frames(skeleton: Skeleton3D) -> void:
+	for side in 2:
+		var suffix := "l" if side == 0 else "r"
+		var hand := skeleton.find_bone("hand_" + suffix)
+		var middle := skeleton.find_bone("hand_" + suffix + "_middle_03")
+		var index := skeleton.find_bone("hand_" + suffix + "_index_01")
+		var pinky := skeleton.find_bone("hand_" + suffix + "_pinky_01")
+		if mini(mini(hand, middle), mini(index, pinky)) < 0:
+			continue
+		var z := (skeleton.get_bone_global_rest(hand).origin - skeleton.get_bone_global_rest(middle).origin).normalized()
+		var spread := skeleton.get_bone_global_rest(pinky).origin - skeleton.get_bone_global_rest(index).origin
+		if side == 1:
+			spread = -spread
+		var y := z.cross(spread).normalized()
+		var x := y.cross(z).normalized()
+		if x.length_squared() > 0.5 and y.length_squared() > 0.5:
+			_hand_rest_frames[side] = Basis(x, y, z)
 
 
 ## Optional posture override for narrow-surface balancing when the model provides
@@ -395,6 +506,7 @@ func _ready() -> void:
 	_set_locomotion_parameters(0.0)
 	_skeleton = model.get_node_or_null("Armature/Skeleton3D") as Skeleton3D
 	if _skeleton != null:
+		_cache_hand_rest_frames(_skeleton)
 		_accessory_motion = ChibiAccessoryMotionScript.new()
 		_pose_modifier = ShPoseModifier3D.new()
 		_pose_modifier.name = "PoseModifier"
@@ -409,6 +521,15 @@ func _ready() -> void:
 		_ground_foot_sensor = ShGroundFootSensor.new()
 		_ground_foot_sensor.mode = ground_foot_mode as ShGroundFootSensor.Mode
 		_ground_foot_sensor.collision_mask = character.collision_mask
+		var gear := ChibiDiveGear.new()
+		gear.fit_current_rig = true
+		var eyewear := model.find_children("eyewear | *", "MeshInstance3D", true, false)
+		if not eyewear.is_empty():
+			gear.use_wardrobe_eyewear(eyewear)
+		if gear.attach_to(_skeleton):
+			dive_gear = gear
+		else:
+			gear.free()
 	character.motion_updated.connect(_on_motion_updated)
 
 
@@ -470,6 +591,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	_was_external_control = external_control
 	if state.was_reset:
 		_was_external_control = false
+		clear_water_presentation()
 		if _ground_foot_sensor != null and pose_receiver != null:
 			_ground_foot_sensor.clear(pose_receiver)
 		if _pose_modifier != null:
@@ -527,6 +649,11 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_apply_weight_visuals(delta)
 		_advance_animation_tree(delta)
 		return
+
+	_update_water_gear(delta)
+	_set_swim_ik_suspended(_is_swimming())
+	if _is_swimming() and _ground_foot_sensor != null and pose_receiver != null:
+		_ground_foot_sensor.clear(pose_receiver)
 
 	var previous_speed := _resolved_speed
 	var current_world_intent := _to_world_vector(state.local_intent, state.facing)
@@ -597,6 +724,21 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_set_phase(_stride_state.phase)
 		_request_state(&"Locomotion")
 		_was_grounded = true
+		_previous_world_velocity = current_world_velocity
+		_previous_world_intent = current_world_intent
+		_apply_weight_visuals(delta)
+		_advance_animation_tree(delta)
+		return
+	if _is_swimming():
+		_resolved_speed = state.speed
+		_request_state(&"Swim")
+		if _current_state() == &"Swim":
+			animation_tree.set("parameters/Swim/IdleBlend/blend_amount", clampf(float(_water.get("tread_weight", 0.0)), 0.0, 1.0))
+			if local_animation_library.has_animation(&"SurfaceSwim") and local_animation_library.has_animation(&"TreadWater"):
+				animation_tree.set("parameters/Swim/TreadBlend/blend_amount", clampf(float(_water.get("tread_weight", 0.0)), 0.0, 1.0))
+				animation_tree.set("parameters/Swim/SurfaceBlend/blend_amount", clampf(float(_water.get("surface_weight", 0.0)), 0.0, 1.0))
+			animation_tree.set("parameters/Swim/Speed/scale", 0.46 + 0.70 * clampf(float(_water.get("speed", 0.0)), 0.0, 1.0))
+		_was_grounded = false
 		_previous_world_velocity = current_world_velocity
 		_previous_world_intent = current_world_intent
 		_apply_weight_visuals(delta)
@@ -1391,6 +1533,15 @@ func _apply_weight_visuals(delta: float) -> void:
 		return
 	var yaw := _base_pivot_rotation.y + (_travel_yaw_offset if face_travel else 0.0)
 	var base_basis := Basis(Vector3.UP, yaw)
+	if _is_swimming():
+		var pitch := clampf(float(_water.get("pitch_degrees", 0.0)), -58.0, 49.0)
+		var turn := clampf(float(_water.get("turn", 0.0)), -1.0, 1.0)
+		var tilt := Basis(Vector3.RIGHT, deg_to_rad(pitch)) * Basis(Vector3.BACK, deg_to_rad(8.0 * turn))
+		var center := Vector3.UP * 0.52
+		visual_pivot.basis = tilt * base_basis
+		visual_pivot.position = center + tilt * (_base_pivot_position - center)
+		_pivot_override_active = true
+		return
 	if not _swing_pose_mode.is_empty():
 		visual_pivot.basis = (Basis(Vector3.RIGHT, _swing_lean_radians) * base_basis).orthonormalized()
 		visual_pivot.position = _base_pivot_position
@@ -1448,6 +1599,9 @@ func _build_animation_graph() -> AnimationNodeStateMachine:
 	var state_names: Array[StringName] = [
 		&"Locomotion", &"JumpStart", &"Fall", &"Land", &"Slide", &"LandRoll",
 	]
+	if local_animation_library.has_animation(&"Swim_Fwd") and local_animation_library.has_animation(&"Swim_Idle"):
+		graph.add_node(&"Swim", _build_swim_graph(), Vector2(-260.0, -160.0))
+		state_names.append(&"Swim")
 	if local_animation_library.has_animation(&"BeamIdle"):
 		graph.add_node(&"BeamIdle", _animation(&"chibi/BeamIdle"), Vector2(260.0, -40.0))
 		state_names.append(&"BeamIdle")
@@ -1499,6 +1653,37 @@ func _build_animation_graph() -> AnimationNodeStateMachine:
 		for to_state: StringName in state_names:
 			if from_state != to_state:
 				_add_transition(graph, from_state, to_state)
+	return graph
+
+
+func _build_swim_graph() -> AnimationNodeBlendTree:
+	var graph := AnimationNodeBlendTree.new()
+	graph.add_node(&"Forward", _animation(&"chibi/Swim_Fwd", true), Vector2(-480.0, -100.0))
+	graph.add_node(&"Idle", _animation(&"chibi/Swim_Idle", true), Vector2(-480.0, 40.0))
+	var idle := AnimationNodeBlend2.new()
+	idle.sync = true
+	graph.add_node(&"IdleBlend", idle, Vector2(-220.0, -80.0))
+	graph.connect_node(&"IdleBlend", 0, &"Forward")
+	graph.connect_node(&"IdleBlend", 1, &"Idle")
+	var output: StringName = &"IdleBlend"
+	if local_animation_library.has_animation(&"SurfaceSwim") and local_animation_library.has_animation(&"TreadWater"):
+		graph.add_node(&"Surface", _animation(&"chibi/SurfaceSwim", true), Vector2(-480.0, 180.0))
+		graph.add_node(&"Tread", _animation(&"chibi/TreadWater", true), Vector2(-480.0, 320.0))
+		var tread := AnimationNodeBlend2.new()
+		tread.sync = true
+		graph.add_node(&"TreadBlend", tread, Vector2(-220.0, 180.0))
+		graph.connect_node(&"TreadBlend", 0, &"Surface")
+		graph.connect_node(&"TreadBlend", 1, &"Tread")
+		var surface := AnimationNodeBlend2.new()
+		surface.sync = true
+		graph.add_node(&"SurfaceBlend", surface, Vector2(0.0, 0.0))
+		graph.connect_node(&"SurfaceBlend", 0, &"IdleBlend")
+		graph.connect_node(&"SurfaceBlend", 1, &"TreadBlend")
+		output = &"SurfaceBlend"
+	var speed := AnimationNodeTimeScale.new()
+	graph.add_node(&"Speed", speed, Vector2(220.0, 0.0))
+	graph.connect_node(&"Speed", 0, output)
+	graph.connect_node(&"output", 0, &"Speed")
 	return graph
 
 

@@ -31,7 +31,11 @@ const DIRECTION_SPACES: Dictionary = {
 	&"Jog": &"JogDirections",
 	&"Run": &"RunDirections",
 }
-const EXPECTED_LOCAL_CLIP_COUNT := 46 # 24 gait loops, 6 base clips, 8 accents, and 8 optional pose clips.
+const SWIM_CLIPS: Dictionary = {
+	&"Swim_Fwd": &"ual", &"Swim_Idle": &"ual",
+	&"SurfaceSwim": &"native", &"TreadWater": &"native",
+}
+const EXPECTED_LOCAL_CLIP_COUNT := 50 # 24 gait loops, 6 base clips, 8 accents, and 12 optional pose clips.
 
 var _failed := false
 
@@ -103,6 +107,13 @@ func _run() -> void:
 		"preset mounts its base, directional, and transient clips"
 	)
 	_check(presenter.clip_overrides.is_empty(), "preset keeps its optional clip overrides empty by default")
+	for local_name: StringName in SWIM_CLIPS:
+		var swim_clip := local_library.get_animation(local_name)
+		_check(swim_clip != null, "swim clip %s is mounted" % local_name)
+		_check(presenter._clip_sources.get(local_name) == SWIM_CLIPS[local_name], "swim clip %s uses its expected source" % local_name)
+		if swim_clip != null:
+			_check(swim_clip.loop_mode == Animation.LOOP_LINEAR, "swim clip %s loops" % local_name)
+			_check(_root_track_count(swim_clip) == 0, "swim clip %s leaves root movement to the motor" % local_name)
 	for local_name: StringName in NATIVE_CLIPS:
 		var native_name: StringName = NATIVE_CLIPS[local_name]
 		var native_clip := player.get_animation(native_name)
