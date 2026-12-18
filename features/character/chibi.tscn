@@ -22,3 +22,7 @@ script = ExtResource("3_presenter")
 script = ExtResource("4_traversal")
 character_path = NodePath("..")
 pose_receiver_owner_path = NodePath("../AnimationPresenter")
+kong_hand_release_progress = 0.3
+speed_hand_release_progress = 0.28
+mantle_hand_plant_progress = 0.1
+mantle_hand_release_progress = 0.32

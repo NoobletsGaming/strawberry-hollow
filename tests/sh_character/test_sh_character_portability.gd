@@ -5,6 +5,7 @@ extends "res://tests/sandboxed_test.gd"
 const CHARACTER_SOURCE := "res://addons/sh_character"
 const FSM_SOURCE := "res://addons/sh_fsm"
 const EXAMPLE_SOURCE := "res://tests/sh_character/examples/basic_character.gd"
+const GROUND_EXAMPLE_SOURCE := "res://tests/sh_character/examples/ground_contacts.gd"
 const BOUNDARY_SOURCE := "res://tests/sh_character/test_sh_character_boundary.gd"
 const BOUNDARY_UID_SOURCE := "res://tests/sh_character/test_sh_character_boundary.gd.uid"
 const PROJECT_CONTENTS := "config_version=5\n\n[application]\nconfig/name=\"sh_character portability fixture\"\nconfig/features=PackedStringArray(\"4.7\", \"Mobile\")\n"
@@ -51,6 +52,11 @@ func _prepare_project(project_path: String) -> bool:
 		return false
 	if not _copy_file(EXAMPLE_SOURCE, project_path.path_join("tests/examples/basic_character.gd")):
 		return false
+	if not _copy_file(GROUND_EXAMPLE_SOURCE, project_path.path_join("tests/examples/ground_contacts.gd")):
+		return false
+	for launcher_file in ["tools/launch.gd", "tools/sandbox/user_dir_sandbox.gd"]:
+		if not _copy_file("res://" + launcher_file, project_path.path_join(launcher_file)):
+			return false
 	if not _copy_file("res://tests/sandboxed_test.gd", project_path.path_join("tests/sandboxed_test.gd")):
 		return false
 	if not _copy_file(BOUNDARY_SOURCE, project_path.path_join("tests/test_sh_character_boundary.gd")):
@@ -76,9 +82,7 @@ func _run_clean_project(project_path: String) -> void:
 	_check(not DirAccess.dir_exists_absolute(project_path.path_join("features"))
 		and not FileAccess.file_exists(project_path.path_join("settings/game_settings.gd")),
 		"Clean project contains no Strawberry Hollow game code")
-	var example := _execute(PackedStringArray([
-		"--headless", "--path", project_path, "--script", "res://tests/examples/basic_character.gd",
-	]))
+	var example := _execute_script(project_path, "res://tests/examples/basic_character.gd")
 	_check(example.code == 0 and example.output.contains("EXAMPLE: grounded=true speed=1.80"),
 		"Standalone example walks in a clean project: %s" % example.output)
 	_check(example.output.contains("EXAMPLE: strafe=1.80 facing_forward=true"),
@@ -86,9 +90,11 @@ func _run_clean_project(project_path: String) -> void:
 	_check(example.output.contains("EXAMPLE: traversal_ok=true"),
 		"Standalone example exercises adaptive traversal in a clean project: %s" % example.output)
 	_check(not _has_script_error(example.output), "Standalone example has no script errors")
-	var boundary := _execute(PackedStringArray([
-		"--headless", "--path", project_path, "--script", "res://tests/test_sh_character_boundary.gd",
-	]))
+	var ground := _execute_script(project_path, "res://tests/examples/ground_contacts.gd")
+	_check(ground.code == 0 and ground.output.contains("EXAMPLE: ground_aligned=true follows=true released=true"),
+		"Standalone ground contact example works in a clean project: %s" % ground.output)
+	_check(not _has_script_error(ground.output), "Ground contact example has no script errors")
+	var boundary := _execute_script(project_path, "res://tests/test_sh_character_boundary.gd")
 	_check(boundary.code == 0 and boundary.output.contains("PASS sh_character boundary:"),
 		"Copied addon passes its boundary test: %s" % boundary.output)
 	_check(not _has_script_error(boundary.output), "Boundary check has no script errors")
@@ -102,9 +108,7 @@ func _run_negative_control(project_path: String) -> void:
 	var probe := "\nfunc _boundary_probe() -> Node:\n\treturn Engine.get_main_loop().root.get_node(\"/root/WorldClock\")\n"
 	if not _write_text(script_path, source + probe):
 		return
-	var result := _execute(PackedStringArray([
-		"--headless", "--path", project_path, "--script", "res://tests/test_sh_character_boundary.gd",
-	]))
+	var result := _execute_script(project_path, "res://tests/test_sh_character_boundary.gd")
 	_check(result.code != 0 and result.output.contains("names WorldClock")
 		and result.output.contains("names a scene-tree singleton path"),
 		"Seeded game dependency makes the boundary test fail: %s" % result.output)
@@ -118,6 +122,13 @@ func _execute(args: PackedStringArray) -> Dictionary:
 	for line in output:
 		lines.append(str(line))
 	return {"code": code, "output": "\n".join(lines)}
+
+
+func _execute_script(project_path: String, script_path: String) -> Dictionary:
+	return _execute(PackedStringArray([
+		"--headless", "--path", project_path, "--script", "res://tools/launch.gd",
+		"--", "--", "--headless", "--script", script_path,
+	]))
 
 
 func _has_script_error(output: String) -> bool:

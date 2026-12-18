@@ -65,8 +65,30 @@ static func _palm_offset_for_bone(skeleton: Skeleton3D, hand_bone: StringName) -
 	if idx < 0:
 		return Transform3D.IDENTITY
 	var rest := skeleton.get_bone_global_rest(idx)
-	# Basis = rest.basis.inverse() aligns +Y of (bone_global * palm_offset) with outward normal
-	# and -Z with forward along fingers in the Revision 21 rest frame.
 	var palm_rest := rest.origin + Vector3(0.0, -0.035, 0.0)
+	return Transform3D(rest.basis.inverse().orthonormalized(), rest.affine_inverse() * palm_rest)
+
+
+## Surface frame for station grips. Traversal retains its accepted rig offsets.
+static func station_palm_offset(skeleton: Skeleton3D, hand_bone: StringName) -> Transform3D:
+	var idx := skeleton.find_bone(String(hand_bone))
+	if idx < 0:
+		return Transform3D.IDENTITY
+	var rest := skeleton.get_bone_global_rest(idx)
+	var suffix := String(hand_bone).trim_prefix("hand_")
+	var middle := skeleton.find_bone("hand_" + suffix + "_middle_01")
+	var index := skeleton.find_bone("hand_" + suffix + "_index_01")
+	var pinky := skeleton.find_bone("hand_" + suffix + "_pinky_01")
+	if middle < 0 or index < 0 or pinky < 0:
+		return _palm_offset_for_bone(skeleton, hand_bone)
+	# The imported hand bones have asymmetric axes. Build the contact frame
+	# from the knuckles so +Y points out of the palm and -Z along the fingers.
+	var knuckle := skeleton.get_bone_global_rest(middle).origin
+	var forward := (knuckle - rest.origin).normalized()
+	var across := (skeleton.get_bone_global_rest(index).origin \
+		- skeleton.get_bone_global_rest(pinky).origin).normalized()
+	var inward := forward.cross(across).normalized() * (1.0 if suffix == "l" else -1.0)
+	var palm_basis := ShTwoBoneIK.basis_from_forward_up(forward, -inward)
+	var palm_rest := rest.origin.lerp(knuckle, 0.55) + inward * 0.012
 	var local_origin := rest.affine_inverse() * palm_rest
-	return Transform3D(rest.basis.inverse().orthonormalized(), local_origin)
+	return Transform3D((rest.basis.inverse() * palm_basis).orthonormalized(), local_origin)

@@ -5,6 +5,7 @@ extends ParkourRopeSwingCapability
 ## samples, handle transform and interaction trigger independently of this art.
 
 const PALETTE := preload("res://features/stations/station_palette.gd")
+const HandleVisual := preload("res://features/stations/core/chibi_swing_handle_visual.gd")
 const ROPE_RADIUS := 0.032
 const TUBE_SIDES := 8
 
@@ -42,40 +43,10 @@ func _build_stock_visuals() -> void:
 		_ring.append(Vector2(cos(angle), sin(angle)))
 	_ring.append(_ring[0])
 
-	var knot := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.09
-	sph.height = 0.18
-	knot.mesh = sph
 	var knot_mat := StandardMaterial3D.new()
 	knot_mat.albedo_color = PALETTE.CORAL
 	knot_mat.roughness = 0.72
-	knot.material_override = knot_mat
-	_handle.add_child(knot)
-
-	var half_span := GRIP_SPACING * 0.5
-	_add_handle_segment("Crossbar", Vector3.LEFT * half_span, Vector3.RIGHT * half_span, 0.024, knot_mat)
-	for side: float in [-1.0, 1.0]:
-		var hand := "Left" if side < 0.0 else "Right"
-		var mount := Vector3.RIGHT * half_span * side
-		var grip := mount + Vector3(0.0, -GRIP_DROP, GRIP_BACKSET)
-		_add_handle_segment(hand + "GripStem", mount, grip, 0.020, knot_mat)
-		_add_handle_segment(hand + "HandGrip", grip - Vector3.RIGHT * 0.035,
-			grip + Vector3.RIGHT * 0.035, 0.028, knot_mat)
-
-
-func _add_handle_segment(part_name: String, from: Vector3, to: Vector3, radius: float, material: Material) -> void:
-	var segment := MeshInstance3D.new()
-	segment.name = part_name
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = radius
-	cylinder.bottom_radius = radius
-	cylinder.height = from.distance_to(to)
-	segment.mesh = cylinder
-	segment.position = from.lerp(to, 0.5)
-	segment.quaternion = Quaternion(Vector3.UP, (to - from).normalized())
-	segment.material_override = material
-	_handle.add_child(segment)
+	HandleVisual.build(_handle, knot_mat)
 
 
 func _process(_delta: float) -> void:

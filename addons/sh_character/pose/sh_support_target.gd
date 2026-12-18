@@ -50,6 +50,10 @@ var priority: int = 0
 ## >= 0 expires on the first physics tick after this frame number.
 var valid_until_physics_frame: int = -1
 var use_interpolated_transform: bool = true
+## Negative values use the rig's blend durations. Nonnegative values override
+## the durations for this target, including its cached release pose.
+var acquire_blend_seconds: float = -1.0
+var release_blend_seconds: float = -1.0
 
 
 func _init(
@@ -150,4 +154,6 @@ func duplicate_target() -> ShSupportTarget:
 	copy.priority = priority
 	copy.valid_until_physics_frame = valid_until_physics_frame
 	copy.use_interpolated_transform = use_interpolated_transform
+	copy.acquire_blend_seconds = acquire_blend_seconds
+	copy.release_blend_seconds = release_blend_seconds
 	return copy

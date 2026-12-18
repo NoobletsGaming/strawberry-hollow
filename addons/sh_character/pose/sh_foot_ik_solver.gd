@@ -47,20 +47,15 @@ static func _solve_foot_slot(
 	var target_world := receiver.slot_world_transform(slot_name)
 	var target_skel := skeleton_world_inv * target_world
 	var active_target := receiver.slot_target(slot_name)
+	var intent_target := receiver.slot_effective_target(slot_name)
 
 	# Align sole normal (+Y of tip_pose * sole_offset) to support surface normal (+Y of target_skel).
-	var target_normal := target_skel.basis.y.normalized()
-	if target_normal.length_squared() < 1e-6:
-		target_normal = Vector3.UP
-	var anim_sole_basis := (tip_pose.basis * sole_offset.basis).orthonormalized()
-	var current_sole_normal := anim_sole_basis.y.normalized()
-	var tilt_q := _clamped_quaternion_from_to(current_sole_normal, target_normal, MAX_ANKLE_TILT_RADIANS)
-	var desired_foot_basis := (Basis(tilt_q) * tip_pose.basis).orthonormalized()
+	var desired_foot_basis := desired_basis(tip_pose, sole_offset, target_skel)
 
 	# Soft-brace targets yield smoothly when beyond reach instead of snapping.
 	var effective_weight := weight
 	var max_protraction := rig_profile.max_leg_protraction
-	if active_target != null and active_target.intent == ShSupportTarget.Intent.SOFT_BRACE:
+	if intent_target != null and intent_target.intent == ShSupportTarget.Intent.SOFT_BRACE:
 		max_protraction = 0.0
 		var l1 := upper_pose.origin.distance_to(lower_pose.origin)
 		var l2 := lower_pose.origin.distance_to(tip_pose.origin)
@@ -100,6 +95,15 @@ static func _solve_foot_slot(
 		blended_foot_basis,
 		true
 	)
+
+
+static func desired_basis(tip_pose: Transform3D, sole_offset: Transform3D, target_skel: Transform3D) -> Basis:
+	var target_normal := target_skel.basis.y.normalized()
+	if target_normal.length_squared() < 1e-6:
+		target_normal = Vector3.UP
+	var current_sole_normal := (tip_pose.basis * sole_offset.basis).orthonormalized().y.normalized()
+	var tilt_q := _clamped_quaternion_from_to(current_sole_normal, target_normal, MAX_ANKLE_TILT_RADIANS)
+	return (Basis(tilt_q) * tip_pose.basis).orthonormalized()
 
 
 static func _clamped_quaternion_from_to(from_dir: Vector3, to_dir: Vector3, max_angle: float) -> Quaternion:

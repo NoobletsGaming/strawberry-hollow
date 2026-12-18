@@ -2,6 +2,12 @@ extends SceneTree
 
 const CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 
+class LegacyActing:
+	extends ShPoseActingAdapter
+
+	func compute_pelvis_offset_y(_skeleton: Skeleton3D) -> float:
+		return 0.01
+
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -10,6 +16,10 @@ func _initialize() -> void:
 func _run() -> void:
 	var world := Node3D.new()
 	root.add_child(world)
+	# Existing Y-only adapters retain their behavior through the vector hook.
+	var acting := LegacyActing.new()
+	var offset := acting.compute_pelvis_offset(null, Vector3(0.02, 0.0, 0.0))
+	var acting_ok := offset.is_equal_approx(Vector3(0.02, 0.01, 0.0))
 	_add_floor(world)
 	var character := CHARACTER_SCENE.instantiate() as ShCharacter3D
 	world.add_child(character)
@@ -59,7 +69,7 @@ func _run() -> void:
 	var traversal_ok := offer.is_valid() and offer.is_vault() and traversal.try_vault_or_mantle(Vector3.FORWARD)
 	traversal.cancel_traversal(&"example_done")
 	print("EXAMPLE: traversal_ok=%s" % traversal_ok)
-	quit(0 if walked and strafed and pose_ok and released and traversal_ok else 1)
+	quit(0 if walked and strafed and pose_ok and released and traversal_ok and acting_ok else 1)
 
 
 func _add_floor(parent: Node3D) -> void:

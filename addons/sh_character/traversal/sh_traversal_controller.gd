@@ -82,6 +82,14 @@ static var _shared_definition: ShFsmDefinition
 @export_range(0.0, 0.3, 0.01, "suffix:m") var mantle_lip_clearance: float = 0.06
 @export_range(0.3, 3.0, 0.05, "suffix:m/s") var ledge_shimmy_speed: float = 1.35
 @export var collision_mask: int = 0
+## Release hand targets at these fractions of the motion. Ledge hangs retain
+## their targets until they climb or cancel.
+@export_range(0.05, 1.0, 0.01) var kong_hand_release_progress: float = _VAULT_KONG_HAND_RELEASE_T
+@export_range(0.05, 1.0, 0.01) var speed_hand_release_progress: float = _VAULT_SPEED_HAND_RELEASE_T
+@export_range(0.05, 1.0, 0.01) var mantle_hand_release_progress: float = _MANTLE_HAND_RELEASE_T
+## Delay the initial plant on a direct mantle. Climbing from a hang keeps its
+## existing grip. The default acquires hands immediately.
+@export_range(0.0, 0.95, 0.01) var mantle_hand_plant_progress: float = 0.0
 
 @export_group("Wall Run and Wall Kick")
 @export var wall_run_enabled: bool = true
@@ -516,7 +524,8 @@ func _begin_traversal(offer: ShTraversalOffer) -> bool:
 	_apex_local = inv_support * apex_world
 	_last_world_pos = start_world
 
-	_acquire_hand_targets(offer, support)
+	if offer.kind != ShTraversalOffer.Kind.MANTLE or mantle_hand_plant_progress <= 0.0:
+		_acquire_hand_targets(offer, support)
 	character.step_external_motion(start_world, offer.travel_direction * 2.0, offer.travel_direction, 0.25, false)
 	traversal_started.emit(offer.kind, offer)
 	return true
@@ -893,11 +902,14 @@ func _step_active_traversal(delta: float) -> void:
 	var apex_world := support_xform * _apex_local
 	var landing_world := support_xform * _landing_local
 
-	var release_t := _MANTLE_HAND_RELEASE_T
+	var release_t := mantle_hand_release_progress
 	if _active_kind == ShTraversalOffer.Kind.VAULT_KONG:
-		release_t = _VAULT_KONG_HAND_RELEASE_T
+		release_t = kong_hand_release_progress
 	elif _active_kind == ShTraversalOffer.Kind.VAULT_SPEED:
-		release_t = _VAULT_SPEED_HAND_RELEASE_T
+		release_t = speed_hand_release_progress
+	if _active_kind == ShTraversalOffer.Kind.MANTLE and _active_offer.kind == ShTraversalOffer.Kind.MANTLE \
+			and _hands_released and t >= mantle_hand_plant_progress and t < release_t:
+		_acquire_hand_targets(_active_offer, support)
 	if not _hands_released and t >= release_t:
 		_release_hand_targets()
 

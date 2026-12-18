@@ -12,7 +12,7 @@ animation presentation to the caller.
 - No plugin registration or autoloads.
 
 The addon uses only Godot built-ins and `sh_fsm`. It is versioned independently
-at 0.5.0. The motor, pose, and traversal modules have no persistence and write no files.
+at 0.6.0. The motor, pose, and traversal modules have no persistence and write no files.
 
 ## Install and use
 
@@ -180,6 +180,9 @@ Upgrading from 0.3.0 keeps existing motor scenes and APIs unchanged; the ordered
 pose and IK modules under `addons/sh_character/pose/` are opt-in.
 Upgrading from 0.4.0 keeps existing motor and pose scenes and APIs unchanged;
 adaptive traversal under `addons/sh_character/traversal/` is opt-in.
+Upgrading from 0.5.2 keeps existing acting adapters and traversal timing.
+The vector pelvis hook delegates to the existing Y hook by default. Traversal
+hand timing properties retain their previous values until explicitly changed.
 
 ## Optional ordered pose and IK pass (`pose/`)
 
@@ -195,10 +198,87 @@ adapter.
 | `ShPoseRigProfile` | Rig-specific bone names, sole/palm offsets, knee/elbow pole hints, bounded pelvis/protraction limits and acquire/release blend times. |
 | `ShPoseSlotFsm` | Per-slot `sh_fsm` discrete intent (`free` / `acquiring` / `held` / `releasing`, plus cancel/reset). Keeps all continuous weights and bone math outside `sh_fsm`. |
 | `ShPoseReceiver` | Per-actor optional target receiver keyed by `(slot, token)`. Supports hybrid latched holds, `update_local_transform()`, corner transfer blending with clearance arc, station-lock priority over ground sensing, automatic cleanup on freed/exited/expired supports and immediate `on_reset()` clear. |
-| `ShPoseActingAdapter` | Optional game-side hook for pre-IK limb acting, additive pelvis Y offset, pre-IK torso lean and post-IK independent secondary bones (`bind_skeleton`, `apply_pre_ik_acting`, `compute_pelvis_offset_y`, `apply_pre_ik_torso`, `apply_post_ik_secondary`). |
+| `ShPoseActingAdapter` | Optional game-side hook for pre-IK limb acting, pelvis offset, pre-IK torso lean and post-IK independent secondary bones (`bind_skeleton`, `apply_pre_ik_acting`, `compute_pelvis_offset_y`, `compute_pelvis_offset`, `apply_pre_ik_torso`, `apply_post_ik_secondary`). The vector hook receives the body-alignment offset in skeleton space and returns the final offset. Its default adds the existing Y hook. |
 | `ShPoseModifier3D` | Single ordered `SkeletonModifier3D` running (1) target validation, (2) pre-IK acting + single pelvis writer + pre-IK torso, (3) foot IK, (4) hand IK, (5) post-IK secondary bones, (6) post-write contact measurement (`measure_slot_contact_world`, `last_pelvis_pose_position`). |
 | `ShTwoBoneIK`, `ShBodyAlignmentSolver`, `ShFootIKSolver`, `ShHandIKSolver` | Analytical 2-bone limb IK, bounded multi-limb pelvis alignment (`LOCKED` feet govern drop, `LOCKED` hands govern lift/reach, `SOFT_BRACE` never pulls pelvis), sole alignment and clamped 3D palm alignment. |
 | `ShGroundFootSensor` | Optional physics-raycast grounded foot sensor (`Mode.OFF`, `Mode.IDLE_AND_SLOPES`, `Mode.FULL`) that submits `Source.GROUND` targets without moving the capsule or canceling `Source.STATION` locks. |
+
+For up to 0.15 seconds after a slide, uphill foot contacts wait for three
+successive non-rising sole-clearance intervals before acquiring a lock. Each
+foot settles independently. Flat, downhill and cross-slope travel retain the
+usual stance rules.
+
+`ShPoseReceiver.slot_target()` returns the active target or null after release.
+`slot_effective_target()` also returns the cached target while its pose fades,
+so solvers can retain its intent. The cached target is cleared when the fade
+ends or the slot resets. The helper returns null when no active or fading pose
+exists. A released support may already have been freed, so check `get_support()`
+before using it. Existing `slot_target()` callers retain their active-only behavior.
+
+`ShBodyAlignmentSolver.compute_pelvis_offset()` projects locked feet toward
+their reachable ankle positions using the same tilted foot basis as
+`ShFootIKSolver.desired_basis()`. It leaves the pelvis in place when the knee
+can reach the target and respects the rig's correction limits. Soft braces
+remain excluded from pelvis correction throughout release.
+The optional final `foot_pull_cache` argument retains each active ground pull
+so it can fade during release without chasing the old anchor. Keep a separate
+dictionary per character and clear it on reset, skeleton rebinding or when
+replacing the solver context. `ShPoseModifier3D` owns and resets this cache
+automatically. Cache entries are checked against the receiver and target token.
+Existing four-argument calls remain valid and use a fresh cache on each call,
+so they do not retain ground pull during release.
+
+`ShPoseModifier3D` eases ground-only pelvis correction independently of the
+foot's release time. Loading responds faster than recovery, and changes of
+direction are speed limited. Locked station, fixture and traversal targets
+retain their immediate alignment response. Set `ground_alignment_enabled` to
+false when ground contacts should stop pulling, such as during flight. The
+previous ground correction then settles toward neutral. Call
+`clear_alignment_recovery()` on a jump, teleport or change of pose authority
+to discard the correction immediately without canceling receiver targets.
+Character reset and skeleton or receiver rebinding also clear recovery.
+`compute_pelvis_offset()` accepts an optional final `include_ground` flag for
+callers that need to exclude ground targets from the raw calculation.
+`advance_pelvis_offset(current, desired, delta)` advances the eased correction
+for callers managing their own per-character state.
+
+`ShHandIKSolver.desired_basis(tip_pose, target_skel, palm_offset)` returns
+the bounded hand basis in skeleton space. Callers that calculate wrist reach
+can use the same basis as the hand solver. The inputs are the current tip pose,
+the target contact frame in skeleton space, and the rig's palm offset.
+
+`ShPoseActingAdapter.compute_pelvis_offset(skeleton, alignment)` receives the
+body-alignment offset in skeleton space and returns the final vector. Existing
+adapters can continue overriding `compute_pelvis_offset_y(skeleton)`.
+The default vector hook adds that Y offset to `alignment`.
+
+Call `ShGroundFootSensor.update()` with the character, skeleton, rig profile,
+receiver, motion snapshot and normalized stride phase. The optional cut flag
+releases ground contacts during a direction change. Call `clear(receiver)` on
+teardown. `IDLE_AND_SLOPES` also senses moving supports and leaves ordinary
+flat travel authored. `FULL` enables sensing during flat travel for diagnostics
+or callers that choose it. Both moving modes gate each foot by stride phase,
+sole height and motion relative to the support. The speed check needs samples
+from consecutive physics ticks. The sensor allows for lateral slope height,
+retains planted contacts in support space, and releases them on
+lift-off, excessive stretch, support loss or reset. Surface normals define the
+target's up axis. A changed support can blend through the receiver. Each sensor
+releases only its own tokens. The caller supplies the rig's contact offsets and
+stride phase, which must match the animation's foot timing.
+
+Near a stride transition, a low, slow incoming sole can briefly share weight
+with the outgoing foot. Idle contacts retain their support-local anchors
+through braking. Moving supports allow additional lateral displacement while
+traveling, with the same trailing-distance limit.
+
+`ShSupportTarget.acquire_blend_seconds` and `release_blend_seconds` override
+the rig's blend durations for a target and its release. Negative values use
+the rig defaults. The ground sensor uses shorter durations for travel contacts
+and retains the defaults for idle contacts. Other target producers keep the
+rig defaults unless they explicitly set an override.
+
+The [standalone ground contact example](../../tests/sh_character/examples/ground_contacts.gd)
+uses a synthetic rig and support to exercise the sensor without game assets.
 
 ```gdscript
 var receiver := ShPoseReceiver.new()
@@ -239,6 +319,13 @@ Signals on `ShTraversalController`:
 - `traversal_started(kind: ShTraversalOffer.Kind, offer: ShTraversalOffer)`
 - `traversal_finished(kind: ShTraversalOffer.Kind, reason: StringName)`
 - `traversal_rejected(reason: StringName)`
+
+The controller's `kong_hand_release_progress`, `speed_hand_release_progress` and
+`mantle_hand_release_progress` set the fraction of each motion at which hand
+targets release. `mantle_hand_plant_progress` delays acquisition on a direct
+mantle. A climb from a ledge hang retains its existing grip. The defaults
+preserve the earlier timing. Set these properties on the controller instance
+before traversal and keep the plant fraction below the release fraction.
 
 ```gdscript
 var traversal := ShTraversalController.new()

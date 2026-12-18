@@ -14,7 +14,7 @@ extends "res://tests/sandboxed_test.gd"
 ## 2. Full rooftop_gym_new_chibi.tscn (Zone4_AerialCircuit/ZipLine_01 & SlothLine_01)
 ##    - End-to-end both WITHOUT (set_pose_receiver(null)) and WITH live #129 ShPoseReceiver
 ##    - ZipLine_01: ZipStartTower run-up -> catch -> ZipGlide + flying leg-swing back halfway
-##      -> PulleyHandle LOCKED hand IK <= 3.0 cm -> clear ZipEndBar onto ZipEndTower -> locks cleared
+##      -> assigned handle grips LOCKED hand IK <= 3.0 cm -> clear ZipEndBar onto ZipEndTower -> locks cleared
 ##    - SlothLine_01: SlothStartTower jump -> catch -> SlothHang/SlothCrawl + reversal
 ##      -> sagging rope LOCKED hand IK <= 3.0 cm -> Jump/Slide/Player.reset_player() -> locks cleared
 
@@ -582,7 +582,7 @@ func _test_gym_zipline(
 		% [label, player.chibi.global_position.z, player.chibi.global_position.y])
 	if expect_pose_locks and receiver != null:
 		_check(hand_locked_samples >= 10 and max_hand_err_cm <= MAX_IK_ERROR_CM,
-			"ZipLine_01 %s locks both hands onto PulleyHandle <= %.1f cm (%d samples, max=%.2f cm)"
+			"ZipLine_01 %s locks both hands onto assigned grips <= %.1f cm (%d samples, max=%.2f cm)"
 			% [label, MAX_IK_ERROR_CM, hand_locked_samples, max_hand_err_cm])
 
 
