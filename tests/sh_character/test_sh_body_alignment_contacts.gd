@@ -34,6 +34,8 @@ func _run() -> void:
 	_test_soft_release()
 	_test_recovery_and_knee()
 	_test_cached_ground_replacement()
+	_test_ground_recovery_response()
+	_test_ground_authority()
 	_receiver.clear_all()
 	_support.free()
 	_skeleton.free()
@@ -183,6 +185,51 @@ func _test_cached_ground_replacement() -> void:
 	modifier.receiver = other
 	_check(modifier._solve_body_alignment(_skeleton).is_zero_approx(), "receiver swap cannot reuse old ground pull")
 	other.clear_all()
+	_receiver.clear_all()
+	modifier.free()
+
+
+func _test_ground_recovery_response() -> void:
+	var initial := Vector3(0.0, -0.0891, 0.0)
+	var offset := initial
+	var previous := offset
+	for tick in range(60):
+		offset = ShBodyAlignmentSolver.advance_pelvis_offset(offset, Vector3.ZERO, 1.0 / 60.0)
+		_check(offset.length() <= previous.length() + 0.00001, "recovery moves toward neutral")
+		_check(offset.distance_to(previous) <= 0.0201, "release cannot snap the pelvis")
+		if tick == 0:
+			_check(offset.length() > 0.06, "first release tick retains correction")
+		previous = offset
+	_check(offset.is_zero_approx(), "recovery settles without a persistent offset")
+	var replacement := Vector3(0.0, 0.05, 0.0)
+	var redirected := ShBodyAlignmentSolver.advance_pelvis_offset(initial, replacement, 1.0 / 60.0)
+	_check(redirected.distance_to(initial) <= 0.0201 and redirected.y < 0.0,
+		"opposing replacement contact cannot snap across the body")
+	var fast := ShBodyAlignmentSolver.advance_pelvis_offset(Vector3.ZERO, initial, 1.0 / 60.0)
+	_check(fast.length() > 0.02, "loading responds quickly to preserve reach")
+
+
+func _test_ground_authority() -> void:
+	var modifier := ShPoseModifier3D.new()
+	modifier.rig_profile = _rig
+	modifier.receiver = _receiver
+	modifier.use_physics_interpolation = false
+	var target := ShSupportTarget.new(LEFT, _support, Transform3D(Basis.IDENTITY, Vector3(-1.5, -0.5, 0)),
+		ShSupportTarget.Intent.LOCKED, ShSupportTarget.Source.GROUND)
+	var token := _receiver.acquire(target)
+	_receiver.validate_and_advance(0.1, 80, 0.06, 0.1, false)
+	_check(modifier._solve_body_alignment(_skeleton).length() > 0.01, "ground pull is available")
+	modifier.ground_alignment_enabled = false
+	_check(modifier._solve_body_alignment(_skeleton).is_zero_approx(), "airborne state excludes ground pull")
+	_check(_receiver.slot_token(LEFT) == token, "ground gating leaves receiver ownership intact")
+	_receiver.clear_all()
+	_hold(LEFT, Vector3(-1.5, -0.5, 0))
+	_check(modifier._has_locked_non_ground_target() and modifier._solve_body_alignment(_skeleton).length() > 0.01,
+		"non-ground contacts remain available during traversal")
+	modifier._alignment_offset = Vector3.DOWN
+	modifier.clear_alignment_recovery()
+	_check(modifier._alignment_offset.is_zero_approx(), "authority change clears recovery")
+	_check(_receiver.slot_token(LEFT) > 0, "clearing recovery preserves non-ground targets")
 	_receiver.clear_all()
 	modifier.free()
 

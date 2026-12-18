@@ -14,12 +14,18 @@ var acting_adapter: ShPoseActingAdapter
 @export var hand_ik_enabled: bool = false
 @export var use_physics_interpolation: bool = true
 
+## Disable ground pulls when airborne or another movement owns the pose.
+## Station and traversal targets remain eligible.
+var ground_alignment_enabled: bool = true
+
 var _pelvis_bone_idx: int = -1
 var _slot_tip_bones: Dictionary = {}
 var _bound_skeleton_id: int = 0
 var _last_pelvis_pose_position: Vector3 = Vector3.ZERO
 var _last_slot_world_contacts: Dictionary = {}
 var _foot_pull_cache: Dictionary = {}
+var _alignment_offset: Vector3 = Vector3.ZERO
+var _alignment_receiver_id: int = 0
 
 
 func _init() -> void:
@@ -31,9 +37,17 @@ func _ready() -> void:
 
 
 func on_character_reset() -> void:
-	_foot_pull_cache.clear()
+	clear_alignment_recovery()
 	if receiver != null:
 		receiver.on_reset()
+
+
+## Discard stale correction on a teleport or a change of pose authority.
+## This leaves receiver targets untouched.
+func clear_alignment_recovery() -> void:
+	_foot_pull_cache.clear()
+	_alignment_offset = Vector3.ZERO
+	_alignment_receiver_id = 0
 
 
 func last_pelvis_pose_position() -> Vector3:
@@ -79,7 +93,22 @@ func _process_modification_with_delta(delta: float) -> void:
 	if acting_adapter != null:
 		acting_adapter.apply_pre_ik_acting(skeleton)
 	if body_alignment_enabled:
-		pelvis_offset += _solve_body_alignment(skeleton)
+		var receiver_id := receiver.get_instance_id() if receiver != null else 0
+		if receiver_id != _alignment_receiver_id:
+			clear_alignment_recovery()
+			_alignment_receiver_id = receiver_id
+		var desired_alignment := _solve_body_alignment(skeleton)
+		if _has_locked_non_ground_target():
+			# Authored station and traversal contacts retain their immediate response.
+			_alignment_offset = Vector3.ZERO
+			pelvis_offset += desired_alignment
+		else:
+			_alignment_offset = ShBodyAlignmentSolver.advance_pelvis_offset(
+				_alignment_offset, desired_alignment, delta
+			)
+			pelvis_offset += _alignment_offset
+	else:
+		clear_alignment_recovery()
 	if acting_adapter != null:
 		pelvis_offset = acting_adapter.compute_pelvis_offset(skeleton, pelvis_offset)
 	if _pelvis_bone_idx >= 0 and not pelvis_offset.is_zero_approx():
@@ -112,7 +141,7 @@ func _ensure_bound() -> void:
 	if current_id == _bound_skeleton_id:
 		return
 	_bound_skeleton_id = current_id
-	_foot_pull_cache.clear()
+	clear_alignment_recovery()
 	_cache_bones(skeleton)
 	if acting_adapter != null:
 		acting_adapter.bind_skeleton(skeleton)
@@ -136,8 +165,21 @@ func _solve_body_alignment(skeleton: Skeleton3D) -> Vector3:
 		return Vector3.ZERO
 	var skeleton_world := skeleton.get_global_transform_interpolated() if use_physics_interpolation else skeleton.global_transform
 	return ShBodyAlignmentSolver.compute_pelvis_offset(
-		skeleton, rig_profile, receiver, skeleton_world.affine_inverse(), _foot_pull_cache
+		skeleton, rig_profile, receiver, skeleton_world.affine_inverse(), _foot_pull_cache,
+		ground_alignment_enabled
 	)
+
+
+func _has_locked_non_ground_target() -> bool:
+	if receiver == null:
+		return false
+	for slot in [ShSupportTarget.SLOT_LEFT_FOOT, ShSupportTarget.SLOT_RIGHT_FOOT,
+			ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
+		var target := receiver.slot_effective_target(slot)
+		if target != null and target.intent == ShSupportTarget.Intent.LOCKED \
+				and target.source != ShSupportTarget.Source.GROUND and receiver.slot_weight(slot) > 0.0001:
+			return true
+	return false
 
 
 func _solve_foot_ik(skeleton: Skeleton3D) -> void:

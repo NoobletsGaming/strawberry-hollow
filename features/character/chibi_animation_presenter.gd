@@ -214,6 +214,7 @@ var _stride_state := ChibiStrideStateScript.new()
 var _accessory_motion: ChibiAccessoryMotionScript
 var _pose_modifier: ShPoseModifier3D
 var _ground_foot_sensor: ShGroundFootSensor
+var _was_external_control := false
 var _skeleton: Skeleton3D
 var ground_foot_mode: ChibiPosePreset.GroundFootMode = ChibiPosePreset.default_ground_foot_mode():
 	set(value):
@@ -397,7 +398,16 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	var delta := get_physics_process_delta_time()
 	if delta <= 0.0:
 		delta = 1.0 / 60.0
+	var external_control := character.is_external_control_active()
+	if _pose_modifier != null:
+		if state.just_jumped or (external_control and not _was_external_control):
+			_pose_modifier.clear_alignment_recovery()
+		_pose_modifier.ground_alignment_enabled = state.grounded and not state.just_jumped \
+			and not state.rolling and not state.sliding and state.jump_anticipation <= 0.0 \
+			and not external_control
+	_was_external_control = external_control
 	if state.was_reset:
+		_was_external_control = false
 		if _ground_foot_sensor != null and pose_receiver != null:
 			_ground_foot_sensor.clear(pose_receiver)
 		if _pose_modifier != null:

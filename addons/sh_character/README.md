@@ -228,6 +228,20 @@ automatically. Cache entries are checked against the receiver and target token.
 Existing four-argument calls remain valid and use a fresh cache on each call,
 so they do not retain ground pull during release.
 
+`ShPoseModifier3D` eases ground-only pelvis correction independently of the
+foot's release time. Loading responds faster than recovery, and changes of
+direction are speed limited. Locked station, fixture and traversal targets
+retain their immediate alignment response. Set `ground_alignment_enabled` to
+false when ground contacts should stop pulling, such as during flight. The
+previous ground correction then settles toward neutral. Call
+`clear_alignment_recovery()` on a jump, teleport or change of pose authority
+to discard the correction immediately without canceling receiver targets.
+Character reset and skeleton or receiver rebinding also clear recovery.
+`compute_pelvis_offset()` accepts an optional final `include_ground` flag for
+callers that need to exclude ground targets from the raw calculation.
+`advance_pelvis_offset(current, desired, delta)` advances the eased correction
+for callers managing their own per-character state.
+
 `ShHandIKSolver.desired_basis(tip_pose, target_skel, palm_offset)` returns
 the bounded hand basis in skeleton space. Callers that calculate wrist reach
 can use the same basis as the hand solver. The inputs are the current tip pose,
@@ -251,6 +265,12 @@ lift-off, excessive stretch, support loss or reset. Surface normals define the
 target's up axis. A changed support can blend through the receiver. Each sensor
 releases only its own tokens. The caller supplies the rig's contact offsets and
 stride phase, which must match the animation's foot timing.
+
+Near a stride transition, a low, slow incoming sole can briefly share weight
+with the outgoing foot. Idle contacts retain their support-local anchors
+through braking. Moving supports allow additional lateral displacement while
+traveling, with the same trailing-distance limit.
+
 `ShSupportTarget.acquire_blend_seconds` and `release_blend_seconds` override
 the rig's blend durations for a target and its release. Negative values use
 the rig defaults. The ground sensor uses shorter durations for travel contacts

@@ -4,13 +4,37 @@ extends RefCounted
 ## Computes bounded pelvis translation in skeleton space for active LOCKED targets.
 ## SOFT_BRACE targets never pull the pelvis.
 
+## Recovery is independent of a target's release duration. Limit the speed as
+## well as easing the response so a new contact cannot jump across the body.
+const PELVIS_RESPONSE_SECONDS := 0.045
+const PELVIS_MAX_SPEED := 1.2
+const PELVIS_ACQUIRE_SECONDS := 0.028
+const PELVIS_ACQUIRE_MAX_SPEED := 1.45
+const PELVIS_SETTLE_DISTANCE := 0.0001
+
+
+static func advance_pelvis_offset(current: Vector3, desired: Vector3, delta: float) -> Vector3:
+	if not current.is_finite() or not desired.is_finite():
+		return Vector3.ZERO
+	if not is_finite(delta) or delta <= 0.0:
+		return current
+	# Reach corrections need to respond quickly while a foot loads. Recovery
+	# and changes of direction remain slower, even after the target disappears.
+	var loading := desired.length_squared() > current.length_squared() and current.dot(desired) >= 0.0
+	var seconds := PELVIS_ACQUIRE_SECONDS if loading else PELVIS_RESPONSE_SECONDS
+	var speed := PELVIS_ACQUIRE_MAX_SPEED if loading else PELVIS_MAX_SPEED
+	var eased := current.lerp(desired, 1.0 - exp(-delta / seconds))
+	var result := current.move_toward(eased, speed * delta)
+	return desired if result.distance_to(desired) <= PELVIS_SETTLE_DISTANCE else result
+
 
 static func compute_pelvis_offset(
 	skeleton: Skeleton3D,
 	rig_profile: ShPoseRigProfile,
 	receiver: ShPoseReceiver,
 	skeleton_world_inv: Transform3D,
-	foot_pull_cache: Dictionary = {}
+	foot_pull_cache: Dictionary = {},
+	include_ground: bool = true
 ) -> Vector3:
 	if skeleton == null or rig_profile == null or receiver == null:
 		return Vector3.ZERO
@@ -28,6 +52,9 @@ static func compute_pelvis_offset(
 		if weight <= 0.0001:
 			continue
 		var active_target := receiver.slot_effective_target(slot_name)
+		if not include_ground and active_target != null and active_target.source == ShSupportTarget.Source.GROUND:
+			foot_pull_cache.erase(slot_name)
+			continue
 		if active_target != null and active_target.intent == ShSupportTarget.Intent.SOFT_BRACE:
 			foot_pull_cache.erase(slot_name)
 			continue
@@ -107,6 +134,8 @@ static func compute_pelvis_offset(
 		if weight <= 0.0001:
 			continue
 		var active_target := receiver.slot_effective_target(hand_slot)
+		if not include_ground and active_target != null and active_target.source == ShSupportTarget.Source.GROUND:
+			continue
 		if active_target != null and active_target.intent == ShSupportTarget.Intent.SOFT_BRACE:
 			continue
 

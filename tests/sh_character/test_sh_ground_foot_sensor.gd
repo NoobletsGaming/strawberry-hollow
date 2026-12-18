@@ -38,6 +38,8 @@ func _run() -> void:
 	await _test_support_change()
 	await _test_default_moving_support()
 	await _test_fast_approach()
+	await _test_weight_transfer()
+	await _test_braking_anchor()
 	await _test_lift_and_reset()
 	await _test_station_priority()
 	_sensor.clear(_receiver)
@@ -259,6 +261,60 @@ func _test_fast_approach() -> void:
 	_check(planted != null, "slowing foot acquires during genuine stance")
 	_sensor.clear(_receiver)
 	_actor.position = Vector3.ZERO
+	_skeleton.position = Vector3.ZERO
+	floor.free()
+	await _sync()
+
+
+func _test_weight_transfer() -> void:
+	var floor := StaticBody3D.new()
+	_box(floor, Transform3D(Basis.IDENTITY, Vector3(0, -0.1, 0)))
+	await _sync()
+	_sensor.mode = ShGroundFootSensor.Mode.FULL
+	await _sample(1.8, 0.10)
+	# Sample a sequence of ticks through the weight transfer, including the
+	# incoming foot's fast approach before it becomes stationary.
+	var right_idx := _skeleton.find_bone("right")
+	var right_pose := _skeleton.get_bone_pose_position(right_idx)
+	_skeleton.set_bone_pose_position(right_idx, right_pose + Vector3.RIGHT * 0.03)
+	await physics_frame
+	_sample_once(1.8, 0.22)
+	_check(_receiver.slot_target(RIGHT) == null, "moving incoming sole stays free")
+	var overlap_ticks := 0
+	for phase in [0.23, 0.24, 0.25, 0.27, 0.29, 0.31]:
+		await physics_frame
+		_sample_once(1.8, float(phase))
+		if _receiver.slot_target(LEFT) != null and _receiver.slot_target(RIGHT) != null:
+			overlap_ticks += 1
+	_check(overlap_ticks >= 2, "both feet support weight across several transfer ticks")
+	_check(_receiver.slot_target(LEFT) == null and _receiver.slot_target(RIGHT) != null,
+		"outgoing foot releases after transfer")
+	_sensor.clear(_receiver)
+	_skeleton.set_bone_pose_position(right_idx, right_pose)
+	floor.free()
+	await _sync()
+
+
+func _test_braking_anchor() -> void:
+	var floor := StaticBody3D.new()
+	_box(floor, Transform3D(Basis.IDENTITY, Vector3(0, -0.1, 0)))
+	await _sync()
+	_sensor.mode = ShGroundFootSensor.Mode.FULL
+	await _sample(1.8, 0.1)
+	var planted := _receiver.slot_target(LEFT)
+	_check(planted != null, "travel contact exists before braking")
+	if planted != null:
+		var token := planted.token
+		var anchor := planted.local_transform
+		# The animated sole continues to move slightly as speed falls to zero.
+		for i in 4:
+			_skeleton.position.z -= 0.01
+			await physics_frame
+			_sample_once(0.0, 0.1)
+			var held := _receiver.slot_target(LEFT)
+			_check(held != null and held.token == token and held.local_transform.is_equal_approx(anchor),
+				"braking preserves the original support-local anchor")
+	_sensor.clear(_receiver)
 	_skeleton.position = Vector3.ZERO
 	floor.free()
 	await _sync()

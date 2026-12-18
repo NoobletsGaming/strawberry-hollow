@@ -17,8 +17,12 @@ const RAY_START_HEIGHT := 0.38
 const RAY_DEPTH := 0.55
 const PLANT_HEIGHT_ENTER := 0.065
 const PLANT_HEIGHT_EXIT := 0.095
-const MAX_STANCE_STRETCH := 0.26
-const MAX_TRAILING_DISTANCE := 0.20
+const MAX_STANCE_STRETCH := 0.14
+const MOVING_SUPPORT_STRETCH := 0.26
+const MAX_TRAILING_DISTANCE := 0.12
+const TRANSFER_PHASE_MARGIN := 0.14
+const TRANSFER_MAX_SOLE_SPEED := 0.75
+const TRANSFER_MAX_CLEARANCE := 0.04
 const SUPPORT_MOTION_EPSILON := 0.0001
 const SUPPORT_MOTION_GRACE_FRAMES := 6
 const TRAVEL_ACQUIRE_SECONDS := 0.02
@@ -192,17 +196,38 @@ func _update_foot(
 
 	if is_idle:
 		_blocked_stance.erase(slot)
+		var idle_height := foot_world.origin.y - hit_pos.y
+		var idle_planted := int(_ground_tokens.get(slot, 0)) > 0
+		var idle_limit := PLANT_HEIGHT_EXIT if idle_planted else PLANT_HEIGHT_ENTER
+		if idle_height > idle_limit + _lateral_height_allowance(actor_position, foot_world.origin, state.facing, hit_normal) \
+				or (not idle_planted and is_finite(sole_speed) and sole_speed > MAX_PLANT_SPEED):
+			_release_ground(receiver, slot)
+			return
 		_acquire_or_update_idle_ground(receiver, slot, collider, hit_pos, hit_normal, state.facing, physics_frame, support_moving)
 		_slide_recovery.erase(slot)
 		return
 
-	var in_stance := _in_stance_window(stride_phase, is_left, state.facing, hit_normal)
-	if not in_stance:
-		_blocked_stance.erase(slot)
 	var sole_height_above_hit := foot_world.origin.y - hit_pos.y
+	var in_stance := _in_stance_window(stride_phase, is_left, state.facing, hit_normal)
 	var lateral_height := _lateral_height_allowance(actor_position, foot_world.origin, state.facing, hit_normal)
 	var planted_token: int = _ground_tokens.get(slot, 0)
 	var is_planted := not support_changed and planted_token > 0 and receiver.slot_token(slot) == planted_token
+	# Near the next strike, a slow, low incoming sole can accept weight while
+	# the outgoing foot is still within reach. Never acquire a moving swing.
+	var transfer_safe := sole_speed <= TRANSFER_MAX_SOLE_SPEED \
+		and sole_height_above_hit <= TRANSFER_MAX_CLEARANCE
+	if not in_stance and transfer_safe:
+		var other_slot := ShSupportTarget.SLOT_RIGHT_FOOT if is_left else ShSupportTarget.SLOT_LEFT_FOOT
+		var other_token := int(_ground_tokens.get(other_slot, 0))
+		var other_planted := other_token > 0 and receiver.slot_token(other_slot) == other_token
+		var phase := fposmod(stride_phase - (0.0 if is_left else 0.5), 1.0)
+		var bounds := _stance_bounds(state.facing, hit_normal)
+		# Retain an existing outgoing contact for a few ticks. An incoming
+		# contact requires the opposite foot to already be supporting weight.
+		in_stance = (is_planted and phase > bounds.y and phase <= bounds.y + TRANSFER_PHASE_MARGIN) \
+			or ((is_planted or other_planted) and phase < bounds.x and phase >= bounds.x - TRANSFER_PHASE_MARGIN)
+	if not in_stance:
+		_blocked_stance.erase(slot)
 	# Keep a valid idle anchor on departure, but use travel blend durations.
 	if is_planted and int(_travel_tokens.get(slot, 0)) != planted_token:
 		var travel := receiver.slot_target(slot).duplicate_target()
@@ -216,7 +241,8 @@ func _update_foot(
 		var latched_world := active.resolve_world_transform(false).origin
 		var stretch := Vector2(foot_world.origin.x - latched_world.x, foot_world.origin.z - latched_world.z).length()
 		var trailing := _trailing_distance(actor_position, latched_world, state.facing)
-		if not in_stance or sole_height_above_hit > PLANT_HEIGHT_EXIT or stretch > MAX_STANCE_STRETCH \
+		var reach := MOVING_SUPPORT_STRETCH if support_moving else MAX_STANCE_STRETCH
+		if not in_stance or sole_height_above_hit > PLANT_HEIGHT_EXIT or stretch > reach \
 				or trailing > MAX_TRAILING_DISTANCE:
 			# A lifted or overextended foot must wait for the next stance.
 			if in_stance:
@@ -314,34 +340,32 @@ func _acquire_or_update_idle_ground(
 	hit_normal: Vector3,
 	facing: Vector3,
 	physics_frame: int,
-	keep_moving_latch: bool = true
+	support_moving: bool,
 ) -> void:
 	var existing := receiver.slot_target(slot)
 	var local_contact := _build_local_contact(collider, hit_pos, hit_normal, facing)
 	if existing != null and existing.source == ShSupportTarget.Source.GROUND \
 			and existing.token == int(_ground_tokens.get(slot, 0)) \
 			and existing.get_support() == collider:
-		# Retain a moving support's local anchor unless the actor has moved
-		# beyond the reachable area (for example after a reset or teleport).
+		# Keep the same support-local anchor while braking and at idle. A
+		# per-frame ray retarget would drag the planted foot along the surface.
 		var anchor := existing.resolve_world_transform(false).origin
 		var stretch := Vector2(hit_pos.x - anchor.x, hit_pos.z - anchor.z).length()
-		if int(_travel_tokens.get(slot, 0)) == existing.token:
+		if int(_travel_tokens.get(slot, 0)) == existing.token and not receiver.is_slot_transferring(slot):
 			var idle_target := existing.duplicate_target()
 			idle_target.acquire_blend_seconds = -1.0
 			idle_target.release_blend_seconds = -1.0
 			receiver.update_target(slot, existing.token, idle_target)
 			_travel_tokens.erase(slot)
-		if keep_moving_latch and stretch <= MAX_STANCE_STRETCH:
+		var reach := MOVING_SUPPORT_STRETCH if support_moving else MAX_STANCE_STRETCH
+		if stretch <= reach:
 			return
-		if stretch > MAX_STANCE_STRETCH:
-			_release_ground(receiver, slot)
-			var replacement := ShSupportTarget.new(
-				slot, collider, local_contact, ShSupportTarget.Intent.LOCKED,
-				ShSupportTarget.Source.GROUND, -10, -1
-			)
-			_ground_tokens[slot] = receiver.acquire(replacement, physics_frame)
-			return
-		receiver.update_local_transform(slot, existing.token, local_contact)
+		# A large displacement needs a new contact identity and a transfer.
+		var replacement := ShSupportTarget.new(
+			slot, collider, local_contact, ShSupportTarget.Intent.LOCKED,
+			ShSupportTarget.Source.GROUND, -10, -1
+		)
+		_ground_tokens[slot] = receiver.acquire(replacement, physics_frame)
 		return
 
 	var target := ShSupportTarget.new(
@@ -397,6 +421,12 @@ func _build_local_contact(collider: Node3D, hit_pos: Vector3, hit_normal: Vector
 
 
 static func _in_stance_window(stride_phase: float, is_left: bool, facing: Vector3, normal: Vector3) -> bool:
+	var bounds := _stance_bounds(facing, normal)
+	var local_phase := fposmod(stride_phase - (0.0 if is_left else 0.5), 1.0)
+	return local_phase >= bounds.x or local_phase <= bounds.y
+
+
+static func _stance_bounds(facing: Vector3, normal: Vector3) -> Vector2:
 	# The animated sole is low near phase 0 (left) or 0.5 (right).
 	# Downhill contact occurs later in the cycle than uphill contact.
 	var horizontal_facing := Vector3(facing.x, 0.0, facing.z).normalized()
@@ -405,5 +435,4 @@ static func _in_stance_window(stride_phase: float, is_left: bool, facing: Vector
 	# Allow several physics ticks for acquisition before the loaded interval.
 	var start := 0.86 + maxf(slope, 0.0) * 0.08 + maxf(-slope, 0.0) * 0.02 + lateral_slope * 0.06
 	var end := 0.16 + slope * 0.05 + lateral_slope * 0.06
-	var local_phase := fposmod(stride_phase - (0.0 if is_left else 0.5), 1.0)
-	return local_phase >= start or local_phase <= end
+	return Vector2(start, end)
