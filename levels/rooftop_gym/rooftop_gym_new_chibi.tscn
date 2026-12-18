@@ -35,6 +35,7 @@
 [ext_resource type="Script" path="res://features/character/chibi_player.gd" id="33_hwbdp"]
 [ext_resource type="Script" path="res://features/stations/core/chibi_station_interactor.gd" id="34_e7ukd"]
 [ext_resource type="Script" path="res://features/character_practice/practice_touch_controls.gd" id="35_336rw"]
+[ext_resource type="PackedScene" path="res://features/footplant_course/footplant_course.tscn" id="36_footplant"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_8oaqg"]
 shader = ExtResource("2_jvcm5")
@@ -2560,6 +2561,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.9, 0, 19.45)
 [node name="RaisedMeadow" type="Node3D" parent="." unique_id=1413574349 instance=ExtResource("30_jwyhj")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0, 14)
 script = ExtResource("31_tanxo")
+
+[node name="FootplantCourse" type="Node3D" parent="." unique_id=1551867100 instance=ExtResource("36_footplant")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 17.5)
 
 [node name="Sign_Zone1" type="Label3D" parent="." unique_id=1425059665]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 3.2, 1.5)
