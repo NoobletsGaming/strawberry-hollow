@@ -127,10 +127,13 @@ var _roll_direction: Vector3 = Vector3.FORWARD
 var _roll_landing_speed: float = 0.0
 var _external_supported: bool = false
 var _external_has_target: bool = false
+var _external_use_velocity: bool = false
 var _external_target_position: Vector3 = Vector3.ZERO
 var _external_velocity_hint: Vector3 = Vector3.ZERO
 var _external_facing: Vector3 = Vector3.ZERO
 var _external_preparation_load: float = 0.0
+var _external_speed_cap: float = INF
+var _external_drift_velocity: Vector3 = Vector3.ZERO
 var _compact_capsule_timer: float = 0.0
 var _capsule: CapsuleShape3D
 var _standing_clearance: CapsuleShape3D
@@ -230,6 +233,8 @@ func reset_to(pose: Transform3D) -> void:
 	_last_turn_sign = 1.0
 	_was_reset = true
 	_compact_capsule_timer = 0.0
+	_external_speed_cap = INF
+	_external_drift_velocity = Vector3.ZERO
 	_clear_external_state()
 	_request_fsm_reset()
 	_restore_standing_if_clear()
@@ -320,6 +325,7 @@ func begin_external_control(
 		_restore_standing_if_clear()
 	_external_supported = supported
 	_external_has_target = false
+	_external_use_velocity = false
 	_external_target_position = global_position
 	_external_velocity_hint = Vector3.ZERO
 	_external_facing = Vector3.ZERO
@@ -347,6 +353,7 @@ func step_external_motion(
 		push_warning("ShCharacter3D.step_external_motion() ignored non-finite values.")
 		return false
 	_external_has_target = true
+	_external_use_velocity = false
 	_external_target_position = target_position
 	_external_velocity_hint = velocity_hint
 	_external_supported = supported
@@ -355,6 +362,89 @@ func step_external_motion(
 	_external_facing = planar_facing.normalized() \
 		if facing_direction.is_finite() and not planar_facing.is_zero_approx() else Vector3.ZERO
 	return true
+
+
+## Queue a collision-resolved 3D velocity step while in external control.
+## The motor applies `move_and_slide()` on the next physics tick so collision
+## ownership stays inside `ShCharacter3D`.
+func step_external_velocity(
+	target_velocity: Vector3,
+	facing_direction: Vector3 = Vector3.ZERO,
+	supported: bool = false
+) -> bool:
+	if _resolving_physics or _emitting_motion:
+		push_warning("ShCharacter3D.step_external_velocity() cannot run inside physics resolution or a motion update callback.")
+		return false
+	if _state_key() != EXTERNAL_KEY:
+		push_warning("ShCharacter3D.step_external_velocity() requires active external control.")
+		return false
+	if not target_velocity.is_finite():
+		push_warning("ShCharacter3D.step_external_velocity() ignored a non-finite velocity.")
+		return false
+	_external_has_target = false
+	_external_use_velocity = true
+	_external_velocity_hint = target_velocity
+	_external_supported = supported
+	_external_preparation_load = 0.0
+	var planar_facing := Vector3(facing_direction.x, 0.0, facing_direction.z)
+	_external_facing = planar_facing.normalized() \
+		if facing_direction.is_finite() and not planar_facing.is_zero_approx() else Vector3.ZERO
+	return true
+
+
+## Cap grounded horizontal target speed in metres per second (e.g. wading or mud).
+## Pass `INF` or call `clear_external_speed_cap()` to remove the cap.
+func set_external_speed_cap(cap: float) -> bool:
+	if _emitting_motion:
+		push_warning("ShCharacter3D.set_external_speed_cap() cannot run inside a motion update callback.")
+		return false
+	if cap == INF:
+		_external_speed_cap = INF
+		return true
+	if not is_finite(cap) or cap < 0.0:
+		push_warning("ShCharacter3D.set_external_speed_cap() requires a non-negative finite cap or INF.")
+		return false
+	_external_speed_cap = cap
+	return true
+
+
+## Remove any active external grounded speed cap.
+func clear_external_speed_cap() -> void:
+	if _emitting_motion:
+		push_warning("ShCharacter3D.clear_external_speed_cap() cannot run inside a motion update callback.")
+		return
+	_external_speed_cap = INF
+
+
+## Current external grounded speed cap (`INF` when uncapped).
+func get_external_speed_cap() -> float:
+	return _external_speed_cap
+
+
+## Apply a world-space horizontal drift velocity in metres per second (e.g. wind or current).
+func set_external_drift_velocity(drift: Vector3) -> bool:
+	if _emitting_motion:
+		push_warning("ShCharacter3D.set_external_drift_velocity() cannot run inside a motion update callback.")
+		return false
+	var planar := Vector3(drift.x, 0.0, drift.z)
+	if not planar.is_finite():
+		push_warning("ShCharacter3D.set_external_drift_velocity() ignored a non-finite vector.")
+		return false
+	_external_drift_velocity = planar
+	return true
+
+
+## Remove any active external horizontal drift velocity.
+func clear_external_drift_velocity() -> void:
+	if _emitting_motion:
+		push_warning("ShCharacter3D.clear_external_drift_velocity() cannot run inside a motion update callback.")
+		return
+	_external_drift_velocity = Vector3.ZERO
+
+
+## Current external horizontal drift velocity.
+func get_external_drift_velocity() -> Vector3:
+	return _external_drift_velocity
 
 
 ## Return control from an external controller back to standard locomotion.
@@ -540,10 +630,15 @@ func _physics_process(delta: float) -> void:
 
 func _step_external_physics(delta: float) -> void:
 	var start_position := global_position
-	if _external_has_target:
-		global_position = _external_target_position
-	velocity = _external_velocity_hint
-	_last_pre_move_vertical_speed = velocity.y
+	if _external_use_velocity:
+		velocity = _external_velocity_hint
+		_last_pre_move_vertical_speed = velocity.y
+		move_and_slide()
+	else:
+		if _external_has_target:
+			global_position = _external_target_position
+		velocity = _external_velocity_hint
+		_last_pre_move_vertical_speed = velocity.y
 	if not _external_facing.is_zero_approx():
 		var target_yaw := atan2(-_external_facing.x, -_external_facing.z)
 		var current_yaw := global_rotation.y
@@ -632,8 +727,8 @@ func _update_sliding(delta: float, jump_requested: bool, began_slide: bool) -> v
 		return
 	_slide_timer -= delta
 	_slide_speed = maxf(0.0, _slide_speed - maxf(0.0, slide_deceleration) * delta)
-	velocity.x = _slide_direction.x * _slide_speed
-	velocity.z = _slide_direction.z * _slide_speed
+	velocity.x = _slide_direction.x * _slide_speed + _external_drift_velocity.x
+	velocity.z = _slide_direction.z * _slide_speed + _external_drift_velocity.z
 
 
 func _update_rolling(delta: float) -> void:
@@ -644,8 +739,11 @@ func _update_rolling(delta: float) -> void:
 
 func _update_planar_velocity(delta: float) -> void:
 	var planar_velocity := Vector3(velocity.x, 0.0, velocity.z)
-	var target := _intent_direction * maxf(0.0, jog_speed)
 	var grounded_before_move := is_on_floor() and _state_key() != AIRBORNE_KEY
+	var max_speed := maxf(0.0, jog_speed)
+	if grounded_before_move and is_finite(_external_speed_cap):
+		max_speed = minf(max_speed, _external_speed_cap)
+	var target := _intent_direction * max_speed + _external_drift_velocity
 	var acceleration := ground_acceleration if grounded_before_move else air_acceleration
 	if _intent_direction.is_zero_approx():
 		acceleration = ground_braking if grounded_before_move else air_braking
@@ -810,6 +908,7 @@ func _on_locomotion_exit(state: StringName) -> void:
 func _clear_external_state() -> void:
 	_external_supported = false
 	_external_has_target = false
+	_external_use_velocity = false
 	_external_target_position = Vector3.ZERO
 	_external_velocity_hint = Vector3.ZERO
 	_external_facing = Vector3.ZERO
