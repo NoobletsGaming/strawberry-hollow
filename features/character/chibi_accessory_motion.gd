@@ -13,6 +13,7 @@ const HEAD_BANK_COMPENSATION := 0.75
 const LOAD_RELEASE_SECONDS := 0.075
 const DRIVE_PEAK_SECONDS := 0.095
 const DRIVE_END_SECONDS := 0.31
+const ChibiTuftScript := preload("res://features/character/chibi_tuft.gd")
 
 var _skeleton: Skeleton3D
 var _pelvis := -1
@@ -54,10 +55,24 @@ var _wall_run_blend := 0.0
 # Scarf pitch and roll, then sprout pitch and roll, in skeleton axes.
 var _angles := Vector4.ZERO
 var _angular_velocity := Vector4.ZERO
+## Owns emotion and attention separately from the face and movement springs.
+var tuft_controller := ChibiTuftScript.new()
+
+
+func set_expression(name: String) -> void:
+	tuft_controller.follow_face_expression(name)
+
+
+## Retained for existing portrait diagnostics using the legacy rig.
+func get_tuft_acting_angle() -> Vector2:
+	if tuft_controller.get_chain_size() == 7:
+		return Vector2(0.0, deg_to_rad(tuft_controller.get_rolls_degrees()[0]))
+	return tuft_controller.get_legacy_angle()
 
 
 func bind_skeleton(skeleton: Skeleton3D) -> void:
 	_skeleton = skeleton
+	tuft_controller.bind_skeleton(skeleton)
 	if skeleton == null:
 		return
 	_pelvis = skeleton.find_bone("pelvis")
@@ -85,6 +100,7 @@ func update_motion(
 		_launch_age = DRIVE_END_SECONDS
 		_angles = Vector4.ZERO
 		_angular_velocity = Vector4.ZERO
+		tuft_controller.reset()
 		torso_lean = Vector2.ZERO
 		_pending_pelvis_offset_y = 0.0
 		_pending_jump_lean = 0.0
@@ -116,7 +132,7 @@ func update_motion(
 		wind.x + visible_velocity.x,
 		wind.z - visible_velocity.y
 	) / FULL_AIR_SPEED
-	var turn := clampf(visual_yaw_delta / delta, -8.0, 8.0)
+	var turn := clampf(visual_yaw_delta / maxf(delta, 0.00001), -8.0, 8.0)
 	var lateral := clampf(relative_air.x - 0.05 * turn, -1.0, 1.0)
 	var backward := clampf(-relative_air.y, -1.0, 1.0)
 	var stride_load := minf(state.speed / FULL_AIR_SPEED, 1.0) if state.grounded else 0.0
@@ -148,6 +164,7 @@ func update_motion(
 	var acceleration := (target - _angles) * SPRING_RATE * SPRING_RATE - _angular_velocity * SPRING_DAMPING
 	_angular_velocity += acceleration * step
 	_angles += _angular_velocity * step
+	tuft_controller.update(delta)
 
 
 func apply_pre_ik_acting(skeleton: Skeleton3D) -> void:
@@ -286,7 +303,7 @@ func apply_post_ik_secondary(skeleton: Skeleton3D) -> void:
 	if traversal_kind == &"ledge_hang":
 		_rotate_joint(skeleton, _head_bone, -deg_to_rad(18.0), 0.0)
 		_rotate_joint(skeleton, _scarf_bone, _angles.x, _angles.y)
-		_rotate_joint(skeleton, _sprout_bone, _angles.z, _angles.w)
+		tuft_controller.apply_pose(skeleton, _angles.z, _angles.w)
 		return
 	elif traversal_kind == &"vault_kong":
 		var look_up := smoothstep(0.05, 0.30, traversal_progress) * (1.0 - smoothstep(0.65, 0.95, traversal_progress))
@@ -298,7 +315,7 @@ func apply_post_ik_secondary(skeleton: Skeleton3D) -> void:
 		_rotate_joint(skeleton, _head_bone, -0.55 * _pending_jump_lean, 0.0)
 	_rotate_joint(skeleton, _head_bone, 0.0, -torso_lean.x * HEAD_BANK_COMPENSATION)
 	_rotate_joint(skeleton, _scarf_bone, _angles.x, _angles.y)
-	_rotate_joint(skeleton, _sprout_bone, _angles.z, _angles.w)
+	tuft_controller.apply_pose(skeleton, _angles.z, _angles.w)
 
 
 func _update_jump(

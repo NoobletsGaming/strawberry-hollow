@@ -5,6 +5,7 @@ extends Node
 
 const ChibiStrideStateScript := preload("res://features/character/chibi_stride_state.gd")
 const ChibiAccessoryMotionScript := preload("res://features/character/chibi_accessory_motion.gd")
+const HeroFaceScript := preload("res://features/character/hero_face.gd")
 const CHARACTER_LIBRARY_NAME: StringName = &"chibi"
 const UAL_LIBRARY_PATH := "res://assets/characters/animations/chibi_ual_library.tres"
 const WALK_SPEED := 1.8
@@ -203,6 +204,7 @@ var face_travel := false
 @onready var animation_tree: AnimationTree = get_node("../AnimationTree") as AnimationTree
 @onready var visual_pivot: Node3D = get_node("../VisualPivot") as Node3D
 @onready var model: Node3D = get_node("../VisualPivot/ChibiModel") as Node3D
+@onready var hero_face: HeroFaceScript = get_node_or_null("../HeroFace") as HeroFaceScript
 
 var animation_player: AnimationPlayer
 var local_animation_library: AnimationLibrary
@@ -210,6 +212,10 @@ var _ual_library: AnimationLibrary
 var _playback: AnimationNodeStateMachinePlayback
 var _stride_state := ChibiStrideStateScript.new()
 var _accessory_motion: ChibiAccessoryMotionScript
+## Public diagnostics and independent tuft control after the actor is ready.
+var tuft_controller:
+	get:
+		return _accessory_motion.tuft_controller if _accessory_motion != null else null
 var _pose_modifier: ShPoseModifier3D
 var _ground_foot_sensor: ShGroundFootSensor
 var _skeleton: Skeleton3D
@@ -383,10 +389,53 @@ func _ready() -> void:
 	character.motion_updated.connect(_on_motion_updated)
 
 
+## Hold a tuft mood independently of the face. Intensity affects emotion and
+## attention; movement follow-through remains active at zero intensity.
+func set_tuft_emotion(name: String, intensity: float = 1.0) -> bool:
+	return tuft_controller.set_emotion(name, intensity) if tuft_controller != null else false
+
+
+func clear_tuft_emotion_override() -> void:
+	if tuft_controller != null:
+		tuft_controller.clear_emotion_override()
+
+
+func set_tuft_follow_face(enabled: bool) -> void:
+	if tuft_controller != null:
+		tuft_controller.set_follow_face(enabled)
+
+
+func set_tuft_attention_target(target: Node3D) -> void:
+	if tuft_controller != null:
+		tuft_controller.set_attention_target(target)
+
+
+func set_tuft_intensity(value: float) -> bool:
+	return tuft_controller.set_intensity(value) if tuft_controller != null else false
+
+
+func get_tuft_emotion() -> String:
+	return tuft_controller.get_emotion() if tuft_controller != null else "neutral"
+
+
 func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	var delta := get_physics_process_delta_time()
 	if delta <= 0.0:
 		delta = 1.0 / 60.0
+	var traversal_node := character.get_node_or_null("TraversalController") if character != null else null
+	var traversal_kind: StringName = &""
+	if traversal_node != null and traversal_node.has_method("get_active_kind_key"):
+		traversal_kind = traversal_node.call("get_active_kind_key") as StringName
+	if hero_face != null:
+		hero_face.set_gameplay_state(state, delta, {
+			"balancing": _balance_pose_active,
+			"traversal": traversal_kind,
+			"hang_mode": _hang_pose_mode,
+			"swinging": not _swing_pose_mode.is_empty(),
+			"flipping": _aerial_flip_active,
+		})
+	if _accessory_motion != null:
+		_accessory_motion.set_expression(hero_face.get_expression() if hero_face != null else "neutral")
 	if state.was_reset:
 		if _ground_foot_sensor != null and pose_receiver != null:
 			_ground_foot_sensor.clear(pose_receiver)
@@ -458,9 +507,8 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_accessory_motion.swing_pump_active = not _swing_pose_mode.is_empty()
 		_accessory_motion.swing_pump_sample = _swing_pump_sample
 		_accessory_motion.aerial_flip_progress = _aerial_flip_progress if _aerial_flip_active else -1.0
-		var traversal_node := character.get_node_or_null("TraversalController") if character != null else null
 		if traversal_node != null and traversal_node.has_method("get_active_kind_key"):
-			_accessory_motion.traversal_kind = traversal_node.call("get_active_kind_key") as StringName
+			_accessory_motion.traversal_kind = traversal_kind
 			_accessory_motion.traversal_progress = float(traversal_node.call("get_traversal_progress"))
 			_accessory_motion.traversal_hand_side = float(traversal_node.call("get_hand_side"))
 			_accessory_motion.traversal_wall_side = float(traversal_node.call("get_wall_side")) if traversal_node.has_method("get_wall_side") else 0.0

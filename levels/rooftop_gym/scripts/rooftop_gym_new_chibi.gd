@@ -89,6 +89,10 @@ func _physics_process(_delta: float) -> void:
 	var feet := player.chibi.global_position
 	if feet.y < SAFE_FALL_Y or _is_submerged(feet):
 		player.reset_player()
+		# Let the motor finish clearing stale acting state on respawn first.
+		var face := player.chibi.get_node_or_null("HeroFace")
+		if face != null:
+			face.call_deferred(&"react", "embarrassed", 1.2)
 
 
 func _cache_water_bodies() -> void:

@@ -29,23 +29,8 @@
       "kind": "directory"
     },
     {
-      "source": "assets/characters/chibi_runner.glb",
-      "destination": "assets/characters/chibi_runner.glb",
-      "kind": "file"
-    },
-    {
-      "source": "assets/characters/chibi_runner.glb.import",
-      "destination": "assets/characters/chibi_runner.glb.import",
-      "kind": "file"
-    },
-    {
-      "source": "assets/characters/import_chibi_runner.gd",
-      "destination": "assets/characters/import_chibi_runner.gd",
-      "kind": "file"
-    },
-    {
-      "source": "assets/characters/import_chibi_runner.gd.uid",
-      "destination": "assets/characters/import_chibi_runner.gd.uid",
+      "source": "assets/characters/chibi_personality.scn",
+      "destination": "assets/characters/chibi_personality.scn",
       "kind": "file"
     }
   ]
