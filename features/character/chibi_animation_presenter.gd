@@ -4,6 +4,7 @@ extends Node
 ## Poses the rig from resolved motion. The motor owns all collision and root movement.
 
 const ChibiStrideStateScript := preload("res://features/character/chibi_stride_state.gd")
+const ChibiWalkContact := preload("res://features/character/chibi_walk_contact.gd")
 const ChibiAccessoryMotionScript := preload("res://features/character/chibi_accessory_motion.gd")
 const ChibiSlothMountScript := preload("res://features/character/chibi_sloth_mount.gd")
 const ChibiSlothDismountScript := preload("res://features/character/chibi_sloth_dismount.gd")
@@ -30,6 +31,7 @@ const FRONTAL_WALL_DOT := 0.94
 const TRAVEL_BANK_MAX := deg_to_rad(18.0)
 const START_LOAD_MAX := deg_to_rad(9.0)
 const BRAKE_RECOVERY_MAX := deg_to_rad(6.0)
+const BRAKE_PRESENTATION_SECONDS := 0.20
 const DIRECTION_CHANGE_THRESHOLD := deg_to_rad(12.0)
 const DIRECTION_BLEND_PHASES := 0.25
 const REST_BEFORE_PUSH := 0.18
@@ -186,10 +188,9 @@ const ACTION_CLIP_NAMES: Array[StringName] = [
 	&"Brake_L", &"Brake_R", &"Push_L", &"Push_R",
 ]
 const ACTION_STATES: Array[StringName] = [
-	&"Brake_L", &"Brake_R", &"Push_L", &"Push_R",
+	&"Push_L", &"Push_R",
 ]
 const TRANSIENT_ACTION_SECONDS: Dictionary = {
-	&"Brake_L": 0.20, &"Brake_R": 0.20,
 	&"Push_L": 0.20, &"Push_R": 0.20,
 }
 
@@ -247,6 +248,9 @@ var _previous_world_velocity := Vector3.ZERO
 var _previous_world_intent := Vector3.ZERO
 var _action_start_intent := Vector3.ZERO
 var _brake_latched := false
+var _brake_elapsed := -1.0
+var _brake_gait_weight := 0.0
+var _brake_recovering := false
 var _rest_seconds := 1.0
 var _cut_elapsed := 0.0
 var _cut_cooldown := 0.0
@@ -427,6 +431,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_land_elapsed = 0.0
 		_action_elapsed = 0.0
 		_brake_latched = false
+		_clear_brake_presentation()
 		_rest_seconds = 1.0
 		_previous_world_velocity = Vector3.ZERO
 		_previous_world_intent = Vector3.ZERO
@@ -511,6 +516,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		if face_travel:
 			_accessory_motion.torso_lean = _travel_lean(state, visible_yaw_delta / delta, delta)
 	if _accessory_motion != null and _accessory_motion.traversal_kind == &"ledge_hang":
+		_clear_brake_presentation()
 		_accessory_motion.torso_lean = Vector2.ZERO
 		if _ground_foot_sensor != null and pose_receiver != null:
 			_ground_foot_sensor.clear(pose_receiver)
@@ -523,6 +529,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_advance_animation_tree(delta)
 		return
 	if _accessory_motion != null and _accessory_motion.traversal_kind == &"wall_run":
+		_clear_brake_presentation()
 		_accessory_motion.torso_lean = Vector2.ZERO
 		if _ground_foot_sensor != null and pose_receiver != null:
 			_ground_foot_sensor.clear(pose_receiver)
@@ -646,6 +653,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		else:
 			_request_state(&"Locomotion")
 
+	_update_brake_presentation(state, current_world_intent, previous_speed, delta)
 	_was_grounded = state.grounded
 	_previous_world_velocity = current_world_velocity
 	_previous_world_intent = current_world_intent
@@ -801,6 +809,8 @@ func _copy_animation(
 		_lift_ual_pelvis(clip)
 		if String(local_name).begins_with("Jog_"):
 			_fit_jog_arms(clip, local_name)
+	if source_type == &"practice" and local_name == &"Walk_Fwd" and not already_prepared:
+		ChibiWalkContact.fit(clip)
 	_strip_root_bone_tracks(clip)
 	clip.loop_mode = Animation.LOOP_LINEAR if local_name in LOOPING_CLIPS else Animation.LOOP_NONE
 	clip.resource_name = String(local_name)
@@ -1088,7 +1098,7 @@ func _choose_transient_action(
 			and state.speed < previous_speed - 0.04 \
 			and _stride_state.braking > 0.035 \
 			and current_world_intent.length() < 0.05:
-		return StringName("Brake_" + side) if local_animation_library.has_animation(StringName("Brake_" + side)) else &""
+		return &"Brake"
 	if rested and forward_start and current_world_intent.length() > 0.05 \
 			and previous_speed < 0.10 and state.speed > 0.03 \
 			and state.local_travel.length() > 0.002:
@@ -1176,9 +1186,6 @@ func _should_interrupt_action(
 	var intent_released := current_world_intent.length() < 0.05
 	var intent_changed := not intent_released and _action_start_intent.length() > 0.05 \
 		and _action_start_intent.normalized().dot(current_world_intent.normalized()) < 0.4
-	if String(current).begins_with("Brake_"):
-		# A stop animation is allowed to finish after the player releases input.
-		return intent_changed or state.speed > previous_speed + 0.04
 	if String(current).begins_with("Push_"):
 		return intent_released or intent_changed or state.speed <= previous_speed
 	return intent_released
@@ -1203,9 +1210,51 @@ func _to_world_vector(local_vector: Vector2, facing: Vector3) -> Vector3:
 func _request_action(state_name: StringName, start_intent: Vector3) -> void:
 	_action_elapsed = 0.0
 	_action_start_intent = start_intent
-	if String(state_name).begins_with("Brake_"):
+	if state_name == &"Brake":
 		_brake_latched = true
+		_brake_elapsed = 0.0
+		_brake_gait_weight = 1.0
+		_brake_recovering = false
+		if _current_state() != &"Locomotion":
+			_playback.start(&"Locomotion", false)
+			_requested_state = &"Locomotion"
+		return
 	_request_state(state_name)
+
+
+func _update_brake_presentation(
+	state: ShCharacterSnapshot, intent: Vector3, previous_speed: float, delta: float
+) -> void:
+	if _brake_elapsed < 0.0:
+		return
+	if not state.grounded or state.sliding or state.rolling or _current_state() != &"Locomotion" \
+			or _balance_pose_active or not _hang_pose_mode.is_empty() or not _swing_pose_mode.is_empty():
+		_clear_brake_presentation()
+		return
+	if intent.length() > 0.05 or state.speed > previous_speed + 0.04:
+		_brake_recovering = true
+	if _brake_recovering:
+		var target := clampf(state.speed / IDLE_BLEND_SPEED, 0.0, 1.0)
+		_brake_gait_weight = move_toward(_brake_gait_weight, target, 20.0 * delta)
+		animation_tree.set("parameters/Locomotion/IdleBlend/blend_amount", _brake_gait_weight)
+		if is_equal_approx(_brake_gait_weight, target):
+			_clear_brake_presentation()
+		return
+	var progress := clampf(_brake_elapsed / BRAKE_PRESENTATION_SECONDS, 0.0, 1.0)
+	if progress >= 1.0:
+		_clear_brake_presentation()
+		return
+	# Keep the outgoing contact visible as travel ends, then settle into idle.
+	# The motor and gait phase remain entirely driven by resolved movement.
+	_brake_gait_weight = 1.0 - smoothstep(0.0, 1.0, progress)
+	animation_tree.set("parameters/Locomotion/IdleBlend/blend_amount", _brake_gait_weight)
+	_brake_elapsed += delta
+
+
+func _clear_brake_presentation() -> void:
+	_brake_elapsed = -1.0
+	_brake_gait_weight = 0.0
+	_brake_recovering = false
 
 
 func _advance_animation_tree(delta: float) -> void:

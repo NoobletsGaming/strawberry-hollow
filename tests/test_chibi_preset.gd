@@ -273,6 +273,7 @@ func _run() -> void:
 	character.motion_updated.emit(_snapshot_for_direction(6.0, Vector2(0.0, 1.0)))
 	_check(is_equal_approx(float(animation_tree.get("parameters/Locomotion/JogRun/blend_amount")), 1.0), "resolved speed clamps at the run gait")
 	_check_continuous_locomotion(character, animation_tree, presenter, playback)
+	_check_brake_settle(character, animation_tree, playback)
 	_check_cut_accents_and_push(character, presenter, playback)
 	await _settle_animation(character, ShCharacterSnapshot.new(true, 2.4, 0.0, Vector3.FORWARD, false, true, false))
 	_check(playback.get_current_node() == &"Slide", "active slide snapshot selects the embedded slide")
@@ -510,6 +511,47 @@ func _check_continuous_locomotion(
 		"quick restart keeps normalized contact phase aligned"
 	)
 	_check(playback.get_current_node() == &"Locomotion", "quick restart returns to the moving gait")
+
+
+func _check_brake_settle(
+	character: ShCharacter3D, tree: AnimationTree, playback: AnimationNodeStateMachinePlayback
+) -> void:
+	const FORWARD := Vector2(0.0, 1.0)
+	const BLEND_PATH := "parameters/Locomotion/IdleBlend/blend_amount"
+	character.reset_to(Transform3D.IDENTITY)
+	for _tick in 20:
+		character.motion_updated.emit(_moving_snapshot(1.8, FORWARD))
+	character.motion_updated.emit(ShCharacterSnapshot.new(
+		true, 1.2, 0.0, Vector3.FORWARD, false, false, false, FORWARD * 1.2 / 60.0, FORWARD * 1.2
+	))
+	var release_weight := float(tree.get(BLEND_PATH))
+	character.motion_updated.emit(ShCharacterSnapshot.new(
+		true, 0.6, 0.0, Vector3.FORWARD, false, false, false, FORWARD * 0.6 / 60.0, FORWARD * 0.6
+	))
+	var settling_weight := float(tree.get(BLEND_PATH))
+	_check(
+		release_weight > settling_weight and settling_weight > 0.0,
+		"release eases the gait toward idle over successive ticks"
+	)
+	for _tick in 20:
+		character.motion_updated.emit(ShCharacterSnapshot.new(true, 0.0, 0.0, Vector3.FORWARD))
+	_check(is_zero_approx(float(tree.get(BLEND_PATH))), "stopped gait settles into idle")
+
+	for _tick in 20:
+		character.motion_updated.emit(_moving_snapshot(1.8, FORWARD))
+	character.motion_updated.emit(ShCharacterSnapshot.new(
+		true, 1.2, 0.0, Vector3.FORWARD, false, false, false, FORWARD * 1.2 / 60.0, FORWARD * 1.2
+	))
+	character.motion_updated.emit(ShCharacterSnapshot.new(
+		true, 0.6, 0.0, Vector3.FORWARD, false, false, false, FORWARD * 0.6 / 60.0, FORWARD * 0.6
+	))
+	character.motion_updated.emit(ShCharacterSnapshot.new(true, 0.0, 0.0, Vector3.FORWARD))
+	for _tick in 12:
+		character.motion_updated.emit(_moving_snapshot(1.8, FORWARD))
+	_check(
+		float(tree.get(BLEND_PATH)) > 0.99 and playback.get_current_node() == &"Locomotion",
+		"renewed input resumes the gait during brake recovery"
+	)
 
 
 func _check_cut_accents_and_push(
