@@ -10,9 +10,8 @@ movement intent.
 
 Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.6.0, and `sh_fsm` at
 `cda4c6c`. Copy the paths in [`install_manifest.json`](install_manifest.json)
-into the new project, including the `.import` and `.uid` companions. The GLB
-contains the model and animations; `import_chibi_runner.gd` sets its
-vertex-color import flags. No plugin registration, autoload, game level, UI, or
+into the new project, including the `.import` and `.uid` companions. The packed scene
+contains the animated model and its vertex-color materials. No plugin registration, autoload, game level, UI, or
 service is required.
 
 Copy `tests/character_portability/portable_demo.tscn` and
@@ -176,7 +175,7 @@ second. With calm air, Chibi's movement supplies the airflow.
 
 Revision 21 weights the tail and embroidery to `scarf_b_01` and the chest.
 Each actor keeps the neckline weighting and increases tail influence toward
-the hem on its own mesh copy. `ahoge_01` drives the entire sprout. The bob
+the hem on its own mesh copy. Seven joints bend the sprout. The bob
 and fringe follow the head.
 
 The editable Revision 21 master, original action rig and Practice studies
@@ -186,7 +185,7 @@ Keep the original game GLB unchanged when iterating on the movement set.
 ## Rig handoff
 
 Coordinate rig and clip changes with the character owner before replacing the
-model. The presenter expects `assets/characters/chibi_runner.glb`, metre scale,
+model. The presenter expects `assets/characters/chibi_personality.scn`, metre scale,
 +Y up, feet at the origin, skeleton `Armature/Skeleton3D`, and an
 `AnimationPlayer.root_node` of `..`. The model faces local +Z; `VisualPivot`
 turns it 180 degrees around Y to face the motor's -Z. Keep stable bone names
@@ -231,3 +230,27 @@ The runtime writes no files. Its public surface is `ChibiPlayer.chibi`,
 `set_controls_enabled()`, `reset_player()`, `set_touch_move()`, `look_by()`,
 `set_touch_actions()`, `set_camera_settings()`, `ShCharacter3D.set_intent()`, `reset_to()`, `snapshot()`,
 `motion_updated`, `ChibiAnimationPresenter.clip_overrides`, `pose_modifier`, `pose_receiver`, and `ground_foot_mode`.
+
+## New Chibi expressions
+
+The shared Chibi actor owns HeroFace and AnimationPresenter. The packed model
+keeps the original animation tracks on ahoge_driver and adds seven controls
+named ahoge_01 through ahoge_07. Keep tuft_poses.json beside chibi_tuft.gd.
+The legacy runner uses its original GLB.
+
+```gdscript
+var actor = $Player/Chibi
+actor.get_node("HeroFace").set_expression("determined")
+var presenter = actor.get_node("AnimationPresenter")
+presenter.set_tuft_emotion("frightened", 1.0)
+presenter.set_tuft_attention_target($Butterfly)
+# Release these overrides after the story beat.
+presenter.set_tuft_attention_target(null)
+presenter.clear_tuft_emotion_override()
+actor.get_node("HeroFace").clear_expression_override()
+```
+
+Visible nodes in the chibi_interest group attract attention in front of
+Chibi within 2.5 m during neutral, curious, happy and excited moods.
+Explicit targets take priority. Crown and lens contact uses ellipsoid
+approximations. Timed dialogue cues are documented in hero_face.gd.

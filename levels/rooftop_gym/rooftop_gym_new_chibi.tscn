@@ -1801,7 +1801,7 @@ mesh = SubResource("ArrayMesh_yxcmg")
 
 [node name="Zone1_FlowAndSlides" type="Node3D" parent="." unique_id=1751809620]
 
-[node name="StrawberryPickup" type="Node3D" parent="Zone1_FlowAndSlides" unique_id=1507283833 instance=ExtResource("5_fefm4")]
+[node name="StrawberryPickup" type="Node3D" parent="Zone1_FlowAndSlides" unique_id=1507283833 groups=["chibi_interest"] instance=ExtResource("5_fefm4")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.35, 0.24, 3.7)
 script = ExtResource("6_h00x3")
 item_definition = ExtResource("7_utt8y")

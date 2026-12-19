@@ -5,6 +5,109 @@ extends RefCounted
 const MAX_GRADE := deg_to_rad(22.0)
 const MAX_HEIGHT_ADJUST := 0.12
 const CONTACT_MARGIN := 0.012
+const ROLL_HEAD_MARGIN := 0.04
+const MAX_HERO_ROLL_PITCH := deg_to_rad(28.0)
+
+
+# Directional extreme vertices of the revised head in head-bone bind space.
+const HERO_HEAD_ENVELOPE := [
+	Vector3(-0.30955, 0.15239, -0.01353),
+	Vector3(-0.30700, 0.14347, -0.01309),
+	Vector3(-0.30331, 0.29839, -0.07091),
+	Vector3(-0.29891, 0.12272, -0.11074),
+	Vector3(-0.29568, 0.19366, 0.03525),
+	Vector3(-0.29169, 0.31808, -0.10609),
+	Vector3(-0.28870, 0.10786, -0.13381),
+	Vector3(-0.28556, 0.07699, -0.10624),
+	Vector3(-0.27650, 0.08953, -0.02263),
+	Vector3(-0.25378, 0.39146, 0.01517),
+	Vector3(-0.25372, 0.40963, -0.00575),
+	Vector3(-0.25259, 0.03923, -0.12725),
+	Vector3(-0.25031, 0.31348, -0.19439),
+	Vector3(-0.24414, 0.42764, -0.02672),
+	Vector3(-0.22918, 0.19132, 0.14270),
+	Vector3(-0.22603, 0.12028, -0.25201),
+	Vector3(-0.21572, 0.07005, -0.23223),
+	Vector3(-0.21029, 0.01518, -0.08458),
+	Vector3(-0.19175, 0.07960, -0.26645),
+	Vector3(-0.17895, 0.48396, 0.00154),
+	Vector3(-0.17186, 0.22827, 0.19499),
+	Vector3(-0.15970, 0.25150, 0.20471),
+	Vector3(-0.14631, 0.44413, -0.22372),
+	Vector3(-0.14556, 0.43923, 0.10905),
+	Vector3(-0.14553, 0.02248, -0.24979),
+	Vector3(-0.13668, 0.26758, 0.21536),
+	Vector3(-0.13483, 0.50144, -0.13393),
+	Vector3(-0.13384, 0.36784, -0.28778),
+	Vector3(-0.12731, 0.06554, 0.14842),
+	Vector3(-0.12570, 0.45748, -0.22589),
+	Vector3(-0.12368, 0.51765, -0.01497),
+	Vector3(-0.12166, 0.30600, 0.20807),
+	Vector3(-0.11274, 0.03657, 0.11725),
+	Vector3(-0.10783, 0.05830, 0.15437),
+	Vector3(-0.10186, 0.07309, 0.16730),
+	Vector3(-0.09770, 0.40855, -0.28413),
+	Vector3(-0.09161, 0.13043, -0.34081),
+	Vector3(-0.07031, 0.48121, 0.11501),
+	Vector3(-0.06626, 0.52985, -0.02776),
+	Vector3(-0.05406, 0.32199, -0.33301),
+	Vector3(-0.05254, 0.02266, -0.30300),
+	Vector3(-0.04976, 0.09951, -0.35110),
+	Vector3(-0.03143, 0.06264, -0.33893),
+	Vector3(-0.03132, 0.00259, 0.08625),
+	Vector3(-0.02273, 0.00335, -0.27766),
+	Vector3(-0.01742, 0.50642, -0.19878),
+	Vector3(-0.01617, 0.01474, 0.12056),
+	Vector3(-0.01223, 0.43531, -0.28787),
+	Vector3(-0.00293, 0.45002, 0.17444),
+	Vector3(0.00098, 0.01604, -0.30127),
+	Vector3(0.00293, 0.45002, 0.17444),
+	Vector3(0.00754, 0.25650, 0.23007),
+	Vector3(0.01336, 0.29746, 0.22724),
+	Vector3(0.01764, 0.48559, -0.22843),
+	Vector3(0.01825, 0.13644, -0.36271),
+	Vector3(0.04858, 0.34662, -0.33325),
+	Vector3(0.05206, 0.47223, 0.12596),
+	Vector3(0.05970, 0.08909, -0.34278),
+	Vector3(0.07106, 0.01070, 0.08621),
+	Vector3(0.09158, 0.32578, -0.32301),
+	Vector3(0.09336, 0.52200, -0.09581),
+	Vector3(0.09869, 0.06316, 0.16195),
+	Vector3(0.10046, 0.52114, -0.03347),
+	Vector3(0.10387, 0.04811, 0.14413),
+	Vector3(0.10991, 0.07249, 0.16446),
+	Vector3(0.11343, 0.03610, -0.28827),
+	Vector3(0.11398, 0.02039, -0.26576),
+	Vector3(0.11809, 0.26789, 0.22009),
+	Vector3(0.12731, 0.06554, 0.14842),
+	Vector3(0.13390, 0.50720, -0.10246),
+	Vector3(0.13441, 0.29485, 0.20865),
+	Vector3(0.13934, 0.44193, 0.10802),
+	Vector3(0.14035, 0.00168, -0.12328),
+	Vector3(0.14830, 0.40986, -0.24225),
+	Vector3(0.16016, 0.45703, -0.17737),
+	Vector3(0.16993, 0.23650, 0.19661),
+	Vector3(0.17817, 0.25239, 0.18886),
+	Vector3(0.19129, 0.11675, -0.28225),
+	Vector3(0.21170, 0.45594, -0.03824),
+	Vector3(0.21499, 0.32324, -0.23850),
+	Vector3(0.22315, 0.02443, -0.08004),
+	Vector3(0.23588, 0.19410, 0.13039),
+	Vector3(0.23750, 0.04484, -0.15501),
+	Vector3(0.24541, 0.07379, -0.18438),
+	Vector3(0.25051, 0.41717, -0.05785),
+	Vector3(0.26419, 0.38457, -0.01113),
+	Vector3(0.27206, 0.13931, -0.17717),
+	Vector3(0.27601, 0.08959, -0.02229),
+	Vector3(0.27632, 0.08063, -0.12146),
+	Vector3(0.28329, 0.10161, -0.13806),
+	Vector3(0.28562, 0.34160, -0.09775),
+	Vector3(0.28621, 0.35267, -0.03543),
+	Vector3(0.29579, 0.31667, -0.09291),
+	Vector3(0.29998, 0.17820, 0.02406),
+	Vector3(0.30511, 0.13739, -0.01384),
+	Vector3(0.31005, 0.15570, -0.01175),
+]
 
 
 # Bone-local positions and skin weights for representative contact vertices.
@@ -110,6 +213,7 @@ const CONTACT_PROBES := {
 
 var _skeleton: Skeleton3D
 var _samples: Dictionary = {}
+var _hero_head_bone := -1
 var _kind: StringName = &""
 var _age := 0.0
 var _duration := 1.0
@@ -121,9 +225,13 @@ var _floor_point := Vector3.ZERO
 func bind_skeleton(skeleton: Skeleton3D) -> void:
 	_skeleton = skeleton
 	_samples.clear()
+	_hero_head_bone = -1
 	reset()
 	if skeleton != null:
 		_bind_contact_samples(skeleton)
+		var eyes := skeleton.get_node_or_null("ExpressionEyes") as MeshInstance3D
+		if eyes != null and eyes.find_blend_shape_by_name(&"LookRight") >= 0:
+			_hero_head_bone = skeleton.find_bone("head")
 
 
 func reset() -> void:
@@ -203,6 +311,8 @@ func apply_pose(skeleton: Skeleton3D, rotate_joint: Callable) -> float:
 			rotate_joint.call(skeleton, skeleton.find_bone("lowerarm" + suffix), -deg_to_rad(10.0) * tuck, 0.0, 0.0)
 
 	var heights := _contact_heights(skeleton, normal, point)
+	if _kind == &"roll" and _adjust_hero_roll(skeleton, rotate_joint, normal, point):
+		heights = _contact_heights(skeleton, normal, point)
 	if heights.is_empty():
 		return 0.0
 	var support: float
@@ -215,7 +325,7 @@ func apply_pose(skeleton: Skeleton3D, rotate_joint: Callable) -> float:
 			support = lerpf(support, minf(support, float(heights.get("shoe", support))), smoothstep(0.65, 0.90, phase))
 	if not is_finite(support):
 		return 0.0
-	var head_margin := 0.04 if _kind == &"roll" else CONTACT_MARGIN
+	var head_margin := ROLL_HEAD_MARGIN if _kind == &"roll" else CONTACT_MARGIN
 	var safety := head_margin - float(heights.get("head", INF))
 	var shift := maxf(CONTACT_MARGIN - support, safety)
 	if _kind == &"roll" and phase > 0.60:
@@ -235,6 +345,49 @@ func apply_pose(skeleton: Skeleton3D, rotate_joint: Callable) -> float:
 	if _kind == &"slide":
 		_slide_forearms(skeleton, normal, shifted_plane)
 	return height_shift
+
+
+func _adjust_hero_roll(skeleton: Skeleton3D, rotate_joint: Callable, normal: Vector3, plane: Vector3) -> bool:
+	# Unfold the torso only as far as needed when the crown would exceed the bounded pelvis lift.
+	if _hero_head_bone < 0:
+		return false
+	var spine := skeleton.find_bone("spine_01")
+	if spine < 0:
+		return false
+	var pose := skeleton.get_bone_global_pose(_hero_head_bone)
+	var target := ROLL_HEAD_MARGIN - MAX_HEIGHT_ADJUST * _weight * normal.y
+	var clearance := _hero_head_clearance(pose, normal, plane)
+	if clearance >= target:
+		return false
+	var pivot := skeleton.get_bone_global_pose(spine).origin
+	var limit := MAX_HERO_ROLL_PITCH * _weight
+	var maximum := _hero_head_clearance(_pitched_head(pose, pivot, limit), normal, plane)
+	if maximum <= clearance:
+		return false
+	var pitch := limit
+	if maximum >= target:
+		var low := 0.0
+		for _step in 6:
+			var middle := (low + pitch) * 0.5
+			if _hero_head_clearance(_pitched_head(pose, pivot, middle), normal, plane) >= target:
+				pitch = middle
+			else:
+				low = middle
+	rotate_joint.call(skeleton, spine, -pitch, 0.0, 0.0)
+	return true
+
+
+func _hero_head_clearance(pose: Transform3D, normal: Vector3, plane: Vector3) -> float:
+	var local_normal := pose.basis.transposed() * normal
+	var support := INF
+	for vertex: Vector3 in HERO_HEAD_ENVELOPE:
+		support = minf(support, vertex.dot(local_normal))
+	return support + (pose.origin - plane).dot(normal)
+
+
+func _pitched_head(pose: Transform3D, pivot: Vector3, pitch: float) -> Transform3D:
+	var rotation := Basis(Vector3.RIGHT, -pitch)
+	return Transform3D(rotation * pose.basis, pivot + rotation * (pose.origin - pivot))
 
 
 func _protect_feet(skeleton: Skeleton3D, normal: Vector3, plane: Vector3) -> void:
@@ -295,6 +448,9 @@ func _contact_heights(skeleton: Skeleton3D, normal: Vector3, point: Vector3) -> 
 				lowest = minf(lowest, (posed / total - point).dot(normal))
 		if is_finite(lowest):
 			heights[region] = lowest
+	if _hero_head_bone >= 0:
+		var pose := skeleton.get_bone_global_pose(_hero_head_bone)
+		heights["head"] = minf(float(heights.get("head", INF)), _hero_head_clearance(pose, normal, point))
 	return heights
 
 
