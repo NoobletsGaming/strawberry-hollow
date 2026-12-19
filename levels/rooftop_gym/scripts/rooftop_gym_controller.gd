@@ -69,7 +69,7 @@ func _ready() -> void:
 		_setup_vegetation_response()
 		var meadow := get_node_or_null("RaisedMeadow") as RaisedMeadow
 		if meadow != null:
-			meadow.bind_runner(_player, _plant_response)
+			meadow.bind_runner(_player, _plant_response, get_node_or_null("AmbientBreeze") as WoodlandAmbientBreeze)
 		_setup_rooftop_footprints()
 		var reactions := preload("res://features/runner/expressions/scripts/runner_automatic_reactions.gd").new()
 		reactions.name = "RooftopReactions"
