@@ -7,6 +7,35 @@ var _failed := false
 var _rows: Array[String] = []
 
 
+## Drive input before character physics, matching the repeatable slide trace.
+class SlideTraceDriver extends Node:
+	signal completed
+	var actor: ShCharacter3D
+	var spawn: Transform3D
+	var receiver: ShPoseReceiver
+	var tick := 0
+	var warmup := 0
+	var running := false
+
+	func _physics_process(_delta: float) -> void:
+		if not running:
+			return
+		if warmup > 0:
+			warmup -= 1
+			if warmup == 0:
+				receiver.clear_all()
+				actor.reset_to(spawn)
+				actor.set_physics_process(true)
+			return
+		if tick >= 90:
+			running = false
+			completed.emit()
+			return
+		var direction := Vector3.ZERO if tick < 8 else Vector3.FORWARD
+		actor.set_intent(direction, false, tick == 35)
+		tick += 1
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -33,6 +62,7 @@ func _run() -> void:
 	await _test_soft_brace_vs_free_leg(actor, presenter, modifier, receiver, skeleton)
 	await _test_takeoff_landing_and_support_loss(actor, presenter, modifier, receiver)
 	await _test_ground_modes_and_station_priority(actor, presenter, receiver)
+	await _test_uphill_slide_recovery()
 
 	print("=== STEP 2 FOOT GROUNDING MEASUREMENTS ===")
 	print("Case / limb / mode | Expected / captured | Max cm / worst tick | Result")
@@ -393,6 +423,107 @@ func _test_ground_modes_and_station_priority(
 	_check(saw_right_ground_plant, "FULL mode plants right foot during flat walk stance")
 	receiver.release(ShSupportTarget.SLOT_LEFT_FOOT, st_tok)
 	station_box.queue_free()
+
+
+func _test_uphill_slide_recovery() -> void:
+	# Use the same spawn, warmup and slide input as the contact baseline. The
+	# ungrounded run exposes the authored sole height independently of IK.
+	var fixture := Node3D.new()
+	root.add_child(fixture)
+	var floor_body := _make_static_box(Vector3(24, 1, 80), Vector3.ZERO)
+	fixture.add_child(floor_body)
+	var actor := CHIBI_SCENE.instantiate() as ShCharacter3D
+	fixture.add_child(actor)
+	var presenter := actor.get_node("AnimationPresenter") as ChibiAnimationPresenter
+	presenter.face_travel = true
+	var modifier := presenter.pose_modifier
+	modifier.use_physics_interpolation = false
+	var receiver := presenter.pose_receiver
+	var driver := SlideTraceDriver.new()
+	driver.process_physics_priority = -100
+	driver.actor = actor
+	driver.receiver = receiver
+	fixture.add_child(driver)
+	var samples: Array = []
+	var sampling := {"frame": -1}
+	var record := func() -> void:
+		if not driver.running or driver.tick == 0 or sampling.frame == Engine.get_physics_frames():
+			return
+		sampling.frame = Engine.get_physics_frames()
+		var feet := {}
+		for slot: StringName in [ShSupportTarget.SLOT_LEFT_FOOT, ShSupportTarget.SLOT_RIGHT_FOOT]:
+			var contact := modifier.measure_slot_contact_world(slot)
+			var target := receiver.slot_target(slot)
+			var height := INF
+			if contact.get("valid", false):
+				# Height above the actual support plane in its own coordinates.
+				height = (floor_body.global_transform.affine_inverse() * (contact.position as Vector3)).y - 0.5
+			feet[slot] = {"height": height, "planted": target != null and target.source == ShSupportTarget.Source.GROUND,
+				"on_floor": target != null and target.get_support() == floor_body}
+		var state := actor.snapshot()
+		samples.append({"tick": driver.tick - 1, "sliding": state.sliding, "grounded": state.grounded, "feet": feet})
+	modifier.modification_processed.connect(record)
+	var runs := []
+	for trace_name in ["uphill_free", "uphill_grounded", "flat_control"]:
+		var angle := deg_to_rad(20.0) if trace_name != "flat_control" else 0.0
+		var basis := Basis(Vector3.RIGHT, angle)
+		floor_body.global_transform = Transform3D(basis, Vector3(50, 0, 0) - basis * Vector3(0, 0.5, 0))
+		presenter.ground_foot_mode = ChibiPosePreset.GroundFootMode.OFF if trace_name == "uphill_free" else \
+			(ChibiPosePreset.GroundFootMode.FULL if trace_name == "flat_control" else ChibiPosePreset.GroundFootMode.IDLE_AND_SLOPES)
+		driver.spawn = Transform3D(Basis.IDENTITY, floor_body.global_transform * Vector3(0, 0.5, 4) + Vector3.UP * 0.04)
+		actor.set_physics_process(false)
+		receiver.clear_all()
+		actor.reset_to(driver.spawn)
+		actor.set_intent(Vector3.ZERO, false, false)
+		driver.tick = 0
+		driver.warmup = 3
+		sampling.frame = -1
+		samples.clear()
+		# The callback closes over the array, so clear the same array each run.
+		# Its contents are copied into the result before the next run.
+		driver.running = true
+		await driver.completed
+		runs.append(samples.duplicate(true))
+	modifier.modification_processed.disconnect(record)
+	var uphill_free := _slide_samples_by_tick(runs[0])
+	var uphill := _slide_samples_by_tick(runs[1])
+	var flat := _slide_samples_by_tick(runs[2])
+	var left := ShSupportTarget.SLOT_LEFT_FOOT
+	_check(uphill_free.has(35) and uphill_free.has(38) and uphill_free.has(39) and uphill.has(35) and uphill.has(38) \
+		and uphill.has(39) and flat.has(35), "Slide traces captured the required physics frames")
+	if uphill_free.has(35) and uphill_free.has(38) and uphill_free.has(39) and uphill.has(35) \
+		and uphill.has(37) and uphill.has(38) and uphill.has(39) and uphill.has(40) and flat.has(35):
+		_check(uphill_free[35].sliding and uphill[35].sliding and flat[35].sliding, "Slide input enters sliding on both surfaces")
+		var h38: float = uphill_free[38].feet[left].height
+		var h39: float = uphill_free[39].feet[left].height
+		_check(h38 > 0.04 and h39 > 0.12 and h39 > h38 + 0.08,
+			"Unconstrained uphill left sole rises during recovery (%.3f, %.3f m)" % [h38, h39])
+		var no_false_plant := true
+		for tick in range(37, 41):
+			for slot: StringName in [left, ShSupportTarget.SLOT_RIGHT_FOOT]:
+				no_false_plant = no_false_plant and not uphill[tick].feet[slot].planted
+		_check(no_false_plant, "Uphill recovery does not lock rising soles to the surface")
+	_check(_slide_replants(uphill, left, 45, 80), "Uphill left stance replants on the ramp after recovery")
+	_check(_slide_replants(flat, left, 45, 80), "Flat control retains normal left travel plants")
+	fixture.queue_free()
+	await process_frame
+
+
+func _slide_samples_by_tick(samples: Array) -> Dictionary:
+	var by_tick := {}
+	for sample: Dictionary in samples:
+		by_tick[sample.tick] = sample
+	return by_tick
+
+
+func _slide_replants(samples: Dictionary, slot: StringName, first: int, last: int) -> bool:
+	for tick in range(first, last + 1):
+		if not samples.has(tick) or not samples[tick].grounded or samples[tick].sliding:
+			continue
+		var foot: Dictionary = samples[tick].feet[slot]
+		if foot.planted and foot.on_floor:
+			return true
+	return false
 
 
 func _make_static_box(size: Vector3, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> StaticBody3D:

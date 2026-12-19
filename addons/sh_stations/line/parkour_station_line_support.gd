@@ -49,6 +49,12 @@ func get_pulley_node() -> Node3D:
 	return null
 
 
+## Optional authored grip in the pulley node's local space. Return INF to use
+## the legacy width-based target for supports without authored grip anchors.
+func get_pulley_hand_grip_local(_side: int) -> Vector3:
+	return Vector3.INF
+
+
 func get_pulley_handle_half_width() -> float:
 	return 0.22
 

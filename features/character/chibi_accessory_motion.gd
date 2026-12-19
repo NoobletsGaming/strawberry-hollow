@@ -9,13 +9,25 @@ const SCARF_ANCHORED_LENGTH := 0.07
 const SCARF_WEIGHTED_LENGTH := 0.28
 const SCARF_HEM_WEIGHT := 0.92
 const HEAD_BANK_COMPENSATION := 0.75
-
 const LOAD_RELEASE_SECONDS := 0.075
 const DRIVE_PEAK_SECONDS := 0.095
 const DRIVE_END_SECONDS := 0.31
 const ChibiTuftScript := preload("res://features/character/chibi_tuft.gd")
+const ChibiActionGroundingScript := preload("res://features/character/chibi_action_grounding.gd")
+const ChibiTraversalReachScript := preload("res://features/character/chibi_traversal_reach.gd")
+const ChibiSlothMountScript := preload("res://features/character/chibi_sloth_mount.gd")
+const ChibiStationHands := preload("res://features/character/chibi_station_hands.gd")
+const ChibiPosePresetScript := preload("res://features/character/chibi_pose_preset.gd")
 
 var _skeleton: Skeleton3D
+var balance_presentation_active := false
+var _base_palms: Array[Transform3D] = []
+var _station_palms: Array[Transform3D] = []
+var _action_grounding := ChibiActionGroundingScript.new()
+var action_floor_normal := Vector3.ZERO
+var action_floor_point := Vector3.ZERO
+var action_slide_duration := 0.85
+var action_roll_duration := 0.8
 var _pelvis := -1
 var _jump_load := 0.0
 var _launch_age := DRIVE_END_SECONDS
@@ -50,8 +62,15 @@ var traversal_hand_side := 1.0
 var traversal_wall_side := 0.0
 var traversal_shimmy_velocity := 0.0
 var traversal_shimmy_phase := 0.0
+var _last_traversal_kind: StringName = &""
+var _mantle_from_hang := false
+var traversal_receiver: ShPoseReceiver
+var traversal_rig: ShPoseRigProfile
 var _ledge_hang_time := 0.0
 var _wall_run_blend := 0.0
+var sloth_mount: ChibiSlothMountScript
+## Normalized time of a launched sloth exit, or -1 when inactive.
+var sloth_dismount_progress := -1.0
 # Scarf pitch and roll, then sprout pitch and roll, in skeleton axes.
 var _angles := Vector4.ZERO
 var _angular_velocity := Vector4.ZERO
@@ -70,11 +89,24 @@ func get_tuft_acting_angle() -> Vector2:
 	return tuft_controller.get_legacy_angle()
 
 
+func action_is_active() -> bool:
+	return _action_grounding.is_active()
+
+
 func bind_skeleton(skeleton: Skeleton3D) -> void:
 	_skeleton = skeleton
+	_action_grounding.bind_skeleton(skeleton)
 	tuft_controller.bind_skeleton(skeleton)
+	_base_palms.clear()
+	_station_palms.clear()
 	if skeleton == null:
 		return
+	if traversal_rig != null:
+		_base_palms = [traversal_rig.left_palm_offset, traversal_rig.right_palm_offset]
+		_station_palms = [
+			ChibiPosePresetScript.station_palm_offset(skeleton, &"hand_l"),
+			ChibiPosePresetScript.station_palm_offset(skeleton, &"hand_r"),
+		]
 	_pelvis = skeleton.find_bone("pelvis")
 	_scarf_bone = skeleton.find_bone("scarf_b_01")
 	_sprout_bone = skeleton.find_bone("ahoge_01")
@@ -96,6 +128,7 @@ func update_motion(
 	visual_yaw_delta := 0.0
 ) -> void:
 	if state.was_reset:
+		_action_grounding.reset()
 		_jump_load = 0.0
 		_launch_age = DRIVE_END_SECONDS
 		_angles = Vector4.ZERO
@@ -112,7 +145,10 @@ func update_motion(
 		swing_pump_active = false
 		swing_pump_sample = Vector2.ZERO
 		aerial_flip_progress = -1.0
+		sloth_dismount_progress = -1.0
 		traversal_kind = &""
+		_last_traversal_kind = &""
+		_mantle_from_hang = false
 		traversal_progress = 0.0
 		traversal_hand_side = 1.0
 		traversal_wall_side = 0.0
@@ -124,6 +160,11 @@ func update_motion(
 
 	if _skeleton == null or not is_instance_valid(_skeleton):
 		return
+	if traversal_kind != _last_traversal_kind:
+		_mantle_from_hang = traversal_kind == &"mantle" and _last_traversal_kind == &"ledge_hang"
+		_last_traversal_kind = traversal_kind
+	_action_grounding.update(state, delta, action_floor_normal, action_floor_point,
+		action_slide_duration, action_roll_duration)
 	# Snapshot X is actor-right. The model's +X is left and +Z is forward.
 	var wind := _skeleton.global_basis.inverse() * wind_velocity
 	var visible_velocity := state.local_velocity.rotated(-visual_yaw_offset)
@@ -168,9 +209,34 @@ func update_motion(
 
 
 func apply_pre_ik_acting(skeleton: Skeleton3D) -> void:
+	_update_station_palms()
 	_pending_pelvis_offset_y = 0.0
 	_pending_jump_lean = 0.0
 	_pending_jump_drive = 0.0
+	if sloth_mount != null:
+		sloth_mount.clear_pose()
+	if sloth_mount != null and sloth_mount.is_active():
+		_jump_pose_active = false
+		sloth_mount.apply_pose(skeleton, _pelvis, traversal_receiver, _rotate_joint)
+		return
+	if sloth_dismount_progress >= 0.0:
+		_jump_pose_active = false
+		var t := clampf(sloth_dismount_progress, 0.0, 1.0)
+		# Let the knees unhook in sequence, draw in briefly, then lengthen
+		# into the takeoff pose as the authored clips blend.
+		var tuck := smoothstep(0.08, 0.38, t) * (1.0 - smoothstep(0.45, 0.92, t))
+		for side in [1.0, -1.0]:
+			var suffix := "_l" if side > 0.0 else "_r"
+			var release := smoothstep(0.0, 0.28, t) if side > 0.0 else smoothstep(0.08, 0.38, t)
+			var hook := smoothstep(0.0, 0.12, t) * (1.0 - release)
+			_rotate_joint(skeleton, skeleton.find_bone("thigh" + suffix), deg_to_rad(12.0 * hook - 22.0 * tuck), 0.0)
+			_rotate_joint(skeleton, skeleton.find_bone("calf" + suffix), deg_to_rad(-18.0 * hook + 36.0 * tuck), 0.0)
+			_rotate_joint(skeleton, skeleton.find_bone("foot" + suffix), deg_to_rad(10.0 * tuck), 0.0)
+		return
+	if _action_grounding.is_active():
+		_jump_pose_active = false
+		_pending_pelvis_offset_y = _action_grounding.apply_pose(skeleton, _rotate_joint_3)
+		return
 	if _glide_swing > 0.001 and _pelvis >= 0:
 		_jump_pose_active = false
 		var s := _glide_swing
@@ -273,13 +339,43 @@ func apply_pre_ik_acting(skeleton: Skeleton3D) -> void:
 	_pending_jump_lean = 0.15 * _jump_load + 0.22 * _travel.y * drive
 
 
+func _update_station_palms() -> void:
+	if traversal_rig == null or _base_palms.size() != 2 or _station_palms.size() != 2:
+		return
+	var slots := [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]
+	for side in 2:
+		var target := traversal_receiver.slot_effective_target(slots[side]) if traversal_receiver != null else null
+		var palm := _station_palms[side] if target != null and target.source == ShSupportTarget.Source.STATION else _base_palms[side]
+		if side == 0:
+			traversal_rig.left_palm_offset = palm
+		else:
+			traversal_rig.right_palm_offset = palm
+
+
 func compute_pelvis_offset_y(_skeleton: Skeleton3D) -> float:
 	return _pending_pelvis_offset_y
+
+
+func compute_pelvis_offset(skeleton: Skeleton3D, alignment: Vector3) -> Vector3:
+	var base := super.compute_pelvis_offset(skeleton, alignment)
+	if sloth_mount != null and sloth_mount.is_active():
+		var mount_offset := sloth_mount.adjust_pelvis_offset(base)
+		return ChibiTraversalReachScript.correct_pelvis(
+			skeleton, traversal_receiver, traversal_rig, mount_offset, &"sloth", 0.0, false)
+	if traversal_kind not in [&"vault_kong", &"vault_speed", &"mantle", &"ledge_hang"]:
+		return base
+	return ChibiTraversalReachScript.correct_pelvis(skeleton, traversal_receiver, traversal_rig, base, traversal_kind, traversal_progress, _mantle_from_hang)
 
 
 func apply_pre_ik_torso(skeleton: Skeleton3D) -> void:
 	if not traversal_kind.is_empty():
 		return
+	if sloth_mount != null and sloth_mount.is_active():
+		sloth_mount.apply_torso(skeleton, _spine_01_bone, _rotate_joint)
+	if sloth_dismount_progress >= 0.0:
+		var t := clampf(sloth_dismount_progress, 0.0, 1.0)
+		var tuck := smoothstep(0.06, 0.36, t) * (1.0 - smoothstep(0.42, 0.94, t))
+		_rotate_joint(skeleton, _spine_01_bone, deg_to_rad(10.0 * tuck), 0.0)
 	if _glide_swing > 0.001:
 		_rotate_joint(skeleton, _spine_01_bone, -deg_to_rad(12.0) * _glide_swing, 0.0)
 	if swing_pump_active:
@@ -295,9 +391,11 @@ func apply_pre_ik_torso(skeleton: Skeleton3D) -> void:
 	if _jump_pose_active:
 		_rotate_joint(skeleton, _spine_01_bone, _pending_jump_lean, _travel.x * 0.20 * _pending_jump_drive)
 	_rotate_joint(skeleton, _torso_bone, torso_lean.y, torso_lean.x)
+	ChibiStationHands.prepare(skeleton, traversal_receiver, traversal_rig)
 
 
 func apply_post_ik_secondary(skeleton: Skeleton3D) -> void:
+	ChibiStationHands.curl(skeleton, traversal_receiver, balance_presentation_active)
 	if _glide_swing > 0.001:
 		_rotate_joint(skeleton, _head_bone, -deg_to_rad(28.0) * _glide_swing, 0.0)
 	if traversal_kind == &"ledge_hang":
@@ -446,6 +544,7 @@ func _apply_traversal_acting(skeleton: Skeleton3D) -> void:
 			var tuck := smoothstep(0.24, 0.44, t) * (1.0 - smoothstep(0.64, 0.88, t))
 			var kick := smoothstep(0.46, 0.68, t) * (1.0 - smoothstep(0.76, 1.0, t))
 			var reach := smoothstep(0.0, 0.20, t) * (1.0 - smoothstep(0.62, 0.85, t))
+			var early_tuck := smoothstep(0.08, 0.22, t) * (1.0 - smoothstep(0.30, 0.48, t))
 			_rotate_joint(skeleton, _pelvis, deg_to_rad(46.0 * dive + 30.0 * tuck + 10.0 * kick), 0.0)
 			_rotate_joint(skeleton, _spine_01_bone, deg_to_rad(18.0 * dive + 12.0 * tuck), 0.0)
 			_rotate_joint(skeleton, _torso_bone, deg_to_rad(16.0 * dive + 10.0 * tuck), 0.0)
@@ -457,9 +556,9 @@ func _apply_traversal_acting(skeleton: Skeleton3D) -> void:
 				var upper_arm := skeleton.find_bone("upperarm" + suffix)
 				var lower_arm := skeleton.find_bone("lowerarm" + suffix)
 				if thigh >= 0:
-					_rotate_joint(skeleton, thigh, deg_to_rad(36.0 * dive - 92.0 * tuck - 44.0 * kick), 0.0)
+					_rotate_joint(skeleton, thigh, deg_to_rad(36.0 * dive - 110.0 * tuck - 44.0 * kick - 24.0 * early_tuck), 0.0)
 				if calf >= 0:
-					_rotate_joint(skeleton, calf, deg_to_rad(22.0 * dive + 102.0 * tuck + 16.0 * kick), 0.0)
+					_rotate_joint(skeleton, calf, deg_to_rad(22.0 * dive + 122.0 * tuck + 16.0 * kick + 30.0 * early_tuck), 0.0)
 				if upper_arm >= 0:
 					_rotate_joint(skeleton, upper_arm, deg_to_rad(-76.0 * reach), deg_to_rad(12.0 * reach * side))
 				if lower_arm >= 0:
@@ -469,6 +568,7 @@ func _apply_traversal_acting(skeleton: Skeleton3D) -> void:
 			var side := 1.0 if traversal_hand_side >= 0.0 else -1.0
 			var plant := smoothstep(0.0, 0.22, t) * (1.0 - smoothstep(0.66, 0.92, t))
 			var swing := smoothstep(0.18, 0.46, t) * (1.0 - smoothstep(0.68, 0.96, t))
+			var leg_tuck := smoothstep(0.08, 0.27, t) * (1.0 - smoothstep(0.42, 0.65, t))
 			_rotate_joint_3(
 				skeleton,
 				_pelvis,
@@ -482,16 +582,19 @@ func _apply_traversal_acting(skeleton: Skeleton3D) -> void:
 				var suffix := "_l" if leg_side > 0.0 else "_r"
 				var thigh := skeleton.find_bone("thigh" + suffix)
 				var calf := skeleton.find_bone("calf" + suffix)
+				var foot := skeleton.find_bone("foot" + suffix)
 				var lead := 1.15 if (leg_side * side < 0.0) else 0.85
 				if thigh >= 0:
 					_rotate_joint(
 						skeleton,
 						thigh,
-						deg_to_rad(-48.0 * swing * lead),
+						deg_to_rad((-72.0 * swing + 28.0 * leg_tuck) * lead),
 						deg_to_rad(-46.0 * swing * side)
 					)
 				if calf >= 0:
-					_rotate_joint(skeleton, calf, deg_to_rad(30.0 * swing), 0.0)
+					_rotate_joint(skeleton, calf, deg_to_rad(65.0 * swing + 60.0 * leg_tuck), 0.0)
+				if foot >= 0:
+					_rotate_joint(skeleton, foot, deg_to_rad(-32.0 * leg_tuck), 0.0)
 			# Flare the free arm out for balance while the planted arm reaches toward the bar.
 			var free_suffix := "_l" if side > 0.0 else "_r"
 			var plant_suffix := "_r" if side > 0.0 else "_l"
@@ -502,56 +605,40 @@ func _apply_traversal_acting(skeleton: Skeleton3D) -> void:
 			if plant_arm >= 0:
 				_rotate_joint(skeleton, plant_arm, deg_to_rad(-62.0 * plant), deg_to_rad(-16.0 * plant * side))
 		&"mantle":
+			# Carry the hanging pose into the pull-up without a one-frame jump.
+			var hang_weight := 1.0 - smoothstep(0.0, 0.18, t) if _mantle_from_hang else 0.0
+			if hang_weight > 0.0:
+				_apply_ledge_hang_acting(skeleton, hang_weight)
 			# Two-hand pull-up onto the top surface, finishing upright standing on top.
 			var pull := smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.55, 0.85, t))
 			var press := smoothstep(0.38, 0.68, t) * (1.0 - smoothstep(0.78, 1.0, t))
-			_rotate_joint(skeleton, _pelvis, deg_to_rad(20.0 * pull + 14.0 * press), 0.0)
-			_rotate_joint(skeleton, _spine_01_bone, deg_to_rad(14.0 * pull + 10.0 * press), 0.0)
+			var pull_pitch := 12.0 if _mantle_from_hang else 30.0
+			var spine_pitch := 8.0 if _mantle_from_hang else 22.0
+			if _mantle_from_hang:
+				var over_lip := smoothstep(0.18, 0.30, t)
+				pull_pitch += 12.0 * over_lip
+				spine_pitch += 8.0 * over_lip
+			_rotate_joint(skeleton, _pelvis, deg_to_rad(pull_pitch * pull + 14.0 * press), 0.0)
+			_rotate_joint(skeleton, _spine_01_bone, deg_to_rad(spine_pitch * pull + 10.0 * press), 0.0)
 			_pending_pelvis_offset_y = 0.05 * press
 			for leg_side in [1.0, -1.0]:
 				var suffix := "_l" if leg_side > 0.0 else "_r"
 				var thigh := skeleton.find_bone("thigh" + suffix)
 				var calf := skeleton.find_bone("calf" + suffix)
+				var foot := skeleton.find_bone("foot" + suffix)
 				var upper_arm := skeleton.find_bone("upperarm" + suffix)
 				var knee_drive := 1.0 if leg_side > 0.0 else 0.72
 				if thigh >= 0:
-					_rotate_joint(skeleton, thigh, deg_to_rad(-68.0 * pull * knee_drive - 22.0 * press), 0.0)
+					var thigh_pull := -52.0 if _mantle_from_hang else -88.0
+					_rotate_joint(skeleton, thigh, deg_to_rad(thigh_pull * pull * knee_drive - 22.0 * press), 0.0)
 				if calf >= 0:
-					_rotate_joint(skeleton, calf, deg_to_rad(82.0 * pull * knee_drive + 24.0 * press), 0.0)
+					_rotate_joint(skeleton, calf, deg_to_rad(108.0 * pull * knee_drive + 24.0 * press), 0.0)
+				if foot >= 0 and _mantle_from_hang:
+					_rotate_joint(skeleton, foot, deg_to_rad(-25.0 * pull), 0.0)
 				if upper_arm >= 0:
 					_rotate_joint(skeleton, upper_arm, deg_to_rad(-88.0 * pull - 36.0 * press), 0.0)
 		&"ledge_hang":
-			# Two-hand ledge hang over calm Locomotion idle: shoulders lifted and arms
-			# extended high overhead to grip the ledge lip, legs braced against the wall,
-			# plus rhythmic hip/knee sway when shimmying side-to-side.
-			var shimmy_mag := clampf(absf(traversal_shimmy_velocity), 0.0, 1.0)
-			var shimmy_wave := sin(traversal_shimmy_phase * TAU) * shimmy_mag
-			var sway := sin(_ledge_hang_time * 1.9) * deg_to_rad(1.4) * (1.0 - shimmy_mag) \
-				+ deg_to_rad(6.0) * shimmy_wave
-			_rotate_joint(skeleton, _pelvis, deg_to_rad(-4.0), sway)
-			_rotate_joint(skeleton, _spine_01_bone, deg_to_rad(-4.0), sway * 0.4)
-			_rotate_joint(skeleton, _torso_bone, deg_to_rad(-5.0), -sway * 0.25)
-			for side in [1.0, -1.0]:
-				var suffix := "_l" if side > 0.0 else "_r"
-				var clavicle := skeleton.find_bone("clavicle" + suffix)
-				var upper_arm := skeleton.find_bone("upperarm" + suffix)
-				var lower_arm := skeleton.find_bone("lowerarm" + suffix)
-				var thigh := skeleton.find_bone("thigh" + suffix)
-				var calf := skeleton.find_bone("calf" + suffix)
-				var foot := skeleton.find_bone("foot" + suffix)
-				if clavicle >= 0:
-					_rotate_joint(skeleton, clavicle, deg_to_rad(-22.0), deg_to_rad(-18.0 * side))
-				if upper_arm >= 0:
-					_rotate_joint(skeleton, upper_arm, deg_to_rad(-164.0), deg_to_rad(10.0 * side))
-				if lower_arm >= 0:
-					_rotate_joint(skeleton, lower_arm, deg_to_rad(-6.0), 0.0)
-				var knee_lift: float = (1.0 if side > 0.0 else 0.42) + 0.30 * shimmy_wave * float(side)
-				if thigh >= 0:
-					_rotate_joint(skeleton, thigh, deg_to_rad(-24.0 * knee_lift), sway * 0.4)
-				if calf >= 0:
-					_rotate_joint(skeleton, calf, deg_to_rad(48.0 * knee_lift), 0.0)
-				if foot >= 0:
-					_rotate_joint(skeleton, foot, deg_to_rad(16.0 * knee_lift), 0.0)
+			_apply_ledge_hang_acting(skeleton, 1.0)
 		&"wall_run":
 			# Bank pelvis strongly away from the wall (~46 deg) so both legs angle directly
 			# onto the vertical wall surface, adduct the outer leg onto the same wall track
@@ -581,3 +668,37 @@ func _apply_traversal_acting(skeleton: Skeleton3D) -> void:
 				_rotate_joint(skeleton, wall_arm, deg_to_rad(-16.0) * w, deg_to_rad(-18.0) * side * w)
 			if outer_arm >= 0:
 				_rotate_joint(skeleton, outer_arm, deg_to_rad(-8.0) * w, deg_to_rad(22.0) * side * w)
+
+
+func _apply_ledge_hang_acting(skeleton: Skeleton3D, weight: float) -> void:
+	# Two-hand ledge hang over calm Locomotion idle: shoulders lifted and arms
+	# extended high overhead to grip the ledge lip, legs braced against the wall,
+	# plus rhythmic hip/knee sway when shimmying side-to-side.
+	var shimmy_mag := clampf(absf(traversal_shimmy_velocity), 0.0, 1.0)
+	var shimmy_wave := sin(traversal_shimmy_phase * TAU) * shimmy_mag
+	var sway := sin(_ledge_hang_time * 1.9) * deg_to_rad(1.4) * (1.0 - shimmy_mag) \
+		+ deg_to_rad(6.0) * shimmy_wave
+	_rotate_joint(skeleton, _pelvis, deg_to_rad(-7.0) * weight, sway * weight)
+	_rotate_joint(skeleton, _spine_01_bone, deg_to_rad(-9.0) * weight, sway * 0.4 * weight)
+	_rotate_joint(skeleton, _torso_bone, deg_to_rad(-8.0) * weight, -sway * 0.25 * weight)
+	for side in [1.0, -1.0]:
+		var suffix := "_l" if side > 0.0 else "_r"
+		var clavicle := skeleton.find_bone("clavicle" + suffix)
+		var upper_arm := skeleton.find_bone("upperarm" + suffix)
+		var lower_arm := skeleton.find_bone("lowerarm" + suffix)
+		var thigh := skeleton.find_bone("thigh" + suffix)
+		var calf := skeleton.find_bone("calf" + suffix)
+		var foot := skeleton.find_bone("foot" + suffix)
+		if clavicle >= 0:
+			_rotate_joint(skeleton, clavicle, deg_to_rad(-22.0) * weight, deg_to_rad(-18.0 * side) * weight)
+		if upper_arm >= 0:
+			_rotate_joint(skeleton, upper_arm, deg_to_rad(-164.0) * weight, deg_to_rad(10.0 * side) * weight)
+		if lower_arm >= 0:
+			_rotate_joint(skeleton, lower_arm, deg_to_rad(-6.0) * weight, 0.0)
+		var knee_lift: float = (1.0 if side > 0.0 else 0.42) + 0.30 * shimmy_wave * float(side)
+		if thigh >= 0:
+			_rotate_joint(skeleton, thigh, deg_to_rad(4.0 * knee_lift) * weight, sway * 0.4 * weight)
+		if calf >= 0:
+			_rotate_joint(skeleton, calf, deg_to_rad(84.0 * knee_lift) * weight, 0.0)
+		if foot >= 0:
+			_rotate_joint(skeleton, foot, deg_to_rad(-20.0 * knee_lift) * weight, 0.0)

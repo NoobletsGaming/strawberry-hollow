@@ -13,6 +13,9 @@ const BALANCE_ROPE_APPROACH_MIN_INTENT_SQ := 0.0001
 const BALANCE_EXIT_CLEARANCE := 0.85
 const BALANCE_EXIT_HEIGHT_CLEARANCE := 0.55
 const BALANCE_ROPE_GRIP_LOCK_WEIGHT := 0.95
+const BALANCE_ROPE_GUIDE_LEAD_ANGLE := 0.55
+const BALANCE_ROPE_GUIDE_APPROACH_ANGLE := -0.80
+const BALANCE_ROPE_GUIDE_CLEARANCE_RADIUS_SCALE := 2.5
 const BALANCE_ENTRY_BLEND_SPEED := 2.8
 const BALANCE_ENTRY_MIN_DURATION := 0.10
 const BALANCE_ENTRY_MAX_DURATION := 0.18
@@ -382,14 +385,37 @@ func _update_hand_targets(support: ParkourStationBalanceSupport, support_node: N
 		var normal := support.get_balance_grip_normal(wrist_world, progress).normalized()
 		if normal.length_squared() < 1e-6:
 			normal = Vector3.RIGHT
+		var approach_radial := normal
+		var travel := support.get_balance_axis_at(progress) * direction
+		var tangent := Vector3.UP.cross(normal).normalized()
+		var turn_sign := 1.0 if tangent.dot(travel) >= 0.0 else -1.0
+		# On approach, enter from the incoming side of the collar rather than
+		# crossing the post as the free arm blends into its guide.
+		var approach := bend != null and (progress < bend.start if direction > 0.0 else progress > bend.end)
+		var lead_angle := BALANCE_ROPE_GUIDE_LEAD_ANGLE
+		if approach:
+			lead_angle = lerpf(BALANCE_ROPE_GUIDE_APPROACH_ANGLE, lead_angle, smoothstep(0.15, 0.85, grip.w))
+		normal = normal.rotated(Vector3.UP, turn_sign * lead_angle)
+		tangent = Vector3.UP.cross(normal).normalized() * turn_sign
 		var palm_world := (bend.center + normal * grip_radius) \
 			if (bend != null and grip_radius > 0.0) else (wrist_world - normal * 0.032)
-		var fingers := Vector3.DOWN.rotated(normal, 0.30 if side == 0 else -0.30)
+		if approach:
+			var clearance := minf(grip_radius * BALANCE_ROPE_GUIDE_CLEARANCE_RADIUS_SCALE,
+					support.get_balance_grip_reach_distance() * 0.95)
+			palm_world += approach_radial * clearance * (1.0 - smoothstep(0.55, 0.92, grip.w))
+		# Keep the guide fingers upright and slightly inclined along travel.
+		# The palm follows the collar normal as the hand passes the post.
+		var fingers := (Vector3.UP + tangent * 0.25).slide(normal).normalized()
+		if fingers.length_squared() < 1e-6:
+			fingers = tangent.slide(normal).normalized()
 		var world_basis := ShTwoBoneIK.basis_from_forward_up(fingers, normal)
 		var local_contact := support_inv * Transform3D(world_basis, palm_world)
+		# Let the elbow fall below and behind the hand, clear of the post.
+		var elbow := (-travel * 0.35 + Vector3.DOWN * 0.94 + normal * 0.25).normalized()
+		var local_elbow := support_inv.basis * elbow
 		var intent := ShSupportTarget.Intent.LOCKED \
 			if grip.w >= BALANCE_ROPE_GRIP_LOCK_WEIGHT else ShSupportTarget.Intent.SOFT_BRACE
-		interactor.contacts.set_target(slot, support_node, local_contact, grip.w, intent)
+		interactor.contacts.set_target(slot, support_node, local_contact, grip.w, intent, local_elbow)
 
 
 ## A side collision can also be a step onto a low beam.

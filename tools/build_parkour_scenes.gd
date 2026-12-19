@@ -637,6 +637,12 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 	meadow.position = RAISED_MEADOW_POSITION
 	root.add_child(meadow)
 
+	# The New Chibi gym adds a fixed, open-ended foot placement lane.
+	if new_chibi:
+		var footplant := preload("res://features/footplant_course/footplant_course.tscn").instantiate() as Node3D
+		footplant.position = Vector3(0.0, 0.0, 17.5)
+		root.add_child(footplant)
+
 	# 3D Zone Signposts for instant orientation
 	_add_zone_sign(root, "Zone 1: Flow, Vaults & Slides", Vector3(2.5, 3.2, 1.5))
 	_add_zone_sign(root, "Zone 2: Wall-Run & Beveled Ledges", Vector3(-18.0, 4.8, 0.0))

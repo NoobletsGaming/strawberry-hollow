@@ -8,7 +8,7 @@ movement intent.
 
 ## Install and run
 
-Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.4.0, and `sh_fsm` at
+Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.6.0, and `sh_fsm` at
 `cda4c6c`. Copy the paths in [`install_manifest.json`](install_manifest.json)
 into the new project, including the `.import` and `.uid` companions. The packed scene
 contains the animated model and its vertex-color materials. No plugin registration, autoload, game level, UI, or
@@ -78,6 +78,37 @@ the player's look preferences. Use `look_by` for touch drag deltas.
 provide world-space motion. Omit the last argument for travel-facing movement.
 The presenter reads resolved `motion_updated(ShCharacterSnapshot)` values and
 poses the rig; the motor remains the sole owner of body position.
+
+`ChibiActionGrounding` adds slide and landing-roll acting through the existing
+pose adapter. The presenter samples the floor beneath the motor during these
+actions. A bounded visual tilt follows the support, and a single pelvis
+correction brings the body toward the surface. The slide lowers one forearm
+and keeps the legs bent. The roll follows the clip through a shoulder tuck,
+then opens into recovery. Feet receive a clearance correction only when they
+would cross the support plane. Airborne, reset and external-control states
+clear the action layer. Collision, action timing and input remain motor-owned.
+
+`ChibiTraversalReach` adjusts visual pelvis placement toward the existing
+traversal hand anchors within the authored limits. It keeps the support-local
+anchors fixed and uses the hand solver's bounded wrist basis. Vault and mantle
+acting tuck the legs for clearance. A ledge climb carries the hanging pose into
+the pull-up. The hand plant and release fractions are authored on the
+`TraversalController` in `chibi.tscn`. The motor retains control of the path and
+collision. Use the [traversal capture](../../tools/station_pose_audit/README.md)
+to review loaded contacts and sampled skin clearance together.
+
+The `CONTACT_PROBES` in `chibi_action_grounding.gd` are Revision 21 rig-local
+samples. To rebuild them after a rig change, import `chibi_runner.glb` and bind
+the visible skinned mesh vertices to the skeleton using each skin's bind pose.
+Classify vertices by their largest skin weight with the regions in
+`tools/character_baseline/chibi_skin_contact_probe.gd`. For each region, keep
+the vertex with the greatest dot product in each of the six axis directions
+and eight diagonal directions. Store each influence's bone name, bind-pose
+local position and weight, rounded to five decimal places. Resolve names on
+bind and measure the weighted posed points against the sampled floor plane.
+The runtime uses these fixed samples without scanning the mesh. Compare them
+with the independent skin probe using the `--suite=body` launcher command in
+the [contact baseline guide](../../tools/character_baseline/chibi_contact_baseline.md).
 
 The presenter mounts these stable keys in the per-instance `chibi` animation
 library. `clip_overrides` accepts compatible `Animation` resources keyed by
@@ -173,6 +204,27 @@ defaults to `IDLE_AND_SLOPES` (idle, slopes and moving supports grounded while
 flat static walk/jog/run stays authored for `#229`), with `OFF` and `FULL`
 available. External stations submit optional targets through
 `ChibiAnimationPresenter.pose_receiver`.
+
+Station palm contact frames derive from each hand's rest knuckles, with +Y
+pointing out of the palm and -Z along the fingers. The per-actor rig retains
+its existing traversal offsets and uses the station frames only while a
+station hand target is active or releasing. Station grips add bounded
+forearm roll before IK and finger curl after IK, weighted by the hand's
+contact. Free hands and traversal acting keep their own animation. During a
+sloth catch, a bounded visual pelvis correction helps the hands reach the
+fixed rope as the motor settles.
+
+On a launched sloth departure, the presenter blends the hanging or crawling
+pose into takeoff over 280 ms. The knees release in sequence, briefly tuck,
+then extend as the body turns toward the jump. The motor launches immediately
+and station contacts release on departure. Dropping, resetting, reattaching,
+or handing control to another controller clears the departure acting.
+
+While moving on slopes or moving supports, the sensor uses stride phase and
+sole height to select each foot independently. Planted contacts follow the
+support's local frame until lift-off or excessive stretch. Ordinary flat travel
+remains authored, and station targets keep priority. Ground contacts clear on
+takeoff, sliding, rolling, reset and cut accents.
 
 The runtime writes no files. Its public surface is `ChibiPlayer.chibi`,
 `set_controls_enabled()`, `reset_player()`, `set_touch_move()`, `look_by()`,

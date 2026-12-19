@@ -7,12 +7,22 @@ movement and collision. An optional pose receiver accepts support-local targets.
 
 ## Requirements and installation
 
-Version 0.1.0 was developed and verified with Godot 4.7.2 Mobile. Copy
+Version 0.1.2 was developed with Godot 4.7.2 Mobile. Copy
 `addons/sh_stations/`, `addons/sh_character/` and `addons/sh_fsm/` into the
 same paths in a Godot project, then import the project. The verified dependency
-revisions are `sh_character` 0.5.0 at `6dab2df` and `sh_fsm` at
+versions are `sh_character` 0.6.0 and `sh_fsm` at
 `5616f67`. Neither dependency imports this addon. No autoload, plugin
 registration, stock station scene, character rig or game assets are required.
+
+In 0.1.1, zip and sloth hand targets use the outward normal of the
+handle or rope surface. Sloth targets remain on the rope during entry.
+The target frame's +Y points away from the surface and -Z follows the
+fingers. This is a compatible presentation correction with no input,
+movement or API changes.
+
+In 0.1.2, line supports can optionally supply local grip anchors on their
+pulley node through `get_pulley_hand_grip_local`. The default retains the
+width-based targets for existing supports. The API change is compatible.
 
 ## Getting started
 
@@ -197,9 +207,19 @@ func make_landing_offer(contact: ParkourStationContact) -> ParkourStationOffer
 
 Defined in `balance/parkour_balance_behavior.gd`.
 
+On rope bends, the inside hand approaches the collar from the incoming side
+and guides along its surface ahead of the actor. Fingers point mostly up,
+slightly along travel. The target supplies a downward elbow hint with a
+small rearward component. The other hand remains free.
+The approach angle and lead angle are controlled by
+`BALANCE_ROPE_GUIDE_APPROACH_ANGLE` and `BALANCE_ROPE_GUIDE_LEAD_ANGLE`.
+The soft approach clearance scales with the collar radius using
+`BALANCE_ROPE_GUIDE_CLEARANCE_RADIUS_SCALE`. It is capped by the guide reach
+and fades out before the contact locks.
+
 Public fields include `cooldown`, `progress`, `direction`.
 
-Constants include `Footing`, `BALANCE_COOLDOWN_SECONDS`, `BALANCE_WALK_SPEED`, `BALANCE_INPUT_THRESHOLD`, `BALANCE_TURN_THRESHOLD`, `BALANCE_MAX_UPWARD_SPEED`, `BALANCE_JUMP_OFF_SPEED`, `BALANCE_ROPE_APPROACH_MIN_INTENT_SQ`, `BALANCE_EXIT_CLEARANCE`, `BALANCE_EXIT_HEIGHT_CLEARANCE`, `BALANCE_ROPE_GRIP_LOCK_WEIGHT`, `BALANCE_ENTRY_BLEND_SPEED`, `BALANCE_ENTRY_MIN_DURATION`, `BALANCE_ENTRY_MAX_DURATION`, `BALANCE_ENTRY_SETTLE_LOAD`, `BALANCE_ENTRY_MAX_CARRY_SPEED`.
+Constants include `Footing`, `BALANCE_COOLDOWN_SECONDS`, `BALANCE_WALK_SPEED`, `BALANCE_INPUT_THRESHOLD`, `BALANCE_TURN_THRESHOLD`, `BALANCE_MAX_UPWARD_SPEED`, `BALANCE_JUMP_OFF_SPEED`, `BALANCE_ROPE_APPROACH_MIN_INTENT_SQ`, `BALANCE_EXIT_CLEARANCE`, `BALANCE_EXIT_HEIGHT_CLEARANCE`, `BALANCE_ROPE_GRIP_LOCK_WEIGHT`, `BALANCE_ROPE_GUIDE_LEAD_ANGLE`, `BALANCE_ENTRY_BLEND_SPEED`, `BALANCE_ENTRY_MIN_DURATION`, `BALANCE_ENTRY_MAX_DURATION`, `BALANCE_ENTRY_SETTLE_LOAD`, `BALANCE_ENTRY_MAX_CARRY_SPEED`.
 
 Methods
 
@@ -281,6 +301,9 @@ Defined in `balance/rope/parkour_balance_rope_capability.gd`.
 
 Public fields include `ordered_post_paths`, `attachment_offsets`, `grip_heights`, `usable_span`, `rope_radius`, `grip_reach`, `grip_radius`, `landing_extra_reach`, `landing_height_tolerance`, `endpoint_extra_reach`, `endpoint_height_tolerance`, `minimum_approach_dot`, `max_landing_impact_speed`.
 
+`GUIDE_APPROACH_REACH_SCALE` extends the approach blend relative to
+`grip_reach`. The exit blend retains the authored reach.
+
 Constants include `DEFAULT_GRIP_HEIGHT`, `DEFAULT_GRIP_RADIUS`, `DEFAULT_ROPE_RADIUS`, `DEFAULT_LANDING_EXTRA_REACH`, `DEFAULT_ENDPOINT_HEIGHT_TOLERANCE`, `DEFAULT_MIN_APPROACH_DOT`, `DEFAULT_MAX_LANDING_IMPACT_SPEED`, `ROUTE_GEOMETRY`.
 
 Methods
@@ -291,6 +314,7 @@ func accepts_contact(contact: ParkourStationContact) -> bool
 func get_balance_length() -> float
 func get_balance_radius() -> float
 func get_balance_grip_radius() -> float
+func get_balance_grip_reach_distance() -> float
 func get_balance_progress(world_position: Vector3) -> float
 func get_balance_feet_at(progress: float) -> Vector3
 func get_balance_axis_at(progress: float) -> Vector3
@@ -601,6 +625,7 @@ func get_rope_world_pos_at_t(_progress: float) -> Vector3
 func get_line_grab_connector_world(progress: float) -> Vector3
 func get_pulley_handle_world_pos() -> Vector3
 func get_pulley_node() -> Node3D
+func get_pulley_hand_grip_local(_side: int) -> Vector3
 func get_pulley_handle_half_width() -> float
 func get_line_rope_radius() -> float
 func get_line_feet_at(progress: float, is_zip: bool) -> Vector3

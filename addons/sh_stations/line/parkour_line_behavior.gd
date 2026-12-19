@@ -393,24 +393,31 @@ func _update_line_pose_targets(support: ParkourStationLineSupport, is_zip: bool)
 			var right := line_xz.cross(Vector3.UP).normalized()
 			var half_span := minf(ZIP_HAND_HALF_SPAN, maxf(0.06, support.get_pulley_handle_half_width() - 0.04))
 			var handle_world := support.get_pulley_handle_world_pos()
-			palm_world = handle_world + right * (side_sign * half_span) + Vector3.DOWN * 0.025
+			var local_grip := support.get_pulley_hand_grip_local(side)
+			if local_grip.is_finite() and support_node == support.get_pulley_node():
+				palm_world = support_node.to_global(local_grip)
+			else:
+				palm_world = handle_world + right * (side_sign * half_span) + Vector3.UP * 0.03
+			# The palms wrap over the handle.
 			world_basis = ShTwoBoneIK.basis_from_forward_up(line_xz, Vector3.UP)
 			pole_world = (Vector3.DOWN * 0.70 - line_xz * 0.50 + right * (side_sign * 0.35)).normalized()
 		else:
 			var face := line_xz * _facing_sign
 			var right := face.cross(Vector3.UP).normalized()
-			var rope_world := support.get_rope_world_pos_at_t(progress)
-			var sloth_entry_offset := Vector3.ZERO
-			if _machine.current_state().key == SETTLING:
-				var entry_t := smoothstep(0.0, 1.0, _time / SLOTH_ENTRY_SETTLE_DURATION)
-				sloth_entry_offset = _entry_offset * (1.0 - entry_t)
 			var rope_r := support.get_line_rope_radius()
 			var crawl_reach := sin(_crawl_phase * TAU) * 0.055 * side_sign if _crawl_phase > 0.0 else 0.0
-			palm_world = rope_world + sloth_entry_offset \
-				+ face * (SLOTH_HAND_FORWARD_OFFSET + crawl_reach) \
-				+ right * (side_sign * (rope_r + 0.012)) \
-				- Vector3.UP * 0.012
-			world_basis = ShTwoBoneIK.basis_from_forward_up(face, Vector3.UP)
+			var grip_progress := clampf(progress + _facing_sign * (SLOTH_HAND_FORWARD_OFFSET + crawl_reach) \
+				/ maxf(length, 0.001), 0.0, 1.0)
+			var rope_world := support.get_rope_world_pos_at_t(grip_progress)
+			var tangent := (support.get_rope_world_pos_at_t(minf(1.0, grip_progress + 0.001)) \
+				- support.get_rope_world_pos_at_t(maxf(0.0, grip_progress - 0.001))).normalized()
+			var normal := right * side_sign - Vector3.UP * 0.25
+			if not tangent.is_zero_approx():
+				normal = normal.slide(tangent)
+			normal = normal.normalized()
+			palm_world = rope_world + normal * rope_r
+			# Keep loaded contacts on the rope during the actor's entry blend.
+			world_basis = ShTwoBoneIK.basis_from_forward_up(face, normal)
 			pole_world = (Vector3.DOWN * 0.65 - face * 0.45 + right * (side_sign * 0.40)).normalized()
 
 		var local_contact := support_inv * Transform3D(world_basis, palm_world)
