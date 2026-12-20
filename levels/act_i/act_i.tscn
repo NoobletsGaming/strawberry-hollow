@@ -79,3 +79,10 @@ rotation = Vector3(0, -1.62316, 0)
 keep_aspect = 0
 fov = 56.0
 current = false
+
+[node name="PhotoReview" type="Camera3D" parent="."]
+position = Vector3(0, 0.65, 8.5)
+rotation = Vector3(0.261799, 0, 0)
+keep_aspect = 0
+fov = 80.0
+current = false
