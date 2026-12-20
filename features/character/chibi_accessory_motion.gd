@@ -62,6 +62,9 @@ var traversal_hand_side := 1.0
 var traversal_wall_side := 0.0
 var traversal_shimmy_velocity := 0.0
 var traversal_shimmy_phase := 0.0
+## The presenter plays the authored LedgeHang clip, which already raises the
+## arms; hang acting then leaves the arms to it and the hand IK.
+var ledge_hang_clip_active := false
 var _last_traversal_kind: StringName = &""
 var _mantle_from_hang := false
 var traversal_receiver: ShPoseReceiver
@@ -345,7 +348,11 @@ func _update_station_palms() -> void:
 	var slots := [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]
 	for side in 2:
 		var target := traversal_receiver.slot_effective_target(slots[side]) if traversal_receiver != null else null
-		var palm := _station_palms[side] if target != null and target.source == ShSupportTarget.Source.STATION else _base_palms[side]
+		# Station grips and ledge-hang grips use the knuckle-built palm frame;
+		# vaults and mantles keep the accepted base offsets.
+		var knuckle_frame := target != null and (target.source == ShSupportTarget.Source.STATION \
+			or (target.source == ShSupportTarget.Source.TRAVERSAL and _ledge_grip_active()))
+		var palm := _station_palms[side] if knuckle_frame else _base_palms[side]
 		if side == 0:
 			traversal_rig.left_palm_offset = palm
 		else:
@@ -391,11 +398,16 @@ func apply_pre_ik_torso(skeleton: Skeleton3D) -> void:
 	if _jump_pose_active:
 		_rotate_joint(skeleton, _spine_01_bone, _pending_jump_lean, _travel.x * 0.20 * _pending_jump_drive)
 	_rotate_joint(skeleton, _torso_bone, torso_lean.y, torso_lean.x)
-	ChibiStationHands.prepare(skeleton, traversal_receiver, traversal_rig)
+	ChibiStationHands.prepare(skeleton, traversal_receiver, traversal_rig, _ledge_grip_active())
+
+
+## Ledge hands hold the lip while hanging and through the start of a climb.
+func _ledge_grip_active() -> bool:
+	return traversal_kind == &"ledge_hang" or (traversal_kind == &"mantle" and _mantle_from_hang)
 
 
 func apply_post_ik_secondary(skeleton: Skeleton3D) -> void:
-	ChibiStationHands.curl(skeleton, traversal_receiver, balance_presentation_active)
+	ChibiStationHands.curl(skeleton, traversal_receiver, balance_presentation_active, _ledge_grip_active())
 	if _glide_swing > 0.001:
 		_rotate_joint(skeleton, _head_bone, -deg_to_rad(28.0) * _glide_swing, 0.0)
 	if traversal_kind == &"ledge_hang":
@@ -689,16 +701,33 @@ func _apply_ledge_hang_acting(skeleton: Skeleton3D, weight: float) -> void:
 		var thigh := skeleton.find_bone("thigh" + suffix)
 		var calf := skeleton.find_bone("calf" + suffix)
 		var foot := skeleton.find_bone("foot" + suffix)
-		if clavicle >= 0:
-			_rotate_joint(skeleton, clavicle, deg_to_rad(-22.0) * weight, deg_to_rad(-18.0 * side) * weight)
-		if upper_arm >= 0:
-			_rotate_joint(skeleton, upper_arm, deg_to_rad(-164.0) * weight, deg_to_rad(10.0 * side) * weight)
-		if lower_arm >= 0:
-			_rotate_joint(skeleton, lower_arm, deg_to_rad(-6.0) * weight, 0.0)
+		if not ledge_hang_clip_active:
+			if clavicle >= 0:
+				_rotate_joint(skeleton, clavicle, deg_to_rad(-22.0) * weight, deg_to_rad(-18.0 * side) * weight)
+			if upper_arm >= 0:
+				_rotate_joint(skeleton, upper_arm, deg_to_rad(-164.0) * weight, deg_to_rad(10.0 * side) * weight)
+			if lower_arm >= 0:
+				_rotate_joint(skeleton, lower_arm, deg_to_rad(-6.0) * weight, 0.0)
 		var knee_lift: float = (1.0 if side > 0.0 else 0.42) + 0.30 * shimmy_wave * float(side)
+		# Over the authored hang clip the legs dangle with a soft knee and the toes
+		# toward the wall; the older idle-based hang tucks them up instead.
+		var thigh_deg := 4.0
+		var calf_deg := 84.0
+		var foot_deg := -20.0
+		if ledge_hang_clip_active:
+			# The clip kicks one leg up; start both legs from their standing rest.
+			for leg_bone in [thigh, calf, foot]:
+				if leg_bone >= 0:
+					var rest_rotation := skeleton.get_bone_rest(leg_bone).basis.get_rotation_quaternion()
+					var clip_rotation := skeleton.get_bone_pose_rotation(leg_bone)
+					skeleton.set_bone_pose_rotation(leg_bone, clip_rotation.slerp(rest_rotation, weight))
+			knee_lift = (1.0 if side > 0.0 else 0.75) + 0.45 * shimmy_wave * float(side)
+			thigh_deg = 8.0
+			calf_deg = 22.0
+			foot_deg = -8.0
 		if thigh >= 0:
-			_rotate_joint(skeleton, thigh, deg_to_rad(4.0 * knee_lift) * weight, sway * 0.4 * weight)
+			_rotate_joint(skeleton, thigh, deg_to_rad(thigh_deg * knee_lift) * weight, sway * 0.4 * weight)
 		if calf >= 0:
-			_rotate_joint(skeleton, calf, deg_to_rad(84.0 * knee_lift) * weight, 0.0)
+			_rotate_joint(skeleton, calf, deg_to_rad(calf_deg * knee_lift) * weight, 0.0)
 		if foot >= 0:
-			_rotate_joint(skeleton, foot, deg_to_rad(-20.0 * knee_lift) * weight, 0.0)
+			_rotate_joint(skeleton, foot, deg_to_rad(foot_deg * knee_lift) * weight, 0.0)

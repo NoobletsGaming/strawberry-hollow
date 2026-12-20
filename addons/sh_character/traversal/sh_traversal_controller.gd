@@ -41,8 +41,6 @@ const _VAULT_SPEED_HAND_RELEASE_T := 0.68
 const _MANTLE_HAND_RELEASE_T := 0.80
 const _LEDGE_HANG_SETTLE_SECONDS := 0.12
 const _LEDGE_HANG_ENTRY_BLEND_SECONDS := 0.08
-const _LEDGE_HANG_FEET_DROP := 1.18
-const _LEDGE_HANG_WALL_DISTANCE := 0.21
 const _LEDGE_DROP_COOLDOWN := 0.35
 const _MIN_INTENT_LENGTH_SQ := 0.04
 const _WallRunProbe := preload("sh_wall_run_probe.gd")
@@ -81,6 +79,25 @@ static var _shared_definition: ShFsmDefinition
 @export_range(0.0, 0.4, 0.01, "suffix:m") var vault_apex_lift: float = 0.16
 @export_range(0.0, 0.3, 0.01, "suffix:m") var mantle_lip_clearance: float = 0.06
 @export_range(0.3, 3.0, 0.05, "suffix:m/s") var ledge_shimmy_speed: float = 1.35
+## Feet below the lip while hanging, and the character's distance out from the
+## lip face. Tune per rig so the arms reach the grip nearly straight overhead.
+@export_range(0.4, 2.0, 0.01, "suffix:m") var ledge_hang_feet_drop: float = 1.18
+@export_range(0.05, 0.5, 0.01, "suffix:m") var ledge_hang_wall_distance: float = 0.21
+## Hand-over-hand shimmy: hands stay planted on the lip while the body moves
+## beneath them. A hand that lags `ledge_hand_step_trigger` behind its place
+## lifts and re-grips `ledge_hand_stride` ahead over `ledge_hand_step_seconds`.
+## The body waits while either planted hand lags more than `ledge_hand_max_lag`.
+@export_range(0.08, 0.6, 0.01, "suffix:s") var ledge_hand_step_seconds: float = 0.2
+@export_range(0.0, 0.2, 0.005, "suffix:m") var ledge_hand_stride: float = 0.06
+@export_range(0.02, 0.2, 0.005, "suffix:m") var ledge_hand_step_trigger: float = 0.05
+@export_range(0.05, 0.3, 0.005, "suffix:m") var ledge_hand_max_lag: float = 0.12
+@export_range(0.0, 0.15, 0.005, "suffix:m") var ledge_hand_step_lift: float = 0.045
+## On a ledge catch the lower hand (or, at equal height, the nearer one) grips
+## first and the other follows after this delay. Zero catches with both at once.
+@export_range(0.0, 0.3, 0.01, "suffix:s") var ledge_hand_catch_stagger_seconds: float = 0.08
+## Hands whose grips differ by less than this in height and in distance from
+## the character catch together.
+@export_range(0.0, 0.2, 0.005, "suffix:m") var ledge_hand_stagger_min_offset: float = 0.02
 @export var collision_mask: int = 0
 ## Release hand targets at these fractions of the motion. Ledge hangs retain
 ## their targets until they climb or cancel.
@@ -134,6 +151,14 @@ var _last_rejection_reason: StringName = &""
 var _hands_released: bool = true
 var _left_hand_token: int = 0
 var _right_hand_token: int = 0
+var _pending_hand_slot: StringName = &""
+var _step_slot: StringName = &""
+var _step_from: Transform3D = Transform3D.IDENTITY
+var _step_to: Transform3D = Transform3D.IDENTITY
+var _step_t: float = 0.0
+var _shimmy_dir_sign: float = 0.0
+var _shimmy_idle: float = 0.0
+var _hang_y: float = 0.0
 var _pending_reset: bool = false
 var _pose_receiver_override: ShPoseReceiver
 var _has_pose_receiver_override: bool = false
@@ -329,6 +354,12 @@ func try_climb_from_ledge() -> bool:
 	var result := _machine.send(ShFsmEvent.new(_event_climb_up))
 	if not result.accepted:
 		return false
+	_acquire_pending_hand(support)
+	if _step_slot != &"":
+		var step_receiver := _resolve_pose_receiver()
+		if step_receiver != null:
+			_set_hand_local(step_receiver, _step_slot, _step_to)
+		_step_slot = &""
 	_active_kind = ShTraversalOffer.Kind.MANTLE
 	_elapsed = 0.0
 	_progress = 0.0
@@ -495,8 +526,8 @@ func _begin_traversal(offer: ShTraversalOffer) -> bool:
 
 	if offer.kind == ShTraversalOffer.Kind.LEDGE_HANG:
 		var hang_xz := Vector3(offer.front_hit_world.x, 0.0, offer.front_hit_world.z) \
-			+ offer.front_normal_world * _LEDGE_HANG_WALL_DISTANCE
-		var hang_world := Vector3(hang_xz.x, offer.top_point_world.y - _LEDGE_HANG_FEET_DROP, hang_xz.z)
+			+ offer.front_normal_world * ledge_hang_wall_distance
+		var hang_world := Vector3(hang_xz.x, offer.top_point_world.y - ledge_hang_feet_drop, hang_xz.z)
 		_hang_local = inv_support * hang_world
 		_hang_entry_local = inv_support * start_world
 		_last_world_pos = start_world
@@ -753,6 +784,8 @@ func _step_ledge_hang(delta: float) -> void:
 		return
 
 	_hang_elapsed += delta
+	if _pending_hand_slot != &"" and _hang_elapsed >= ledge_hand_catch_stagger_seconds:
+		_acquire_pending_hand(support)
 	var support_xform := support.global_transform
 	var entry_t := clampf(_hang_elapsed / _LEDGE_HANG_ENTRY_BLEND_SECONDS, 0.0, 1.0)
 	var ease_t := 1.0 - (1.0 - entry_t) * (1.0 - entry_t)
@@ -771,8 +804,16 @@ func _step_ledge_hang(delta: float) -> void:
 			_shimmy_phase = fposmod(_shimmy_phase + delta * 2.6, 1.0)
 	if not moved_laterally:
 		_shimmy_velocity = lerpf(_shimmy_velocity, 0.0, clampf(delta * 14.0, 0.0, 1.0))
+	var want_dir := signf(lateral) if absf(lateral) >= 0.25 else 0.0
+	_update_hand_steps(delta, support, want_dir)
 
 	var hang_world := support_xform * _hang_entry_local.lerp(_hang_local, ease_t)
+	if entry_t >= 1.0:
+		# Rise and settle with the planted grips rather than snapping per step.
+		_hang_y = lerpf(_hang_y, hang_world.y, 1.0 - exp(-delta * 10.0))
+		hang_world.y = _hang_y
+	else:
+		_hang_y = hang_world.y
 	var vel_hint := (hang_world - _last_world_pos) / maxf(delta, 0.0001)
 	_last_world_pos = hang_world
 	character.step_external_motion(hang_world, vel_hint, _active_offer.travel_direction, 0.0, false)
@@ -838,43 +879,153 @@ func _try_shimmy_step(
 	if not space.intersect_ray(side_query).is_empty():
 		return false
 
+	# Planted hands hold the body back: it waits for a lagging hand to re-grip.
+	var dir_sign := signf(shimmy_dir.dot(_active_offer.travel_direction.cross(Vector3.UP)))
+	for slot: StringName in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
+		if slot != _step_slot and _hand_lag(slot, support_xform, shift) * dir_sign < -_shimmy_max_lag():
+			return false
+
 	var inv_support := support_xform.affine_inverse()
 	_active_offer.front_hit_world += shift
+	var grip_y := _planted_grip_height(support_xform, new_top_y)
 	_active_offer.top_point_world = Vector3(
 		_active_offer.top_point_world.x + shift.x,
-		new_top_y,
+		grip_y,
 		_active_offer.top_point_world.z + shift.z
 	)
 	_active_offer.landing_point_world = Vector3(
 		_active_offer.landing_point_world.x + shift.x,
-		new_top_y,
+		grip_y,
 		_active_offer.landing_point_world.z + shift.z
 	)
 	var next_hang_world := Vector3(
 		cur_hang.x + shift.x,
-		new_top_y - _LEDGE_HANG_FEET_DROP,
+		grip_y - ledge_hang_feet_drop,
 		cur_hang.z + shift.z
 	)
 	_hang_local = inv_support * next_hang_world
 	_hang_entry_local = _hang_local
 	_landing_local = inv_support * _active_offer.landing_point_world
-
-	# Update support-local hand targets smoothly on #129 ShPoseReceiver.
-	var local_shift := inv_support.basis * shift
-	var local_dy := inv_support.basis * Vector3(0.0, new_top_y - top_y, 0.0)
-	_active_offer.hand_left_local.origin += local_shift + local_dy
-	_active_offer.hand_right_local.origin += local_shift + local_dy
-	var receiver := _resolve_pose_receiver()
-	if receiver != null:
-		if _left_hand_token > 0:
-			receiver.update_local_transform(
-				ShSupportTarget.SLOT_LEFT_HAND, _left_hand_token, _active_offer.hand_left_local
-			)
-		if _right_hand_token > 0:
-			receiver.update_local_transform(
-				ShSupportTarget.SLOT_RIGHT_HAND, _right_hand_token, _active_offer.hand_right_local
-			)
 	return true
+
+
+## A faster shimmy lets the body run further past its hands between grips.
+func _shimmy_max_lag() -> float:
+	return maxf(ledge_hand_max_lag, ledge_shimmy_speed * ledge_hand_step_seconds)
+
+
+## How far a hand sits from its rest place beside the body, along the lip
+## (+ toward the hang's right). `body_shift` previews a pending body move.
+func _hand_lag(slot: StringName, support_xform: Transform3D, body_shift: Vector3 = Vector3.ZERO) -> float:
+	var local := _active_offer.hand_left_local if slot == ShSupportTarget.SLOT_LEFT_HAND else _active_offer.hand_right_local
+	var right_dir := _active_offer.travel_direction.cross(Vector3.UP).normalized()
+	var body := character.global_position + body_shift
+	var rest := ShVaultMantleProbe.LEDGE_HAND_HALF_SPAN * (-1.0 if slot == ShSupportTarget.SLOT_LEFT_HAND else 1.0)
+	return ((support_xform * local.origin) - body).dot(right_dir) - rest
+
+
+## Mean lip height of both hands' grips, counting a stepping hand at the grip
+## it is moving to.
+func _planted_grip_height(support_xform: Transform3D, _fallback: float) -> float:
+	var total := 0.0
+	for slot: StringName in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
+		var local := _active_offer.hand_left_local if slot == ShSupportTarget.SLOT_LEFT_HAND else _active_offer.hand_right_local
+		if slot == _step_slot:
+			local = _step_to
+		total += (support_xform * local.origin).y
+	return total * 0.5
+
+
+## Advance the stepping hand, or start the next step: while shimmying the hand
+## that lags behind (leading hand first); once still, re-centre a hand that sits
+## off its rest place.
+func _update_hand_steps(delta: float, support: Node3D, want_dir: float) -> void:
+	var receiver := _resolve_pose_receiver()
+	if receiver == null or _pending_hand_slot != &"":
+		return
+	var support_xform := support.global_transform
+	if _step_slot != &"":
+		_step_t = minf(1.0, _step_t + delta / maxf(0.05, ledge_hand_step_seconds))
+		var ease := _step_t * _step_t * (3.0 - 2.0 * _step_t)
+		var xform := _step_from.interpolate_with(_step_to, ease)
+		# Travel across in world space, but clear the higher grip: rise early
+		# onto a higher lip, stay up and drop late onto a lower one.
+		var from_world := support_xform * _step_from.origin
+		var to_world := support_xform * _step_to.origin
+		var rise := 1.0 - (1.0 - ease) * (1.0 - ease) if to_world.y > from_world.y \
+			else smoothstep(0.65, 1.0, ease)
+		var arc := sin(_step_t * PI)
+		var world_pos := support_xform * xform.origin
+		world_pos.y = lerpf(from_world.y, to_world.y, rise) + ledge_hand_step_lift * arc
+		world_pos -= _active_offer.travel_direction * ledge_hand_step_lift * 0.6 * arc
+		xform.origin = support_xform.affine_inverse() * world_pos
+		_set_hand_local(receiver, _step_slot, xform)
+		if _step_t >= 1.0:
+			_set_hand_local(receiver, _step_slot, _step_to)
+			_step_slot = &""
+		return
+	if want_dir != 0.0:
+		_shimmy_idle = 0.0
+		_shimmy_dir_sign = want_dir
+		var lead := ShSupportTarget.SLOT_RIGHT_HAND if want_dir > 0.0 else ShSupportTarget.SLOT_LEFT_HAND
+		var trail := ShSupportTarget.SLOT_LEFT_HAND if want_dir > 0.0 else ShSupportTarget.SLOT_RIGHT_HAND
+		for slot: StringName in [lead, trail]:
+			if _hand_lag(slot, support_xform) * want_dir < -ledge_hand_step_trigger:
+				_begin_hand_step(slot, support, want_dir * (ledge_hand_stride + ledge_shimmy_speed * ledge_hand_step_seconds * 0.5))
+				return
+		return
+	_shimmy_idle += delta
+	if _shimmy_idle < 0.25:
+		return
+	for slot: StringName in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
+		if absf(_hand_lag(slot, support_xform)) > ledge_hand_step_trigger * 0.7:
+			_begin_hand_step(slot, support, 0.0)
+			return
+
+
+## Lift `slot` toward the lip `offset` beyond its rest place beside the body.
+func _begin_hand_step(slot: StringName, support: Node3D, offset: float) -> void:
+	var world := character.get_world_3d()
+	if world == null:
+		return
+	var support_xform := support.global_transform
+	var right_dir := _active_offer.travel_direction.cross(Vector3.UP).normalized()
+	var rest := ShVaultMantleProbe.LEDGE_HAND_HALF_SPAN * (-1.0 if slot == ShSupportTarget.SLOT_LEFT_HAND else 1.0)
+	var body_on_lip := _active_offer.front_hit_world \
+		+ right_dir * (character.global_position - _active_offer.front_hit_world).dot(right_dir)
+	var mask := collision_mask if collision_mask != 0 else character.collision_mask
+	var exclude: Array[RID] = [character.get_rid()]
+	# Reach for the preferred spot, else the nearest grippable one around it.
+	var grip := {}
+	for nudge: float in [0.0, 0.04, -0.04, 0.08, -0.08]:
+		grip = probe.fit_ledge_hand(
+			world.direct_space_state, mask, exclude, support,
+			body_on_lip + right_dir * (rest + offset + nudge),
+			_active_offer.travel_direction, _active_offer.top_point_world.y
+		)
+		if not grip.is_empty():
+			break
+	if grip.is_empty():
+		return
+	_step_slot = slot
+	_step_t = 0.0
+	_step_from = _active_offer.hand_left_local if slot == ShSupportTarget.SLOT_LEFT_HAND else _active_offer.hand_right_local
+	_step_to = support_xform.affine_inverse() * (grip["transform"] as Transform3D)
+
+
+func _set_hand_local(receiver: ShPoseReceiver, slot: StringName, local: Transform3D) -> void:
+	var token := _left_hand_token if slot == ShSupportTarget.SLOT_LEFT_HAND else _right_hand_token
+	if slot == ShSupportTarget.SLOT_LEFT_HAND:
+		_active_offer.hand_left_local = local
+	else:
+		_active_offer.hand_right_local = local
+	if token > 0:
+		receiver.update_local_transform(slot, token, local)
+
+
+## The hand currently lifted between grips while shimmying, or empty.
+func get_stepping_hand() -> StringName:
+	return _step_slot
 
 
 func _step_active_traversal(delta: float) -> void:
@@ -977,25 +1128,63 @@ func _acquire_hand_targets(offer: ShTraversalOffer, support: Node3D) -> void:
 		return
 	var plant_left := offer.kind != ShTraversalOffer.Kind.VAULT_SPEED or offer.hand_side < 0.0
 	var plant_right := offer.kind != ShTraversalOffer.Kind.VAULT_SPEED or offer.hand_side >= 0.0
-	if plant_left:
-		var left := ShSupportTarget.new(
-			ShSupportTarget.SLOT_LEFT_HAND,
-			support,
-			offer.hand_left_local,
-			ShSupportTarget.Intent.LOCKED,
-			ShSupportTarget.Source.TRAVERSAL
-		)
-		_left_hand_token = receiver.acquire(left)
-	if plant_right:
-		var right := ShSupportTarget.new(
-			ShSupportTarget.SLOT_RIGHT_HAND,
-			support,
-			offer.hand_right_local,
-			ShSupportTarget.Intent.LOCKED,
-			ShSupportTarget.Source.TRAVERSAL
-		)
-		_right_hand_token = receiver.acquire(right)
+	var trailing := _ledge_trailing_hand(offer, support)
+	if plant_left and trailing != ShSupportTarget.SLOT_LEFT_HAND:
+		_left_hand_token = _acquire_hand_slot(receiver, ShSupportTarget.SLOT_LEFT_HAND, support, offer.hand_left_local)
+	if plant_right and trailing != ShSupportTarget.SLOT_RIGHT_HAND:
+		_right_hand_token = _acquire_hand_slot(receiver, ShSupportTarget.SLOT_RIGHT_HAND, support, offer.hand_right_local)
+	_pending_hand_slot = trailing
 	_hands_released = false
+
+
+func _acquire_hand_slot(
+	receiver: ShPoseReceiver,
+	slot: StringName,
+	support: Node3D,
+	local: Transform3D
+) -> int:
+	var target := ShSupportTarget.new(
+		slot,
+		support,
+		local,
+		ShSupportTarget.Intent.LOCKED,
+		ShSupportTarget.Source.TRAVERSAL
+	)
+	return receiver.acquire(target)
+
+
+## The ledge-hang hand that catches second: the higher grip, or at equal height
+## the one further from the character. Empty when both catch together.
+func _ledge_trailing_hand(offer: ShTraversalOffer, support: Node3D) -> StringName:
+	if offer.kind != ShTraversalOffer.Kind.LEDGE_HANG or ledge_hand_catch_stagger_seconds <= 0.0:
+		return &""
+	var left := support.global_transform * offer.hand_left_local.origin
+	var right := support.global_transform * offer.hand_right_local.origin
+	var dy := right.y - left.y
+	if absf(dy) >= ledge_hand_stagger_min_offset:
+		return ShSupportTarget.SLOT_RIGHT_HAND if dy > 0.0 else ShSupportTarget.SLOT_LEFT_HAND
+	if not is_instance_valid(character):
+		return &""
+	var body := Vector3(character.global_position.x, 0.0, character.global_position.z)
+	var dl := body.distance_to(Vector3(left.x, 0.0, left.z))
+	var dr := body.distance_to(Vector3(right.x, 0.0, right.z))
+	if absf(dr - dl) >= ledge_hand_stagger_min_offset:
+		return ShSupportTarget.SLOT_RIGHT_HAND if dr > dl else ShSupportTarget.SLOT_LEFT_HAND
+	return &""
+
+
+func _acquire_pending_hand(support: Node3D) -> void:
+	var slot := _pending_hand_slot
+	_pending_hand_slot = &""
+	if slot == &"" or _active_offer == null or support == null:
+		return
+	var receiver := _resolve_pose_receiver()
+	if receiver == null:
+		return
+	if slot == ShSupportTarget.SLOT_LEFT_HAND:
+		_left_hand_token = _acquire_hand_slot(receiver, slot, support, _active_offer.hand_left_local)
+	else:
+		_right_hand_token = _acquire_hand_slot(receiver, slot, support, _active_offer.hand_right_local)
 
 
 func _release_hand_targets() -> void:
@@ -1007,6 +1196,10 @@ func _release_hand_targets() -> void:
 			receiver.release(ShSupportTarget.SLOT_RIGHT_HAND, _right_hand_token)
 	_left_hand_token = 0
 	_right_hand_token = 0
+	_pending_hand_slot = &""
+	_step_slot = &""
+	_step_t = 0.0
+	_shimmy_idle = 0.0
 	_hands_released = true
 
 
