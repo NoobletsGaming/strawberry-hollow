@@ -20,6 +20,16 @@ func get_world_position() -> Vector3:
 	return character.global_position if character != null else Vector3.ZERO
 
 
+func get_interpolated_world_transform() -> Transform3D:
+	var character := _live_character()
+	return character.get_global_transform_interpolated() if character != null else Transform3D.IDENTITY
+
+
+func get_standing_height() -> float:
+	var character := _live_character()
+	return character.get_standing_capsule_height() * character.global_basis.y.length() if character != null else 0.0
+
+
 func get_capsule_center_world() -> Vector3:
 	var character := _live_character()
 	return character.get_capsule_center_world() if character != null else Vector3.ZERO

@@ -65,6 +65,20 @@ func configure(runner: ParkourController, breeze: WoodlandAmbientBreeze) -> void
 	set_process(true)
 
 
+func configure_actor(view: ChibiActorReadView, breeze: WoodlandAmbientBreeze) -> void:
+	if Engine.is_editor_hint():
+		return
+	_breeze = breeze
+	if not is_instance_valid(_renderer):
+		_build_renderer()
+	if not is_instance_valid(_impact):
+		_impact = ImpactScript.new()
+		_impact.name = "GrassImpact"
+		add_child(_impact)
+	_impact.bind_actor(view)
+	set_process(true)
+
+
 ## Change either response independently for a live comparison.
 func set_responses(player_presence: bool, wind: bool) -> void:
 	if _settings == null or not is_instance_valid(_renderer):

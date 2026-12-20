@@ -12,8 +12,8 @@ const FOOTPRINT_SHADER_PATH := "res://levels/rooftop_gym/shaders/gym_grid.gdshad
 ## Owns practice waypoint travel and fall recovery in the gym.
 
 const AdaptiveComposition := preload("res://levels/rooftop_gym/scripts/rooftop_adaptive_composition.gd")
-## Reversible rollout switch. The command line can opt in for a single run.
-@export var adaptive_gym := false
+## Select the legacy runner before entering the tree for regression fixtures.
+@export var legacy_gym := false
 var _adaptive_active := false
 var _adaptive_session: Node
 var _adaptive_covered := false
@@ -21,22 +21,13 @@ var _adaptive_covered := false
 
 func _enter_tree() -> void:
 	_adaptive_active = scene_file_path == "res://levels/rooftop_gym/rooftop_parkour_gym.tscn" \
-		and (adaptive_gym or OS.get_cmdline_user_args().has("--adaptive-gym"))
+		and not (legacy_gym or OS.get_cmdline_user_args().has("--legacy-gym"))
 	if not _adaptive_active:
 		return
-	# Adaptive has no LAN authority bridge yet. Preserve the legacy session
-	# path for guests joining or reconnecting and hosts opening or playing.
-	var lan := get_node_or_null("/root/ColonyLan")
-	if lan != null:
-		var hosting_state: StringName = lan.call("hosting_snapshot").get("state", &"solo")
-		if bool(lan.call("is_guest")) or bool(lan.call("is_host")) \
-				or hosting_state in [&"starting", &"open"]:
-			_adaptive_active = false
-			return
 	# Replace the legacy actor before any child enters the tree.
 	var meter := get_node_or_null("TowerFallMeter")
 	if meter != null:
-		meter.free()
+		meter.set("player_path", NodePath("../Player"))
 	var legacy := get_node_or_null("ChibiRunner")
 	if legacy != null:
 		legacy.free()
@@ -140,7 +131,13 @@ func _ready() -> void:
 		var world_sky := get_node_or_null("WorldSky") as WorldSky
 		if world_sky != null:
 			world_sky.bind_level(_camera_ctrl, _player.chibi_input, _touch_hud)
-	world_session = LivingWorld.open(self, &"rooftop_gym", _player, true)
+	var lan := get_node_or_null("/root/ColonyLan")
+	var role := WorldSession.Role.LOCAL
+	if lan != null and bool(lan.call("is_guest")):
+		role = WorldSession.Role.GUEST
+	elif lan != null and bool(lan.call("is_host")):
+		role = WorldSession.Role.HOST
+	world_session = LivingWorld.open(self, &"rooftop_gym", _player, true, [], role)
 	_journal_progress_provider = LevelProgressProvider.new(journal_area_name)
 	if _player != null:
 		_arm_covered_load_input_guard()
@@ -243,8 +240,8 @@ func finish_covered_load_preparation() -> void:
 		var active := get_node_or_null("Player")
 		if active != null:
 			active.set("capture_pointer_on_ready", not (OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")))
-			active.call("set_controls_enabled", true)
 		if is_instance_valid(_adaptive_session):
+			_adaptive_session.call("refresh_local_controls")
 			_adaptive_session.set_process_input(true)
 	if not _covered_load_input_suppressed:
 		return

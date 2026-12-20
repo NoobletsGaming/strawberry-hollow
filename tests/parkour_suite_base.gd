@@ -494,6 +494,7 @@ func _test_full_gym_and_physics() -> void:
 	var gym_ps := load("res://levels/rooftop_gym/rooftop_parkour_gym.tscn") as PackedScene
 	_assert_true(gym_ps != null, "rooftop_parkour_gym.tscn loads cleanly")
 	var gym := gym_ps.instantiate()
+	gym.set("legacy_gym", true)
 	root.add_child(gym)
 	await physics_frame
 	await physics_frame

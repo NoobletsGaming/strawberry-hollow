@@ -16,6 +16,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_gym = (load(GYM_SCENE) as PackedScene).instantiate() as RooftopGymController
+	_gym.legacy_gym = true
 	root.add_child(_gym)
 	_runner = _gym.get_node("ChibiRunner") as ParkourController
 	_launch = _gym.get_node_or_null("ClimbTower/LaunchMarker") as Marker3D

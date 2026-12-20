@@ -202,6 +202,17 @@ func travel_to(pose: Transform3D) -> void:
 	_update_camera(1.0)
 
 
+## Align the camera with a world pose after a region spawn, retaining pitch.
+func orient_camera_to(pose: Transform3D) -> void:
+	if not _owns_local_controls or not pose.is_finite():
+		return
+	_camera_yaw = pose.basis.orthonormalized().get_euler().y
+	_display_yaw = _camera_yaw
+	_display_pitch = _camera_pitch
+	_apply_camera_orbit()
+	_update_camera(1.0)
+
+
 ## Set touch movement using the same signed direction as Input.get_vector:
 ## negative Y moves forward and positive Y moves backward.
 func set_touch_move(direction: Vector2) -> void:

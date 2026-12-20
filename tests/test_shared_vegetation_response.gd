@@ -84,7 +84,11 @@ func _run() -> void:
 
 func _check_level(level_path: String, flowers: Array[Dictionary],
 		stones_and_moss: Array[Dictionary], legacy_plants: Array[Dictionary]) -> void:
-	var scene_result := change_scene_to_file(level_path)
+	# Retain the legacy runner regression alongside the Adaptive environment test.
+	var instance := (load(level_path) as PackedScene).instantiate()
+	if instance is RooftopGymController:
+		instance.legacy_gym = true
+	var scene_result := change_scene_to_node(instance)
 	await scene_changed
 	_check(scene_result == OK and current_scene != null, "%s opens" % level_path.get_file())
 	if current_scene == null:

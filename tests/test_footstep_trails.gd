@@ -22,6 +22,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var gym := scene.instantiate() as RooftopGymController
+	gym.legacy_gym = true
 	root.add_child(gym)
 	current_scene = gym
 	await _ticks(16)

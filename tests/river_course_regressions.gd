@@ -414,6 +414,7 @@ func _test_rooftop_flat_water_defaults(tree: SceneTree, check: Callable) -> void
 		check.call(false, "Rooftop water regression loads the gym scene")
 		return
 	var level := packed.instantiate() as Node3D
+	level.set("legacy_gym", true)
 	tree.root.add_child(level)
 	await _ticks(tree, 8)
 	var pool := level.get_node_or_null("Zone5_SlopedSwimPool") as ChibiPool

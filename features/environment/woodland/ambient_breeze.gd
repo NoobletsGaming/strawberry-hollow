@@ -76,7 +76,7 @@ func _ready() -> void:
 		_bind_foliage_materials(_level_root if is_instance_valid(_level_root) else foliage_root)
 	_apply_foliage_strength()
 
-	if _runner == null:
+	if _runner == null and (_animate_character or _configured_level_root == null):
 		push_error("Ambient breeze could not find its runner.")
 		return
 	if _animate_character:

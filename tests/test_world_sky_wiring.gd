@@ -22,6 +22,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var rooftop := packed.instantiate() as Node3D
+	rooftop.set("legacy_gym", true)
 	root.add_child(rooftop)
 	current_scene = rooftop
 	await process_frame

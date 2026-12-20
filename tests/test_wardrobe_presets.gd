@@ -111,27 +111,47 @@ func _check_title_launch() -> void:
 	if current_scene == null or current_scene.scene_file_path != GYM.resource_path:
 		check(false, "Title and Atlas launch the Rooftop Gym")
 		return
-	var runner := current_scene.get_node("ChibiRunner") as ParkourController
-	var binder := runner.get_node("ChibiRigBinder") as ChibiRigBinder
+	if OS.get_cmdline_user_args().has("--legacy-gym"):
+		var runner := current_scene.get_node("ChibiRunner") as ParkourController
+		var binder := runner.get_node("ChibiRigBinder") as ChibiRigBinder
+		var saved := root.get_node("GameSettings").get_custom_chibi(custom_id) as Dictionary
+		var body := binder.appearance.find_child("top | *", false, false) as MeshInstance3D if binder.appearance else null
+		var hair := binder.appearance.find_child("hair | *", false, false) as MeshInstance3D if binder.appearance else null
+		check(not saved.is_empty() and Wardrobe.selected_preset() == custom_id and body != null
+			and body.get_meta("wardrobe_style") == "jade" and hair != null
+			and hair.get_meta("wardrobe_style") == "shaun",
+			"The Atlas launches the saved custom Chibi with its Jade clothes and Shaun hair")
+		if hair != null and saved.get("colors", {}).has("hair"):
+			var material := hair.get_active_material(0) as StandardMaterial3D
+			var tint: Color = saved["colors"]["hair"]
+			check(material != null and material.albedo_color.is_equal_approx(tint),
+				"The playable custom Chibi wears its saved hair color")
+		runner.touch_hud.set_menu_open(true)
+		await process_frame
+		var resume := runner.touch_hud.find_child("ResumeButton", true, false) as BaseButton
+		if resume != null:
+			resume.pressed.emit()
+		await process_frame
+		check(not paused and not runner.touch_hud.menu_open, "Journal Resume returns control to the custom Chibi")
+		current_scene.queue_free()
+		await process_frame
+
+		return
+	var player := current_scene.get_node_or_null("Player") as ChibiPlayer
 	var saved := root.get_node("GameSettings").get_custom_chibi(custom_id) as Dictionary
-	var body := binder.appearance.find_child("top | *", false, false) as MeshInstance3D if binder.appearance else null
-	var hair := binder.appearance.find_child("hair | *", false, false) as MeshInstance3D if binder.appearance else null
-	check(not saved.is_empty() and Wardrobe.selected_preset() == custom_id and body != null
-		and body.get_meta("wardrobe_style") == "jade" and hair != null
-		and hair.get_meta("wardrobe_style") == "shaun",
-		"The Atlas launches the saved custom Chibi with its Jade clothes and Shaun hair")
-	if hair != null and saved.get("colors", {}).has("hair"):
-		var material := hair.get_active_material(0) as StandardMaterial3D
-		var tint: Color = saved["colors"]["hair"]
-		check(material != null and material.albedo_color.is_equal_approx(tint),
-			"The playable custom Chibi wears its saved hair color")
-	runner.touch_hud.set_menu_open(true)
+	check(player != null and not saved.is_empty() and Wardrobe.selected_preset() == custom_id,
+		"The Atlas preserves the custom selection when launching Adaptive Rooftop Gym")
+	var session := current_scene.get_node_or_null("AdaptiveSession")
+	if session == null:
+		check(false, "Adaptive Gym has a pause session")
+		return
+	session.call("pause_game")
 	await process_frame
-	var resume := runner.touch_hud.find_child("ResumeButton", true, false) as BaseButton
+	var resume := session.find_child("ResumeButton", true, false) as BaseButton
 	if resume != null:
 		resume.pressed.emit()
 	await process_frame
-	check(not paused and not runner.touch_hud.menu_open, "Journal Resume returns control to the custom Chibi")
+	check(not paused, "Journal Resume returns control to Adaptive Chibi")
 	current_scene.queue_free()
 	await process_frame
 
@@ -398,6 +418,7 @@ func _save_atlas_capture(name: String) -> void:
 
 func _exercise(id: String, overrides := {}) -> void:
 	var level := GYM.instantiate() as Node3D
+	level.set("legacy_gym", true)
 	var runner := level.get_node("ChibiRunner") as ParkourController
 	var binder := runner.get_node("ChibiRigBinder") as ChibiRigBinder
 	var colors := {"scarf": "#9b7eda", "top": "#7cab99"} if not overrides.is_empty() else {}

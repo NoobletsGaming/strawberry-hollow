@@ -13,6 +13,7 @@ var world := SimWorld.new()
 var runner_entity := -1
 
 var _read_view: ChibiRunnerReadView
+var _actor_view: ChibiActorReadView
 var _sphere: MeshInstance3D
 var _sphere_mesh: SphereMesh
 var _show_sphere := false
@@ -45,6 +46,15 @@ func bind_runner(runner: ParkourController) -> void:
 	_spawn_impact()
 
 
+## Bind the Adaptive actor without depending on the legacy runner.
+func bind_actor(view: ChibiActorReadView) -> void:
+	unbind_runner()
+	if view == null or not view.is_available():
+		return
+	_actor_view = view
+	_spawn_impact()
+
+
 func _spawn_impact() -> void:
 	runner_entity = world.spawn({
 		IMPACTS_GRASS: {
@@ -60,6 +70,7 @@ func unbind_runner() -> void:
 		world.despawn(runner_entity)
 	runner_entity = -1
 	_read_view = null
+	_actor_view = null
 	if is_instance_valid(_sphere):
 		_sphere.visible = false
 
@@ -83,7 +94,7 @@ func restore_impact() -> bool:
 ## Update the waist sphere from the component and interpolated runner
 ## transform, then read its world-space shape for contact.
 func sample_impact() -> Dictionary:
-	var source_available := _read_view != null and _read_view.is_available()
+	var source_available := (_read_view != null and _read_view.is_available()) or (_actor_view != null and _actor_view.is_available())
 	if not source_available or not world.has_component(runner_entity, IMPACTS_GRASS) \
 			or not is_instance_valid(_sphere) or not _sphere.is_inside_tree():
 		if is_instance_valid(_sphere):
@@ -92,7 +103,7 @@ func sample_impact() -> Dictionary:
 	var radius := maxf(float(world.get_field(runner_entity, IMPACTS_GRASS, &"radius", DEFAULT_RADIUS)), 0.001)
 	var offset := float(world.get_field(runner_entity, IMPACTS_GRASS, &"waist_offset", DEFAULT_WAIST_OFFSET))
 	var strength := clampf(float(world.get_field(runner_entity, IMPACTS_GRASS, &"strength", DEFAULT_STRENGTH)), 0.0, 1.0)
-	var runner_transform := _read_view.get_interpolated_world_transform()
+	var runner_transform: Transform3D = _actor_view.get_interpolated_world_transform() if _actor_view != null else _read_view.get_interpolated_world_transform()
 	_sphere.global_position = runner_transform * Vector3(0.0, offset, 0.0)
 	if not is_equal_approx(_sphere_mesh.radius, radius):
 		_sphere_mesh.radius = radius

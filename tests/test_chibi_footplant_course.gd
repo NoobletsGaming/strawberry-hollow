@@ -139,9 +139,11 @@ func _run() -> void:
 			_check(absf(height - previous) < 0.025, "Width continuity at z=%.2f" % z)
 			previous = height
 
-	var old := OLD_GYM.instantiate()
-	_check(old.get_node_or_null("FootplantCourse") == null, "Original Gym remains unchanged")
-	old.free()
+	var original := OLD_GYM.instantiate()
+	root.add_child(original)
+	_check(original.get_node_or_null("FootplantCourse") != null, "Original Adaptive Gym includes the course")
+	original.queue_free()
+	await process_frame
 	var gym := NEW_GYM.instantiate() as Node3D
 	root.add_child(gym)
 	var course := gym.get_node_or_null("FootplantCourse") as Node3D

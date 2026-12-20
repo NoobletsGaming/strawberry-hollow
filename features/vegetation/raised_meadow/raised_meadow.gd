@@ -36,6 +36,18 @@ func bind_runner(player: ParkourController, shared_response: PlantProximityRespo
 	_register_sample_plant(_small_bellflowers, _small_bellflowers_model, 0.66, 0.28)
 
 
+## Bind a meadow to the same Adaptive view used by its level response.
+func bind_actor(view: ChibiActorReadView, shared_response: PlantProximityResponse,
+		breeze: WoodlandAmbientBreeze) -> void:
+	if Engine.is_editor_hint() or shared_response == null:
+		return
+	_grass_patch.configure_actor(view, breeze)
+	_plant_response = shared_response
+	_register_sample_plant(_small_mushroom_a, _small_mushroom_a_model, 0.60, 0.15)
+	_register_sample_plant(_small_mushroom_b, _small_mushroom_b_model, 0.56, 0.13)
+	_register_sample_plant(_small_bellflowers, _small_bellflowers_model, 0.66, 0.28)
+
+
 func _register_sample_plant(root: Node3D, model: Node3D, reach: float, strength: float) -> void:
 	var meshes: Array[MeshInstance3D] = []
 	_collect_meshes(model, meshes)

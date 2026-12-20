@@ -35,6 +35,7 @@ func _run() -> void:
 		return
 
 	_gym = packed.instantiate() as RooftopGymController
+	_gym.legacy_gym = true
 	root.add_child(_gym)
 	_runner = _gym.get_node_or_null("ChibiRunner") as ParkourController
 	var pool := _gym.get_node_or_null("Zone5_SlopedSwimPool") as ChibiPool

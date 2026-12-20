@@ -22,6 +22,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var gym := GYM.instantiate()
+	gym.set("legacy_gym", true)
 	root.add_child(gym)
 	current_scene = gym
 	_runner = gym.get_node("ChibiRunner")

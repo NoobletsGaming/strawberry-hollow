@@ -19,6 +19,7 @@ func _run() -> void:
 	var previous_preset := RUNNER_APPEARANCE.session_preset
 	RUNNER_APPEARANCE.session_preset = "chibi"
 	var gym = load("res://levels/rooftop_gym/rooftop_parkour_gym.tscn").instantiate()
+	gym.set("legacy_gym", true)
 	root.add_child(gym)
 	current_scene = gym
 	for i in 8:

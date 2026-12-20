@@ -354,81 +354,106 @@ func _run() -> void:
 			break
 		await process_frame
 
-	var runner := current_scene.get_node_or_null("ChibiRunner") as ParkourController
-	var rooftop_gym := current_scene as RooftopGymController
-	if not _check(runner != null and runner.touch_hud != null and rooftop_gym != null, "Rooftop Gym should provide its controller, playable runner, and HUD."):
-		return
-	var lan := root.get_node_or_null("ColonyLan") as LanRuntime
-	if not _check(lan != null and not lan.is_guest() and not lan.is_host()
-			and lan.hosting_state == LanRuntime.HOSTING_SOLO and lan.current_region_id == &"rooftop_gym",
-			"Opening Rooftop Gym from the Atlas should start solo with no LAN listener."):
-		return
-	if not await _verify_gameplay_wheel_zoom(runner, touch_input, "Rooftop Gym"):
-		return
-	if not await _verify_expressions_access(runner, touch_input, "Rooftop Gym"):
-		return
-	if not await _verify_gameplay_menu_shortcuts(runner.touch_hud, touch_input, "Rooftop Gym"):
-		return
-	if not await _verify_inventory_flow(runner, touch_input):
-		return
-	if not await _verify_rooftop_debug_shortcuts(runner, rooftop_gym):
-		return
-	if review_layouts and not await _review_gameplay_layouts(runner.touch_hud, "Rooftop Gym"):
-		return
-	_action(&"ui_cancel", true)
-	await process_frame
-	_action(&"ui_cancel", false)
-	if not await _wait_for_pause_capture(runner.touch_hud, "Rooftop Gym"):
-		return
-	var resume := runner.touch_hud.find_child("ResumeButton", true, false) as BaseButton
-	if not _check(paused and resume != null, "Pause should open the journal with a Resume button."):
-		return
-	_click(_center(resume), touch_input)
-	await process_frame
-	if not _check(not paused and not runner.touch_hud.menu_open, "Resume should return input to Rooftop Gym."):
-		return
-
-	_action(&"ui_cancel", true)
-	await process_frame
-	_action(&"ui_cancel", false)
-	if not await _wait_for_pause_capture(runner.touch_hud, "Rooftop Map"):
-		return
-	if not await _verify_rooftop_map(runner.touch_hud, runner, rooftop_gym, touch_input):
-		return
-	_action(&"ui_cancel", true)
-	await process_frame
-	_action(&"ui_cancel", false)
-	if not await _wait_for_pause_capture(runner.touch_hud, "Rooftop Map review"):
-		return
-	if not _check(paused and runner.touch_hud.menu_open, "The map travel route should leave the gym ready to reopen its pause journal."):
-		return
-	if not await _verify_pause_pages(runner.touch_hud, touch_input):
-		return
-	var options_tab := runner.touch_hud.find_child("OptionsTabButton", true, false) as BaseButton
-	if not _check(options_tab != null and options_tab.is_visible_in_tree(), "The paused journal should show Options."):
-		return
-	_click(_center(options_tab), touch_input)
-	await process_frame
-	var quit_button := runner.touch_hud.find_child("QuitToMainMenuButton", true, false) as Button
-	if not _check(quit_button != null and quit_button.is_visible_in_tree() and quit_button.text == "Quit to Main Menu", "Options should show Quit to Main Menu."):
-		return
-	if touch_input:
-		_click(_center(quit_button), true)
-	else:
-		options_tab.grab_focus()
-		_action(&"ui_down", true)
-		_action(&"ui_down", false)
-		_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
-		for step in 3:
-			_action(&"ui_focus_next", true)
-			_action(&"ui_focus_next", false)
-		await process_frame
-		if not _check(quit_button.has_focus(), "Options navigation should reach Quit to Main Menu from the active page."):
+	if OS.get_cmdline_user_args().has("--legacy-gym"):
+		var runner := current_scene.get_node_or_null("ChibiRunner") as ParkourController
+		var rooftop_gym := current_scene as RooftopGymController
+		if not _check(runner != null and runner.touch_hud != null and rooftop_gym != null, "Rooftop Gym should provide its controller, playable runner, and HUD."):
 			return
-		_gamepad_button(JOY_BUTTON_A)
+		var lan := root.get_node_or_null("ColonyLan") as LanRuntime
+		if not _check(lan != null and not lan.is_guest() and not lan.is_host()
+				and lan.hosting_state == LanRuntime.HOSTING_SOLO and lan.current_region_id == &"rooftop_gym",
+				"Opening Rooftop Gym from the Atlas should start solo with no LAN listener."):
+			return
+		if not await _verify_gameplay_wheel_zoom(runner, touch_input, "Rooftop Gym"):
+			return
+		if not await _verify_expressions_access(runner, touch_input, "Rooftop Gym"):
+			return
+		if not await _verify_gameplay_menu_shortcuts(runner.touch_hud, touch_input, "Rooftop Gym"):
+			return
+		if not await _verify_inventory_flow(runner, touch_input):
+			return
+		if not await _verify_rooftop_debug_shortcuts(runner, rooftop_gym):
+			return
+		if review_layouts and not await _review_gameplay_layouts(runner.touch_hud, "Rooftop Gym"):
+			return
+		_action(&"ui_cancel", true)
+		await process_frame
+		_action(&"ui_cancel", false)
+		if not await _wait_for_pause_capture(runner.touch_hud, "Rooftop Gym"):
+			return
+		var resume := runner.touch_hud.find_child("ResumeButton", true, false) as BaseButton
+		if not _check(paused and resume != null, "Pause should open the journal with a Resume button."):
+			return
+		_click(_center(resume), touch_input)
+		await process_frame
+		if not _check(not paused and not runner.touch_hud.menu_open, "Resume should return input to Rooftop Gym."):
+			return
+
+		_action(&"ui_cancel", true)
+		await process_frame
+		_action(&"ui_cancel", false)
+		if not await _wait_for_pause_capture(runner.touch_hud, "Rooftop Map"):
+			return
+		if not await _verify_rooftop_map(runner.touch_hud, runner, rooftop_gym, touch_input):
+			return
+		_action(&"ui_cancel", true)
+		await process_frame
+		_action(&"ui_cancel", false)
+		if not await _wait_for_pause_capture(runner.touch_hud, "Rooftop Map review"):
+			return
+		if not _check(paused and runner.touch_hud.menu_open, "The map travel route should leave the gym ready to reopen its pause journal."):
+			return
+		if not await _verify_pause_pages(runner.touch_hud, touch_input):
+			return
+		var options_tab := runner.touch_hud.find_child("OptionsTabButton", true, false) as BaseButton
+		if not _check(options_tab != null and options_tab.is_visible_in_tree(), "The paused journal should show Options."):
+			return
+		_click(_center(options_tab), touch_input)
+		await process_frame
+		var quit_button := runner.touch_hud.find_child("QuitToMainMenuButton", true, false) as Button
+		if not _check(quit_button != null and quit_button.is_visible_in_tree() and quit_button.text == "Quit to Main Menu", "Options should show Quit to Main Menu."):
+			return
+		if touch_input:
+			_click(_center(quit_button), true)
+		else:
+			options_tab.grab_focus()
+			_action(&"ui_down", true)
+			_action(&"ui_down", false)
+			_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
+			for step in 3:
+				_action(&"ui_focus_next", true)
+				_action(&"ui_focus_next", false)
+			await process_frame
+			if not _check(quit_button.has_focus(), "Options navigation should reach Quit to Main Menu from the active page."):
+				return
+			_gamepad_button(JOY_BUTTON_A)
+
+	else:
+		if not await _verify_adaptive_rooftop_flow(touch_input):
+			return
 
 	if not await _wait_for_scene(TITLE_SCENE_PATH):
 		_fail("Quit to Main Menu should return to the title.")
+		return
+	if not OS.get_cmdline_user_args().has("--legacy-gym"):
+		await create_timer(0.5).timeout
+		var returned_atlas := current_scene.get_node_or_null("AtlasPreview") as Control
+		if not _check(returned_atlas != null and returned_atlas.is_visible_in_tree()
+				and StringName(returned_atlas.get("selected_destination_id")) == &"rooftop_gym",
+				"Returning from Adaptive restores the Rooftop Atlas selection."):
+			return
+		var replay := returned_atlas.get_node_or_null("DesignCanvas/Postcard/LaunchButton") as BaseButton
+		if not _check(replay != null, "The returned Atlas offers Play."):
+			return
+		replay.grab_focus()
+		replay.pressed.emit()
+		if not await _wait_for_scene(ROOFTOP_SCENE_PATH):
+			_fail("Adaptive Rooftop Gym should be playable again.")
+			return
+		await create_timer(0.5).timeout
+		unload_current_scene()
+		print("PASS: Title, Atlas, Adaptive pause, Gear, map travel, return and replay")
+		quit(0)
 		return
 	play = current_scene.get_node_or_null("ArtworkCanvas/TitleControls/PlayButton") as BaseButton
 	if not _check(not paused and play != null and play.has_focus(), "The title should be unpaused with Play focused."):
@@ -459,6 +484,66 @@ func _run() -> void:
 		await process_frame
 	print("PASS: Title, Rooftop default, Valley Coming soon, Intro solo, Lake pending, Rooftop launch, pause/resume, Gear and hotbar, quit to title and replay")
 	quit(0)
+
+
+func _verify_adaptive_rooftop_flow(touch_input: bool) -> bool:
+	var gym := current_scene as RooftopGymController
+	var session := current_scene.get_node_or_null("AdaptiveSession")
+	var player := current_scene.get_node_or_null("Player") as ChibiPlayer
+	if not _check(gym != null and gym.is_adaptive_gym() and session != null and player != null,
+			"Rooftop Gym should open its Adaptive player and session by default."):
+		return false
+	var journal := session.get("_journal") as Control
+	if not _check(journal != null, "Adaptive Gym should provide its pause journal."):
+		return false
+	_key_event(KEY_ESCAPE, true)
+	_key_event(KEY_ESCAPE, false)
+	await process_frame
+	var resume := journal.find_child("ResumeButton", true, false) as BaseButton
+	if not _check(paused and resume != null and resume.is_visible_in_tree(), "Adaptive pause opens Resume."):
+		return false
+	_click(_center(resume), touch_input)
+	await process_frame
+	if not _check(not paused, "Adaptive Resume restores gameplay."):
+		return false
+	_key_event(KEY_ESCAPE, true)
+	_key_event(KEY_ESCAPE, false)
+	await process_frame
+	var gear_tab := journal.find_child("GearTabButton", true, false) as BaseButton
+	if not _check(gear_tab != null and gear_tab.is_visible_in_tree(), "Adaptive journal offers Gear."):
+		return false
+	_click(_center(gear_tab), touch_input)
+	await process_frame
+	var map_tab := journal.find_child("MapTabButton", true, false) as BaseButton
+	if not _check(map_tab != null, "Adaptive journal offers Map."):
+		return false
+	_click(_center(map_tab), touch_input)
+	await process_frame
+	var pin := journal.find_child("MapWaypointPin_climb_tower", true, false) as BaseButton
+	var travel := journal.find_child("MapTravelButton", true, false) as BaseButton
+	if not _check(pin != null and travel != null, "Adaptive map offers tower travel."):
+		return false
+	pin.pressed.emit()
+	await process_frame
+	travel.pressed.emit()
+	await physics_frame
+	await process_frame
+	if not _check(not paused and player.chibi.global_position.distance_to(gym.to_global(gym.zone_spawns[2])) < 1.0,
+			"Adaptive map travel resumes at the tower."):
+		return false
+	_key_event(KEY_ESCAPE, true)
+	_key_event(KEY_ESCAPE, false)
+	await process_frame
+	var options := journal.find_child("OptionsTabButton", true, false) as BaseButton
+	if not _check(options != null and options.is_visible_in_tree(), "Adaptive journal offers Options."):
+		return false
+	_click(_center(options), touch_input)
+	await process_frame
+	var quit_button := journal.find_child("ReturnToAtlasButton", true, false) as BaseButton
+	if not _check(quit_button != null and quit_button.is_visible_in_tree(), "Adaptive journal offers return to Atlas."):
+		return false
+	quit_button.pressed.emit()
+	return true
 
 
 func _verify_title_options(menu: Node, touch_input: bool) -> bool:

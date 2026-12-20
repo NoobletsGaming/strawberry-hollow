@@ -27,6 +27,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var first_gym := gym_scene.instantiate()
+	first_gym.set("legacy_gym", true)
 	root.add_child(first_gym)
 	current_scene = first_gym
 	await process_frame
@@ -254,7 +255,9 @@ func _check_scene_reload() -> void:
 	check(stale_request > 0 and director._face_index == 17 and director._cloud_index == 17,
 		"The old scene holds an explicit expression before reload")
 	_stop_scene_audio(gym)
-	var error: Error = change_scene_to_packed(gym_scene)
+	var reloaded := gym_scene.instantiate()
+	reloaded.set("legacy_gym", true)
+	var error: Error = change_scene_to_node(reloaded)
 	check(error == OK, "Rooftop scene reload is accepted")
 	await process_frame
 	await process_frame

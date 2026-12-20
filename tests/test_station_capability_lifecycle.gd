@@ -177,6 +177,7 @@ func _test_balance_support_lifetime() -> void:
 
 func _test_swing_disable_and_reentry() -> void:
 	var gym := GYM.instantiate() as Node3D
+	gym.set("legacy_gym", true)
 	root.add_child(gym)
 	current_scene = gym
 	await physics_frame

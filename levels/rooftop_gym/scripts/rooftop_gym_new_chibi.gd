@@ -7,6 +7,7 @@ const Gym := preload("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd
 const ProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const ORIGINAL_GYM := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 
+const AdaptiveEnvironment := preload("res://levels/rooftop_gym/scripts/rooftop_adaptive_environment.gd")
 const RunnerWindField3D := preload("res://features/runner/movement/wind_field_3d.gd")
 const ChibiActorReadViewScript := preload("res://features/character_adapters/chibi_actor_read_view.gd")
 const ChibiPickupAdapterScript := preload("res://features/character_adapters/chibi_pickup_adapter.gd")
@@ -24,6 +25,10 @@ const CAMERA_ZOOM_MAX := 3.7
 const CAMERA_ZOOM_STEP := 0.125
 const SAFE_FALL_Y := -10.0
 
+var _environment: AdaptiveEnvironment
+var lan_session: LanRegionSession
+var _lan_journal_live := false
+var _lan_input_suppressed := false
 var world_session: WorldSession
 var pickup_adapter: ChibiPickupAdapter
 var carry_adapter: ChibiCarryAdapter
@@ -95,8 +100,73 @@ func _ready() -> void:
 func initialize_gym_world() -> void:
 	if is_instance_valid(world_session) or not is_instance_valid(player):
 		return
-	world_session = LivingWorld.open(_gym(), &"rooftop_gym", player.chibi, true)
+	var lan := get_node_or_null("/root/ColonyLan")
+	var role := WorldSession.Role.LOCAL
+	if lan != null and bool(lan.call("is_guest")):
+		role = WorldSession.Role.GUEST
+	elif lan != null and bool(lan.call("is_host")):
+		role = WorldSession.Role.HOST
+	world_session = LivingWorld.open(_gym(), &"rooftop_gym", player.chibi, true, [], role)
+	if lan != null and lan.has_signal("hosting_state_changed"):
+		lan.connect("hosting_state_changed", _on_hosting_state_changed)
 	_setup_character_adapters()
+	if is_instance_valid(gym_root):
+		_environment = AdaptiveEnvironment.new()
+		_environment.name = "RooftopAdaptiveEnvironment"
+		add_child(_environment)
+		_environment.setup(self, player)
+	_setup_lan_session()
+
+
+func _on_hosting_state_changed(_state: StringName, _reason: StringName) -> void:
+	if not is_instance_valid(world_session) or world_session.role == WorldSession.Role.GUEST:
+		return
+	var lan := get_node_or_null("/root/ColonyLan")
+	world_session.role = WorldSession.Role.HOST if lan != null and bool(lan.call("is_host")) else WorldSession.Role.LOCAL
+
+
+func _setup_lan_session() -> void:
+	if not is_instance_valid(gym_root) or not is_instance_valid(pickup_adapter):
+		return
+	var session := preload("res://features/network/session_lan/lan_region_session.gd").new() as LanRegionSession
+	session.name = "LanSession"
+	_gym().add_child(session)
+	if session.configure_player(player, _journal, Callable(self, &"set_lan_journal_live"),
+			&"rooftop_gym", player.chibi.global_transform, Callable(self, &"set_lan_input_suppressed"),
+			pickup_adapter.inventory, pickup_adapter.hotbar):
+		lan_session = session
+		if is_instance_valid(gym_root):
+			gym_root.set("lan_session", session)
+	else:
+		push_warning("Rooftop Gym could not initialize its optional LAN presence session.")
+		session.queue_free()
+
+
+func set_lan_journal_live(live: bool) -> void:
+	_lan_journal_live = live
+	if _game_paused and is_inside_tree():
+		get_tree().paused = _tree_was_paused if live else true
+
+
+func set_lan_input_suppressed(suppressed: bool) -> void:
+	_lan_input_suppressed = suppressed
+	refresh_local_controls()
+
+
+func refresh_local_controls() -> void:
+	var covered := is_instance_valid(gym_root) and bool(gym_root.get("_adaptive_covered"))
+	var enabled := not (_lan_input_suppressed or _game_paused or covered)
+	if is_instance_valid(player):
+		player.set_controls_enabled(enabled)
+	if is_instance_valid(touch_controls):
+		touch_controls.set_touch_enabled(enabled and _show_touch_controls)
+	if is_instance_valid(pickup_adapter):
+		pickup_adapter.set_controls_enabled(enabled)
+	if is_instance_valid(_adapter_hud_layer):
+		_adapter_hud_layer.visible = enabled
+	if is_instance_valid(_pickup_feedback):
+		_pickup_feedback.set_touch_controls_visible(enabled and _show_touch_controls)
+
 
 
 func _exit_tree() -> void:
@@ -182,6 +252,29 @@ func _build_adapter_hud() -> void:
 	pickup_adapter.pickup_availability_changed.connect(_pickup_feedback.set_pickup_available)
 	pickup_adapter.pickup_rejected.connect(_pickup_feedback.show_rejected)
 
+	if is_instance_valid(touch_controls):
+		touch_controls.bind_hotbar(_hotbar_hud.slot_at)
+		if not touch_controls.pickup_pressed.is_connected(_on_touch_pickup_pressed):
+			touch_controls.pickup_pressed.connect(_on_touch_pickup_pressed)
+		if not touch_controls.hotbar_pressed.is_connected(_on_touch_hotbar_pressed):
+			touch_controls.hotbar_pressed.connect(_on_touch_hotbar_pressed)
+		pickup_adapter.pickup_availability_changed.connect(_on_touch_pickup_availability)
+
+
+func _on_touch_pickup_pressed() -> void:
+	if not _game_paused and is_instance_valid(pickup_adapter):
+		pickup_adapter.try_pickup_nearest()
+
+
+func _on_touch_hotbar_pressed(slot: int) -> void:
+	if not _game_paused and is_instance_valid(pickup_adapter) and pickup_adapter.hotbar != null:
+		pickup_adapter.hotbar.select(slot)
+
+
+func _on_touch_pickup_availability(available: bool, _icon: Texture2D, _item_name: String) -> void:
+	if is_instance_valid(touch_controls):
+		touch_controls.set_pickup_available(available)
+
 
 func _is_actor_busy_for_carry() -> bool:
 	if is_instance_valid(_station_interactor) and _station_interactor.has_method("is_station_active") \
@@ -195,6 +288,8 @@ func _is_actor_busy_for_carry() -> bool:
 
 func pause_game() -> void:
 	super.pause_game()
+	if _lan_journal_live and _game_paused:
+		get_tree().paused = _tree_was_paused
 	if is_instance_valid(pickup_adapter):
 		pickup_adapter.set_controls_enabled(false)
 	if is_instance_valid(_adapter_hud_layer):
@@ -202,6 +297,8 @@ func pause_game() -> void:
 
 
 func reset_player() -> void:
+	if is_instance_valid(_environment):
+		_environment.clear_footprints()
 	if is_instance_valid(water_adapter):
 		water_adapter.reset()
 	if is_instance_valid(carry_adapter):
@@ -209,6 +306,13 @@ func reset_player() -> void:
 	if is_instance_valid(wind_adapter):
 		wind_adapter.reset()
 	super.reset_player()
+	_reset_tower_measurement()
+
+
+func _reset_tower_measurement() -> void:
+	var meter := _gym().get_node_or_null("TowerFallMeter")
+	if meter != null:
+		meter.call("reset_measurement")
 
 
 func _on_touch_grip_changed(pressed: bool) -> void:
@@ -225,20 +329,20 @@ func resume_game() -> void:
 	if settings != null and is_instance_valid(player):
 		player.set_camera_settings(float(settings.get("sensitivity")), bool(settings.get("invert_y")))
 	super.resume_game()
-	touch_controls.set_touch_enabled(_show_touch_controls)
-	if is_instance_valid(pickup_adapter):
-		pickup_adapter.set_controls_enabled(true)
-	if is_instance_valid(_adapter_hud_layer):
-		_adapter_hud_layer.visible = true
-	if is_instance_valid(_pickup_feedback):
-		_pickup_feedback.set_touch_controls_visible(_show_touch_controls)
+	refresh_local_controls()
+
+func return_to_atlas() -> void:
+	var lan := get_node_or_null("/root/ColonyLan")
+	if lan != null and lan.has_method("stop"):
+		lan.call("stop")
+	super.return_to_atlas()
 
 
 func _toggle_journal_touch() -> void:
 	_show_touch_controls = not _show_touch_controls
 	_journal.set_hud_state(_show_touch_controls, false)
 	if is_instance_valid(_pickup_feedback):
-		_pickup_feedback.set_touch_controls_visible(_show_touch_controls)
+		_pickup_feedback.set_touch_controls_visible(_show_touch_controls and not _lan_input_suppressed)
 
 
 func _physics_process(_delta: float) -> void:
@@ -246,7 +350,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	var feet := player.chibi.global_position
 	if feet.y < SAFE_FALL_Y:
-		player.reset_player()
+		reset_player()
 		# Let the motor finish clearing stale acting state on respawn first.
 		var face := player.chibi.get_node_or_null("HeroFace")
 		if face != null:
@@ -320,22 +424,37 @@ func _open_journal_page(page: int) -> void:
 
 
 func _travel_to_waypoint(id: StringName) -> bool:
+	if _lan_input_suppressed or (is_instance_valid(gym_root) and bool(gym_root.get("_adaptive_covered"))):
+		return false
 	var index := Gym.MAP_WAYPOINTS.keys().find(id)
 	var spawns := _zone_spawns()
 	if index < 0 or index >= spawns.size() or not is_instance_valid(player) or not is_instance_valid(player.chibi):
 		return false
 	var destination := _gym().to_global(spawns[index])
 	var pose := Transform3D(global_basis, destination)
-	player.travel_to.call_deferred(pose)
+	if is_instance_valid(_environment):
+		_environment.clear_footprints()
+	_apply_waypoint_travel.call_deferred(pose)
 	return true
+
+
+func _apply_waypoint_travel(pose: Transform3D) -> void:
+	if not is_instance_valid(player) or _lan_input_suppressed:
+		return
+	player.travel_to(pose)
+	_reset_tower_measurement()
 
 
 func _map_character_marker() -> Dictionary:
 	if not is_instance_valid(player) or not is_instance_valid(player.chibi):
 		return {}
+	var settings := get_node_or_null("/root/GameSettings")
+	var selected := str(settings.call("get_selected_chibi")) if settings != null else "chibi"
+	var record: Dictionary = settings.call("get_custom_chibi", selected) if settings != null else {}
+	var base := str(record.get("base", selected))
 	return {
 		"id": &"local_player",
-		"display_name": "Chibi",
-		"appearance": {"base": "chibi"},
+		"display_name": str(record.get("name", base.capitalize())),
+		"appearance": {"base": base, "styles": record.get("styles", {}), "colors": record.get("colors", {})},
 		"position": _gym().to_local(player.chibi.global_position),
 	}

@@ -19,6 +19,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var gym := GYM.instantiate() as Node3D
+	gym.set("legacy_gym", true)
 	root.add_child(gym)
 	current_scene = gym
 	await physics_frame

@@ -14,6 +14,7 @@ func check(ok: bool, description: String) -> void:
 
 func _run() -> void:
 	var gym = load("res://levels/rooftop_gym/rooftop_parkour_gym.tscn").instantiate()
+	gym.set("legacy_gym", true)
 	root.add_child(gym)
 	current_scene = gym
 	await process_frame

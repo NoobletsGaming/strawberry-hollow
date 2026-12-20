@@ -27,11 +27,13 @@ const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 ## `WorldSaveService.of(session).scope` after this returns.
 ## `runner` is tracked as the `runner` interest source.
 static func open(level: Node, world_id: StringName, runner: Node3D = null,
-		simulated := true, additional_services: Array[WorldService] = []) -> WorldSession:
+		simulated := true, additional_services: Array[WorldService] = [],
+		role: WorldSession.Role = WorldSession.Role.LOCAL) -> WorldSession:
 	var root := level.get_tree().root
 	var session := WorldSession.new()
 	session.name = "WorldSession"
 	session.world_id = world_id
+	session.role = role
 	# First, so it closes last: every other service can announce until then.
 	session.add_service(WorldEventsService.new())
 	var sim: SimService = null

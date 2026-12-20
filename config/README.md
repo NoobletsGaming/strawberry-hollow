@@ -20,18 +20,16 @@ The order of the `destinations` array sets the tab order. Directional navigation
 
 **Rooftop Gym** opens
 `res://levels/rooftop_gym/rooftop_parkour_gym.tscn` and remains the default
-destination. Its legacy player remains the default. The solo **Rooftop Gym
-(New Chibi)** pin, with ID `character_practice`, opens the parallel Gym at
-`res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn`.
+destination. It uses the Adaptive Chibi player for solo and LAN visits.
+The solo **Rooftop Gym (New Chibi)** pin, with ID `character_practice`, opens
+the parallel Gym at `res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn`.
 
-To try Adaptive in the original Gym for one run, pass `--adaptive-gym` to
-the game through the launcher:
+For a legacy comparison, pass `--legacy-gym` through the launcher:
 
 ```sh
-godot --headless --path . --script res://tools/launch.gd -- -- -- --adaptive-gym
+godot --headless --path . --script res://tools/launch.gd -- -- -- --legacy-gym
 ```
 
-The flag applies only to solo launches of the original Gym. Joined guests
-and active LAN hosts continue to use the legacy player. The reversible
-rollout still needs the R3 parity review for LAN presence, the tower fall
-meter, vegetation response and footprints before a permanent switch.
+A regression fixture can also set `legacy_gym` on the original Gym before
+adding it to the scene tree. Both paths retain the same destination and world
+save ID.

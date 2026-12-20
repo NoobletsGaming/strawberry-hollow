@@ -37,6 +37,8 @@ class MossSurface:
 
 var _level_root: Node3D
 var _runner: ParkourController
+var _actor_view: ChibiActorReadView
+var _actor_contacts: Callable
 var _receivers: Dictionary = {} # MeshInstance3D -> Array[MossSurface]
 var _supports: Dictionary = {} # CollisionObject3D -> active moss surface count
 var _contact_response_enabled := true
@@ -46,6 +48,13 @@ var _contact_response_enabled := true
 ## instances both now and when they are added later.
 func bind_level(level_root: Node3D, runner: ParkourController) -> void:
 	setup(level_root, runner)
+
+
+## Bind measured Adaptive contacts without assuming a legacy pose modifier.
+func bind_actor_level(level_root: Node3D, view: ChibiActorReadView, contacts: Callable) -> void:
+	setup(level_root, null)
+	_actor_view = view
+	_actor_contacts = contacts
 
 
 ## Keep the existing level integration point. The receiver owns moss surfaces;
@@ -59,6 +68,8 @@ func setup(level_root: Node3D, runner: ParkourController) -> void:
 			old_tree.node_removed.disconnect(_on_tree_node_removed)
 	_level_root = level_root
 	_runner = runner
+	_actor_view = null
+	_actor_contacts = Callable()
 	_contact_response_enabled = not OS.get_cmdline_user_args().has("--vegetation-response=off")
 	var tree := get_tree()
 	if tree != null:
@@ -307,11 +318,19 @@ func _physics_process(delta: float) -> void:
 		runner_position = runner_read_view.get_world_position()
 		pose = _runner.pose_mod
 	var contacts: Array = []
-	if _contact_response_enabled and pose != null:
+	var soles: Array = []
+	if _actor_view != null and _actor_view.is_available():
+		runner_position = _actor_view.get_world_position()
+		if _contact_response_enabled and _actor_contacts.is_valid():
+			var samples: Dictionary = _actor_contacts.call()
+			contacts = samples.get("contacts", [])
+			soles = samples.get("soles", [])
+	elif _contact_response_enabled and pose != null:
 		contacts = [
 			_foot_contact(pose, 0), _foot_contact(pose, 1),
 			pose.get_hand_press_contact(0), pose.get_hand_press_contact(1)
 		]
+		soles = [pose.get_visible_sole_world(0), pose.get_visible_sole_world(1)]
 	for mesh_variant in _receivers.keys():
 		var mesh := mesh_variant as MeshInstance3D
 		if not is_instance_valid(mesh):
@@ -325,8 +344,8 @@ func _physics_process(delta: float) -> void:
 			if not near_player and not _has_pending_animation(receiver):
 				continue
 			var dirty := false
-			if _contact_response_enabled and pose != null and near_player:
-				dirty = _tick_contacts(receiver, contacts, pose, delta)
+			if _contact_response_enabled and contacts.size() == 4 and near_player:
+				dirty = _tick_contacts(receiver, contacts, soles, delta)
 			else:
 				dirty = _decay_contacts(receiver, delta)
 			if dirty:
@@ -360,7 +379,7 @@ func _has_pending_contacts() -> bool:
 	return false
 
 
-func _tick_contacts(receiver: MossSurface, contacts: Array, pose: ChibiPoseModifier, delta: float) -> bool:
+func _tick_contacts(receiver: MossSurface, contacts: Array, soles: Array, delta: float) -> bool:
 	var dirty := false
 	for side in 4:
 		var sample: Vector4 = receiver.contacts[side]
@@ -383,8 +402,8 @@ func _tick_contacts(receiver: MossSurface, contacts: Array, pose: ChibiPoseModif
 				if surface_point.is_finite():
 					var distance := 0.0 if receiver.approximate_contacts else contact_point.distance_to(surface_point)
 					desired = 0.62 * (1.0 - smoothstep(0.08, BRUSH_RADIUS, distance))
-		if desired <= 0.0 and side < 2:
-			var sole := pose.get_visible_sole_world(side)
+		if desired <= 0.0 and side < 2 and side < soles.size():
+			var sole: Vector3 = soles[side]
 			if sole.is_finite() and _surface_near_runner(receiver, sole, BRUSH_SWEEP):
 				surface_point = sole if receiver.approximate_contacts else \
 					_cached_projection(receiver, side, sole, Vector3.UP, BRUSH_SWEEP, 3)
@@ -393,8 +412,13 @@ func _tick_contacts(receiver: MossSurface, contacts: Array, pose: ChibiPoseModif
 					if distance <= BRUSH_SWEEP:
 						desired = 0.72 * (1.0 - smoothstep(0.12, BRUSH_SWEEP, distance))
 		if desired <= 0.0 and side < 2 and _runner_is_brushing():
-			var lateral := _runner.global_basis.x * (-0.18 if side == 0 else 0.18)
-			var body_anchor := _runner.get_read_view().get_world_position() + Vector3.UP * 0.32 + lateral
+			var actor_transform: Transform3D
+			if _actor_view != null:
+				actor_transform = _actor_view.get_interpolated_world_transform()
+			else:
+				actor_transform = _runner.get_read_view().get_interpolated_world_transform()
+			var lateral := actor_transform.basis.x * (-0.18 if side == 0 else 0.18)
+			var body_anchor := actor_transform.origin + Vector3.UP * 0.32 + lateral
 			var target := receiver.mesh.global_transform * receiver.local_bounds.get_center()
 			var toward_surface := target - body_anchor
 			if toward_surface.length() <= BRUSH_BODY_RADIUS:
@@ -489,6 +513,8 @@ func _project_surface(receiver: MossSurface, point: Vector3, normal: Vector3, ha
 
 
 func _runner_is_brushing() -> bool:
+	if _actor_view != null:
+		return _actor_view.is_available() and (_actor_view.is_grounded() or _actor_view.get_movement_mode() in ["Climbing", "MantleUp", "LedgeShimmy"])
 	if not is_instance_valid(_runner):
 		return false
 	var runner_read_view := _runner.get_read_view()
