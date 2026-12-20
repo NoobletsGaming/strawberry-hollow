@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Adapter := preload("res://addons/sh_terrain/terrain3d_adapter.gd")
 

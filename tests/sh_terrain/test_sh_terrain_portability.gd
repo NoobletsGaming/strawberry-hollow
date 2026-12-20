@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Copies only the addon and standalone tests into a fresh Godot project.
 
 const ADDON_SOURCE := "res://addons/sh_terrain"
@@ -41,6 +41,8 @@ func _prepare_project(project_path: String) -> bool:
 	if not _write_text(project_path.path_join("project.godot"), PROJECT_CONTENTS):
 		return false
 	if not _copy_tree(ADDON_SOURCE, project_path.path_join("addons/sh_terrain")):
+		return false
+	if not _copy_file("res://tests/sandboxed_test.gd", project_path.path_join("tests/sandboxed_test.gd")):
 		return false
 	for test_name in ["test_sh_terrain_brush.gd", "test_sh_terrain_adapter.gd", "test_sh_terrain_boundary.gd"]:
 		if not _copy_file(TEST_SOURCE.path_join(test_name), project_path.path_join("tests/sh_terrain").path_join(test_name)):

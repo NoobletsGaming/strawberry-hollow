@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Intent := preload("res://features/terrain/authoring/terrain_stroke_intent.gd")
 const Brush := preload("res://addons/sh_terrain/brush.gd")
