@@ -20,3 +20,5 @@ Read the [shared art rules](../../../docs/art-direction/README.md), the [flower 
 - Hand off the `.blend` or precise source input, dependency textures, Blender and Godot builds, export command, GLB/resource path, Designer card or authored-scene path, matched review views, measurements, and unresolved source or material issues.
 
 Use the level and editor workflows for terrain ownership and instance placement.
+
+For Act I, follow the [production guide](../../../docs/references/act-i-production.md). Use the approved clover and flowering tree references at their specified scene scales. Check silhouettes from Chibi’s camera and ground contact before applying the First Steps pilot’s species or scatter settings. The woodland exporter documents Blender 5.3. Record the actual build and compare scratch output with the current manifest before replacing any library.

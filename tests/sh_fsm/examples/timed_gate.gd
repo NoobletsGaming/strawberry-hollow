@@ -1,6 +1,6 @@
 extends SceneTree
 ## Standalone console example: a guarded gate whose timers are explicit.
-## Run with: godot --headless --path . --script res://tests/sh_fsm/examples/timed_gate.gd
+## Run with: godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_fsm/examples/timed_gate.gd
 
 class GateHooks extends ShFsmHooks:
 	var unlocked := false

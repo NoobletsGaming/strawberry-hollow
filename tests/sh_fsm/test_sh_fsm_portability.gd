@@ -3,7 +3,7 @@ extends "res://tests/sandboxed_test.gd"
 ## Godot projects. It imports and runs them, then proves the boundary scan with
 ## a seeded forbidden dependency in a separate disposable copy.
 ##
-## godot --headless --path . --script res://tests/sh_fsm/test_sh_fsm_portability.gd
+## godot --headless --path . --script res://tests/run_all.gd -- --only tests/sh_fsm/test_sh_fsm_portability.gd
 
 const ADDON_SOURCE := "res://addons/sh_fsm"
 const EXAMPLES_SOURCE := "res://tests/sh_fsm/examples"

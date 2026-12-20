@@ -1,6 +1,6 @@
 extends SceneTree
 ## Warm median microbenchmark for explicit time advance and event dispatch.
-## Run with: godot --headless --path . --script res://tests/sh_fsm/benchmark_fsm.gd
+## Run with: godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_fsm/benchmark_fsm.gd
 
 const HISTORY_CAPACITIES: Array[int] = [0, 64]
 const TRIALS := 9

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Standalone console example: two workers share rules but own their progress.
-## Run with: godot --headless --path . --script res://tests/sh_fsm/examples/two_workers.gd
+## Run with: godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_fsm/examples/two_workers.gd
 
 class WorkOrderEvent extends ShFsmEvent:
 	var order_id: StringName

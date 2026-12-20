@@ -5,6 +5,9 @@ description: Author Chibi levels and shared placeable assets with Terrain3D and 
 
 # Chibi world authoring
 
+For Act I work, read the [production handoff](../../../docs/references/act-i-production.md) for approved references, measurements and review checks.
+
+
 - Follow the [project ownership and clock rules](../../../AGENTS.md#world-rules). A placeable scene is the feature entry point. Designer Mode indexes trusted in-game placements; Godot level scenes can instance shared scenes directly. The level supplies placement and local tuning.
 - For sculpting, placement, Rooftop Gym fixtures, or live editing, read [world authoring and editor previews](../../../docs/references/world-authoring-and-editor.md). Reuse the current placement and meadow preview workflows wherever they fit.
 - For gameplay chunks, durable records, simulation time, or preview time, read [world streaming and time](../../../docs/references/world-streaming-and-time.md). Evaluate gameplay chunk budgets and Terrain3D memory independently.

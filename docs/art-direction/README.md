@@ -19,3 +19,5 @@ Start with an evenly lit close view to judge shape, materials, and contact. Use 
 Choose close-up detail according to how often players see it. Preserve the silhouette and authored scale when simplifying an asset for repeated placement or distance. Measure repeated plants and actors together with terrain at representative density. Record viewport, render scale, renderer, hardware, and test conditions with the images and measurements. Device tests are the basis for Android performance limits. [Desktop and mobile verification](../references/desktop-mobile-verification.md)
 
 These references establish the starting direction. Review later species, new areas, and material variants against the closest approved example. Record a deliberate change to the direction in the relevant category guide. [Blender-to-Godot handoff](../references/blender-to-godot.md) · [Flowers](flowers.md) · [Creatures](creatures.md) · [Terrain](terrain.md)
+
+For Act I, use the [production guide](../references/act-i-production.md) to resolve approved references and scene scale. Preserve the First Steps pilot settings for their original scene.

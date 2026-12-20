@@ -5,6 +5,9 @@ description: Design or review typed transitions and guards for Chibi’s motion,
 
 # Chibi actor state machines
 
+For Act I work, read the [production handoff](../../../docs/references/act-i-production.md) for approved references, measurements and review checks.
+
+
 - Read [actor state machines](../../../docs/references/actor-state-machines.md). Find the current authority for the state before changing it and keep decision rules with the behavior that owns them.
 - Keep persistent jobs and schedules with their world owner. Streamed actor views present the accepted record and clock without owning the work.
 - Prefer named events and guarded transitions. Share graph definitions where useful and keep live state per actor. Keep motion, activities, and expression arbitration independently understandable.

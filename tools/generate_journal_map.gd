@@ -2,11 +2,10 @@ extends SceneTree
 
 ## Generates a small static map mesh from authored scene data.
 ##
-##   godot --headless --path . --script res://tools/generate_journal_map.gd -- \
-##     --scene res://levels/your_level/your_level.tscn
+##   godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tools/generate_journal_map.gd -- --scene res://levels/your_level/your_level.tscn --output user://journal_map_preview.res
 ##
 ## Optional: --chunks res://path/to/chunk-index.json, --config path.json,
-## and --output /tmp/map.res. By default it uses a sibling journal_map.json.
+## and --output <path>. Without --output, the map is written beside the scene.
 
 const TERRAIN_LOD := 1
 const MAX_TOTAL_TRIANGLES := 125000
