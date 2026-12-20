@@ -12,6 +12,7 @@ const LOCAL_REVISION_ROOT := "user://authored_worlds/local"
 
 const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
 const WorldCatalog := preload("res://features/world_loading/authored_world_catalog.gd")
+const PaintedGrass := preload("res://features/vegetation/painted_grass/painted_grass_runtime.gd")
 const WorldRevisionStore := preload("res://features/world_authoring/revisions/world_revision_store.gd")
 
 
@@ -333,6 +334,10 @@ static func _prepare_from_source(manifest_bytes: PackedByteArray,
 		level_result.data.chunks)
 	if not compatibility_error.is_empty():
 		return WorldFormat.Result.failure(&"catalog_incompatible", compatibility_error)
+	for cell: Vector2i in level_result.data.chunks:
+		if not PaintedGrass.valid_chunk(cell, level_result.data.chunks[cell]):
+			return WorldFormat.Result.failure(&"invalid_grass_patch",
+				"Grass tiles must have valid settings and non-overlapping coverage in cell %s." % cell)
 	var used_asset_ids: Array[String] = []
 	for chunk: Dictionary in level_result.data.chunks.values():
 		for placement: Dictionary in chunk.placements:

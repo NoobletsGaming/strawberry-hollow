@@ -106,6 +106,24 @@ For Godot level scenes, instance the shared [Still Water scene](../../features/w
 
 The shared river and waterfall types still load authored scenes. Future in-game authoring is tracked in [#215](https://github.com/NoobletsGaming/strawberry-hollow/issues/215).
 
+## Painted grass
+
+In Designer, choose **Foliage → Grass**. Set the radius in metres and density
+in clumps per square metre from 1 to 64. The default density is 56. **Player**
+and **Wind** independently control the response of the painted grass.
+
+Choose **Paint** or **Erase**, then drag over ready ground. Release to preview
+the stroke and choose **Apply** or **Cancel**. Use **Select patch** and tap
+painted grass to load its settings. Change the density or responses and choose
+**Preview changes** to edit the whole selected patch. Select Paint or Erase
+to resume brushing. Each applied edit uses the shared Undo and Redo history.
+Grass erasing removes coverage inside the brush and preserves grass outside
+it and hand-placed plants.
+
+Grass coverage uses seeded tiles across cell boundaries. A stroke shares its
+seed across its tiles, so editing settings preserves the distribution where
+density allows. Plants and their personal recipes remain in **Plants**.
+
 ## Painted Foliage and My Brushes
 
 In Designer Mode, choose **Foliage** in the shared tool selector to paint a

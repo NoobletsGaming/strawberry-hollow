@@ -309,8 +309,8 @@ func _typical_stroke_benchmark(adapter: FoliageWorldAuthoringAdapter,
 
 func _catalog_provenance_policy() -> void:
 	var catalog := CatalogScript.format_catalog()
-	_check(int(catalog.get("minor", 0)) == 3,
-		"The game catalog advertises brush provenance minor 3")
+	_check(int(catalog.get("minor", 0)) >= 3,
+		"The game catalog supports brush provenance introduced in minor 3")
 	_check(CatalogScript.is_foliage_brush_asset("nature.flower.painted_mixed")
 		and CatalogScript.is_foliage_brush_asset("nature.plant.moss_tuft"),
 		"Ground-scale blossoms and moss are trusted brush ingredients")

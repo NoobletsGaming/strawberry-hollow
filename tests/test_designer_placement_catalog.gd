@@ -108,14 +108,31 @@ func _run() -> void:
 	Catalog.default_placement_rotation("nature.flower.valley_bellflowers", 173)
 	_check(is_equal_approx(randf(), expected_next_random),
 		"seeded yaw selection does not advance the global random stream")
-	_check(Catalog.CATALOG_MINOR == 4
+	_check(Catalog.CATALOG_MINOR == 5
 		and Catalog.asset_introduced_minor("nature.flower.valley_bellflowers") == 4
 		and Catalog.asset_introduced_minor("scenery.lotus_step") == 4
 		and Catalog.asset_introduced_minor("scenery.raised_meadow") == 4
 		and Catalog.asset_introduced_minor("station.moving_platform") == 4
 		and Catalog.asset_introduced_minor("station.rotating_grip") == 4,
-		"new stable asset IDs declare catalog minor four")
+		"existing stable asset IDs retain catalog minor four")
 	var format_assets: Dictionary = Catalog.format_catalog().assets
+	var grass_definition: Dictionary = Catalog.asset_definition(Catalog.GRASS_PATCH_ID)
+	_check(Catalog.asset_introduced_minor(Catalog.GRASS_PATCH_ID) == 5
+		and int(format_assets[Catalog.GRASS_PATCH_ID].min_catalog_minor) == 5
+		and grass_definition.scale_min == 1.0 and grass_definition.scale_max == 1.0,
+		"internal grass records require catalog minor five and fixed scale")
+	_check(grass_definition.overrides.size() == 8
+		and grass_definition.overrides.has("mask0") and grass_definition.overrides.has("mask3")
+		and grass_definition.overrides.has("seed") and grass_definition.overrides.has("density")
+		and grass_definition.overrides.has("player") and grass_definition.overrides.has("wind"),
+		"grass format exposes the eight numeric brush fields")
+	_check(not stable_ids.has(Catalog.GRASS_PATCH_ID)
+		and not Catalog.ASSET_SCENE_PATHS.has(Catalog.GRASS_PATCH_ID)
+		and not Catalog.resolve_asset_scenes([Catalog.GRASS_PATCH_ID]).assets.has(Catalog.GRASS_PATCH_ID),
+		"internal grass cannot be placed or loaded as a generic scene")
+	_check(Catalog.required_catalog_minor_for_chunk({"placements": [
+		{"asset_id": Catalog.GRASS_PATCH_ID, "overrides": {}},
+	]}) == 5, "grass promotes the required catalog minor")
 	var new_asset_ids := ["nature.flower.valley_bellflowers", "scenery.lotus_step",
 		"scenery.raised_meadow", "station.moving_platform", "station.rotating_grip"]
 	for asset_id: String in new_asset_ids:
