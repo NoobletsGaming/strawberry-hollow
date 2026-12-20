@@ -170,8 +170,11 @@ Speeds are metres per second; accelerations are metres per second squared.
 
 `tests/sh_character/examples/basic_character.gd` is a standalone runnable
 example. It creates its own floor and character and prints snapshots for
-travel-facing forward movement and independent sideways movement. The motor also has physics and transition tests, an addon
-boundary check with a negative control, and a clean-project portability proof.
+travel-facing forward movement and independent sideways movement. It also
+checks an external speed cap and its removal, horizontal drift and its
+removal, and collision-resolved external velocity against measured displacement.
+The motor also has physics and transition tests, an addon boundary check with
+a negative control, and a clean-project portability proof.
 
 ```sh
 godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_character/examples/basic_character.gd
