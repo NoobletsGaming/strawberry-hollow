@@ -18,6 +18,20 @@ Edit [roaming_atlas.json](roaming_atlas.json) and reopen the atlas to see change
 
 The order of the `destinations` array sets the tab order. Directional navigation uses map positions. Set `default_destination` to the ID that should open first. Godot reports malformed entries in its output with the catalog path and entry number.
 
-The optional **Character Practice** pin is a solo route to
-`res://levels/character_playground/character_practice.tscn`. It uses the
-existing meadow artwork and leaves Rooftop Gym as the default destination.
+**Rooftop Gym** opens
+`res://levels/rooftop_gym/rooftop_parkour_gym.tscn` and remains the default
+destination. Its legacy player remains the default. The solo **Rooftop Gym
+(New Chibi)** pin, with ID `character_practice`, opens the parallel Gym at
+`res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn`.
+
+To try Adaptive in the original Gym for one run, pass `--adaptive-gym` to
+the game through the launcher:
+
+```sh
+godot --headless --path . --script res://tools/launch.gd -- -- -- --adaptive-gym
+```
+
+The flag applies only to solo launches of the original Gym. Joined guests
+and active LAN hosts continue to use the legacy player. The reversible
+rollout still needs the R3 parity review for LAN presence, the tower fall
+meter, vegetation response and footprints before a permanent switch.

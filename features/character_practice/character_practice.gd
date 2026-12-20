@@ -11,6 +11,7 @@ signal return_to_atlas_requested(destination_id: StringName)
 ## Node paths let another authored practice course reuse the same input, pause,
 ## reset, and Atlas-return adapter without changing the small Character Practice
 ## fixture's existing scene layout.
+@export var destination_id: StringName = DESTINATION_ID
 @export var player_path := NodePath("Playground/Player")
 @export var touch_controls_path := NodePath("PracticeHUD/TouchControls")
 @export var playground_hud_path := NodePath("Playground/HUD")
@@ -145,8 +146,8 @@ func return_to_atlas() -> void:
 		player.set_controls_enabled(false)
 	if is_instance_valid(touch_controls):
 		touch_controls.set_touch_enabled(false)
-	return_to_atlas_requested.emit(DESTINATION_ID)
-	MainMenuScript.request_atlas_return(DESTINATION_ID)
+	return_to_atlas_requested.emit(destination_id)
+	MainMenuScript.request_atlas_return(destination_id)
 	var error := get_tree().change_scene_to_file(TITLE_SCENE_PATH)
 	if error != OK:
 		push_error("Character Practice could not return to the Atlas: %s" % error_string(error))

@@ -31,6 +31,7 @@ var wind_adapter: ChibiWindAdapter
 var water_adapter: ChibiWaterAdapter
 var actor_read_view: ChibiActorReadView
 
+var gym_root: Node3D
 var _journal: Journal
 var _show_touch_controls := false
 var _station_interactor: Node
@@ -43,6 +44,24 @@ var _pickup_feedback: PickupFeedback
 func _init() -> void:
 	player_path = NodePath("Player")
 	playground_hud_path = NodePath()
+
+
+## Configure when this controller is hosted beside the player in the original Gym.
+func configure_gym_host(host: Node3D) -> void:
+	gym_root = host
+	destination_id = &"rooftop_gym"
+	player_path = NodePath("../Player")
+	touch_controls_path = NodePath("../PracticeHUD/TouchControls")
+
+
+func _gym() -> Node3D:
+	return gym_root if is_instance_valid(gym_root) else self
+
+
+func _zone_spawns() -> Array[Vector3]:
+	if is_instance_valid(gym_root):
+		return gym_root.get("zone_spawns")
+	return Gym.DEFAULT_ZONE_SPAWNS
 
 
 func _ready() -> void:
@@ -64,12 +83,20 @@ func _ready() -> void:
 				"external_priority_owner_path",
 				_traversal_controller.get_path_to(_station_interactor)
 			)
-		world_session = LivingWorld.open(self, &"rooftop_gym", player.chibi, true)
-		_setup_character_adapters()
+		if not is_instance_valid(gym_root):
+			initialize_gym_world()
 	if is_instance_valid(touch_controls):
 		touch_controls.set_grip_enabled(true)
 		if not touch_controls.grip_changed.is_connected(_on_touch_grip_changed):
 			touch_controls.grip_changed.connect(_on_touch_grip_changed)
+
+
+## Hosted sessions open after the Gym root finishes entering its children.
+func initialize_gym_world() -> void:
+	if is_instance_valid(world_session) or not is_instance_valid(player):
+		return
+	world_session = LivingWorld.open(_gym(), &"rooftop_gym", player.chibi, true)
+	_setup_character_adapters()
 
 
 func _exit_tree() -> void:
@@ -117,7 +144,7 @@ func _setup_character_adapters() -> void:
 	wind_adapter.bind(
 		player.chibi,
 		presenter,
-		get_node_or_null("WindTunnel") as RunnerWindField3D
+		_gym().get_node_or_null("WindTunnel") as RunnerWindField3D
 	)
 
 	water_adapter = ChibiWaterAdapterScript.new() as ChibiWaterAdapter
@@ -255,7 +282,7 @@ func _build_pause_menu() -> void:
 	var map_renderer := LevelMapRenderer.new()
 	_pause_layer.add_child(map_renderer)
 	_journal.bind_level_map(
-		geometry, "Rooftop Gym", Gym.map_waypoints_for(Gym.DEFAULT_ZONE_SPAWNS),
+		geometry, "Rooftop Gym", Gym.map_waypoints_for(_zone_spawns()),
 		_travel_to_waypoint, _map_character_marker, true, map_renderer.prepare(geometry)
 	)
 	_journal.resume_requested.connect(resume_game)
@@ -294,9 +321,10 @@ func _open_journal_page(page: int) -> void:
 
 func _travel_to_waypoint(id: StringName) -> bool:
 	var index := Gym.MAP_WAYPOINTS.keys().find(id)
-	if index < 0 or not is_instance_valid(player) or not is_instance_valid(player.chibi):
+	var spawns := _zone_spawns()
+	if index < 0 or index >= spawns.size() or not is_instance_valid(player) or not is_instance_valid(player.chibi):
 		return false
-	var destination := to_global(Gym.DEFAULT_ZONE_SPAWNS[index])
+	var destination := _gym().to_global(spawns[index])
 	var pose := Transform3D(global_basis, destination)
 	player.travel_to.call_deferred(pose)
 	return true
@@ -309,5 +337,5 @@ func _map_character_marker() -> Dictionary:
 		"id": &"local_player",
 		"display_name": "Chibi",
 		"appearance": {"base": "chibi"},
-		"position": to_local(player.chibi.global_position),
+		"position": _gym().to_local(player.chibi.global_position),
 	}

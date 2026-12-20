@@ -160,7 +160,9 @@ class TransitionRevealOwner extends Node:
 			return
 		if scene_tree.root.get_viewport().get_camera_3d() == null:
 			return
-		var runner := rooftop.get_node_or_null(rooftop.player_path) as ParkourController
+		# The original Gym can host either player during the reversible rollout.
+		# The legacy face renderer owns this warmup. Adaptive uses HeroFace.
+		var runner := rooftop.get_active_player() as ParkourController
 		if runner == null or runner.expression_director == null:
 			return
 		var token := runner.expression_director.begin_giggle_eye_fade_warmup()

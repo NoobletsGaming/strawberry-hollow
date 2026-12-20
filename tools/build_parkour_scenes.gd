@@ -625,11 +625,9 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 	meadow.position = RAISED_MEADOW_POSITION
 	root.add_child(meadow)
 
-	# The New Chibi gym adds a fixed, open-ended foot placement lane.
+	# Adaptive course fixtures are shared with the original Gym's opt-in path.
 	if new_chibi:
-		var footplant := preload("res://features/footplant_course/footplant_course.tscn").instantiate() as Node3D
-		footplant.position = Vector3(0.0, 0.0, 17.5)
-		root.add_child(footplant)
+		preload("res://levels/rooftop_gym/scripts/rooftop_adaptive_composition.gd").add_course(root, root)
 
 	# 3D Zone Signposts for instant orientation
 	_add_zone_sign(root, "Zone 1: Flow, Vaults & Slides", Vector3(2.5, 3.2, 1.5))
@@ -642,38 +640,7 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 	# actor-specific nodes are added only after all geometry and fixtures exist.
 	var scene_path := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 	if new_chibi:
-		var player_scene := load("res://features/character/chibi_player.tscn") as PackedScene
-		assert(player_scene != null, "Missing shared Chibi player scene")
-		var player := player_scene.instantiate() as Node3D
-		assert(player != null, "Could not instantiate the shared Chibi player scene")
-		player.name = "Player"
-		player.position = ROOFTOP_GYM_START_SPAWN
-		player.process_mode = Node.PROCESS_MODE_PAUSABLE
-		root.add_child(player)
-
-		var station_interactor_script := load("res://features/stations/core/chibi_station_interactor.gd") as Script
-		assert(station_interactor_script != null, "Missing ParkourStationInteractor script")
-		var station_interactor := Node.new()
-		station_interactor.name = "StationInteractor"
-		station_interactor.set_script(station_interactor_script)
-		station_interactor.set("character_path", NodePath("../Chibi"))
-		player.add_child(station_interactor)
-		station_interactor.owner = root
-
-		var practice_hud := CanvasLayer.new()
-		practice_hud.name = "PracticeHUD"
-		practice_hud.layer = 25
-		root.add_child(practice_hud)
-
-		var touch_controls := Control.new()
-		touch_controls.name = "TouchControls"
-		touch_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		touch_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		touch_controls.focus_mode = Control.FOCUS_NONE
-		var touch_controls_script := load("res://features/character_practice/practice_touch_controls.gd")
-		assert(touch_controls_script != null, "Missing Character Practice touch controls script")
-		touch_controls.set_script(touch_controls_script)
-		practice_hud.add_child(touch_controls)
+		preload("res://levels/rooftop_gym/scripts/rooftop_adaptive_composition.gd").add_player_and_hud(root, root)
 		scene_path = "res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn"
 	else:
 		var chibi_scene: PackedScene = load("res://features/runner/chibi_runner.tscn")

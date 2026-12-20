@@ -11,6 +11,78 @@ const FOOTPRINT_SHADER_PATH := "res://levels/rooftop_gym/shaders/gym_grid.gdshad
 
 ## Owns practice waypoint travel and fall recovery in the gym.
 
+const AdaptiveComposition := preload("res://levels/rooftop_gym/scripts/rooftop_adaptive_composition.gd")
+## Reversible rollout switch. The command line can opt in for a single run.
+@export var adaptive_gym := false
+var _adaptive_active := false
+var _adaptive_session: Node
+var _adaptive_covered := false
+
+
+func _enter_tree() -> void:
+	_adaptive_active = scene_file_path == "res://levels/rooftop_gym/rooftop_parkour_gym.tscn" \
+		and (adaptive_gym or OS.get_cmdline_user_args().has("--adaptive-gym"))
+	if not _adaptive_active:
+		return
+	# Adaptive has no LAN authority bridge yet. Preserve the legacy session
+	# path for guests joining or reconnecting and hosts opening or playing.
+	var lan := get_node_or_null("/root/ColonyLan")
+	if lan != null:
+		var hosting_state: StringName = lan.call("hosting_snapshot").get("state", &"solo")
+		if bool(lan.call("is_guest")) or bool(lan.call("is_host")) \
+				or hosting_state in [&"starting", &"open"]:
+			_adaptive_active = false
+			return
+	# Replace the legacy actor before any child enters the tree.
+	var meter := get_node_or_null("TowerFallMeter")
+	if meter != null:
+		meter.free()
+	var legacy := get_node_or_null("ChibiRunner")
+	if legacy != null:
+		legacy.free()
+	if has_node("AdaptiveSession"):
+		_adaptive_session = get_node("AdaptiveSession")
+		return
+	AdaptiveComposition.add_course(self)
+	AdaptiveComposition.add_player_and_hud(self)
+	var berry := get_node_or_null("Zone1_FlowAndSlides/StrawberryPickup")
+	if berry != null:
+		berry.add_to_group(&"chibi_interest")
+	var transition := get_tree().root.get_node_or_null("AtlasCloudTransition")
+	_adaptive_covered = transition != null and bool(transition.call("is_covered"))
+	if _adaptive_covered:
+		get_node("Player").set("capture_pointer_on_ready", false)
+	var session_script := load("res://levels/rooftop_gym/scripts/rooftop_gym_new_chibi.gd") as Script
+	_adaptive_session = Node3D.new()
+	_adaptive_session.name = "AdaptiveSession"
+	_adaptive_session.set_script(session_script)
+	_adaptive_session.call("configure_gym_host", self)
+	add_child(_adaptive_session)
+	player_path = NodePath("Player")
+
+
+func is_adaptive_gym() -> bool:
+	return _adaptive_active
+
+
+func get_active_player() -> Node:
+	return get_node_or_null("Player") if _adaptive_active else get_node_or_null(player_path)
+
+
+func pause_game() -> void:
+	if is_instance_valid(_adaptive_session):
+		_adaptive_session.call("pause_game")
+
+
+func resume_game() -> void:
+	if is_instance_valid(_adaptive_session):
+		_adaptive_session.call("resume_game")
+
+
+func return_to_atlas() -> void:
+	if is_instance_valid(_adaptive_session):
+		_adaptive_session.call("return_to_atlas")
+
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const LanRegionSessionScript := preload("res://features/network/session_lan/lan_region_session.gd")
 const MAP_WAYPOINTS := {
@@ -54,6 +126,13 @@ var _covered_load_input_suppressed := false
 
 
 func _ready() -> void:
+	if _adaptive_active:
+		_adaptive_session.call("initialize_gym_world")
+		world_session = _adaptive_session.get("world_session") as WorldSession
+		if _adaptive_covered:
+			get_node("Player").call("set_controls_enabled", false)
+			_adaptive_session.set_process_input(false)
+		return
 	_player = get_node_or_null(player_path) as ParkourController
 	if _player != null:
 		_camera_ctrl = _player.camera_ctrl
@@ -150,6 +229,8 @@ func _arm_covered_load_input_guard() -> void:
 ## Existing jump dust is emitted in the active Rooftop viewport and returned to
 ## the reveal owner so it can be hidden/freed after the first covered draw.
 func spawn_cover_jump_dust_warmup() -> Node3D:
+	if _adaptive_active:
+		return null
 	if not _covered_load_input_suppressed or not is_instance_valid(_player) \
 			or _player.juice == null or get_viewport().get_camera_3d() == null:
 		return null
@@ -157,6 +238,14 @@ func spawn_cover_jump_dust_warmup() -> Node3D:
 
 
 func finish_covered_load_preparation() -> void:
+	if _adaptive_covered:
+		_adaptive_covered = false
+		var active := get_node_or_null("Player")
+		if active != null:
+			active.set("capture_pointer_on_ready", not (OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")))
+			active.call("set_controls_enabled", true)
+		if is_instance_valid(_adaptive_session):
+			_adaptive_session.set_process_input(true)
 	if not _covered_load_input_suppressed:
 		return
 	_covered_load_input_suppressed = false
@@ -169,6 +258,9 @@ func finish_covered_load_preparation() -> void:
 
 
 func _exit_tree() -> void:
+	if _adaptive_active:
+		_adaptive_covered = false
+		return
 	finish_covered_load_preparation()
 
 
@@ -309,6 +401,8 @@ func _clear_rooftop_footprints() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if _adaptive_active:
+		return
 	if _player == null or _covered_load_input_suppressed:
 		return
 	if _pending_zone < 0 and _player.get_read_view().get_world_position().y < -10.0 and not zone_spawns.is_empty():
@@ -338,11 +432,15 @@ static func map_waypoints_for(spawns: Array[Vector3]) -> Array[Dictionary]:
 
 
 func get_map_character_marker() -> Dictionary:
+	if is_instance_valid(_adaptive_session):
+		return _adaptive_session.call("_map_character_marker")
 	return _player.get_map_character_marker(self) if is_instance_valid(_player) else {}
 
 
 ## The HUD resumes after acceptance so the normal physics tick can apply the travel.
 func request_map_travel(id: StringName) -> bool:
+	if is_instance_valid(_adaptive_session):
+		return not _adaptive_covered and bool(_adaptive_session.call("_travel_to_waypoint", id))
 	var index := MAP_WAYPOINTS.keys().find(id)
 	if _covered_load_input_suppressed or _pending_zone >= 0 or not _can_teleport_to_zone(index):
 		return false
@@ -352,6 +450,10 @@ func request_map_travel(id: StringName) -> bool:
 
 ## Indexed entry point for Rooftop Gym gameplay fixtures.
 func teleport_to_zone(index: int) -> void:
+	if is_instance_valid(_adaptive_session):
+		if index >= 0 and index < MAP_WAYPOINTS.size():
+			request_map_travel(MAP_WAYPOINTS.keys()[index])
+		return
 	if _can_teleport_to_zone(index):
 		_pending_zone = index
 
