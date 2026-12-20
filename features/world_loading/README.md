@@ -94,7 +94,7 @@ Terrain3D terrain, placement streamer, and the live `WorldSession`. It exposes:
   for a trusted local-world launch. It requires a canonical UUID in the staged
   Atlas destination and configures the root's typed runner entry.
 
-The world reads Chibi's position through `ChibiRunnerReadView`. The runner's
+The world reads Chibi's position through `ChibiActorReadView`. The runner's
 level entry script owns the staged pose, capsule queries, and input activation.
 
 The runtime currently supports the `environment.woodland` preset and the

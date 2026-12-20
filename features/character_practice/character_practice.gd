@@ -30,6 +30,7 @@ var _resume_button: Button
 var _pause_touch_pointer = MenuTouchPointer.new()
 var _touch_jump_held := false
 var _touch_slide_held := false
+var _expressions: CanvasLayer
 
 
 func _enter_tree() -> void:
@@ -65,6 +66,12 @@ func _ready() -> void:
 		player.reset_player()
 		player.set_controls_enabled(false)
 		player.set_controls_enabled(true)
+		_expressions = preload("res://features/character_practice/practice_expression_host.gd").new()
+		_expressions.name = "PracticeExpressions"
+		_expressions.layer = 34
+		_expressions.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_expressions)
+		_expressions.call("bind_session", self, player, touch_controls)
 
 
 func _exit_tree() -> void:
@@ -77,6 +84,11 @@ func _exit_tree() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_expressions) and bool(_expressions.call("is_system_back_guarded")) \
+			and (event.is_action_pressed(&"ui_cancel") or (event is InputEventJoypadButton \
+			and event.pressed and event.button_index == JOY_BUTTON_B)):
+		get_viewport().set_input_as_handled()
+		return
 	if _game_paused and (event is InputEventScreenTouch or event is InputEventScreenDrag):
 		_pause_touch_pointer.forward(get_viewport(), event)
 		return
@@ -95,6 +107,9 @@ func _input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if is_instance_valid(_expressions) and (bool(_expressions.call("handle_expression_system_back")) \
+				or bool(_expressions.call("is_system_back_guarded"))):
+			return
 		if not _game_paused:
 			pause_game()
 		get_viewport().set_input_as_handled()

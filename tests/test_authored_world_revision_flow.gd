@@ -1055,7 +1055,7 @@ func _movement_body(world: Node) -> CharacterBody3D:
 	var actor: Variant = world.get("runner")
 	if actor is ChibiPlayer:
 		return (actor as ChibiPlayer).chibi
-	return actor as ParkourController
+	return null
 
 
 func _check(condition: bool, description: String) -> bool:

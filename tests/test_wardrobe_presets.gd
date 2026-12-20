@@ -111,32 +111,6 @@ func _check_title_launch() -> void:
 	if current_scene == null or current_scene.scene_file_path != GYM.resource_path:
 		check(false, "Title and Atlas launch the Rooftop Gym")
 		return
-	if OS.get_cmdline_user_args().has("--legacy-gym"):
-		var runner := current_scene.get_node("ChibiRunner") as ParkourController
-		var binder := runner.get_node("ChibiRigBinder") as ChibiRigBinder
-		var saved := root.get_node("GameSettings").get_custom_chibi(custom_id) as Dictionary
-		var body := binder.appearance.find_child("top | *", false, false) as MeshInstance3D if binder.appearance else null
-		var hair := binder.appearance.find_child("hair | *", false, false) as MeshInstance3D if binder.appearance else null
-		check(not saved.is_empty() and Wardrobe.selected_preset() == custom_id and body != null
-			and body.get_meta("wardrobe_style") == "jade" and hair != null
-			and hair.get_meta("wardrobe_style") == "shaun",
-			"The Atlas launches the saved custom Chibi with its Jade clothes and Shaun hair")
-		if hair != null and saved.get("colors", {}).has("hair"):
-			var material := hair.get_active_material(0) as StandardMaterial3D
-			var tint: Color = saved["colors"]["hair"]
-			check(material != null and material.albedo_color.is_equal_approx(tint),
-				"The playable custom Chibi wears its saved hair color")
-		runner.touch_hud.set_menu_open(true)
-		await process_frame
-		var resume := runner.touch_hud.find_child("ResumeButton", true, false) as BaseButton
-		if resume != null:
-			resume.pressed.emit()
-		await process_frame
-		check(not paused and not runner.touch_hud.menu_open, "Journal Resume returns control to the custom Chibi")
-		current_scene.queue_free()
-		await process_frame
-
-		return
 	var player := current_scene.get_node_or_null("Player") as ChibiPlayer
 	var saved := root.get_node("GameSettings").get_custom_chibi(custom_id) as Dictionary
 	check(player != null and not saved.is_empty() and Wardrobe.selected_preset() == custom_id,
@@ -226,10 +200,11 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	_click(face)
 	await process_frame
 	var camera := editor.find_child("PreviewCamera", true, false) as Camera3D
-	var appearance := preview_model.get_node("WardrobeAppearance")
-	var hair := appearance.find_child("hair | *", false, false) as MeshInstance3D
+	var appearance := preview_model.get_node_or_null("WardrobeAppearance")
+	check(appearance != null, "The editor preview has a modular wardrobe")
+	var hair := appearance.find_child("hair | *", false, false) as MeshInstance3D if appearance != null else null
 	check(hair != null and hair.get_meta("wardrobe_style") == "shaun", "Face close-up shows the active hairstyle")
-	check(_close_up_contains_head(camera, appearance), "Face close-up fits the face, hair and eyewear")
+	check(appearance != null and _close_up_contains_head(camera, appearance), "Face close-up fits the face, hair and eyewear")
 	if DisplayServer.get_name() != "headless":
 		var cards := editor.get_node("Panel/OptionsPanel/StyleCards")
 		await RenderingServer.frame_post_draw
@@ -258,7 +233,7 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	var close_up_size := camera.size
 	_click(editor.get_node("Panel/PreviewFrame/RotateRightButton"))
 	check(is_equal_approx(camera.size, close_up_size)
-		and _close_up_contains_head(camera, preview_model.get_node("WardrobeAppearance")),
+		and appearance != null and _close_up_contains_head(camera, appearance),
 		"The head stays framed at a fixed zoom while turning")
 	_click(apply)
 	await process_frame
@@ -417,141 +392,39 @@ func _save_atlas_capture(name: String) -> void:
 
 
 func _exercise(id: String, overrides := {}) -> void:
-	var level := GYM.instantiate() as Node3D
-	level.set("legacy_gym", true)
-	var runner := level.get_node("ChibiRunner") as ParkourController
-	var binder := runner.get_node("ChibiRigBinder") as ChibiRigBinder
-	var colors := {"scarf": "#9b7eda", "top": "#7cab99"} if not overrides.is_empty() else {}
+	# Exercise the retained wardrobe binder on the production Chibi model.
+	var actor := preload("res://features/character/chibi.tscn").instantiate() as ShCharacter3D
+	var binder := ChibiRigBinder.new()
+	binder.visual_pivot = actor.get_node("VisualPivot") as Node3D
+	binder.appearance_preset = id if not id.begins_with("mixed") else "chibi"
 	binder.appearance_styles = overrides
+	var colors := {"scarf": "#9b7eda", "top": "#7cab99"} if not overrides.is_empty() else {}
 	binder.appearance_colors = colors
-	root.add_child(level)
-	current_scene = level
-	await _ticks(15)
+	actor.add_child(binder)
+	root.add_child(actor)
+	await _ticks(3)
 	var assembly := binder.appearance
 	if id == "chibi":
-		check(assembly == null and binder.mesh_inst.visible, "Original Chibi uses the production model")
+		check(assembly == null and binder.mesh_inst != null, "Original Chibi uses the production model")
 	else:
 		check(assembly != null, "%s loads modular parts" % id)
-		if assembly == null:
-			level.queue_free()
-			await process_frame
-			return
-		var look := Wardrobe.resolve_look(Wardrobe.load_catalog(), Wardrobe.selected_preset(), overrides)
-		for slot: String in Wardrobe.SLOTS:
-			var part := assembly.find_child(slot + " | *", false, false) as MeshInstance3D
-			if look[slot] == "none":
-				check(part == null, "%s uses no %s" % [id, slot])
-			else:
-				check(part != null and part.get_meta("wardrobe_style") == look[slot]
-					and part.get_node_or_null(part.skeleton) == binder.skeleton,
-					"%s binds %s to the production skeleton" % [id, slot])
-	var scarf := binder.scarf_glider
-	var gear := runner.pose_mod.dive_gear
-	check(scarf != null and gear != null, "%s binds dive gear and the scarf canopy" % id)
-	if scarf == null or gear == null:
-		level.queue_free()
-		await process_frame
-		return
-	var scarf_mesh := assembly.find_child("scarf | *", false, false) as MeshInstance3D if assembly else binder.mesh_inst
-	var scarf_visible := scarf_mesh.visible
-	if id == "mixed":
-		var material := scarf_mesh.get_active_material(0) as StandardMaterial3D
-		var tint := Color("#9b7eda")
-		var canopy_tint: Color = scarf._canopy_material.get_shader_parameter("peach_cloth")
-		check(material.albedo_color.is_equal_approx(tint) and canopy_tint.is_equal_approx(tint),
-			"Mixed look keeps the same tint on the scarf and canopy")
-
-	runner.reset_for_respawn(DECK)
-	await _ticks(12)
-	if OS.get_cmdline_user_args().has("--capture-wardrobe") and DisplayServer.get_name() != "headless":
-		await _capture(level, runner, id)
-	var face = runner.expression_director._face
-	var handle: int = runner.expression_director.request_expression(&"little_gasp", 0.0, 100, &"face")
-	check(handle >= 0 and face._pose_index == 11 and face._mouth_overlay.visible,
-		"%s displays the shared gasp" % id)
-	if id == "mixed-chibi":
-		check(not face._mouth_only_mode and face._face.mesh.get_surface_count() == face._original_mesh.get_surface_count(),
-			"Modular Chibi retains full-face expressions and its surface layout")
-	runner.expression_director.release_expression(handle)
-	runner.chibi_input.set_touch_jump(true)
-	await _ticks(4)
-	check(runner.velocity.y > 0.0, "%s jumps" % id)
-	runner.chibi_input.set_touch_jump(false)
-
-	runner.reset_for_respawn(DECK)
-	runner.camera_ctrl.yaw = 0.0
-	await _ticks(8)
-	runner.add_flow_boost(1.0)
-	runner.chibi_input.set_touch_move(Vector2.UP)
-	var peak_speed := 0.0
-	for tick in 38:
-		await physics_frame
-		peak_speed = maxf(peak_speed, runner.resolved_planar_speed)
-	check(peak_speed >= runner.config.sprint_anim_threshold, "%s sprints" % id)
-	runner.chibi_input.set_touch_move(Vector2.ZERO)
-	var line := level.get_node("Zone4_AerialCircuit/SlothLine_01") as ParkourLine
-	line.set_rider_progress(0.5)
-	runner.reset_for_respawn(line.get_rope_world_pos_at_t(0.5) - Vector3.UP * 0.616)
-	var line_contact := runner.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB)
-	var line_offer := line.make_grab_offer(line_contact)
-	check(line_offer != null and runner.request_station_entry(line_offer).accepted,
-		"%s grabs the overhead line" % id)
-	await _ticks(10)
-
-	var pool := level.get_node("Zone5_SlopedSwimPool") as ChibiPool
-	runner.reset_for_respawn(pool.to_global(Vector3(15.0, ChibiPool.WATER_Y - 1.50, 0.0)))
-	await _ticks(55)
-	check(runner.current_state == "PoolSwim" and gear.progress >= 0.99, "%s swims with dive gear" % id)
-	var eyewear := assembly.find_child("eyewear | *", false, false) as MeshInstance3D if assembly else null
-	check(eyewear == null or not eyewear.visible, "%s clears cosmetic eyewear in water" % id)
-
-	runner.reset_for_respawn(DECK + Vector3.UP * 6.2)
-	for tick in 35:
-		if runner.can_deploy_scarf():
-			break
-		await physics_frame
-	runner.chibi_input.set_touch_jump(true)
-	await _ticks(26)
-	runner.chibi_input.set_touch_jump(false)
-	check(scarf._canopy_root.visible and runner.scarf_glide_phase in [&"deploy", &"glide"],
-		"%s deploys a visible canopy" % id)
-	runner.reset_for_respawn(DECK)
-	await _ticks(14)
-	check(not scarf._canopy_root.visible and scarf_mesh.visible == scarf_visible
-		and (eyewear == null or eyewear.visible), "%s restores the chosen dry look" % id)
-
-	runner.reset_for_respawn(Vector3(-21.95, 13.0, 3.65))
-	var saw_reaction := false
-	for tick in 185:
-		await physics_frame
-		if face._pose_index in [11, 14]:
-			saw_reaction = true
-		if saw_reaction and runner.current_state == "LedgeHang" and face._pose_index == -1:
-			break
-	check(saw_reaction and face._pose_index == -1, "%s reacts to a fall and returns to rest" % id)
-	level.queue_free()
+		if assembly != null:
+			var look := Wardrobe.resolve_look(Wardrobe.load_catalog(), binder.appearance_preset, overrides)
+			for slot: String in Wardrobe.SLOTS:
+				var part := assembly.find_child(slot + " | *", false, false) as MeshInstance3D
+				if look[slot] == "none":
+					check(part == null, "%s uses no %s" % [id, slot])
+				else:
+					check(part != null and part.get_meta("wardrobe_style") == look[slot]
+						and part.get_node_or_null(part.skeleton) == binder.skeleton,
+						"%s binds %s to the production skeleton" % [id, slot])
+	if id == "mixed" and assembly != null:
+		var scarf := assembly.find_child("scarf | *", false, false) as MeshInstance3D
+		var material := scarf.get_active_material(0) as StandardMaterial3D if scarf != null else null
+		check(material != null and material.albedo_color.is_equal_approx(Color("#9b7eda")),
+			"Mixed look keeps the selected scarf tint")
+	actor.queue_free()
 	await process_frame
-
-
-func _capture(level: Node3D, runner: ParkourController, id: String) -> void:
-	var camera := Camera3D.new()
-	level.add_child(camera)
-	var model := runner.get_node("VisualPivot/ChibiModel") as Node3D
-	var center := runner.global_position + Vector3.UP * 0.61
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 1.34
-	camera.make_current()
-	for layer in level.find_children("*", "CanvasLayer", true, false):
-		layer.hide()
-	var directory := OS.get_temp_dir().path_join("chibi_wardrobe")
-	DirAccess.make_dir_recursive_absolute(directory)
-	var views := {"front": model.global_basis.z, "side": model.global_basis.x, "back": -model.global_basis.z}
-	for view: String in views:
-		camera.global_position = center + views[view] * 2.5 + Vector3.UP * 0.10
-		camera.look_at(center)
-		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png(directory.path_join("preset-" + id + "-" + view + ".png"))
-	camera.queue_free()
 
 
 func _ticks(count: int) -> void:

@@ -32,13 +32,10 @@ func _run() -> void:
 	current_scene = _level
 	await _frames(40)
 	_player = _level.get("player") as ChibiPlayer
-	var controller := _level.get("runner") as ParkourController
 	if _player != null:
 		_runner = _player.chibi
-	else:
-		_runner = controller as ParkourController
 	if not is_instance_valid(_runner):
-		printerr("FAIL missing Home actor: controller=", controller, " children=", _level.get_children())
+		printerr("FAIL missing Home actor: player=", _player, " children=", _level.get_children())
 		quit(1)
 		return
 	_view = _level.get("build_view")
@@ -360,12 +357,7 @@ func _check_roof() -> void:
 
 
 func _place(point: Vector3) -> void:
-	if _player != null:
-		_player.travel_to(Transform3D(_runner.global_basis, point + Vector3.UP * 0.05))
-	else:
-		(_runner as ParkourController).transition_to("Locomotion")
-		_runner.global_position = point + Vector3.UP * 0.05
-		_runner.velocity = Vector3.ZERO
+	_player.travel_to(Transform3D(_runner.global_basis, point + Vector3.UP * 0.05))
 	await _frames(20)
 
 
@@ -390,10 +382,7 @@ func _run_and_jump(ticks: int, done: Callable) -> bool:
 
 func _face(direction: Vector3) -> void:
 	var yaw := atan2(-direction.x, -direction.z)
-	if _player != null:
-		_player.orient_camera_to(Transform3D(Basis(Vector3.UP, yaw), _runner.global_position))
-	else:
-		(_runner as ParkourController).camera_ctrl.yaw = yaw
+	_player.orient_camera_to(Transform3D(Basis(Vector3.UP, yaw), _runner.global_position))
 
 
 func _tap_key(code: Key) -> void:

@@ -21,6 +21,7 @@ var _footprint_surface_meshes_by_rid: Dictionary = {}
 var _footprint_surface_receivers_by_mesh: Dictionary = {}
 var _footprint_surface_receivers: Array[RooftopFootprintReceiver] = []
 var _last_foot_tokens := [0, 0]
+var _free_foot_supports := [0, 0]
 
 
 func setup(session: Node3D, player: ChibiPlayer) -> void:
@@ -85,15 +86,23 @@ func _sample_contacts() -> Dictionary:
 
 
 func _physics_process(_delta: float) -> void:
-	if not is_instance_valid(_presenter) or _presenter.pose_receiver == null:
+	if not is_instance_valid(_presenter) or _presenter.pose_receiver == null or _presenter.pose_modifier == null:
 		return
 	var receiver := _presenter.pose_receiver
 	var slots := [ShSupportTarget.SLOT_LEFT_FOOT, ShSupportTarget.SLOT_RIGHT_FOOT]
 	for i in 2:
 		var slot: StringName = slots[i]
 		var target := receiver.slot_target(slot)
-		if target == null or not receiver.is_slot_loaded(slot) or target.source != ShSupportTarget.Source.GROUND:
+		if target == null:
 			_last_foot_tokens[i] = 0
+			_sample_free_foot_contact(i, slot)
+			continue
+		_free_foot_supports[i] = 0
+		if not receiver.is_slot_loaded(slot) or target.source != ShSupportTarget.Source.GROUND:
+			_last_foot_tokens[i] = 0
+			continue
+		if _player.chibi.snapshot().speed < 0.25:
+			_last_foot_tokens[i] = target.token
 			continue
 		var measured := _presenter.pose_modifier.measure_slot_contact_world(slot)
 		if not measured.get("valid", false):
@@ -119,8 +128,48 @@ func _physics_process(_delta: float) -> void:
 			hit.position, hit.normal, -contact.basis.z, support, target.support_rid)
 
 
+# Flat travel leaves the feet in their animation poses. Observe the sole
+# crossing the ground instead of requiring an IK lock for a footprint.
+func _sample_free_foot_contact(index: int, slot: StringName) -> void:
+	if not is_instance_valid(_player) or not _player.chibi.is_on_floor():
+		_free_foot_supports[index] = 0
+		return
+	var motion := _player.chibi.snapshot()
+	if not motion.grounded or motion.speed < 0.25 or motion.sliding or motion.rolling:
+		_free_foot_supports[index] = 0
+		return
+	var measured := _presenter.pose_modifier.measure_slot_contact_world(slot)
+	if not measured.get("valid", false):
+		_free_foot_supports[index] = 0
+		return
+	var sole: Vector3 = measured.position
+	var query := PhysicsRayQueryParameters3D.create(
+		sole + Vector3.UP * 0.035, sole - Vector3.UP * 0.075,
+		_player.chibi.collision_mask, [_player.chibi.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or not hit.get("collider") is CollisionObject3D:
+		_free_foot_supports[index] = 0
+		return
+	var normal: Vector3 = hit.normal
+	var point: Vector3 = hit.position
+	var clearance := (sole - point).dot(normal)
+	var support := hit.collider as CollisionObject3D
+	var support_id := support.get_instance_id()
+	# Keep a contact latched until the sole lifts. This prevents repeated
+	# stamps while the same foot is down.
+	if clearance > 0.055 or normal.y < 0.35:
+		_free_foot_supports[index] = 0
+		return
+	if clearance < -0.03 or clearance > 0.035 or _free_foot_supports[index] == support_id:
+		return
+	_free_foot_supports[index] = support_id
+	_on_ground_footstep_planted(&"foot_l" if index == 0 else &"foot_r",
+		point, normal, motion.facing, support, support.get_rid())
+
+
 func clear_footprints() -> void:
 	_last_foot_tokens = [0, 0]
+	_free_foot_supports = [0, 0]
 	_clear_rooftop_footprints()
 
 

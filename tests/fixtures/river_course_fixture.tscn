@@ -2,7 +2,7 @@
 
 [ext_resource type="PackedScene" path="res://tests/fixtures/shared_course/terrain.tscn" id="2_terrain"]
 [ext_resource type="Shader" uid="uid://cgg61fsdlfvee" path="res://tests/fixtures/shared_course/creek_displacement_buffer.gdshader" id="3_p7nqs"]
-[ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="3_runner"]
+[ext_resource type="PackedScene" path="res://features/character/chibi_player.tscn" id="3_runner"]
 [ext_resource type="PackedScene" path="res://features/water/water_body_3d.tscn" id="28_water_body"]
 [ext_resource type="PackedScene" uid="uid://mgwgd511ppvh" path="res://assets/environment/woodland/boulder_variants/bank_boulder.glb" id="boulder_bank_boulder"]
 [ext_resource type="PackedScene" uid="uid://b3qleuhl6uwqj" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="boulder_olive_cushion"]
@@ -304,7 +304,7 @@ speed = 0.25
 [node name="SafeSpawn" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.08, 34)
 
-[node name="ChibiRunner" parent="." instance=ExtResource("3_runner")]
+[node name="Player" parent="." instance=ExtResource("3_runner")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.08, 34)
 
 [node name="WaterRocks" type="Node3D" parent="."]

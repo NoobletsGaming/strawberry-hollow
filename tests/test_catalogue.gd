@@ -170,16 +170,10 @@ func _climb_from_bench() -> void:
 
 func _place_actor(at: Vector3, yaw := 0.0) -> CharacterBody3D:
 	var player := _level.get("player") as ChibiPlayer
-	if player != null:
-		var pose := Transform3D(Basis(Vector3.UP, yaw), at)
-		player.travel_to(pose)
-		player.orient_camera_to(pose)
-		return player.chibi
-	var runner := _level.get("runner") as ParkourController
-	runner.global_position = at
-	runner.velocity = Vector3.ZERO
-	runner.camera_ctrl.yaw = yaw
-	return runner
+	var pose := Transform3D(Basis(Vector3.UP, yaw), at)
+	player.travel_to(pose)
+	player.orient_camera_to(pose)
+	return player.chibi
 
 
 func _check(def_id: StringName, owner: int, surface: StringName, at: Vector2, yaw := 0.0) -> String:

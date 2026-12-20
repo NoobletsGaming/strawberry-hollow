@@ -2,7 +2,7 @@ extends "res://tests/sandboxed_test.gd"
 
 const CHIBI_PLAYER_SCENE := preload("res://features/character/chibi_player.tscn")
 const STRAWBERRY_PICKUP_SCENE := preload("res://features/items/strawberry/strawberry_pickup.tscn")
-const COMPARISON_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 const RunnerWindField3D := preload("res://features/runner/movement/wind_field_3d.gd")
 
@@ -35,7 +35,7 @@ func _run() -> void:
 	await _test_absent_services()
 	await _test_pickup_carry_and_world_events()
 	await _test_wind_adapter()
-	await _test_repeated_comparison_gym_mounts()
+	await _test_repeated_gym_mounts()
 	if _failures.is_empty():
 		print("PASS chibi character adapters")
 		quit(0)
@@ -63,7 +63,7 @@ func _test_absent_services() -> void:
 	root.queue_free()
 	await process_frame
 	await process_frame
-	_check(not read_view.is_available(), "read view should become unavailable after scene free")
+	_check(read_view != null and not read_view.is_available(), "read view should become unavailable after scene free")
 
 
 func _test_pickup_carry_and_world_events() -> void:
@@ -166,21 +166,23 @@ func _test_wind_adapter() -> void:
 	await process_frame
 
 
-func _test_repeated_comparison_gym_mounts() -> void:
+func _test_repeated_gym_mounts() -> void:
 	for mount_index in 2:
-		var gym := COMPARISON_GYM_SCENE.instantiate()
+		var gym := GYM_SCENE.instantiate()
+		var session: Node
 		self.root.add_child(gym)
 		await _step_ticks(6)
+		session = gym.get_node("AdaptiveSession")
 		_check(gym.get("world_session") != null, "mount %d should open LivingWorld session" % mount_index)
-		_check(gym.get("pickup_adapter") != null and gym.get("pickup_adapter").is_bound(), "mount %d should bind pickup adapter" % mount_index)
-		_check(gym.get("carry_adapter") != null and gym.get("carry_adapter").is_bound(), "mount %d should bind carry adapter" % mount_index)
-		_check(gym.get("wind_adapter") != null and gym.get("wind_adapter").is_bound(), "mount %d should bind wind adapter" % mount_index)
-		var read_view: ChibiActorReadView = gym.call("get_actor_read_view")
+		_check(session.get("pickup_adapter") != null and session.get("pickup_adapter").is_bound(), "mount %d should bind pickup adapter" % mount_index)
+		_check(session.get("carry_adapter") != null and session.get("carry_adapter").is_bound(), "mount %d should bind carry adapter" % mount_index)
+		_check(session.get("wind_adapter") != null and session.get("wind_adapter").is_bound(), "mount %d should bind wind adapter" % mount_index)
+		var read_view: ChibiActorReadView = session.call("get_actor_read_view")
 		_check(read_view != null and read_view.is_available(), "mount %d should expose live read view" % mount_index)
 		gym.queue_free()
 		await process_frame
 		await process_frame
-		_check(not read_view.is_available(), "mount %d read view should clear after scene unload" % mount_index)
+		_check(read_view != null and not read_view.is_available(), "mount %d read view should clear after scene unload" % mount_index)
 
 
 func _build_test_floor() -> Node3D:

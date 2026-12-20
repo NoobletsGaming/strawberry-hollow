@@ -17,6 +17,8 @@ var _bound_runner_id := 0
 
 
 func bind(level_root: Node, runner: Node3D) -> void:
+	if not runner is ChibiPlayer:
+		runner = null
 	_level_ref = weakref(level_root) if is_instance_valid(level_root) else null
 	_runner_ref = weakref(runner) if is_instance_valid(runner) else null
 	_read_view = runner.call("get_read_view") as RefCounted if is_instance_valid(runner) else null
@@ -116,16 +118,8 @@ func commit_destination(destination: Vector3) -> bool:
 	var runner := _live_runner()
 	var body := _body(runner)
 	var yaw := body.global_rotation.y
-	if runner is ChibiPlayer:
-		(runner as ChibiPlayer).travel_to(Transform3D(Basis(Vector3.UP, yaw), destination))
-		(runner as ChibiPlayer).orient_camera_to(body.global_transform)
-	else:
-		var legacy := runner as ParkourController
-		legacy.reset_for_respawn(destination)
-		legacy.global_rotation = Vector3(0.0, yaw, 0.0)
-		legacy.reset_physics_interpolation()
-		if legacy.camera_ctrl != null:
-			legacy.camera_ctrl.reset_after_teleport()
+	(runner as ChibiPlayer).travel_to(Transform3D(Basis(Vector3.UP, yaw), destination))
+	(runner as ChibiPlayer).orient_camera_to(body.global_transform)
 	return true
 
 
@@ -185,11 +179,8 @@ func _standing_shape_data() -> Dictionary:
 		var capsule := standing_shape as CapsuleShape3D
 		radius = capsule.radius
 		var standing_height := capsule.height
-		if runner is ChibiPlayer:
-			standing_height = (runner as ChibiPlayer).get_read_view().get_standing_height() \
-				/ maxf(_body(runner).global_basis.y.length(), 0.0001)
-		elif runner is ParkourController and (runner as ParkourController).config != null:
-			standing_height = (runner as ParkourController).config.capsule_height
+		standing_height = (runner as ChibiPlayer).get_read_view().get_standing_height() \
+			/ maxf(_body(runner).global_basis.y.length(), 0.0001)
 		capsule.height = maxf(standing_height, capsule.radius * 2.0)
 		return {
 			"ok": true,
@@ -240,9 +231,7 @@ func _live_level() -> Node:
 
 
 func _body(runner: Node3D) -> CharacterBody3D:
-	if runner is ChibiPlayer:
-		return (runner as ChibiPlayer).chibi
-	return runner as CharacterBody3D
+	return (runner as ChibiPlayer).chibi
 
 
 func _collision_shape(runner: Node3D) -> CollisionShape3D:

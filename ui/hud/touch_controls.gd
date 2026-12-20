@@ -5,7 +5,6 @@ extends CanvasLayer
 
 const Circle := preload("res://ui/hud/touch_control_circle.gd")
 const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
-const DEBUGGER_SCENE := preload("res://addons/godot_state_charts/utilities/state_chart_debugger.tscn")
 const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const SYSTEM_BACK_INTERVAL := 0.2
@@ -31,7 +30,6 @@ const LAN_TRANSFER_OFFER_DIALOG_PATH := "res://ui/hud/lan_transfer_offer_dialog.
 const MAIN_MENU_SCRIPT_PATH := "res://ui/menu/scripts/main_menu.gd"
 
 @export var chibi_input: ChibiInput
-@export var state_chart: StateChart
 
 var touch_visible := false
 var menu_open := false
@@ -102,8 +100,6 @@ var _lan_transfer_offer_dialog: Control
 var _lan_transfer_offer_opened_menu := false
 var _lan_multiplayer_active := false
 var _recapture_after_focus := false
-var _status_label: Label
-var _state_debugger: Control
 var _stick: Circle
 var _circles: Dictionary[int, Circle] = {}
 var _owners: Dictionary[int, int] = {}
@@ -155,7 +151,6 @@ func _ready() -> void:
 	_circles[Role.EXPRESSIONS].tooltip_text = "Open Expressions"
 	_set_accessibility_label(_circles[Role.EXPRESSIONS], "Open Expressions")
 	_build_console_touch_button()
-	_build_debugger()
 	_build_menu()
 	_hotbar_hud = HotbarHUD.new()
 	_hotbar_hud.name = "InventoryHotbarHUD"
@@ -198,7 +193,12 @@ func bind_adaptive_player(player: ChibiPlayer, pickup: ChibiPickupAdapter = null
 		bind_player_inventory(pickup.inventory, pickup.hotbar)
 		pickup.pickup_availability_changed.connect(set_pickup_available)
 		pickup.pickup_rejected.connect(show_pickup_rejected)
-	setup_console(player)
+	var director := player.chibi.get_node_or_null("ExpressionDirector")
+	if director == null:
+		director = preload("res://features/runner/expressions/scripts/expression_director.gd").new()
+		director.name = "ExpressionDirector"
+		player.chibi.add_child(director)
+	setup_expression_picker(player.chibi)
 	set_touch_visible(touch_visible)
 
 
@@ -210,7 +210,7 @@ func setup_expression_picker(player: Node) -> void:
 	_expression_picker = EmojiPicker.new()
 	_expression_picker.name = "EmojiPicker"
 	add_child(_expression_picker)
-	_expression_picker.setup(player, self)
+	_expression_picker.setup(player, self, chibi_input)
 	setup_console(player)
 	try_bind_level_map_from_runner.call_deferred(player)
 	_sync_visibility()
@@ -311,7 +311,7 @@ func handle_console_system_back() -> bool:
 ## Call when another modal world surface consumes system Back before it closes.
 ## This keeps Android's duplicate ui_cancel from opening Pause afterwards.
 func guard_system_back() -> void:
-	if is_instance_valid(_system_back_guard) and _system_back_guard.is_stopped():
+	if is_instance_valid(_system_back_guard):
 		_system_back_guard.start()
 
 
@@ -399,22 +399,6 @@ func _build_console_touch_button() -> void:
 	_console_touch_button.hide()
 	_console_touch_button.pressed.connect(_on_console_touch_pressed)
 	_root.add_child(_console_touch_button)
-
-
-func _build_debugger() -> void:
-	_status_label = Label.new()
-	_status_label.name = "StateReadout"
-	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_status_label.add_theme_color_override("font_outline_color", Circle.INK)
-	_status_label.add_theme_constant_override("outline_size", 4)
-	_status_label.hide()
-	_root.add_child(_status_label)
-
-	_state_debugger = DEBUGGER_SCENE.instantiate() as Control
-	_state_debugger.hide()
-	_root.add_child(_state_debugger)
-	_state_debugger.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	bind_state_chart(state_chart)
 
 
 func _build_menu() -> void:
@@ -532,7 +516,6 @@ func _prepare_journal() -> void:
 		_journal.resume_requested.connect(set_menu_open.bind(false))
 		_journal.quit_to_main_menu_requested.connect(_quit_to_main_menu, CONNECT_DEFERRED)
 		_journal.toggle_touch_requested.connect(func() -> void: set_touch_visible(not touch_visible))
-		_journal.toggle_inspector_requested.connect(_toggle_state_debugger)
 		_journal.lan_hosting_requested.connect(lan_hosting_requested.emit)
 		_journal.lan_change_region_requested.connect(lan_change_region_requested.emit)
 		_journal.lan_transfer_response_requested.connect(lan_transfer_response_requested.emit)
@@ -858,12 +841,7 @@ func _layout() -> void:
 	var expressions_diameter := 64.0
 	var expressions_center := gear_center + Vector2(0.0, 36.0 + 16.0 + expressions_diameter * 0.5) * _layout_scale
 	_place_circle(_circles[Role.EXPRESSIONS], expressions_center, expressions_diameter)
-	_status_label.position = _bounds.position + Vector2(16, 16)
 	_position_chunk_unavailable_alert()
-	var inspector_width := minf(350.0, _bounds.size.x * 0.46)
-	var inspector_height := minf(298.0, _bounds.size.y * 0.43)
-	_state_debugger.position = Vector2(corner.x - inspector_width - 16.0, _bounds.position.y + 96.0)
-	_state_debugger.size = Vector2(inspector_width, inspector_height)
 	if _console_touch_button != null:
 		_console_touch_button.size = Vector2(128.0, 48.0) * _layout_scale
 		_console_touch_button.position = Vector2(
@@ -875,14 +853,6 @@ func _layout() -> void:
 func _place_circle(circle: Circle, center: Vector2, diameter: float) -> void:
 	circle.size = Vector2.ONE * diameter * _layout_scale
 	circle.position = center - circle.size * 0.5
-
-
-func bind_state_chart(chart: StateChart) -> void:
-	state_chart = chart
-	if _state_debugger != null and state_chart != null:
-		var was_visible := _state_debugger.visible
-		_state_debugger.call("debug_node", state_chart)
-		_state_debugger.visible = was_visible
 
 
 func set_touch_visible(show_controls: bool) -> void:
@@ -1050,24 +1020,12 @@ func _position_chunk_unavailable_alert() -> void:
 	_chunk_unavailable_alert.size = Vector2(maxf(180.0, minf(330.0, _bounds.size.x - 32.0)), 70.0)
 
 
-func _toggle_state_debugger() -> void:
-	if not OS.get_cmdline_user_args().has("--debug-menu"):
-		return
-	_state_debugger.visible = not _state_debugger.visible
-	_status_label.visible = _state_debugger.visible
-	_refresh_menu_labels()
-
-
 func _refresh_menu_labels() -> void:
 	if _journal != null:
-		_journal.set_hud_state(touch_visible, _state_debugger.visible)
+		_journal.set_hud_state(touch_visible)
 
 
 func update_hud(state_name: String, flow_level: float, speed_mps: float, scarf_available: bool = false, scarf_active: bool = false) -> void:
-	if _status_label == null:
-		return
-	if _status_label.visible:
-		_status_label.text = "%s  ·  Flow %d%%  ·  %.1f m/s" % [state_name, roundi(flow_level * 100.0), speed_mps]
 	if scarf_active and not _scarf_active and _has_normal_jump_action(state_name) and _owners.values().has(Role.JUMP) and is_instance_valid(chibi_input):
 		# Keep the owning finger attached to Jump until it lifts, but cancel its held/queued input.
 		# It cannot also trigger the newly displayed Drop action when the finger lifts.
@@ -1170,6 +1128,12 @@ func set_world_modal(active: bool, handles_system_back: bool = false) -> void:
 		_close_console_editor()
 	_world_modal = active
 	_world_modal_handles_system_back = active and handles_system_back
+	if _world_modal_handles_system_back:
+		if not _owns_quit_on_back:
+			_prior_quit_on_back = get_tree().quit_on_go_back
+			_owns_quit_on_back = true
+			_quit_policy_tree = get_tree()
+		get_tree().quit_on_go_back = false
 	_reset_touches()
 	if active and is_instance_valid(_expression_picker):
 		_expression_picker.close_picker()
@@ -1371,9 +1335,6 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"toggle_touch"):
 		set_touch_visible(not touch_visible)
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"toggle_state_debug"):
-		_toggle_state_debugger()
-		get_viewport().set_input_as_handled()
 	elif menu_open:
 		if event is InputEventScreenTouch or event is InputEventScreenDrag:
 			get_viewport().set_input_as_handled()
@@ -1438,8 +1399,6 @@ func _role_at(point: Vector2) -> int:
 	for prompt: Control in get_tree().get_nodes_in_group(&"touch_prompts"):
 		if prompt.get_global_rect().grow(16.0).has_point(point):
 			return Role.NONE
-	if _state_debugger.visible and _state_debugger.get_global_rect().has_point(point):
-		return Role.NONE
 	for role in ACTION_ROLES:
 		if _circles[role].contains_point(point):
 			return role

@@ -48,7 +48,7 @@ var _daylight := 1.0
 var _preview_active := false
 var _preview_hour := 0.0
 var _preview_phase := 0.5
-var _camera_ctrl: ChibiCameraController
+var _camera_ctrl: Node
 
 
 func _ready() -> void:
@@ -106,20 +106,20 @@ static func find_for(viewport: Viewport) -> WorldSky:
 # The level owns the runner components and passes only the references this
 # shared feature needs. No runner search is used here, so multiple worlds can
 # bind their own camera and input surfaces deterministically.
-func bind_level(camera_ctrl: ChibiCameraController, chibi_input: ChibiInput,
+func bind_level(camera_ctrl: Node, chibi_input: ChibiInput,
 		touch_hud: TouchControlsHUD) -> void:
-	if is_instance_valid(_camera_ctrl) and _camera_ctrl != camera_ctrl:
+	if is_instance_valid(_camera_ctrl) and _camera_ctrl != camera_ctrl and _camera_ctrl.has_method("sync_water_ambient_lighting"):
 		var previous_sync := Callable(_camera_ctrl, &"sync_water_ambient_lighting")
 		if lighting_changed.is_connected(previous_sync):
 			lighting_changed.disconnect(previous_sync)
 	_camera_ctrl = camera_ctrl
-	if is_instance_valid(_camera_ctrl):
+	if is_instance_valid(_camera_ctrl) and _camera_ctrl.has_method("sync_water_ambient_lighting"):
 		call_deferred("_connect_camera_lighting", _camera_ctrl)
 	if OS.get_cmdline_user_args().has("--debug-menu"):
 		call_deferred("_add_debug_preview", chibi_input, touch_hud)
 
 
-func _connect_camera_lighting(camera_ctrl: ChibiCameraController) -> void:
+func _connect_camera_lighting(camera_ctrl: Node) -> void:
 	if not is_instance_valid(camera_ctrl) or camera_ctrl != _camera_ctrl:
 		return
 	var sync := Callable(camera_ctrl, &"sync_water_ambient_lighting")

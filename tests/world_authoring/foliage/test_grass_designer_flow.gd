@@ -161,11 +161,11 @@ func _return_to_atlas(world_id: String) -> bool:
 	if not _check(reopened != null and bool(reopened.call("is_publication_ready")),
 			"Saved grass world publishes again through the normal loader"):
 		return false
-	var runner := reopened.get("runner") as Node
+	var runner := reopened.get("runner") as ChibiPlayer
 	var deadline := Time.get_ticks_msec() + 12000
-	while Time.get_ticks_msec() < deadline and not bool(runner.call("is_on_floor")):
+	while Time.get_ticks_msec() < deadline and not runner.get_read_view().is_grounded():
 		await physics_frame
-	if not _check(bool(runner.call("is_on_floor")), "Chibi grounds on reopened terrain"):
+	if not _check(runner.get_read_view().is_grounded(), "Chibi grounds on reopened terrain"):
 		return false
 	if not _check(_normalized_grass(_grass_flow_records(reopened)) == _normalized_grass(_saved_grass),
 			"Reopened world retains exact grass records"):

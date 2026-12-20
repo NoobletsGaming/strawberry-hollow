@@ -9,7 +9,7 @@ extends SceneTree
 ## of that lip, facing it. Then hold W and press Jump to catch.
 ## F8 toggles slow motion (quarter speed).
 
-const GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const LEDGE_SIZE := Vector3(4.5, 1.65, 2.5)
 ## Run-up from the lip face: close enough that a standing jump catches it.
 const START_GAP := 0.6

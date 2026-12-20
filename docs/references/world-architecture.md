@@ -77,9 +77,7 @@ The project retired the prototype save format without migration. General durable
 ## Existing Chibi seams
 
 - A level controller can pass a level-owned area heading through `TouchControlsHUD.bind_journal_level_progress()`.
-- `ParkourController` owns a per-actor inventory and six shortcuts. Gear, the gameplay hotbar, and carry visuals read those records. A world pickup offers its items to the actor inventory, subtracts the accepted count, and reports the accepted pickup.
-- `ParkourController` owns motion and exposes typed request methods such as `request_jump()`. Keep movement state transitions and physics inside that controller.
-- `ExpressionDirector` owns request handles, priority arbitration, and timed release for runner expressions. The shared local-player HUD exposes [Expressions](../gameplay/expressions.md) and sends choices to that player's director. Playable maps receive the picker through that HUD.
+- The destination session binds inventory and presentation to the local Adaptive player. The character owns motion and exposes accepted movement through its read view.
 - `WorldSession` (`addons/sh_sim`) is the loaded world session. `LivingWorld.open()` creates it as a child of each level root, the level hands it down with `bind_world_session()`, and it is freed with the level on any scene change. It saves with reason `level_exit` when it leaves the tree. See the [sh_sim README](../../addons/sh_sim/README.md).
 - `WorldEvents` is the loaded world's scoped event bus (`addons/sh_events`), owned by the session's `WorldEventsService` and released with the level. It carries typed announcements such as `item_picked_up` and `plant_bloomed`. See [living world: the event bus](../../features/living_world/README.md#the-event-bus).
 - `GameSettings` is an app-lifetime Autoload for preferences and wardrobe records. Do not put per-world mutable state there just because it is globally reachable.

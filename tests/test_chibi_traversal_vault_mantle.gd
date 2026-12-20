@@ -5,7 +5,7 @@ extends "res://tests/sandboxed_test.gd"
 ## - VaultBar_High: two-hand pull-up Mantle (stands on top of bar)
 ## - LedgeFlat_180: jump-reach Ledge Catch & Hang, then W + Jump climb-up onto top
 
-const GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 
 var _checks: int = 0
 var _failures: int = 0

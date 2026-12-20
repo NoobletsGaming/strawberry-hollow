@@ -141,199 +141,24 @@ func _run() -> void:
 			_fail("Required clip bone tracks do not resolve against fitted bones: " + clip_name)
 			return
 
-	var level_scene := load("res://levels/rooftop_gym/rooftop_parkour_gym.tscn") as PackedScene
-	if level_scene == null:
-		_fail("Could not load Rooftop Gym.")
+	# These source-art fixtures target the production GLB rig. Adaptive uses
+	# a different skeleton. Live character fitting is tracked under #224.
+	print("Wardrobe asset check passed. Live Adaptive fitting is outside this check.")
+	if DisplayServer.get_name() == "headless":
+		model.free()
+		quit()
 		return
-	var level := level_scene.instantiate() as Node3D
-	var player := level.get_node_or_null("ChibiRunner") as ParkourController
-	if player == null:
-		_fail("ChibiRunner was not found in Rooftop Gym.")
-		return
-	var visual_pivot := player.get_node_or_null("VisualPivot") as Node3D
-	var old_model := visual_pivot.get_node_or_null("ChibiModel") as Node3D if visual_pivot != null else null
-	if visual_pivot == null or old_model == null:
-		_fail("The normal runner VisualPivot/ChibiModel binding point was not found.")
-		return
-	var authored_model_transform := old_model.transform
-	var authored_model_index := old_model.get_index()
-	visual_pivot.remove_child(old_model)
-	old_model.free()
-	model.name = "ChibiModel"
-	model.transform = authored_model_transform
-	visual_pivot.add_child(model)
-	visual_pivot.move_child(model, authored_model_index)
-
+	var level := Node3D.new()
 	root.add_child(level)
 	current_scene = level
-	for _frame in 20:
-		await physics_frame
-
-	var binder := player.get_node_or_null("ChibiRigBinder") as ChibiRigBinder
-	var skeleton := binder.skeleton if binder != null else null
-	var anim_player := binder.anim_player if binder != null else null
-	var bound_mesh := binder.mesh_inst if binder != null else null
-	var anim_tree := player.get_node_or_null("AnimationTree") as AnimationTree
-	var expected_first_mesh := _find_type(model, "MeshInstance3D") as MeshInstance3D
-	if binder == null or skeleton != mixed_skeleton or anim_player != mixed_anim or bound_mesh != expected_first_mesh or anim_tree == null:
-		_fail("Normal ChibiRigBinder did not select the mixed fitted skeleton and merged AnimationPlayer.")
-		return
-	if not anim_tree.active:
-		_fail("Gameplay AnimationTree did not activate on the mixed rig.")
-		return
-	var playback := anim_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
-	var anim_ctrl := player.anim_ctrl as ChibiAnimController
-	if playback == null or anim_ctrl == null:
-		_fail("Normal ChibiAnimController did not bind the AnimationTree.")
-		return
-	var missing_runtime: Array[String] = []
-	var root_sm := anim_tree.tree_root as AnimationNodeStateMachine
-	for state_key in ChibiAnimController.STATE_TO_ANIM:
-		var clip_name: String = ChibiAnimController.STATE_TO_ANIM[state_key]
-		if not mixed_anim.has_animation(clip_name) or not root_sm.has_node(state_key):
-			missing_runtime.append(state_key + "→" + clip_name)
-	print("Normal gameplay state coverage gaps: ", missing_runtime)
-	if not missing_runtime.is_empty():
-		_fail("Merged production library still leaves gameplay states unavailable.")
-		return
-
-	var scarf_glider := binder.scarf_glider
-	var scarf_surface := int(scarf_glider.get("_body_scarf_surface")) if scarf_glider != null else -1
-	print("Binder mesh is canonical first mesh: ", bound_mesh == expected_first_mesh, " | mesh name: ", bound_mesh.name if bound_mesh != null else "null")
-	print("Scarf glider attached to first mesh: ", scarf_glider != null,
-		" | body scarf material surface: ", scarf_surface)
-	if not shaun_review and (scarf_glider == null or scarf_surface < 0):
-		_fail("Scarf stow/glide surface did not bind.")
-		return
-
-	if "--shaun-preview" in OS.get_cmdline_user_args() or "--jade-preview" in OS.get_cmdline_user_args():
-		var review = preload("res://tools/wardrobe/capture_character.gd").new()
-		quit(await review.capture(self, level, player, model, "Shaun" if shaun_review else "Jade"))
-		return
-
-	# Exercise normal gameplay locomotion and its live sprint blend through ChibiInput.
-	player.reset_for_respawn(Vector3(4.0, 0.06, 21.0))
-	player.camera_ctrl.yaw = 0.0
-	player.add_flow_boost(1.0)
-	player.chibi_input.set_touch_move(Vector2(0.0, -1.0))
-	var start_position := player.global_position
-	for _frame in 40:
-		await physics_frame
-	player.chibi_input.set_touch_move(Vector2.ZERO)
-	var sprint_blend := float(anim_tree.get("parameters/LocomotionGait/Strides/blend_position"))
-	var sprint_speed := player.resolved_planar_speed
-	print("Sprint movement: runner state=", player.current_state, " | animation node=", playback.get_current_node(),
-		" | speed=%.3f m/s" % sprint_speed, " | sprint blend=%.3f" % sprint_blend,
-		" | traveled=%.3f m" % start_position.distance_to(player.global_position))
-	if player.current_state != "Locomotion" or playback.get_current_node() != &"LocomotionGait":
-		_fail("Gameplay runner left locomotion during sprint proof.")
-		return
-	if sprint_speed < player.config.sprint_anim_threshold or sprint_blend < 0.5:
-		_fail("Gameplay movement did not reach the real sprint animation blend.")
-		return
-	if start_position.distance_to(player.global_position) < 0.5:
-		_fail("Gameplay runner did not move during sprint proof.")
-		return
-
-	# Mount the real rooftop SlothLine and drive gameplay input through stop and reversals.
-	var sloth_line := level.get_node_or_null("Zone4_AerialCircuit/SlothLine_01") as ParkourLine
-	if sloth_line == null:
-		_fail("Rooftop SlothLine_01 was not found.")
-		return
-	sloth_line.notify_rider_release()
-	sloth_line._current_sag = sloth_line.rest_sag
-	sloth_line._sag_vel = 0.0
-	sloth_line.clear_capture_candidates()
-	sloth_line.set_rider_progress(0.5)
-	sloth_line._update_rope_visual()
-	var rope_mid := sloth_line.get_rope_world_pos_at_t(0.5)
-	player.reset_for_respawn(rope_mid - Vector3.UP * 0.616)
-	var line_contact := player.capture_station_contact(ParkourStationContact.Opportunity.AIRBORNE_GRAB)
-	var line_offer := sloth_line.make_grab_offer(line_contact)
-	if line_offer == null or not player.request_station_entry(line_offer).accepted \
-		or player.current_state != "RopeLine":
-		_fail("Gameplay runner failed to enter the real overhead SlothLine hang.")
-		return
-
-	var left_hand := skeleton.find_bone("hand_l")
-	var right_hand := skeleton.find_bone("hand_r")
-	var left_shoulder := skeleton.find_bone("upperarm_l")
-	var right_shoulder := skeleton.find_bone("upperarm_r")
-	var head := skeleton.find_bone("head")
-	var hang_metrics := {
-		"min_left_delta": INF,
-		"min_right_delta": INF,
-		"max_left_delta": -INF,
-		"max_right_delta": -INF,
-		"samples": 0,
-	}
-	var sample_pose := func() -> void:
-		if player.current_state != "RopeLine":
-			return
-		var skel_world := skeleton.global_transform
-		var left_y := (skel_world * skeleton.get_bone_global_pose(left_hand)).origin.y
-		var right_y := (skel_world * skeleton.get_bone_global_pose(right_hand)).origin.y
-		var left_shoulder_y := (skel_world * skeleton.get_bone_global_pose(left_shoulder)).origin.y
-		var right_shoulder_y := (skel_world * skeleton.get_bone_global_pose(right_shoulder)).origin.y
-		var left_delta := left_y - left_shoulder_y
-		var right_delta := right_y - right_shoulder_y
-		hang_metrics["min_left_delta"] = minf(float(hang_metrics["min_left_delta"]), left_delta)
-		hang_metrics["min_right_delta"] = minf(float(hang_metrics["min_right_delta"]), right_delta)
-		hang_metrics["max_left_delta"] = maxf(float(hang_metrics["max_left_delta"]), left_delta)
-		hang_metrics["max_right_delta"] = maxf(float(hang_metrics["max_right_delta"]), right_delta)
-		hang_metrics["samples"] = int(hang_metrics["samples"]) + 1
-	skeleton.skeleton_updated.connect(sample_pose)
-
-	for step in 55:
-		if step < 15:
-			player.chibi_input.set_touch_move(Vector2(0.0, -1.0))
-		elif step < 20:
-			player.chibi_input.set_touch_move(Vector2.ZERO)
-		elif step < 40:
-			player.chibi_input.set_touch_move(Vector2(0.0, 1.0))
-		else:
-			player.chibi_input.set_touch_move(Vector2(0.0, -1.0))
-		await physics_frame
-	player.chibi_input.set_touch_move(Vector2.ZERO)
-	for _frame in 4:
-		await physics_frame
-	if skeleton.skeleton_updated.is_connected(sample_pose):
-		skeleton.skeleton_updated.disconnect(sample_pose)
-
-	var sample_count := int(hang_metrics["samples"])
-	var min_left_delta := float(hang_metrics["min_left_delta"])
-	var min_right_delta := float(hang_metrics["min_right_delta"])
-	var max_left_delta := float(hang_metrics["max_left_delta"])
-	var max_right_delta := float(hang_metrics["max_right_delta"])
-	var hang_node := playback.get_current_node()
-	var left_final_y := (skeleton.global_transform * skeleton.get_bone_global_pose(left_hand)).origin.y
-	var right_final_y := (skeleton.global_transform * skeleton.get_bone_global_pose(right_hand)).origin.y
-	var left_shoulder_final_y := (skeleton.global_transform * skeleton.get_bone_global_pose(left_shoulder)).origin.y
-	var right_shoulder_final_y := (skeleton.global_transform * skeleton.get_bone_global_pose(right_shoulder)).origin.y
-	var head_to_rope := (skeleton.global_transform * skeleton.get_bone_global_pose(head)).origin.y \
-		- sloth_line.get_rope_world_pos_at_t(clampf(player._line_distance / player._line_length, 0.0, 1.0)).y
-	print("Hang movement: runner state=", player.current_state, " | animation node=", hang_node, " | applied pose samples=", sample_count)
-	print("World hand-minus-upperarm: left final=%.3f m (minimum %.3f), right final=%.3f m (minimum %.3f)" % [
-		left_final_y - left_shoulder_final_y, min_left_delta,
-		right_final_y - right_shoulder_final_y, min_right_delta
-	])
-	print("World hand clearance envelope over %d applied poses: left=[%.3f, %.3f] m, right=[%.3f, %.3f] m" % [
-		sample_count, min_left_delta, max_left_delta, min_right_delta, max_right_delta
-	])
-	print("World head-to-rope: %.3f m" % head_to_rope)
-	if player.current_state != "RopeLine" or hang_node != &"RopeHang":
-		_fail("Overhead hang did not use the gameplay RopeHang animation state.")
-		return
-	if sample_count < 15:
-		_fail("Too few live skeleton poses were sampled during overhead hang.")
-		return
-	var hands_above := left_final_y > left_shoulder_final_y and right_final_y > right_shoulder_final_y
-	if not hands_above or minf(min_left_delta, min_right_delta) <= 0.0:
-		_fail("Hands fell below shoulders during overhead hang.")
-		return
-
-	# Frame a real side-angle proof of the hang and outfit opening.
-	var review_target := (skeleton.global_transform * skeleton.get_bone_global_pose(head)).origin.lerp((skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("foot_l"))).origin, 0.35)
+	level.add_child(model)
+	var light := DirectionalLight3D.new()
+	level.add_child(light)
+	light.rotation_degrees = Vector3(-45, -60, 0)
+	mixed_anim.play(&"Anim_Chibi_SlothHang")
+	mixed_anim.advance(0.3)
+	var bounds := _subtree_bounds(model)
+	var review_target := model.to_global(bounds.get_center())
 	var review_camera := Camera3D.new()
 	review_camera.name = "TemporaryWardrobeSideCamera"
 	level.add_child(review_camera)
@@ -358,7 +183,7 @@ func _run() -> void:
 		_fail("Could not save side-view capture (error %d)." % save_error)
 		return
 	print("Saved side-view capture: ", capture_path)
-	print("RESULT: same rig bound; native/fallback library merged; sprint and overhead hang exercised.")
+	print("Captured source rig with merged sloth hang clip.")
 	quit()
 
 

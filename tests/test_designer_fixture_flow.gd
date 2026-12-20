@@ -224,11 +224,12 @@ func _wait_for_authored_world(label: String) -> bool:
 				and current_scene.has_method("is_publication_ready") \
 				and bool(current_scene.call("is_publication_ready")):
 			var runner := current_scene.get("runner") as Node
+			var view: Object = runner.call("get_read_view") if is_instance_valid(runner) else null
 			var settle_deadline := Time.get_ticks_msec() + 10_000
-			while Time.get_ticks_msec() < settle_deadline and is_instance_valid(runner) \
-					and not bool(runner.call("is_on_floor")):
+			while Time.get_ticks_msec() < settle_deadline and is_instance_valid(view) \
+					and not bool(view.call("is_grounded")):
 				await physics_frame
-			return _check(is_instance_valid(runner) and bool(runner.call("is_on_floor")),
+			return _check(is_instance_valid(view) and bool(view.call("is_grounded")),
 				"%s publishes and lets Chibi settle onto fixture collision" % label)
 	return _check(false, "%s publishes before the entry deadline" % label)
 
@@ -294,14 +295,12 @@ func _verify_live_fixture(label: String, submit_denial: bool) -> bool:
 		return false
 	var read_view: Object = runner.call("get_read_view")
 	var runner_position: Vector3 = read_view.call("get_world_position")
-	var runner_camera := runner.get("camera_ctrl") as Object
-	var gameplay_camera := runner_camera.get("active_camera") as Camera3D
-	var hud := runner.get("touch_hud") as Node
+	var gameplay_camera := (runner as ChibiPlayer).camera
+	var hud := _hud_for_runner(runner)
 	var console_session := hud.get_node_or_null("GameConsoleSession")
 	var console_hud := hud.get_node_or_null("HUDRoot/GameConsoleHUD") as Control
 	var registry: Object = console_session.get("registry") if is_instance_valid(console_session) else null
-	if not _check(read_view.is_available() and read_view.call("is_grounded")
-			and runner.call("is_on_floor"), "%s starts with grounded Chibi" % label):
+	if not _check(read_view.is_available() and read_view.call("is_grounded"), "%s starts with grounded Chibi" % label):
 		return false
 	_check(world.get_node_or_null("Terrain") != null,
 		"%s uses the fixture terrain owned by the shared world entry" % label)
@@ -348,7 +347,7 @@ func _verify_live_fixture(label: String, submit_denial: bool) -> bool:
 			"%s denies /designer before strawberry opt-in" % label)
 		_check(not bool(host.call("is_open")) and root.get_camera_3d() == gameplay_camera,
 			"%s denial leaves the gameplay camera and editor closed" % label)
-		_check(read_view.call("is_grounded") and runner.global_position.is_equal_approx(runner_position),
+		_check(read_view.call("is_grounded") and _runner_position(runner).is_equal_approx(runner_position),
 			"%s denial leaves Chibi grounded at the same position" % label)
 
 		if label == "local":
@@ -390,8 +389,8 @@ func _verify_designer_session(label: String) -> void:
 	var runner := world.get("runner") as Node3D
 	var read_view: Object = runner.call("get_read_view")
 	var runner_position: Vector3 = read_view.call("get_world_position")
-	var gameplay_camera := (runner.get("camera_ctrl") as Object).get("active_camera") as Camera3D
-	var hud := runner.get("touch_hud") as Node
+	var gameplay_camera := (runner as ChibiPlayer).camera
+	var hud := _hud_for_runner(runner)
 	var console_hud := hud.get_node("HUDRoot/GameConsoleHUD") as Control
 	var registry: Object = hud.get_node("GameConsoleSession").get("registry")
 	var host := world.get_node("WorldDesignerHost")
@@ -433,7 +432,7 @@ func _verify_designer_session(label: String) -> void:
 			"%s follows the Designer camera for terrain clipmap detail" % label)
 	_check(hud.is_gameplay_input_suppressed() and bool(hud.get("_world_modal")),
 		"%s claims the gameplay HUD modal while Designer is open" % label)
-	_check(read_view.call("is_grounded") and runner.global_position.is_equal_approx(runner_position),
+	_check(read_view.call("is_grounded") and _runner_position(runner).is_equal_approx(runner_position),
 		"%s leaves grounded Chibi and its transform in the gameplay owner" % label)
 	var editor_focus: Vector3 = editor.get_node("CameraRig").get("focus_point")
 	_check(editor_focus.is_equal_approx(runner_position),
@@ -466,7 +465,7 @@ func _verify_designer_session(label: String) -> void:
 		"%s runner support cell stays ready after camera return" % label)
 	_check(not bool(world.call("is_streaming_cell_ready", FAR_CELL)),
 		"%s camera return retires the far signed cell after interest moves home" % label)
-	_check(read_view.call("is_grounded") and runner.global_position.is_equal_approx(runner_position),
+	_check(read_view.call("is_grounded") and _runner_position(runner).is_equal_approx(runner_position),
 		"%s keeps Chibi grounded and stationary through camera return" % label)
 	rig.call("set_focus_point", Vector3(-32.0, runner_position.y, -32.0))
 	if await _wait_for_loaded_cells(streamer, [FAR_CELL, RUNNER_CELL], 15_000):
@@ -494,9 +493,9 @@ func _verify_designer_session(label: String) -> void:
 	_check(DisplayServer.get_name() == "headless" or Input.mouse_mode == prior_mouse_mode,
 		"%s restores the gameplay mouse mode" % label)
 	_check(not hud.is_gameplay_input_suppressed() and not bool(hud.get("_world_modal"))
-		and not bool(runner.get("chibi_input").get("_gameplay_input_suppressed")),
+		and bool((runner as ChibiPlayer)._controls_enabled),
 		"%s restores touch HUD, modal state and runner input" % label)
-	_check(read_view.call("is_grounded") and runner.global_position.is_equal_approx(runner_position),
+	_check(read_view.call("is_grounded") and _runner_position(runner).is_equal_approx(runner_position),
 		"%s exits with Chibi grounded at the original position" % label)
 	var world_focus_after_exit: Vector3 = world.call("get_streaming_focus")
 	_check(world_focus_after_exit.is_equal_approx(runner_position)
@@ -706,7 +705,7 @@ func _navigate_to_far_cell(editor: Node, rig: Node, world: Node, streamer: Node,
 	var loaded := _loaded_cells(streamer)
 	_check(loaded.size() <= 2 and loaded.has(FAR_CELL) and loaded.has(RUNNER_CELL),
 		"%s bounded working set contains only far camera interest plus runner support: %s" % [label, loaded])
-	_check(read_view.call("is_grounded") and runner.global_position.is_equal_approx(runner_position),
+	_check(read_view.call("is_grounded") and _runner_position(runner).is_equal_approx(runner_position),
 		"%s distant camera interest never teleports or ungrounds Chibi" % label)
 	var right_mouse := Vector2(center.x - 150.0, center.y)
 	_mouse_drag(MOUSE_BUTTON_RIGHT, right_mouse, right_mouse + Vector2(100.0, -60.0))
@@ -758,9 +757,9 @@ func _verify_runner_input_restored(runner: Node3D, read_view: Object,
 	for _frame in range(24):
 		await physics_frame
 	Input.action_release(&"move_forward")
-	_check(runner.global_position.distance_to(runner_position) > 0.08,
+	_check(_runner_position(runner).distance_to(runner_position) > 0.08,
 		"%s movement input works again after Exit Designer" % label)
-	runner.call("reset_for_respawn", runner_position + Vector3.UP * 1.5)
+	_travel_runner(runner, runner_position + Vector3.UP * 1.5)
 	var grounded_frames := 0
 	for _frame in range(120):
 		await physics_frame
@@ -791,7 +790,7 @@ func _verify_spanning_beam_support_lease(label: String, world: Node, runner: Nod
 	for cell: Vector2i in [BEAM_OWNER_CELL, BEAM_OVERHANG_RUNNER_CELL]:
 		world.call("retain_streaming_cell", cell)
 		temporary_leases.append(cell)
-	runner.call("reset_for_respawn", Vector3(8.0, 4.0, -2.0))
+	_travel_runner(runner, Vector3(8.0, 4.0, -2.0))
 	if not await _wait_for_runner_grounded(read_view, 120, 6):
 		_check(false, "%s settles Chibi on the signed-cell-spanning beam" % label)
 		_release_probe_leases(world, temporary_leases)
@@ -922,7 +921,7 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 	var runner := world.get("runner") as Node3D
 	var streamer := world.get("streamer") as Node
 	var host := world.get_node_or_null("WorldDesignerHost")
-	var hud := runner.get("touch_hud") as Node if is_instance_valid(runner) else null
+	var hud := _hud_for_runner(runner) if is_instance_valid(runner) else null
 	var console_hud := hud.get_node_or_null("HUDRoot/GameConsoleHUD") as Control if is_instance_valid(hud) else null
 	var console_session := hud.get_node_or_null("GameConsoleSession") if is_instance_valid(hud) else null
 	var registry: Object = console_session.get("registry") if is_instance_valid(console_session) else null
@@ -1200,7 +1199,7 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 	authority = host.call("get_authority_context") as RefCounted
 	toolbar = editor.get("toolbar") as Node
 	var camera_rig := editor.get_node("CameraRig")
-	camera_rig.call("set_focus_point", Vector3(-32.0, runner.global_position.y, 32.0))
+	camera_rig.call("set_focus_point", Vector3(-32.0, _runner_position(runner).y, 32.0))
 	if not await _wait_for_loaded_cells(streamer, [Vector2i(-1, 0), RUNNER_CELL], 15_000):
 		_check(false, "the editor camera streams the signed destination beside Chibi's support cell")
 		return false
@@ -1373,7 +1372,7 @@ func _exercise_writable_editor_session(source_hashes_before: Dictionary,
 		"reopened named revision retains the stable hand-edited placement ID and position")
 	var reopened_host := reopened_world.get_node_or_null("WorldDesignerHost")
 	var reopened_runner := reopened_world.get("runner") as Node3D
-	var reopened_hud := reopened_runner.get("touch_hud") as Node
+	var reopened_hud := _hud_for_runner(reopened_runner)
 	var reopened_console := reopened_hud.get_node("HUDRoot/GameConsoleHUD") as Control
 	var reopened_console_session := reopened_hud.get_node("GameConsoleSession")
 	var reopened_registry: Object = reopened_console_session.get("registry")
@@ -1587,7 +1586,7 @@ func _streamed_floor_owner_cell(world: Node, runner: Node3D,
 	var query := PhysicsRayQueryParameters3D.create(
 		capsule_center + Vector3.UP * 0.08, runner_position - Vector3.UP * 0.2, 1
 	)
-	query.exclude = [runner.get_rid()]
+	query.exclude = [(runner as ChibiPlayer).chibi.get_rid()]
 	var hit: Dictionary = world_3d.direct_space_state.intersect_ray(query)
 	var collider_value: Variant = hit.get("collider") if not hit.is_empty() else null
 	if not collider_value is Node:
@@ -1770,3 +1769,19 @@ func _check(condition: bool, description: String) -> bool:
 		_failed += 1
 		printerr("FAIL: " + description)
 	return condition
+
+
+func _hud_for_runner(runner: Node3D) -> TouchControlsHUD:
+	if not is_instance_valid(runner) or not is_instance_valid(runner.get_parent()):
+		return null
+	return runner.get_parent().get_node_or_null("TouchControlsHUD") as TouchControlsHUD
+
+
+func _runner_position(runner: Node3D) -> Vector3:
+	return (runner as ChibiPlayer).chibi.global_position
+
+
+func _travel_runner(runner: Node3D, position: Vector3) -> void:
+	var player := runner as ChibiPlayer
+	var pose := Transform3D(Basis(Vector3.UP, player.chibi.global_rotation.y), position)
+	player.travel_to(pose)

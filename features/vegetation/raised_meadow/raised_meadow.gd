@@ -16,26 +16,6 @@ const PLANT_RESPONSE_SCRIPT := preload("res://features/vegetation/plant_response
 var _plant_response: PlantProximityResponse
 
 
-## Bind the reusable meadow to the runner owned by the level instance.
-## Keeping this explicit lets the feature open as a standalone editor scene.
-func bind_runner(player: ParkourController, shared_response: PlantProximityResponse = null,
-		breeze: WoodlandAmbientBreeze = null) -> void:
-	if Engine.is_editor_hint():
-		return
-	_grass_patch.configure(player, breeze)
-	if shared_response != null:
-		_plant_response = shared_response
-	elif _plant_response == null:
-		_plant_response = PLANT_RESPONSE_SCRIPT.new() as PlantProximityResponse
-		_plant_response.name = "PlantProximityResponse"
-		add_child(_plant_response)
-	if shared_response == null:
-		_plant_response.bind_runner(player)
-	_register_sample_plant(_small_mushroom_a, _small_mushroom_a_model, 0.60, 0.15)
-	_register_sample_plant(_small_mushroom_b, _small_mushroom_b_model, 0.56, 0.13)
-	_register_sample_plant(_small_bellflowers, _small_bellflowers_model, 0.66, 0.28)
-
-
 ## Bind a meadow to the same Adaptive view used by its level response.
 func bind_actor(view: ChibiActorReadView, shared_response: PlantProximityResponse,
 		breeze: WoodlandAmbientBreeze) -> void:

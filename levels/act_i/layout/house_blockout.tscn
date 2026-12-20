@@ -1,4 +1,4 @@
-[gd_scene load_steps=85 format=3]
+[gd_scene load_steps=86 format=3]
 
 [sub_resource type="StandardMaterial3D" id="MSiding"]
 albedo_color = Color(0.90980, 0.74118, 0.40392, 1)
@@ -283,6 +283,9 @@ size = Vector3(0.430000, 0.420000, 0.650000)
 
 [sub_resource type="BoxShape3D" id="Shape53"]
 size = Vector3(0.620000, 2.600000, 0.670000)
+
+[sub_resource type="BoxShape3D" id="Shape54"]
+size = Vector3(1.650000, 0.100000, 1.281601)
 
 [node name="House" type="Node3D"]
 
@@ -6087,3 +6090,10 @@ position = Vector3(-3.700000, 0.000000, -7.150000)
 
 [node name="StairLanding" type="Marker3D" parent="."]
 position = Vector3(0.550000, 3.000000, -7.150000)
+
+[node name="PorchWalkRamp" type="StaticBody3D" parent="."]
+position = Vector3(3.000000, -0.271816, 2.532444)
+rotation = Vector3(0.358771, 0.000000, 0.000000)
+
+[node name="Collision" type="CollisionShape3D" parent="./PorchWalkRamp"]
+shape = SubResource("Shape54")

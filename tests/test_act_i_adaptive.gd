@@ -22,7 +22,6 @@ func _step(scene: Node, seconds: float) -> void:
 
 func _run() -> void:
 	var scene: Node = (load("res://levels/act_i/opening.tscn") as PackedScene).instantiate()
-	scene.set("use_adaptive", true)
 	scene.set("automatic", false)
 	root.add_child(scene)
 	current_scene = scene

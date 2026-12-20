@@ -673,26 +673,17 @@ func _resume() -> void:
 
 
 func _actor() -> Node3D:
-	var legacy := current_scene.get_node_or_null("ChibiRunner") as Node3D
-	return legacy if legacy != null else current_scene.get_node("Player/Chibi") as Node3D
+	var player := current_scene.get_node("Player") as ChibiPlayer
+	return player.chibi
 
 
 func _move_actor(position: Vector3) -> void:
-	var legacy := current_scene.get_node_or_null("ChibiRunner") as ParkourController
-	if legacy != null:
-		legacy.reset_for_respawn(position)
-	else:
-		var player := current_scene.get_node("Player") as ChibiPlayer
-		player.travel_to(Transform3D(player.chibi.global_basis, position))
+	var player := current_scene.get_node("Player") as ChibiPlayer
+	player.travel_to(Transform3D(player.chibi.global_basis, position))
 
 
 func _set_menu(open: bool) -> void:
-	var legacy := current_scene.get_node_or_null("ChibiRunner") as ParkourController
-	if legacy != null:
-		legacy.touch_hud.set_menu_open(open)
-	else:
-		var session := current_scene.get_node("AdaptiveSession")
-		session.call("pause_game" if open else "resume_game")
+	current_scene.call("pause_game" if open else "resume_game")
 
 
 func _at_spawn(spawn: Vector3) -> bool:

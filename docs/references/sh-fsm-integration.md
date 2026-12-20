@@ -48,13 +48,9 @@ For current ownership rules, see [actor state machines](actor-state-machines.md)
 
 If #131 adopts the library, declare one dependency direction from `addons/sh_character/` to `addons/sh_fsm/`. Keep the reverse dependency absent. #132 owns the independent installation check for both the generic addon and configured Chibi preset. Game services and their bridges stay in their owning adapters.
 
-## Current Chibi baseline and #30 boundary
+## Current Chibi baseline
 
-The baseline used by #137 is commit `0c60a92`, where #121 had merged. #126 retains ownership of the frozen replay baseline. #136 tracks owner acceptance and remaining checks. The #125 plan keeps #26 read-only character access, #27 level binding, and #28 station offer validation as follow-up work. This library leaves production ownership unchanged. Character parity requires the #126 replay suite. See the [#137 issue evidence](https://github.com/NoobletsGaming/strawberry-hollow/issues/137) for checkpoint checks and review decisions.
-
-The current runner uses `ParkourController.current_state` and the serialized State Charts tree in [`features/runner/chibi_runner.tscn`](../../features/runner/chibi_runner.tscn). In [`ParkourController.transition_to()`](../../features/runner/movement/parkour_controller.gd#L477), same-state requests return early. Exit cleanup runs before `current_state` is assigned. The controller then emits `parkour_state_changed` before sending the matching `to_*` event to the chart.
-
-#30 owns motion and depends on #27 and #28. At a caller-selected physics boundary, gather facts and validate the expected source and intent before exit cleanup. For an accepted transition, run exit cleanup, commit once, run entry effects, then publish the accepted mode and contacts once. Keep one motion source of truth and map to existing observers through an approved external adapter. Preserve same-state early returns, exit cleanup, the `parkour_state_changed` order, and HUD debugger behavior in replay. Do not publish the same accepted mode through both a new signal and a duplicate legacy notification. Do not convert every current request call into a chart event.
+Adaptive uses the character runtime. The old serialized chart and its HUD debugger were retired in #142. Keep reusable transition logic independent of level scenes and player presentation.
 
 ## Boundaries for #127 and #129
 
@@ -67,8 +63,6 @@ The current runner uses `ParkourController.current_state` and the serialized Sta
 ## Open design decisions
 
 Version 1 is a flat graph. Reconsider hierarchy when #30 supplies concrete duplicated motion paths. Hierarchy would need agreed parent fallback, denial precedence, ancestor exit and entry order, and timer behavior.
-
-The long-term role of the serialized State Charts tree remains a #30 decision. Preserve its current routing until the owner approves a replacement or an adapter plan. The `to_climb_wall` event stays in the external chart bridge where replay requires it.
 
 ## Verification
 

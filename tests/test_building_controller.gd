@@ -63,7 +63,7 @@ func _enter_from_the_sign() -> void:
 	if player != null:
 		player.travel_to(Transform3D(Basis.IDENTITY, at))
 	else:
-		(_level.get("runner") as ParkourController).global_position = at
+		(_level.get("player") as ChibiPlayer).chibi.global_position = at
 	await _frames(20)
 	_expect(_sign.is_in_range(), "Chibi stands at the sign.")
 	await _press(JOY_BUTTON_X)

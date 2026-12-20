@@ -4,15 +4,7 @@ This reference describes the runner and gives design defaults for future actor m
 
 ## Current runner
 
-[The runner scene](../../features/runner/chibi_runner.tscn) contains the Godot State Charts plugin tree. Its compound states group ledge traversal and interactive stations. The serialized transitions use named `to_*` events.
-
-[ParkourController](../../features/runner/movement/parkour_controller.gd) owns runner physics and dispatches movement through `current_state`. `transition_to()` performs state-exit cleanup, updates that string, then sends the matching event to the chart. Physics dispatch also matches `current_state`. Keep the chart and controller in sync when touching this integration. `TouchControlsHUD` binds the chart to its optional state debugger and receives separate HUD values from the runner.
-
-The runner exposes `get_contact_snapshot()` for traversal presentation. The snapshot describes the current phase, direction, and the selected source and destination contacts. Physics resolves whether Chibi can step, pull back, push off, or catch. Animation reads that result and poses the body around the resolved contacts. An ordinary ledge can supply contacts through collision geometry. For an authored ledge, a [ParkourLedgeAnchorOffer](../../features/runner/movement/parkour_ledge_anchor_offer.gd) marker sits on the edge as a child of its collision support. Its local +Z points out from the wall and its local +X follows the edge. The runner resolves that marker against the support's current transform.
-
-Expressions have a separate runner-local owner. [RunnerAutomaticReactions](../../features/runner/expressions/scripts/runner_automatic_reactions.gd) observes the current movement state, animation label, floor contact, flow, and scarf phase. Adaptive traversal also reads the runner’s accepted contact snapshot for effort and successful catches. It selects the automatic face. [ExpressionDirector](../../features/runner/expressions/scripts/expression_director.gd) arbitrates held or timed requests for face and cloud outputs. The channels can be controlled independently. Priority wins, with the latest handle winning ties.
-
-The existing [interruption check](../../tests/test_expression_interruptions.gd) records an important contract. During a real fall, the automatic gasp or squeal takes precedence over an ordinary held sleepy request. A high-priority picker choice can interrupt that reaction. Choosing Auto releases the picker request and restores the current automatic fall face while clearing the picker cloud. The separate [manual expression check](../../tests/test_manual_expressions.gd) covers the full expression set, held requests, channels, cancellation, and respawn cleanup.
+[ChibiPlayer](../../features/character/chibi_player.tscn) owns local input and camera control. The embedded character owns motion. Read accepted movement through the player read view and use the character snapshot for presentation. Keep traversal and station contact resolution with their respective controllers. The HUD observes gameplay through the destination session.
 
 ## Typed transition graph
 
@@ -24,7 +16,7 @@ For new stateful behavior, prefer typed state and event IDs. Define each transit
 | Job available | Order submitted | Working | Actor can perform the order and its target is valid |
 | Working | Step completed | Complete | Every required work step is complete |
 
-The table is a design example for future systems. Current runner transitions remain serialized in the State Charts scene and bridged by string state names and events. A migration can add a typed GDScript facade or typed graph definition around those integrations. Validate the current source state before applying an event, reject unknown state or event IDs, and report rejected transitions with the guard that failed. Keep event data typed as well, including an actor ID, target ID, or order ID when the transition needs that context.
+The table is a design example for future systems. Validate the current source state before applying an event, reject unknown state or event IDs, and report rejected transitions with the guard that failed. Keep event data typed as well, including an actor ID, target ID, or order ID when the transition needs that context.
 
 Use shared, read-only definitions for graph shape, transition IDs, guard IDs, and authored parameters. Keep the live state, timers, current order, retries, and progress in an instance owned by one actor. Godot caches loaded resources and returns the cached reference while it is held, so mutating a shared resource can affect other users of that resource. Keep definitions immutable at runtime and place actor-owned values in per-instance nodes or state objects. See the [Godot Resource reference](https://docs.godotengine.org/en/stable/classes/class_resource.html).
 
@@ -58,13 +50,13 @@ Run focused expression checks after changing reaction or arbitration behavior.
 
 ```sh
 godot --headless --path . --script res://tests/run_all.gd -- --only test_manual_expressions
-godot --headless --path . --script res://tests/run_all.gd -- --only test_expression_interruptions
+godot --headless --path . --script res://tests/run_all.gd -- --only test_chibi_personality
 ```
 
 Run the gym parkour tests for changes that affect runner movement or shared state handling.
 
 ```sh
-godot --headless --path . --script res://tests/run_all.gd -- --filter parkour
+godot --headless --path . --script res://tests/run_all.gd -- --only test_rooftop_adaptive_gym
 ```
 
 For villager work, add checks for two actors with independent orders, a rejected order, and chunk unload followed by return. Keep the existing fall, picker, and Auto interruption case when changing expression priority.

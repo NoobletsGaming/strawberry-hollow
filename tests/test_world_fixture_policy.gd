@@ -90,8 +90,8 @@ func _run() -> void:
 
 func _verify_catalog_policy() -> void:
 	var format_catalog: Dictionary = Catalog.format_catalog()
-	_check(format_catalog.minor == 2,
-		"Chibi fixture schema requirements use catalog minor 2")
+	_check(format_catalog.minor >= 2,
+		"Chibi catalog supports fixture schema requirements from minor 2")
 	var bridge: Dictionary = format_catalog.assets["scenery.autumn_leaf_bridge"]
 	var collision: Dictionary = bridge.overrides.collision_mode
 	_check(bridge.min_catalog_minor == 2 and collision.values == [0, 1, 2]

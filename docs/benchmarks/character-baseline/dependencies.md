@@ -1,5 +1,7 @@
 # Frozen runner dependency and test-access inventory
 
+> Historical record. For the retired runner and comparison fixtures, use the linked baseline revision or the [last pre-retirement tree](https://github.com/NoobletsGaming/strawberry-hollow/tree/643829d). Current checks use the [Adaptive Gym](../../../tests/test_rooftop_adaptive_gym.gd).
+
 ## Snapshot and purpose
 
 This inventory is against the approved frozen baseline `cda4c6c0286a6068181b6d2441a07abe8dbae69f` for issue [#126](https://github.com/NoobletsGaming/strawberry-hollow/issues/126). It records the code and test surface before migration work. It does not authorize behavior changes.

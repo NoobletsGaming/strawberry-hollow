@@ -1,5 +1,5 @@
 extends Node
-## Runner-local expression arbitration. A manual request with zero duration holds until release.
+## Actor-local expression arbitration for the shared HeroFace and expression cloud.
 signal requests_cleared
 
 const FALL_PRIORITY := 50
@@ -7,6 +7,10 @@ const IDS = [&"neutral", &"gentle_neutral", &"open_smile", &"bright_smile", &"de
 	&"playful_wink", &"soft_determination", &"focused_determination", &"tiny_pout", &"brave_little_smile",
 	&"surprised", &"little_gasp", &"wide_eyed_gasp", &"startled_squeal", &"free_fall_squeal",
 	&"sleepy", &"scared", &"angry", &"sad", &"crying"]
+const FACE_POSES := ["neutral", "neutral", "happy", "happy", "excited",
+	"mischievous", "determined", "determined", "disappointed", "relieved",
+	"surprised", "surprised", "surprise", "scared", "scared",
+	"sleepy", "scared", "angry", "sad", "sad"]
 const NAMES = ["Neutral", "Gentle neutral", "Open smile", "Bright smile", "Delighted",
 	"Playful wink", "Soft determination", "Focused determination", "Tiny pout", "Brave little smile",
 	"Surprised", "Little gasp", "Wide-eyed gasp", "Startled squeal", "Free-fall squeal",
@@ -18,13 +22,21 @@ var _next_handle := 1
 var _face_manual := false
 var _face_index := -1
 var _cloud_index := -1
-var _face = null
+var _face: Node = null
 var _cloud = null
 var _face_setup_attempted := false
 
 
 func _ready() -> void:
 	set_process(false)
+	var actor := get_parent()
+	if actor != null and actor.has_signal("motion_updated"):
+		actor.connect("motion_updated", _on_motion_updated)
+
+
+func _on_motion_updated(state: ShCharacterSnapshot) -> void:
+	if state != null and state.was_reset:
+		clear_requests()
 
 
 func request_expression(id: StringName, duration: float = 0.0, priority: int = 0, output: StringName = &"both") -> int:
@@ -47,43 +59,20 @@ func release_expression(handle: int) -> void:
 		_refresh()
 
 
-func prepare_shared_transitions() -> void:
-	if _ensure_face():
-		_face.prepare_shared_transitions()
-
-
-func prepare_rooftop() -> void:
-	if _ensure_face():
-		_face.prepare_rooftop_transitions()
-
-
-func begin_giggle_eye_fade_warmup() -> int:
-	if not _ensure_face():
-		return -1
-	return _face.begin_giggle_eye_fade_warmup()
-
-
-func end_giggle_eye_fade_warmup(token: int) -> void:
-	if _face != null and is_instance_valid(_face):
-		_face.end_giggle_eye_fade_warmup(token)
-
-
+## The actor's HeroFace owns transitions and automatic gameplay reactions.
 func _ensure_face() -> bool:
-	if is_instance_valid(_face):
-		return _face.is_setup_complete()
-	if _face_setup_attempted:
-		return false
-	_face_setup_attempted = true
-	var face = preload("res://features/runner/expressions/scripts/expression_face.gd").new()
-	face.name = "ExpressionFace"
-	add_child(face)
-	face.setup(get_parent())
-	if not face.is_setup_complete():
-		remove_child(face)
-		face.free()
-		return false
-	_face = face
-	return true
+	if not is_instance_valid(_face):
+		_face = get_parent().get_node_or_null("HeroFace")
+	return is_instance_valid(_face)
+
+
+func _apply_face(index: int) -> void:
+	if not _ensure_face():
+		return
+	if index < 0:
+		_face.call("clear_expression_override")
+	else:
+		_face.call("set_expression", FACE_POSES[index])
 
 
 func set_automatic(face_index: int) -> void:
@@ -100,7 +89,7 @@ func clear_requests() -> void:
 	_face_index = -1
 	_cloud_index = -1
 	if _face != null:
-		_face.clear_pose()
+		_face.call("clear_expression_override")
 	if _cloud != null:
 		_cloud.clear_pose()
 	set_process(false)
@@ -144,16 +133,7 @@ func _refresh() -> void:
 	var face_handle := _winner(&"face")
 	var face_index := _automatic_face if face_handle < 0 else int(_requests[face_handle].index)
 	if face_index != _face_index or (face_handle >= 0 and not _face_manual):
-		if _ensure_face():
-			if face_handle >= 0:
-				_face.show_pose(face_index)
-			else:
-				var duration := 0.22
-				if face_index in [11, 14]:
-					duration = 0.11
-				elif face_index in [0, 1, 9, -1]:
-					duration = 0.32
-				_face.blend_to_pose(face_index, duration)
+		_apply_face(face_index if face_handle >= 0 else -1)
 		_face_index = face_index
 	_face_manual = face_handle >= 0
 	var cloud_handle := _winner(&"cloud")

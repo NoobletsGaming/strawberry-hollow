@@ -1,5 +1,5 @@
 extends RefCounted
-## Shared assembly for the generated parallel Gym and the reversible original Gym.
+## Assemble the canonical Gym course and its Chibi player.
 
 const PLAYER := preload("res://features/character/chibi_player.tscn")
 const INTERACTOR := preload("res://features/stations/core/chibi_station_interactor.gd")
@@ -24,6 +24,16 @@ static func add_player_and_hud(root: Node3D, scene_owner: Node = null) -> void:
 	player.add_child(interactor)
 	if scene_owner != null:
 		interactor.owner = scene_owner
+
+	var meter := Node.new()
+	meter.name = "TowerFallMeter"
+	meter.set_script(preload("res://levels/rooftop_gym/scripts/tower_fall_meter.gd"))
+	meter.set("player_path", NodePath("../Player"))
+	meter.set("launch_marker_path", NodePath("../ClimbTower/LaunchMarker"))
+	meter.set("drop_water_path", NodePath("../TowerDropCourse/DropWater"))
+	root.add_child(meter)
+	if scene_owner != null:
+		meter.owner = scene_owner
 
 	var hud := CanvasLayer.new()
 	hud.name = "PracticeHUD"

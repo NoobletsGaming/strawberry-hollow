@@ -55,7 +55,7 @@ const DYNAMIC_MOSS_COLLISION := "res://assets/environment/woodland/boulder_varia
 var _checks := 0
 var _failures := 0
 var _level: Node3D
-var _runner: ParkourController
+var _runner: ChibiPlayer
 var _plants: Node
 var _moss: Node
 
@@ -84,17 +84,14 @@ func _run() -> void:
 
 func _check_level(level_path: String, flowers: Array[Dictionary],
 		stones_and_moss: Array[Dictionary], legacy_plants: Array[Dictionary]) -> void:
-	# Retain the legacy runner regression alongside the Adaptive environment test.
 	var instance := (load(level_path) as PackedScene).instantiate()
-	if instance is RooftopGymController:
-		instance.legacy_gym = true
 	var scene_result := change_scene_to_node(instance)
 	await scene_changed
 	_check(scene_result == OK and current_scene != null, "%s opens" % level_path.get_file())
 	if current_scene == null:
 		return
 	_level = current_scene as Node3D
-	_runner = _level.get_node_or_null("ChibiRunner") as ParkourController
+	_runner = _level.get_node_or_null("Player") as ChibiPlayer
 	_plants = _find_node_with_method(_level, "get_registered_plant_count")
 	_moss = _find_node_with_method(_level, "get_registered_moss_surface_count")
 	_check(_runner != null, "%s has a real runner for response checks" % level_path.get_file())
@@ -106,7 +103,6 @@ func _check_level(level_path: String, flowers: Array[Dictionary],
 		unload_current_scene()
 		await process_frame
 		return
-	_runner.chibi_input.set_touch_mode(true)
 	await _ticks(12)
 	_check_authored_rooted_instances(level_path)
 	await _place_catalog_entries(level_path, flowers, stones_and_moss, legacy_plants)
@@ -400,20 +396,20 @@ func _has_moss_wind_response(root: Node) -> bool:
 func _check_live_plant_brush(root: Node3D, spot: Vector3, level_name: String, item_name: String) -> void:
 	# Walk the real runner through each test placement, as the production brush
 	# path reads its velocity and world position together.
-	_runner.reset_for_respawn(spot + Vector3.LEFT * 0.35 + Vector3.UP * 0.1)
+	_runner.travel_to(Transform3D(Basis.IDENTITY, spot + Vector3.LEFT * 0.35 + Vector3.UP * 0.1))
 	await _ticks(12)
-	_check(_runner.get_active_water() == null, "%s/%s brush probe is in dry air" % [level_name, item_name])
-	_check(_runner.is_on_floor(), "%s/%s brush probe has stable ground support" % [level_name, item_name])
-	_check(_runner.global_position.distance_to(root.global_position) <= 2.2,
+	_check(not _runner.chibi.is_external_control_active(), "%s/%s brush probe is in dry air" % [level_name, item_name])
+	_check(_runner.chibi.is_on_floor(), "%s/%s brush probe has stable ground support" % [level_name, item_name])
+	_check(_runner.chibi.global_position.distance_to(root.global_position) <= 2.2,
 		"%s/%s brush probe enters the plant response radius" % [level_name, item_name])
-	_runner.chibi_input.set_touch_move(Vector2(0.42, 0.0))
+	_runner.set_touch_move(Vector2(0.42, 0.0))
 	var peak := 0.0
 	for _frame in 24:
 		await physics_frame
 		peak = maxf(peak, _foliage_bend(root))
-	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	_runner.set_touch_move(Vector2.ZERO)
 	_check(peak > 0.008, "%s/%s bends beside a live runner (peak %.4f)" % [level_name, item_name, peak])
-	_runner.reset_for_respawn(spot + Vector3.RIGHT * 3.2 + Vector3.UP * 0.1)
+	_runner.travel_to(Transform3D(Basis.IDENTITY, spot + Vector3.RIGHT * 3.2 + Vector3.UP * 0.1))
 	await _ticks(50)
 	_check(_foliage_bend(root) < 0.006, "%s/%s settles after the runner clears it" % [level_name, item_name])
 

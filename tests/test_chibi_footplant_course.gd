@@ -2,8 +2,7 @@ extends "res://tests/sandboxed_test.gd"
 
 ## Check the authored course and the actual scene's visible and physical faces.
 const COURSE := preload("res://features/footplant_course/footplant_course.gd")
-const NEW_GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
-const OLD_GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
+const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const VERTEX_TOLERANCE := 0.001
 const SURFACE_BIN_SIZE := 0.4
 const VERTEX_BIN_SIZE := 0.05
@@ -139,16 +138,11 @@ func _run() -> void:
 			_check(absf(height - previous) < 0.025, "Width continuity at z=%.2f" % z)
 			previous = height
 
-	var original := OLD_GYM.instantiate()
-	root.add_child(original)
-	_check(original.get_node_or_null("FootplantCourse") != null, "Original Adaptive Gym includes the course")
-	original.queue_free()
-	await process_frame
-	var gym := NEW_GYM.instantiate() as Node3D
+	var gym := GYM.instantiate() as Node3D
 	root.add_child(gym)
 	var course := gym.get_node_or_null("FootplantCourse") as Node3D
 	if course == null:
-		_check(false, "New Chibi Gym has course")
+		_check(false, "Adaptive Gym has course")
 		gym.queue_free()
 		quit(1)
 		return

@@ -51,20 +51,6 @@ func _build_renderer() -> void:
 	_renderer.configure_patch(PATCH_ID, _bounds, _settings)
 
 
-func configure(runner: ParkourController, breeze: WoodlandAmbientBreeze) -> void:
-	if Engine.is_editor_hint():
-		return
-	_breeze = breeze
-	if not is_instance_valid(_renderer):
-		_build_renderer()
-	if not is_instance_valid(_impact):
-		_impact = ImpactScript.new()
-		_impact.name = "GrassImpact"
-		add_child(_impact)
-	_impact.bind_runner(runner)
-	set_process(true)
-
-
 func configure_actor(view: ChibiActorReadView, breeze: WoodlandAmbientBreeze) -> void:
 	if Engine.is_editor_hint():
 		return

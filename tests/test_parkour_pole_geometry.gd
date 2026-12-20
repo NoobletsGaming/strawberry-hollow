@@ -35,7 +35,6 @@ func _run() -> void:
 		return
 
 	var gym := GYM_SCENE.instantiate()
-	gym.set("legacy_gym", true)
 	get_root().add_child(gym)
 	await process_frame
 	var zone := gym.get_node("Zone1_FlowAndSlides")

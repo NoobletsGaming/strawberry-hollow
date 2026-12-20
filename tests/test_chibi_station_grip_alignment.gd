@@ -2,7 +2,7 @@ extends "res://tests/sandboxed_test.gd"
 
 ## Live station grips measured on the evaluated skeleton against the visible
 ## equipment. Geometry is taken from the equipment meshes and rope centerline.
-const GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const SWING_SOLVER := preload("res://addons/sh_stations/swing/parkour_swing_solver.gd")
 const HANDS := [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]
 const MAX_SURFACE_ERROR := 0.03

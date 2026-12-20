@@ -36,7 +36,6 @@ class MossSurface:
 
 
 var _level_root: Node3D
-var _runner: ParkourController
 var _actor_view: ChibiActorReadView
 var _actor_contacts: Callable
 var _receivers: Dictionary = {} # MeshInstance3D -> Array[MossSurface]
@@ -44,22 +43,14 @@ var _supports: Dictionary = {} # CollisionObject3D -> active moss surface count
 var _contact_response_enabled := true
 
 
-## Bind one receiver to a playable level. This discovers nested and streamed
-## instances both now and when they are added later.
-func bind_level(level_root: Node3D, runner: ParkourController) -> void:
-	setup(level_root, runner)
-
-
-## Bind measured Adaptive contacts without assuming a legacy pose modifier.
+## Bind measured actor contacts and discover the level's moss surfaces.
 func bind_actor_level(level_root: Node3D, view: ChibiActorReadView, contacts: Callable) -> void:
-	setup(level_root, null)
+	_setup(level_root)
 	_actor_view = view
 	_actor_contacts = contacts
 
 
-## Keep the existing level integration point. The receiver owns moss surfaces;
-## AmbientBreeze publishes the shared shader globals for wind.
-func setup(level_root: Node3D, runner: ParkourController) -> void:
+func _setup(level_root: Node3D) -> void:
 	if _level_root != null and is_instance_valid(get_tree()):
 		var old_tree := get_tree()
 		if old_tree.node_added.is_connected(_on_tree_node_added):
@@ -67,7 +58,6 @@ func setup(level_root: Node3D, runner: ParkourController) -> void:
 		if old_tree.node_removed.is_connected(_on_tree_node_removed):
 			old_tree.node_removed.disconnect(_on_tree_node_removed)
 	_level_root = level_root
-	_runner = runner
 	_actor_view = null
 	_actor_contacts = Callable()
 	_contact_response_enabled = not OS.get_cmdline_user_args().has("--vegetation-response=off")
@@ -312,11 +302,6 @@ func _make_response_material(base: StandardMaterial3D, receiver: MossSurface) ->
 
 func _physics_process(delta: float) -> void:
 	var runner_position := Vector3.INF
-	var pose: ChibiPoseModifier
-	if is_instance_valid(_runner):
-		var runner_read_view := _runner.get_read_view()
-		runner_position = runner_read_view.get_world_position()
-		pose = _runner.pose_mod
 	var contacts: Array = []
 	var soles: Array = []
 	if _actor_view != null and _actor_view.is_available():
@@ -325,12 +310,6 @@ func _physics_process(delta: float) -> void:
 			var samples: Dictionary = _actor_contacts.call()
 			contacts = samples.get("contacts", [])
 			soles = samples.get("soles", [])
-	elif _contact_response_enabled and pose != null:
-		contacts = [
-			_foot_contact(pose, 0), _foot_contact(pose, 1),
-			pose.get_hand_press_contact(0), pose.get_hand_press_contact(1)
-		]
-		soles = [pose.get_visible_sole_world(0), pose.get_visible_sole_world(1)]
 	for mesh_variant in _receivers.keys():
 		var mesh := mesh_variant as MeshInstance3D
 		if not is_instance_valid(mesh):
@@ -413,10 +392,7 @@ func _tick_contacts(receiver: MossSurface, contacts: Array, soles: Array, delta:
 						desired = 0.72 * (1.0 - smoothstep(0.12, BRUSH_SWEEP, distance))
 		if desired <= 0.0 and side < 2 and _runner_is_brushing():
 			var actor_transform: Transform3D
-			if _actor_view != null:
-				actor_transform = _actor_view.get_interpolated_world_transform()
-			else:
-				actor_transform = _runner.get_read_view().get_interpolated_world_transform()
+			actor_transform = _actor_view.get_interpolated_world_transform()
 			var lateral := actor_transform.basis.x * (-0.18 if side == 0 else 0.18)
 			var body_anchor := actor_transform.origin + Vector3.UP * 0.32 + lateral
 			var target := receiver.mesh.global_transform * receiver.local_bounds.get_center()
@@ -513,38 +489,7 @@ func _project_surface(receiver: MossSurface, point: Vector3, normal: Vector3, ha
 
 
 func _runner_is_brushing() -> bool:
-	if _actor_view != null:
-		return _actor_view.is_available() and (_actor_view.is_grounded() or _actor_view.get_movement_mode() in ["Climbing", "MantleUp", "LedgeShimmy"])
-	if not is_instance_valid(_runner):
-		return false
-	var runner_read_view := _runner.get_read_view()
-	return runner_read_view.is_grounded() \
-		or runner_read_view.get_movement_mode() in ["Climbing", "MantleUp", "LedgeShimmy"]
-
-
-func _foot_contact(pose: ChibiPoseModifier, side: int) -> Dictionary:
-	var planted := pose.get_ground_press_contact(side)
-	var runner_read_view := _runner.get_read_view()
-	if not planted.is_empty() or runner_read_view.get_movement_mode() != "Locomotion" \
-			or not runner_read_view.is_grounded() or runner_read_view.get_planar_speed() < 0.65:
-		return planted
-	# Keep the authored sole projection for support hulls. Each receiver caches its
-	# drawn triangles and only reprojects after the support point moves 2 cm.
-	for index in _runner.get_slide_collision_count():
-		var floor_contact := _runner.get_slide_collision(index)
-		var body := floor_contact.get_collider() as CollisionObject3D
-		if body == null or not _supports.has(body) or floor_contact.get_normal().y < 0.55:
-			continue
-		var sole := pose.get_visible_sole_world(side)
-		if not sole.is_finite():
-			return {}
-		var query := PhysicsRayQueryParameters3D.create(
-			sole + Vector3.UP * 0.045, sole - Vector3.UP * 0.035, 1, [_runner.get_rid()]
-		)
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
-		if hit.get("collider") == body:
-			return {"support": body, "point": hit.position, "normal": hit.normal}
-	return {}
+	return _actor_view != null and _actor_view.is_available() and (_actor_view.is_grounded() or _actor_view.get_movement_mode() in ["Climbing", "MantleUp", "LedgeShimmy"])
 
 
 ## Public state probes for shared woodland response fixtures.

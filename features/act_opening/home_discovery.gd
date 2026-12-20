@@ -87,7 +87,7 @@ func enter() -> void:
 func _set_worn_shoes(show: bool) -> void:
 	if not is_instance_valid(opening):
 		return
-	var pivot: Node3D = opening.player_visual_pivot()
+	var pivot: Node3D = opening.runner as Node3D
 	if pivot:
 		for shoe in pivot.find_children("TravelShoe*", "MeshInstance3D", true, false):
 			if str(shoe.name).begins_with("TravelShoe"):
@@ -273,23 +273,8 @@ func _build_socks() -> void:
 	if rig == null:
 		return
 	_rigs[opening.runner] = rig
-	if opening.use_adaptive:
-		return
-	for side in ["_l", "_r"]:
-		var idx := rig.find_bone("foot" + side)
-		if idx < 0:
-			continue
-		var socket := BoneAttachment3D.new()
-		rig.add_child(socket)
-		socket.bone_name = "foot" + side
-		var mesh := SphereMesh.new()
-		mesh.radius = 0.5
-		mesh.height = 1.0
-		var sock := _mesh(socket, Vector3.ZERO, mesh, Color("e8dfc9"))
-		var rest := rig.get_bone_global_rest(idx)
-		sock.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + Vector3(0, -0.018, 0.038))
-		sock.scale = Vector3(0.105, 0.078, 0.185)
-		_socks.append(sock)
+	return
+
 
 func _build_shoes() -> void:
 	shoes = Node3D.new()

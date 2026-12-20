@@ -151,7 +151,7 @@ their approved issue scope and enforce game policy at execution time.
 | --- | --- |
 | `features/sky/` and `features/world_time/` | Place a `WorldSky` node in each level and point it at the level's WorldEnvironment, sun and optional fill light. The sky material uses `world_sky.gdshader`. Shared time-of-day palettes live in `palettes/`. Give a level its own palettes or cloud tuning only when its look should differ. The `WorldClock` autoload owns the time of day and the saved day count; a level's root joins the `world_time_level` group to let time pass there. |
 | `features/water/` | Place `water_body_3d.tscn` in a level and set its outline, depth, and profile. Shared scripts, profiles, river tools, shaders, and examples have their own subfolders. |
-| `features/runner/` | The playable `chibi_runner.tscn`, movement and climbing, camera, animation, gear, swimming, and runner effects. |
+| `features/character/` and `features/character_adapters/` | Adaptive player, presentation and game integration. Shared input, wardrobe, wind and effects remain under `features/runner/`. |
 | `features/stations/` | Placeable beam, pole, line, swing, and trampoline scenes, their behavior, and equipment paint defaults. Set station dimensions and line mode on each instance. |
 | `features/items/` | Pickups shared across levels, including the strawberry. |
 | `levels/rooftop_gym/` | The gym scene, course layout, spawns, palette, sky, pool, tower, wind tunnel, and rooftop-specific assemblies. |
@@ -166,8 +166,8 @@ their approved issue scope and enforce game policy at execution time.
 | `features/living_world/` | Chibi's composition of a level's world session: which services a level gets and the bridges to `WorldClock` and `SaveHub` (the world's save scope). See its [README](features/living_world/README.md). |
 
 - Compose levels from feature scenes. Keep the geometry and tuning unique to a course in its level folder. A reusable feature should load without the rooftop scene.
-- A level can assign a `RunnerWindField3D` to `runner.wind_field`. A climbable assembly can supply authored leap profiles, corners, and summit data through `get_climb_capability()`. Bind a level's `JournalLevelProgressProvider` with `runner.touch_hud.bind_journal_level_progress(provider)` to show its area in the journal.
+- Bind wind, journal and inventory through the destination session and character adapters.
 - Keep woodland models, textures, manifest, shader, and post-import script together under `assets/environment/woodland/`. Regenerate with `tools/export_woodland_assets.py`. The kit has a runtime texture directory also named `source_art`; preserve it when copying or exporting the project.
 - Move Godot resources together with existing `.uid` and `.import` companions. Update explicit loads, formatted asset paths, shader includes, autoloads, generators, exporters, and tests in the same change.
-- `tools/build_parkour_scenes.gd` owns the runner, three particle scenes, and rooftop scene. Use its `-- --rooftop-only` option for course assembly changes. Edit a station's own scene or script for behavior shared by all instances.
+- `tools/build_parkour_scenes.gd` owns three particle scenes, and rooftop scene. Use its `-- --rooftop-only` option for course assembly changes. Edit a station's own scene or script for behavior shared by all instances.
 - For moves, verify a clean import, run the gameplay suite and affected standalone checks, and run `tests/test_menu_level_flow.gd` through Title → Play → Atlas → Rooftop Gym → Play → pause → Resume. Check atlas Back and focus restoration on desktop and landscape touch. Exercise dynamically loaded art and shaders in a fresh export, and compare fixed-camera captures for rendering changes.

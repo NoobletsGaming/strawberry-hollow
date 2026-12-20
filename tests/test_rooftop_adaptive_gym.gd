@@ -1,8 +1,7 @@
 extends "res://tests/sandboxed_test.gd"
-## Checks the default Adaptive composition and legacy rollback in the original Gym.
+## Checks the canonical Gym composition and the retired Atlas destination redirect.
 
 const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
-const PARALLEL_GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
 const MAIN_MENU := preload("res://ui/menu/scripts/main_menu.gd")
 const COMPOSITION := preload("res://levels/rooftop_gym/scripts/rooftop_adaptive_composition.gd")
 
@@ -23,17 +22,9 @@ func _check(condition: bool, message: String) -> void:
 
 func _run() -> void:
 	_check_packed_composition()
-	var fallback := GYM.instantiate() as Node3D
-	fallback.set("legacy_gym", true)
-	root.add_child(fallback)
-	await process_frame
-	_check(not bool(fallback.call("is_adaptive_gym")) and fallback.call("get_active_player") == fallback.get_node_or_null("ChibiRunner"), "Original Gym supports explicit legacy fallback")
-	fallback.free()
-
 	var gym := GYM.instantiate() as Node3D
 	root.add_child(gym)
 	await process_frame
-	_check(bool(gym.call("is_adaptive_gym")), "Original Gym defaults to Adaptive")
 	var player := gym.get_node_or_null("Player")
 	var session := gym.get_node_or_null("AdaptiveSession")
 	var station := gym.get_node_or_null("Player/StationInteractor") as ChibiStationInteractor
@@ -62,9 +53,6 @@ func _run() -> void:
 
 	await _check_tower_fall(gym, player as ChibiPlayer)
 
-	# Compare authored placements to the retained parallel Gym without entering
-	# its scene tree or claiming a second set of local controls.
-	var reference := PARALLEL_GYM.instantiate() as Node3D
 	var fixtures := [
 		"Zone1_FlowAndSlides/StrawberryPickup",
 		"Zone1_FlowAndSlides/VaultBar_Low",
@@ -76,16 +64,10 @@ func _run() -> void:
 		"Zone4_AerialCircuit/ZipLine_01",
 		"Zone4_AerialCircuit/RopeSwing_01",
 		"ClimbTower", "WindTunnel", "TowerDropCourse", "Zone5_SlopedSwimPool",
+		"Zone2_WallRunAndLedges/LedgeGripLips", "FootplantCourse",
 	]
 	for path: String in fixtures:
-		var actual := gym.get_node_or_null(path) as Node3D
-		var expected := reference.get_node_or_null(path) as Node3D
-		_check(actual != null and expected != null, "Both Gyms contain " + path)
-		if actual != null and expected != null:
-			_check(_relative_transform(actual, gym).is_equal_approx(_relative_transform(expected, reference)), "Placement matches for " + path)
-	_check(gym.get_node_or_null("Zone2_WallRunAndLedges/LedgeGripLips") != null, "Original Gym includes the ledge grip lips")
-	_check(gym.get_node_or_null("FootplantCourse") != null, "Original Gym includes the foot placement course")
-	reference.free()
+		_check(gym.get_node_or_null(path) != null, "Canonical Gym contains " + path)
 	if session != null and session.has_method("return_to_atlas"):
 		var returned := {"id": &""}
 		session.connect("return_to_atlas_requested", func(id: StringName) -> void: returned["id"] = id)
@@ -146,16 +128,6 @@ func _check_tower_ready(meter: Node, launch: Node3D, water: WaterBody3D, player:
 	var ready := meter != null and launch != null and water != null and player != null
 	_check(ready, "Adaptive tower meter has a player, launch marker and water")
 	return ready
-
-
-func _relative_transform(node: Node3D, ancestor: Node3D) -> Transform3D:
-	var result := Transform3D.IDENTITY
-	var cursor: Node = node
-	while cursor != null and cursor != ancestor:
-		if cursor is Node3D:
-			result = (cursor as Node3D).transform * result
-		cursor = cursor.get_parent()
-	return result
 
 
 func _count_players(node: Node) -> int:

@@ -40,9 +40,6 @@ const IN_WORLD_SCOPE := "world"
 ## nothing. Set before entering the tree.
 var save_path := IN_WORLD_SCOPE
 
-## Preview Adaptive on this destination while retaining the legacy route for review.
-@export var adaptive_preview := false
-
 ## This visit's world session, created in _ready() and freed with the level. Pass it down; never look it up.
 var world_session: WorldSession
 
@@ -51,26 +48,16 @@ var builder: Builder
 ## The arrangement's save record, or null when nothing is kept.
 var record: BuildRecord
 
-@onready var runner: ParkourController = get_node_or_null("ChibiRunner") as ParkourController
 @onready var player: ChibiPlayer = get_node_or_null("ChibiPlayer") as ChibiPlayer
 @onready var shell: Node3D = $HomeShell
 @onready var arrange_sign: ArrangeSign = $ArrangeSign
 @onready var build_view: BuildView = $BuildView
 @onready var world_sky: WorldSky = $WorldSky
 
-var _camera_ctrl: ChibiCameraController
 var _touch_hud: TouchControlsHUD
-var _adaptive := false
 
 
 func _enter_tree() -> void:
-	_adaptive = adaptive_preview or OS.get_cmdline_user_args().has("--adaptive-destinations")
-	if not _adaptive:
-		return
-	# Replace the actor before either controller enters the tree.
-	var legacy := get_node_or_null("ChibiRunner")
-	if legacy != null:
-		legacy.free()
 	var player := AdaptivePlayer.instantiate() as ChibiPlayer
 	player.name = "ChibiPlayer"
 	# The player's reset pose is sampled when it enters the tree.
@@ -82,24 +69,17 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	var interest: Node3D = player.chibi if _adaptive else runner
+	var interest: Node3D = player.chibi
 	world_session = LivingWorld.open(self, &"intro", interest, true)
-	if _adaptive:
-		_touch_hud = $TouchControlsHUD
-		_touch_hud.bind_adaptive_player(player)
-		player.chibi.collision_mask |= HomeShell.BOUNDARY_LAYER
-		# The plot barrier blocks the body but must never become a traversal lip
-		# or obstruct a clearance query on the adjacent roof.
-		var traversal := player.chibi.get_node("TraversalController") as ShTraversalController
-		traversal.collision_mask = 1
-		traversal.traversal_started.connect(_guard_traversal.bind(traversal))
-		world_sky.bind_level(null, _touch_hud.chibi_input, _touch_hud)
-	else:
-		_camera_ctrl = runner.camera_ctrl
-		_touch_hud = runner.touch_hud
-		world_sky.bind_level(_camera_ctrl, runner.chibi_input, _touch_hud)
-		runner.collision_mask |= HomeShell.BOUNDARY_LAYER
-	var active_actor: Node3D = player if _adaptive else runner
+	_touch_hud = $TouchControlsHUD
+	_touch_hud.bind_adaptive_player(player)
+	player.chibi.collision_mask |= HomeShell.BOUNDARY_LAYER
+	# The plot barrier blocks the body but must never become a traversal lip.
+	var traversal := player.chibi.get_node("TraversalController") as ShTraversalController
+	traversal.collision_mask = 1
+	traversal.traversal_started.connect(_guard_traversal.bind(traversal))
+	world_sky.bind_level(null, _touch_hud.chibi_input, _touch_hud)
+	var active_actor: Node3D = player
 	arrange_sign.runner = active_actor
 	arrange_sign.activated.connect(build_view.enter)
 	build_view.setup(active_actor, _touch_hud, HomeShell.PLOT, shell)
@@ -199,18 +179,9 @@ func _add_surface(id: StringName, kind: StringName, label: String, area: Rect2) 
 
 
 func _place_runner_at_spawn() -> void:
-	if _adaptive:
-		var pose := Transform3D(Basis(Vector3.UP, PI), SPAWN)
-		player.travel_to(pose)
-		player.orient_camera_to(pose)
-		return
-	runner.global_position = SPAWN
-	runner.rotation.y = PI # Facing south, through the doorway.
-	runner.velocity = Vector3.ZERO
-	runner.reset_physics_interpolation()
-	if is_instance_valid(_camera_ctrl):
-		_camera_ctrl.yaw = PI
-		_camera_ctrl.reset_after_teleport()
+	var pose := Transform3D(Basis(Vector3.UP, PI), SPAWN)
+	player.travel_to(pose)
+	player.orient_camera_to(pose)
 
 
 ## The boundary should hold; this returns Chibi if a move ever slips past it.
@@ -222,9 +193,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _visitor_position() -> Vector3:
-	if _adaptive:
-		return player.get_read_view().get_world_position()
-	return runner.get_read_view().get_world_position()
+	return player.get_read_view().get_world_position()
 
 
 ## Traversal follows authored target positions directly. Keep its entire route

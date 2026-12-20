@@ -10,7 +10,7 @@ const AHOGE_MAX_BEND_DEGREES := 5.8
 const CHARACTER_RESPONSE := 8.0
 
 var breeze_source: Node
-var runner_body: ParkourController
+var runner_body: ChibiPlayer
 var applied_strength := 0.0
 
 var _scarf_chain := PackedInt32Array()
@@ -19,7 +19,7 @@ var _ahoge_bone := -1
 var _scarf_transition_weight := 0.0
 
 
-func configure(source: Node, runner: ParkourController) -> void:
+func configure(source: Node, runner: ChibiPlayer) -> void:
 	breeze_source = source
 	runner_body = runner
 
@@ -43,13 +43,14 @@ func _process_modification_with_delta(delta: float) -> void:
 	var target_strength: float = breeze_source.get_effective_strength()
 	var response := 1.0 - exp(-CHARACTER_RESPONSE * maxf(delta, 0.0))
 	applied_strength = lerpf(applied_strength, target_strength, response)
-	var scarf_target := 1.0 if runner_body.scarf_glide_phase == &"stowed" else 0.0
+	var presenter := runner_body.chibi.get_node_or_null("AnimationPresenter") as ChibiAnimationPresenter
+	var scarf_target := 0.0 if presenter != null and presenter.get("_requested_state") == &"ZipGlide" else 1.0
 	_scarf_transition_weight = lerpf(_scarf_transition_weight, scarf_target, response)
-	var gust := runner_body.wind_velocity if not runner_body.get_read_view().is_grounded() else Vector3.ZERO
+	var gust := presenter.wind_velocity if presenter != null and not runner_body.get_read_view().is_grounded() else Vector3.ZERO
 	if applied_strength <= 0.001 and gust.is_zero_approx():
 		return
 
-	var runner_basis := runner_body.global_basis.orthonormalized()
+	var runner_basis := runner_body.get_read_view().get_interpolated_world_transform().basis.orthonormalized()
 	var actor_in_skeleton := (
 		skeleton.global_basis.orthonormalized().inverse() * runner_basis
 	).orthonormalized()

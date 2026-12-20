@@ -1,7 +1,7 @@
 extends SceneTree
 ## Film two live sloth-line mounts through the disposable launcher.
 
-const GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 
 var player: ChibiPlayer
 var interactor: ChibiStationInteractor

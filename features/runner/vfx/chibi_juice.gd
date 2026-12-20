@@ -3,7 +3,7 @@ extends Node
 
 ## Port of UpdateJuice, UpdateChibiExpressions, UpdateFootsteps, PlayParkourSFX, and VFX hooks.
 
-@export var config: ParkourConfig
+@export var squash_return_speed: float = 14.0
 @export var visual_pivot: Node3D
 @export var character_mesh: MeshInstance3D
 @export var sfx_player: AudioStreamPlayer3D
@@ -42,8 +42,6 @@ var _expression_indices: Dictionary = {}
 
 
 func _ready() -> void:
-	if config == null:
-		config = ParkourConfig.new()
 	_load_sfx()
 	_cache_blend_shapes()
 
@@ -182,7 +180,7 @@ func update_juice(
 	super_bounce_active: bool,
 	bounce_timer: float
 ) -> void:
-	var ret_speed := config.squash_return_speed if config else 14.0
+	var ret_speed := squash_return_speed
 	current_mesh_scale = current_mesh_scale.lerp(Vector3.ONE, 1.0 - exp(-ret_speed * delta))
 	if visual_pivot != null:
 		visual_pivot.scale = current_mesh_scale

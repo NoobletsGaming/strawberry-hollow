@@ -6,7 +6,6 @@ const RIDE := preload("res://features/act_opening/ride.gd")
 const SCORE := preload("res://features/act_opening/arrival_score.gd")
 const STAGE := preload("res://features/act_opening/arrival_stage.gd")
 const ADAPTIVE_ACTOR := preload("res://features/act_opening/adaptive_actor.gd")
-const RUNNER := preload("res://features/runner/chibi_runner.tscn")
 const HOME := preload("res://features/act_opening/home_discovery.gd")
 const LUNCH := preload("res://features/act_opening/lunch.gd")
 const WAIT_SECONDS := 38.0
@@ -22,7 +21,6 @@ signal phase_changed(next: StringName)
 signal photograph_taken(lens: Transform3D, fov: float)
 signal entered_house
 
-var use_adaptive := "--adaptive-destinations" in OS.get_cmdline_user_args()
 var adaptive_actor
 var automatic := true
 var phase: StringName = &"ride"
@@ -109,47 +107,19 @@ func _build_stage() -> void:
 				collision.set_deferred("disabled", true)
 
 func _build_runner() -> void:
-	if use_adaptive:
-		adaptive_actor = ADAPTIVE_ACTOR.new()
-		adaptive_actor.name = "AdaptiveActor"
-		add_child(adaptive_actor)
-		adaptive_actor.attach(self)
-		runner = adaptive_actor.body
-		gameplay_camera = adaptive_actor.player.camera
-		_configure_adaptive_appearance()
-		runner.visible = false
-		return
-	runner = RUNNER.instantiate()
-	runner.name = "Runner"
-	runner.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	runner.process_mode = Node.PROCESS_MODE_DISABLED
-	add_child(runner)
-	gameplay_camera = runner.get_node("MainCamera3D")
-	var ribbon := runner.get_node_or_null("VisualPivot/RibbonAnchor") as Node3D
-	if ribbon:
-		ribbon.visible = false
-	for part in runner.find_children("*", "MeshInstance3D", true, false):
-		var label := str(part.name).to_lower()
-		if "eyewear |" in label or "scarf |" in label or "sneaker" in label or "crossed lace" in label:
-			part.hide()
-	_add_slip_ons()
-	var tree: AnimationTree = runner.anim_ctrl.anim_tree
-	if tree:
-		tree.process_mode = Node.PROCESS_MODE_ALWAYS
-	var emoji := runner.get_node_or_null("TouchControlsHUD/EmojiPicker") as CanvasLayer
-	if emoji:
-		emoji.visible = false
-		emoji.set_process_input(false)
-		emoji.set_process_unhandled_input(false)
-		emoji.set_process_unhandled_key_input(false)
+	adaptive_actor = ADAPTIVE_ACTOR.new()
+	adaptive_actor.name = "AdaptiveActor"
+	add_child(adaptive_actor)
+	adaptive_actor.attach(self)
+	runner = adaptive_actor.body
+	gameplay_camera = adaptive_actor.player.camera
+	_configure_adaptive_appearance()
 	runner.visible = false
 
 func _start_ride() -> void:
 	stage.visible = true
 	stage.set_ride_mode(true)
 	score.update_stage(&"ride", 0, stage.truck.position, stage.trolley.position)
-	if not use_adaptive:
-		runner.touch_hud.visible = false
 	runner.visible = false
 	ride = RIDE.new()
 	ride.name = "Ride"
@@ -258,7 +228,7 @@ func advance(seconds: float) -> void:
 			_refresh_home_request()
 
 func _process(delta: float) -> void:
-	if use_adaptive and (OS.has_feature("mobile") or "--mobile-menu" in OS.get_cmdline_user_args()):
+	if (OS.has_feature("mobile") or "--mobile-menu" in OS.get_cmdline_user_args()):
 		if phase in [&"wait", &"inside"]:
 			_request.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 			_request.offset_left = -92
@@ -267,10 +237,10 @@ func _process(delta: float) -> void:
 			_request.offset_bottom = 72
 	# Keep the shared movement controls, while removing unrelated adventure HUD.
 	if is_instance_valid(runner) and phase in [&"wait", &"inside", &"home_complete"]:
-		var hud_root: Control = adaptive_actor.hud.get_node_or_null("HUDRoot") if use_adaptive else runner.get_node_or_null("TouchControlsHUD/HUDRoot")
+		var hud_root: Control = adaptive_actor.hud.get_node_or_null("HUDRoot")
 		if hud_root:
 			for widget in ["Expressions", "InventoryHotbarHUD", "PauseGear"]:
-				if use_adaptive and widget == "PauseGear":
+				if widget == "PauseGear":
 					continue
 				var item := hud_root.get_node_or_null(widget) as CanvasItem
 				if item:
@@ -337,32 +307,13 @@ func _capture_photo_frame() -> void:
 		photo_frame = ImageTexture.create_from_image(image)
 
 func _disable_runner() -> void:
-	if use_adaptive:
-		adaptive_actor.set_scripted(true)
-		return
-	runner.chibi_input.set_gameplay_input_suppressed(true)
-	runner.process_mode = Node.PROCESS_MODE_DISABLED
-	var tree: AnimationTree = runner.anim_ctrl.anim_tree
-	if tree:
-		tree.process_mode = Node.PROCESS_MODE_ALWAYS
-	runner.touch_hud.visible = false
-	runner.velocity = Vector3.ZERO
+	adaptive_actor.set_scripted(true)
+
 
 func _enable_runner() -> void:
-	if use_adaptive:
-		runner.reset_physics_interpolation()
-		adaptive_actor.set_scripted(false)
-		return
-	runner.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 	runner.reset_physics_interpolation()
-	runner.process_mode = Node.PROCESS_MODE_INHERIT
-	var tree: AnimationTree = runner.anim_ctrl.anim_tree
-	if tree:
-		tree.process_mode = Node.PROCESS_MODE_INHERIT
-	runner.touch_hud.visible = true
-	runner.chibi_input.set_gameplay_input_suppressed(false)
-	runner.get_node("MainCamera3D").make_current()
-	runner.camera_ctrl.reset_after_teleport(true)
+	adaptive_actor.set_scripted(false)
+
 
 func _finish_inside() -> void:
 	if phase != &"dash":
@@ -416,11 +367,8 @@ func _update_recall(delta: float) -> void:
 		recalling = true
 		recall_count += 1
 		score.cue("call")
-		if use_adaptive:
-			adaptive_actor.player.set_controls_enabled(false)
-			adaptive_actor.set_scripted(true)
-		else:
-			runner.chibi_input.set_gameplay_input_suppressed(true)
+		adaptive_actor.player.set_controls_enabled(false)
+		adaptive_actor.set_scripted(true)
 	if recalling:
 		var target := Vector3(CALL_CENTER.x + flat.normalized().x * 1.8, here.y,
 			CALL_CENTER.z + flat.normalized().y * 1.8)
@@ -428,28 +376,21 @@ func _update_recall(delta: float) -> void:
 		runner.velocity = Vector3.ZERO
 		if runner.global_position.distance_to(target) < 0.05:
 			recalling = false
-			if use_adaptive:
-				_enable_runner()
-			else:
-				runner.chibi_input.set_gameplay_input_suppressed(false)
+			_enable_runner()
 
 ## Review controls share the live look and movement paths.
 func look_by(delta: Vector2) -> void:
 	if phase == &"ride" and is_instance_valid(ride):
 		ride.look_by(delta)
 	elif phase in [&"wait", &"inside", &"home_complete"]:
-		if use_adaptive:
-			adaptive_actor.player.look_by(delta / 0.0055)
-		else:
-			runner.camera_ctrl.apply_look(delta)
+		adaptive_actor.player.look_by(delta / 0.0055)
 
 func set_player_position(pos: Vector3) -> void:
 	if is_instance_valid(runner):
 		runner.global_position = pos
 		runner.velocity = Vector3.ZERO
-		if use_adaptive:
-			runner.reset_physics_interpolation()
-			adaptive_actor.player.refresh_camera_target()
+		runner.reset_physics_interpolation()
+		adaptive_actor.player.refresh_camera_target()
 
 func replay() -> void:
 	if is_instance_valid(lunch):
@@ -538,10 +479,7 @@ func _place_scripted_runner(pos: Vector3, target: Vector3, dt: float) -> void:
 	var direction := target - pos
 	if Vector2(direction.x, direction.z).length_squared() > 0.001:
 		runner.rotation.y = atan2(-direction.x, -direction.z)
-	if use_adaptive:
-		adaptive_actor.stage_walk(speed, dt)
-	elif runner.anim_ctrl:
-		runner.anim_ctrl.set_locomotion_gait(speed, runner.config, dt)
+	adaptive_actor.stage_walk(speed, dt)
 
 
 func _exit_tree() -> void:
@@ -646,23 +584,6 @@ func _add_road_support() -> void:
 	car_shape.position = Vector3(-8, 0.84, 5)
 	body.add_child(car_shape)
 
-func _add_slip_ons() -> void:
-	# Plain travel shoes; the wardrobe sneakers and their laces are hidden.
-	var pivot := runner.get_node("VisualPivot") as Node3D
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("a77a58")
-	for x in [-0.13, 0.13]:
-		var shoe := MeshInstance3D.new()
-		var mesh := SphereMesh.new()
-		mesh.radius = 0.5
-		mesh.height = 1.0
-		shoe.mesh = mesh
-		shoe.material_override = material
-		shoe.scale = Vector3(0.19, 0.13, 0.32)
-		shoe.position = Vector3(x, 0.065, -0.035)
-		pivot.add_child(shoe)
-		shoe.name = "TravelShoe%d" % (1 if x < 0 else 2)
-
 ## Shared access to the actor during the home performance.
 func player_position() -> Vector3:
 	return runner.global_position
@@ -714,6 +635,3 @@ func _add_adaptive_slip_ons() -> void:
 		var rest := rig.get_bone_global_rest(idx)
 		shoe.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + Vector3(0, -0.018, 0.038))
 		shoe.scale = Vector3(0.19, 0.13, 0.32)
-
-func player_visual_pivot() -> Node3D:
-	return runner.get_node_or_null("VisualPivot") as Node3D

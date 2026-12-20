@@ -12,12 +12,6 @@ const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
 const PaintedGrass := preload("res://features/vegetation/painted_grass/painted_grass_runtime.gd")
 const STONE_ASSET_ID := "nature.stone.creek_skimmer"
 
-class FixtureRunner:
-	extends ParkourController
-
-	func _ready() -> void:
-		pass
-
 class UndoBridge:
 	extends Node
 	var ui := Node.new()
@@ -133,13 +127,13 @@ func _verify_meadow_response(meadow: Node, center: Vector3) -> bool:
 	if batches.is_empty() or transforms.is_empty():
 		return _fail("The authored meadow has no clumps.")
 	var root_position := renderer.to_global(transforms[0].origin)
-	var runner := FixtureRunner.new()
+	var runner := preload("res://features/character/chibi_player.tscn").instantiate() as ChibiPlayer
 	runner.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(runner)
 	runner.global_position = root_position - Vector3.UP * RunnerGrassImpact.DEFAULT_WAIST_OFFSET
 	var impact := RunnerGrassImpact.new()
 	root.add_child(impact)
-	impact.bind_runner(runner)
+	impact.bind_actor(runner.get_read_view())
 	var inputs := PaintedGrass.Inputs.new()
 	inputs.impact = impact
 	meadow.bind_inputs(inputs)

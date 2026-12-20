@@ -3,7 +3,7 @@ extends "res://tests/sandboxed_test.gd"
 ## All positions are in Godot metres (east, height, south).
 
 const LEVEL := "res://levels/act_i/act_i.tscn"
-const RUNNER := "res://features/runner/chibi_runner.tscn"
+const RUNNER := "res://features/character/chibi_player.tscn"
 const ROUTE := [
 	Vector3(3, -0.45, 5), Vector3(3, -0.45, 3.5),
 	Vector3(3, 0, 1.1), Vector3(3, 0, -0.2),
@@ -144,11 +144,10 @@ func _in_frame(camera: Camera3D, p: Vector3, horizontal_fov: float, aspect: floa
 
 
 func _walk() -> void:
-	var runner := (load(RUNNER) as PackedScene).instantiate() as ParkourController
+	var runner := (load(RUNNER) as PackedScene).instantiate() as ChibiPlayer
 	level.add_child(runner)
-	runner.global_position = ROUTE[0] + Vector3.UP * 0.05
-	runner.camera_ctrl.yaw = 0
-	runner.chibi_input.set_touch_mode(true)
+	runner.chibi.global_position = ROUTE[0] + Vector3.UP * 0.05
+	runner.orient_camera_to(Transform3D.IDENTITY)
 	for i in 12:
 		await physics_frame
 	Engine.physics_ticks_per_second = 360
@@ -160,10 +159,10 @@ func _walk() -> void:
 	var next := 1
 	var ticks := 0
 	var stair_grounded := 0
-	var progress_mark := runner.global_position
+	var progress_mark := runner.chibi.global_position
 	var mark_tick := 0
 	while next < travel.size() and ticks < 12000:
-		var p := runner.global_position
+		var p := runner.chibi.global_position
 		var target: Vector3 = travel[next]
 		var delta := Vector2(target.x - p.x, target.z - p.z)
 		var prev: Vector3 = travel[next - 1]
@@ -179,20 +178,20 @@ func _walk() -> void:
 		if delta.length() < 0.20:
 			next += 1
 			continue
-		var speed := lerpf(runner.config.base_run_speed, runner.config.max_flow_speed, runner.flow_level)
-		runner.chibi_input.set_touch_move(Vector2(delta.normalized().x, delta.normalized().y) * minf(1.0, 0.9 / speed))
+		var speed := runner.chibi.jog_speed
+		runner.set_touch_move(Vector2(delta.normalized().x, delta.normalized().y) * minf(1.0, 0.9 / speed))
 		await physics_frame
 		ticks += 1
 		if ticks - mark_tick >= 180:
-			if runner.global_position.distance_to(progress_mark) < 0.03:
-				_check(false, "Runner stalled at %s on waypoint %s" % [runner.global_position, target])
+			if runner.chibi.global_position.distance_to(progress_mark) < 0.03:
+				_check(false, "Runner stalled at %s on waypoint %s" % [runner.chibi.global_position, target])
 				break
-			progress_mark = runner.global_position
+			progress_mark = runner.chibi.global_position
 			mark_tick = ticks
-		if p.y > 0.2 and p.y < 2.8 and runner.is_on_floor():
+		if p.y > 0.2 and p.y < 2.8 and runner.chibi.is_on_floor():
 			stair_grounded += 1
-	runner.chibi_input.set_touch_move(Vector2.ZERO)
-	_check(next == travel.size(), "Runner reaches window and returns by walking, next=%d at %s ticks=%d" % [next, runner.global_position, ticks])
+	runner.set_touch_move(Vector2.ZERO)
+	_check(next == travel.size(), "Runner reaches window and returns by walking, next=%d at %s ticks=%d" % [next, runner.chibi.global_position, ticks])
 	_check(stair_grounded > 10, "Stair traversal has grounded frames (%d)" % stair_grounded)
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60

@@ -8,7 +8,7 @@ Keep reusable feature scenes and assets in shared libraries. Each new placeable 
 
 Use the same library across levels. A reusable feature should open without its containing level. The Rooftop Gym is also the fixture scene for checking reusable mechanics. Reuse the playable feature scene there when possible. Add a fixture to the Designer catalog when it needs to be placed in a local authored world. For level-specific composition and test setups, instance the shared scene directly in Godot and keep placement and tuning with the level. Designer catalog membership does not grant player build permissions or unlocks.
 
-Current examples include [the shared water feature](../../features/water/water_body_3d.tscn), [the runner feature](../../features/runner/chibi_runner.tscn), [the station feature directory](../../features/stations/), and [the Rooftop Gym](../../levels/rooftop_gym/). Course geometry and instance settings remain with the level.
+Current examples include [the shared water feature](../../features/water/water_body_3d.tscn), [the runner feature](../../features/character/chibi_player.tscn), [the station feature directory](../../features/stations/), and [the Rooftop Gym](../../levels/rooftop_gym/). Course geometry and instance settings remain with the level.
 
 ## Terrain authoring
 

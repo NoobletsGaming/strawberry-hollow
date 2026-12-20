@@ -21,15 +21,5 @@ The order of the `destinations` array sets the tab order. Directional navigation
 **Rooftop Gym** opens
 `res://levels/rooftop_gym/rooftop_parkour_gym.tscn` and remains the default
 destination. It uses the Adaptive Chibi player for solo and LAN visits.
-The solo **Rooftop Gym (New Chibi)** pin, with ID `character_practice`, opens
-the parallel Gym at `res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn`.
-
-For a legacy comparison, pass `--legacy-gym` through the launcher:
-
-```sh
-godot --headless --path . --script res://tools/launch.gd -- -- -- --legacy-gym
-```
-
-A regression fixture can also set `legacy_gym` on the original Gym before
-adding it to the scene tree. Both paths retain the same destination and world
-save ID.
+The retired `character_practice` destination ID resolves to `rooftop_gym`
+when restoring an Atlas selection.

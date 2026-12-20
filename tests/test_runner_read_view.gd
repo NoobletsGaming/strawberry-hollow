@@ -1,8 +1,10 @@
 extends "res://tests/sandboxed_test.gd"
 
-const RUNNER_SCENE: PackedScene = preload("res://features/runner/chibi_runner.tscn")
+## The game read view follows the live Adaptive body and optional water provider.
 
-var _failures: Array[String] = []
+const PLAYER := preload("res://features/character/chibi_player.tscn")
+var failures := 0
+var water_state := {"in_water": false, "swimming": false}
 
 
 func _initialize() -> void:
@@ -10,72 +12,45 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var runner := RUNNER_SCENE.instantiate() as ParkourController
-	runner.position = Vector3(2.0, 3.0, -4.0)
-	var read_view := runner.get_read_view()
-	_expect(not read_view.is_available(), "view is unavailable before the runner enters the tree")
-	_expect(read_view.get_world_position() == Vector3.ZERO, "unavailable position has a neutral value")
-	_expect(read_view.get_interpolated_world_transform() == Transform3D.IDENTITY, "unavailable transform is identity")
-	_expect(read_view.get_capsule_center_world() == Vector3.ZERO, "unavailable capsule center has a neutral value")
-	_expect(not read_view.is_grounded(), "unavailable grounded state is false")
-	_expect(is_zero_approx(read_view.get_planar_speed()), "unavailable planar speed is zero")
-	_expect(read_view.get_movement_mode().is_empty(), "unavailable movement mode is empty")
-	_expect(not read_view.has_active_water(), "unavailable water query is false")
+	var player := PLAYER.instantiate() as ChibiPlayer
+	var view := player.get_read_view()
+	_expect(view != null and not view.is_available(), "Detached actor is unavailable")
+	_expect(view.get_world_position() == Vector3.ZERO, "Unavailable position is neutral")
+	_expect(view.get_interpolated_world_transform() == Transform3D.IDENTITY, "Unavailable transform is identity")
+	_expect(view.get_capsule_center_world() == Vector3.ZERO and not view.is_grounded(), "Unavailable body has no contact")
+	_expect(is_zero_approx(view.get_planar_speed()) and view.get_movement_mode().is_empty()
+		and not view.has_active_water(), "Unavailable telemetry is neutral")
 
-	root.add_child(runner)
-	await process_frame
-	runner.global_position = Vector3(2.0, 3.0, -4.0)
-	runner.current_state = "Slide"
-	runner.resolved_planar_speed = 3.25
-	_expect(read_view.is_available(), "view becomes available when the runner enters the tree")
-	_expect(runner.get_read_view() == read_view, "controller returns one cached view")
-	_expect(read_view.get_world_position() == Vector3(2.0, 3.0, -4.0), "position reads live runner position")
-	_expect(read_view.get_interpolated_world_transform().is_equal_approx(runner.get_global_transform_interpolated()),
-		"interpolated transform reads the live runner transform")
-	_expect(read_view.get_capsule_center_world() == Vector3(2.0, 3.6, -4.0), "capsule center reads the configured capsule")
-	_expect(read_view.is_grounded() == runner.is_on_floor(), "grounded query mirrors CharacterBody3D")
-	_expect(is_equal_approx(read_view.get_planar_speed(), 3.25), "planar speed reads live runner telemetry")
-	_expect(read_view.get_movement_mode() == "Slide", "movement mode reads the current state label")
-	_expect(not read_view.has_active_water(), "water query is false when no body is active")
-
-	runner.global_position = Vector3(-1.0, 5.0, 7.0)
-	runner.current_state = "Locomotion"
-	runner.resolved_planar_speed = 1.75
-	_expect(read_view.get_world_position() == Vector3(-1.0, 5.0, 7.0), "position is not a cached snapshot")
-	_expect(read_view.get_interpolated_world_transform().is_equal_approx(runner.get_global_transform_interpolated()),
-		"interpolated transform updates with the runner")
-	_expect(read_view.get_capsule_center_world() == Vector3(-1.0, 5.6, 7.0), "capsule center updates with position")
-	_expect(read_view.get_movement_mode() == "Locomotion", "movement mode updates live")
-	_expect(is_equal_approx(read_view.get_planar_speed(), 1.75), "planar speed updates live")
-
-	var water := WaterBody3D.new()
-	root.add_child(water)
-	runner.set_active_water_body(water)
-	_expect(read_view.has_active_water(), "water query reports an assigned active body without exposing it")
-	runner.set_active_water_body(null)
-	_expect(not read_view.has_active_water(), "water query clears after active body removal")
-	water.queue_free()
-	await process_frame
-
-	root.remove_child(runner)
-	_expect(not read_view.is_available(), "view becomes unavailable while the runner leaves the tree")
-	_expect(read_view.get_world_position() == Vector3.ZERO, "detached runner position has a neutral value")
-	_expect(read_view.get_interpolated_world_transform() == Transform3D.IDENTITY, "detached transform is identity")
-	runner.free()
-	_expect(not read_view.is_available(), "view becomes unavailable after runner destruction")
-	_expect(read_view.get_interpolated_world_transform() == Transform3D.IDENTITY, "destroyed runner transform is identity")
-	_expect(read_view.get_movement_mode().is_empty(), "destroyed runner mode has a neutral value")
-
-	if _failures.is_empty():
-		print("PASS runner read view values and lifetime")
-		quit(0)
-		return
-	for failure in _failures:
-		printerr("FAIL " + failure)
-	quit(1)
+	root.add_child(player)
+	await physics_frame
+	var body := player.chibi
+	player.travel_to(Transform3D(Basis.IDENTITY, Vector3(2, 3, -4)))
+	_expect(view == player.get_read_view() and view.is_available(), "Player caches a live view")
+	_expect(view.get_world_position() == body.global_position, "Position follows the body")
+	_expect(view.get_interpolated_world_transform().is_equal_approx(body.get_global_transform_interpolated()),
+		"Interpolated transform follows the body")
+	_expect(view.get_capsule_center_world().is_equal_approx(body.get_capsule_center_world()), "Capsule center follows the body")
+	_expect(view.is_grounded() == body.snapshot().grounded, "Ground contact follows the motor")
+	_expect(is_equal_approx(view.get_planar_speed(), body.snapshot().speed), "Speed follows the motor")
+	_expect(view.get_movement_mode() == String(body.get_locomotion_state_key()), "Mode follows the motor")
+	player.travel_to(Transform3D(Basis.IDENTITY, Vector3(-1, 5, 7)))
+	_expect(view.get_world_position() == body.global_position, "Position updates after travel")
+	view.set_water_state_provider(func() -> Dictionary: return water_state)
+	water_state = {"in_water": true, "swimming": true}
+	_expect(view.has_active_water() and view.get_movement_mode() == "PoolSwim", "Water provider reports swimming")
+	water_state = {"in_water": false, "swimming": false}
+	_expect(not view.has_active_water() and view.get_movement_mode() == String(body.get_locomotion_state_key()),
+		"Water provider clears the swim mode")
+	root.remove_child(player)
+	_expect(not view.is_available() and view.get_world_position() == Vector3.ZERO, "Detached view becomes neutral")
+	player.free()
+	_expect(not view.is_available() and view.get_movement_mode().is_empty(), "Destroyed body leaves a neutral view")
+	quit(1 if failures else 0)
 
 
 func _expect(condition: bool, message: String) -> void:
-	if not condition:
-		_failures.append(message)
-		printerr(message)
+	if condition:
+		print("PASS: ", message)
+	else:
+		failures += 1
+		printerr("FAIL: ", message)

@@ -39,8 +39,6 @@ func _phase(scene: Node) -> StringName:
 func _run() -> void:
 	var scene: Node = (load(OPENING) as PackedScene).instantiate()
 	scene.set("automatic", false)
-	var expect_adaptive := OS.get_cmdline_user_args().has("--adaptive-destinations")
-	_check(bool(scene.get("use_adaptive")) == expect_adaptive, "Requested actor route is selected")
 	root.add_child(scene)
 	current_scene = scene
 	_step(scene, 57.2)
@@ -68,12 +66,9 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = 360
 	Engine.max_physics_steps_per_frame = 16
 	Engine.time_scale = 6.0
-	if bool(scene.get("use_adaptive")):
-		var player: ChibiPlayer = scene.get("adaptive_actor").get("player")
-		player.orient_camera_to(Transform3D.IDENTITY)
-	else:
-		runner.get("camera_ctrl").set("yaw", 0.0)
-		runner.get("chibi_input").call("set_touch_mode", true)
+	var player: ChibiPlayer = scene.get("adaptive_actor").get("player")
+	_check(player != null and player.chibi == runner, "Adaptive actor owns the playable body")
+	player.orient_camera_to(Transform3D.IDENTITY)
 	var reached := await _walk(scene, runner, UPSTAIRS)
 	_check(reached, "Walk from hall to bedroom in socks")
 	if reached:
@@ -118,15 +113,9 @@ func _run() -> void:
 		and not bool(home.get("window_seen")) and int(home.get("box_open_count")) == 0,
 		"Replay resets discovery and optional observation")
 	scene.call("set_player_position", WINDOW + Vector3.UP * 0.1)
-	if bool(scene.get("use_adaptive")):
-		var player: ChibiPlayer = scene.get("adaptive_actor").get("player")
-		player.orient_camera_to(Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3.ZERO))
-		player.look_by(Vector2(0, -40))
-	else:
-		var camera_ctrl: Node = runner.get("camera_ctrl")
-		camera_ctrl.set("yaw", -PI / 2.0)
-		camera_ctrl.set("pitch", 0.0)
-		camera_ctrl.call("reset_after_teleport", true)
+	player = scene.get("adaptive_actor").get("player")
+	player.orient_camera_to(Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3.ZERO))
+	player.look_by(Vector2(0, -40))
 	for _frame in 24:
 		await process_frame
 	_step(scene, 0.3)
@@ -149,12 +138,7 @@ func _run() -> void:
 
 
 func _walk(scene: Node, runner: CharacterBody3D, route: Array, stop_at_lunch := false) -> bool:
-	var adaptive := bool(scene.get("use_adaptive"))
-	var controls: Node
-	if adaptive:
-		controls = scene.get("adaptive_actor").get("hud").chibi_input
-	else:
-		controls = runner.get("chibi_input")
+	var controls: Node = scene.get("adaptive_actor").get("player")
 	var next := 1
 	var ticks := 0
 	var last_progress := runner.global_position
@@ -172,12 +156,7 @@ func _walk(scene: Node, runner: CharacterBody3D, route: Array, stop_at_lunch := 
 				return false
 			next += 1
 			continue
-		var speed := 4.8
-		if not adaptive:
-			var config: Resource = runner.get("config")
-			speed = lerpf(float(config.get("base_run_speed")), float(config.get("max_flow_speed")),
-				float(runner.get("flow_level")))
-		controls.call("set_touch_move", delta.normalized() * minf(1.0, 0.9 / speed))
+		controls.call("set_touch_move", delta.normalized() * minf(1.0, 0.9 / 4.8))
 		await physics_frame
 		scene.call("advance", 1.0 / 60.0)
 		ticks += 1

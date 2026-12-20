@@ -231,17 +231,11 @@ func _remove_the_desk() -> void:
 func _walk_into_desk() -> void:
 	_layout.commit({"id": 0, "def": &"writing_desk", "owner": BuildLayout.LEVEL,
 			"surface": &"bedroom_floor", "at": Vector2(1.75, -2.0), "yaw": 0.0})
-	var runner: CharacterBody3D = _level.get("runner")
 	var player := _level.get("player") as ChibiPlayer
-	if player != null:
-		runner = player.chibi
-		var pose := Transform3D(Basis.IDENTITY, Vector3(1.75, 0.02, -0.8))
-		player.travel_to(pose)
-		player.orient_camera_to(pose)
-	else:
-		runner.global_position = Vector3(1.75, 0.02, -0.8)
-		runner.velocity = Vector3.ZERO
-		(runner as ParkourController).camera_ctrl.yaw = 0.0
+	var runner := player.chibi
+	var pose := Transform3D(Basis.IDENTITY, Vector3(1.75, 0.02, -0.8))
+	player.travel_to(pose)
+	player.orient_camera_to(pose)
 	await _frames(20)
 	Input.action_press(&"move_forward")
 	await _frames(90)

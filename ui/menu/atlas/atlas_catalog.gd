@@ -48,6 +48,11 @@ func read_catalog(path: String = DEFAULT_PATH) -> void:
 		push_warning("Unknown default destination in %s. Opening %s." % [path, default_id])
 
 
+## Resolve the retired comparison destination in saved return requests.
+static func canonical_destination_id(id: StringName) -> StringName:
+	return &"rooftop_gym" if id == &"character_practice" else id
+
+
 static func default_path() -> String:
 	if OS.has_feature("editor"):
 		var test_catalog_path := OS.get_environment(TEST_CATALOG_PATH_ENV).strip_edges()

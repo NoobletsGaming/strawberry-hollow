@@ -1,6 +1,6 @@
 [gd_scene load_steps=19 format=3]
 
-[ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="1_runner"]
+[ext_resource type="PackedScene" path="res://features/character/chibi_player.tscn" id="1_runner"]
 [ext_resource type="Script" path="res://addons/sh_stations/perch/parkour_perch_capability.gd" id="2_perch"]
 [ext_resource type="Script" path="res://addons/sh_stations/trampoline/parkour_trampoline_capability.gd" id="3_trampoline"]
 
@@ -171,5 +171,5 @@ position = Vector3(0, 0.6, 0)
 script = ExtResource("3_trampoline")
 priority = 10
 
-[node name="ChibiRunner" parent="." instance=ExtResource("1_runner")]
+[node name="Player" parent="." instance=ExtResource("1_runner")]
 position = Vector3(0, 0.64, 1.1)

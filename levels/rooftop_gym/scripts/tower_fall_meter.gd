@@ -65,15 +65,13 @@ func _physics_process(_delta: float) -> void:
 func _get_feet() -> Vector3:
 	if _actor_view != null and _actor_view.is_available():
 		return _actor_view.get_world_position()
-	if _player is ParkourController:
-		return (_player as ParkourController).get_read_view().get_world_position()
 	return Vector3.ZERO
 
 
 func _is_grounded() -> bool:
 	if _actor_view != null and _actor_view.is_available():
 		return _actor_view.is_grounded()
-	return (_player as ParkourController).get_read_view().is_grounded() if _player is ParkourController else false
+	return false
 
 
 func _check_launch(feet: Vector3, grounded: bool) -> void:
@@ -112,10 +110,6 @@ func _sample_entry(feet: Vector3, grounded: bool) -> void:
 	var wants_dive := false
 	if _player is ChibiPlayer:
 		wants_dive = (_player as ChibiPlayer).is_dive_held()
-	elif _player is ParkourController:
-		var runner := _player as ParkourController
-		wants_dive = runner.get_read_view().get_movement_mode() == "PoolSwim" \
-			and runner.chibi_input != null and runner.chibi_input.dive_held
 	if wants_dive or not _drop_water.contains_horizontal(feet):
 		_publish_result()
 		return

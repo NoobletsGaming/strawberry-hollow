@@ -1,7 +1,7 @@
 extends WorldDesignerHost
 
 ## Game-owned composition for a published AuthoredWorldRoot. This binder is
-## loaded by ChibiRunnerLevelEntry only after the world has been published.
+## loaded by AdaptiveWorldEntry only after the world has been published.
 
 const WORLD_COLLISION_MASK := AuthoredWorldRoot.TERRAIN_COLLISION_MASK
 const WORLD_FOCUS_RAY_LENGTH_M := 4096.0

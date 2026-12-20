@@ -17,8 +17,6 @@ const DEFAULT_STATUS_DURATION := 3.0
 const POSE_INTERVAL := 0.05
 
 var _lan: Node
-var _runner: ParkourController
-var _camera_ctrl: ChibiCameraController
 var _hud: Node
 var _player: ChibiPlayer
 var _actor: Node3D
@@ -52,20 +50,8 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-func configure(runner: ParkourController, camera_ctrl: ChibiCameraController,
-		touch_hud: TouchControlsHUD, region_id: StringName,
-		spawn_transform: Transform3D) -> bool:
-	if runner == null:
-		return false
-	_runner = runner
-	_actor = runner
-	_level_root = runner.get_parent() as Node3D
-	_camera_ctrl = camera_ctrl
-	return _configure(touch_hud, region_id, spawn_transform)
-
-
-## Bind the Adaptive actor and journal to the same region session as the legacy
-## runner. The journal adapter forwards only presentation and local input state.
+## Bind the Adaptive actor and journal to the region session. The journal
+## adapter forwards only presentation and local input state.
 func configure_player(player: ChibiPlayer, journal: Control, set_live_journal: Callable,
 		region_id: StringName, spawn_transform: Transform3D, set_input_suppressed: Callable,
 		inventory: PlayerInventory = null, hotbar: PlayerHotbar = null) -> bool:
@@ -229,17 +215,13 @@ func _publish_local_profile() -> void:
 	var level_root := _level_root
 	if level_root == null:
 		return
-	var profile: Dictionary
-	if is_instance_valid(_runner):
-		profile = _runner.get_map_character_marker(level_root)
-	else:
-		var settings := get_node_or_null("/root/GameSettings")
-		var selected := str(settings.call("get_selected_chibi")) if settings != null else "chibi"
-		var record: Dictionary = settings.call("get_custom_chibi", selected) if settings != null else {}
-		var base := str(record.get("base", selected))
-		profile = {"display_name": str(record.get("name", base.capitalize())),
-			"appearance": {"base": base, "styles": record.get("styles", {}),
-				"colors": record.get("colors", {})}}
+	var settings := get_node_or_null("/root/GameSettings")
+	var selected := str(settings.call("get_selected_chibi")) if settings != null else "chibi"
+	var record: Dictionary = settings.call("get_custom_chibi", selected) if settings != null else {}
+	var base := str(record.get("base", selected))
+	var profile := {"display_name": str(record.get("name", base.capitalize())),
+		"appearance": {"base": base, "styles": record.get("styles", {}),
+			"colors": record.get("colors", {})}}
 	if profile.is_empty():
 		return
 	_lan.call("set_local_profile", {
@@ -756,8 +738,8 @@ func _send_presence(delta: float) -> void:
 
 
 func _carried_item() -> StringName:
-	var hotbar := _runner.hotbar if is_instance_valid(_runner) else _player_hotbar
-	var inventory := _runner.inventory if is_instance_valid(_runner) else _player_inventory
+	var hotbar := _player_hotbar
+	var inventory := _player_inventory
 	if hotbar == null or inventory == null:
 		return &""
 	var item := hotbar.selected_item_id
@@ -885,19 +867,6 @@ func _place_runner_at_spawn(spawn_transform: Transform3D) -> void:
 	if is_instance_valid(_player):
 		_player.travel_to(spawn_transform)
 		_player.orient_camera_to(spawn_transform)
-		return
-	if not is_instance_valid(_runner):
-		return
-	_runner.reset_for_respawn(spawn_transform.origin)
-	_runner.global_transform = Transform3D(
-		spawn_transform.basis.orthonormalized(), spawn_transform.origin
-	)
-	_runner.reset_physics_interpolation()
-	if is_instance_valid(_camera_ctrl):
-		var camera_pitch := _camera_ctrl.pitch
-		_camera_ctrl.yaw = spawn_transform.basis.orthonormalized().get_euler().y
-		_camera_ctrl.pitch = camera_pitch
-		_camera_ctrl.reset_after_teleport()
 
 
 func _update_lan_pause_mode() -> void:
@@ -925,8 +894,6 @@ func _should_keep_journal_live() -> bool:
 
 
 func _set_runner_input_suppressed(suppressed: bool) -> void:
-	if is_instance_valid(_runner) and _runner.chibi_input != null:
-		_runner.chibi_input.set_gameplay_input_suppressed(suppressed)
 	if is_instance_valid(_hud) and _hud.has_method("set_gameplay_input_suppressed"):
 		_hud.call("set_gameplay_input_suppressed", suppressed)
 

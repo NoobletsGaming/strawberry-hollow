@@ -3,7 +3,6 @@ extends Control
 signal resume_requested
 signal quit_to_main_menu_requested
 signal toggle_touch_requested
-signal toggle_inspector_requested
 signal lan_hosting_requested(open: bool)
 signal lan_change_region_requested
 signal lan_transfer_response_requested(follow: bool)
@@ -48,7 +47,6 @@ var _mobile := false
 var returns_to_atlas := false
 var _active_page := Page.GEAR
 var _touch_enabled := false
-var _inspector_enabled := false
 
 var _design_canvas: Control
 var _background: TextureRect
@@ -253,11 +251,10 @@ func set_colony_lan_details(details: Dictionary) -> void:
 
 
 ## Forward current HUD toggles so the Options controls guide shows live state.
-func set_hud_state(touch_enabled: bool, inspector_enabled: bool) -> void:
+func set_hud_state(touch_enabled: bool) -> void:
 	_touch_enabled = touch_enabled
-	_inspector_enabled = inspector_enabled
 	if _settings_control != null:
-		_settings_control.set_hud_state(touch_enabled, inspector_enabled)
+		_settings_control.set_hud_state(touch_enabled)
 
 
 ## The HUD calls this before resuming, giving an open controls guide first chance to close.
@@ -576,9 +573,8 @@ func _build_settings_page() -> void:
 	_settings_control.returns_to_atlas = returns_to_atlas
 	_settings_control.leave_requested.connect(quit_to_main_menu_requested.emit)
 	_settings_control.toggle_touch_requested.connect(_forward_touch_toggle)
-	_settings_control.toggle_inspector_requested.connect(_forward_inspector_toggle)
 	_design_canvas.add_child(_settings_control)
-	_settings_control.set_hud_state(_touch_enabled, _inspector_enabled)
+	_settings_control.set_hud_state(_touch_enabled)
 
 
 func _build_navigation() -> void:
@@ -1208,7 +1204,3 @@ func _on_resume_pressed() -> void:
 
 func _forward_touch_toggle() -> void:
 	toggle_touch_requested.emit()
-
-
-func _forward_inspector_toggle() -> void:
-	toggle_inspector_requested.emit()

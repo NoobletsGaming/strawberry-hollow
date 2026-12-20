@@ -2,7 +2,7 @@ extends "res://tests/sandboxed_test.gd"
 ## Live New Chibi producers in the Rooftop Gym. Hand alignment is measured here
 ## for checkpoint 5; target placement and timing are not inferred from IK error.
 
-const GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const HANDS: Array[StringName] = [
 	ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND
 ]

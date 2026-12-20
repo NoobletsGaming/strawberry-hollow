@@ -37,7 +37,7 @@ func values(face):
 	return result
 
 func _run():
-	var scene = load("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn").instantiate()
+	var scene = load("res://levels/rooftop_gym/rooftop_parkour_gym.tscn").instantiate()
 	root.add_child(scene)
 	await physics_frame
 	await physics_frame
@@ -118,7 +118,7 @@ func _run():
 		face.advance_face(STEP)
 	check(face.get_expression()=="neutral","return to idle")
 	actor.global_position = Vector3(0,-12,0)
-	scene._physics_process(STEP)
+	scene.get_node("AdaptiveSession").call("_physics_process", STEP)
 	await process_frame
 	await physics_frame
 	check(face.get_expression()=="embarrassed","gym recovery")

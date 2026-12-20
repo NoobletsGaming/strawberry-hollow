@@ -1,5 +1,7 @@
 # Rooftop Gym movement baseline
 
+> Historical record. For the retired runner and comparison fixtures, use the linked baseline revision or the [last pre-retirement tree](https://github.com/NoobletsGaming/strawberry-hollow/tree/643829d). Current checks use the [Adaptive Gym](../../../tests/test_rooftop_adaptive_gym.gd).
+
 Frozen project revision: `cda4c6c0286a6068181b6d2441a07abe8dbae69f` (#121 + #138).
 Checkpoint 1 records the accepted movement and animation behavior before any
 migration work. This is a test harness and baseline record; it does not change
@@ -144,3 +146,26 @@ review of the resulting images are recorded separately in the
 [baseline README](README.md). Before using this baseline to assess a migration,
 agree the allowed tick, endpoint, clip-phase, and contact variation with the
 owner.
+
+## Adaptive replay
+
+The live replay now exercises the shared Chibi player on the original Gym.
+The frozen baseline above remains historical. Use the sandbox launcher to run
+the current replay from the project root.
+
+```sh
+godot --headless --path . --script res://tools/launch.gd -- -- \
+  --headless --fixed-fps 60 --script res://tools/character_baseline/gym_replay.gd -- \
+  --output=/tmp/chibi-adaptive-gym.json
+```
+
+For rendered captures, omit the two headless options and pass an absolute
+`--frames` directory. The replay samples ground running, jumping, the wall
+corridor, swimming and interrupted reset. The separate station and wind
+regression suites cover their respective interactions.
+
+The current report records the movement view, position, velocity, grounded
+and water flags, and the requested presentation state. Clip phase, foot
+contacts, wind weights and detailed station contact telemetry are unavailable
+in this report. Empty clip and contact fields do not establish absence of
+those effects. The historical reports retain their original schema and values.

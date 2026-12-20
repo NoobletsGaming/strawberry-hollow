@@ -1,22 +1,7 @@
 extends SceneTree
 
-## Headless scene builder that generates valid Godot 4.7 .tscn scenes for:
-##   - features/runner/vfx/{dust_puff, flow_sparkle, super_bounce_wind}.tscn
-##   - features/runner/chibi_runner.tscn
-##   - levels/rooftop_gym/rooftop_parkour_gym.tscn
-##   - levels/rooftop_gym/rooftop_gym_new_chibi.tscn (shared course, alternate actor)
+## Build the canonical Rooftop Gym scene with --rooftop-only.
 
-const CHIBI_GLB := preload("res://assets/characters/chibi_runner.glb")
-
-const STATE_CHART_SCRIPT := preload("res://addons/godot_state_charts/state_chart.gd")
-const COMPOUND_STATE_SCRIPT := preload("res://addons/godot_state_charts/compound_state.gd")
-const ATOMIC_STATE_SCRIPT := preload("res://addons/godot_state_charts/atomic_state.gd")
-const TRANSITION_SCRIPT := preload("res://addons/godot_state_charts/transition.gd")
-
-const PCAM_3D_SCRIPT := preload("res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd")
-const PCAM_HOST_SCRIPT := preload("res://addons/phantom_camera/scripts/phantom_camera_host/phantom_camera_host.gd")
-const PCAM_TWEEN_SCRIPT := preload("res://addons/phantom_camera/scripts/resources/tween_resource.gd")
-const CAM_RES_SCRIPT := preload("res://addons/phantom_camera/scripts/resources/camera_3d_resource.gd")
 const PALETTE := preload("res://levels/rooftop_gym/scripts/rooftop_palette.gd")
 const POOL_SCRIPT := preload("res://levels/rooftop_gym/stations/chibi_pool.gd")
 const DROP_COURSE_SCRIPT := preload("res://levels/rooftop_gym/stations/drop_well_tunnel.gd")
@@ -25,38 +10,16 @@ const CLIMB_TOWER_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_cl
 const WIND_TUNNEL_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_wind_tunnel.tscn")
 const WIND_LAUNCH_PERCH_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_wind_launch_perch.tscn")
 const RAISED_MEADOW_SCENE := preload("res://features/vegetation/raised_meadow/raised_meadow.tscn")
-const TOWER_METER_SCRIPT := preload("res://levels/rooftop_gym/scripts/tower_fall_meter.gd")
 const ROOFTOP_POOL_POSITION := Vector3(24.0, 0.0, -22.0)
 const CLIMB_TOWER_POSITION := Vector3(38.5, 0.0, -28.2)
 const WIND_TUNNEL_POSITION := Vector3(16.0, 0.0, 15.0)
 const WIND_LAUNCH_PERCH_POSITION := Vector3(18.9, 0.0, 19.45)
 const RAISED_MEADOW_POSITION := Vector3(-15.0, 0.0, 14.0)
-const ROOFTOP_GYM_START_SPAWN := Vector3(0.0, 0.1, 6.0)
 
 
 func _init() -> void:
-	if "--runner-only" in OS.get_cmdline_user_args():
-		_build_chibi_runner_scene()
-		quit(0)
-		return
-	if "--rooftop-new-chibi-only" in OS.get_cmdline_user_args():
-		_build_rooftop_gym_scene(true)
-		quit(0)
-		return
-	if "--rooftop-only" in OS.get_cmdline_user_args():
-		_build_rooftop_gym_scene(false)
-		quit(0)
-		return
-
-	DirAccess.make_dir_recursive_absolute("res://features/runner/vfx")
-	DirAccess.make_dir_recursive_absolute("res://features/runner")
 	DirAccess.make_dir_recursive_absolute("res://levels/rooftop_gym")
-
-	_build_vfx_scenes()
-	_build_chibi_runner_scene()
-	_build_rooftop_gym_scene(false)
-	_build_rooftop_gym_scene(true)
-	print("[BuildScenes] All scenes built cleanly.")
+	_build_rooftop_gym_scene()
 	quit(0)
 
 
@@ -81,298 +44,10 @@ func _set_owner_recursive(node: Node, owner_node: Node) -> void:
 		_set_owner_recursive(c, owner_node)
 
 
-func _build_vfx_scenes() -> void:
-	_make_burst_vfx("res://features/runner/vfx/dust_puff.tscn", Color(0.91, 0.84, 0.78, 0.58), 6, 0.27, 0.055, 0.90)
-	_make_burst_vfx("res://features/runner/vfx/flow_sparkle.tscn", Color(0.28, 0.95, 0.85, 0.92), 18, 0.55, 0.08, 3.2)
-	_make_burst_vfx("res://features/runner/vfx/super_bounce_wind.tscn", Color(0.85, 0.98, 1.0, 0.85), 24, 0.60, 0.12, 4.8)
-
-
-func _make_burst_vfx(path: String, col: Color, amount: int, lifetime: float, radius: float, speed: float) -> void:
-	var p := GPUParticles3D.new()
-	p.name = path.get_file().get_basename().to_pascal_case()
-	p.set_script(preload("res://features/runner/vfx/one_shot_particles.gd"))
-	p.amount = amount
-	p.lifetime = lifetime
-	p.one_shot = true
-	p.explosiveness = 0.88
-
-	var pm := ParticleProcessMaterial.new()
-	pm.direction = Vector3(0.0, 1.0, 0.0)
-	pm.spread = 85.0
-	pm.initial_velocity_min = speed * 0.5
-	pm.initial_velocity_max = speed
-	pm.gravity = Vector3(0.0, -2.5, 0.0)
-	pm.scale_min = 0.5
-	pm.scale_max = 1.2
-	pm.color = col
-	p.process_material = pm
-
-	var sph := SphereMesh.new()
-	sph.radius = radius
-	sph.height = radius * 2.0
-	sph.radial_segments = 8
-	sph.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = col
-	sph.material = mat
-	p.draw_pass_1 = sph
-	_save_scene(p, path)
-
-
-func _build_chibi_runner_scene() -> void:
-	var root := CharacterBody3D.new()
-	root.name = "ChibiRunner"
-	root.set_script(preload("res://features/runner/movement/parkour_controller.gd"))
-	root.collision_layer = 2 # Layer 2: Player
-	root.collision_mask = 1 | 4 # World + Climbable
-	root.add_to_group("player", true)
-
-	var cfg := ParkourConfig.new()
-	root.set("config", cfg)
-
-	# Capsule collider (feet at Y=0, center at Y=0.60)
-	var col := CollisionShape3D.new()
-	col.name = "CollisionShape3D"
-	var cap := CapsuleShape3D.new()
-	cap.radius = cfg.capsule_radius
-	cap.height = cfg.capsule_height
-	col.shape = cap
-	col.position = Vector3(0.0, cfg.capsule_height * 0.5, 0.0)
-	root.add_child(col)
-
-	# AnimationTree placed BEFORE VisualPivot with priority -20 so animations evaluate before Skeleton3D modifiers!
-	var anim_tree := AnimationTree.new()
-	anim_tree.name = "AnimationTree"
-	anim_tree.process_priority = -20
-	root.add_child(anim_tree)
-
-	# Visual pivot holding Chibi GLB
-	var pivot := Node3D.new()
-	pivot.name = "VisualPivot"
-	root.add_child(pivot)
-
-	var model := CHIBI_GLB.instantiate()
-	model.name = "ChibiModel"
-	# ChibiRunner.blend faces -Y (glTF +Z); rotate 180 deg around Y inside VisualPivot so she faces Godot -Z forward!
-	model.rotation.y = PI
-	pivot.add_child(model)
-
-	# WindRibbon attached near pelvis height
-	var ribbon_anchor := Node3D.new()
-	ribbon_anchor.name = "RibbonAnchor"
-	ribbon_anchor.position = Vector3(0.0, 0.55, 0.12)
-	pivot.add_child(ribbon_anchor)
-	var ribbon := MeshInstance3D.new()
-	ribbon.name = "WindRibbon"
-	ribbon.set_script(preload("res://features/runner/vfx/wind_ribbon.gd"))
-	ribbon_anchor.add_child(ribbon)
-
-	# Subsystems
-	var input_node := Node.new()
-	input_node.name = "ChibiInput"
-	input_node.set_script(preload("res://features/runner/movement/chibi_input.gd"))
-	root.add_child(input_node)
-
-	var anim_ctrl := Node.new()
-	anim_ctrl.name = "ChibiAnimController"
-	anim_ctrl.set_script(preload("res://features/runner/animation/chibi_anim_controller.gd"))
-	root.add_child(anim_ctrl)
-
-	var sfx_player := AudioStreamPlayer3D.new()
-	sfx_player.name = "SFXPlayer"
-	sfx_player.max_distance = 25.0
-	sfx_player.bus = &"SFX"
-	root.add_child(sfx_player)
-
-	var voice_player := AudioStreamPlayer3D.new()
-	voice_player.name = "VoicePlayer"
-	voice_player.max_distance = 25.0
-	voice_player.bus = &"Voice"
-	root.add_child(voice_player)
-
-	var juice := Node.new()
-	juice.name = "ChibiJuice"
-	juice.set_script(preload("res://features/runner/vfx/chibi_juice.gd"))
-	juice.set("config", cfg)
-	juice.set("visual_pivot", pivot)
-	juice.set("sfx_player", sfx_player)
-	juice.set("voice_player", voice_player)
-	juice.set("wind_ribbon", ribbon)
-	juice.set("dust_puff_scene", load("res://features/runner/vfx/dust_puff.tscn"))
-	juice.set("flow_sparkle_scene", load("res://features/runner/vfx/flow_sparkle.tscn"))
-	juice.set("super_bounce_wind_scene", load("res://features/runner/vfx/super_bounce_wind.tscn"))
-	root.add_child(juice)
-
-	# Hierarchical Godot State Chart
-	var sc := _build_state_chart()
-	root.add_child(sc)
-
-	# Phantom Camera 3D Rig (ParkourPCam + ClimbPCam + Camera3D/Host)
-	var parkour_pcam := Node3D.new()
-	parkour_pcam.name = "ParkourPCam"
-	parkour_pcam.set_script(PCAM_3D_SCRIPT)
-	parkour_pcam.set("priority", 10)
-	parkour_pcam.set("follow_mode", 6) # THIRD_PERSON
-	parkour_pcam.set("tween_on_load", false)
-	parkour_pcam.set("follow_target", root)
-	parkour_pcam.set("follow_damping", true)
-	parkour_pcam.set("follow_damping_value", Vector3(0.06, 0.11, 0.06))
-	parkour_pcam.set("follow_offset", Vector3(cfg.base_shoulder_offset_x, cfg.base_socket_offset_y, 0.0))
-	parkour_pcam.set("spring_length", cfg.base_arm_length)
-	parkour_pcam.set("collision_mask", 1) # World only (ignores Player layer 2!)
-	parkour_pcam.set("margin", 0.18)
-	var cam_res := Resource.new()
-	cam_res.set_script(CAM_RES_SCRIPT)
-	cam_res.set("keep_aspect", Camera3D.KEEP_HEIGHT)
-	cam_res.set("fov", cfg.base_fov)
-	parkour_pcam.set("camera_3d_resource", cam_res)
-	var tw := Resource.new()
-	tw.set_script(PCAM_TWEEN_SCRIPT)
-	tw.set("duration", 0.27)
-	parkour_pcam.set("tween_resource", tw)
-	root.add_child(parkour_pcam)
-
-	var climb_pcam := Node3D.new()
-	climb_pcam.name = "ClimbPCam"
-	climb_pcam.set_script(PCAM_3D_SCRIPT)
-	climb_pcam.set("follow_mode", 6) # THIRD_PERSON
-	climb_pcam.set("follow_target", root)
-	climb_pcam.set("follow_damping", true)
-	climb_pcam.set("follow_damping_value", Vector3(0.12, 0.12, 0.12))
-	climb_pcam.set("follow_offset", Vector3(0.0, 0.85, 0.0))
-	climb_pcam.set("spring_length", 2.85)
-	climb_pcam.set("collision_mask", 1)
-	var ctw := Resource.new()
-	ctw.set_script(PCAM_TWEEN_SCRIPT)
-	ctw.set("duration", 0.32)
-	climb_pcam.set("tween_resource", ctw)
-	root.add_child(climb_pcam)
-
-	var cam := Camera3D.new()
-	cam.name = "MainCamera3D"
-	cam.current = true
-	cam.keep_aspect = Camera3D.KEEP_HEIGHT
-	cam.fov = cfg.base_fov
-	var host := Node.new()
-	host.name = "PhantomCameraHost"
-	host.set_script(PCAM_HOST_SCRIPT)
-	cam.add_child(host)
-	root.add_child(cam)
-
-	var cam_ctrl := Node.new()
-	cam_ctrl.name = "ChibiCameraController"
-	cam_ctrl.set_script(preload("res://features/runner/camera/chibi_camera_controller.gd"))
-	cam_ctrl.set("config", cfg)
-	cam_ctrl.set("parkour_pcam", parkour_pcam)
-	cam_ctrl.set("climb_pcam", climb_pcam)
-	cam_ctrl.set("active_camera", cam)
-	root.add_child(cam_ctrl)
-
-	# Touch HUD + StateChartDebugger
-	var hud := CanvasLayer.new()
-	hud.name = "TouchControlsHUD"
-	hud.set_script(preload("res://ui/hud/touch_controls.gd"))
-	hud.set("chibi_input", input_node)
-	hud.set("state_chart", sc)
-	root.add_child(hud)
-
-	# Rig Binder (binds Skeleton3D, AnimationTree, ChibiPoseModifier, SpringBoneSimulator3D)
-	var binder := Node.new()
-	binder.name = "ChibiRigBinder"
-	binder.set_script(preload("res://features/runner/animation/chibi_rig_binder.gd"))
-	binder.set("controller", root)
-	binder.set("visual_pivot", pivot)
-	binder.set("anim_tree", anim_tree)
-	binder.set("anim_ctrl", anim_ctrl)
-	binder.set("juice", juice)
-	root.add_child(binder)
-
-	# Wire controller exports
-	root.set("state_chart", sc)
-	root.set("chibi_input", input_node)
-	root.set("camera_ctrl", cam_ctrl)
-	root.set("anim_ctrl", anim_ctrl)
-	root.set("juice", juice)
-	root.set("collision_shape", col)
-	root.set("visual_pivot", pivot)
-	root.set("touch_hud", hud)
-
-	_save_scene(root, "res://features/runner/chibi_runner.tscn")
-
-
-func _build_state_chart() -> Node:
-	var sc := Node.new()
-	sc.name = "StateChart"
-	sc.set_script(STATE_CHART_SCRIPT)
-	sc.set("warn_on_sending_unknown_events", false)
-
-	var root_state := Node.new()
-	root_state.name = "ParkourRoot"
-	root_state.set_script(COMPOUND_STATE_SCRIPT)
-	sc.add_child(root_state)
-
-	var leaf_map: Dictionary = {}
-
-	# Top-level atomic states
-	for sname in ["Locomotion", "SpeedVault", "WallRun", "Slide", "LandRoll", "PoolSwim"]:
-		var st := Node.new()
-		st.name = sname
-		st.set_script(ATOMIC_STATE_SCRIPT)
-		root_state.add_child(st)
-		leaf_map[sname.to_snake_case()] = st
-
-	# Ledge compound state
-	var ledge_comp := Node.new()
-	ledge_comp.name = "Ledge"
-	ledge_comp.set_script(COMPOUND_STATE_SCRIPT)
-	root_state.add_child(ledge_comp)
-	for sname in ["LedgeHang", "LedgeShimmy", "LedgeCorner", "LedgeTransfer", "MantleUp"]:
-		var st := Node.new()
-		st.name = sname
-		st.set_script(ATOMIC_STATE_SCRIPT)
-		ledge_comp.add_child(st)
-		leaf_map[sname.to_snake_case()] = st
-	ledge_comp.set("initial_state", ledge_comp.get_path_to(leaf_map["ledge_hang"]))
-
-	# Interactive compound state
-	var inter_comp := Node.new()
-	inter_comp.name = "Interactive"
-	inter_comp.set_script(COMPOUND_STATE_SCRIPT)
-	root_state.add_child(inter_comp)
-	for sname in ["PolePerch", "PoleHop", "BalanceBeam", "BalanceRope", "RopeLine", "ZipLine", "RopeSwing"]:
-		var st := Node.new()
-		st.name = sname
-		st.set_script(ATOMIC_STATE_SCRIPT)
-		inter_comp.add_child(st)
-		leaf_map[sname.to_snake_case()] = st
-	inter_comp.set("initial_state", inter_comp.get_path_to(leaf_map["pole_perch"]))
-
-	root_state.set("initial_state", root_state.get_path_to(leaf_map["locomotion"]))
-
-	# Global root-level transitions keyed by "to_<state_snake_case>" so any state can cleanly transition
-	for key in leaf_map:
-		var tr := Node.new()
-		tr.name = "To_" + key
-		tr.set_script(TRANSITION_SCRIPT)
-		tr.set("event", StringName("to_" + key))
-		tr.set("to", tr.get_path_to(leaf_map[key]) if tr.is_inside_tree() else NodePath())
-		root_state.add_child(tr)
-		tr.set("to", tr.get_path_to(leaf_map[key]))
-
-	return sc
-
-
-func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
+func _build_rooftop_gym_scene() -> void:
 	var root := Node3D.new()
-	root.name = "RooftopGymNewChibi" if new_chibi else "RooftopParkourGym"
-	if new_chibi:
-		var new_chibi_script := load("res://levels/rooftop_gym/scripts/rooftop_gym_new_chibi.gd") as Script
-		assert(new_chibi_script != null, "Missing Rooftop Gym New Chibi controller script")
-		root.set_script(new_chibi_script)
-	else:
-		root.set_script(preload("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd"))
+	root.name = "RooftopParkourGym"
+	root.set_script(preload("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd"))
 	# A playable level: the shared WorldClock counts days while it is current.
 	root.add_to_group(&"world_time_level", true)
 
@@ -472,8 +147,7 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 	z1.name = "Zone1_FlowAndSlides"
 	root.add_child(z1)
 	var berry := preload("res://features/items/strawberry/strawberry_pickup.tscn").instantiate() as Node3D
-	if new_chibi:
-		berry.add_to_group(&"chibi_interest", true)
+	berry.add_to_group(&"chibi_interest", true)
 	berry.position = Vector3(3.35, 0.24, 3.7)
 	z1.add_child(berry)
 	_add_box_visual(z1, "VaultLane", Vector3(0.0, 0.003, -3.45), Vector3(5.5, 0.012, 16.4), mat_lane, 0.0)
@@ -625,9 +299,7 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 	meadow.position = RAISED_MEADOW_POSITION
 	root.add_child(meadow)
 
-	# Adaptive course fixtures are shared with the original Gym's opt-in path.
-	if new_chibi:
-		preload("res://levels/rooftop_gym/scripts/rooftop_adaptive_composition.gd").add_course(root, root)
+	preload("res://levels/rooftop_gym/scripts/rooftop_adaptive_composition.gd").add_course(root, root)
 
 	# 3D Zone Signposts for instant orientation
 	_add_zone_sign(root, "Zone 1: Flow, Vaults & Slides", Vector3(2.5, 3.2, 1.5))
@@ -636,28 +308,8 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 	_add_zone_sign(root, "Zone 5: Swim Training Basin", Vector3(24.0, 3.2, -22.0))
 	_add_zone_sign(root, "Climb Tower", CLIMB_TOWER_POSITION + Vector3(3.4, 2.1, 3.0))
 
-	# Both variants share this course assembly and authored starting pose. Their
-	# actor-specific nodes are added only after all geometry and fixtures exist.
-	var scene_path := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
-	if new_chibi:
-		preload("res://levels/rooftop_gym/scripts/rooftop_adaptive_composition.gd").add_player_and_hud(root, root)
-		scene_path = "res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn"
-	else:
-		var chibi_scene: PackedScene = load("res://features/runner/chibi_runner.tscn")
-		var chibi := chibi_scene.instantiate() as Node3D
-		chibi.name = "ChibiRunner"
-		chibi.position = ROOFTOP_GYM_START_SPAWN
-		root.add_child(chibi)
-
-		var fall_meter := Node.new()
-		fall_meter.name = "TowerFallMeter"
-		fall_meter.set_script(TOWER_METER_SCRIPT)
-		fall_meter.set("player_path", NodePath("../ChibiRunner"))
-		fall_meter.set("launch_marker_path", NodePath("../ClimbTower/LaunchMarker"))
-		fall_meter.set("drop_water_path", NodePath("../TowerDropCourse/DropWater"))
-		root.add_child(fall_meter)
-
-	_save_scene(root, scene_path)
+	preload("res://levels/rooftop_gym/scripts/rooftop_adaptive_composition.gd").add_player_and_hud(root, root)
+	_save_scene(root, "res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 
 
 func _add_deck_section(parent: Node, section_name: String, corner: Vector2, opposite: Vector2, mat: Material) -> void:

@@ -409,9 +409,7 @@ func _apply_camera() -> void:
 	# Blend by what is framed (focus, height, lens) so the lift ends without a pop.
 	var start := _return_camera.global_transform
 	var visitor := Vector3.ZERO
-	if _runner is ParkourController:
-		visitor = (_runner as ParkourController).get_read_view().get_world_position()
-	elif _runner is ChibiPlayer:
+	if _runner is ChibiPlayer:
 		var player := _runner as ChibiPlayer
 		visitor = player.get_read_view().get_world_position()
 	var start_distance := maxf(start.origin.distance_to(visitor + Vector3.UP * 0.8), 0.5)

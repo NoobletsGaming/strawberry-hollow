@@ -86,8 +86,8 @@ func _run_portable_project(project_path: String, consumer_project: String) -> vo
 	var cache_path := project_path.path_join(".godot/global_script_class_cache.cfg")
 	var class_cache := FileAccess.get_file_as_string(cache_path) if FileAccess.file_exists(cache_path) else ""
 	_check(class_cache.contains("ChibiPlayer") and class_cache.contains("ChibiAnimationPresenter")
-		and class_cache.contains("ShCharacter3D") and class_cache.contains("ShFsmMachine"),
-		"Clean scan registers Chibi and both declared addon classes")
+		and class_cache.contains("ChibiActorReadView") and class_cache.contains("ShCharacter3D") and class_cache.contains("ShFsmMachine"),
+		"Clean scan registers Chibi, the read view, and both declared addon classes")
 	_check(not DirAccess.dir_exists_absolute(project_path.path_join("levels"))
 		and not DirAccess.dir_exists_absolute(project_path.path_join("ui"))
 		and not DirAccess.dir_exists_absolute(project_path.path_join("settings"))

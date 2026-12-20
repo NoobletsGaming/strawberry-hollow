@@ -30,12 +30,12 @@ func _initialize() -> void:
 func _run() -> void:
 	var level := TestLevel.new()
 	level.name = "DebugDiagnosticsFixture"
-	var runner_scene := load("res://features/runner/chibi_runner.tscn") as PackedScene
+	var runner_scene := load("res://features/character/chibi_player.tscn") as PackedScene
 	if runner_scene == null:
 		push_error("Could not load the packed Chibi runner for diagnostics.")
 		quit(1)
 		return
-	var runner := runner_scene.instantiate() as ParkourController
+	var runner := runner_scene.instantiate() as ChibiPlayer
 	if runner == null:
 		push_error("Could not instantiate the packed Chibi runner for diagnostics.")
 		quit(1)
@@ -62,8 +62,6 @@ func _run() -> void:
 	root.add_child(level)
 	current_scene = level
 	viewport_camera.make_current()
-	if runner.chibi_input != null:
-		runner.chibi_input.set_menu_open(true)
 
 	var diagnostics := Diagnostics.new() as Node
 	diagnostics.name = "DebugBugDiagnosticsTest"

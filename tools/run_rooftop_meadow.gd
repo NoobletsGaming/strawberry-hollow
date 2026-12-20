@@ -15,7 +15,8 @@ var _touch_input := false
 var _capture := false
 var _response_enabled := true
 var _output_dir := ""
-var _runner: ParkourController
+var _runner: ChibiPlayer
+var _journal: Control
 var _gym: Node3D
 var _field: Node3D
 var _patch: Node3D
@@ -50,7 +51,8 @@ func _run() -> void:
 		_fail("Startup → Title → Atlas → Rooftop Gym did not complete.")
 		return
 	_gym = current_scene
-	_runner = _gym.get_node_or_null("ChibiRunner") as ParkourController
+	_runner = _gym.get_node_or_null("Player") as ChibiPlayer
+	_journal = _gym.get_node("AdaptiveSession").get("_journal") as Control
 	_field = _gym.get_node_or_null("RaisedMeadow") as Node3D
 	_patch = _field.get_node_or_null("GrassPatch") as Node3D if _field != null else null
 	_interaction_owner = _patch.get_node_or_null("GrassImpact") if _patch != null else null
@@ -65,17 +67,16 @@ func _run() -> void:
 	if not _check(int(_plant_response.call("get_registered_plant_count")) >= 3,
 			"Both small mushrooms and the bellflowers should register when the meadow binds its runner."):
 		return
-	if not _check(_runner.global_position.distance_to(Vector3(0.0, _runner.global_position.y, 6.0)) < 1.5,
+	if not _check(_runner.chibi.global_position.distance_to(Vector3(0.0, _runner.chibi.global_position.y, 6.0)) < 1.5,
 			"The regression should begin at Rooftop Gym's normal runner spawn."):
 		return
 	if _capture and DisplayServer.get_name() == "headless":
 		_fail("--capture requires a graphical Godot run.")
 		return
-	_runner.chibi_input.set_touch_mode(_touch_input)
-	_runner.touch_hud.hide()
+	_gym.get_node("PracticeHUD/TouchControls").hide()
 	for _frame in range(45):
 		await physics_frame
-	if not _check(_runner.is_on_floor(), "Chibi should settle on the Rooftop Gym spawn deck."):
+	if not _check(_runner.chibi.is_on_floor(), "Chibi should settle on the Rooftop Gym spawn deck."):
 		return
 	_print_renderer_info()
 	if not await _check_patch_assets():
@@ -154,7 +155,7 @@ func _run() -> void:
 		_fail("Chibi could not reach the approach beside the Olive Cushion.")
 		return
 	var stone_top := Vector3(stone_bounds.get_center().x, stone_bounds.end.y, stone_bounds.get_center().z)
-	_runner.reset_for_respawn(stone_top + Vector3.UP * 0.18)
+	_runner.travel_to(Transform3D(Basis.IDENTITY, stone_top + Vector3.UP * 0.18))
 	for _frame in range(35):
 		await physics_frame
 	if not await _check_stable_contact(stone_bounds.end.y, 0.24, "Olive Cushion top"):
@@ -192,22 +193,21 @@ func _run() -> void:
 		return
 
 	_set_move(Vector2.ZERO)
-	_runner.touch_hud.show()
 	_action(&"ui_cancel", true)
 	await process_frame
 	_action(&"ui_cancel", false)
 	if not await _wait_until(func() -> bool:
-		var resume := _runner.touch_hud.find_child("ResumeButton", true, false) as BaseButton
+		var resume := _journal.find_child("ResumeButton", true, false) as BaseButton
 		return resume != null and resume.is_visible_in_tree()
 	, 180):
 		_fail("The gameplay pause journal should open before leaving Rooftop Gym.")
 		return
-	var options_tab := _runner.touch_hud.find_child("OptionsTabButton", true, false) as BaseButton
+	var options_tab := _journal.find_child("OptionsTabButton", true, false) as BaseButton
 	if options_tab == null:
 		_fail("The gameplay journal should expose Options.")
 		return
 	await _click(_center(options_tab), _touch_input)
-	var quit_button := _runner.touch_hud.find_child("QuitToMainMenuButton", true, false) as Button
+	var quit_button := _journal.find_child("QuitToMainMenuButton", true, false) as Button
 	if quit_button == null or not quit_button.is_visible_in_tree():
 		_fail("Options should expose Quit to Main Menu.")
 		return
@@ -312,7 +312,7 @@ func _check_patch_assets() -> bool:
 
 
 func _check_plant_stage_registration() -> bool:
-	var standing_height := _runner.config.capsule_height * _runner.global_basis.y.length()
+	var standing_height := _runner.chibi.get_standing_capsule_height() * _runner.chibi.global_basis.y.length()
 	if not _check(bool(_plant_response.call("is_stage_eligible", standing_height - 0.001))
 			and not bool(_plant_response.call("is_stage_eligible", standing_height))
 			and not bool(_plant_response.call("is_stage_eligible", standing_height + 0.001)),
@@ -414,7 +414,7 @@ func _check_fungus_and_growables(patch_center: Vector3) -> bool:
 	if not await _move_to(approach, false, 720):
 		_fail("Chibi could not reach the fungus step from the grass side.")
 		return false
-	_runner.reset_for_respawn(top + Vector3.UP * 0.18)
+	_runner.travel_to(Transform3D(Basis.IDENTITY, top + Vector3.UP * 0.18))
 	for _frame in range(35):
 		await physics_frame
 	if not await _check_stable_contact(bounds.end.y, 0.24, "fungus block top"):
@@ -501,7 +501,7 @@ func _growable_bend_size(meshes: Array[MeshInstance3D]) -> float:
 
 func _capture_fungus_view() -> bool:
 	var fungus := _field.get_node("FungusBlock") as Node3D
-	var original_camera := _runner.camera_ctrl.active_camera
+	var original_camera := _runner.camera
 	var camera := Camera3D.new()
 	camera.name = "FungusAndGrowablesCaptureCamera"
 	camera.fov = 45.0
@@ -566,7 +566,7 @@ func _setup_decorative_controls() -> bool:
 func _check_non_foliage_rejected(label: String, root_node: Node3D) -> bool:
 	var meshes := _mesh_instances_under(root_node)
 	var registered_before: int = int(_plant_response.call("get_registered_plant_count"))
-	var standing_height := _runner.config.capsule_height * _runner.global_basis.y.length()
+	var standing_height := _runner.chibi.get_standing_capsule_height() * _runner.chibi.global_basis.y.length()
 	var accepted: bool = bool(_plant_response.call("register_plant", root_node, meshes, standing_height - 0.001))
 	if not _check(not accepted and int(_plant_response.call("get_registered_plant_count")) == registered_before,
 			"The shared manager should reject the %s without an opted-in foliage shader." % label):
@@ -662,7 +662,7 @@ func _move_to(destination: Vector3, sprint: bool, max_ticks: int) -> bool:
 	var best_distance := INF
 	var stalled := 0
 	for _tick in range(max_ticks):
-		var delta := Vector2(destination.x - _runner.global_position.x, destination.z - _runner.global_position.z)
+		var delta := Vector2(destination.x - _runner.chibi.global_position.x, destination.z - _runner.chibi.global_position.z)
 		if delta.length() < 0.32:
 			_set_move(Vector2.ZERO)
 			_set_sprint(false)
@@ -672,8 +672,8 @@ func _move_to(destination: Vector3, sprint: bool, max_ticks: int) -> bool:
 			stalled = 0
 		else:
 			stalled += 1
-		var forward := _runner.camera_ctrl.get_forward_xz().normalized()
-		var right := _runner.camera_ctrl.get_right_xz().normalized()
+		var forward := Vector3(-_runner.camera.global_basis.z.x, 0.0, -_runner.camera.global_basis.z.z).normalized()
+		var right := Vector3(_runner.camera.global_basis.x.x, 0.0, _runner.camera.global_basis.x.z).normalized()
 		var desired := delta.normalized()
 		var right_2d := Vector2(right.x, right.z)
 		var forward_2d := Vector2(forward.x, forward.z)
@@ -694,7 +694,7 @@ func _move_to(destination: Vector3, sprint: bool, max_ticks: int) -> bool:
 
 func _set_move(move: Vector2) -> void:
 	if _touch_input:
-		_runner.chibi_input.set_touch_move(move)
+		_runner.set_touch_move(move)
 		return
 	if move != Vector2.ZERO:
 		var deadzone := InputMap.action_get_deadzone(&"move_right")
@@ -720,7 +720,7 @@ func _set_jump(pressed: bool) -> void:
 	if _runner == null:
 		return
 	if _touch_input:
-		_runner.chibi_input.set_touch_jump(pressed)
+		_runner.set_touch_actions(pressed, false)
 	elif pressed:
 		Input.action_press(&"jump")
 	else:
@@ -736,40 +736,40 @@ func _jump_and_land(expected_surface_y: float) -> bool:
 	_set_jump(false)
 	for _frame in range(180):
 		await physics_frame
-		airborne = airborne or not _runner.is_on_floor()
-		if airborne and _runner.is_on_floor():
+		airborne = airborne or not _runner.chibi.is_on_floor()
+		if airborne and _runner.chibi.is_on_floor():
 			grounded_ticks += 1
 		else:
 			grounded_ticks = 0
 		if grounded_ticks >= 18:
 			break
 	if not _check(airborne and grounded_ticks >= 18
-			and absf(_runner.global_position.y - expected_surface_y) < 0.20,
+			and absf(_runner.chibi.global_position.y - expected_surface_y) < 0.20,
 			"Chibi should jump and land stably on the raised grass surface."):
 		return false
-	print("JUMP_LAND position=", _runner.global_position, " grounded_ticks=", grounded_ticks)
+	print("JUMP_LAND position=", _runner.chibi.global_position, " grounded_ticks=", grounded_ticks)
 	return true
 
 
 func _check_stable_contact(expected_y: float, tolerance: float, label: String) -> bool:
-	var first_y := _runner.global_position.y
+	var first_y := _runner.chibi.global_position.y
 	var last_y := first_y
 	var grounded_ticks := 0
 	for _frame in range(24):
 		await physics_frame
-		last_y = _runner.global_position.y
-		if _runner.is_on_floor():
+		last_y = _runner.chibi.global_position.y
+		if _runner.chibi.is_on_floor():
 			grounded_ticks += 1
 	if not _check(grounded_ticks >= 20 and absf(last_y - expected_y) <= tolerance
 			and absf(last_y - first_y) < 0.08,
 			"Chibi should keep stable floor contact on %s (y %.3f, expected %.3f; grounded %d/24)." % [label, last_y, expected_y, grounded_ticks]):
 		return false
-	print("CONTACT ", label, " position=", _runner.global_position, " grounded_ticks=", grounded_ticks)
+	print("CONTACT ", label, " position=", _runner.chibi.global_position, " grounded_ticks=", grounded_ticks)
 	return true
 
 
 func _wait_for_interaction_state(expected_active: bool) -> bool:
-	var local := _patch.to_local(_runner.global_position)
+	var local := _patch.to_local(_runner.chibi.global_position)
 	var size: Vector2 = _patch.get("patch_size")
 	var area := Rect2(-size * 0.5, size).grow(1.0)
 	var near := area.has_point(Vector2(local.x, local.z))
@@ -801,7 +801,7 @@ func _check_ray_hits(relative_path: String, target: Vector3, expected_surface_y:
 	var from := Vector3(target.x, expected_surface_y + 2.0, target.z)
 	var to := Vector3(target.x, expected_surface_y - 1.0, target.z)
 	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.exclude = [_runner.get_rid()]
+	query.exclude = [_runner.chibi.get_rid()]
 	var result := _gym.get_world_3d().direct_space_state.intersect_ray(query)
 	var expected := _field.get_node_or_null(relative_path)
 	if not _check(not result.is_empty() and expected != null
@@ -814,7 +814,7 @@ func _check_ray_hits(relative_path: String, target: Vector3, expected_surface_y:
 
 func _check_ray_between_hits_body(from: Vector3, to: Vector3, expected_body: StaticBody3D, label: String) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.exclude = [_runner.get_rid()]
+	query.exclude = [_runner.chibi.get_rid()]
 	var result := _gym.get_world_3d().direct_space_state.intersect_ray(query)
 	return _check(not result.is_empty() and (result.collider == expected_body
 			or _is_same_or_ancestor(expected_body, result.collider as Node)),
@@ -850,7 +850,7 @@ func _global_collision_aabb(shape_node: CollisionShape3D) -> AABB:
 
 func _capture_fixed_views(look_at: Vector3) -> bool:
 	var suffix := "response-on" if _response_enabled else "response-off"
-	var original_camera := _runner.camera_ctrl.active_camera
+	var original_camera := _runner.camera
 	var camera := Camera3D.new()
 	camera.name = "RooftopMeadowCaptureCamera"
 	camera.fov = 49.0
@@ -880,7 +880,7 @@ func _capture_fixed_views(look_at: Vector3) -> bool:
 		metadata.store_line("adapter_name=" + RenderingServer.get_video_adapter_name())
 		metadata.store_line("adapter_api=" + RenderingServer.get_video_adapter_api_version())
 		metadata.store_line("viewport=%s" % str(root.size))
-		metadata.store_line("runner=%s" % str(_runner.global_position))
+		metadata.store_line("runner=%s" % str(_runner.chibi.global_position))
 		metadata.store_line("field=%s" % str(_field.global_position))
 		metadata.close()
 	return true

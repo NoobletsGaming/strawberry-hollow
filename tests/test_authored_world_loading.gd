@@ -141,18 +141,10 @@ func _verify_world(label: String) -> bool:
 		and interactive_meadow.get_script() == InteractiveMeadowScript
 		and interactive_meadow.get("terrain") == world.get("terrain"),
 		"%s mounts Interactive Meadow on the authored Terrain3D runtime" % label)
-	var body: CharacterBody3D
-	var camera: Camera3D
-	var hud: TouchControlsHUD
-	if runner is ChibiPlayer:
-		body = (runner as ChibiPlayer).chibi
-		camera = (runner as ChibiPlayer).camera
-		hud = world.get_node_or_null("TouchControlsHUD") as TouchControlsHUD
-	else:
-		var legacy := runner as ParkourController
-		body = legacy
-		camera = legacy.camera_ctrl.active_camera
-		hud = legacy.touch_hud
+	var player := runner as ChibiPlayer
+	var body := player.chibi
+	var camera := player.camera
+	var hud := world.get_node_or_null("TouchControlsHUD") as TouchControlsHUD
 	_check(root.get_camera_3d() == camera and is_instance_valid(hud)
 		and root.size_changed.is_connected(Callable(hud, "_layout")),
 		"%s binds Chibi's camera and HUD to the live viewport" % label)
@@ -174,11 +166,7 @@ func _verify_world(label: String) -> bool:
 		and is_equal_approx(beam.global_position.z, 2.0) and _count_beams(world) == 1,
 		"%s instantiates one tuned six-metre beam in its anchor cell" % label):
 		return false
-	if runner is ChibiPlayer:
-		(runner as ChibiPlayer).orient_camera_to(Transform3D.IDENTITY)
-	else:
-		(runner as ParkourController).chibi_input.set_touch_mode(true)
-		(runner as ParkourController).camera_ctrl.yaw = 0.0
+	(runner as ChibiPlayer).orient_camera_to(Transform3D.IDENTITY)
 	for route: Array in [
 		[Vector3(4, 0, 8), Vector2i(-1, 0), &"move_left"],
 		[Vector3(-4, 0, 8), Vector2i(0, 0), &"move_right"],
@@ -203,7 +191,6 @@ func _verify_world(label: String) -> bool:
 		_check(teleport.commit_destination(position) and body.global_position.is_equal_approx(position),
 			"%s commits teleport to the live movement body" % label)
 	if runner is ChibiPlayer:
-		var player := runner as ChibiPlayer
 		var station := player.get_node_or_null("StationInteractor") as ChibiStationInteractor
 		var water := world.get_node_or_null("WaterAdapter") as ChibiWaterAdapter
 		_check(station != null and station.character == player.chibi and station.get_pose_receiver() != null,
@@ -264,10 +251,7 @@ func _return_to_curated_postcard() -> void:
 
 
 func _reset_actor(runner: Node3D, position: Vector3) -> void:
-	if runner is ChibiPlayer:
-		(runner as ChibiPlayer).travel_to(Transform3D(Basis.IDENTITY, position))
-	else:
-		(runner as ParkourController).reset_for_respawn(position)
+	(runner as ChibiPlayer).travel_to(Transform3D(Basis.IDENTITY, position))
 
 
 func _walk_seam(runner: Node3D, body: CharacterBody3D, streamer: WorldChunkStreamer, start: Vector3,
@@ -403,7 +387,7 @@ func _save_scope_hashes(path: String) -> Dictionary:
 func _find_first(node: Node, type: StringName) -> Node:
 	match type:
 		&"runner":
-			if node is ParkourController or node is ChibiPlayer:
+			if node is ChibiPlayer:
 				return node
 		&"streamer":
 			if node is WorldChunkStreamer:

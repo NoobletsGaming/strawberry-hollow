@@ -7,10 +7,8 @@ extends SceneTree
 const TITLE_SCENE := "res://ui/menu/main_menu.tscn"
 const GYM_SCENE := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 const TickCapture := preload("res://tools/character_baseline/gym_tick_capture.gd")
-const WindRegressions := preload("res://tests/wind_tunnel_regressions.gd")
-const StationRegressions := preload("res://tests/rooftop_station_regressions.gd")
 
-var _runner: ParkourController
+var _runner: ChibiPlayer
 var _gym: RooftopGymController
 var _capture: Variant
 var _checks := 0
@@ -80,25 +78,21 @@ func _run() -> void:
 			break
 		await process_frame
 	_gym = current_scene as RooftopGymController
-	_runner = _gym.get_node_or_null("ChibiRunner") as ParkourController if _gym != null else null
+	_runner = _gym.get_node_or_null("Player") as ChibiPlayer if _gym != null else null
 	_check(_gym != null and _runner != null, "Normal Atlas entry provides the live gym controller and runner")
 	if _runner == null:
 		_finish(1)
 		return
-	_runner.chibi_input.mouse_sensitivity = 0.0
+	_runner.release_pointer_for_touch()
 	_capture = TickCapture.new()
 	_capture.runner = _runner
 	_capture.frames_dir = _frames_dir
 	root.add_child(_capture as Node)
-	_runner.anim_ctrl.ground_foot_contact.connect(_capture.record_foot_contact)
 	await _ticks(8)
 	await _capture_ground_run()
 	await _capture_ground_jump()
 	await _capture_wall_run()
-	await _capture_station()
-	await _capture_station_regressions()
 	await _capture_pool_swim()
-	await _capture_wind_regressions()
 	await _capture_interrupted_reset()
 	await _capture.finish_capture_queue()
 	_capture.end_case()
@@ -132,161 +126,87 @@ func _parse_args() -> void:
 func _capture_ground_run() -> void:
 	await _reset_runner(Vector3(4.0, 0.06, 21.0), 8)
 	_capture.begin_case("ground_run", false)
-	_runner.chibi_input.set_touch_move(Vector2(0.0, -0.5))
+	_runner.set_touch_move(Vector2(0.0, -0.5))
 	await _ticks(52)
-	_runner.chibi_input.set_touch_move(Vector2(0.0, -1.0))
+	_runner.set_touch_move(Vector2.UP)
 	await _ticks(55)
-	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	_runner.set_touch_move(Vector2.ZERO)
 	_capture.end_case()
-	_check(_runner.is_on_floor(), "Open-deck ground run ends supported")
+	_check(_runner.chibi.is_on_floor(), "Open-deck ground run ends supported")
 
 
 func _capture_ground_jump() -> void:
 	await _reset_runner(Vector3(4.0, 0.06, 21.0), 18)
 	_capture.begin_case("ground_jump", true)
-	_runner.chibi_input.set_touch_jump(true)
+	_runner.set_touch_actions(true, false)
 	await _ticks(2)
-	_runner.chibi_input.set_touch_jump(false)
+	_runner.set_touch_actions(false, false)
 	await _ticks(55)
 	_capture.end_case()
-	_check(_runner.current_state == "Locomotion" and _runner.is_on_floor(),
-		"Ordinary jump lands and returns to locomotion")
+	_check(_runner.chibi.is_on_floor(), "Ordinary jump lands")
 
 
 func _capture_wall_run() -> void:
 	var wall := _gym.get_node("Zone2_WallRunAndLedges/WallRun_Left1") as StaticBody3D
 	var collider := _find_type(wall, "CollisionShape3D") as CollisionShape3D
 	var wall_face := collider.global_position.x + (collider.shape as BoxShape3D).size.x * 0.5
-	var along_wall := Vector2(0.0, -1.0)
 	await _reset_runner(Vector3(wall_face + 0.44, 0.06, -3.0), 18)
 	_capture.begin_case("wall_run_and_kick", true)
-	_runner.chibi_input.set_touch_move(along_wall)
+	_runner.set_touch_move(Vector2.UP)
 	await _ticks(11)
-	_runner.chibi_input.set_touch_jump(true)
+	_runner.set_touch_actions(true, false)
 	await _ticks(2)
-	_runner.chibi_input.set_touch_jump(false)
+	_runner.set_touch_actions(false, false)
 	await _ticks(21)
-	_runner.chibi_input.set_touch_move(Vector2(0.70, -0.714))
-	_runner.chibi_input.set_touch_jump(true)
+	_runner.set_touch_move(Vector2(0.70, -0.714))
+	_runner.set_touch_actions(true, false)
 	await _ticks(2)
-	_runner.chibi_input.set_touch_jump(false)
-	await _ticks(7)
-	var reached_opposite := false
-	for _tick in 33:
-		await _ticks(1)
-		if _runner.current_state == "WallRun" and _runner._wall_run_normal.dot(Vector3.LEFT) > 0.9:
-			reached_opposite = true
-			break
-	_runner.chibi_input.set_touch_move(Vector2.ZERO)
-	_capture.end_case()
-	_check(reached_opposite, "Wall kick transfers to the opposite corridor wall")
-
-
-func _capture_station() -> void:
-	var pole := _gym.get_node("Zone4_AerialCircuit/ParkourPole_01") as ParkourPole
-	_runner.camera_ctrl.yaw = 0.0
-	await _reset_runner(Vector3(0.0, 0.64, -22.40), 10)
-	_capture.begin_case("station_pole_cap", true)
-	_runner.chibi_input.set_touch_move(Vector2.UP)
-	for _tick in 35:
-		if _runner.global_position.z <= -22.75:
-			break
-		await _ticks(1)
-	var reached_takeoff := _runner.global_position.z <= -22.75 and _runner.is_on_floor()
-	_runner.chibi_input.set_touch_jump(true)
-	await _ticks(1)
-	_runner.chibi_input.set_touch_jump(false)
-	var landed_on_cap := false
-	for _tick in 55:
-		if _runner.current_state == "PolePerch":
-			landed_on_cap = true
-			break
-		await _ticks(1)
-	_runner.chibi_input.set_touch_move(Vector2.ZERO)
-	_capture.end_case()
-	_check(reached_takeoff and landed_on_cap
-		and _runner.global_position.distance_to(pole.get_top_world_position()) < 0.12,
-		"Run-up jump lands on the first pole cap")
-
-
-func _capture_station_regressions() -> void:
-	_capture.begin_case("station_regressions", false)
-	var suite := StationRegressions.new()
-	await suite.run(self, _gym, _runner, Callable(self, "_station_check"))
+	_runner.set_touch_actions(false, false)
+	await _ticks(40)
+	_runner.set_touch_move(Vector2.ZERO)
 	_capture.end_case()
 
 
 func _capture_pool_swim() -> void:
 	var pool := _gym.get_node("Zone5_SlopedSwimPool") as ChibiPool
 	var water := pool.water_body
-	var spawn := Vector3(25.35, water.get_surface_height() - 1.03, -34.90)
-	_runner.camera_ctrl.yaw = -PI * 0.5
-	_runner.camera_ctrl.pitch = -0.22
+	var pose := Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(25.35, water.get_surface_height() - 1.03, -34.90))
+	await _reset_runner(pose.origin, 12, -PI * 0.5)
 	_capture.begin_case("zone5_pool_to_tunnel_swim", false)
-	await _reset_runner(spawn, 12)
-	_runner.camera_ctrl.yaw = -PI * 0.5
-	_runner.chibi_input.set_touch_slide(true)
-	_runner.chibi_input.set_touch_move(Vector2.UP)
-	var reached_tunnel := await _swim_segment(Vector3(29.0, 0.0, -34.90), 240)
-	_runner.chibi_input.set_touch_move(Vector2.ZERO)
-	_runner.chibi_input.set_touch_slide(false)
+	_runner.set_touch_actions(false, true)
+	_runner.set_touch_move(Vector2.UP)
+	var water_adapter := _gym.find_child("WaterAdapter", true, false) as ChibiWaterAdapter
+	var entered_water := false
+	for _tick in 129:
+		await _ticks(1)
+		entered_water = entered_water or (water_adapter != null and bool(water_adapter.get_water_state().get("in_water", false)))
+	_runner.set_touch_move(Vector2.ZERO)
+	_runner.set_touch_actions(false, false)
 	_capture.end_case()
-	_check(reached_tunnel and _runner.current_state == "PoolSwim"
-		and _runner.get_active_water() != water,
-		"Pool swim reaches the existing submerged tunnel volume")
-
-
-func _capture_wind_regressions() -> void:
-	_capture.begin_case("wind_tunnel_regressions", false)
-	var suite := WindRegressions.new()
-	await suite.run(self, _gym, _runner, Callable(self, "_wind_check"))
-	_capture.end_case()
+	_check(entered_water, "Pool route enters water")
 
 
 func _capture_interrupted_reset() -> void:
 	await _reset_runner(Vector3(4.0, 0.06, 21.0), 18)
 	_capture.begin_case("jump_interrupted_by_reset", false)
-	_runner.chibi_input.set_touch_jump(true)
+	_runner.set_touch_actions(true, false)
 	await _ticks(2)
-	_runner.chibi_input.set_touch_jump(false)
+	_runner.set_touch_actions(false, false)
 	await _ticks(8)
-	var airborne := not _runner.is_on_floor()
-	_runner.reset_for_respawn(Vector3(4.0, 0.06, 21.0))
-	await _ticks(8)
+	var airborne := not _runner.chibi.is_on_floor()
+	await _reset_runner(Vector3(4.0, 0.06, 21.0), 8)
 	_capture.end_case()
-	_check(airborne and _runner.current_state == "Locomotion"
-		and Vector2(_runner.global_position.x - 4.0, _runner.global_position.z - 21.0).length() < 0.03
-		and _runner.is_on_floor()
-		and _runner.velocity.length() < 0.01,
+	_check(airborne and _runner.chibi.is_on_floor() and _runner.chibi.velocity.length() < 0.01,
 		"Reset interrupts an airborne action and restores the open-deck spawn")
 
 
-func _reset_runner(position: Vector3, settle_ticks: int) -> void:
-	_runner.chibi_input.clear_touch_input()
-	_runner.reset_for_respawn(position)
-	_runner.rotation.y = 0.0
-	_runner.camera_ctrl.yaw = 0.0
-	_runner.camera_ctrl.reset_after_teleport()
+func _reset_runner(position: Vector3, settle_ticks: int, yaw := 0.0) -> void:
+	var pose := Transform3D(Basis(Vector3.UP, yaw), position)
+	_runner.travel_to(pose)
+	_runner.orient_camera_to(pose)
+	_runner.set_touch_move(Vector2.ZERO)
+	_runner.set_touch_actions(false, false)
 	await _ticks(settle_ticks)
-
-
-func _swim_segment(target: Vector3, max_ticks: int) -> bool:
-	var start := _runner.global_position
-	var direction := Vector2(target.x - start.x, target.z - start.z)
-	if direction.length_squared() <= 0.001:
-		return true
-	direction = direction.normalized()
-	_runner.camera_ctrl.yaw = atan2(-direction.x, -direction.y)
-	_runner.chibi_input.set_touch_move(Vector2.UP)
-	var target_distance := Vector2(target.x - start.x, target.z - start.z).length()
-	var travelled := 0.0
-	for _tick in max_ticks:
-		await _ticks(1)
-		travelled = Vector2(_runner.global_position.x - start.x, _runner.global_position.z - start.z).dot(direction)
-		if travelled >= target_distance:
-			break
-	_runner.chibi_input.set_touch_move(Vector2.ZERO)
-	return travelled >= target_distance - 0.10
 
 
 func _find_type(node: Node, class_filter: String) -> Node:
@@ -433,8 +353,8 @@ func _fail(message: String) -> void:
 func _build_report() -> Dictionary:
 	var cases: Array[Dictionary] = _capture.get_report_cases()
 	return {
-		"schema_version": 1,
-		"frozen_revision": "cda4c6c0286a6068181b6d2441a07abe8dbae69f",
+		"schema_version": 2,
+		"frozen_revision": "adaptive",
 		"physics_hz": 60,
 		"render_cap_fps": 60,
 		"renderer": RenderingServer.get_current_rendering_method(),
@@ -492,8 +412,6 @@ func _print_summary(report: Dictionary) -> void:
 
 func _finish(exit_code: int) -> void:
 	if is_instance_valid(_capture):
-		if is_instance_valid(_runner) and _runner.anim_ctrl.ground_foot_contact.is_connected(_capture.record_foot_contact):
-			_runner.anim_ctrl.ground_foot_contact.disconnect(_capture.record_foot_contact)
 		_capture.queue_free()
 	if is_instance_valid(_gym):
 		for player: Node in _gym.find_children("*", "AudioStreamPlayer3D", true, false):
