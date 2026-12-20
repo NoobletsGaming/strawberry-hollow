@@ -7,7 +7,7 @@ The retired First Steps Valley illustrates the small-fairy scale. Place a few ta
 | Category | What the player should read | Starting reference |
 | --- | --- | --- |
 | [Flowers](flowers.md) | Species through petal shapes, stems, and the outline of the whole plant. | [First Steps palette](https://github.com/NoobletsGaming/source-art/blob/main/docs/images/flower-palette.jpg) |
-| [Creatures](creatures.md) | Species, expression, and movement through the pose and body silhouette. | [Pip source](https://github.com/NoobletsGaming/source-art/blob/main/resources/characters/pip/PipFairy.blend) beside [playable Chibi](../../features/runner/chibi_runner.tscn) |
+| [Creatures](creatures.md) | Species, expression, and movement through the pose and body silhouette. | [Pip source](https://github.com/NoobletsGaming/source-art/blob/main/resources/characters/pip/PipFairy.blend) beside [playable Chibi](../../features/character/chibi_player.tscn) |
 | [Terrain](terrain.md) | Walkable routes, surfaces, and elevation changes through broad shapes and values. | [First Steps creek bend](https://github.com/NoobletsGaming/source-art/blob/main/docs/images/first-steps-bend.jpg) |
 
 The original pilots are the bellflower for flowers, Pip for creatures, and Terrain3D for terrain. Their owning guides preserve the approved references and review steps.

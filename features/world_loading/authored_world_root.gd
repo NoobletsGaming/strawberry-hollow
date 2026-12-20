@@ -15,7 +15,7 @@ const TERRAIN_COLLISION_MASK := 1
 const DESIGNER_SELECTION_COLLISION_LAYER := 1 << 19
 const MAX_STAGE_CELLS := 64
 
-const RunnerLevelEntry := preload("res://features/runner/movement/chibi_runner_level_entry.gd")
+const RunnerLevelEntry := preload("res://features/world_loading/adaptive_world_entry.gd")
 const DeveloperBuild := preload("res://features/building/developer_build.gd")
 const SKY_SHADER: Shader = preload("res://features/sky/world_sky.gdshader")
 const WORLD_SKY_SCRIPT: Script = preload("res://features/sky/world_sky.gd")
@@ -52,7 +52,7 @@ class AuthoringAuthority extends RefCounted:
 
 var world_session: WorldSession
 var _developer_build: DeveloperBuild
-var runner: ParkourController
+var runner: Node3D
 var plant_proximity_response: PlantProximityResponse
 var streamer: WorldChunkStreamer
 var terrain: Node3D
@@ -65,8 +65,8 @@ var _world_data: Dictionary = {}
 var _render_snapshot: Dictionary = {}
 var _terrain_baseline_snapshot: Dictionary = {}
 var _terrain_seed_revision_id := ""
-var _runner_entry := RunnerLevelEntry.new()
-var _runner_read: ChibiRunnerReadView
+var _runner_entry: Variant = RunnerLevelEntry.new()
+var _runner_read: RefCounted
 var _asset_scenes: Dictionary = {}
 var _environment_resources: Dictionary = {}
 var _chunk_root: Node3D
@@ -1304,9 +1304,9 @@ func _build_runner() -> void:
 	runner = _runner_entry.prepare(_streaming_focus, yaw)
 	if runner == null:
 		_stage_error_code = &"runner_unavailable"
-		_stage_error_detail = "The trusted shared Chibi runner scene could not be instantiated."
+		_stage_error_detail = "The shared Chibi player could not be instantiated."
 		return
-	_runner_read = runner.get_read_view()
+	_runner_read = (runner as ChibiPlayer).get_read_view()
 
 
 func _build_terrain(chunks: Dictionary) -> bool:
@@ -1592,18 +1592,18 @@ func _publish_after_scene_swap() -> void:
 	var meadow := get_node_or_null("InteractiveMeadow")
 	if _snapshot_has_grass(_render_snapshot) or (meadow != null and bool(meadow.call("has_grass"))):
 		_mount_grass_inputs()
-	terrain.set("clipmap_target", NodePath("../Runner/MainCamera3D"))
+	terrain.set("clipmap_target", (runner as ChibiPlayer).camera)
 	world_session = LIVING_WORLD_SCRIPT.open(self, StringName(str(manifest.level_id)),
-		runner, true, _session_authoring_services())
+		(runner as ChibiPlayer).chibi, true, _session_authoring_services())
 	_developer_build = DeveloperBuild.new()
 	_developer_build.name = "DeveloperBuild"
 	add_child(_developer_build)
-	_developer_build.setup(runner, world_session)
+	_developer_build.setup(runner as ChibiPlayer, world_session, _runner_entry.hud)
 	if is_instance_valid(_runner_entry.hud):
 		_runner_entry.hud.bind_developer_build_entry(_developer_build.enter)
 	if is_instance_valid(world_sky):
 		world_sky.process_mode = Node.PROCESS_MODE_INHERIT
-		world_sky.call("bind_level", _runner_entry.camera, _runner_entry.input, _runner_entry.hud)
+		world_sky.call("bind_level", null, _runner_entry.input, _runner_entry.hud)
 	_runner_entry.activate()
 	_activation_complete = is_instance_valid(world_session) and world_session.is_running()
 	_focus_overridden = false
@@ -1621,7 +1621,7 @@ func _mount_plant_proximity_response() -> void:
 			return
 		plant_proximity_response.name = "PlantProximityResponse"
 		add_child(plant_proximity_response)
-	plant_proximity_response.bind_level(self, runner)
+	plant_proximity_response.bind_actor_level(self, _runner_read as ChibiActorReadView, null)
 
 
 func _mount_grass_inputs() -> void:
@@ -1630,10 +1630,10 @@ func _mount_grass_inputs() -> void:
 	var impact := GrassImpact.new()
 	impact.name = "RunnerGrassImpact"
 	add_child(impact)
-	impact.bind_runner(runner)
+	impact.bind_actor(_runner_read as ChibiActorReadView)
 	var breeze := AmbientBreeze.new()
 	breeze.name = "AmbientBreeze"
-	breeze.configure_level(self, runner, false)
+	breeze.configure_level(self, null, false)
 	add_child(breeze)
 	_grass_inputs = PaintedGrass.Inputs.new()
 	_grass_inputs.impact = impact
@@ -1652,7 +1652,7 @@ func _restore_grass_inputs() -> void:
 	if not is_inside_tree() or _grass_inputs == null or not is_instance_valid(runner):
 		return
 	if is_instance_valid(_grass_inputs.impact) and _grass_inputs.impact.runner_entity < 0:
-		_grass_inputs.impact.bind_runner(runner)
+		_grass_inputs.impact.bind_actor(_runner_read as ChibiActorReadView)
 
 
 func _on_meadow_grass_created() -> void:

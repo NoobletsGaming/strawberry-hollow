@@ -11,7 +11,7 @@ extends "res://tests/sandboxed_test.gd"
 ## hand, every planted palm stays within MAX_GAP_CM of its lip, and a lifted
 ## hand never passes through the lip.
 
-const GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const HANDS: Array[StringName] = [
 	ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND
 ]

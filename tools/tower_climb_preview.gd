@@ -1,13 +1,9 @@
 extends SceneTree
-## Records original Chibi climbing the Climb Tower from a follow camera, one frame per
-## physics tick: grab a hold, shimmy to its end, climb up four courses, then hop down
-## one. Frames are tiled into JPEG sheets plus a meta.json that a page can replay.
-## `--mode=wall` drives the wall climbing that #284 removed, so the same script records
-## a before run on an older checkout. Needs a rendering window and --fixed-fps 60:
-## godot --headless --path . --script res://tools/launch.gd -- -- --fixed-fps 60 --script res://tools/tower_climb_preview.gd -- --output=C:/abs/dir [--mode=wall]
+## Records Chibi climbing the Climb Tower with a follow camera.
+## Run through tools/launch.gd with --fixed-fps 60 and --output=/absolute/dir.
 
 const TOWER_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_climb_tower.tscn")
-const RUNNER_SCENE := preload("res://features/runner/chibi_runner.tscn")
+const RUNNER_SCENE := preload("res://features/character/chibi_player.tscn")
 const WINDOW := Vector2i(960, 600)
 const FRAME := Vector2i(480, 300)
 const COLS := 8
@@ -15,13 +11,9 @@ const ROWS := 8
 ## Front face of the tower (side 0, normal -Z), first hold above head height.
 const HOLD_EDGE := Vector3(0.5, 1.11, -2.40)
 const CLIMB_HOPS := 4
-## Wall-climb phases of the removed WallClimbMotion.
-const WALL_HOLD := 2
-const WALL_JUMP := 4
-
 var _output := ""
-var _wall_mode := false
-var _runner: ParkourController
+var _runner: ChibiPlayer
+var _traversal: ShTraversalController
 var _camera: Camera3D
 var _frames: Array[Image] = []
 var _events: Array = []
@@ -38,7 +30,9 @@ func _run() -> void:
 		if arg.begins_with("--output="):
 			_output = arg.trim_prefix("--output=")
 		elif arg == "--mode=wall":
-			_wall_mode = true
+			printerr("Wall climbing preview has been retired.")
+			quit(1)
+			return
 	if not _output.is_absolute_path() or DisplayServer.get_name() == "headless":
 		printerr("Provide --output=/absolute/dir and use a rendering window.")
 		quit(1)
@@ -52,8 +46,10 @@ func _run() -> void:
 	_add_lighting(stage)
 	_add_floor(stage)
 	stage.add_child(TOWER_SCENE.instantiate())
-	_runner = RUNNER_SCENE.instantiate() as ParkourController
+	_runner = RUNNER_SCENE.instantiate() as ChibiPlayer
+	_runner.capture_pointer_on_ready = false
 	stage.add_child(_runner)
+	_traversal = _runner.chibi.get_node("TraversalController") as ShTraversalController
 	_camera = Camera3D.new()
 	_camera.fov = 40.0
 	stage.add_child(_camera)
@@ -74,45 +70,38 @@ func _run() -> void:
 
 
 func _grab() -> void:
-	_runner.chibi_input.clear_touch_input()
-	_runner.rotation.y = PI
-	if _wall_mode:
-		_runner.reset_for_respawn(Vector3(HOLD_EDGE.x, 0.035, -3.06))
-		for _i in 4:
-			await physics_frame
-		_runner.call("_try_mount_wall", Vector3.BACK, true)
-	else:
-		_runner.reset_for_respawn(HOLD_EDGE + Vector3(0.0, -0.62, -0.49))
-		for _i in 2:
-			await physics_frame
-		_runner.try_grab_ledge()
+	var start := Transform3D(Basis(Vector3.UP, PI), HOLD_EDGE + Vector3(0.0, -0.62, -0.49))
+	_runner.travel_to(start)
+	_runner.orient_camera_to(start)
+	for _i in 2:
+		await physics_frame
+	_runner.set_touch_move(Vector2.UP)
+	_traversal.try_vault_or_mantle(Vector3.BACK, true)
+	_runner.set_touch_move(Vector2.ZERO)
 	_mark("Grab")
 	await _record(40)
 
 
 func _hold_move(move: Vector2, ticks: int) -> void:
-	_runner.chibi_input.set_touch_move(move)
+	_runner.set_touch_move(move)
 	await _record(ticks)
+	_runner.set_touch_move(Vector2.ZERO)
 
 
-## Holds Up (Vector2.UP) or Down (Vector2.DOWN) and taps Jump each time Chibi has settled on a
-## grip, until `hops` hops have landed.
+## Request a mantle from a hang, then catch the next ledge if available.
 func _climb(move: Vector2, hops: int) -> void:
 	var target := _hops + hops
-	_runner.chibi_input.set_touch_move(move)
+	_runner.set_touch_move(move)
 	for _i in 600:
 		if _hops >= target:
 			break
-		var settled := false
-		if _wall_mode:
-			var wall = _runner.get("_wall_climb")
-			settled = int(wall.get("phase")) == WALL_HOLD
-		else:
-			settled = _runner.current_state == "LedgeHang" and _runner.ledge_hang_time > 0.15
-		_runner.chibi_input.set_touch_jump(settled and not _runner.chibi_input.jump_held)
+		if _traversal.get_active_kind_key() == &"ledge_hang":
+			_traversal.try_climb_from_ledge()
+		elif not _traversal.is_traversal_active():
+			_runner.set_touch_actions(true, false)
 		await _record(1)
-	_runner.chibi_input.set_touch_jump(false)
-	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+		_runner.set_touch_actions(false, false)
+	_runner.set_touch_move(Vector2.ZERO)
 	await _record(24)
 
 
@@ -136,13 +125,10 @@ func _record(count: int) -> void:
 
 
 func _motion_key() -> String:
-	if _wall_mode:
-		var phase := int(_runner.get("_wall_climb").get("phase"))
-		return "hop" if phase == WALL_JUMP else ("hold" if phase == WALL_HOLD else "other")
-	match _runner.current_state:
-		"LedgeTransfer":
+	match _traversal.get_active_kind_key():
+		&"mantle", &"vault_kong", &"vault_speed":
 			return "hop"
-		"LedgeHang":
+		&"ledge_hang":
 			return "hold"
 	return "other"
 
@@ -156,7 +142,7 @@ func _mark(label: String) -> void:
 func _follow() -> void:
 	for layer in root.find_children("*", "CanvasLayer", true, false):
 		(layer as CanvasLayer).visible = false
-	var p := _runner.global_position
+	var p := _runner.chibi.global_position
 	var target := Vector3(p.x, p.y + 0.85, p.z + 0.3)
 	var eye := Vector3(p.x - 0.45, p.y + 0.75, p.z - 3.2)
 	if _camera.current:

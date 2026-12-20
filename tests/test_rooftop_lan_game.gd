@@ -131,7 +131,7 @@ func _run_host() -> void:
 	_check(await _until(func() -> bool: return _peer_moved(current_scene)),
 		"The host sees the guest avatar move away from the Rooftop spawn")
 	_resume()
-	_runner().reset_for_respawn(ROOFTOP_SPAWN + Vector3(-2.0, 0.4, 1.0))
+	_move_actor(ROOFTOP_SPAWN + Vector3(-2.0, 0.4, 1.0))
 	rooftop_map = await _open_map()
 	if not _check(await _until(func() -> bool: return _companion_marker(rooftop_map) != null),
 			"The open map restores the live guest marker after the host moves"):
@@ -191,8 +191,9 @@ func _run_host() -> void:
 	await _open_session()
 	_press_gui(current_scene, "OptionsTabButton")
 	await process_frame
-	var quit_available := func() -> bool: return _visible_button(current_scene, "QuitToMainMenuButton")
-	_check(await _until(quit_available, 5000) and _press_gui(current_scene, "QuitToMainMenuButton")
+	var exit_button := "ReturnToAtlasButton" if current_scene.has_node("Player") else "QuitToMainMenuButton"
+	var quit_available := func() -> bool: return _visible_button(current_scene, exit_button)
+	_check(await _until(quit_available, 5000) and _press_gui(current_scene, exit_button)
 			and await _has_scene(TITLE) and not _lan.is_host(),
 		"Returning to the title ends the live host session")
 	await _wait_mark("guest-ended")
@@ -266,7 +267,17 @@ func _run_guest() -> void:
 	_mark("guest-joined")
 	if not await _wait_mark("host-rooftop-map-ready"):
 		return
-	_runner().reset_for_respawn(ROOFTOP_SPAWN + Vector3(2.0, 0.4, 0.0))
+	var player := current_scene.get_node("Player") as ChibiPlayer
+	_check(player != null and player.camera.current, "The guest owns the active Adaptive camera")
+	var world := current_scene.get("world_session") as WorldSession
+	_check(world != null and world.role == WorldSession.Role.GUEST,
+		"The guest cannot commit authoritative world changes")
+	Input.action_press(&"move_right")
+	for _tick in 30:
+		await physics_frame
+	Input.action_release(&"move_right")
+	_check(_actor().global_position.distance_to(ROOFTOP_SPAWN) > 0.45,
+		"Guest movement advances the Adaptive actor")
 	_mark("guest-moved")
 	if not await _wait_mark("host-moved"):
 		return
@@ -288,7 +299,7 @@ func _run_guest() -> void:
 		return _lan.connection_state == &"connected" and _lan.guest_actor_id == identity),
 		"The guest reconnects with the same session identity")
 	_resume()
-	_runner().reset_for_respawn(ROOFTOP_SPAWN + Vector3(4.0, 0.4, 0.0))
+	_move_actor(ROOFTOP_SPAWN + Vector3(4.0, 0.4, 0.0))
 	_mark("guest-reconnected")
 	if not await _wait_mark("host-reconnected"):
 		return
@@ -433,7 +444,10 @@ func _open_atlas() -> Control:
 			return null
 	var atlas := current_scene.get_node_or_null("AtlasPreview") as Control
 	if atlas != null:
-		return atlas
+		var atlas_ready := func() -> bool:
+			return (is_instance_valid(atlas) and bool(atlas.get("_interaction_enabled"))
+				and not bool(current_scene.get("_transitioning")))
+		return atlas if await _until(atlas_ready, 12000) else null
 	var controls := current_scene.get_node_or_null("ArtworkCanvas/TitleControls")
 	if controls == null:
 		return null
@@ -471,7 +485,7 @@ func _submit_join(atlas: Control) -> bool:
 func _open_session() -> bool:
 	if not await _until(func() -> bool: return root.get_node_or_null("AtlasCloudTransition") == null, 12000):
 		return false
-	_runner().touch_hud.set_menu_open(true)
+	_set_menu(true)
 	if not await _until(func() -> bool: return _visible_button(current_scene, "SessionTabButton")):
 		return false
 	if DisplayServer.get_name() != "headless":
@@ -490,7 +504,7 @@ func _open_map() -> LevelMapView:
 			and root.get_node_or_null("LanRegionTransferOverlay") == null)
 	if not await _until(level_revealed, 6000):
 		return null
-	_runner().touch_hud.set_menu_open(true)
+	_set_menu(true)
 	if not await _until(func() -> bool: return _visible_button(current_scene, "MapTabButton"), 6000):
 		return null
 	if DisplayServer.get_name() != "headless":
@@ -499,7 +513,7 @@ func _open_map() -> LevelMapView:
 	if not _press_gui(current_scene, "MapTabButton"):
 		return null
 	await process_frame
-	return _runner().touch_hud.find_child("LevelMapContent", true, false) as LevelMapView
+	return current_scene.find_child("LevelMapContent", true, false) as LevelMapView
 
 
 func _verify_companion_map(map: LevelMapView, friend_name: String, spawn_pin: StringName, capture_name: String) -> bool:
@@ -655,15 +669,25 @@ func _port_is_free() -> bool:
 
 
 func _resume() -> void:
-	_runner().touch_hud.set_menu_open(false)
+	_set_menu(false)
 
 
-func _runner() -> ParkourController:
-	return current_scene.get_node("ChibiRunner") as ParkourController
+func _actor() -> Node3D:
+	var player := current_scene.get_node("Player") as ChibiPlayer
+	return player.chibi
+
+
+func _move_actor(position: Vector3) -> void:
+	var player := current_scene.get_node("Player") as ChibiPlayer
+	player.travel_to(Transform3D(player.chibi.global_basis, position))
+
+
+func _set_menu(open: bool) -> void:
+	current_scene.call("pause_game" if open else "resume_game")
 
 
 func _at_spawn(spawn: Vector3) -> bool:
-	var position := _runner().global_position
+	var position := _actor().global_position
 	var horizontal_offset := Vector2(position.x - spawn.x, position.z - spawn.z)
 	return horizontal_offset.length() < 0.35 and absf(position.y - spawn.y) < 0.65
 
@@ -681,7 +705,7 @@ func _has_profile(display_name: String, base: String) -> bool:
 
 
 func _session_shows(region: String, player: String) -> bool:
-	var journal := _runner().touch_hud.find_child("Journal", true, false)
+	var journal := current_scene.find_child("Journal", true, false)
 	if journal == null:
 		return false
 	var copy := _visible_text(journal)

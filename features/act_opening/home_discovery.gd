@@ -87,9 +87,9 @@ func enter() -> void:
 func _set_worn_shoes(show: bool) -> void:
 	if not is_instance_valid(opening):
 		return
-	var pivot := opening.get_node_or_null("Runner/VisualPivot")
+	var pivot: Node3D = opening.runner as Node3D
 	if pivot:
-		for shoe in pivot.get_children():
+		for shoe in pivot.find_children("TravelShoe*", "MeshInstance3D", true, false):
 			if str(shoe.name).begins_with("TravelShoe"):
 				shoe.visible = show
 
@@ -131,7 +131,7 @@ func advance(delta: float, phase: StringName) -> void:
 		entry_time += delta
 	if phase == &"inside":
 		_place_parents()
-		var pos: Vector3 = opening.runner.global_position
+		var pos: Vector3 = opening.player_position()
 		var cam: Camera3D = opening.gameplay_camera
 		window_view = absf(pos.y - 3.0) < 0.65 and pos.distance_to(WINDOW) < 1.05 \
 			and (-cam.global_basis.z).x > 0.45
@@ -160,17 +160,17 @@ func advance(delta: float, phase: StringName) -> void:
 		flaps[0].rotation.z = u * 2.25
 		flaps[1].rotation.z = -u * 2.25
 		var lift := smoothstep(1.9, 2.9, box_time) * (1.0 - smoothstep(3.65, 4.5, box_time))
-		var runner: Node3D = opening.runner
+		var actor: Node3D = opening.runner
 		# The imported iris meshes sit at 0.83 m in the runner's local frame.
-		var face := runner.global_transform * Vector3(0, 0.83, -0.15)
+		var face: Vector3 = opening.player_transform() * Vector3(0, 0.83, -0.15)
 		goggles.position = Vector3(0.81, 3.32, -1.68).lerp(face, lift)
-		goggles.rotation.y = lerp_angle(0.0, runner.rotation.y, lift)
+		goggles.rotation.y = lerp_angle(0.0, opening.player_yaw(), lift)
 		opening._place_scripted_runner(_box_start, BOX + Vector3.UP * 0.4, delta)
 		var reach := smoothstep(0.1, 0.65, box_time) * (1.0 - smoothstep(4.6, BOX_SECONDS, box_time))
 		var lean := reach * (1.0 - lift * 0.65)
-		_turn(runner, "spine_01", Vector3.RIGHT, 0.55 * lean)
-		_aim(runner, "hand_r", goggles.global_position + Vector3.UP * 0.035, reach * 0.88)
-		_aim(runner, "hand_l", BOX + Vector3(0.12, 0.44, 0.10),
+		_turn(actor, "spine_01", Vector3.RIGHT, 0.55 * lean)
+		_aim(actor, "hand_r", goggles.global_position + Vector3.UP * 0.035, reach * 0.88)
+		_aim(actor, "hand_l", BOX + Vector3(0.12, 0.44, 0.10),
 			reach * (1.0 - smoothstep(1.6, 2.3, box_time)))
 		var cam: Camera3D = opening.sequence_camera
 		cam.fov = 70
@@ -269,27 +269,12 @@ func _aim(actor: Node3D, hand: String, target: Vector3, weight: float) -> void:
 		rig.set_bone_pose_rotation(idx, rot * Quaternion.IDENTITY.slerp(correction, weight * 0.85))
 
 func _build_socks() -> void:
-	var model := opening.get_node("Runner/VisualPivot/ChibiModel") as Node3D
-	var skeletons := model.find_children("*", "Skeleton3D", true, false)
-	if skeletons.is_empty():
+	var rig: Skeleton3D = opening.player_skeleton()
+	if rig == null:
 		return
-	var rig := skeletons[0] as Skeleton3D
 	_rigs[opening.runner] = rig
-	for side in ["_l", "_r"]:
-		var idx := rig.find_bone("foot" + side)
-		if idx < 0:
-			continue
-		var socket := BoneAttachment3D.new()
-		rig.add_child(socket)
-		socket.bone_name = "foot" + side
-		var mesh := SphereMesh.new()
-		mesh.radius = 0.5
-		mesh.height = 1.0
-		var sock := _mesh(socket, Vector3.ZERO, mesh, Color("e8dfc9"))
-		var rest := rig.get_bone_global_rest(idx)
-		sock.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + Vector3(0, -0.018, 0.038))
-		sock.scale = Vector3(0.105, 0.078, 0.185)
-		_socks.append(sock)
+	return
+
 
 func _build_shoes() -> void:
 	shoes = Node3D.new()

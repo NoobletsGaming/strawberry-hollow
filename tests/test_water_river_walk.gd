@@ -1,11 +1,16 @@
-extends "res://tests/parkour_suite_base.gd"
+extends "res://tests/sandboxed_test.gd"
 
-## Drives Chibi through the creek course fixture with touch-stick input.
+var _failed := 0
 
+func _initialize() -> void:
+	call_deferred("_run")
 
-func _suite_name() -> String:
-	return "WATER RIVER WALK CHECKS"
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failed += 1
+		printerr("FAIL ", message)
 
-
-func _run_checks() -> void:
-	await _run_module("res://tests/water_river_walk_checks.gd")
+func _run() -> void:
+	await preload("res://tests/water_river_walk_checks.gd").new().run(self, _check)
+	print("River walk failures: ", _failed)
+	quit(1 if _failed else 0)

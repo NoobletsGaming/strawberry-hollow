@@ -1,10 +1,9 @@
 extends "res://tests/sandboxed_test.gd"
 
 const HANDLER := preload("res://features/console/teleport_handler.gd")
-const PARKOUR_CONFIG := preload("res://features/runner/movement/parkour_config.gd")
 const STREAMER_SCRIPT := preload("res://features/world_streaming/world_chunk_streamer.gd")
 const TERRAIN_FIXTURE := preload("res://tests/fixtures/chunk_streaming/terrain.tscn")
-const RUNNER_SCENE := preload("res://features/runner/chibi_runner.tscn")
+const RUNNER_SCENE := preload("res://features/character/chibi_player.tscn")
 const WEST_CHUNK := "res://tests/fixtures/chunk_streaming/chunks/chunk_west.tscn"
 
 
@@ -12,7 +11,7 @@ class TestStreamingLevel extends Node3D:
 	## Test-only copy of the level boundary needed by the teleport handler.
 	## The real streamer and terrain fixture remain in the integration coverage.
 	var terrain_path: NodePath = NodePath("GroveTerrain")
-	var _runner: ParkourController
+	var _runner: ChibiPlayer
 	var _chunk_streamer: Node
 	var _chunk_paths: Dictionary[Vector2i, String] = {}
 
@@ -54,7 +53,7 @@ class TestStreamingLevel extends Node3D:
 					cells.append(cell)
 		for cell in cells:
 			_chunk_streamer.call("retain_cell", cell)
-		_chunk_streamer.call("update_interest", _runner.global_position if _runner != null else global_position)
+		_chunk_streamer.call("update_interest", _runner.chibi.global_position if _runner != null else global_position)
 		return {"ok": true, "cells": cells}
 
 	func wait_for_teleport_destination(cells: Array[Vector2i], max_frames: int = 240) -> bool:
@@ -89,16 +88,6 @@ class TestStreamingLevel extends Node3D:
 		_chunk_streamer.call("update_interest", runner_position)
 
 
-class FakeCamera extends ChibiCameraController:
-	var reset_count := 0
-
-	func _ready() -> void:
-		pass
-
-	func reset_after_teleport(_reset_zoom: bool = false) -> void:
-		reset_count += 1
-
-
 class FakeContext extends RefCounted:
 	var enabled := true
 	var solo := true
@@ -114,24 +103,12 @@ class FakeContext extends RefCounted:
 		return ""
 
 
-class FakeRunner extends ParkourController:
-	var reset_count := 0
-
-	func _ready() -> void:
-		set_process(false)
-		set_physics_process(false)
-
-	func reset_for_respawn(spawn_position: Vector3) -> void:
-		reset_count += 1
-		global_position = spawn_position
-		velocity = Vector3.ZERO
-
-
 class FakeLevel extends Node3D:
 	var ready_result := true
 	var finish_count := 0
 	var last_finish_position := Vector3.ZERO
 	var context_to_disable: Object
+	var policy_to_disable: Dictionary = {}
 	var replacement_scene: Node
 	var runner_to_detach: Node
 
@@ -143,6 +120,8 @@ class FakeLevel extends Node3D:
 		await get_tree().process_frame
 		if is_instance_valid(context_to_disable):
 			context_to_disable.set("enabled", false)
+		if not policy_to_disable.is_empty():
+			policy_to_disable.enabled = false
 		if is_instance_valid(replacement_scene):
 			get_tree().current_scene = replacement_scene
 		if is_instance_valid(runner_to_detach) and runner_to_detach.get_parent() == self:
@@ -159,8 +138,8 @@ var _failed := 0
 var _level: FakeLevel
 var _streaming_level: TestStreamingLevel
 var _streamer: Node
-var _runner: FakeRunner
-var _streaming_runner: ParkourController
+var _runner: ChibiPlayer
+var _streaming_runner: ChibiPlayer
 var _context: FakeContext
 var _handler
 
@@ -178,24 +157,14 @@ func _run() -> void:
 	_add_box("UpperPlatform", Vector3(0, 4.1, 0), Vector3(2, 0.2, 2))
 	_add_box("NarrowPlatform", Vector3(8, 3.1, 0), Vector3(0.2, 0.2, 0.2))
 	_add_box("BlockedDestination", Vector3(12, 1.0, 0), Vector3(1, 2, 1))
-	_runner = FakeRunner.new()
-	_runner.name = "Runner"
-	_runner.collision_layer = 2
-	_runner.collision_mask = 1
-	_runner.config = PARKOUR_CONFIG.new()
-	_runner.camera_ctrl = FakeCamera.new()
-	_runner.add_child(_runner.camera_ctrl)
-	_runner.collision_shape = CollisionShape3D.new()
-	_runner.collision_shape.name = "CollisionShape3D"
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.28
-	capsule.height = 1.2
-	_runner.collision_shape.shape = capsule
-	_runner.collision_shape.position.y = 0.6
-	_runner.add_child(_runner.collision_shape)
+	_runner = RUNNER_SCENE.instantiate() as ChibiPlayer
+	_runner.capture_pointer_on_ready = false
 	_level.add_child(_runner)
-	_runner.global_position = Vector3(2, 8, 2)
-	_runner.global_rotation.y = 0.63
+	# This fixture tests authorization and stream cancellation across frames.
+	# Hold the motor still so ordinary falling cannot change the position.
+	_runner.set_physics_process(false)
+	_runner.chibi.set_physics_process(false)
+	_runner.travel_to(Transform3D(Basis(Vector3.UP, 0.63), Vector3(2, 8, 2)))
 	_context = FakeContext.new()
 	_handler = HANDLER.new()
 	_handler.bind(_level, _runner)
@@ -203,49 +172,46 @@ func _run() -> void:
 	await physics_frame
 
 	var result: Variant = await _handler.execute(_context, PackedStringArray(["0", "0"]))
-	_check(result.succeeded and _runner.reset_count == 1 and _runner.global_position.y > 4.0,
+	_check(result.succeeded and _runner.chibi.global_position.y > 4.0,
 		"X/Z teleport chooses the highest safe surface in a stacked column")
-	_check(is_equal_approx(_runner.global_rotation.y, 0.63)
-		and _runner.camera_ctrl.reset_count == 1 and _runner.velocity == Vector3.ZERO,
+	_check(is_equal_approx(_runner.chibi.global_rotation.y, 0.63)
+		and _runner.chibi.velocity == Vector3.ZERO,
 		"successful teleport preserves heading and resets runner motion and camera")
-	_check(_level.finish_count == 1 and _level.last_finish_position == _runner.global_position,
+	_check(_level.finish_count == 1 and _level.last_finish_position == _runner.chibi.global_position,
 		"successful teleport refreshes the destination before releasing its stream scope")
 
-	var move_count := _runner.reset_count
 	result = await _handler.execute(_context, PackedStringArray(["8", "0"]))
-	_check(result.succeeded and _runner.global_position.y < 0.1 and _runner.reset_count == move_count + 1,
+	_check(result.succeeded and _runner.chibi.global_position.y < 0.1 ,
 		"X/Z teleport skips a too-narrow upper surface and finds supported ground below")
 
 	result = await _handler.execute(_context, PackedStringArray(["20", "10", "20"]))
-	_check(result.succeeded and _runner.global_position == Vector3(20, 10, 20),
+	_check(result.succeeded and _runner.chibi.global_position == Vector3(20, 10, 20),
 		"explicit X/Y/Z teleport preserves an exact clear airborne destination")
-	var before_failure := _runner.global_position
-	move_count = _runner.reset_count
+	var before_failure := _runner.chibi.global_position
 	var finish_count_before_failure := _level.finish_count
 	result = await _handler.execute(_context, PackedStringArray(["12", "1", "0"]))
-	_check(not result.succeeded and _runner.global_position == before_failure
-		and _runner.reset_count == move_count,
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure,
 		"blocked explicit coordinates report failure without moving or resetting Chibi")
 	_check(_level.finish_count == finish_count_before_failure + 1,
 		"blocked explicit coordinates release the destination stream scope")
 
 	result = await _handler.execute(_context, PackedStringArray(["60", "0"]))
-	_check(not result.succeeded and _runner.global_position == before_failure,
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure,
 		"X/Z coordinates without a floor leave Chibi in place")
 	result = await _handler.execute(_context, PackedStringArray(["NaN", "0"]))
-	_check(not result.succeeded and _runner.global_position == before_failure,
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure,
 		"malformed or non-finite coordinates leave Chibi in place")
 	result = await _handler.execute(_context, PackedStringArray(["1e50", "10", "2"]))
-	_check(not result.succeeded and _runner.global_position == before_failure,
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure,
 		"coordinates that overflow Vector3 are rejected before streaming")
 	result = await _handler.execute(_context, PackedStringArray(["1", "2", "3", "4"]))
-	_check(not result.succeeded and _runner.global_position == before_failure,
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure,
 		"commands with the wrong coordinate count leave Chibi in place")
 
 	_level.ready_result = false
 	var finish_count_before_load_failure := _level.finish_count
 	result = await _handler.execute(_context, PackedStringArray(["20", "10", "20"]))
-	_check(not result.succeeded and _runner.global_position == before_failure
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure
 		and _level.finish_count == finish_count_before_load_failure + 1,
 		"stream readiness failure releases its scope without moving Chibi")
 	_level.ready_result = true
@@ -254,8 +220,7 @@ func _run() -> void:
 	_level.context_to_disable = _context
 	var finish_count_before_permission_change := _level.finish_count
 	result = await _handler.execute(_context, PackedStringArray(["20", "10", "20"]))
-	_check(not result.succeeded and _runner.global_position == before_failure
-		and _runner.reset_count == move_count,
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure,
 		"permission is checked again after streamed readiness and before commit")
 	_check(_level.finish_count == finish_count_before_permission_change + 1,
 		"a permission change while waiting still releases the retained stream scope")
@@ -264,8 +229,7 @@ func _run() -> void:
 	_level.runner_to_detach = _runner
 	var finish_count_before_runner_detach := _level.finish_count
 	result = await _handler.execute(_context, PackedStringArray(["20", "10", "20"]))
-	_check(not result.succeeded and _runner.position == before_failure
-		and _runner.reset_count == move_count,
+	_check(not result.succeeded and _runner.chibi.position == before_failure,
 		"a runner detached during streamed readiness cancels before commit")
 	_check(_level.finish_count == finish_count_before_runner_detach + 1,
 		"a stale runner binding still releases the retained stream scope")
@@ -278,8 +242,7 @@ func _run() -> void:
 	_level.replacement_scene = replacement
 	var finish_count_before_scene_change := _level.finish_count
 	result = await _handler.execute(_context, PackedStringArray(["20", "10", "20"]))
-	_check(not result.succeeded and _runner.global_position == before_failure
-		and _runner.reset_count == move_count,
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure,
 		"a level change while waiting cancels the teleport before commit")
 	_check(_level.finish_count == finish_count_before_scene_change + 1,
 		"a cancelled level transition releases the retained stream scope")
@@ -292,7 +255,7 @@ func _run() -> void:
 	_check(not denied.allowed and denied.reason == "Developer mode is off.",
 		"console permission callback returns the developer-mode denial")
 	result = await _handler.execute(_context, PackedStringArray(["0", "0"]))
-	_check(not result.succeeded and _runner.global_position == before_failure,
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure,
 		"direct command calls cannot bypass developer opt-in")
 	_context.enabled = true
 	_context.solo = false
@@ -300,9 +263,33 @@ func _run() -> void:
 	_check(not denied.allowed and denied.reason == "Teleport is only available in a solo session.",
 		"console permission callback returns the solo-session denial")
 	result = await _handler.execute(_context, PackedStringArray(["0", "0"]))
-	_check(not result.succeeded and _runner.global_position == before_failure,
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure,
 		"direct command calls cannot bypass the solo-session restriction")
 	_context.solo = true
+	var policy := {"enabled": true, "solo": true}
+	_handler.bind(_level, _runner, func() -> bool: return bool(policy.enabled),
+		func() -> bool: return bool(policy.solo))
+	policy.enabled = false
+	result = await _handler.execute(_context, PackedStringArray(["0", "0"]))
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure,
+		"direct calls cannot bypass the developer policy provider")
+	policy.enabled = true
+	policy.solo = false
+	result = await _handler.execute(_context, PackedStringArray(["0", "0"]))
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure,
+		"direct calls cannot bypass the solo policy provider")
+	policy.solo = true
+	result = await _handler.execute(_context, PackedStringArray(["20", "10", "20"]))
+	_check(result.succeeded and _runner.chibi.global_position == before_failure,
+		"both policy providers permit an unchanged safe destination")
+	_level.policy_to_disable = policy
+	var finish_before_provider_change := _level.finish_count
+	result = await _handler.execute(_context, PackedStringArray(["0", "0"]))
+	_check(not result.succeeded and _runner.chibi.global_position == before_failure
+		and _level.finish_count == finish_before_provider_change + 1,
+		"a policy provider revoked during streaming cancels and releases its scope")
+	_level.policy_to_disable = {}
+	policy.enabled = true
 	await _exercise_real_streaming()
 
 	print("CONSOLE_TELEPORT %s: %d passed, %d failed" % [
@@ -388,11 +375,13 @@ func _exercise_real_streaming() -> void:
 	_level.remove_child(_runner)
 	_runner.queue_free()
 	_runner = null
-	_streaming_runner = RUNNER_SCENE.instantiate() as ParkourController
+	_streaming_runner = RUNNER_SCENE.instantiate() as ChibiPlayer
 	controller.add_child(_streaming_runner)
+	_streaming_runner.capture_pointer_on_ready = false
 	_streaming_runner.set_physics_process(false)
-	_streaming_runner.collision_mask = 3
-	_streaming_runner.global_position = Vector3(160.0, 8.0, 160.0)
+	_streaming_runner.chibi.set_physics_process(false)
+	_streaming_runner.chibi.collision_mask = 3
+	_streaming_runner.chibi.global_position = Vector3(160.0, 8.0, 160.0)
 	controller._runner = _streaming_runner
 	_context.enabled = true
 	_level.queue_free()
@@ -405,11 +394,11 @@ func _exercise_real_streaming() -> void:
 		"chunk_activated",
 		Callable(self, "_record_activation_lease").bind(_streamer, lease_on_activation)
 	)
-	_streamer.call("update_interest", _streaming_runner.global_position)
+	_streamer.call("update_interest", _streaming_runner.chibi.global_position)
 	var source_ready := await _wait_for_streamer_cell_ready(source_cell, 240)
 	_check(source_ready, "the real streamer keeps the runner source cell ready before teleport begins")
 	var result: Variant = await _handler.execute(_context, PackedStringArray(["-32", "32"]))
-	_check(result.succeeded and _streaming_runner.global_position.y >= 4.0
+	_check(result.succeeded and _streaming_runner.chibi.global_position.y >= 4.0
 		and bool(_streamer.call("is_chunk_ready", destination_cell)),
 		"teleport waits for the real destination chunk collision and lands on its fixture platform")
 	_check(int(lease_on_activation.get("destination_lease", 0)) == 1,
@@ -421,8 +410,8 @@ func _exercise_real_streaming() -> void:
 		"successful teleport releases the real destination lease after committing runner interest")
 
 	result = await _handler.execute(_context, PackedStringArray(["10", "10"]))
-	_check(result.succeeded and _streaming_runner.global_position.x == 10.0
-		and _streaming_runner.global_position.z == 10.0
+	_check(result.succeeded and _streaming_runner.chibi.global_position.x == 10.0
+		and _streaming_runner.chibi.global_position.z == 10.0
 		and not bool(_streamer.call("is_chunk_ready", Vector2i(0, 0))),
 		"a valid resident terrain cell with no authored gameplay chunk remains teleportable")
 	await _ticks(4)

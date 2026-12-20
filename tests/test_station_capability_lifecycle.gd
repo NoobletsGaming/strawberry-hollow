@@ -180,12 +180,15 @@ func _test_swing_disable_and_reentry() -> void:
 	root.add_child(gym)
 	current_scene = gym
 	await physics_frame
-	var runner := gym.get_node("ChibiRunner") as ParkourController
-	runner.reset_for_respawn(OPEN_DECK)
-	runner.velocity = Vector3.ZERO
+	var player := gym.get_node("Player") as ChibiPlayer
+	var runner := player.get_node("StationInteractor") as ChibiStationInteractor
+	runner.release_active_station()
+	player.travel_to(Transform3D(Basis.IDENTITY, OPEN_DECK))
+	runner.set_perch_hold_override(true)
+	player.chibi.velocity = Vector3.ZERO
 	runner.swing_cooldown = 0.0
 	await physics_frame
-	var anchor := runner.global_position + Vector3.UP * 3.35
+	var anchor := player.chibi.global_position + Vector3.UP * 3.35
 	var swing := ParkourRopeSwingCapability.new()
 	var swing_host := _add_body(gym, "LifecycleSwingHost", anchor, swing)
 	var entered := await _wait_for_swing(runner, 24)
@@ -193,19 +196,21 @@ func _test_swing_disable_and_reentry() -> void:
 	if entered:
 		swing.enabled = false
 		await physics_frame
-		_check(runner.current_state != "RopeSwing" and not swing.is_ridden,
+		_check(runner.get_active_mode() != ParkourStationOffer.Mode.ROPE_SWING and not swing.is_ridden,
 			"Disabling an active swing releases the rider on the next physics tick.")
 		swing.enabled = true
-		runner.reset_for_respawn(OPEN_DECK)
+		runner.release_active_station()
+		player.travel_to(Transform3D(Basis.IDENTITY, OPEN_DECK))
 		runner.swing_cooldown = 0.0
 		swing.reset_fixture()
 		await physics_frame
 		var reentered := await _wait_for_swing(runner, 24)
-		_check(reentered and runner._active_swing == swing and swing.is_ridden,
+		_check(reentered and runner.get_active_support() == swing and swing.is_ridden,
 			"Reenabling the same swing permits a fresh entry.")
 	else:
 		_check(false, "The lifecycle swing route must be established to verify cancellation and reentry.")
 
+	runner.clear_perch_hold_override()
 	_check(is_instance_valid(swing_host), "The swing remains attached to its ordinary host while toggled.")
 	gym.queue_free()
 	current_scene = null
@@ -233,12 +238,12 @@ func _new_body(node_name: String, position: Vector3) -> StaticBody3D:
 	return body
 
 
-func _wait_for_swing(runner: ParkourController, frame_limit: int) -> bool:
+func _wait_for_swing(runner: ChibiStationInteractor, frame_limit: int) -> bool:
 	for _frame in frame_limit:
 		await physics_frame
-		if runner.current_state == "RopeSwing":
+		if runner.get_active_mode() == ParkourStationOffer.Mode.ROPE_SWING:
 			return true
-	return runner.current_state == "RopeSwing"
+	return runner.get_active_mode() == ParkourStationOffer.Mode.ROPE_SWING
 
 
 func _warning_text(node: Node) -> String:

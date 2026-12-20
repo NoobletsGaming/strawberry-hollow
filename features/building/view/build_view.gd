@@ -97,7 +97,7 @@ var walls := Walls.CUTAWAY
 ## Optional handler for objects (a Builder). Offered input before the camera.
 var tool: Builder
 
-var _runner: ParkourController
+var _runner: Node3D
 var _touch_hud: TouchControlsHUD
 var _bounds := Rect2()
 var _cutaway_root: Node
@@ -147,7 +147,7 @@ func _ready() -> void:
 	set_process_input(false)
 
 
-func setup(runner: ParkourController, touch_hud: TouchControlsHUD,
+func setup(runner: Node3D, touch_hud: TouchControlsHUD,
 		bounds: Rect2, cutaway_root: Node) -> void:
 	_runner = runner
 	_touch_hud = touch_hud
@@ -416,9 +416,11 @@ func _apply_camera() -> void:
 	var basis := _basis_for(_shown_yaw, _shown_pitch)
 	# Blend by what is framed (focus, height, lens) so the lift ends without a pop.
 	var start := _return_camera.global_transform
-	var start_distance := maxf(
-		start.origin.distance_to(_runner.get_read_view().get_world_position() + Vector3.UP * 0.8), 0.5
-	)
+	var visitor := Vector3.ZERO
+	if _runner is ChibiPlayer:
+		var player := _runner as ChibiPlayer
+		visitor = player.get_read_view().get_world_position()
+	var start_distance := maxf(start.origin.distance_to(visitor + Vector3.UP * 0.8), 0.5)
 	var start_focus := start.origin - start.basis.z * start_distance
 	var start_height := 2.0 * start_distance * tan(deg_to_rad(_return_camera.fov) * 0.5)
 	var fov := lerpf(_return_camera.fov, VIEW_FOV, eased)
@@ -591,7 +593,9 @@ func _finish_leaving() -> void:
 
 func _set_runner_modal(modal: bool) -> void:
 	if is_instance_valid(_touch_hud):
-		_touch_hud.set_world_modal(modal)
+		_touch_hud.set_world_modal(modal, true)
+	elif _runner is ChibiPlayer:
+		(_runner as ChibiPlayer).set_controls_enabled(not modal)
 
 
 ## The roof always clears while building. Walls follow the chosen mode, and in

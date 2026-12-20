@@ -211,7 +211,8 @@ func _verify_world(world: Node, pinned: bool) -> bool:
 		return false
 	var context: Dictionary = world.call("authoring_context")
 	var streamer := context.get("streamer") as WorldChunkStreamer
-	var runner := world.get("runner") as ParkourController
+	var player := world.get("runner") as ChibiPlayer
+	var runner := player.chibi if player != null else null
 	if not _check(streamer != null and runner != null, "shared streamer and Chibi are present"):
 		return false
 	_check(context.get("source_kind") == (&"pinned" if pinned else &"local")
@@ -374,19 +375,21 @@ func _exercise_disposable_edits(world: Node, prepared: Dictionary, fixture_sourc
 
 
 func _walk_woodland_route(world: Node) -> bool:
-	var runner := world.get("runner") as ParkourController
+	var player := world.get("runner") as ChibiPlayer
+	var runner := player.chibi if player != null else null
 	var streamer := world.get("streamer") as WorldChunkStreamer
 	if not _check(runner != null and streamer != null, "route has a live Chibi and streamer"):
 		return false
-	runner.reset_for_respawn(Vector3(-4.0, 1.5, -4.0))
+	var pose := Transform3D(Basis.IDENTITY, Vector3(-4.0, 1.5, -4.0))
+	player.travel_to(pose)
+	player.orient_camera_to(pose)
 	for _frame in range(120):
 		await physics_frame
 		if runner.is_on_floor():
 			break
 	if not _check(runner.is_on_floor(), "Chibi settles at the route start"):
 		return false
-	runner.chibi_input.set_touch_mode(true)
-	runner.camera_ctrl.yaw = 0.0
+	(world.get_node("TouchControlsHUD") as TouchControlsHUD).chibi_input.set_touch_mode(true)
 	var route: Array[Dictionary] = [
 		{"action": &"move_left", "target": Vector2(-16.0, -4.0), "cell": Vector2i(-1, -1)},
 		{"action": &"move_forward", "target": Vector2(-16.0, -8.0), "cell": Vector2i(-1, -1)},

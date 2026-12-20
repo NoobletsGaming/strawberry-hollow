@@ -4,7 +4,7 @@
 
 From the gameplay camera, a creature should be easy to distinguish by its body silhouette, face, and pose. Use motion to distinguish hovering, walking, and resting. At close range, use material marks and soft surface detail to reinforce its shape. Preserve that order of attention at landscape-touch size.
 
-Pip is the fairy and rigging anchor for the First Steps pilot. Use [Pip’s editable source](https://github.com/NoobletsGaming/source-art/blob/main/resources/characters/pip/PipFairy.blend) to review the fairy proportions, face, dress, and wings beside the [playable Chibi](../../features/runner/chibi_runner.tscn). Develop insect silhouettes against species-specific references. For the proposed Bug Groomer encounter, judge the bee’s silhouette and fuzz with a working model at the close interaction distance.
+Pip is the fairy and rigging anchor for the First Steps pilot. Use [Pip’s editable source](https://github.com/NoobletsGaming/source-art/blob/main/resources/characters/pip/PipFairy.blend) to review the fairy proportions, face, dress, and wings beside the [playable Chibi](../../features/character/chibi_player.tscn). Develop insect silhouettes against species-specific references. For the proposed Bug Groomer encounter, judge the bee’s silhouette and fuzz with a working model at the close interaction distance.
 
 ## Silhouette and material
 

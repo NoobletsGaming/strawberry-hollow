@@ -17,9 +17,12 @@ const DEFAULT_STATUS_DURATION := 3.0
 const POSE_INTERVAL := 0.05
 
 var _lan: Node
-var _runner: ParkourController
-var _camera_ctrl: ChibiCameraController
-var _hud: TouchControlsHUD
+var _hud: Node
+var _player: ChibiPlayer
+var _actor: Node3D
+var _level_root: Node3D
+var _player_inventory: PlayerInventory
+var _player_hotbar: PlayerHotbar
 var _bridge: RefCounted
 var _region_id: StringName = &""
 var _guest := false
@@ -47,14 +50,30 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-func configure(runner: ParkourController, camera_ctrl: ChibiCameraController,
-		touch_hud: TouchControlsHUD, region_id: StringName,
-		spawn_transform: Transform3D) -> bool:
-	if runner == null or region_id.is_empty() or not spawn_transform.is_finite():
+## Bind the Adaptive actor and journal to the region session. The journal
+## adapter forwards only presentation and local input state.
+func configure_player(player: ChibiPlayer, journal: Control, set_live_journal: Callable,
+		region_id: StringName, spawn_transform: Transform3D, set_input_suppressed: Callable,
+		inventory: PlayerInventory = null, hotbar: PlayerHotbar = null) -> bool:
+	if (not is_instance_valid(player) or not is_instance_valid(player.chibi)
+			or not is_instance_valid(journal)):
 		return false
-	_runner = runner
-	_camera_ctrl = camera_ctrl
-	_hud = touch_hud
+	_player = player
+	_actor = player.chibi
+	_level_root = player.get_parent() as Node3D
+	_player_inventory = inventory
+	_player_hotbar = hotbar
+	var adapter := preload("res://features/network/session_lan/lan_journal_adapter.gd").new()
+	adapter.name = "LanJournalAdapter"
+	add_child(adapter)
+	adapter.bind(journal, set_live_journal, set_input_suppressed)
+	return _configure(adapter, region_id, spawn_transform)
+
+
+func _configure(hud: Node, region_id: StringName, spawn_transform: Transform3D) -> bool:
+	if not is_instance_valid(_actor) or region_id.is_empty() or not spawn_transform.is_finite():
+		return false
+	_hud = hud
 	_region_id = region_id
 	_lan = get_node_or_null("/root/ColonyLan")
 	if not is_instance_valid(_lan):
@@ -78,6 +97,8 @@ func configure(runner: ParkourController, camera_ctrl: ChibiCameraController,
 	# has nothing to open.
 	_attached = true
 	if is_instance_valid(_hud):
+		if _hud.has_method("set_level_map_companion_marker_provider"):
+			_hud.call("set_level_map_companion_marker_provider", Callable(self, "companion_marker_snapshot"))
 		_update_lan_pause_mode()
 	_refresh_details()
 	_sync_avatars_from_roster()
@@ -164,9 +185,9 @@ func companion_marker_snapshot() -> Array[Dictionary]:
 	if not _attached or _transfer_started or _guest_region_suspended \
 			or not _transfer_loading_path.is_empty():
 		return snapshot
-	if not is_instance_valid(_runner):
+	if not is_instance_valid(_actor):
 		return snapshot
-	var level_root := _runner.get_parent() as Node3D
+	var level_root := _level_root
 	if level_root == null:
 		return snapshot
 	for peer_id: int in _connected_companion_peers.keys():
@@ -189,12 +210,18 @@ func companion_marker_snapshot() -> Array[Dictionary]:
 
 
 func _publish_local_profile() -> void:
-	if not is_instance_valid(_lan) or not is_instance_valid(_runner):
+	if not is_instance_valid(_lan) or not is_instance_valid(_actor):
 		return
-	var level_root := _runner.get_parent() as Node3D
+	var level_root := _level_root
 	if level_root == null:
 		return
-	var profile := _runner.get_map_character_marker(level_root)
+	var settings := get_node_or_null("/root/GameSettings")
+	var selected := str(settings.call("get_selected_chibi")) if settings != null else "chibi"
+	var record: Dictionary = settings.call("get_custom_chibi", selected) if settings != null else {}
+	var base := str(record.get("base", selected))
+	var profile := {"display_name": str(record.get("name", base.capitalize())),
+		"appearance": {"base": base, "styles": record.get("styles", {}),
+			"colors": record.get("colors", {})}}
 	if profile.is_empty():
 		return
 	_lan.call("set_local_profile", {
@@ -523,7 +550,7 @@ func _on_region_atlas_back_requested() -> void:
 
 
 func _open_region_atlas() -> void:
-	if is_instance_valid(_region_atlas) or not is_instance_valid(_runner) \
+	if is_instance_valid(_region_atlas) or not is_instance_valid(_actor) \
 			or not _has_alternate_lan_region(_region_id):
 		return
 	_region_atlas_layer = CanvasLayer.new()
@@ -701,22 +728,24 @@ func _active_transfer_overlay() -> Node:
 
 
 func _send_presence(delta: float) -> void:
-	if not _attached or not is_instance_valid(_runner) or not is_instance_valid(_lan):
+	if not _attached or not is_instance_valid(_actor) or not is_instance_valid(_lan):
 		return
 	_pose_timer += delta
 	if _pose_timer < POSE_INTERVAL:
 		return
 	_pose_timer = 0.0
-	_lan.call("send_pose", _runner.global_transform, _carried_item())
+	_lan.call("send_pose", _actor.global_transform, _carried_item())
 
 
 func _carried_item() -> StringName:
-	if not is_instance_valid(_runner) or _runner.hotbar == null or _runner.inventory == null:
+	var hotbar := _player_hotbar
+	var inventory := _player_inventory
+	if hotbar == null or inventory == null:
 		return &""
-	var item := _runner.hotbar.selected_item_id
+	var item := hotbar.selected_item_id
 	if item not in [&"strawberry", &"material.river_pebble"]:
 		return &""
-	return item if _runner.inventory.get_quantity(item) > 0 else &""
+	return item if inventory.get_quantity(item) > 0 else &""
 
 
 func _refresh_details() -> void:
@@ -791,7 +820,7 @@ func _sync_avatars_from_roster() -> void:
 
 
 func _avatar_for_peer(peer_id: int) -> LanAvatar:
-	if peer_id <= 0 or not is_instance_valid(_runner):
+	if peer_id <= 0 or not is_instance_valid(_level_root):
 		return null
 	var avatar := _avatars.get(peer_id) as LanAvatar
 	if is_instance_valid(avatar):
@@ -800,7 +829,7 @@ func _avatar_for_peer(peer_id: int) -> LanAvatar:
 	if avatar == null:
 		return null
 	avatar.name = "LanAvatar%d" % peer_id
-	_runner.get_parent().add_child(avatar)
+	_level_root.add_child(avatar)
 	var profile := _profile_for_peer(peer_id)
 	if not avatar.configure(peer_id, profile):
 		avatar.queue_free()
@@ -835,18 +864,9 @@ func _clear_companion_presence() -> void:
 
 
 func _place_runner_at_spawn(spawn_transform: Transform3D) -> void:
-	if not is_instance_valid(_runner):
-		return
-	_runner.reset_for_respawn(spawn_transform.origin)
-	_runner.global_transform = Transform3D(
-		spawn_transform.basis.orthonormalized(), spawn_transform.origin
-	)
-	_runner.reset_physics_interpolation()
-	if is_instance_valid(_camera_ctrl):
-		var camera_pitch := _camera_ctrl.pitch
-		_camera_ctrl.yaw = spawn_transform.basis.orthonormalized().get_euler().y
-		_camera_ctrl.pitch = camera_pitch
-		_camera_ctrl.reset_after_teleport()
+	if is_instance_valid(_player):
+		_player.travel_to(spawn_transform)
+		_player.orient_camera_to(spawn_transform)
 
 
 func _update_lan_pause_mode() -> void:
@@ -874,8 +894,6 @@ func _should_keep_journal_live() -> bool:
 
 
 func _set_runner_input_suppressed(suppressed: bool) -> void:
-	if is_instance_valid(_runner) and _runner.chibi_input != null:
-		_runner.chibi_input.set_gameplay_input_suppressed(suppressed)
 	if is_instance_valid(_hud) and _hud.has_method("set_gameplay_input_suppressed"):
 		_hud.call("set_gameplay_input_suppressed", suppressed)
 

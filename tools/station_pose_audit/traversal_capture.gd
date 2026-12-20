@@ -1,7 +1,7 @@
 extends SceneTree
 ## Film the live New Chibi Gym traversal routes. Launch through tools/launch.gd.
 
-const GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const HANDS := [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]
 
 var gym: Node3D

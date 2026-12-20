@@ -2,7 +2,7 @@ extends SceneTree
 ## Render live New Chibi station contact sequences with a side-follow camera.
 ## Launch through tools/launch.gd. Pass --output=/absolute/path after --.
 
-const GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const SwingSolverScript := preload("res://addons/sh_stations/swing/parkour_swing_solver.gd")
 const SLOTS := [ShSupportTarget.SLOT_LEFT_FOOT, ShSupportTarget.SLOT_RIGHT_FOOT,
 	ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]
@@ -642,16 +642,16 @@ func _enter_atlas() -> Node3D:
 		return _entry_failed("entry failed near original line 198")
 	await create_timer(0.5).timeout
 	var viewport := atlas.get_node("DesignCanvas/MapViewport") as Control
-	if not await _move_pin_into_view(atlas, viewport, &"character_practice"):
+	if not await _move_pin_into_view(atlas, viewport, &"rooftop_gym"):
 		return _entry_failed("pin not reachable")
 	# The bounding-box center may fall on transparent ribbon pixels. Click the
 	# portrait, which lies inside the pin's alpha-tested badge.
 	var pin_nodes: Dictionary = atlas.get("_pin_nodes")
-	var pin := pin_nodes.get(&"character_practice") as Control
+	var pin := pin_nodes.get(&"rooftop_gym") as Control
 	if pin == null:
 		return _entry_failed("pin missing")
 	await _click(_center(pin.get_node("Portrait") as Control))
-	if str(atlas.get("selected_destination_id")) != "character_practice":
+	if str(atlas.get("selected_destination_id")) != "rooftop_gym":
 		# Headless viewports do not always dispatch pointer hover. Use the pin's
 		# keyboard focus path in that case, then accept through the viewport.
 		pin.grab_focus()
@@ -663,7 +663,7 @@ func _enter_atlas() -> Node3D:
 			root.push_input(accept, true)
 		await process_frame
 	var launch := atlas.get_node("DesignCanvas/Postcard/LaunchButton") as BaseButton
-	if launch.disabled or str(atlas.get("selected_destination_id")) != "character_practice":
+	if launch.disabled or str(atlas.get("selected_destination_id")) != "rooftop_gym":
 		return _entry_failed("selection failed: %s disabled=%s" % [atlas.get("selected_destination_id"), launch.disabled])
 	await _click(_center(launch))
 	for i in 3600:
@@ -676,7 +676,7 @@ func _enter_atlas() -> Node3D:
 		if root.get_node_or_null("AtlasCloudTransition") == null and root.get_node_or_null("TransitionRevealOwner") == null:
 			break
 		await process_frame
-	print("station audit: Title > Play > Atlas > character_practice > Launch reached ", current_scene.scene_file_path)
+	print("station audit: Title > Play > Atlas > rooftop_gym > Launch reached ", current_scene.scene_file_path)
 	return current_scene as Node3D
 
 func _entry_failed(reason: String) -> Node3D:

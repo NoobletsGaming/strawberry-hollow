@@ -5,6 +5,7 @@ extends "res://tests/sandboxed_test.gd"
 ## -- --capture <existing-directory> after the script argument.
 
 const ROOF := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
+const HOME := "res://levels/intro_home/intro_home.tscn"
 const FIXTURE := "res://tests/fixtures/authored_world"
 const LOCAL := "user://authored_worlds/build_298_fixture"
 const Loader := preload("res://features/world_loading/authored_world_loader.gd")
@@ -33,13 +34,17 @@ func _run() -> void:
 	root.add_child(roof)
 	current_scene = roof
 	await _frames(40)
-	var roof_data := await _exercise(roof, roof.get_node("ChibiRunner") as ParkourController, "roof")
+	var roof_player := roof.get_node_or_null("Player") as ChibiPlayer
+	var roof_hud := roof.get_node_or_null("AdaptiveSession/TouchControlsHUD") as TouchControlsHUD
+	var roof_data := await _exercise(roof, roof_player, roof_hud, "roof")
 	_close(roof)
 	await _frames(10)
 	_copy_fixture()
 	var local := await _open_local()
 	if local != null:
-		var local_data := await _exercise(local, local.runner, "local")
+		var local_player := local.get("runner") as ChibiPlayer
+		var local_hud := local.get_node_or_null("TouchControlsHUD") as TouchControlsHUD
+		var local_data := await _exercise(local, local_player, local_hud, "local")
 		_test_disposable(local, local_data)
 		_close(local)
 		await _frames(10)
@@ -58,6 +63,16 @@ func _run() -> void:
 	if _expect(host != null, "Rooftop has a build host on reload"):
 		_expect(host.get("layout").to_data() == roof_data, "Rooftop placement survives and remains isolated from local world")
 	_close(roof)
+	await _frames(10)
+	var home := (load(HOME) as PackedScene).instantiate() as Node3D
+	home.set("save_path", "")
+	root.add_child(home)
+	current_scene = home
+	await _frames(40)
+	var home_player := home.get("player") as ChibiPlayer
+	var home_hud := home.get_node_or_null("TouchControlsHUD") as TouchControlsHUD
+	await _exercise(home, home_player, home_hud, "home")
+	_close(home)
 	await _frames(5)
 	print("Developer build: %s" % ("PASS" if failures.is_empty() else "FAIL"))
 	quit(0 if failures.is_empty() else 1)
@@ -82,11 +97,13 @@ func _test_disposable(level: Node, baseline: Dictionary) -> void:
 	_expect(layout.to_data() == baseline, "Ending playtest restores the baseline")
 
 
-func _exercise(level: Node3D, runner: ParkourController, label: String) -> Dictionary:
-	var host := level.find_child("DeveloperBuild", true, false)
+func _exercise(level: Node3D, player: ChibiPlayer, hud: TouchControlsHUD, label: String) -> Dictionary:
+	if not _expect(player != null and hud != null, label + " has an Adaptive player and shared HUD"):
+		return {}
+	# Home uses its existing sign and room layout. Other worlds use the shared host.
+	var host: Node = level if label == "home" else level.find_child("DeveloperBuild", true, false)
 	if not _expect(host != null, label + " has a build host"):
 		return {}
-	var hud := runner.touch_hud
 	var session: Node = hud.get("_console_session")
 	var registry: Object = session.get("registry")
 	var policy := root.get_node("DeveloperConsolePolicy")
@@ -111,7 +128,7 @@ func _exercise(level: Node3D, runner: ParkourController, label: String) -> Dicti
 		return {}
 	var before := layout.to_data()
 	var play_camera := root.get_camera_3d()
-	var start := runner.get_read_view().get_world_position()
+	var start := player.get_read_view().get_world_position()
 	if label == "local":
 		hud.set_touch_visible(true)
 		await _frames(3)
@@ -135,8 +152,20 @@ func _exercise(level: Node3D, runner: ParkourController, label: String) -> Dicti
 	_expect(view.is_settled(), label + " /build opens Arrange")
 	_expect(hud.is_gameplay_input_suppressed(), label + " play input is suppressed")
 	_expect(root.get_camera_3d() != play_camera, label + " overhead camera is active")
-	_expect(Vector2(view.focus.x, view.focus.z).distance_to(Vector2(start.x, start.z)) < 2.0, label + " opens near Chibi")
+	if label != "home":
+		_expect(Vector2(view.focus.x, view.focus.z).distance_to(Vector2(start.x, start.z)) < 2.0, label + " opens near Chibi")
+	else:
+		var sign := level.get_node("ArrangeSign") as ArrangeSign
+		_expect(not sign.enabled, "Home sign is disabled while arranging")
+		_expect(view == level.get("build_view"), "Home console opens the sign's Arrange view")
 	await _shot(label + "-entry")
+	if label == "home":
+		view.leave()
+		await _frames(60)
+		_expect(not view.active and root.get_camera_3d() == play_camera, "Home restores gameplay camera")
+		_expect((level.get_node("ArrangeSign") as ArrangeSign).enabled, "Home sign is enabled again")
+		_expect(not hud.is_gameplay_input_suppressed(), "Home restores gameplay input")
+		return layout.to_data()
 	builder.take(&"milking_stool")
 	builder.point_at(root.get_visible_rect().size * 0.5)
 	builder.refresh()
@@ -161,11 +190,29 @@ func _exercise(level: Node3D, runner: ParkourController, label: String) -> Dicti
 			break
 	if _expect(found, label + " finds a supported placement from the real camera"):
 		var pointer := builder.pointer()
+		var preview := builder.placement.duplicate()
 		await _shot(label + "-preview")
+		# Physics queries must run on a physics frame after the rendered capture.
+		await physics_frame
 		builder.point_at(pointer)
 		builder.refresh()
+		if builder.placement.is_empty() or not builder.reason.is_empty():
+			# Camera movement during capture can change the original screen ray.
+			var point := Vector3(preview.at.x, float(preview.get("ground_y", start.y)) + 0.02, preview.at.y)
+			builder.point_at(view.camera().unproject_position(point))
+			builder.refresh()
+		if not _expect(not builder.placement.is_empty() and builder.reason.is_empty(),
+				label + " preview remains supported after capture: %s" % builder.reason):
+			builder.cancel()
+			view.leave()
+			await _frames(60)
+			return layout.to_data()
 		var placement := builder.placement.duplicate()
-		_expect(builder.confirm(), label + " places stool: %s" % builder.reason)
+		if not _expect(builder.confirm(), label + " places stool: %s" % builder.reason):
+			builder.cancel()
+			view.leave()
+			await _frames(60)
+			return layout.to_data()
 		var placed := layout.to_data()
 		_expect(placed != before, label + " records placement")
 		# An identical placement must be rejected without changing the layout.

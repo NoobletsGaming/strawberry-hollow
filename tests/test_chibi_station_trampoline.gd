@@ -9,11 +9,11 @@ extends "res://tests/sandboxed_test.gd"
 ##    - Full offer rejection matrix
 ##    - Roll-buffered fall, removal during compression, reset during compression & midair,
 ##      interruption, and registered offer consumer
-## 2. Full rooftop_gym_new_chibi.tscn integration (with and without ShPoseReceiver)
+## 2. Full rooftop_parkour_gym.tscn integration (with and without ShPoseReceiver)
 
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const TRAMPOLINE_SCENE := preload("res://features/stations/trampoline/parkour_trampoline.tscn")
-const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 
 
@@ -1087,7 +1087,7 @@ func _run_rooftop_gym_suite() -> void:
 	var interactor := gym.get_node_or_null("Player/StationInteractor") as InteractorScript
 	var trampoline := gym.get_node_or_null("Zone4_AerialCircuit/Trampoline_01") as ParkourTrampoline
 	_check(player != null and interactor != null and trampoline != null,
-		"rooftop_gym_new_chibi.tscn contains Player, Player/StationInteractor, and Trampoline_01")
+		"rooftop_parkour_gym.tscn contains Player, Player/StationInteractor, and Trampoline_01")
 	if player == null or interactor == null or trampoline == null:
 		gym.queue_free()
 		current_scene = null

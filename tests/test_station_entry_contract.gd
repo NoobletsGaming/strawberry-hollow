@@ -22,8 +22,10 @@ func _run() -> void:
 	root.add_child(gym)
 	current_scene = gym
 	await physics_frame
-	var runner := gym.get_node("ChibiRunner") as ParkourController
-	runner.reset_for_respawn(OPEN_DECK)
+	var player := gym.get_node("Player") as ChibiPlayer
+	var runner := player.get_node("StationInteractor") as ChibiStationInteractor
+	runner.release_active_station()
+	player.travel_to(Transform3D(Basis.IDENTITY, OPEN_DECK))
 	runner.trampoline_cooldown = 0.0
 	var capability := FixtureTrampolineCapability.new()
 	capability.name = "EntryContractTrampoline"
@@ -40,9 +42,8 @@ func _run() -> void:
 	_check(offer != null, "An eligible trampoline contact produces a typed offer")
 	var first_result := runner.request_station_entry(offer)
 	_check(first_result.accepted, "The first valid request commits its trampoline entry")
-	var accepted_velocity := runner.velocity
-	var accepted_flow := runner.flow_level
-	var accepted_position := runner.global_position
+	var accepted_velocity := player.chibi.velocity
+	var accepted_position := player.chibi.global_position
 	var accepted_cooldown := runner.trampoline_cooldown
 	var accepted_bounce_velocity := runner.last_trampoline_velocity
 	var accepted_frame := runner._last_station_entry_physics_frame
@@ -50,10 +51,9 @@ func _run() -> void:
 	var duplicate_result := runner.request_station_entry(offer)
 	_check(not duplicate_result.accepted and duplicate_result.reason == &"already_accepted",
 		"A repeated accepted request in the same physics frame is rejected explicitly")
-	_check(runner.current_state == "Locomotion"
-		and runner.global_position.is_equal_approx(accepted_position)
-		and runner.velocity.is_equal_approx(accepted_velocity)
-		and is_equal_approx(runner.flow_level, accepted_flow)
+	_check(runner.get_active_mode() == ParkourStationOffer.Mode.TRAMPOLINE
+		and player.chibi.global_position.is_equal_approx(accepted_position)
+		and player.chibi.velocity.is_equal_approx(accepted_velocity)
 		and is_equal_approx(runner.trampoline_cooldown, accepted_cooldown)
 		and is_equal_approx(runner.last_trampoline_velocity, accepted_bounce_velocity)
 		and runner._last_station_entry_physics_frame == accepted_frame,

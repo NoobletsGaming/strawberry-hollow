@@ -19,7 +19,7 @@ var _bound_adapter_id := 0
 
 func bind(
 	level: Node,
-	runner: ParkourController,
+	runner: Node3D,
 	developer_mode_provider: Callable = Callable(),
 	solo_session_provider: Callable = Callable()
 ) -> void:

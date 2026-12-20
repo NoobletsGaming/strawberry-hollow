@@ -44,11 +44,14 @@ func _run_overlap_case(high_offer_kind: int, expect_high_winner: bool) -> bool:
 	root.add_child(gym)
 	current_scene = gym
 	await physics_frame
-	var runner := gym.get_node("ChibiRunner") as ParkourController
-	runner.reset_for_respawn(OPEN_DECK)
-	runner.velocity = Vector3.ZERO
+	var player := gym.get_node("Player") as ChibiPlayer
+	var runner := player.get_node("StationInteractor") as ChibiStationInteractor
+	runner.release_active_station()
+	player.travel_to(Transform3D(Basis.IDENTITY, OPEN_DECK))
+	runner.set_perch_hold_override(true)
+	player.chibi.velocity = Vector3.ZERO
 	runner.swing_cooldown = 0.0
-	var anchor := runner.global_position + Vector3.UP * 3.35
+	var anchor := player.chibi.global_position + Vector3.UP * 3.35
 	var high: ParkourRopeSwingCapability
 	match high_offer_kind:
 		1:
@@ -68,9 +71,9 @@ func _run_overlap_case(high_offer_kind: int, expect_high_winner: bool) -> bool:
 	var selected := false
 	for _frame in 12:
 		await physics_frame
-		if runner.current_state == "RopeSwing":
+		if runner.get_active_mode() == ParkourStationOffer.Mode.ROPE_SWING:
 			var expected := high if expect_high_winner else low
-			selected = runner._active_swing == expected and expected.is_ridden
+			selected = runner.get_active_support() == expected and expected.is_ridden
 			break
 	gym.queue_free()
 	current_scene = null

@@ -12,7 +12,8 @@ enum Phase { WAITING, READY, FALLING, SUBMERGING }
 
 var last_measurement: Dictionary = {}
 var _phase := Phase.WAITING
-var _player: ParkourController
+var _player: Node
+var _actor_view: ChibiActorReadView
 var _launch_marker: Node3D
 var _drop_water: WaterBody3D
 var _previous_feet: Vector3
@@ -26,7 +27,7 @@ var _label: Label
 
 func _ready() -> void:
 	process_physics_priority = 40
-	_player = get_node_or_null(player_path) as ParkourController
+	_player = get_node_or_null(player_path)
 	_launch_marker = get_node_or_null(launch_marker_path) as Node3D
 	_drop_water = get_node_or_null(drop_water_path) as WaterBody3D
 	_build_readout()
@@ -37,16 +38,20 @@ func reset_measurement() -> void:
 	_phase = Phase.WAITING
 	last_measurement.clear()
 	if is_instance_valid(_player):
-		_previous_feet = _player.get_read_view().get_world_position()
+		_previous_feet = _get_feet()
 	_show_readout("")
 
 
 func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(_player) or not is_instance_valid(_launch_marker) or not is_instance_valid(_drop_water):
 		return
-	var runner_read_view := _player.get_read_view()
-	var feet := runner_read_view.get_world_position()
-	var grounded := runner_read_view.is_grounded()
+	# The generated meter can enter the tree before the Adaptive player.
+	if _player is ChibiPlayer and (_actor_view == null or not _actor_view.is_available()):
+		var chibi_player := _player as ChibiPlayer
+		if is_instance_valid(chibi_player.chibi):
+			_actor_view = ChibiActorReadView.new(chibi_player.chibi)
+	var feet := _get_feet()
+	var grounded := _is_grounded()
 	match _phase:
 		Phase.WAITING, Phase.READY:
 			_check_launch(feet, grounded)
@@ -55,6 +60,18 @@ func _physics_process(_delta: float) -> void:
 		Phase.SUBMERGING:
 			_sample_entry(feet, grounded)
 	_previous_feet = feet
+
+
+func _get_feet() -> Vector3:
+	if _actor_view != null and _actor_view.is_available():
+		return _actor_view.get_world_position()
+	return Vector3.ZERO
+
+
+func _is_grounded() -> bool:
+	if _actor_view != null and _actor_view.is_available():
+		return _actor_view.is_grounded()
+	return false
 
 
 func _check_launch(feet: Vector3, grounded: bool) -> void:
@@ -90,8 +107,9 @@ func _sample_fall(feet: Vector3, grounded: bool) -> void:
 
 
 func _sample_entry(feet: Vector3, grounded: bool) -> void:
-	var wants_dive := _player.get_read_view().get_movement_mode() == "PoolSwim" \
-		and _player.chibi_input != null and _player.chibi_input.dive_held
+	var wants_dive := false
+	if _player is ChibiPlayer:
+		wants_dive = (_player as ChibiPlayer).is_dive_held()
 	if wants_dive or not _drop_water.contains_horizontal(feet):
 		_publish_result()
 		return

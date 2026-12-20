@@ -1,16 +1,7 @@
 class_name ChibiRigBinder
 extends Node
 
-const GlideWindWispsScript := preload("res://features/runner/vfx/glide_wind_wisps.gd")
-const ChibiScarfTailScript := preload("res://features/runner/gear/chibi_scarf_tail.gd")
-const ChibiCarryPresenterScript := preload("res://features/runner/animation/chibi_carry_presenter.gd")
-const ChibiCarryPoseModifierScript := preload("res://features/runner/animation/chibi_carry_pose_modifier.gd")
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
-const SCARF_TOSS_GUARD_DURATION := 0.68
-const SCARF_TAIL_MIN_STOW_OPEN := 0.72
-const SCARF_WIND_FORCE_SCALE := 0.28
-const SCARF_WIND_FORCE_MAX := 2.6
-const SCARF_WIND_RESPONSE := 8.0
 const SCARF_SPRING_CHAINS := [
 	["scarf_01", "scarf_05", 0.55, 0.35, 0.45],
 	["scarf_b_01", "scarf_b_03", 0.60, 0.38, 0.40],
@@ -30,18 +21,8 @@ const EXPRESSION_SHAPES: Array[StringName] = [
 	&"Expr_Effort",
 	&"Expr_Surprised",
 ]
-const HAIR_SWAY_RESPONSE := 5.5
-const HAIR_MAX_SWAY_WEIGHT := 0.75
-
-## Runtime initializer for ChibiRunner: binds the instanced chibi_runner.glb Skeleton3D,
-## MeshInstance3D, AnimationPlayer -> AnimationTree, ChibiPoseModifier, and Godot 4.7's
-## native SpringBoneSimulator3D for scarf, ahoge, hood, and cheek secondary motion.
-
-@export var controller: ParkourController
+## Appearance binding for wardrobe and expression tools.
 @export var visual_pivot: Node3D
-@export var anim_tree: AnimationTree
-@export var anim_ctrl: ChibiAnimController
-@export var juice: ChibiJuice
 @export var appearance_preset := ""
 
 ## Set before adding a runner to the scene tree.
@@ -59,25 +40,11 @@ var mesh_inst: MeshInstance3D
 ## Separate mouth mesh with the native Chibi expression morphs.
 var expression_mesh: MeshInstance3D
 ## Hair with directional sway shapes. Kept separate from mesh_inst, which remains the scarf target.
+var _hair_shape_indices: Dictionary = {}
 var hair_mesh: MeshInstance3D
 var anim_player: AnimationPlayer
-var pose_mod: ChibiPoseModifier
-var spring_sim: SpringBoneSimulator3D
-var scarf_spring_sim: SpringBoneSimulator3D
-var scarf_glider: ChibiScarfGlider
-var _last_wind_reset_serial := -1
-var _previous_scarf_glide_phase: StringName = &"stowed"
-var _scarf_toss_guard_remaining := 0.0
-var _scarf_stow_was_active := false
-var _scarf_wind_force := Vector3.ZERO
-var _hair_shape_indices: Dictionary = {}
-var _hair_sway_current := Vector2.ZERO
-var carry_presenter: ChibiCarryPresenter
-var carry_pose_modifier: ChibiCarryPoseModifier
-
-
 func _ready() -> void:
-	set_process(true)
+	set_process(false)
 	if visual_pivot == null:
 		return
 	skeleton = _find_type(visual_pivot, "Skeleton3D") as Skeleton3D
@@ -107,178 +74,6 @@ func _ready() -> void:
 	hair_mesh = _find_hair(visual)
 	_cache_hair_shapes()
 	anim_player = _find_type(visual_pivot, "AnimationPlayer") as AnimationPlayer
-
-	if anim_ctrl != null and anim_player != null and anim_tree != null:
-		anim_tree.process_priority = -20
-		anim_ctrl.setup(anim_player, anim_tree)
-
-	if juice != null and mesh_inst != null:
-		juice.bind_mesh(mesh_inst, expression_mesh)
-
-	if skeleton != null:
-		# Ensure Skeleton3D modifiers (ChibiPoseModifier + SpringBoneSimulator3D) ALWAYS run AFTER AnimationTree!
-		skeleton.process_priority = 20
-		skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE
-		# Attach ChibiPoseModifier BEFORE SpringBoneSimulator3D so IK drives spring follow-through!
-		pose_mod = ChibiPoseModifier.new()
-		pose_mod.name = "ChibiPoseModifier"
-		pose_mod.runner_body = controller
-		skeleton.add_child(pose_mod)
-		if controller != null:
-			controller.pose_mod = pose_mod
-		if model_root == null:
-			model_root = visual_pivot
-		var scarf_mesh := ChibiScarfGlider.find_body_scarf_mesh(
-			appearance if appearance != null else model_root,
-			null if appearance != null else mesh_inst
-		)
-		_bind_scarf(model_root, scarf_mesh)
-
-		_setup_spring_bones(skeleton)
-		var scarf_tail := ChibiScarfTailScript.new()
-		scarf_tail.name = "ChibiScarfTail"
-		scarf_tail.runner_body = controller
-		skeleton.add_child(scarf_tail)
-		carry_pose_modifier = ChibiCarryPoseModifierScript.new()
-		carry_pose_modifier.name = "ChibiCarryPoseModifier"
-		carry_pose_modifier.runner_body = controller
-		carry_pose_modifier.pose_modifier = pose_mod
-		skeleton.add_child(carry_pose_modifier)
-
-		carry_presenter = ChibiCarryPresenterScript.new()
-		carry_presenter.name = "ChibiCarryPresenter"
-		add_child(carry_presenter)
-		carry_presenter.bind(controller, pose_mod, carry_pose_modifier, skeleton)
-
-		var gear := ChibiDiveGear.new()
-		if appearance != null:
-			gear.use_wardrobe_eyewear(appearance.find_children("eyewear | *", "MeshInstance3D", false, false))
-		else:
-			var embedded_eyewear := model_root.find_children("eyewear | *", "MeshInstance3D", true, false)
-			if not embedded_eyewear.is_empty():
-				gear.use_wardrobe_eyewear(embedded_eyewear)
-		if gear.attach_to(skeleton):
-			pose_mod.dive_gear = gear
-			if juice != null:
-				juice.dive_gear = gear
-		else:
-			gear.free()
-
-	if controller != null:
-		_last_wind_reset_serial = controller.wind_reset_serial
-		var wisps := GlideWindWispsScript.new()
-		wisps.name = "GlideWindWisps"
-		wisps.bind_controller(controller)
-		add_child(wisps)
-
-
-func _process(delta: float) -> void:
-	_update_hair_sway(delta)
-	if controller == null or scarf_spring_sim == null:
-		return
-	if _last_wind_reset_serial != controller.wind_reset_serial:
-		_last_wind_reset_serial = controller.wind_reset_serial
-		_scarf_wind_force = Vector3.ZERO
-		_scarf_toss_guard_remaining = 0.0
-		_scarf_stow_was_active = false
-		_previous_scarf_glide_phase = controller.scarf_glide_phase
-		scarf_spring_sim.external_force = Vector3.ZERO
-		scarf_spring_sim.reset()
-		if spring_sim != null:
-			spring_sim.reset()
-		return
-
-	var phase: StringName = controller.scarf_glide_phase
-	if phase == &"stow":
-		_scarf_stow_was_active = controller.scarf_glide_stow_open >= SCARF_TAIL_MIN_STOW_OPEN
-	elif phase == &"stowed" and _previous_scarf_glide_phase == &"stow" and _scarf_stow_was_active:
-		_scarf_stow_was_active = false
-		_scarf_toss_guard_remaining = SCARF_TOSS_GUARD_DURATION
-	elif phase in [&"deploy", &"glide", &"cancel"]:
-		_scarf_stow_was_active = false
-		_scarf_toss_guard_remaining = 0.0
-	_previous_scarf_glide_phase = phase
-
-	_scarf_toss_guard_remaining = maxf(_scarf_toss_guard_remaining - maxf(delta, 0.0), 0.0)
-	var scarf_is_stowed := phase == &"stowed" and _scarf_toss_guard_remaining <= 0.0
-	var target_force := controller.wind_velocity * SCARF_WIND_FORCE_SCALE if scarf_is_stowed else Vector3.ZERO
-	target_force = target_force.limit_length(SCARF_WIND_FORCE_MAX)
-	_scarf_wind_force = _scarf_wind_force.lerp(
-		target_force,
-		1.0 - exp(-SCARF_WIND_RESPONSE * maxf(delta, 0.0))
-	)
-	scarf_spring_sim.external_force = _scarf_wind_force
-
-
-func _bind_scarf(model_root: Node3D, scarf_mesh: MeshInstance3D) -> void:
-	if not ChibiScarfGlider.has_body_scarf_surface(scarf_mesh):
-		return
-	scarf_glider = ChibiScarfGlider.new()
-	scarf_glider.name = "ChibiScarfGlider"
-	add_child(scarf_glider)
-	if scarf_glider.attach_to(model_root, skeleton, scarf_mesh):
-		pose_mod.scarf_glider = scarf_glider
-	else:
-		push_warning("Chibi scarf glider could not bind; stowed scarf remains visible.")
-		scarf_glider.queue_free()
-		scarf_glider = null
-
-
-func _update_hair_sway(delta: float) -> void:
-	if hair_mesh == null or _hair_shape_indices.size() != HAIR_SWAY_SHAPES.size():
-		return
-	var max_weight := _hair_sway_weight_cap()
-	var target := _natural_hair_sway(max_weight)
-	var blend := 1.0 - exp(-HAIR_SWAY_RESPONSE * maxf(delta, 0.0))
-	_hair_sway_current = _hair_sway_current.lerp(target, blend).limit_length(max_weight)
-	_apply_hair_sway(_hair_sway_current, max_weight)
-
-
-func _hair_sway_weight_cap() -> float:
-	if controller == null or controller.config == null:
-		return HAIR_MAX_SWAY_WEIGHT
-	var sprint_weight := smoothstep(
-		controller.config.sprint_anim_threshold,
-		controller.config.max_flow_speed,
-		controller.resolved_planar_speed
-	)
-	return lerpf(HAIR_MAX_SWAY_WEIGHT, 0.40, sprint_weight)
-
-
-func _natural_hair_sway(max_weight: float) -> Vector2:
-	if controller == null or hair_mesh == null or controller.wind_velocity.length_squared() <= 0.0001:
-		return Vector2.ZERO
-	var mesh_local_wind := hair_mesh.global_transform.basis.inverse() * controller.wind_velocity
-	# Blender +Y is Godot -Z after the GLB axis conversion.
-	var planar_wind := Vector2(mesh_local_wind.x, -mesh_local_wind.z)
-	if planar_wind.length_squared() <= 0.0001:
-		return Vector2.ZERO
-	var reference_speed := 1.0
-	if controller.wind_field != null:
-		reference_speed = maxf(controller.wind_field.get_reference_speed(), 0.001)
-	var strength := clampf(
-		planar_wind.length() / reference_speed,
-		0.0,
-		max_weight
-	)
-	return planar_wind.normalized() * strength
-
-
-func _apply_hair_sway(sway: Vector2, max_weight: float) -> void:
-	if hair_mesh == null:
-		return
-	hair_mesh.set_blend_shape_value(
-		_hair_shape_indices[&"HairSway_PosX"], clampf(sway.x, 0.0, max_weight)
-	)
-	hair_mesh.set_blend_shape_value(
-		_hair_shape_indices[&"HairSway_NegX"], clampf(-sway.x, 0.0, max_weight)
-	)
-	hair_mesh.set_blend_shape_value(
-		_hair_shape_indices[&"HairSway_PosY"], clampf(sway.y, 0.0, max_weight)
-	)
-	hair_mesh.set_blend_shape_value(
-		_hair_shape_indices[&"HairSway_NegY"], clampf(-sway.y, 0.0, max_weight)
-	)
 
 
 func _cache_hair_shapes() -> void:
@@ -344,17 +139,6 @@ func _mesh_has_blend_shapes(mesh: Mesh, required_shapes: Array[StringName]) -> b
 		if not present.has(required_name):
 			return false
 	return true
-
-
-func _setup_spring_bones(skel: Skeleton3D) -> void:
-	var other_chains := [
-		AHOGE_SPRING_CHAIN,
-		["hood_01", "hood_01", 1.40, 0.45, 0.25],
-		["cheek_jiggle_l", "cheek_jiggle_l", 2.00, 0.55, 0.05],
-		["cheek_jiggle_r", "cheek_jiggle_r", 2.00, 0.55, 0.05],
-	]
-	spring_sim = create_spring_simulator(skel, "SpringBoneSimulator3D", other_chains)
-	scarf_spring_sim = create_spring_simulator(skel, "ScarfSpringBoneSimulator3D", SCARF_SPRING_CHAINS)
 
 
 static func create_spring_simulator(

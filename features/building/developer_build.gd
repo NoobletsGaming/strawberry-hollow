@@ -11,14 +11,14 @@ var builder: Builder
 var build_view: BuildView
 var record: BuildRecord
 
-var _runner: ParkourController
+var _runner: ChibiPlayer
 var _session: WorldSession
 var _world: BuildWorld
 var _save_failed := false
 var _disposable_snapshot: Dictionary = {}
 
 
-func setup(runner: ParkourController, session: WorldSession) -> void:
+func setup(runner: ChibiPlayer, session: WorldSession, hud: TouchControlsHUD = null) -> void:
 	if build_view != null or runner == null or session == null:
 		return
 	_runner = runner
@@ -40,7 +40,7 @@ func setup(runner: ParkourController, session: WorldSession) -> void:
 	build_view = BuildView.new()
 	build_view.name = "BuildView"
 	add_child(build_view)
-	build_view.setup(runner, runner.touch_hud, Rect2(), null)
+	build_view.setup(runner, hud, Rect2(), null)
 	builder = Builder.new()
 	builder.name = "Builder"
 	add_child(builder)

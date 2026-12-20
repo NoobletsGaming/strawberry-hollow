@@ -44,6 +44,7 @@ const LOCAL_OWNER_META := &"_sh_chibi_player_local_owner"
 @export var camera_zoom_max := CAMERA_ZOOM_MAX
 @export var camera_zoom_step := CAMERA_ZOOM_STEP
 
+var _actor_read_view: ChibiActorReadView
 var _spawn_pose := Transform3D.IDENTITY
 var _camera_yaw := 0.0
 var _camera_pitch := INITIAL_CAMERA_PITCH
@@ -73,6 +74,19 @@ var _sprint_trail: SPRINT_TRAIL
 var _camera_ceiling_y := INF
 var _camera_length_before_ceiling := 0.0
 var _camera_ceiling_transition := false
+var _guarded_actions: Array[StringName] = []
+const LOCAL_ACTIONS: Array[StringName] = [
+	&"move_left", &"move_right", &"move_forward", &"move_back", &"jump", &"slide_roll"
+]
+
+
+## Value-only view used by world streaming, authoring and presentation.
+func get_read_view() -> ChibiActorReadView:
+	if not is_instance_valid(_actor_read_view):
+		var actor := get_node_or_null("Chibi") as ShCharacter3D
+		if actor != null:
+			_actor_read_view = ChibiActorReadView.new(actor)
+	return _actor_read_view
 
 
 func _ready() -> void:
@@ -122,9 +136,9 @@ func _physics_process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _controls_enabled or not _owns_local_controls:
 		return
-	if event.is_action_pressed(&"jump"):
+	if event.is_action_pressed(&"jump") and &"jump" not in _guarded_actions:
 		_jump_input_pending = true
-	if event.is_action_pressed(&"slide_roll"):
+	if event.is_action_pressed(&"slide_roll") and &"slide_roll" not in _guarded_actions:
 		_slide_input_pending = true
 	if event is InputEventKey and not event.echo:
 		if event.keycode == KEY_ESCAPE and event.pressed and _owns_mouse_capture:
@@ -169,6 +183,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Release the pointer when the host switches to touch controls.
+func release_pointer_for_touch() -> void:
+	_release_mouse_capture()
+
+
+## Recapture the pointer when the host returns to desktop controls.
+func capture_pointer_for_desktop() -> void:
+	_capture_mouse()
+
+
 ## Enable or suppress local input and camera controls. Disabling also releases
 ## the pointer and clears any held touch state so paused movement cannot resume.
 func set_controls_enabled(enabled: bool) -> void:
@@ -181,6 +205,7 @@ func set_controls_enabled(enabled: bool) -> void:
 		chibi.clear_intent()
 		_release_mouse_capture()
 	else:
+		_guard_held_actions()
 		_capture_mouse()
 
 
@@ -194,8 +219,20 @@ func travel_to(pose: Transform3D) -> void:
 	if not _owns_local_controls:
 		return
 	_clear_local_input()
+	_guard_held_actions()
 	clear_camera_ceiling()
 	chibi.reset_to(pose)
+	_display_yaw = _camera_yaw
+	_display_pitch = _camera_pitch
+	_apply_camera_orbit()
+	_update_camera(1.0)
+
+
+## Align the camera with a world pose after a region spawn, retaining pitch.
+func orient_camera_to(pose: Transform3D) -> void:
+	if not _owns_local_controls or not pose.is_finite():
+		return
+	_camera_yaw = pose.basis.orthonormalized().get_euler().y
 	_display_yaw = _camera_yaw
 	_display_pitch = _camera_pitch
 	_apply_camera_orbit()
@@ -305,6 +342,15 @@ func _on_window_input(event: InputEvent) -> void:
 
 func _send_movement_intent(delta: float) -> void:
 	var direction_2d := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
+	for action in _guarded_actions.duplicate():
+		if not Input.is_action_pressed(action):
+			_guarded_actions.erase(action)
+	if (&"move_left" in _guarded_actions and direction_2d.x < 0.0) \
+			or (&"move_right" in _guarded_actions and direction_2d.x > 0.0):
+		direction_2d.x = 0.0
+	if (&"move_forward" in _guarded_actions and direction_2d.y < 0.0) \
+			or (&"move_back" in _guarded_actions and direction_2d.y > 0.0):
+		direction_2d.y = 0.0
 	direction_2d = (direction_2d + _touch_move).limit_length(1.0)
 	var local_input := Vector3(direction_2d.x, 0.0, direction_2d.y)
 	var direction := local_input.rotated(Vector3.UP, _camera_yaw)
@@ -316,8 +362,8 @@ func _send_movement_intent(delta: float) -> void:
 		facing = _movement_facing(direction_2d, delta)
 	chibi.set_intent(
 		direction,
-		_touch_jump or _jump_input_pending or Input.is_action_pressed("jump"),
-		_touch_slide or _slide_input_pending or Input.is_action_pressed("slide_roll"),
+		_touch_jump or _jump_input_pending or (Input.is_action_pressed("jump") and &"jump" not in _guarded_actions),
+		_touch_slide or _slide_input_pending or (Input.is_action_pressed("slide_roll") and &"slide_roll" not in _guarded_actions),
 		facing
 	)
 	_jump_input_pending = false
@@ -493,6 +539,13 @@ func _clear_local_input() -> void:
 	_jump_input_pending = false
 	_slide_input_pending = false
 	_look_accum = Vector2.ZERO
+
+
+func _guard_held_actions() -> void:
+	_guarded_actions.clear()
+	for action in LOCAL_ACTIONS:
+		if Input.is_action_pressed(action):
+			_guarded_actions.append(action)
 
 
 func _exit_tree() -> void:

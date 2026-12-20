@@ -5,7 +5,7 @@ extends "res://tests/sandboxed_test.gd"
 ## - Wall kick / exit from WallRun_Right1 lands cleanly on WallRun_LandingPad
 ## - Slide cancels wall run cleanly and station priority remains wired
 
-const GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 
 var _checks: int = 0
 var _failures: int = 0

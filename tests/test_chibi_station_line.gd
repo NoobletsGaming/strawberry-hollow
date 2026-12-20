@@ -11,7 +11,7 @@ extends "res://tests/sandboxed_test.gd"
 ##    - SlothLine: under-line hang, spring-damped rope sag & rebound, bidirectional crawl,
 ##      end dismount ('completed'), jump-off ('jumped'), slide-drop ('dropped'),
 ##      support loss ('support_lost'), reset_to() ('reset')
-## 2. Full rooftop_gym_new_chibi.tscn (Zone4_AerialCircuit/ZipLine_01 & SlothLine_01)
+## 2. Full rooftop_parkour_gym.tscn (Zone4_AerialCircuit/ZipLine_01 & SlothLine_01)
 ##    - End-to-end both WITHOUT (set_pose_receiver(null)) and WITH live #129 ShPoseReceiver
 ##    - ZipLine_01: ZipStartTower run-up -> catch -> ZipGlide + flying leg-swing back halfway
 ##      -> assigned handle grips LOCKED hand IK <= 3.0 cm -> clear ZipEndBar onto ZipEndTower -> locks cleared
@@ -20,7 +20,7 @@ extends "res://tests/sandboxed_test.gd"
 
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const LINE_SCENE := preload("res://features/stations/line/parkour_line.tscn")
-const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 const MAX_IK_ERROR_CM := 3.0
 
@@ -440,7 +440,7 @@ func _run_rooftop_gym_suite() -> void:
 
 	_check(player != null and interactor != null and zip_line != null and sloth_line != null
 		and presenter != null and receiver != null and skeleton != null,
-		"rooftop_gym_new_chibi.tscn wires Player, StationInteractor, ZipLine_01, SlothLine_01, and live ShPoseReceiver")
+		"rooftop_parkour_gym.tscn wires Player, StationInteractor, ZipLine_01, SlothLine_01, and live ShPoseReceiver")
 	if player == null or interactor == null or zip_line == null or sloth_line == null or presenter == null or receiver == null or skeleton == null:
 		gym.queue_free()
 		return

@@ -18,6 +18,8 @@ Edit [roaming_atlas.json](roaming_atlas.json) and reopen the atlas to see change
 
 The order of the `destinations` array sets the tab order. Directional navigation uses map positions. Set `default_destination` to the ID that should open first. Godot reports malformed entries in its output with the catalog path and entry number.
 
-The optional **Character Practice** pin is a solo route to
-`res://levels/character_playground/character_practice.tscn`. It uses the
-existing meadow artwork and leaves Rooftop Gym as the default destination.
+**Rooftop Gym** opens
+`res://levels/rooftop_gym/rooftop_parkour_gym.tscn` and remains the default
+destination. It uses the Adaptive Chibi player for solo and LAN visits.
+The retired `character_practice` destination ID resolves to `rooftop_gym`
+when restoring an Atlas selection.

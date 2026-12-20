@@ -4,7 +4,6 @@ class_name OptionsContent
 
 signal leave_requested
 signal toggle_touch_requested
-signal toggle_inspector_requested
 signal active_index_changed(active_tab: Button)
 
 enum Host { TITLE, PAUSE }
@@ -65,9 +64,7 @@ var _footer: Button
 var _outside_focus: Control
 var _guide: PaperDialog
 var _touch_toggle: Button
-var _inspector_toggle: Button
 var _touch_enabled := false
-var _inspector_enabled := false
 var _preview: AudioStreamPlayer
 var _preview_timer: Timer
 static var _sized_thumb: Texture2D
@@ -135,9 +132,8 @@ func set_outer_focus(control: Control) -> void:
 	active_index_changed.emit(_tabs[section])
 
 
-func set_hud_state(touch_enabled: bool, inspector_enabled: bool) -> void:
+func set_hud_state(touch_enabled: bool) -> void:
 	_touch_enabled = touch_enabled
-	_inspector_enabled = inspector_enabled
 	_refresh_guide_actions()
 
 
@@ -398,10 +394,6 @@ func _build_guide() -> void:
 		_touch_toggle = _guide.add_action("TouchControlsToggle", "")
 		_touch_toggle.pressed.connect(toggle_touch_requested.emit)
 		focus.append(_touch_toggle)
-		if OS.get_cmdline_user_args().has("--debug-menu"):
-			_inspector_toggle = _guide.add_action("StateInspectorToggle", "")
-			_inspector_toggle.pressed.connect(toggle_inspector_requested.emit)
-			focus.append(_inspector_toggle)
 	var back := _guide.add_action("CloseControlsGuideButton", "Back to Options")
 	back.pressed.connect(close_guide)
 	focus.append(back)
@@ -412,8 +404,6 @@ func _build_guide() -> void:
 func _refresh_guide_actions() -> void:
 	if is_instance_valid(_touch_toggle):
 		_touch_toggle.text = "Touch Controls · %s" % ("On" if _touch_enabled else "Off")
-	if is_instance_valid(_inspector_toggle):
-		_inspector_toggle.text = "State Inspector · %s" % ("On" if _inspector_enabled else "Off")
 
 
 func _button(parent: Control, control_name: String, caption: String, role: BUTTON_STYLE.Role) -> Button:

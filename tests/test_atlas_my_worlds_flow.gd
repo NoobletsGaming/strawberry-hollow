@@ -245,8 +245,7 @@ func _run() -> int:
 	if not _check(world != null and world.has_method("return_to_atlas"),
 			"retry through the same launch path should publish the authored world"):
 		return _finish()
-	var runner: Object = world.get("runner")
-	var hud: CanvasLayer = runner.get("touch_hud") as CanvasLayer if is_instance_valid(runner) else null
+	var hud := world.get_node_or_null("TouchControlsHUD") as TouchControlsHUD
 	if not _check(is_instance_valid(hud)
 			and StringName(hud.get("pause_atlas_return_destination")) == StringName(LOCAL_WORLD_ID),
 			"the staged local runner should receive its stable UUID return route"):

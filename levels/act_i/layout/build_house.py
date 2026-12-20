@@ -39,7 +39,7 @@ def solid(parent,x,n,h,w,d,t,mat,rot=(0,0,0),name=None):
     key=tuple(round(a,6) for a in (w,t,d))
     if key not in shapes: shapes[key]=f'Shape{len(shapes)}'
     nodes.append(f'[node name="{name}" type="StaticBody3D" parent="{parent}"]\nposition = {v(p(x,n,h))}\nrotation = {v(rot)}')
-    if name != "StairRamp" and not name.startswith("GuardCollision"): nodes.append(f'[node name="Mesh" type="MeshInstance3D" parent="{parent}/{name}"]\nscale = {v((w,t,d))}\nmesh = SubResource("Box")\nmaterial_override = SubResource("M{mat}")')
+    if name not in ("StairRamp", "PorchWalkRamp") and not name.startswith("GuardCollision"): nodes.append(f'[node name="Mesh" type="MeshInstance3D" parent="{parent}/{name}"]\nscale = {v((w,t,d))}\nmesh = SubResource("Box")\nmaterial_override = SubResource("M{mat}")')
     nodes.append(f'[node name="Collision" type="CollisionShape3D" parent="{parent}/{name}"]\nshape = SubResource("{shapes[key]}")')
 def bar(g,x,n,h,X,N,H,width,depth,mat):
     dx=X-x; dn=N-n; dh=H-h
@@ -327,6 +327,11 @@ for name,x,n,h in (("PhotoCameraMark",0,-8.5,.65),("FamilyMark",0,-3.5,-.45),
                    ("WindowEyeMark",4.2,2,4.25),("StairFoot", -3.7,7.15,0),
                    ("StairLanding",.55,7.15,3)):
     nodes.append(f'[node name="{name}" type="Marker3D" parent="."]\nposition = {v(p(x,n,h))}')
+# Follow the porch treads with a continuous collision surface for walking.
+porch_angle = math.atan2(.45, 1.2)
+solid(".", 3, -(2.55 - math.sin(porch_angle) * .05),
+      -.225 - math.cos(porch_angle) * .05, 1.65, math.hypot(1.2, .45), .1,
+      "Floor", (porch_angle, 0, 0), name="PorchWalkRamp")
 for key,name in shapes.items():
     resources.append(f'[sub_resource type="BoxShape3D" id="{name}"]\nsize = {v(key)}')
 OUT.write_text(f'[gd_scene load_steps={len(resources)+1} format=3]\n\n'+'\n\n'.join(resources+nodes)+'\n')

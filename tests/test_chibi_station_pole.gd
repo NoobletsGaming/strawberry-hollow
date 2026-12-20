@@ -14,7 +14,7 @@ extends "res://tests/sandboxed_test.gd"
 ##    - Rejection matrix (hold_not_pressed, cooldown, impact_too_fast, moving_up, blocked,
 ##      allowed_approach_directions, wrong_state, stale_offer, allow_hop_to/from)
 ##    - Support removal during perch & hop, mid-hop obstruction, reset_to() during perch & hop
-## 2. Full rooftop_gym_new_chibi.tscn integration (Zone4_AerialCircuit/ParkourPole_01..05 -> PoleEndDeck)
+## 2. Full rooftop_parkour_gym.tscn integration (Zone4_AerialCircuit/ParkourPole_01..05 -> PoleEndDeck)
 ##    - End-to-end both WITH live #129 ShPoseReceiver and WITHOUT (set_pose_receiver(null))
 ##    - Live #129 foot-lock verification: Source.STATION LOCKED tokens, <= 3.0 cm sole contact error,
 ##      orbit update_local_transform while aiming, ShGroundFootSensor non-interference,
@@ -23,7 +23,7 @@ extends "res://tests/sandboxed_test.gd"
 
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const POLE_SCENE := preload("res://features/stations/perch/parkour_pole.tscn")
-const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 const MAX_FOOT_ERROR_CM := 3.0
 
@@ -769,7 +769,7 @@ func _run_rooftop_gym_suite() -> void:
 
 	_check(player != null and interactor != null and touch != null
 		and poles.size() == 5 and end_deck != null,
-		"rooftop_gym_new_chibi.tscn contains Player, StationInteractor, TouchControls, ParkourPole_01..05, and PoleEndDeck")
+		"rooftop_parkour_gym.tscn contains Player, StationInteractor, TouchControls, ParkourPole_01..05, and PoleEndDeck")
 	if player == null or interactor == null or touch == null or poles.size() < 5 or end_deck == null:
 		gym.queue_free()
 		current_scene = null

@@ -3,12 +3,6 @@ extends "res://tests/sandboxed_test.gd"
 
 const Impact := preload("res://features/vegetation/grass_impact/runner_grass_impact.gd")
 
-class FixtureRunner:
-	extends ParkourController
-
-	func _ready() -> void:
-		pass
-
 var _checks := 0
 var _failures := 0
 
@@ -25,14 +19,14 @@ func _run() -> void:
 	session.start()
 	simulation.world.spawn({&"test_plant": {&"age": 3}})
 	var saved_before := SimSave.encode(simulation.world)
-	var runner := FixtureRunner.new()
+	var runner := preload("res://features/character/chibi_player.tscn").instantiate() as ChibiPlayer
 	runner.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(runner)
 	runner.position = Vector3(3, 1, -2)
 	var impact := Impact.new()
 	root.add_child(impact)
 	impact.position = Vector3(-4, 2, 5)
-	impact.bind_runner(runner)
+	impact.bind_actor(runner.get_read_view())
 	var entity := impact.runner_entity
 	_check(impact.world.has_component(entity, Impact.IMPACTS_GRASS), "Runner has the component")
 	var sphere := impact.get_node("ImpactSphere") as MeshInstance3D
@@ -75,7 +69,7 @@ func _run() -> void:
 	_check(impact.restore_impact() and not impact.sample_impact().is_empty(), "Restore component")
 	impact.unbind_runner()
 	_check(not impact.world.is_alive(entity) and impact.sample_impact().is_empty(), "Unbinding despawns the entity")
-	impact.bind_runner(runner)
+	impact.bind_actor(runner.get_read_view())
 	entity = impact.runner_entity
 	root.remove_child(impact)
 	_check(not impact.world.is_alive(entity), "Leaving the tree despawns the session entity")

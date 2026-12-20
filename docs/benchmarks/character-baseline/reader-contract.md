@@ -1,5 +1,7 @@
 # Runner reader contract
 
+> Historical record. For the retired runner and comparison fixtures, use the linked baseline revision or the [last pre-retirement tree](https://github.com/NoobletsGaming/strawberry-hollow/tree/643829d). Current checks use the [Adaptive Gym](../../../tests/test_rooftop_adaptive_gym.gd).
+
 [Issue #26](https://github.com/NoobletsGaming/strawberry-hollow/issues/26) · Frozen source [cda4c6c](https://github.com/NoobletsGaming/strawberry-hollow/commit/cda4c6c0286a6068181b6d2441a07abe8dbae69f)
 
 The frozen inventory covered 34 production scripts outside `features/runner`. This copy omits consumers in subsequently removed level-specific files. It expands the #126 dependency inventory with untyped and dynamic access, including debug diagnostics. Tests and editor or replay tools are excluded. The final list of permitted direct accesses lives in `tests/test_runner_read_boundary.gd`.

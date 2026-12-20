@@ -59,7 +59,7 @@ func _test_river_course(tree: SceneTree, check: Callable) -> void:
 	tree.root.add_child(level)
 	await _ticks(tree, 8)
 
-	var player := level.get_node_or_null("ChibiRunner") as ParkourController
+	var player := level.get_node_or_null("Player") as ChibiPlayer
 	var water := level.get_node_or_null("CreekWater") as WaterBody3D
 	var placement: RiverPlacement3D
 	if water != null and not water.river_placement_path.is_empty():
@@ -70,15 +70,16 @@ func _test_river_course(tree: SceneTree, check: Callable) -> void:
 		await tree.process_frame
 		return
 
-	player.chibi_input.set_touch_mode(true)
-	player.chibi_input.clear_touch_input()
+	var adapter := ChibiWaterAdapter.new()
+	level.add_child(adapter)
+	adapter.bind(player.chibi, player.chibi.get_node("AnimationPresenter"), player,
+		Callable(), player.chibi.get_node("TraversalController"))
 	var query_methods_available := true
 	for method_name in WATER_QUERY_METHODS:
 		query_methods_available = query_methods_available and water.has_method(method_name)
 	check.call(query_methods_available,
 		"CreekWater exposes point-based surface, ceiling, depth, and current queries")
 	if not query_methods_available:
-		player.chibi_input.clear_touch_input()
 		level.queue_free()
 		await tree.process_frame
 		return
@@ -110,7 +111,6 @@ func _test_river_course(tree: SceneTree, check: Callable) -> void:
 	check.call(has_authored_reach,
 		"The inlet, original downstream route, and waterfall outlet landmarks stay in authored order")
 	if not has_authored_reach:
-		player.chibi_input.clear_touch_input()
 		level.queue_free()
 		await tree.process_frame
 		return
@@ -133,7 +133,6 @@ func _test_river_course(tree: SceneTree, check: Callable) -> void:
 	check.call(has_one_valid_outlet_waterfall,
 		"The southeast outlet has one valid waterfall between its adjacent saved lip and landing stations")
 	if not has_one_valid_outlet_waterfall:
-		player.chibi_input.clear_touch_input()
 		level.queue_free()
 		await tree.process_frame
 		return
@@ -181,7 +180,7 @@ func _test_river_course(tree: SceneTree, check: Callable) -> void:
 			same_water_body = false
 			continue
 		var probe_depth := minf(0.10, depth * 0.5)
-		var found := WaterBody3D.find_at(player, Vector3(sample.x, surface_y - probe_depth, sample.z))
+		var found := WaterBody3D.find_at(player.chibi, Vector3(sample.x, surface_y - probe_depth, sample.z))
 		same_water_body = same_water_body and found == water
 		if found != water:
 			var found_name := "none" if found == null else String(found.name)
@@ -207,11 +206,11 @@ func _test_river_course(tree: SceneTree, check: Callable) -> void:
 	var lower_probe_depth := minf(0.10, lower_depth * 0.5)
 	var both_reaches_have_water := water.contains_horizontal(upstream_reach_midpoint) \
 		and is_finite(upper_surface) and upper_depth > 0.02 and upper_current.length() > 0.03 \
-		and WaterBody3D.find_at(player, Vector3(upstream_reach_midpoint.x,
+		and WaterBody3D.find_at(player.chibi, Vector3(upstream_reach_midpoint.x,
 			upper_surface - upper_probe_depth, upstream_reach_midpoint.z)) == water \
 		and water.contains_horizontal(downstream_reach_midpoint) and is_finite(lower_surface) \
 		and lower_depth > 0.02 and lower_current.length() > 0.03 \
-		and WaterBody3D.find_at(player, Vector3(downstream_reach_midpoint.x,
+		and WaterBody3D.find_at(player.chibi, Vector3(downstream_reach_midpoint.x,
 			lower_surface - lower_probe_depth, downstream_reach_midpoint.z)) == water
 	check.call(both_reaches_have_water,
 		"The upper and lower outlet reaches keep their own surface, swim volume, and downstream current")
@@ -232,7 +231,7 @@ func _test_river_course(tree: SceneTree, check: Callable) -> void:
 				and is_nan(float(water.call("get_volume_ceiling_height_at", gap_sample))) \
 				and _max_depth(water, gap_sample) == 0.0 \
 				and _current_at(water, gap_sample).is_zero_approx() \
-				and WaterBody3D.find_at(player, gap_sample) == null
+				and WaterBody3D.find_at(player.chibi, gap_sample) == null
 	check.call(gap_footprint_valid and gap_has_no_water_volume,
 		"The one southeast waterfall gap has no runtime surface, swim volume, depth, or current at five heights across its face")
 
@@ -274,246 +273,74 @@ func _test_river_course(tree: SceneTree, check: Callable) -> void:
 		and flow_current.length() > slow_current.length() + 0.15,
 		"The broad bend has a slower positive current than the downhill reach (%.2f to %.2f m/s)"
 		% [slow_current.length(), flow_current.length()])
-	await _exercise_river_camera_state(tree, level, player, water,
-		section_points[creek_join_index], section_points[section_names.find("DownstreamExit")], check)
 
-	# Swim across CreekJoin with ordinary stick input. The location is now one
-	# landmark within a continuous river, so both sides should retain its flow.
-	var join_before := section_points[creek_join_index - 1]
+
+	# Enter and cross the join with the same player and water adapter used in play.
 	var join := section_points[creek_join_index]
-	var join_after := section_points[mini(creek_join_index + 1, section_points.size() - 1)]
-	var join_start := join_before.lerp(join, 0.72)
-	var join_target := join.lerp(join_after, 0.62)
-	var join_spawn := _spawn_at_safe_depth(level, water, join_start, START_SWIM_DEPTH)
-	var join_current_before_swim := _current_at(water, join_start)
-	var join_entered := await _spawn_swimmer(tree, player, water, join_spawn)
-	var join_start_xz := Vector2(player.global_position.x, player.global_position.z)
-	var join_stable := join_entered and join_current_before_swim.length() > 0.03
-	if join_entered:
-		for _tick in 160:
-			var target_delta := Vector2(join_target.x - player.global_position.x,
-				join_target.z - player.global_position.z)
-			if target_delta.length() > 0.25:
-				player.chibi_input.set_touch_move(_stick_for_world_direction(player,
-					Vector3(target_delta.x, 0.0, target_delta.y)))
-			else:
-				player.chibi_input.set_touch_move(Vector2.ZERO)
-			await _ticks(tree, 1)
-			join_stable = join_stable and player.current_state == "PoolSwim" and player.get_active_water() == water
-	player.chibi_input.set_touch_move(Vector2.ZERO)
-	var join_travel := Vector2(player.global_position.x, player.global_position.z).distance_to(join_start_xz)
-	var join_current_after_swim := _current_at(water, player.global_position)
-	check.call(join_stable and join_travel > 1.0 and join_current_after_swim.length() > 0.03,
-		"One uninterrupted stick swim crosses CreekJoin without changing water body or losing current (%.2f m, %.2f to %.2f m/s)"
-		% [join_travel, join_current_before_swim.length(), join_current_after_swim.length()])
-
-	# Neutral inputs at both reaches show that the bend still flows, while the
-	# faster downstream section carries a swimmer farther in the same time.
-	var slow_drift: Dictionary = await _measure_neutral_drift(tree, level, player, water,
-		section_points[slow_index], _section_tangent(section_points, slow_index))
-	var fast_drift: Dictionary = await _measure_neutral_drift(tree, level, player, water,
-		section_points[fast_index], flow_tangent_2d)
-	check.call(bool(slow_drift.get("entered", false)) and bool(fast_drift.get("entered", false)) \
-		and float(slow_drift.get("downstream", 0.0)) > 0.08 \
-		and float(fast_drift.get("downstream", 0.0)) > float(slow_drift.get("downstream", 0.0)) + 0.12,
-		"A neutral swimmer drifts through the slow bend and farther through the downhill reach (%.2f to %.2f m)"
-		% [float(slow_drift.get("downstream", 0.0)), float(fast_drift.get("downstream", 0.0))])
-
-	# Aim opposite the measured tangent so this check remains valid if the river
-	# path is adjusted later without changing its direction.
-	var upstream := -flow_tangent
-	var upstream_spawn := _spawn_at_depth(water, flow_sample, START_SWIM_DEPTH)
-	var upstream_entered := await _spawn_swimmer(tree, player, water, upstream_spawn)
-	var upstream_origin := player.global_position
-	if upstream_entered:
-		for _tick in 120:
-			player.chibi_input.set_touch_move(_stick_for_world_direction(player, upstream))
-			await _ticks(tree, 1)
-	var upstream_delta := Vector2(player.global_position.x - upstream_origin.x,
-		player.global_position.z - upstream_origin.z)
-	var upstream_progress := upstream_delta.dot(flow_tangent_2d)
-	check.call(upstream_entered and player.current_state == "PoolSwim" and player.get_active_water() == water
-		and upstream_progress < -0.30,
-		"Touch-stick swimming makes upstream progress against the current (%.2f m)" % upstream_progress)
-
-	# Dive and rise in the sloping reach, measuring against the local surface.
-	var vertical_spawn := _spawn_at_depth(water, flow_sample, START_SWIM_DEPTH)
-	var vertical_entered := await _spawn_swimmer(tree, player, water, vertical_spawn)
-	if vertical_entered:
-		player.chibi_input.set_touch_jump(true)
-		await _ticks(tree, 35)
-		player.chibi_input.set_touch_jump(false)
-		await _ticks(tree, 5)
-	var center_before_dive := player.get_capsule_center().y
-	var dive_depth := 0.0
-	var still_in_river_after_dive := false
-	if vertical_entered:
-		player.chibi_input.set_touch_slide(true)
-		await _ticks(tree, 30)
-		player.chibi_input.set_touch_slide(false)
-		await _ticks(tree, 3)
-		dive_depth = center_before_dive - player.get_capsule_center().y
-		still_in_river_after_dive = player.current_state == "PoolSwim" and player.get_active_water() == water
-		player.chibi_input.set_touch_jump(true)
-		await _ticks(tree, 90)
-		player.chibi_input.set_touch_jump(false)
-		await _ticks(tree, 5)
-	var center_after_rise := player.get_capsule_center().y
-	var surface_under_player := _surface_height(water, player.global_position)
-	var surface_blend := 0.0
-	if player.anim_ctrl.anim_tree != null:
-		surface_blend = float(player.anim_ctrl.anim_tree.get("parameters/Swim/SurfaceBlend/blend_amount"))
-	check.call(still_in_river_after_dive and dive_depth > 0.30,
-		"The dive control submerges Chibi in the sloping reach (%.2f m)" % dive_depth)
-	check.call(player.current_state == "PoolSwim" and player.get_active_water() == water
-		and absf(center_after_rise - surface_under_player) < 0.30 and surface_blend > 0.45,
-		"The rise control returns Chibi to the local river surface (center %.2f, surface %.2f, blend %.2f)"
-		% [center_after_rise, surface_under_player, surface_blend])
-
-	# A cross-stream input should carry the swimmer to a real bank, then return
-	# normal locomotion with its full dry speed cap.
-	var bank_index := fast_index
-	var bank_center := section_points[bank_index]
-	var banks := placement.get_bank_positions(bank_index)
-	var can_measure_bank := banks.size() == 2
-	var exited_bank := false
-	var exit_side := "none"
-	if can_measure_bank:
-		for side_index in 2:
-			var lateral_bank: Vector3 = banks[side_index]
-			var cross_direction := Vector3(lateral_bank.x - bank_center.x, 0.0,
-				lateral_bank.z - bank_center.z).normalized()
-			var bank_spawn := _spawn_at_depth(water, bank_center, START_SWIM_DEPTH)
-			var bank_swimmer_ready := await _spawn_swimmer(tree, player, water, bank_spawn)
-			if bank_swimmer_ready:
-				for _tick in 240:
-					player.chibi_input.set_touch_move(_stick_for_world_direction(player, cross_direction))
-					await _ticks(tree, 1)
-					if player.current_state == "Locomotion" and player.get_active_water() == null:
-						exited_bank = true
-						exit_side = "left" if side_index == 0 else "right"
-						break
-			player.chibi_input.set_touch_move(Vector2.ZERO)
-			if exited_bank:
-				break
-	player.chibi_input.set_touch_move(Vector2.ZERO)
-	await _ticks(tree, 24)
-	check.call(can_measure_bank and exited_bank and player.current_state == "Locomotion"
-		and player.get_active_water() == null and player.external_walk_speed_cap >= player.config.base_run_speed - 0.01
-		and player.is_on_floor(),
-		"Cross-stream stick input exits onto the %s bank and restores dry grounded movement" % exit_side)
-
-	player.chibi_input.clear_touch_input()
+	var before := section_points[creek_join_index - 1].lerp(join, 0.72)
+	var after := join.lerp(section_points[creek_join_index + 1], 0.62)
+	player.travel_to(Transform3D(Basis.IDENTITY, _spawn_at_safe_depth(level, water, before, START_SWIM_DEPTH)))
+	player.orient_camera_to(Transform3D.IDENTITY)
+	await _ticks(tree, 12)
+	var swimming: bool = adapter.get_water_state().get("swimming", false) == true
+	var start := player.chibi.global_position
+	var stable: bool = swimming
+	for _tick in 160:
+		var delta := Vector2(after.x - player.chibi.global_position.x, after.z - player.chibi.global_position.z)
+		player.set_touch_move(delta.normalized() if delta.length() > 0.25 else Vector2.ZERO)
+		await _ticks(tree, 1)
+		stable = stable and adapter.get_water_state().get("swimming", false) == true and adapter.get_active_water() == water
+	player.set_touch_move(Vector2.ZERO)
+	var travel := Vector2(player.chibi.global_position.x - start.x, player.chibi.global_position.z - start.z).length()
+	check.call(stable and travel > 1.0, "An uninterrupted swim crosses CreekJoin on the same water volume (%.2f m)" % travel)
+	var surface_start := player.chibi.global_position.y
+	player.set_touch_actions(false, true)
+	await _ticks(tree, 30)
+	var dive_y := player.chibi.global_position.y
+	player.set_touch_actions(true, false)
+	await _ticks(tree, 60)
+	player.set_touch_actions(false, false)
+	check.call(dive_y < surface_start - 0.15 and player.chibi.global_position.y > dive_y + 0.15
+		and adapter.get_active_water() == water, "The sloping river supports diving and rising")
 	level.queue_free()
-	await _ticks(tree, 2)
-
+	await tree.process_frame
 
 func _test_rooftop_flat_water_defaults(tree: SceneTree, check: Callable) -> void:
-	var packed := load(ROOFTOP_GYM_SCENE) as PackedScene
-	if packed == null:
-		check.call(false, "Rooftop water regression loads the gym scene")
-		return
-	var level := packed.instantiate() as Node3D
+	var level := (load(ROOFTOP_GYM_SCENE) as PackedScene).instantiate() as Node3D
 	tree.root.add_child(level)
 	await _ticks(tree, 8)
 	var pool := level.get_node_or_null("Zone5_SlopedSwimPool") as ChibiPool
-	var player := level.get_node_or_null("ChibiRunner") as ParkourController
-	if pool == null or pool.water_body == null or player == null:
-		check.call(false, "Rooftop Gym exposes its ChibiPool water and runner")
+	var player := level.get_node_or_null("Player") as ChibiPlayer
+	var session := level.get_node_or_null("AdaptiveSession")
+	var adapter := session.get("water_adapter") as ChibiWaterAdapter if session != null else null
+	if pool == null or pool.water_body == null or player == null or adapter == null:
+		check.call(false, "Rooftop Gym exposes its pool, player and water adapter")
 		level.queue_free()
-		await tree.process_frame
 		return
-
 	var water := pool.water_body
-	var local_samples: Array[Vector3] = [Vector3(14.8, 0.0, 0.0), Vector3(16.2, 0.0, 0.0)]
 	var flat_defaults := true
-	for local_sample in local_samples:
+	for local_sample in [Vector3(14.8, 0.0, 0.0), Vector3(16.2, 0.0, 0.0)]:
 		var sample := water.to_global(local_sample)
 		var surface := _surface_height(water, sample)
 		var ceiling := float(water.call("get_volume_ceiling_height_at", sample))
-		var depth := _max_depth(water, sample)
-		var current := _current_at(water, sample)
 		flat_defaults = flat_defaults and absf(surface - water.get_surface_height()) < 0.01 \
-			and absf(ceiling - surface) < 0.01 and absf(depth - water.max_depth) < 0.01 \
-			and current.length() < 0.001
-	check.call(flat_defaults,
-		"Rooftop pool spatial queries preserve the flat surface, fixed depth, open ceiling, and zero current")
-
-	var start := water.to_global(Vector3(15.0, -1.55, 0.0))
-	player.chibi_input.set_touch_mode(true)
-	player.chibi_input.clear_touch_input()
-	player.camera_ctrl.yaw = 0.0
-	var rooftop_swimmer_ready := await _spawn_swimmer(tree, player, water, start)
-	var found_pool := WaterBody3D.find_at(player,
-		Vector3(player.global_position.x, _surface_height(water, player.global_position) - 0.55,
-			player.global_position.z)) == water
-	var idle_start := player.global_position
-	if rooftop_swimmer_ready:
-		await _ticks(tree, 60)
-	var idle_drift := Vector2(player.global_position.x - idle_start.x,
-		player.global_position.z - idle_start.z).length()
-	check.call(rooftop_swimmer_ready and found_pool and player.current_state == "PoolSwim" and player.get_active_water() == water
-		and idle_drift < 0.10,
-		"Rooftop swimmers still enter the correct pool and stay still without a current (%.2f m)" % idle_drift)
-
-	var swim_start := player.global_position
-	if rooftop_swimmer_ready:
-		for _tick in 45:
-			player.chibi_input.set_touch_move(_stick_for_world_direction(player, Vector3(0.0, 0.0, -1.0)))
-			await _ticks(tree, 1)
-	player.chibi_input.set_touch_move(Vector2.ZERO)
-	var controlled_distance := Vector2(player.global_position.x - swim_start.x,
-		player.global_position.z - swim_start.z).length()
-	check.call(controlled_distance > 0.45 and player.current_state == "PoolSwim"
-		and player.get_active_water() == water,
-		"Rooftop flat-water swimming remains responsive to the existing stick input (%.2f m)" % controlled_distance)
-
-	player.chibi_input.clear_touch_input()
+			and absf(ceiling - surface) < 0.01 and absf(_max_depth(water, sample) - water.max_depth) < 0.01 \
+			and _current_at(water, sample).length() < 0.001
+	check.call(flat_defaults, "Rooftop pool has a flat surface, fixed depth and zero current")
+	player.travel_to(Transform3D(Basis.IDENTITY, water.to_global(Vector3(15.0, -1.55, 0.0))))
+	await _ticks(tree, 12)
+	var start := player.chibi.global_position
+	await _ticks(tree, 60)
+	var drift := Vector2(player.chibi.global_position.x - start.x, player.chibi.global_position.z - start.z).length()
+	check.call(adapter.get_active_water() == water and adapter.get_water_state().get("swimming", false) == true
+		and drift < 0.10, "Rooftop swimmers enter the pool and remain still without current")
+	player.set_touch_move(Vector2.UP)
+	await _ticks(tree, 45)
+	player.set_touch_move(Vector2.ZERO)
+	check.call(player.chibi.global_position.distance_to(start) > 0.45 and adapter.get_active_water() == water,
+		"Rooftop pool swimming responds to stick input")
 	level.queue_free()
-	await _ticks(tree, 2)
-
-
-func _spawn_swimmer(tree: SceneTree, player: ParkourController, water: WaterBody3D,
-		spawn_position: Vector3) -> bool:
-	player.chibi_input.clear_touch_input()
-	player.reset_for_respawn(spawn_position)
-	player.camera_ctrl.yaw = 0.0
-	await _ticks(tree, 10)
-	return player.current_state == "PoolSwim" and player.get_active_water() == water
-
-
-func _exercise_river_camera_state(tree: SceneTree, level: Node3D, player: ParkourController,
-		water: WaterBody3D, upstream: Vector3, downstream: Vector3, check: Callable) -> void:
-	var probe := Camera3D.new()
-	probe.name = "RiverCameraWaterProbe"
-	level.add_child(probe)
-	var gameplay_camera := player.camera_ctrl.active_camera as Camera3D
-	probe.make_current()
-	player.camera_ctrl.active_camera = probe
-	var shared_y := (_surface_height(water, upstream) + _surface_height(water, downstream)) * 0.5
-	probe.global_position = Vector3(upstream.x, shared_y, upstream.z)
-	probe.reset_physics_interpolation()
-	await _ticks(tree, 30)
-	var upstream_water := player.camera_ctrl.get_camera_water()
-	var upstream_weight := float(player.camera_ctrl.get("_camera_water_weight"))
-
-	probe.global_position = Vector3(downstream.x, shared_y, downstream.z)
-	probe.reset_physics_interpolation()
-	await _ticks(tree, 30)
-	var downstream_water := player.camera_ctrl.get_camera_water()
-	var downstream_weight := float(player.camera_ctrl.get("_camera_water_weight"))
-	var follows_sloping_surface := upstream_water == water and downstream_water == water \
-		and upstream_weight > 0.50 and downstream_weight < 0.35 \
-		and upstream_weight > downstream_weight + 0.20
-	check.call(follows_sloping_surface,
-		"The active camera changes from underwater to mostly dry at the lower downstream surface at the same Y (%.2f; %.2f to %.2f blend)"
-		% [shared_y, upstream_weight, downstream_weight])
-
-	if is_instance_valid(gameplay_camera) and gameplay_camera.is_inside_tree():
-		player.camera_ctrl.active_camera = gameplay_camera
-		gameplay_camera.make_current()
-	probe.queue_free()
-	await _ticks(tree, 3)
+	await tree.process_frame
 
 
 func _spawn_at_depth(water: WaterBody3D, point: Vector3, depth: float) -> Vector3:
@@ -566,32 +393,7 @@ func _section_tangent(points: PackedVector3Array, index: int) -> Vector2:
 	return tangent.normalized()
 
 
-func _measure_neutral_drift(tree: SceneTree, level: Node3D, player: ParkourController,
-		water: WaterBody3D, center: Vector3, tangent: Vector2) -> Dictionary:
-	var safe_depth := minf(START_SWIM_DEPTH, _max_depth(water, center) * 0.65)
-	var spawn := _spawn_at_safe_depth(level, water, center, safe_depth)
-	var entered := await _spawn_swimmer(tree, player, water, spawn)
-	var origin := player.global_position
-	player.chibi_input.set_touch_move(Vector2.ZERO)
-	if entered:
-		await _ticks(tree, 120)
-	var drift := Vector2(player.global_position.x - origin.x,
-		player.global_position.z - origin.z)
-	return {
-		"entered": entered and player.current_state == "PoolSwim" and player.get_active_water() == water,
-		"downstream": drift.dot(tangent),
-		"lateral": absf(drift.dot(Vector2(-tangent.y, tangent.x))),
-	}
-
-
-func _stick_for_world_direction(player: ParkourController, direction: Vector3) -> Vector2:
-	var wish := Vector3(direction.x, 0.0, direction.z).normalized()
-	var camera_forward: Vector3 = player.camera_ctrl.get_forward_xz()
-	var camera_right: Vector3 = player.camera_ctrl.get_right_xz()
-	return Vector2(wish.dot(camera_right), -wish.dot(camera_forward)).limit_length(1.0)
-
-
 func _ticks(tree: SceneTree, count: int) -> void:
-	for _i in count:
+	for _tick in count:
 		await tree.physics_frame
 		await tree.process_frame

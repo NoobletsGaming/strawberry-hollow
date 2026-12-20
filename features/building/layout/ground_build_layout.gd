@@ -8,14 +8,14 @@ const SUPPORT_TOLERANCE := 0.035
 const MIN_NORMAL_Y := 0.996
 const CLEARANCE := 0.035
 
-var _runner: ParkourController
+var _runner: ChibiPlayer
 var _world: BuildWorld
 var _excluded: Array[RID] = []
 var _exclude_frame := -1
 var _exclude_revision := -1
 
 
-func setup(runner: ParkourController, world: BuildWorld) -> void:
+func setup(runner: ChibiPlayer, world: BuildWorld) -> void:
 	_runner = runner
 	_world = world
 	dynamic_ground = true
@@ -50,7 +50,7 @@ func _exclude() -> Array[RID]:
 	_exclude_revision = revision
 	_excluded = []
 	if is_instance_valid(_runner):
-		_excluded.append(_runner.get_rid())
+		_excluded.append(_runner.chibi.get_rid())
 	if is_instance_valid(_world):
 		for id in ids():
 			var node := _world.node_of(id)

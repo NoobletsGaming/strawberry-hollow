@@ -21,22 +21,14 @@ static var _pending_atlas_return_notice := ""
 
 class TransitionRevealOwner extends Node:
 	const ROOFTOP_SCENE_PATH := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
-	const ROOFTOP_FIRST_FRAME_TIMEOUT_MSEC := 2500
-	const WARMUP_FRAME_TIMEOUT_MSEC := 1000
-	const WARMUP_FRAME_COUNT := 2
-	const DUST_WARMUP_FRAME_COUNT := 1
-	const SKIP_DUST_WARMUP_SETTING := "chibi/benchmark/skip_rooftop_jump_dust_warmup"
 	const RooftopGymController := preload("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd")
-	const ParkourController := preload("res://features/runner/movement/parkour_controller.gd")
-
+	const FIRST_FRAME_TIMEOUT_MSEC := 2500
+	const WARMUP_FRAME_TIMEOUT_MSEC := 1000
 	var transition_layer: CanvasLayer
 	var target_scene_path := ""
 	var _cancelled := false
 	var _rooftop_controller: RooftopGymController
-	var _dust_warmup_effect: Node3D
-	var _dust_warmup_active := false
-	var _eye_warmup_runner: ParkourController
-	var _eye_warmup_token := -1
+	var _eye_warmup_face: Node
 	var _drawn_frames := 0
 
 	func begin_after_scene_change(scene_path: String) -> void:
@@ -46,182 +38,88 @@ class TransitionRevealOwner extends Node:
 	func _reveal_after_first_scene_frame() -> void:
 		var scene_tree := get_tree()
 		if scene_tree == null:
-			_cleanup_dust_warmup()
-			_finish_rooftop_preparation()
 			queue_free()
 			return
-		var rooftop: RooftopGymController
 		if DisplayServer.get_name() == "headless":
 			await scene_tree.process_frame
-		elif _should_bound_rooftop_warmup():
+		elif target_scene_path == ROOFTOP_SCENE_PATH and RenderingServer.get_current_rendering_method() == "mobile":
 			RenderingServer.frame_post_draw.connect(_on_frame_drawn)
-			rooftop = await _wait_for_first_rooftop_draw(scene_tree)
-			if rooftop != null:
-				_rooftop_controller = rooftop
-				await _warm_rooftop_jump_dust(scene_tree, rooftop)
-				await _warm_rooftop_eye_fade(scene_tree, rooftop)
-			else:
-				_emit_timing_mark(&"rooftop_covered_first_draw_unavailable")
+			_rooftop_controller = await _wait_for_rooftop(scene_tree)
+			if is_instance_valid(_rooftop_controller):
+				await _warm_rooftop_eye_fade(scene_tree)
 			RenderingServer.frame_post_draw.disconnect(_on_frame_drawn)
 		else:
 			await RenderingServer.frame_post_draw
-		# change_scene_to_packed() installs current_scene at the end of its frame.
-		# The deferred reveal can begin before that swap, especially in headless
-		# runs, so bind only after the first process/draw barrier.
-		if not is_instance_valid(_rooftop_controller):
-			_bind_target_rooftop(scene_tree)
+		_bind_rooftop(scene_tree)
 		if is_instance_valid(transition_layer):
 			if target_scene_path == ROOFTOP_SCENE_PATH:
 				_emit_timing_mark(&"rooftop_cloud_reveal_started")
 			await transition_layer.call("reveal")
 			if target_scene_path == ROOFTOP_SCENE_PATH:
 				_emit_timing_mark(&"rooftop_cloud_reveal_finished")
-			_cleanup_dust_warmup()
 			_finish_rooftop_preparation()
 			if is_instance_valid(transition_layer):
 				transition_layer.queue_free()
 		else:
-			_cleanup_dust_warmup()
 			_finish_rooftop_preparation()
 		queue_free()
-
-	func _should_bound_rooftop_warmup() -> bool:
-		return (
-			target_scene_path == ROOFTOP_SCENE_PATH
-			and DisplayServer.get_name() != "headless"
-			and RenderingServer.get_current_rendering_method() == "mobile"
-		)
 
 	func _on_frame_drawn() -> void:
 		_drawn_frames += 1
 
-	func _wait_for_first_rooftop_draw(scene_tree: SceneTree) -> RooftopGymController:
-		var deadline_msec := Time.get_ticks_msec() + ROOFTOP_FIRST_FRAME_TIMEOUT_MSEC
-		while Time.get_ticks_msec() < deadline_msec and not _cancelled:
+	func _wait_for_rooftop(scene_tree: SceneTree) -> RooftopGymController:
+		var deadline := Time.get_ticks_msec() + FIRST_FRAME_TIMEOUT_MSEC
+		while Time.get_ticks_msec() < deadline and not _cancelled:
 			if not _cover_is_available():
 				return null
 			var rooftop := scene_tree.current_scene as RooftopGymController
 			if rooftop != null and rooftop.scene_file_path == ROOFTOP_SCENE_PATH:
-				var baseline_frames := _drawn_frames
-				if await _wait_for_drawn_frames(scene_tree, rooftop, baseline_frames, 1, deadline_msec):
+				if await _wait_for_draws(scene_tree, rooftop, 1, deadline):
 					return rooftop
 				return null
 			await scene_tree.process_frame
 		return null
 
-	func _can_continue_warmup(scene_tree: SceneTree, rooftop: RooftopGymController) -> bool:
-		return (
-			not _cancelled
-			and is_instance_valid(scene_tree)
-			and is_instance_valid(rooftop)
-			and scene_tree.current_scene == rooftop
-			and rooftop.scene_file_path == ROOFTOP_SCENE_PATH
-			and _cover_is_available()
-		)
-
 	func _cover_is_available() -> bool:
 		return is_instance_valid(transition_layer) and bool(transition_layer.call("is_covered"))
 
-	func _warm_rooftop_jump_dust(scene_tree: SceneTree, rooftop: RooftopGymController) -> void:
-		# Let the first covered draw install the gameplay camera and deferred quality settings.
-		await scene_tree.process_frame
-		if not _can_continue_warmup(scene_tree, rooftop):
-			return
-		if _should_skip_rooftop_dust_warmup():
-			_emit_timing_mark(&"rooftop_jump_dust_warmup_skipped")
-			return
-		if scene_tree.root.get_viewport().get_camera_3d() == null:
-			_emit_timing_mark(&"rooftop_jump_dust_warmup_unavailable")
-			return
-		_emit_timing_mark(&"rooftop_jump_dust_warmup_started")
-		_dust_warmup_effect = rooftop.spawn_cover_jump_dust_warmup()
-		if not is_instance_valid(_dust_warmup_effect):
-			_emit_timing_mark(&"rooftop_jump_dust_warmup_unavailable")
-			return
-		_dust_warmup_active = true
-		var deadline_msec := Time.get_ticks_msec() + WARMUP_FRAME_TIMEOUT_MSEC
-		var baseline_frames := _drawn_frames
-		var drawn := await _wait_for_drawn_frames(
-			scene_tree, rooftop, baseline_frames, DUST_WARMUP_FRAME_COUNT, deadline_msec
-		)
-		if drawn:
-			_emit_timing_mark(&"rooftop_jump_dust_warmup_drawn")
-		elif _can_continue_warmup(scene_tree, rooftop):
-			_emit_timing_mark(&"rooftop_jump_dust_warmup_timeout")
-		else:
-			_emit_timing_mark(&"rooftop_jump_dust_warmup_aborted")
-		_cleanup_dust_warmup()
-
-
-	func _warm_rooftop_eye_fade(scene_tree: SceneTree, rooftop: RooftopGymController) -> void:
-		# The first draw installs the camera and deferred GameSettings scene options.
-		await scene_tree.process_frame
-		if not _can_continue_warmup(scene_tree, rooftop):
-			return
-		if scene_tree.root.get_viewport().get_camera_3d() == null:
-			return
-		var runner := rooftop.get_node_or_null(rooftop.player_path) as ParkourController
-		if runner == null or runner.expression_director == null:
-			return
-		var token := runner.expression_director.begin_giggle_eye_fade_warmup()
-		if token <= 0:
-			return
-		_eye_warmup_runner = runner
-		_eye_warmup_token = token
-		var deadline_msec := Time.get_ticks_msec() + WARMUP_FRAME_TIMEOUT_MSEC
-		var baseline_frames := _drawn_frames
-		await _wait_for_drawn_frames(
-			scene_tree, rooftop, baseline_frames, WARMUP_FRAME_COUNT, deadline_msec
-		)
-		_end_eye_warmup()
-
-	func _wait_for_drawn_frames(
-		scene_tree: SceneTree, rooftop: RooftopGymController, baseline_frames: int, frame_count: int,
-		deadline_msec: int
-	) -> bool:
-		while _drawn_frames - baseline_frames < frame_count:
-			if not _can_continue_warmup(scene_tree, rooftop) or Time.get_ticks_msec() >= deadline_msec:
+	func _wait_for_draws(scene_tree: SceneTree, rooftop: RooftopGymController, count: int, deadline: int) -> bool:
+		var start := _drawn_frames
+		while _drawn_frames - start < count:
+			if _cancelled or not is_instance_valid(rooftop) or scene_tree.current_scene != rooftop \
+					or not _cover_is_available() or Time.get_ticks_msec() >= deadline:
 				return false
-			# Poll the render signal count so the deadline also runs while the surface is inactive.
 			await scene_tree.process_frame
 		return true
 
-	func _end_eye_warmup() -> void:
-		if _eye_warmup_token <= 0:
+	func _warm_rooftop_eye_fade(scene_tree: SceneTree) -> void:
+		await scene_tree.process_frame
+		if not is_instance_valid(_rooftop_controller) or scene_tree.root.get_viewport().get_camera_3d() == null:
 			return
-		if is_instance_valid(_eye_warmup_runner) and _eye_warmup_runner.expression_director != null:
-			_eye_warmup_runner.expression_director.end_giggle_eye_fade_warmup(_eye_warmup_token)
-		_eye_warmup_token = -1
-		_eye_warmup_runner = null
+		_eye_warmup_face = _rooftop_controller.get_node_or_null("Player/Chibi/HeroFace")
+		if _eye_warmup_face == null:
+			return
+		_eye_warmup_face.call("set_expression", "blink")
+		await _wait_for_draws(scene_tree, _rooftop_controller, 2, Time.get_ticks_msec() + WARMUP_FRAME_TIMEOUT_MSEC)
+		_end_eye_warmup()
 
-	func _cleanup_dust_warmup() -> void:
-		if is_instance_valid(_dust_warmup_effect):
-			if _dust_warmup_effect is GPUParticles3D:
-				(_dust_warmup_effect as GPUParticles3D).emitting = false
-			_dust_warmup_effect.hide()
-			_dust_warmup_effect.queue_free()
-		_dust_warmup_effect = null
-		if _dust_warmup_active:
-			_emit_timing_mark(&"rooftop_jump_dust_warmup_cleaned")
-			_dust_warmup_active = false
+	func _end_eye_warmup() -> void:
+		if is_instance_valid(_eye_warmup_face):
+			_eye_warmup_face.call("clear_expression_override")
+		_eye_warmup_face = null
+
+	func _bind_rooftop(scene_tree: SceneTree) -> void:
+		if target_scene_path == ROOFTOP_SCENE_PATH and is_instance_valid(scene_tree):
+			var rooftop := scene_tree.current_scene as RooftopGymController
+			if is_instance_valid(rooftop) and rooftop.scene_file_path == ROOFTOP_SCENE_PATH:
+				_rooftop_controller = rooftop
 
 	func _finish_rooftop_preparation() -> void:
 		if not is_instance_valid(_rooftop_controller):
-			_bind_target_rooftop(get_tree())
+			_bind_rooftop(get_tree())
 		if is_instance_valid(_rooftop_controller):
 			_rooftop_controller.finish_covered_load_preparation()
 		_rooftop_controller = null
-
-	func _bind_target_rooftop(scene_tree: SceneTree) -> void:
-		if target_scene_path != ROOFTOP_SCENE_PATH or not is_instance_valid(scene_tree):
-			return
-		var rooftop := scene_tree.current_scene as RooftopGymController
-		if is_instance_valid(rooftop) and rooftop.scene_file_path == ROOFTOP_SCENE_PATH:
-			_rooftop_controller = rooftop
-
-	func _should_skip_rooftop_dust_warmup() -> bool:
-		return bool(ProjectSettings.get_setting(SKIP_DUST_WARMUP_SETTING, false)) \
-			or OS.get_cmdline_user_args().has("--skip-rooftop-jump-dust-warmup")
 
 	func _emit_timing_mark(event_name: StringName) -> void:
 		if OS.is_debug_build():
@@ -234,7 +132,6 @@ class TransitionRevealOwner extends Node:
 	func _exit_tree() -> void:
 		if RenderingServer.frame_post_draw.is_connected(_on_frame_drawn):
 			RenderingServer.frame_post_draw.disconnect(_on_frame_drawn)
-		_cleanup_dust_warmup()
 		_finish_rooftop_preparation()
 		_end_eye_warmup()
 
@@ -280,6 +177,7 @@ func _ready() -> void:
 
 
 static func request_atlas_return(destination_id: StringName, notice: String = "") -> void:
+	destination_id = AtlasCatalog.canonical_destination_id(destination_id)
 	var catalog := AtlasCatalog.new()
 	catalog.read_catalog()
 	var is_curated_destination := catalog.destinations.has(destination_id)
@@ -667,6 +565,7 @@ func _continue_guest_session() -> void:
 
 
 func _is_launchable_region(region_id: StringName) -> bool:
+	region_id = AtlasCatalog.canonical_destination_id(region_id)
 	var catalog := AtlasCatalog.new()
 	catalog.read_catalog()
 	var record: Variant = catalog.destinations.get(region_id)

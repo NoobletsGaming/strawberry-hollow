@@ -6,7 +6,7 @@ extends "res://tests/sandboxed_test.gd"
 ##
 ## Godot --fixed-fps 60 --headless --path . --script res://tests/test_ambient_breeze.gd
 
-const RUNNER_SCENE := "res://features/runner/chibi_runner.tscn"
+const RUNNER_SCENE := "res://features/character/chibi_player.tscn"
 const BREEZE_SCRIPT := preload("res://features/environment/woodland/ambient_breeze.gd")
 const FOLIAGE_SHADER := preload("res://assets/environment/woodland/foliage.gdshader")
 const CAPTURE_ENV := "CHIBI_BREEZE_CAPTURE_DIR"
@@ -20,9 +20,8 @@ var _passed := 0
 var _failed := 0
 var _capture_dir := ""
 var _level: Node3D
-var _runner: CharacterBody3D
-var _input: Node
-var _camera: Node
+var _runner: ShCharacter3D
+var _player: ChibiPlayer
 var _breeze: Node
 var _skeleton: Skeleton3D
 var _bone_indices: Dictionary = {}
@@ -50,31 +49,20 @@ func _run() -> void:
 	_build_fixture(packed)
 	await _ticks(12)
 
-	_runner = _level.get_node_or_null("ChibiRunner") as CharacterBody3D
 	_breeze = _level.get_node_or_null("AmbientBreeze")
-	if _runner == null or _breeze == null:
-		_check(false, "Test fixture contains ChibiRunner and shared AmbientBreeze")
+	_runner = _player.chibi
+	var skeletons := _runner.find_children("*", "Skeleton3D", true, false)
+	_skeleton = skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
+	if _breeze == null or _skeleton == null:
+		_check(false, "Chibi exposes a skeleton and shared AmbientBreeze")
 		await _finish()
 		return
-	_input = _runner.get("chibi_input") as Node
-	_camera = _runner.get("camera_ctrl") as Node
-	var binder := _runner.get_node_or_null("ChibiRigBinder")
-	_skeleton = binder.get("skeleton") as Skeleton3D if binder != null else null
-	if _input == null or _camera == null or _skeleton == null:
-		_check(false, "Runner exposes touch input, chase camera and bound Chibi skeleton")
-		await _finish()
-		return
-	_input.call("set_touch_mode", true)
 	_skeleton.skeleton_updated.connect(_on_skeleton_updated)
 	var ambient_modifier := _skeleton.get_node_or_null("AmbientBreezeModifier") as SkeletonModifier3D
-	var scarf_spring := _skeleton.get_node_or_null("ScarfSpringBoneSimulator3D") as SkeletonModifier3D
-	var scarf_tail := _skeleton.get_node_or_null("ChibiScarfTail") as SkeletonModifier3D
-	_check(ambient_modifier != null and scarf_spring != null and scarf_tail != null,
-		"Ambient modifier and both existing scarf modifiers are present in Chibi's skeleton")
-	if ambient_modifier != null and scarf_spring != null and scarf_tail != null:
-		_check(ambient_modifier.get_index() > scarf_spring.get_index()
-			and ambient_modifier.get_index() > scarf_tail.get_index(),
-			"Ambient pose response runs after the scarf spring and landing-tail modifiers")
+	var presenter := _runner.get_node("AnimationPresenter") as ChibiAnimationPresenter
+	_check(ambient_modifier != null and presenter.pose_modifier != null
+		and ambient_modifier.get_index() > presenter.pose_modifier.get_index(),
+		"Ambient pose response runs after the character pose modifier")
 	for bone_name in BONE_NAMES:
 		var bone_index := _skeleton.find_bone(bone_name)
 		_bone_indices[bone_name] = bone_index
@@ -140,7 +128,8 @@ func _run() -> void:
 	_compare_motion_traces(breeze_off_trace, breeze_on_trace)
 	_check_roots_anchored()
 
-	_input.call("clear_touch_input")
+	_player.set_touch_move(Vector2.ZERO)
+	_player.set_touch_actions(false, false)
 	_set_breeze(false)
 	await _finish()
 
@@ -170,14 +159,15 @@ func _build_fixture(runner_scene: PackedScene) -> void:
 	floor_mesh.size = floor_box.size
 	floor_visual.mesh = floor_mesh
 	floor_body.add_child(floor_visual)
-	_runner = runner_scene.instantiate() as CharacterBody3D
-	_runner.position = FIXTURE_SPAWN
-	_level.add_child(_runner)
+	_player = runner_scene.instantiate() as ChibiPlayer
+	_player.capture_pointer_on_ready = false
+	(_player.get_node("Chibi") as Node3D).position = FIXTURE_SPAWN
+	_level.add_child(_player)
 	_add_foliage_fixture("WindFoliage", Vector3(2.0, 0.0, 0.0), false)
 	_add_foliage_fixture("RootFoliage", Vector3(-2.0, 0.0, 0.0), true)
 	_breeze = BREEZE_SCRIPT.new()
 	_breeze.name = "AmbientBreeze"
-	_breeze.call("configure_level", _level, _runner, true)
+	_breeze.call("configure_level", _level, _player, true)
 	_level.add_child(_breeze)
 
 
@@ -210,7 +200,8 @@ func _add_foliage_fixture(node_name: String, position: Vector3, root_sample: boo
 func _sample_idle_bones(enabled: bool, capture_label: String) -> Array[Dictionary]:
 	_set_breeze(enabled)
 	_reset_fixture_to_safe_spawn()
-	_input.call("clear_touch_input")
+	_player.set_touch_move(Vector2.ZERO)
+	_player.set_touch_actions(false, false)
 	# Give the modifier's eased response the same settled strength in each sample.
 	await _ticks(55)
 	var poses: Array[Dictionary] = []
@@ -248,7 +239,8 @@ func _compare_idle_bones(off: Array[Dictionary], on: Array[Dictionary]) -> void:
 func _replay_run_and_jump(enabled: bool) -> Array[Dictionary]:
 	_set_breeze(enabled)
 	_reset_fixture_to_safe_spawn()
-	_input.call("clear_touch_input")
+	_player.set_touch_move(Vector2.ZERO)
+	_player.set_touch_actions(false, false)
 	await _ticks(8)
 	var start_position := _runner.global_position
 	var trace: Array[Dictionary] = []
@@ -261,11 +253,11 @@ func _replay_run_and_jump(enabled: bool) -> Array[Dictionary]:
 	var stray_steps := 0
 	var last_step := Engine.get_physics_frames()
 	for tick in RUN_TICKS:
-		_input.call("set_touch_move", Vector2(0.0, -1.0))
+		_player.set_touch_move(Vector2(0.0, -1.0))
 		if tick == JUMP_TICK:
-			_input.call("set_touch_jump", true)
+			_player.set_touch_actions(true, false)
 		elif tick == JUMP_TICK + 1:
-			_input.call("set_touch_jump", false)
+			_player.set_touch_actions(false, false)
 		await physics_frame
 		if Engine.get_physics_frames() != last_step + 1:
 			stray_steps += 1
@@ -277,10 +269,10 @@ func _replay_run_and_jump(enabled: bool) -> Array[Dictionary]:
 			"position": _runner.global_position,
 			"heading": _runner.global_rotation.y,
 			"velocity": _runner.velocity,
-			"state": String(_runner.get("current_state")),
+			"state": String(_runner.get_locomotion_state_key()),
 		})
-	_input.call("set_touch_jump", false)
-	_input.call("set_touch_move", Vector2.ZERO)
+	_player.set_touch_actions(false, false)
+	_player.set_touch_move(Vector2.ZERO)
 	_check(stray_steps == 0,
 		"%s replay samples every physics step exactly once (%d off)" % ["Breezy" if enabled else "Still", stray_steps])
 	_check(jump_launched and peak_y - start_position.y > 0.45,
@@ -293,8 +285,8 @@ func _replay_run_and_jump(enabled: bool) -> Array[Dictionary]:
 
 func _reset_fixture_to_safe_spawn() -> void:
 	# Paired captures start from the same test fixture pose without invoking Retry.
-	_runner.reset_for_respawn(FIXTURE_SPAWN)
-	_runner.global_rotation = Vector3.ZERO
+	_player.travel_to(Transform3D(Basis.IDENTITY, FIXTURE_SPAWN))
+	_player.orient_camera_to(Transform3D.IDENTITY)
 
 
 func _compare_motion_traces(off: Array[Dictionary], on: Array[Dictionary]) -> void:

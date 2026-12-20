@@ -1,7 +1,7 @@
 extends "res://tests/sandboxed_test.gd"
-## Exercise the comparison gym with repeatable desktop and touch inputs.
+## Exercise the Adaptive Gym with repeatable desktop and touch inputs.
 
-const GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const PLAYER := preload("res://features/character/chibi_player.tscn")
 const WaterAdapter := preload("res://features/character_adapters/chibi_water_adapter.gd")
 
@@ -34,16 +34,16 @@ func _test_gym_swim() -> void:
 	var gym := GYM.instantiate()
 	root.add_child(gym)
 	await _ticks(12)
-	var player := gym.get("player") as ChibiPlayer
+	var player := gym.get_node("Player") as ChibiPlayer
 	var pool := gym.get_node("Zone5_SlopedSwimPool") as ChibiPool
-	var water := gym.get("water_adapter") as WaterAdapter
+	var water := gym.get_node("AdaptiveSession").get("water_adapter") as WaterAdapter
 	if player == null or pool == null or water == null:
 		_check(false, "Gym exposes its player, pool and water adapter")
 		gym.queue_free()
 		return
 	var presenter := player.chibi.get_node("AnimationPresenter") as ChibiAnimationPresenter
 	var gear := presenter.dive_gear
-	_check(gear != null, "Comparison rig has reusable dive gear")
+	_check(gear != null, "Adaptive rig has reusable dive gear")
 	var goggles := gear.get("_goggles") as MeshInstance3D if gear != null else null
 	var mask := gear.get("_mask") as MeshInstance3D if gear != null else null
 	var snorkel := gear.get("_snorkel") as MeshInstance3D if gear != null else null
@@ -125,7 +125,7 @@ func _test_gym_swim() -> void:
 	player.travel_to(Transform3D(Basis.IDENTITY, deep))
 	await _ticks(12)
 	_check(water.get_water_state().get("swimming", false), "A second entry starts swimming")
-	gym.call("reset_player")
+	gym.get_node("AdaptiveSession").call("reset_player")
 	await _ticks(5)
 	_check(not water.get_water_state().get("swimming", false) and water.get_active_water() == null, "Reset clears swimming and active water")
 	if gear != null:
@@ -195,8 +195,8 @@ func _test_deep_drop_and_tunnel() -> void:
 	var gym := GYM.instantiate()
 	root.add_child(gym)
 	await _ticks(12)
-	var player := gym.get("player") as ChibiPlayer
-	var water := gym.get("water_adapter") as WaterAdapter
+	var player := gym.get_node("Player") as ChibiPlayer
+	var water := gym.get_node("AdaptiveSession").get("water_adapter") as WaterAdapter
 	var pool := gym.get_node("Zone5_SlopedSwimPool") as ChibiPool
 	var tunnel := gym.get_node("TowerDropCourse/TunnelWater") as WaterBody3D
 	var drop := gym.get_node("TowerDropCourse/DropWater") as WaterBody3D
@@ -262,7 +262,7 @@ func _test_deep_drop_and_tunnel() -> void:
 		_check(absf(player.camera_arm.spring_length - restored_length) < 0.03,
 			"Leaving the tunnel restores the requested zoom")
 	player.set_touch_actions(false, false)
-	gym.call("reset_player")
+	gym.get_node("AdaptiveSession").call("reset_player")
 	await _ticks(60)
 	await process_frame
 	_check(camera.environment == dry_environment and absf(player.camera_arm.spring_length - restored_length) < 0.03,

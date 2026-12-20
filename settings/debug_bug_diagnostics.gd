@@ -146,7 +146,7 @@ var _logger: BoundedGodotLogger
 var _recent_actions: Array[Dictionary] = []
 var _build_info: Dictionary = {}
 var _observed_scene: Node
-var _observed_runner: ParkourController
+var _observed_runner: ChibiPlayer
 var _observed_input: Node
 var _observed_streamer: Node
 var _last_scene_path := ""
@@ -221,7 +221,12 @@ func _sync_scene_observers() -> void:
 		return
 	_observed_scene = scene
 	_observed_runner = _find_runner(scene)
-	_observed_input = _get_property(_observed_runner, &"chibi_input") as Node
+	_observed_input = null
+	if is_instance_valid(scene):
+		for hud in scene.find_children("*", "CanvasLayer", true, false):
+			if hud is TouchControlsHUD:
+				_observed_input = _get_property(hud, &"chibi_input") as Node
+				break
 	_observed_streamer = null
 	var scene_path := String(scene.scene_file_path) if is_instance_valid(scene) else ""
 	if scene_path != _last_scene_path:
@@ -231,7 +236,7 @@ func _sync_scene_observers() -> void:
 	if is_instance_valid(_observed_input):
 		_connect_signal(_observed_input, &"diagnostic_action", Callable(self, "_on_input_action"))
 	if is_instance_valid(_observed_runner):
-		_connect_signal(_observed_runner, &"parkour_state_changed", Callable(self, "_on_runner_state_changed"))
+		_connect_signal(_observed_runner.chibi, &"motion_updated", Callable(self, "_on_motion_updated"))
 		var current_state := _observed_runner.get_read_view().get_movement_mode()
 		if not current_state.is_empty():
 			record_action("runner_state_observed", {"state": current_state})
@@ -264,19 +269,14 @@ func _connect_signal(source: Object, signal_name: StringName, callback: Callable
 		source.connect(signal_name, callback)
 
 
-func _find_runner(scene: Node) -> ParkourController:
+func _find_runner(scene: Node) -> ChibiPlayer:
 	if not is_instance_valid(scene):
 		return null
-	var scene_runner := scene as ParkourController
-	if scene_runner != null and scene_runner.is_in_group(&"player"):
-		return scene_runner
-	var tree := get_tree()
-	if tree == null:
-		return null
-	for candidate in tree.get_nodes_in_group(&"player"):
-		var runner := candidate as ParkourController
-		if runner != null and (scene == runner or scene.is_ancestor_of(runner)):
-			return runner
+	if scene is ChibiPlayer:
+		return scene as ChibiPlayer
+	for candidate in scene.find_children("*", "Node3D", true, false):
+		if candidate is ChibiPlayer:
+			return candidate as ChibiPlayer
 	return null
 
 
@@ -336,8 +336,15 @@ func _on_input_action(action_name: StringName, detail: StringName) -> void:
 	record_action(String(action_name), details)
 
 
-func _on_runner_state_changed(previous_state: String, new_state: String) -> void:
-	record_action("runner_state_changed", {"from": previous_state, "to": new_state})
+var _last_observed_motion := ""
+
+func _on_motion_updated(_snapshot: ShCharacterSnapshot) -> void:
+	if not is_instance_valid(_observed_runner):
+		return
+	var state := _observed_runner.get_read_view().get_movement_mode()
+	if state != _last_observed_motion:
+		record_action("runner_state_changed", {"from": _last_observed_motion, "to": state})
+		_last_observed_motion = state
 
 
 func _on_chunk_activated(cell: Vector2i, _chunk: Node3D) -> void:
@@ -444,7 +451,7 @@ func _player_snapshot() -> Dictionary:
 				"position": _vector3_json(viewport_camera.global_position),
 				"rotation": _vector3_json(viewport_camera.global_rotation),
 			}
-	var carry_presenter := runner.find_child("ChibiCarryPresenter", true, false) as Node
+	var carry_presenter := runner.get_parent().find_child("CarryAdapter", true, false) as Node
 	var carried_item := ""
 	var carry_state := "none"
 	if is_instance_valid(carry_presenter):
@@ -459,7 +466,7 @@ func _player_snapshot() -> Dictionary:
 			carry_state = "held"
 	return {
 		"position": _vector3_json(runner_position),
-		"velocity": _vector3_json(runner.velocity),
+		"velocity": _vector3_json(runner.chibi.velocity),
 		"state": read_view.get_movement_mode(),
 		"animation": _as_string(_get_property(runner, &"current_anim_label", "")),
 		"flow": _finite_number(_get_property(runner, &"flow_level", 0.0)),

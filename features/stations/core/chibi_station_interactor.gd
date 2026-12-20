@@ -169,6 +169,14 @@ func is_left_shift_pressed() -> bool:
 func is_grip_hold_pressed() -> bool:
 	return is_perch_hold_pressed() or super.is_grip_hold_pressed()
 
+## Suppress station input and release its current contact while a modal owns input.
+func set_controls_enabled(active: bool) -> void:
+	if not active:
+		_clear_input()
+	enabled = active
+	set_process_input(active)
+
+
 func set_touch_perch_hold(held: bool) -> void:
 	_touch_perch_hold_down = held
 

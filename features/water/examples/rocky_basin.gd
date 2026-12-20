@@ -16,6 +16,18 @@ var _receiver: ShaderMaterial
 
 
 func _ready() -> void:
+	var player := $ChibiPlayer as ChibiPlayer
+	var adapter := ChibiWaterAdapter.new()
+	adapter.name = "WaterAdapter"
+	add_child(adapter)
+	var presenter := player.chibi.get_node("AnimationPresenter") as ChibiAnimationPresenter
+	var traversal := player.chibi.get_node("TraversalController") as ShTraversalController
+	adapter.bind(player.chibi, presenter, player, Callable(), traversal)
+	player.get_read_view().set_water_state_provider(Callable(adapter, "get_water_state"))
+	var hud := TouchControlsHUD.new()
+	hud.name = "TouchControlsHUD"
+	add_child(hud)
+	hud.bind_adaptive_player(player)
 	_noise.seed = 18647
 	_noise.frequency = 0.48
 	_receiver = ShaderMaterial.new()

@@ -45,22 +45,6 @@
 	  "scene": "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 	},
 	{
-	  "id": "character_practice",
-	  "position": [1110, 260],
-	  "pin": {
-		"image": "res://ui/menu/art/atlas/pins/rooftop_gym.png",
-		"scale": 0.65,
-		"text": "New Chibi"
-	  },
-	  "sticker": "res://ui/menu/art/atlas/postcards/rooftop_gym.png",
-	  "title": "Rooftop Gym (New Chibi)",
-	  "tagline": "Try the same course with Chibi's new movement.",
-	  "description": "A solo comparison course for running, turning, and jumping. Rooftop stations are test fixtures while their new interactions are being built.",
-	  "enabled": true,
-	  "scene": "res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn",
-	  "solo": true
-	},
-	{
 	  "id": "first_steps",
 	  "position": [1260, 584],
 	  "pin": {

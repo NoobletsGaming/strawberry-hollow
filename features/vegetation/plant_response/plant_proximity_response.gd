@@ -32,7 +32,9 @@ const ROOTED_PLANT_SCENES := {
 	"res://assets/environment/woodland/forest/moss_tuft.glb": {"reach": 0.52, "strength": 0.15},
 }
 
-@export var runner: ParkourController
+
+var _actor_view: ChibiActorReadView
+var _actor_wind: RunnerWindField3D
 
 var response_enabled := true
 var _plants: Dictionary[int, PlantProximitySpring] = {}
@@ -46,7 +48,7 @@ func _ready() -> void:
 	process_priority = -1
 	_connect_tree_signals()
 	response_enabled = not OS.get_cmdline_user_args().has("--vegetation-response=off")
-	set_physics_process(response_enabled and is_instance_valid(runner))
+	set_physics_process(response_enabled and (_actor_view != null and _actor_view.is_available()))
 
 
 func _enter_tree() -> void:
@@ -55,22 +57,18 @@ func _enter_tree() -> void:
 		call_deferred("_register_level_subtree")
 
 
-func bind_runner(target_runner: ParkourController) -> void:
-	runner = target_runner
-	response_enabled = not OS.get_cmdline_user_args().has("--vegetation-response=off")
-	set_physics_process(response_enabled and is_instance_valid(runner))
-
-
-## Owns placement discovery for one playable level, including nested and streamed
-## additions. Repeated binds and scans are safe; explicit growables share this node.
-func bind_level(level_root: Node3D, target_runner: ParkourController,
+## Bind the Adaptive actor through its value-only view.
+func bind_actor_level(level_root: Node3D, view: ChibiActorReadView, wind: RunnerWindField3D,
 		excluded_roots: Array[Node3D] = []) -> void:
 	_level_root = level_root
 	_excluded_roots = excluded_roots.duplicate()
-	bind_runner(target_runner)
+	_actor_view = view
+	_actor_wind = wind
+	response_enabled = not OS.get_cmdline_user_args().has("--vegetation-response=off")
+	set_physics_process(response_enabled and view != null and view.is_available())
 	_connect_tree_signals()
-	if is_instance_valid(_level_root):
-		_register_subtree(_level_root)
+	if is_instance_valid(level_root):
+		_register_subtree(level_root)
 
 
 func _connect_tree_signals() -> void:
@@ -180,11 +178,7 @@ func unregister_plant(root: Node3D) -> void:
 
 
 func is_stage_eligible(active_stage_height: float) -> bool:
-	if active_stage_height < 0.0 or not is_instance_valid(runner) or runner.config == null:
-		return false
-	var upright_scale := runner.global_basis.y.length()
-	var standing_height := runner.config.capsule_height * upright_scale
-	return active_stage_height < standing_height
+	return _actor_view != null and active_stage_height >= 0.0 and active_stage_height < _actor_view.get_standing_height()
 
 
 func get_registered_plant_count() -> int:
@@ -264,12 +258,11 @@ func _on_node_removed(node: Node) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not is_instance_valid(runner):
+	if _actor_view == null or not _actor_view.is_available():
 		set_physics_process(false)
 		return
-	var read_view := runner.get_read_view()
-	var player := read_view.get_world_position()
-	var dry := not read_view.has_active_water()
+	var player := _actor_view.get_world_position()
+	var dry := not _actor_view.has_active_water()
 	var nearby := _plant_ids_near(player)
 	for id in nearby:
 		_active_plants[id] = true
@@ -310,7 +303,7 @@ func _plant_cell(position: Vector3) -> Vector2i:
 
 
 func _field_gust_at(position: Vector3) -> Vector3:
-	var field := runner.wind_field if is_instance_valid(runner.wind_field) else null
+	var field := _actor_wind
 	if field == null:
 		return Vector3.ZERO
 	var gust: Vector3 = field.flow_velocity_at(position)

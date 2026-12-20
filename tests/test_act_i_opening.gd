@@ -117,7 +117,7 @@ func _run() -> void:
 		photographs[0] += 1)
 	_check(_phase(scene) == &"ride", "Opening begins on the ride")
 	var ride: Node = scene.get("ride")
-	_check(not bool(scene.get("runner").get("touch_hud").get("visible")), "Runner HUD is hidden during the ride")
+	_check(not bool(scene.get("adaptive_actor").get("hud").get("visible")), "Runner HUD is hidden during the ride")
 	_step(scene, 15.0)
 	_check(absf(float(ride.get("elapsed")) - 15.0) < 0.1, "Ride advances without input")
 	_check(StringName(ride.get("active_gesture")) == &"reach", "Chibi reaches while observed")
@@ -140,7 +140,7 @@ func _run() -> void:
 	await _check_camera(scene.get_node("SequenceCamera") as Camera3D, "arrival")
 	_step(scene, 7.2)
 	_check(_phase(scene) == &"wait", "Looking away still reaches arrival")
-	await _check_camera((scene.get("runner") as Node).get_node("MainCamera3D") as Camera3D, "wait")
+	await _check_camera(scene.get("gameplay_camera") as Camera3D, "wait")
 	_check(int(scene.get("request_count")) == 0, "Ride never counts as an entry request")
 	# Idle route.
 	_step(scene, 60.0)
@@ -157,7 +157,7 @@ func _run() -> void:
 	for _frame in 3:
 		await physics_frame
 	var player: CharacterBody3D = scene.get("runner")
-	var controls: Node = player.get("chibi_input")
+	var controls: ChibiPlayer = scene.get("adaptive_actor").get("player")
 	var ray := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP * 5,
 		player.global_position - Vector3.UP * 5)
 	ray.exclude = [player.get_rid()]
@@ -168,12 +168,11 @@ func _run() -> void:
 		_check(clearance >= -0.1 and clearance < 0.6,
 			"Player origin is near the surface grade (%.3f m)" % clearance)
 	var before := player.global_position
-	controls.call("set_touch_mode", true)
-	controls.call("set_touch_move", Vector2(1, 0))
+	controls.set_touch_move(Vector2(1, 0))
 	for _frame in 24:
 		await physics_frame
 		scene.call("advance", 1.0 / 60.0)
-	controls.call("set_touch_move", Vector2.ZERO)
+	controls.set_touch_move(Vector2.ZERO)
 	_check(player.global_position.distance_to(before) > 0.1, "Touch movement drives the real runner")
 	scene.call("set_player_position", (scene.get_script().get_script_constant_map()["CALL_CENTER"] as Vector3) + Vector3(6, 0.2, 0))
 	for _frame in 12:
@@ -222,18 +221,20 @@ func _run() -> void:
 	_step(scene, 6.1)
 	await _check_camera(scene.get_node("SequenceCamera") as Camera3D, "dash")
 	_step(scene, 10.0)
-	await _check_camera((scene.get("runner") as Node).get_node("MainCamera3D") as Camera3D, "inside")
+	await _check_camera(scene.get("gameplay_camera") as Camera3D, "inside")
 	_check(_phase(scene) == &"inside" and int(scene.get("shutter_count")) == 1, "Request route completes once")
 	var runner: Node = scene.get("runner")
 	if is_instance_valid(runner):
-		var inside_controls: Node = runner.get("chibi_input")
-		inside_controls.call("poll", 1.0 / 60.0)
-		_check(Vector2(inside_controls.get("move_vec")).is_zero_approx(), "Held movement is guarded at handoff")
+		for _frame in 3:
+			await physics_frame
+		_check((runner as ShCharacter3D).snapshot().local_intent.is_zero_approx(), "Held movement is guarded at handoff")
 		Input.action_release(&"move_forward")
-		inside_controls.call("poll", 1.0 / 60.0)
+		for _frame in 2:
+			await physics_frame
 		Input.action_press(&"move_forward")
-		inside_controls.call("poll", 1.0 / 60.0)
-		_check(not Vector2(inside_controls.get("move_vec")).is_zero_approx(), "Fresh movement works inside")
+		for _frame in 2:
+			await physics_frame
+		_check(not (runner as ShCharacter3D).snapshot().local_intent.is_zero_approx(), "Fresh movement works inside")
 	else:
 		_check(false, "Inside handoff exposes the playable runner")
 	Input.action_release(&"move_forward")

@@ -13,7 +13,7 @@ const LAVENDER := Color("c8b6df")
 const MOVE_REACH := 62.0
 const STICK_DIAMETER := 106.0
 
-enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, RESET, PAUSE, GRIP }
+enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, RESET, PAUSE, GRIP, PICKUP, HOTBAR }
 
 signal move_changed(direction: Vector2)
 signal look_delta(pixel_delta: Vector2)
@@ -22,9 +22,13 @@ signal slide_changed(pressed: bool)
 signal grip_changed(pressed: bool)
 signal reset_pressed
 signal pause_pressed
+signal pickup_pressed
+signal hotbar_pressed(slot: int)
 
 var _touch_enabled := false
 var _grip_enabled := false
+var _pickup_available := false
+var _hotbar_slot_at: Callable
 var _bounds := Rect2()
 var _layout_scale := 1.0
 var _owners: Dictionary[int, int] = {}
@@ -82,6 +86,17 @@ func is_grip_enabled() -> bool:
 	return _grip_enabled
 
 
+## Show the pickup action only while an item is reachable.
+func set_pickup_available(available: bool) -> void:
+	_pickup_available = available
+	queue_redraw()
+
+
+## Route shortcut touches before the look region consumes them.
+func bind_hotbar(slot_at: Callable) -> void:
+	_hotbar_slot_at = slot_at
+
+
 func active_touch_count() -> int:
 	return _owners.size()
 
@@ -115,6 +130,12 @@ func _input(event: InputEvent) -> void:
 func _begin_touch(index: int, point: Vector2) -> void:
 	if not _bounds.has_point(point) or _owners.has(index):
 		return
+	if _hotbar_slot_at.is_valid():
+		var slot := int(_hotbar_slot_at.call(point))
+		if slot >= 0:
+			_owners[index] = Role.HOTBAR
+			hotbar_pressed.emit(slot)
+			return
 	var role := _role_at(point)
 	if role == Role.NONE:
 		return
@@ -148,6 +169,8 @@ func _begin_touch(index: int, point: Vector2) -> void:
 		Role.GRIP:
 			_grip_index = index
 			grip_changed.emit(true)
+		Role.PICKUP:
+			pickup_pressed.emit()
 		Role.RESET:
 			reset_pressed.emit()
 		Role.PAUSE:
@@ -206,6 +229,8 @@ func _role_at(point: Vector2) -> int:
 		return Role.JUMP
 	if _button_rect(Role.SLIDE).has_point(point):
 		return Role.SLIDE
+	if _pickup_available and _button_rect(Role.PICKUP).has_point(point):
+		return Role.PICKUP
 	if _grip_enabled and _button_rect(Role.GRIP).has_point(point):
 		return Role.GRIP
 	if point.x < _bounds.position.x + _bounds.size.x * 0.43 \
@@ -225,6 +250,8 @@ func _button_center(role: int) -> Vector2:
 			return corner + Vector2(-192.0, -76.0) * _layout_scale
 		Role.GRIP:
 			return corner + Vector2(-82.0, -182.0) * _layout_scale
+		Role.PICKUP:
+			return corner + Vector2(-82.0, -284.0) * _layout_scale
 		Role.RESET:
 			return _bounds.position + Vector2(52.0, 52.0) * _layout_scale
 		Role.PAUSE:
@@ -233,7 +260,7 @@ func _button_center(role: int) -> Vector2:
 
 
 func _button_diameter(role: int) -> float:
-	return (96.0 if role == Role.JUMP else 78.0 if role in [Role.SLIDE, Role.GRIP] else 96.0) * _layout_scale
+	return (96.0 if role == Role.JUMP else 78.0 if role in [Role.SLIDE, Role.GRIP, Role.PICKUP] else 96.0) * _layout_scale
 
 
 func _button_rect(role: int) -> Rect2:
@@ -291,6 +318,9 @@ func _draw() -> void:
 		false, "RESET")
 	_draw_circle_control(_button_center(Role.PAUSE), _button_diameter(Role.PAUSE), LAVENDER,
 		false, "PAUSE")
+	if _pickup_available:
+		_draw_circle_control(_button_center(Role.PICKUP), _button_diameter(Role.PICKUP), PEACH,
+			false, "PICK UP")
 	if _grip_enabled:
 		_draw_circle_control(_button_center(Role.GRIP), _button_diameter(Role.GRIP), PEACH,
 			_grip_index >= 0, "GRIP")
@@ -310,7 +340,7 @@ func _draw_circle_control(center: Vector2, diameter: float, accent: Color,
 	if held:
 		draw_arc(center, radius - 4.0, 0.0, TAU, 40, Color(accent, 0.92), 2.0, true)
 	var font := ThemeDB.fallback_font
-	var font_size := roundi(20.0 * _layout_scale)
+	var font_size := roundi((15.0 if caption == "PICK UP" else 20.0) * _layout_scale)
 	var text_size := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	draw_string(font, center + Vector2(-text_size.x * 0.5, text_size.y * 0.34), caption,
 		HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, CREAM)

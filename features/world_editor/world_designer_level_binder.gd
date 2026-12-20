@@ -1,7 +1,7 @@
 extends WorldDesignerHost
 
 ## Game-owned composition for a published AuthoredWorldRoot. This binder is
-## loaded by ChibiRunnerLevelEntry only after the world has been published.
+## loaded by AdaptiveWorldEntry only after the world has been published.
 
 const WORLD_COLLISION_MASK := AuthoredWorldRoot.TERRAIN_COLLISION_MASK
 const WORLD_FOCUS_RAY_LENGTH_M := 4096.0
@@ -19,7 +19,7 @@ const WaterAuthoringAdapterScript := preload("res://features/water/authoring/wat
 const WaterPanelScript := preload("res://features/world_editor/world_designer_water_panel.gd")
 
 var _authored_root: AuthoredWorldRoot
-var _runner_read: ChibiRunnerReadView
+var _runner_read: RefCounted
 var _runner_input: ChibiInput
 var _touch_hud: TouchControlsHUD
 var _runner_collision_rid: RID
@@ -52,7 +52,7 @@ func bind_authored_world(
 	runner: Node3D,
 	runner_input: ChibiInput,
 	touch_hud: TouchControlsHUD,
-	runner_read: ChibiRunnerReadView,
+	runner_read: RefCounted,
 	runner_collision_rid: RID
 ) -> bool:
 	if not is_instance_valid(world_root) or not is_instance_valid(runner) \
@@ -325,8 +325,8 @@ func _release_runner_support(lease: Variant) -> void:
 func _floor_support_owner_cell() -> Variant:
 	if not is_instance_valid(_runner_read) or not _runner_read.is_grounded():
 		return null
-	var world_position := _runner_read.get_world_position()
-	var capsule_center := _runner_read.get_capsule_center_world()
+	var world_position: Vector3 = _runner_read.get_world_position()
+	var capsule_center: Vector3 = _runner_read.get_capsule_center_world()
 	if not world_position.is_finite() or not capsule_center.is_finite():
 		return null
 	var world := _authored_root.get_world_3d()

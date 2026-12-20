@@ -9,7 +9,7 @@ extends "res://tests/sandboxed_test.gd"
 ##    - Grip release retains beam/rope balance; Slide drops cleanly
 ##    - Rejection matrix (cooldown, wrong_contact, blocked, stale_offer, wrong_state)
 ##    - Support removal ('support_lost') and reset_to() ('reset')
-## 2. Full rooftop_gym_new_chibi.tscn (Zone4_AerialCircuit/BalanceRopePractice + BalanceBeam_01)
+## 2. Full rooftop_parkour_gym.tscn (Zone4_AerialCircuit/BalanceRopePractice + BalanceBeam_01)
 ##    - End-to-end both WITH live #129 ShPoseReceiver and WITHOUT (set_pose_receiver(null))
 ##    - BeamIdle / BeamWalk balance formation persists after Grip release and clears on Slide
 ##    - Live #129 IK checks: <= 3.0 cm foot sole error on rounded beam/rope against ShGroundFootSensor,
@@ -20,7 +20,7 @@ const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d
 const BEAM_SCENE := preload("res://features/stations/balance/beam/parkour_balance_beam.tscn")
 const ROPE_SCENE := preload("res://features/stations/balance/rope/balance_rope.tscn")
 const POST_SCENE := preload("res://features/stations/balance/rope/balance_rope_post.tscn")
-const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 const MAX_IK_ERROR_CM := 3.0
 
@@ -467,7 +467,7 @@ func _run_rooftop_gym_suite() -> void:
 
 	_check(player != null and interactor != null and rope != null and beam != null
 		and beam_start != null and beam_end != null,
-		"rooftop_gym_new_chibi.tscn exposes Player, StationInteractor, BalanceRopePractice, and BalanceBeam_01")
+		"rooftop_parkour_gym.tscn exposes Player, StationInteractor, BalanceRopePractice, and BalanceBeam_01")
 	if player == null or interactor == null or rope == null or beam == null:
 		gym.queue_free()
 		current_scene = null

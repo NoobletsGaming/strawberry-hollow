@@ -11,8 +11,10 @@ movement intent.
 Use Godot 4.8 with the Mobile renderer, `sh_character` 0.6.0, and `sh_fsm` at
 `cda4c6c`. Copy the paths in [`install_manifest.json`](install_manifest.json)
 into the new project, including the `.import` and `.uid` companions. The packed scene
-contains the animated model and its vertex-color materials. No plugin registration, autoload, game level, UI, or
-service is required.
+contains the animated model and its vertex-color materials. The manifest also
+copies the standalone ChibiActorReadView script and its UID from the adapter
+folder. It only depends on ShCharacter3D and accepts an optional state provider.
+No plugin registration, autoload, game level, UI, or service is required.
 
 Copy `tests/character_portability/portable_demo.tscn` and
 `tests/character_portability/portable_demo.gd` to the same paths in the project,

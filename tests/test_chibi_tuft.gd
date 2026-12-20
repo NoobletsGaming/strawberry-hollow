@@ -12,7 +12,7 @@ func verify(ok, label):
 		printerr("FAIL ",label)
 
 func _run():
-	var gym = load("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn").instantiate()
+	var gym = load("res://levels/rooftop_gym/rooftop_parkour_gym.tscn").instantiate()
 	root.add_child(gym)
 	await physics_frame
 	await physics_frame

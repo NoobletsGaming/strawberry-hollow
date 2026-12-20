@@ -1,7 +1,7 @@
 extends SceneTree
 ## Live New Chibi Gym footplant trace. Run through tools/launch.gd.
 
-const GYM := "res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn"
+const GYM := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 const COURSE := preload("res://features/footplant_course/footplant_course.gd")
 const SLOTS := [ShSupportTarget.SLOT_LEFT_FOOT, ShSupportTarget.SLOT_RIGHT_FOOT]
 const START := Vector3(0, 0.08, 24.4)

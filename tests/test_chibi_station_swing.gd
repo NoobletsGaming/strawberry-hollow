@@ -12,7 +12,7 @@ extends "res://tests/sandboxed_test.gd"
 ##    - Slide drop ('dropped'), moving-handle re-grab after cooldown
 ##    - Rejection matrix (cooldown_or_occupied, wrong_contact, invalid_contact, blocked, stale_offer)
 ##    - Mid-swing obstruction ('blocked'), support disable ('support_lost'), reset_to() ('reset')
-## 2. Full rooftop_gym_new_chibi.tscn (Zone4_AerialCircuit/RopeSwing_01)
+## 2. Full rooftop_parkour_gym.tscn (Zone4_AerialCircuit/RopeSwing_01)
 ##    - End-to-end both WITHOUT (set_pose_receiver(null)) and WITH live #129 ShPoseReceiver
 ##    - Swing animation (RopeSwing/RopeSwingFwd/RopeSwingBack) + VisualPivot lean
 ##    - Handle-local LOCKED hand IK <= 3.0 cm, backflip crossing to SwingEndPad, clean release & reset
@@ -20,7 +20,7 @@ extends "res://tests/sandboxed_test.gd"
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const SWING_SCENE := preload("res://features/stations/swing/parkour_rope_swing.tscn")
 const TRAMPOLINE_SCENE := preload("res://features/stations/trampoline/parkour_trampoline.tscn")
-const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
+const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 const SwingSolverScript := preload("res://addons/sh_stations/swing/parkour_swing_solver.gd")
 const MAX_IK_ERROR_CM := 3.0
@@ -382,7 +382,7 @@ func _run_rooftop_gym_suite() -> void:
 	var receiver := presenter.pose_receiver if presenter != null else null
 
 	_check(player != null and interactor != null and swing != null and presenter != null and receiver != null,
-		"rooftop_gym_new_chibi.tscn wires Player, StationInteractor, RopeSwing_01, and live ShPoseReceiver")
+		"rooftop_parkour_gym.tscn wires Player, StationInteractor, RopeSwing_01, and live ShPoseReceiver")
 	if player == null or interactor == null or swing == null or presenter == null or receiver == null:
 		gym.queue_free()
 		return

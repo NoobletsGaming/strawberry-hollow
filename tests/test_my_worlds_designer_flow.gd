@@ -62,8 +62,8 @@ func _activate_button(button: BaseButton) -> void:
 func _return_to_atlas(world_id: String) -> bool:
 	var world := current_scene
 	var host := world.get_node_or_null("WorldDesignerHost") if is_instance_valid(world) else null
-	var runner := world.get("runner") as Node if is_instance_valid(world) else null
-	var hud: Node = runner.get("touch_hud") if is_instance_valid(runner) else null
+	var entry: Object = world.get("_runner_entry") if is_instance_valid(world) else null
+	var hud: Node = entry.get("hud") if entry != null else null
 	var console_hud := hud.get_node_or_null("HUDRoot/GameConsoleHUD") as Control \
 		if is_instance_valid(hud) else null
 	var session := hud.get_node_or_null("GameConsoleSession") if is_instance_valid(hud) else null
@@ -75,7 +75,7 @@ func _return_to_atlas(world_id: String) -> bool:
 	if not _check(_title_berry_opted_in,
 			"the local-world launch follows actual Title strawberry opt-in"):
 		return false
-	var gameplay_camera := (runner.get("camera_ctrl") as Object).get("active_camera") as Camera3D
+	var gameplay_camera := root.get_camera_3d()
 	if not await _submit_designer(console_hud, registry, host):
 		return false
 	var editor := host.call("get_editor_session") as Node
@@ -104,8 +104,8 @@ func _return_to_atlas(world_id: String) -> bool:
 func _submit_designer(console_hud: Control, registry: Object, host: Node) -> bool:
 	var log_before: Array = registry.call("get_log")
 	if _mobile:
-		var runner := current_scene.get("runner") as Node
-		var hud := runner.get("touch_hud") as Node
+		var entry: Object = current_scene.get("_runner_entry")
+		var hud := entry.get("hud") as Node
 		var console_button := hud.get_node_or_null("HUDRoot/TouchConsole") as Button
 		if not _check(is_instance_valid(console_button) and console_button.visible,
 				"Title opt-in reveals the touch Console opener"):

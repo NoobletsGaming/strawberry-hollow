@@ -17,17 +17,13 @@ func _run() -> void:
 	root.add_child(gym)
 	current_scene = gym
 	await process_frame
-	var player = gym.get_node("ChibiRunner")
-	var director = player.get_node("ExpressionDirector")
-	var hud: TouchControlsHUD = player.touch_hud
-	var picker_nodes := hud.find_children("EmojiPicker", "", true, false)
-	var picker: Node = hud.find_child("EmojiPicker", true, false)
-	var expressions_button := hud.find_child("Expressions", true, false) as Control
-	check(picker_nodes.size() == 1 and picker != null and hud.is_ancestor_of(picker),
-		"Rooftop exposes exactly one picker through the shared runner HUD")
-	check(expressions_button != null
-		and str(expressions_button.get("accessibility_name")).contains("Expressions"),
-		"The shared HUD touch target exposes the Expressions accessibility name")
+	var player := gym.get_node("Player") as ChibiPlayer
+	var director = player.chibi.get_node("ExpressionDirector")
+	var host = gym.get_node("AdaptiveSession/PracticeExpressions")
+	var picker = host._picker
+	check(picker != null and host.is_ancestor_of(picker), "Rooftop exposes one shared expression picker")
+	check(host._button != null and host._button.name == &"ExpressionsTouch",
+		"The touch expression target is present")
 	var key := InputEventKey.new()
 	key.keycode = KEY_F
 	key.pressed = true
@@ -68,8 +64,7 @@ func _run() -> void:
 	check(not picker.call("is_open"), "The East button closes the expression picker")
 	joy.pressed = false
 	root.push_input(joy)
-	check(not hud.menu_open and not player.chibi_input.is_menu_open()
-		and hud.is_processing_input() and picker.get("_game_input_suspended") == false,
+	check(not host.menu_open and player._controls_enabled and picker.get("_game_input_suspended") == false,
 		"Closing Expressions restores HUD and runner input without opening Pause")
 	picker.call("open_picker")
 	picker._mode_buttons[&"face"].pressed.emit()
@@ -107,15 +102,13 @@ func _run() -> void:
 		check(handle > 0 and director._face_index == i and director._cloud_index == i, "Linked " + str(director.IDS[i]))
 		await process_frame
 		director.release_expression(handle)
+	var face = player.chibi.get_node("HeroFace")
 	var closed: int = director.request_expression(&"crying")
-	var open: int = director.request_expression(&"neutral")
-	var mesh: MeshInstance3D = player.juice.character_mesh
-	for surface in mesh.mesh.get_surface_count():
-		var material := mesh.mesh.surface_get_material(surface)
-		if material.resource_name == "M_Chibi_EyeDark":
-			var active := mesh.get_active_material(surface) as BaseMaterial3D
-			check(active != null and active.albedo_color.a > 0.0, "Eyes reopen when a held crying pose is replaced")
-	director.release_expression(open)
+	var opened: int = director.request_expression(&"neutral")
+	for _tick in 35:
+		await process_frame
+	check(face.get_expression() == "neutral", "A replacement reopens the face")
+	director.release_expression(opened)
 	director.release_expression(closed)
 	var baseline: int = director.request_expression(&"sad")
 	var overlay: int = director.request_expression(&"angry", 0.0, 3, &"cloud")
@@ -130,7 +123,7 @@ func _run() -> void:
 	check(director._face_index == director._automatic_face and director._cloud_index == -1, "Auto restored")
 	check(director.request_expression(&"missing") == -1, "Invalid ID rejected")
 	director.request_expression(&"crying")
-	player.reset_for_respawn(player.global_position)
+	gym.get_node("AdaptiveSession").call("reset_player")
 	check(director._requests.is_empty() and director._face_index == -1 and director._cloud_index == -1, "Respawn clears all requests")
 	var prior_quit_policy := quit_on_go_back
 	quit_on_go_back = true
@@ -145,7 +138,7 @@ func _run() -> void:
 	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	await process_frame
 	var focus_owner := root.gui_get_focus_owner()
-	check(not picker.call("is_open") and not hud.menu_open and not paused
+	check(not picker.call("is_open") and not host.menu_open and not paused
 		and not quit_on_go_back and (focus_owner == null or not picker.is_ancestor_of(focus_owner)),
 		"Android Back and its duplicate ui_cancel close only Expressions during the quit guard")
 	await create_timer(TouchControlsHUD.SYSTEM_BACK_INTERVAL + 0.05).timeout
@@ -154,8 +147,7 @@ func _run() -> void:
 	quit_on_go_back = prior_quit_policy
 	picker.call("open_picker")
 	root.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
-	check(not picker.call("is_open") and not player.chibi_input.is_menu_open()
-		and hud.is_processing_input() and quit_on_go_back == prior_quit_policy,
+	check(not picker.call("is_open") and player._controls_enabled and quit_on_go_back == prior_quit_policy,
 		"Losing application focus closes Expressions and restores input and quit policy")
 	# Let the audio server release the gym's looping wind voices before shutdown.
 	for voice in gym.find_children("*", "AudioStreamPlayer3D", true, false):

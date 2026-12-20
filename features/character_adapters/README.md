@@ -4,9 +4,10 @@
 Hollow's services (pickups, inventory, hotbar, carrying, wind, water, and
 `LivingWorld`) and the portable `ShCharacter3D` / `ChibiPlayer` stack.
 
-Neither `addons/sh_character/` nor `features/character/` imports or references
-anything in this folder. A scene with no adapters runs `ShCharacter3D` and
-`ChibiPlayer` without UI, inventory, saves, or a world session.
+The portable player uses `ChibiActorReadView`, a standalone script in this
+folder included individually in the player installation manifest. The other
+adapters remain game-side bindings. A scene with no game adapters runs
+`ShCharacter3D` and `ChibiPlayer` without UI, inventory, saves, or a world session.
 
 ## Required vs. optional services
 

@@ -13,7 +13,7 @@ const BREEZE_VECTOR_GLOBAL := &"first_steps_breeze_vector_world"
 const BREEZE_STRENGTH_GLOBAL := &"first_steps_breeze_strength"
 const BREEZE_PHASE_GLOBAL := &"first_steps_breeze_phase"
 
-@export var runner_path: NodePath = NodePath("../ChibiRunner")
+@export var runner_path: NodePath = NodePath("../ChibiPlayer")
 @export var foliage_root_path: NodePath = NodePath("../Dressing")
 @export_range(0.0, 1.0, 0.01) var breeze_strength: float:
 	get:
@@ -34,19 +34,19 @@ const BREEZE_PHASE_GLOBAL := &"first_steps_breeze_phase"
 var _breeze_strength := 0.72
 var _breeze_enabled := true
 var _breeze_phase := 0.0
-var _runner: ParkourController
+var _runner: ChibiPlayer
 var _modifier: WoodlandAmbientBreezeModifier
 var _foliage_materials: Array[Dictionary] = []
 var _foliage_materials_by_source: Dictionary = {}
 var _managed_foliage_material_ids: Dictionary[int, ShaderMaterial] = {}
 var _level_root: Node
-var _configured_runner: ParkourController
+var _configured_runner: ChibiPlayer
 var _configured_level_root: Node3D
 var _animate_character := true
 
 
 ## Lets a level provide its runner and root while reusing the shared response.
-func configure_level(level_root: Node3D, runner: ParkourController, animate_character := false) -> void:
+func configure_level(level_root: Node3D, runner: ChibiPlayer, animate_character := false) -> void:
 	_configured_level_root = level_root
 	_configured_runner = runner
 	_animate_character = animate_character
@@ -64,7 +64,7 @@ func _ready() -> void:
 		var runner_node := get_node_or_null(runner_path)
 		if _level_root == null and runner_node != null:
 			_level_root = runner_node.get_parent()
-		_runner = runner_node as ParkourController
+		_runner = runner_node as ChibiPlayer
 	_publish_breeze_clock()
 	_publish_breeze_strength()
 	get_tree().node_added.connect(_on_scene_node_added)
@@ -76,7 +76,7 @@ func _ready() -> void:
 		_bind_foliage_materials(_level_root if is_instance_valid(_level_root) else foliage_root)
 	_apply_foliage_strength()
 
-	if _runner == null:
+	if _runner == null and (_animate_character or _configured_level_root == null):
 		push_error("Ambient breeze could not find its runner.")
 		return
 	if _animate_character:

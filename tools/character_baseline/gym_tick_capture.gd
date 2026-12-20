@@ -2,7 +2,7 @@ extends Node
 
 ## Captures physics-tick movement and animation telemetry for gym_replay.gd.
 
-var runner: ParkourController
+var runner: ChibiPlayer
 var frames_dir := ""
 
 var _case_name := ""
@@ -121,53 +121,28 @@ func _physics_process(_delta: float) -> void:
 
 
 func _snapshot(physics_tick: int) -> Dictionary:
-	var animation_label := runner.current_anim_label
-	var anim := runner.anim_ctrl
-	var clip_name := str(anim.STATE_TO_ANIM.get(animation_label, "")) if anim != null else ""
-	var clip_phase := -1.0
-	var clip_length := 0.0
-	var animation_node := ""
-	if anim != null and anim.anim_tree != null:
-		var playback := anim.anim_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
-		if playback != null:
-			animation_node = str(playback.get_current_node())
-		if not clip_name.is_empty():
-			var clip_path := "parameters/%s/Clip/" % animation_label
-			clip_length = float(anim.anim_tree.get(clip_path + "current_length"))
-			var clip_position := float(anim.anim_tree.get(clip_path + "current_position"))
-			if clip_length > 0.0:
-				clip_phase = _rounded(clip_position / clip_length, 0.001)
-	var contact := runner.get_contact_snapshot()
-	var active_water := runner.get_active_water()
-	var planted := [false, false]
-	if runner.pose_mod != null:
-		planted[0] = runner.pose_mod.is_ground_foot_planted(0)
-		planted[1] = runner.pose_mod.is_ground_foot_planted(1)
+	var view := runner.get_read_view()
+	var presenter := runner.chibi.get_node_or_null("AnimationPresenter") as ChibiAnimationPresenter
+	var animation_label := str(presenter.get("_requested_state")) if presenter != null else ""
+	var water := runner.get_parent().find_child("WaterAdapter", true, false) as ChibiWaterAdapter
 	return {
 		"tick": physics_tick,
 		"relative_tick": _ticks.size(),
-		"state": runner.current_state,
+		"state": view.get_movement_mode(),
 		"animation": animation_label,
-		"animation_tree_node": animation_node,
-		"clip": clip_name,
-		"clip_phase": clip_phase,
-		"clip_length": _rounded(clip_length, 0.001),
-		"position": _vector3(runner.global_position),
-		"velocity": _vector3(runner.velocity),
-		"resolved_planar_speed": _rounded(runner.resolved_planar_speed, 0.001),
-		"on_floor": runner.is_on_floor(),
-		"active_water": active_water.name if is_instance_valid(active_water) else "",
-		"wind_velocity": _vector3(runner.wind_velocity),
-		"wind_brace_weight": _rounded(runner.wind_brace_weight, 0.001),
-		"wind_recoil_weight": _rounded(runner.wind_recoil_weight, 0.001),
-		"feet_planted": planted,
-		"contact_active": contact.active,
-		"contact_phase": str(contact.phase),
-		"contact_progress": _rounded(contact.progress, 0.001),
-		"contact_committed": contact.committed,
-		"contact_source": contact.source_support.name if is_instance_valid(contact.source_support) else "",
-		"contact_destination": contact.destination_support.name if is_instance_valid(contact.destination_support) else "",
-		"contact_anchor": _vector3(contact.destination_world_anchor),
+		"animation_tree_node": "",
+		"clip": "",
+		"clip_phase": -1.0,
+		"clip_length": 0.0,
+		"position": _vector3(view.get_world_position()),
+		"velocity": _vector3(runner.chibi.velocity),
+		"resolved_planar_speed": _rounded(view.get_planar_speed(), 0.001),
+		"on_floor": view.is_grounded(),
+		"in_water": water != null and bool(water.get_water_state().get("in_water", false)),
+		"contact_active": false,
+		"contact_phase": "",
+		"contact_source": "",
+		"contact_destination": "",
 	}
 
 

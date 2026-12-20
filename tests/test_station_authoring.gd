@@ -5,7 +5,7 @@ extends "res://tests/sandboxed_test.gd"
 ## and simulated landscape touch input.
 
 const FIXTURE := preload("res://tests/fixtures/station_capabilities/station_authoring_playtest.tscn")
-const RUNNER_SCENE_PATH := "res://features/runner/chibi_runner.tscn"
+const RUNNER_SCENE_PATH := "res://features/character/chibi_player.tscn"
 const PERCH_SCRIPT := preload("res://addons/sh_stations/perch/parkour_perch_capability.gd")
 const TRAMPOLINE_SCRIPT := preload("res://addons/sh_stations/trampoline/parkour_trampoline_capability.gd")
 const REGISTRY_SCRIPT := preload("res://addons/sh_stations/core/parkour_station_registry.gd")
@@ -20,7 +20,9 @@ const BACK_JUMP_APPROACH_FRAMES := 7
 const PERCH_STATE := "PolePerch"
 
 var _fixture: Node3D
-var _runner: ParkourController
+var _runner: ChibiPlayer
+var _interactor: ChibiStationInteractor
+var _hud: TouchControlsHUD
 var _failures := 0
 var _initial_window_size := Vector2i(1280, 720)
 
@@ -53,13 +55,19 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 
-	_runner = _fixture.get_node_or_null("ChibiRunner") as ParkourController
-	if not _check(_runner != null, "The fixture uses the production ChibiRunner scene."):
+	_runner = _fixture.get_node_or_null("Player") as ChibiPlayer
+	if not _check(_runner != null, "The fixture uses the production ChibiPlayer scene."):
 		_finish()
 		return
-	_runner.chibi_input.mouse_sensitivity = 0.0
+	_interactor = ChibiStationInteractor.new()
+	_interactor.name = "StationInteractor"
+	_interactor.character_path = NodePath("../Chibi")
+	_runner.add_child(_interactor)
+	_hud = TouchControlsHUD.new()
+	_fixture.add_child(_hud)
+	_hud.bind_adaptive_player(_runner)
 	_check(_runner.scene_file_path == RUNNER_SCENE_PATH,
-		"The playtest uses the actual ChibiRunner scene without a test runner substitute.")
+		"The playtest uses the actual ChibiPlayer scene without a test runner substitute.")
 	_check(_runner.get_node("../OrdinaryPerchBody") is StaticBody3D,
 		"The single perch is attached to ordinary StaticBody3D geometry.")
 	_check(_fixture.get_node("OrdinaryPerchBody").get_script() == null,
@@ -127,8 +135,9 @@ func _exercise_perch_route(use_touch: bool) -> void:
 	if not await _walk_and_brake(use_touch, Vector2.UP, FRONT_BRAKE_Z):
 		_check(false, "%s input walks Chibi to the front of the approach step." % label)
 		return
-	_check(_runner.is_on_floor(), "%s braking leaves Chibi on the approach step." % label)
+	_check(_runner.chibi.is_on_floor(), "%s braking leaves Chibi on the approach step." % label)
 
+	_set_grip(use_touch, true)
 	_set_move(use_touch, Vector2.UP)
 	await _press_jump(use_touch)
 	await _ticks(FRONT_JUMP_APPROACH_FRAMES)
@@ -136,8 +145,8 @@ func _exercise_perch_route(use_touch: bool) -> void:
 	var perched := await _wait_for_state(PERCH_STATE, 100)
 	await _ticks(12)
 	var anchor := _fixture.get_node("OrdinaryPerchBody/PerchCapability") as Node3D
-	_check(perched and _runner.current_state == PERCH_STATE
-		and _runner.global_position.distance_to(anchor.global_position) < 0.18,
+	_check(perched and _interactor.get_active_mode() == ParkourStationOffer.Mode.PERCH
+		and _runner.chibi.global_position.distance_to(anchor.global_position) < 0.18,
 		"%s approach enters and holds the Inspector-authored perch on ordinary geometry." % label)
 	if not perched:
 		return
@@ -156,6 +165,7 @@ func _exercise_rejected_direction(use_touch: bool) -> void:
 		_check(false, "%s input reaches the restricted side." % label)
 		return
 
+	_set_grip(use_touch, true)
 	_set_move(use_touch, Vector2.DOWN)
 	await _press_jump(use_touch)
 	await _ticks(BACK_JUMP_APPROACH_FRAMES)
@@ -163,7 +173,7 @@ func _exercise_rejected_direction(use_touch: bool) -> void:
 	var entered := false
 	for _frame in 90:
 		await physics_frame
-		entered = entered or _runner.current_state == PERCH_STATE
+		entered = entered or _interactor.get_active_mode() == ParkourStationOffer.Mode.PERCH
 	_set_move(use_touch, Vector2.ZERO)
 	_check(not entered,
 		"%s approach from the unconfigured side cannot enter the front-only perch." % label)
@@ -177,18 +187,48 @@ func _exercise_multi_capability_route(use_touch: bool) -> void:
 	if not await _walk_and_brake(use_touch, Vector2.UP, FRONT_BRAKE_Z):
 		_check(false, "%s input reaches the multi-capability approach step." % label)
 		return
-	_set_move(use_touch, Vector2.UP)
-	await _press_jump(use_touch)
-	await _ticks(FRONT_JUMP_APPROACH_FRAMES)
-	_set_move(use_touch, Vector2.ZERO)
-	var trampoline_started := false
-	for _frame in 110:
+	# Drop onto the shared surface so both landing capabilities receive the
+	# same contact. Holding Grip during the jump would allow an airborne perch
+	# to attract before the landing offers are generated.
+	_clear_input()
+	_runner.travel_to(Transform3D(Basis.IDENTITY, Vector3(4.0, 1.8, -0.5)))
+	_runner.chibi.velocity = Vector3.DOWN * 4.0
+	# Let the previous floor contact expire before arming Grip. Both offers
+	# become eligible just before the first landing collision.
+	for _frame in 12:
 		await physics_frame
-		if _runner.trampoline_cooldown > 0.2:
-			trampoline_started = true
+		var body := _runner.chibi
+		var dt := 1.0 / Engine.physics_ticks_per_second
+		var next_y := body.global_position.y + (body.velocity.y - body.gravity * dt) * dt
+		if not body.is_on_floor() and next_y <= 1.2:
 			break
-	_set_move(use_touch, Vector2.ZERO)
-	_check(trampoline_started and _runner.current_state != PERCH_STATE,
+	_set_grip(use_touch, true)
+	var perch := _fixture.get_node("MultiCapabilityBody/PerchCapability") as ParkourPerchCapability
+	var trampoline := _fixture.get_node("MultiCapabilityBody/TrampolineCapability") as ParkourTrampolineCapability
+	var contact := _interactor.capture_station_contact(
+		ParkourStationContact.Opportunity.LANDING, -4.0, false
+	)
+	# Sample the expected landing position for the two offer checks.
+	contact.actor_position.y = 1.2
+	contact.support_body = _fixture.get_node("MultiCapabilityBody") as PhysicsBody3D
+	_check(_interactor.is_grip_hold_pressed() and perch.make_landing_offer(contact) != null
+		and trampoline.make_landing_offer(contact) != null,
+		"%s landing presents both authored offers while Grip is held." % label)
+	var entered_modes: Array[int] = []
+	var on_enter := func(mode: ParkourStationOffer.Mode, _support: ParkourStationSupport):
+		entered_modes.append(mode)
+
+	_interactor.station_entered.connect(on_enter)
+	var bounced := [false]
+	var on_bounce := func(): bounced[0] = true
+	trampoline.bounce_accepted.connect(on_bounce)
+	for _frame in 90:
+		await physics_frame
+		if bounced[0]:
+			break
+	_interactor.station_entered.disconnect(on_enter)
+	trampoline.bounce_accepted.disconnect(on_bounce)
+	_check(bounced[0] and not entered_modes.has(ParkourStationOffer.Mode.PERCH),
 		"%s overlapping perch and trampoline offers choose the authored higher-priority trampoline." % label)
 	await _ticks(3)
 
@@ -198,19 +238,19 @@ func _walk_and_brake(use_touch: bool, direction: Vector2, threshold_z: float) ->
 	var reached := false
 	for _frame in 100:
 		await physics_frame
-		if (direction.y < 0.0 and _runner.global_position.z <= threshold_z) \
-			or (direction.y > 0.0 and _runner.global_position.z >= threshold_z):
+		if (direction.y < 0.0 and _runner.chibi.global_position.z <= threshold_z) \
+			or (direction.y > 0.0 and _runner.chibi.global_position.z >= threshold_z):
 			reached = true
 			break
-	if not reached or not _runner.is_on_floor():
+	if not reached or not _runner.chibi.is_on_floor():
 		_set_move(use_touch, Vector2.ZERO)
 		return false
 	_set_move(use_touch, Vector2.ZERO)
 	for _frame in 30:
 		await physics_frame
-		var planar_speed := Vector2(_runner.velocity.x, _runner.velocity.z).length()
+		var planar_speed := Vector2(_runner.chibi.velocity.x, _runner.chibi.velocity.z).length()
 		if planar_speed <= 0.8:
-			return _runner.is_on_floor()
+			return _runner.chibi.is_on_floor()
 	return false
 
 
@@ -223,23 +263,23 @@ func _press_jump(use_touch: bool) -> void:
 func _set_layout(use_touch: bool) -> void:
 	if use_touch:
 		root.size = Vector2i(844, 390)
-		_runner.touch_hud.set_touch_visible(true)
+		_hud.set_touch_visible(true)
 	else:
 		root.size = _initial_window_size
-		_runner.touch_hud.set_touch_visible(false)
+		_hud.set_touch_visible(false)
 
 
 func _reset_runner(position: Vector3) -> void:
 	_clear_input()
-	_runner.reset_for_respawn(position)
-	_runner.rotation.y = 0.0
-	_runner.camera_ctrl.yaw = 0.0
+	_interactor.release_active_station()
+	_runner.travel_to(Transform3D(Basis.IDENTITY, position))
+	_runner.orient_camera_to(Transform3D.IDENTITY)
 	await _ticks(4)
 
 
 func _set_move(use_touch: bool, value: Vector2) -> void:
 	if use_touch:
-		_runner.chibi_input.set_touch_move(value)
+		_runner.set_touch_move(value)
 		return
 	for action: StringName in [&"move_left", &"move_right", &"move_forward", &"move_back"]:
 		Input.action_release(action)
@@ -253,9 +293,21 @@ func _set_move(use_touch: bool, value: Vector2) -> void:
 		Input.action_press(&"move_right")
 
 
+func _set_grip(use_touch: bool, pressed: bool) -> void:
+	if use_touch:
+		_hud.chibi_input.call("set_touch_grip", pressed)
+	else:
+		var event := InputEventKey.new()
+		event.keycode = KEY_SHIFT
+		event.physical_keycode = KEY_SHIFT
+		event.location = KEY_LOCATION_LEFT
+		event.pressed = pressed
+		root.push_input(event)
+
+
 func _set_jump(use_touch: bool, pressed: bool) -> void:
 	if use_touch:
-		_runner.chibi_input.set_touch_jump(pressed)
+		_runner.set_touch_actions(pressed, false)
 	elif pressed:
 		Input.action_press(&"jump")
 	else:
@@ -263,8 +315,17 @@ func _set_jump(use_touch: bool, pressed: bool) -> void:
 
 
 func _clear_input() -> void:
-	if _runner != null and _runner.chibi_input != null:
-		_runner.chibi_input.clear_touch_input()
+	if _interactor != null:
+		_interactor.set_touch_perch_hold(false)
+		var event := InputEventKey.new()
+		event.keycode = KEY_SHIFT
+		event.physical_keycode = KEY_SHIFT
+		event.location = KEY_LOCATION_LEFT
+		event.pressed = false
+		root.push_input(event)
+	if _runner != null:
+		_runner.set_touch_move(Vector2.ZERO)
+		_runner.set_touch_actions(false, false)
 	for action: StringName in [
 		&"move_left", &"move_right", &"move_forward", &"move_back", &"jump",
 	]:
@@ -273,18 +334,18 @@ func _clear_input() -> void:
 
 func _wait_for_state(state: String, frame_limit: int) -> bool:
 	for _frame in frame_limit:
-		if _runner.current_state == state:
+		if _interactor.get_active_mode() == ParkourStationOffer.Mode.PERCH:
 			return true
 		await physics_frame
-	return _runner.current_state == state
+	return _interactor.get_active_mode() == ParkourStationOffer.Mode.PERCH
 
 
 func _wait_until_not_state(state: String, frame_limit: int) -> bool:
 	for _frame in frame_limit:
-		if _runner.current_state != state:
+		if _interactor.get_active_mode() != ParkourStationOffer.Mode.PERCH:
 			return true
 		await physics_frame
-	return _runner.current_state != state
+	return _interactor.get_active_mode() != ParkourStationOffer.Mode.PERCH
 
 
 func _ticks(count: int) -> void:

@@ -66,8 +66,9 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = 360
 	Engine.max_physics_steps_per_frame = 16
 	Engine.time_scale = 6.0
-	runner.get("camera_ctrl").set("yaw", 0.0)
-	runner.get("chibi_input").call("set_touch_mode", true)
+	var player: ChibiPlayer = scene.get("adaptive_actor").get("player")
+	_check(player != null and player.chibi == runner, "Adaptive actor owns the playable body")
+	player.orient_camera_to(Transform3D.IDENTITY)
 	var reached := await _walk(scene, runner, UPSTAIRS)
 	_check(reached, "Walk from hall to bedroom in socks")
 	if reached:
@@ -112,10 +113,9 @@ func _run() -> void:
 		and not bool(home.get("window_seen")) and int(home.get("box_open_count")) == 0,
 		"Replay resets discovery and optional observation")
 	scene.call("set_player_position", WINDOW + Vector3.UP * 0.1)
-	var camera_ctrl: Node = runner.get("camera_ctrl")
-	camera_ctrl.set("yaw", -PI / 2.0)
-	camera_ctrl.set("pitch", 0.0)
-	camera_ctrl.call("reset_after_teleport", true)
+	player = scene.get("adaptive_actor").get("player")
+	player.orient_camera_to(Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3.ZERO))
+	player.look_by(Vector2(0, -40))
 	for _frame in 24:
 		await process_frame
 	_step(scene, 0.3)
@@ -138,7 +138,7 @@ func _run() -> void:
 
 
 func _walk(scene: Node, runner: CharacterBody3D, route: Array, stop_at_lunch := false) -> bool:
-	var controls: Node = runner.get("chibi_input")
+	var controls: Node = scene.get("adaptive_actor").get("player")
 	var next := 1
 	var ticks := 0
 	var last_progress := runner.global_position
@@ -151,12 +151,12 @@ func _walk(scene: Node, runner: CharacterBody3D, route: Array, stop_at_lunch := 
 		var target: Vector3 = route[next]
 		var delta := Vector2(target.x - pos.x, target.z - pos.z)
 		if delta.length() < 0.20:
+			if absf(pos.y - target.y) > 0.65:
+				print("HOME_WALK wrong floor at ", pos, " target=", target)
+				return false
 			next += 1
 			continue
-		var config: Resource = runner.get("config")
-		var speed := lerpf(float(config.get("base_run_speed")), float(config.get("max_flow_speed")),
-			float(runner.get("flow_level")))
-		controls.call("set_touch_move", delta.normalized() * minf(1.0, 0.9 / speed))
+		controls.call("set_touch_move", delta.normalized() * minf(1.0, 0.9 / 4.8))
 		await physics_frame
 		scene.call("advance", 1.0 / 60.0)
 		ticks += 1

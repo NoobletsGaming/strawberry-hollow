@@ -29,6 +29,16 @@
       "kind": "directory"
     },
     {
+      "source": "features/character_adapters/chibi_actor_read_view.gd",
+      "destination": "features/character_adapters/chibi_actor_read_view.gd",
+      "kind": "file"
+    },
+    {
+      "source": "features/character_adapters/chibi_actor_read_view.gd.uid",
+      "destination": "features/character_adapters/chibi_actor_read_view.gd.uid",
+      "kind": "file"
+    },
+    {
       "source": "assets/characters/chibi_personality.scn",
       "destination": "assets/characters/chibi_personality.scn",
       "kind": "file"

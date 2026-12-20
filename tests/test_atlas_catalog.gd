@@ -130,23 +130,11 @@ func _check_production_catalog() -> bool:
 		"The retired Valley keeps its Atlas postcard and location but has no launch scene."
 	):
 		return false
-	var practice: Dictionary = production_catalog.destinations.get(&"character_practice", {})
-	var practice_position: Array = practice.get("position", [])
 	if not _check(
-		practice.get("enabled") == true
-		and practice.get("solo") == true
-		and practice.get("title") == "Rooftop Gym (New Chibi)"
-		and practice.get("pin", {}).get("image") == "res://ui/menu/art/atlas/pins/rooftop_gym.png"
-		and practice.get("pin", {}).get("text") == "New Chibi"
-		and practice.get("sticker") == "res://ui/menu/art/atlas/postcards/rooftop_gym.png"
-		and ATLAS_CATALOG.launch_scene(practice)
-			== "res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn"
-		and not ATLAS_CATALOG.supports_lan(practice)
-		and practice_position.size() == 2
-		and is_equal_approx(float(practice_position[0]), 1110.0)
-		and is_equal_approx(float(practice_position[1]), 260.0)
+		not production_catalog.destinations.has(&"character_practice")
+		and ATLAS_CATALOG.canonical_destination_id(&"character_practice") == &"rooftop_gym"
 		and production_catalog.default_id == &"rooftop_gym",
-		"The stable Character Practice id now routes to a solo New Chibi Gym without changing the original default."
+		"The retired practice ID resolves to the single Rooftop Gym destination."
 	):
 		return false
 	var rooftop: Dictionary = production_catalog.destinations.get(&"rooftop_gym", {})

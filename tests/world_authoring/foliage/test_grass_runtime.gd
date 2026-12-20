@@ -92,8 +92,10 @@ func _run() -> void:
 	var changed_cells: Array[Vector2i] = [Vector2i(-2, -1)]
 	var view_cells: Array[Vector2i] = world_root.call("_grass_view_cells", changed_cells, before, after)
 	_check(view_cells.has(cell), "height edits rebuild neighboring grass views")
-	var runner := ParkourController.new()
+	var runner := preload("res://features/character/chibi_player.tscn").instantiate() as ChibiPlayer
+	root.add_child(runner)
 	world_root.runner = runner
+	world_root.set("_runner_read", runner.get_read_view())
 	world_root.call("_mount_grass_inputs")
 	var impact := world_root.get_node("RunnerGrassImpact") as RunnerGrassImpact
 	_check(impact != null and impact.runner_entity >= 0, "one shared impact is mounted")

@@ -1,7 +1,7 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://tests/fixtures/lan_test_region_controller.gd" id="1_controller"]
-[ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="2_runner"]
+[ext_resource type="PackedScene" path="res://features/character/chibi_player.tscn" id="2_runner"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
 size = Vector3(40, 1, 40)
@@ -22,5 +22,5 @@ shape = SubResource("BoxShape3D_floor")
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
 mesh = SubResource("BoxMesh_floor")
 
-[node name="ChibiRunner" parent="." instance=ExtResource("2_runner")]
+[node name="Player" parent="." instance=ExtResource("2_runner")]
 position = Vector3(0, 0.1, 6)

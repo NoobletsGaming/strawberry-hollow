@@ -10,7 +10,8 @@ const Catalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
 var _failures: Array[String] = []
 var _capture_dir := ""
 var _level: Node3D
-var _runner: ParkourController
+var _runner: CharacterBody3D
+var _player: ChibiPlayer
 var _view: BuildView
 var _sign: ArrangeSign
 
@@ -30,7 +31,13 @@ func _run() -> void:
 	root.add_child(_level)
 	current_scene = _level
 	await _frames(40)
-	_runner = _level.get("runner")
+	_player = _level.get("player") as ChibiPlayer
+	if _player != null:
+		_runner = _player.chibi
+	if not is_instance_valid(_runner):
+		printerr("FAIL missing Home actor: player=", _player, " children=", _level.get_children())
+		quit(1)
+		return
 	_view = _level.get("build_view")
 	_sign = _level.get("arrange_sign")
 	_check_plot()
@@ -119,6 +126,10 @@ func _check_arranging() -> void:
 	await _tap_key(KEY_E)
 	await _frames(40)
 	_expect(_view.is_settled(), "E opens the arranging view.")
+	var layout: BuildLayout = _level.get("layout")
+	var visitor: Dictionary = layout.get("_visitor")
+	_expect(not visitor.is_empty() and (visitor.get("centre", Vector2.INF) as Vector2).distance_to(
+		Vector2(waiting.x, waiting.z)) < 0.05, "The arranging view reserves Chibi's actual standing spot.")
 	_expect(root.get_camera_3d() != camera, "The build camera takes over.")
 	_expect(root.get_camera_3d().projection == Camera3D.PROJECTION_PERSPECTIVE, "The overhead view has depth.")
 	_expect_cut({"South": true, "East": true, "North": false, "West": false})
@@ -141,6 +152,7 @@ func _check_arranging() -> void:
 	await _tap_key(KEY_ESCAPE)
 	await _frames(40)
 	_expect(not _view.active, "Esc leaves the view.")
+	_expect(layout.get("_visitor") == null, "Leaving releases the standing spot.")
 	_expect(root.get_camera_3d() == camera, "The runner camera returns.")
 	_expect(not paused, "The leaving press does not also open the journal.")
 	_expect_cut({"South": false, "East": false, "North": false, "West": false})
@@ -345,9 +357,7 @@ func _check_roof() -> void:
 
 
 func _place(point: Vector3) -> void:
-	_runner.transition_to("Locomotion")
-	_runner.global_position = point + Vector3.UP * 0.05
-	_runner.velocity = Vector3.ZERO
+	_player.travel_to(Transform3D(_runner.global_basis, point + Vector3.UP * 0.05))
 	await _frames(20)
 
 
@@ -371,7 +381,8 @@ func _run_and_jump(ticks: int, done: Callable) -> bool:
 
 
 func _face(direction: Vector3) -> void:
-	_runner.camera_ctrl.yaw = atan2(-direction.x, -direction.z)
+	var yaw := atan2(-direction.x, -direction.z)
+	_player.orient_camera_to(Transform3D(Basis(Vector3.UP, yaw), _runner.global_position))
 
 
 func _tap_key(code: Key) -> void:

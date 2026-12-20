@@ -26,7 +26,7 @@ var _preview_camera: Camera3D
 var _chibi_model: Node3D
 var _dive_gear: ChibiDiveGear
 var _animation_player: AnimationPlayer
-var _glide_pose: ChibiPoseModifier
+var _glider: ChibiScarfGlider
 var _scarf_spring: SpringBoneSimulator3D
 var _ahoge_spring: SpringBoneSimulator3D
 var _gliding := false
@@ -202,10 +202,15 @@ func _create_glide_preview(skeleton: Skeleton3D, mesh: MeshInstance3D) -> void:
 	if not glider.attach_to(_chibi_model, skeleton, mesh):
 		glider.queue_free()
 		return
-	_glide_pose = ChibiPoseModifier.new()
-	_glide_pose.scarf_glider = glider
-	_glide_pose.scarf_preview_model = _chibi_model
-	skeleton.add_child(_glide_pose)
+	_glider = glider
+
+
+func _process(delta: float) -> void:
+	if _glider == null or not is_visible_in_tree():
+		return
+	_glider.update_pose(&"glide" if _gliding else &"stowed", 1.0 if _gliding else 0.0, 0.0, 0.0, delta)
+	if _gliding:
+		_glider.update_hand_pins()
 
 
 func _create_preview_springs(skeleton: Skeleton3D) -> void:
@@ -237,9 +242,7 @@ func _reset_preview_springs() -> void:
 ## Show the selected gameplay gear on the same runner model used in the game.
 func set_selected_item(item_index: int, glide_requested: bool = false) -> void:
 	var was_gliding := _gliding
-	_gliding = glide_requested and item_index == 0 and _glide_pose != null
-	if _glide_pose != null:
-		_glide_pose.scarf_preview_gliding = _gliding
+	_gliding = glide_requested and item_index == 0 and _glider != null
 	var was_swimming := _selected_item == 1
 	_selected_item = clampi(item_index, 0, 2)
 	var is_swimming := _selected_item == 1

@@ -4,7 +4,7 @@ Station behaviours are reusable capability nodes. Attach them to ordinary
 collision-ready geometry. The supporting body does not need a station script or
 a station-specific root type. A capability owns its authored contact settings
 and offers them through the shared typed station contract. The actor's station
-consumer, either the legacy runner (`ParkourController`) or New Chibi's
+consumer,
 `ChibiStationInteractor` (`features/stations/core/chibi_station_interactor.gd`,
 extending the shared `ParkourStationInteractor` and driving `ShCharacter3D`
 with optional `#129` `ShPoseReceiver` IK), decides
@@ -86,8 +86,7 @@ surface, as the stock trampoline does.
   defines the rope route.
 - **Sloth line and zip line** — Add `ParkourLineCapability` to a line anchor.
   Configure **End Offset**, **Is Zip Line**, sag, and speed values. The
-  capability builds an actor-neutral air grab trigger (serving both legacy
-  runner and `ShCharacter3D` actors), samples the sagging line and offers
+  capability builds an actor-neutral air grab trigger, samples the sagging line and offers
   the typed entry plan. The stock `ParkourLine` scene adapter inherits it and
   provides the cable and pulley visuals.
 - **Rope swing** — Add `ParkourRopeSwingCapability` at the authored anchor
@@ -105,7 +104,7 @@ the same typed station offer contract.
 ## Playtest the example
 
 Open the fixture scene in Godot and use **Run Current Scene (F6)**. It instances
-the production `features/runner/chibi_runner.tscn` and leaves its movement
+the production `features/character/chibi_player.tscn` and leaves its movement
 profile unchanged.
 
 On desktop, start on the step and face the brown branch. Hold **W** toward it,

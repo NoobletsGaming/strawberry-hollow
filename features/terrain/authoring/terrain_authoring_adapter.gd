@@ -562,14 +562,16 @@ static func prepare_runner_adjustment(root: Node, before_snapshot: Dictionary,
 		Vector2(world_position.x, world_position.z))
 	if not before_sample.ok or not after_sample.ok:
 		return {"ok": false}
-	var before_position := runner.global_position
+	# The Adaptive player wraps its moving body in a camera rig.
+	var movement_body: Node3D = (runner as ChibiPlayer).chibi if runner is ChibiPlayer else runner
+	var before_position := movement_body.global_position
 	var new_position := before_position
 	new_position.y = float(after_sample.data.height_m) \
 		+ (before_position.y - float(before_sample.data.height_m))
 	if not new_position.is_finite() or absf(new_position.y) > WorldFormatScript.MAX_POSITION_METERS:
 		return {"ok": false}
 	return {"ok": true, "adjust": not before_position.is_equal_approx(new_position),
-		"runner": runner, "before": before_position, "after": new_position}
+		"runner": movement_body, "before": before_position, "after": new_position}
 
 
 static func apply_runner_adjustment(adjustment: Dictionary) -> bool:

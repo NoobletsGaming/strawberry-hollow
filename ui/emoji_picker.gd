@@ -84,12 +84,15 @@ func _ready() -> void:
 	_layout()
 
 
-func setup(player: Node, touch_hud: CanvasLayer) -> void:
+func setup(player: Node, touch_hud: CanvasLayer, input_source: Node = null) -> void:
 	_player = player
 	if not is_instance_valid(_player):
 		return
 	_director = _player.get_node_or_null("ExpressionDirector")
-	_chibi_input = _player.get_node_or_null("ChibiInput")
+	if is_instance_valid(_director) and _director.has_signal("requests_cleared") \
+			and not _director.is_connected("requests_cleared", _on_requests_cleared):
+		_director.connect("requests_cleared", _on_requests_cleared)
+	_chibi_input = input_source if input_source != null else _player.get_node_or_null("ChibiInput")
 	_touch_hud = touch_hud
 	_read_expression_catalog()
 	_populate_expression_grid()
@@ -548,6 +551,13 @@ func _release_active_expression() -> void:
 		_director.call("release_expression", _active_handle)
 	_active_handle = -1
 	_active_index = -1
+
+
+func _on_requests_cleared() -> void:
+	_active_handle = -1
+	_active_index = -1
+	if is_instance_valid(_status_label):
+		_status_label.text = "Automatic expressions restored."
 
 
 func _set_output_mode(mode: StringName) -> void:

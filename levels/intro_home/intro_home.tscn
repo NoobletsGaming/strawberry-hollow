@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" path="res://levels/intro_home/intro_home.gd" id="1_level"]
 [ext_resource type="Script" path="res://levels/intro_home/home_shell.gd" id="2_shell"]
-[ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="3_runner"]
 [ext_resource type="PackedScene" path="res://features/building/arrange_sign/arrange_sign.tscn" id="4_sign"]
 [ext_resource type="Script" path="res://features/building/view/build_view.gd" id="5_view"]
 [ext_resource type="Shader" path="res://features/sky/world_sky.gdshader" id="6_sky_shader"]
@@ -55,9 +54,6 @@ script = ExtResource("2_shell")
 
 [node name="ArrangeSign" parent="." instance=ExtResource("4_sign")]
 transform = Transform3D(-0.573576, 0, -0.819152, 0, 1, 0, 0.819152, 0, -0.573576, 1.45, 0, 1.25)
-
-[node name="ChibiRunner" parent="." instance=ExtResource("3_runner")]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.02, -2.35)
 
 [node name="BuildView" type="Node" parent="."]
 script = ExtResource("5_view")

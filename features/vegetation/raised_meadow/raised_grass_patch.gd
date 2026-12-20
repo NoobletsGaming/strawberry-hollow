@@ -51,7 +51,7 @@ func _build_renderer() -> void:
 	_renderer.configure_patch(PATCH_ID, _bounds, _settings)
 
 
-func configure(runner: ParkourController, breeze: WoodlandAmbientBreeze) -> void:
+func configure_actor(view: ChibiActorReadView, breeze: WoodlandAmbientBreeze) -> void:
 	if Engine.is_editor_hint():
 		return
 	_breeze = breeze
@@ -61,7 +61,7 @@ func configure(runner: ParkourController, breeze: WoodlandAmbientBreeze) -> void
 		_impact = ImpactScript.new()
 		_impact.name = "GrassImpact"
 		add_child(_impact)
-	_impact.bind_runner(runner)
+	_impact.bind_actor(view)
 	set_process(true)
 
 

@@ -61,9 +61,9 @@ func _instantiate_fixture() -> Node3D:
 
 
 func _check_fixture_contents(fixture: Node3D) -> void:
-	var runner := fixture.get_node_or_null("ChibiRunner")
+	var runner := fixture.get_node_or_null("Player")
 	var terrain := fixture.get_node_or_null("FixtureTerrain")
-	_check(runner is ParkourController and terrain is Terrain3D,
+	_check(runner is ChibiPlayer and terrain is Terrain3D,
 		"fixture has the playable runner and one continuous Terrain3D scene")
 	if terrain is Terrain3D:
 		var active_regions: Array = terrain.data.get_regions_active()
@@ -154,7 +154,7 @@ func _run_streaming(fixture: Node3D) -> Node3D:
 
 
 func _run_boundary_cases(fixture: Node3D) -> void:
-	var runner := fixture.get_node("ChibiRunner") as ParkourController
+	var runner := fixture.get_node("Player") as ChibiPlayer
 	var cases := [
 		{"source": Vector2i(-1, 0), "target": Vector2i(0, 0), "action": &"move_right", "strength": 0.55, "label": "west-to-east walk"},
 		{"source": Vector2i(0, 0), "target": Vector2i(-1, 0), "action": &"move_left", "strength": 0.55, "label": "east-to-west walk"},
@@ -165,7 +165,7 @@ func _run_boundary_cases(fixture: Node3D) -> void:
 		await _run_streamed_crossing(fixture, runner, cases[index], index == 0)
 
 
-func _run_streamed_crossing(fixture: Node3D, runner: ParkourController, case: Dictionary, capture: bool) -> void:
+func _run_streamed_crossing(fixture: Node3D, runner: ChibiPlayer, case: Dictionary, capture: bool) -> void:
 	var root_node := _new_chunk_root(fixture, "CrossingRoot_%d" % _passed)
 	var streamer = _new_controlled_streamer(fixture, root_node, _fixture_paths())
 	var source: Vector2i = case["source"]
@@ -176,7 +176,7 @@ func _run_streamed_crossing(fixture: Node3D, runner: ParkourController, case: Di
 	streamer.chunk_activated.connect(_record_activation.bind(counts))
 	var start := _route_start_position(source, target)
 	_prepare_runner(runner, start)
-	streamer.update_interest(runner.global_position)
+	streamer.update_interest(runner.chibi.global_position)
 	var source_ready := await _wait_ready(streamer, source, 240, root_node)
 	_check(source_ready and streamer.get_chunk(source) != null,
 		"%s starts with its source gameplay scene physics-ready" % case["label"])
@@ -246,7 +246,7 @@ func _run_eager_control(fixture: Node3D) -> void:
 	_check(_probe_chunk_owned_collision(west_chunk, Vector3(-32.0, 8.0, 32.0))
 		and _probe_chunk_owned_collision(east_chunk, Vector3(32.0, 8.0, 32.0)),
 		"eager control has queryable chunk-owned collision on both cells")
-	var runner := fixture.get_node("ChibiRunner") as ParkourController
+	var runner := fixture.get_node("Player") as ChibiPlayer
 	var cases := [
 		{"source": Vector2i(-1, 0), "target": Vector2i(0, 0), "action": &"move_right", "strength": 0.55, "label": "west-to-east walk"},
 		{"source": Vector2i(0, 0), "target": Vector2i(-1, 0), "action": &"move_left", "strength": 0.55, "label": "east-to-west walk"},
@@ -283,7 +283,7 @@ func _run_eager_control(fixture: Node3D) -> void:
 	await _ticks(2)
 
 
-func _drive_crossing(runner: ParkourController, streamer, chunk_root: Node3D,
+func _drive_crossing(runner: ChibiPlayer, streamer, chunk_root: Node3D,
 		source: Vector2i, target: Vector2i, action: StringName, strength: float,
 		label: String) -> Dictionary:
 	var eastbound := target.x > source.x
@@ -296,8 +296,8 @@ func _drive_crossing(runner: ParkourController, streamer, chunk_root: Node3D,
 	var first_motion_frame := -1
 	var request_frame := -1
 	var ready_frame := -1
-	var request_x := runner.global_position.x
-	var start_x := runner.global_position.x
+	var request_x := runner.chibi.global_position.x
+	var start_x := runner.chibi.global_position.x
 	var ready_x := 0.0
 	var crossed_ready := false
 	var kept_floor := true
@@ -313,48 +313,48 @@ func _drive_crossing(runner: ParkourController, streamer, chunk_root: Node3D,
 	for frame in range(900):
 		await physics_frame
 		if streamer != null:
-			streamer.update_interest(runner.global_position)
+			streamer.update_interest(runner.chibi.global_position)
 			var target_path: String = _fixture_paths()[target]
 			if request_frame < 0 and int(streamer.request_count(target_path)) > 0:
 				request_frame = frame
-				request_x = runner.global_position.x
-			var before_boundary := runner.global_position.x < boundary_x if eastbound \
-				else runner.global_position.x > boundary_x
+				request_x = runner.chibi.global_position.x
+			var before_boundary := runner.chibi.global_position.x < boundary_x if eastbound \
+				else runner.chibi.global_position.x > boundary_x
 			if not collision_before_boundary and before_boundary and streamer.is_chunk_ready(target):
 				target_chunk = streamer.get_chunk(target)
 				if target_chunk != null:
 					collision_before_boundary = _probe_chunk_owned_collision(target_chunk, target_probe)
 					if collision_before_boundary:
 						ready_frame = frame
-						ready_x = runner.global_position.x
+						ready_x = runner.chibi.global_position.x
 						crossed_ready = true
-			if request_frame >= 0 and not crossed and absf(runner.global_position.x - request_x) > 0.25:
+			if request_frame >= 0 and not crossed and absf(runner.chibi.global_position.x - request_x) > 0.25:
 				movement_continued_during_request = true
 		if streamer == null:
 			target_chunk = _find_chunk_for_cell(chunk_root, target)
-			var eager_before_boundary := runner.global_position.x < boundary_x if eastbound \
-				else runner.global_position.x > boundary_x
+			var eager_before_boundary := runner.chibi.global_position.x < boundary_x if eastbound \
+				else runner.chibi.global_position.x > boundary_x
 			if not collision_before_boundary and eager_before_boundary and target_chunk != null:
 				collision_before_boundary = _probe_chunk_owned_collision(target_chunk, target_probe)
 				crossed_ready = collision_before_boundary
-		var has_crossed := runner.global_position.x >= boundary_x + 0.5 if eastbound \
-			else runner.global_position.x <= boundary_x - 0.5
+		var has_crossed := runner.chibi.global_position.x >= boundary_x + 0.5 if eastbound \
+			else runner.chibi.global_position.x <= boundary_x - 0.5
 		if has_crossed:
 			crossed = true
 			crossed_ready = crossed_ready or (streamer != null and streamer.is_chunk_ready(target)
 				and _probe_chunk_owned_collision(streamer.get_chunk(target), target_probe))
 			if streamer == null:
 				crossed_ready = _probe_chunk_owned_collision(target_chunk, target_probe)
-		if first_motion_frame < 0 and absf(runner.global_position.x - start_x) > 0.25:
+		if first_motion_frame < 0 and absf(runner.chibi.global_position.x - start_x) > 0.25:
 			first_motion_frame = frame
 		# A single contact classification can flicker on a flush box seam.
 		# Actual loss of the floor lowers Chibi or lasts several physics ticks.
-		airborne_frames = 0 if runner.is_on_floor() else airborne_frames + 1
-		if airborne_frames > 2 or runner.global_position.y < 3.97:
+		airborne_frames = 0 if runner.chibi.is_on_floor() else airborne_frames + 1
+		if airborne_frames > 2 or runner.chibi.global_position.y < 3.97:
 			kept_floor = false
 			break
-		if crossed and runner.is_on_floor() and ((eastbound and runner.global_position.x >= target_x) \
-			or (not eastbound and runner.global_position.x <= target_x)):
+		if crossed and runner.chibi.is_on_floor() and ((eastbound and runner.chibi.global_position.x >= target_x) \
+			or (not eastbound and runner.chibi.global_position.x <= target_x)):
 			arrived = true
 			if streamer == null:
 				crossed_ready = _probe_chunk_owned_collision(target_chunk, target_probe)
@@ -376,9 +376,9 @@ func _drive_crossing(runner: ParkourController, streamer, chunk_root: Node3D,
 		"ready_x": ready_x,
 		"request_frame": request_frame,
 		"ready_frame": ready_frame,
-		"final_x": runner.global_position.x,
-		"final_y": runner.global_position.y,
-		"on_floor": runner.is_on_floor(),
+		"final_x": runner.chibi.global_position.x,
+		"final_y": runner.chibi.global_position.y,
+		"on_floor": runner.chibi.is_on_floor(),
 	}
 
 
@@ -733,14 +733,13 @@ func _new_chunk_root(fixture: Node3D, node_name: String) -> Node3D:
 	return chunk_root
 
 
-func _prepare_runner(runner: ParkourController, position: Vector3) -> void:
+func _prepare_runner(runner: ChibiPlayer, position: Vector3) -> void:
 	Input.action_release(&"move_left")
 	Input.action_release(&"move_right")
-	runner.reset_for_respawn(position + Vector3.UP * 4.15)
-	runner.collision_mask = 2
+	runner.travel_to(Transform3D(Basis.IDENTITY, position + Vector3.UP * 4.15))
+	runner.chibi.collision_mask = 2
 	# Keep ambient desktop mouse motion out of the scripted direction.
-	runner.chibi_input.set_touch_mode(true)
-	runner.camera_ctrl.yaw = 0.0
+	runner.orient_camera_to(Transform3D.IDENTITY)
 
 
 func _route_start_position(source: Vector2i, target: Vector2i) -> Vector3:
@@ -748,11 +747,11 @@ func _route_start_position(source: Vector2i, target: Vector2i) -> Vector3:
 	return Vector3(start_x, 0.0, 32.0)
 
 
-func _wait_for_grounded(runner: ParkourController, max_frames: int) -> bool:
+func _wait_for_grounded(runner: ChibiPlayer, max_frames: int) -> bool:
 	var stable_frames := 0
 	for _frame in range(max_frames):
 		await physics_frame
-		stable_frames = stable_frames + 1 if runner.is_on_floor() else 0
+		stable_frames = stable_frames + 1 if runner.chibi.is_on_floor() else 0
 		if stable_frames >= 6:
 			return true
 	return false
