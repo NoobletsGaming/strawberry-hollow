@@ -13,10 +13,14 @@ func _activate_button(button: BaseButton) -> void:
 func _submit_designer(console_hud: Control, registry: Object, host: Node) -> bool:
 	if not await super._submit_designer(console_hud, registry, host):
 		return false
+	if _reopening:
+		return true
 	var editor := host.call("get_editor_session") as Node
 	if not _check(is_instance_valid(editor), "Designer session is available for grass"):
 		return false
-	return await _check_grass_flow(current_scene, host, editor)
+	if not await _check_grass_flow(current_scene, host, editor):
+		return false
+	return _save_grass(current_scene)
 
 
 func _check_grass_flow(world: Node, host: Node, editor: Node) -> bool:
@@ -115,6 +119,100 @@ func _check_grass_flow(world: Node, host: Node, editor: Node) -> bool:
 
 
 var _edited_grass: Dictionary = {}
+var _saved_grass: Dictionary = {}
+var _saved_transforms: Dictionary = {}
+var _reopening := false
+
+
+func _save_grass(world: Node) -> bool:
+	var service := world.get("authoring_service") as WorldAuthoringService
+	if not _check(service != null, "Grass world exposes its normal save service"):
+		return false
+	_saved_grass = _grass_flow_records(world).duplicate(true)
+	_saved_transforms = _loaded_grass_transforms(world)
+	if not _check(not _saved_grass.is_empty() and not _saved_transforms.is_empty(),
+			"Painted records and live grass are present before saving"):
+		return false
+	var saved := service.save_named("Grass checkpoint")
+	if not _check(saved.ok and saved.workspace_acknowledged and saved.head != null,
+			"Designer grass saves through the world session: %s" % saved.detail):
+		return false
+	var store := Loader.local_revision_store()
+	var world_id := str(world.call("authoring_snapshot").manifest.level_id)
+	var readback := store.inspect_local(world_id) as StoreScript.Result
+	if not _check(readback.ok and readback.head.revision_id == saved.head.revision_id,
+			"Committed grass revision is readable from disk"):
+		return false
+	var disk := _snapshot_grass_records(readback.details.data)
+	return _check(_normalized_grass(disk) == _normalized_grass(_saved_grass),
+			"Disk retains every grass seed, mask and response setting")
+
+
+func _return_to_atlas(world_id: String) -> bool:
+	if not await super._return_to_atlas(world_id):
+		return false
+	if not _view.select_world(world_id):
+		return _check(false, "Select saved grass world for reopening")
+	var play := _row_controls_for(world_id).get("play") as BaseButton
+	if not _check(is_instance_valid(play) and not play.disabled, "Saved grass world can be played"):
+		return false
+	await _activate_button(play)
+	var reopened := await _wait_for_authored_world(_menu)
+	if not _check(reopened != null and bool(reopened.call("is_publication_ready")),
+			"Saved grass world publishes again through the normal loader"):
+		return false
+	var runner := reopened.get("runner") as Node
+	var deadline := Time.get_ticks_msec() + 12000
+	while Time.get_ticks_msec() < deadline and not bool(runner.call("is_on_floor")):
+		await physics_frame
+	if not _check(bool(runner.call("is_on_floor")), "Chibi grounds on reopened terrain"):
+		return false
+	if not _check(_normalized_grass(_grass_flow_records(reopened)) == _normalized_grass(_saved_grass),
+			"Reopened world retains exact grass records"):
+		return false
+	var after := _loaded_grass_transforms(reopened)
+	if not _check(after.size() == _saved_transforms.size() and not after.is_empty(),
+			"Reopening loads the same number of grass tiles"):
+		return false
+	var populated := 0
+	for id: String in _saved_transforms:
+		if not _check(after.has(id) and _saved_transforms[id] == after[id],
+				"Reopened clump transforms match for %s" % id):
+			return false
+		if not _saved_transforms[id].is_empty():
+			populated += 1
+	if not _check(populated > 0, "Reopened grass has visible clumps"):
+		return false
+	_reopening = true
+	return await super._return_to_atlas(world_id)
+
+
+func _loaded_grass_transforms(world: Node) -> Dictionary:
+	var result := {}
+	for tile: Node in world.find_children("*", "Node3D", true, false):
+		if tile is PaintedGrassRuntime:
+			var renderer := tile.get_node_or_null("Renderer") as GrassPatchRenderer
+			if renderer != null:
+				result[str(tile.get_meta(&"placement_id"))] = renderer.get_patch_transforms(&"tile")
+	return result
+
+
+func _snapshot_grass_records(snapshot: Dictionary) -> Dictionary:
+	var records: Dictionary = {}
+	for chunk: Dictionary in snapshot.chunks.values():
+		for record: Dictionary in chunk.placements:
+			if record.asset_id == "vegetation.grass_patch":
+				records[record.placement_id] = record
+	return records
+
+
+func _normalized_grass(records: Dictionary) -> Dictionary:
+	# JSON decodes numeric overrides as floats.
+	var normalized := records.duplicate(true)
+	for record: Dictionary in normalized.values():
+		for key: String in record.overrides:
+			record.overrides[key] = float(record.overrides[key])
+	return normalized
 
 
 func _grass_flow_records(world: Node) -> Dictionary:

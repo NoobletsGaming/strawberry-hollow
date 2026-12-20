@@ -89,6 +89,7 @@ func _run() -> void:
 		await process_frame
 		_check(instance.is_inside_tree(), "Standalone demo runs")
 		instance.queue_free()
+	await _test_mesh_demo()
 	await process_frame
 	print("=== SH_GRASS RENDERER: %d checks, %d failures ===" % [_checks, _failures])
 	quit(1 if _failures else 0)
@@ -322,3 +323,37 @@ func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
 		printerr("FAIL " + message)
+
+
+func _test_mesh_demo() -> void:
+	var scene := load("res://addons/sh_grass/examples/mesh_demo.tscn") as PackedScene
+	if not _check_present(scene != null, "Replacement mesh demo loads"):
+		return
+	var demo := scene.instantiate()
+	root.add_child(demo)
+	var renderer: GrassPatchRenderer = demo.get("_renderer")
+	var grass := renderer.get_patch_batches(&"grass")
+	var leaves := renderer.get_patch_batches(&"broadleaf")
+	if not _check_present(not grass.is_empty() and not leaves.is_empty(), "Both mesh patches render"):
+		demo.queue_free()
+		return
+	_check(grass[0].multimesh.mesh != leaves[0].multimesh.mesh, "Patches use different meshes")
+	_check(leaves[0].multimesh.mesh.get_surface_count() > 0, "Replacement has geometry")
+	for key in [KEY_1, KEY_2]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = true
+		demo.call("_unhandled_key_input", event)
+		for id in [&"grass", &"broadleaf"]:
+			var batch := renderer.get_patch_batches(id)[0]
+			var expected_wind := 1.0 if key == KEY_1 else 0.0
+			_check(is_equal_approx(float(batch.get_instance_shader_parameter(&"grass_wind_enabled")),
+				expected_wind), "Both meshes inherit wind setting")
+			var settings: Resource = demo.get("_settings") if id == &"grass" else demo.get("_leaf_settings")
+			_check(not bool(settings.get("responds_to_player_presence")), "Both meshes inherit player setting")
+			var position := renderer.get_patch_transforms(id)[0].origin
+			renderer.set_player_position(position + Vector3(0.2, 0, 0))
+			_check(is_zero_approx(renderer.get_clump_bend(batch, 0).length()),
+				"Disabled player response leaves replacement and grass upright")
+	demo.queue_free()
+	await process_frame

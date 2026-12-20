@@ -13,6 +13,14 @@ both responses, player only, wind only and neither. Grass roots stay in place.
 Tips bend near the capsule, hold for one second after it leaves and ease
 upright over two seconds. Returning to a spot renews its bend.
 
+For a replacement mesh example, run
+`addons/sh_grass/examples/mesh_demo.tscn`. Move the capsule with WASD or the
+arrow keys. Press 1 to toggle player response and 2 to toggle wind. Both the
+default grass and the broadleaf sample inherit the same settings. The example
+builds its broadleaf mesh in `examples/broadleaf_mesh.gd` with root-to-tip UVs
+and supplies it through `GrassPatchSettings.mesh`. It has no plant addon
+dependency.
+
 To place grass in another scene, add a `GrassPatchRenderer` node or create one:
 
 ```gdscript
