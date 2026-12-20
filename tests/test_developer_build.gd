@@ -190,11 +190,29 @@ func _exercise(level: Node3D, player: ChibiPlayer, hud: TouchControlsHUD, label:
 			break
 	if _expect(found, label + " finds a supported placement from the real camera"):
 		var pointer := builder.pointer()
+		var preview := builder.placement.duplicate()
 		await _shot(label + "-preview")
+		# Physics queries must run on a physics frame after the rendered capture.
+		await physics_frame
 		builder.point_at(pointer)
 		builder.refresh()
+		if builder.placement.is_empty() or not builder.reason.is_empty():
+			# Camera movement during capture can change the original screen ray.
+			var point := Vector3(preview.at.x, float(preview.get("ground_y", start.y)) + 0.02, preview.at.y)
+			builder.point_at(view.camera().unproject_position(point))
+			builder.refresh()
+		if not _expect(not builder.placement.is_empty() and builder.reason.is_empty(),
+				label + " preview remains supported after capture: %s" % builder.reason):
+			builder.cancel()
+			view.leave()
+			await _frames(60)
+			return layout.to_data()
 		var placement := builder.placement.duplicate()
-		_expect(builder.confirm(), label + " places stool: %s" % builder.reason)
+		if not _expect(builder.confirm(), label + " places stool: %s" % builder.reason):
+			builder.cancel()
+			view.leave()
+			await _frames(60)
+			return layout.to_data()
 		var placed := layout.to_data()
 		_expect(placed != before, label + " records placement")
 		# An identical placement must be rejected without changing the layout.
