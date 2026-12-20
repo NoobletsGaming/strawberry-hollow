@@ -38,6 +38,7 @@ func _run() -> void:
 	await _test_support_change()
 	await _test_default_moving_support()
 	await _test_fast_approach()
+	await _test_fast_toe_off()
 	await _test_weight_transfer()
 	await _test_braking_anchor()
 	await _test_lift_and_reset()
@@ -264,6 +265,57 @@ func _test_fast_approach() -> void:
 	_skeleton.position = Vector3.ZERO
 	floor.free()
 	await _sync()
+
+
+func _test_fast_toe_off() -> void:
+	var floor := StaticBody3D.new()
+	_box(floor, Transform3D(Basis.IDENTITY, Vector3(0, -0.1, 0)))
+	await _sync()
+	_sensor.mode = ShGroundFootSensor.Mode.FULL
+	# A low foot begins to rise before the broad stance window ends.
+	for scenario in [{"speed": 4.8, "braking": false}, {"speed": 3.2, "braking": false},
+			{"speed": 1.8, "braking": false}, {"speed": 4.8, "braking": true}]:
+		var speed: float = scenario.speed
+		var braking: bool = scenario.braking
+		var intent := Vector2.ZERO if braking else Vector2(0, 1)
+		_skeleton.position.y = 0.03
+		await physics_frame
+		_sample_travel_once(speed, 0.145, intent)
+		await physics_frame
+		_sample_travel_once(speed, 0.15, intent)
+		_check(_receiver.slot_target(LEFT) != null, "low foot acquires before toe off")
+		_skeleton.position.y = 0.042
+		await physics_frame
+		_sample_travel_once(speed, 0.159, intent)
+		if speed >= ShGroundFootSensor.FAST_TRAVEL_SPEED and not braking:
+			_check(_receiver.slot_target(LEFT) == null, "rising fast foot releases before the stance window ends")
+			_skeleton.position.y = 0.03
+			await physics_frame
+			_sample_travel_once(speed, 0.16, intent)
+			_check(_receiver.slot_target(LEFT) == null, "released toe cannot relatch in the same stance")
+		else:
+			_check(_receiver.slot_target(LEFT) != null, "walking, jogging and braking retain their anchors")
+		_sensor.clear(_receiver)
+		_receiver.clear_all()
+	# A rising sample must not prevent the first acquisition of a valid stance.
+	_skeleton.position.y = 0.03
+	await physics_frame
+	_sample_travel_once(4.8, 0.145, Vector2(0, 1))
+	_skeleton.position.y = 0.042
+	await physics_frame
+	_sample_travel_once(4.8, 0.159, Vector2(0, 1))
+	_check(_receiver.slot_target(LEFT) != null, "rising foot can acquire its first contact")
+	_sensor.clear(_receiver)
+	_skeleton.position.y = 0.0
+	floor.free()
+	await _sync()
+
+
+func _sample_travel_once(speed: float, phase: float, intent: Vector2) -> void:
+	var state := ShCharacterSnapshot.new(true, speed, 0.0, Vector3.FORWARD,
+		false, false, false, Vector2.ZERO, Vector2.ZERO, intent)
+	_sensor.update(_actor, _skeleton, _profile, _receiver, state, phase)
+	_receiver.validate_and_advance(0.1, Engine.get_physics_frames(), 0.06, 0.1, false)
 
 
 func _test_weight_transfer() -> void:
