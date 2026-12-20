@@ -36,6 +36,61 @@ func _run() -> void:
 	print("EXAMPLE: strafe=%.2f facing_forward=%s" % [strafe.local_velocity.x, strafe.facing.is_equal_approx(Vector3.FORWARD)])
 	var strafed := absf(strafe.local_velocity.x - 1.8) < 0.15 and strafe.facing.dot(Vector3.FORWARD) > 0.99
 
+	# Grounded speed caps and drift can be supplied by an environmental adapter.
+	character.reset_to(Transform3D(Basis.IDENTITY, Vector3(8.0, 0.0, 0.0)))
+	var cap_set := character.set_external_speed_cap(1.6)
+	for _tick in 30:
+		character.set_intent(Vector3.FORWARD, false)
+		await physics_frame
+	var capped := character.snapshot()
+	var cap_ok := cap_set and capped.grounded and absf(capped.speed - 1.6) < 0.1
+	character.clear_external_speed_cap()
+	for _tick in 30:
+		character.set_intent(Vector3.FORWARD, false)
+		await physics_frame
+	cap_ok = cap_ok and character.get_external_speed_cap() == INF \
+		and absf(character.snapshot().speed - character.jog_speed) < 0.1
+
+	character.reset_to(Transform3D(Basis.IDENTITY, Vector3(8.0, 0.0, 0.0)))
+	var drift_set := character.set_external_drift_velocity(Vector3(1.5, 4.0, 0.0))
+	var drift_start := character.global_position
+	for _tick in 30:
+		character.set_intent(Vector3.ZERO, false)
+		await physics_frame
+	var drift := character.global_position.x - drift_start.x
+	character.clear_external_drift_velocity()
+	for _tick in 30:
+		await physics_frame
+	var drift_ok := drift_set and drift > 0.35 and character.get_external_drift_velocity().is_zero_approx() \
+		and character.snapshot().speed < 0.05
+	print("EXAMPLE: cap_ok=%s drift_ok=%s drift=%.3f" % [cap_ok, drift_ok, drift])
+
+	# External velocity steps use the motor's collision resolution.
+	var wall := StaticBody3D.new()
+	wall.position = Vector3(8.0, 1.0, -2.0)
+	var wall_col := CollisionShape3D.new()
+	var wall_box := BoxShape3D.new()
+	wall_box.size = Vector3(3.0, 2.0, 0.2)
+	wall_col.shape = wall_box
+	wall.add_child(wall_col)
+	world.add_child(wall)
+	character.reset_to(Transform3D(Basis.IDENTITY, Vector3(8.0, 0.0, 0.0)))
+	var external_started := character.begin_external_control(true)
+	var steps_accepted := true
+	for _tick in 45:
+		steps_accepted = character.step_external_velocity(Vector3.FORWARD * 4.0, Vector3.FORWARD, true) and steps_accepted
+		await physics_frame
+	var before := character.global_position
+	await physics_frame
+	var blocked := character.snapshot()
+	var measured_speed := Vector2(character.global_position.x - before.x,
+		character.global_position.z - before.z).length() * Engine.physics_ticks_per_second
+	var collision_ok := external_started and steps_accepted and character.is_on_wall() and blocked.speed < 0.15 \
+		and absf(blocked.speed - measured_speed) < 0.05 and blocked.local_velocity.length() < 0.15
+	var external_ended := character.end_external_control()
+	collision_ok = collision_ok and external_ended
+	print("EXAMPLE: collision_ok=%s speed=%.2f measured=%.2f" % [collision_ok, blocked.speed, measured_speed])
+
 	# Exercise optional pose receiver with a rotating support outside Strawberry Hollow.
 	var receiver := ShPoseReceiver.new()
 	var grip := Node3D.new()
@@ -69,7 +124,7 @@ func _run() -> void:
 	var traversal_ok := offer.is_valid() and offer.is_vault() and traversal.try_vault_or_mantle(Vector3.FORWARD)
 	traversal.cancel_traversal(&"example_done")
 	print("EXAMPLE: traversal_ok=%s" % traversal_ok)
-	quit(0 if walked and strafed and pose_ok and released and traversal_ok and acting_ok else 1)
+	quit(0 if walked and strafed and cap_ok and drift_ok and collision_ok and pose_ok and released and traversal_ok and acting_ok else 1)
 
 
 func _add_floor(parent: Node3D) -> void:

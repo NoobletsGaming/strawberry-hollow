@@ -87,6 +87,10 @@ func _run_clean_project(project_path: String) -> void:
 		"Standalone example walks in a clean project: %s" % example.output)
 	_check(example.output.contains("EXAMPLE: strafe=1.80 facing_forward=true"),
 		"Standalone example strafes with independent facing: %s" % example.output)
+	_check(example.output.contains("EXAMPLE: cap_ok=true drift_ok=true"),
+		"Standalone example applies and clears the speed cap and drift: %s" % example.output)
+	_check(example.output.contains("EXAMPLE: collision_ok=true"),
+		"Standalone example measures collision-resolved velocity: %s" % example.output)
 	_check(example.output.contains("EXAMPLE: traversal_ok=true"),
 		"Standalone example exercises adaptive traversal in a clean project: %s" % example.output)
 	_check(not _has_script_error(example.output), "Standalone example has no script errors")
