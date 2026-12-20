@@ -35,7 +35,8 @@ func probe(
 	character: ShCharacter3D,
 	approach_direction: Vector3,
 	collision_mask: int = 0,
-	allow_ledge_hang: bool = false
+	allow_ledge_hang: bool = false,
+	mantle_only: bool = false
 ) -> ShTraversalOffer:
 	if character == null or not is_instance_valid(character) or not character.is_inside_tree():
 		return ShTraversalOffer.rejected(&"no_character")
@@ -141,7 +142,7 @@ func probe(
 	offer.travel_direction = travel_dir
 
 	# A. Thin, low-to-medium obstacles -> Kong Vault (< 0.76 m) or 1-Hand Speed Vault (<= 0.96 m).
-	if ends_within_vault_depth and obstacle_height <= max_speed_vault_height:
+	if not mantle_only and ends_within_vault_depth and obstacle_height <= max_speed_vault_height:
 		var far_xz := Vector3(front_pos.x, 0.0, front_pos.z) + travel_dir * (measured_depth + radius + 0.20)
 		var land_from := Vector3(far_xz.x, top_pos.y + 0.35, far_xz.z)
 		var land_to := Vector3(far_xz.x, feet.y - MAX_LANDING_DROP, far_xz.z)
@@ -190,7 +191,7 @@ func probe(
 		return ShTraversalOffer.rejected(&"no_landing_clearance")
 
 	# Airborne approach to a higher ledge -> catch & hang first, then climb up on W + Jump!
-	if allow_ledge_hang and obstacle_height >= min_ledge_grab_height:
+	if not mantle_only and allow_ledge_hang and obstacle_height >= min_ledge_grab_height:
 		offer.kind = ShTraversalOffer.Kind.LEDGE_HANG
 		offer.landing_point_world = mantle_pos
 		offer.landing_normal_world = mantle_normal

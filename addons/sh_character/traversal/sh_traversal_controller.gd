@@ -225,7 +225,8 @@ func clear_pose_receiver_override() -> void:
 
 func probe_vault_or_mantle(
 	approach_direction: Vector3 = Vector3.ZERO,
-	allow_ledge_hang: bool = false
+	allow_ledge_hang: bool = false,
+	mantle_only: bool = false
 ) -> ShTraversalOffer:
 	_resolve_character()
 	if not enabled:
@@ -246,14 +247,15 @@ func probe_vault_or_mantle(
 		dir = character.get_intent_direction()
 	if Vector3(dir.x, 0.0, dir.z).length_squared() < 0.0001:
 		dir = character.snapshot().facing
-	return probe.probe(character, dir, collision_mask, allow_ledge_hang)
+	return probe.probe(character, dir, collision_mask, allow_ledge_hang, mantle_only)
 
 
 func try_vault_or_mantle(
 	approach_direction: Vector3 = Vector3.ZERO,
-	allow_ledge_hang: bool = false
+	allow_ledge_hang: bool = false,
+	mantle_only: bool = false
 ) -> bool:
-	var offer := probe_vault_or_mantle(approach_direction, allow_ledge_hang)
+	var offer := probe_vault_or_mantle(approach_direction, allow_ledge_hang, mantle_only)
 	if not offer.is_valid():
 		_last_rejection_reason = offer.rejection_reason
 		traversal_rejected.emit(offer.rejection_reason)

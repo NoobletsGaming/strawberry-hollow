@@ -7,6 +7,13 @@ const GEAR_SCENE := preload("res://assets/characters/chibi_dive_gear.glb")
 const TRANSITION_TIME := 0.74
 const STOW_DEPTH := 0.27
 const DIVE_STRAP_COLOR := Color("#647b65")
+## Fit the original gear mesh to the current Chibi face in model coordinates.
+const FIT_SCALE := 0.78
+const MASK_CENTER := Vector3(0.0, 0.835, 0.155)
+const FOREHEAD_CENTER := Vector3(0.0, 1.095, 0.150)
+
+## The comparison rig uses a different face scale from the legacy runner.
+var fit_current_rig := false
 
 var progress := 0.0
 var gesture_weight := 0.0
@@ -59,6 +66,11 @@ func attach_to(skeleton: Skeleton3D) -> bool:
 	_snorkel = gear.get_node("Snorkel") as MeshInstance3D
 	_outlet = _snorkel.get_node("SnorkelOutlet") as Node3D
 	_strap = gear.get_node("HeadStrap") as MeshInstance3D
+	if fit_current_rig:
+		_goggles.position = FOREHEAD_CENTER
+		_mask.position = MASK_CENTER
+		_snorkel.position = _snorkel.position * FIT_SCALE + Vector3(0.0, 0.242, -0.04)
+		_strap.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * FIT_SCALE), Vector3(0.0, 0.335, 0.04))
 	_strap_material = _strap.mesh.surface_get_material(0).duplicate() as BaseMaterial3D
 	_strap_dry_color = _strap_material.albedo_color
 	_strap.set_surface_override_material(0, _strap_material)
@@ -78,7 +90,7 @@ func advance(delta: float, state: String, wet_depth: float) -> void:
 	if state in ["LedgeHang", "LedgeShimmy", "LedgeCorner", "MantleUp"]:
 		gesture_weight = 0.0
 		return
-	if state == "PoolSwim":
+	if state in ["PoolSwim", "SwimMantle"]:
 		_wanted = true
 	elif state != "Locomotion" or wet_depth < STOW_DEPTH:
 		_wanted = false
@@ -87,6 +99,9 @@ func advance(delta: float, state: String, wet_depth: float) -> void:
 		progress = next
 		_update_parts()
 	gesture_weight = smoothstep(0.05, 0.35, progress) * (1.0 - smoothstep(0.73, 0.98, progress))
+	if state == "SwimMantle":
+		# The traversal owns both hands on the ledge.
+		gesture_weight = 0.0
 
 
 func reset() -> void:
@@ -98,7 +113,13 @@ func reset() -> void:
 
 ## Rest-model contact point at the outer frame, following the same arc as the prop.
 func get_grip(side: float) -> Vector3:
-	return _frame * Vector3(side * lerpf(0.16, 0.24, _travel), lerpf(0.002, -0.025, _travel), -0.013)
+	if not fit_current_rig:
+		return _frame * Vector3(side * lerpf(0.16, 0.24, _travel), lerpf(0.002, -0.025, _travel), -0.013)
+	return _frame * Vector3(side * lerpf(0.12, 0.15, _travel), lerpf(0.002, -0.020, _travel), -0.010)
+
+
+func get_grip_frame() -> Transform3D:
+	return _frame
 
 
 ## The vent is usable once the snorkel has unfolded and contacted her mouth.
@@ -114,13 +135,14 @@ func _update_parts() -> void:
 	frame_position.z += 0.047 * arch
 	var frame_basis := Basis(Vector3.RIGHT, -0.26 * arch)
 	_frame = Transform3D(frame_basis, frame_position)
-	_goggles.transform = Transform3D(frame_basis.scaled(Vector3(1.0 + 0.45 * crossfade, 1.0 + 0.14 * crossfade, 1.0)),
+	var fit := FIT_SCALE if fit_current_rig else 1.0
+	_goggles.transform = Transform3D(frame_basis.scaled(Vector3(fit * (1.0 + 0.45 * crossfade), fit * (1.0 + 0.14 * crossfade), fit)),
 		frame_position)
-	_mask.transform = Transform3D(frame_basis.scaled(Vector3(0.56, 0.72, 0.66).lerp(Vector3.ONE, crossfade)), frame_position)
+	_mask.transform = Transform3D(frame_basis.scaled(Vector3(0.56, 0.72, 0.66).lerp(Vector3.ONE, crossfade) * fit), frame_position)
 	var extension := smoothstep(0.54, 0.94, progress)
 	var swivel := Basis(Vector3.BACK, 0.74 * (1.0 - extension))
 	var tube_offset := Vector3(0.035, 0.0, 0.022) * (1.0 - extension)
-	_snorkel.transform = Transform3D(frame_basis * swivel.scaled(Vector3.ONE * lerpf(0.26, 1.0, extension)),
+	_snorkel.transform = Transform3D(frame_basis * swivel.scaled(Vector3.ONE * fit * lerpf(0.26, 1.0, extension)),
 		_frame * (_snorkel_rest.origin - _mask_rest.origin + tube_offset))
 	for part: MeshInstance3D in _wardrobe_eyewear:
 		part.visible = _travel < 0.10
@@ -129,7 +151,13 @@ func _update_parts() -> void:
 	_set_opacity(_mask, crossfade)
 	_set_opacity(_snorkel, smoothstep(0.54, 0.78, progress))
 	# The strap stays in the opaque pass for the entire change.
-	_strap.set_blend_shape_value(_strap_diving, _travel)
+	if fit_current_rig:
+		# Move the fitted strap with the frame. The original diving shape
+		# follows the taller legacy head and would lower it a second time.
+		_strap.position.y = 0.335 - 0.260 * _travel
+		_strap.set_blend_shape_value(_strap_diving, 0.0)
+	else:
+		_strap.set_blend_shape_value(_strap_diving, _travel)
 	_strap.set_blend_shape_value(_strap_around_hair, arch)
 	_strap_material.albedo_color = _strap_dry_color.lerp(DIVE_STRAP_COLOR, _travel)
 	mouthpiece_weight = smoothstep(0.80, 0.96, progress)

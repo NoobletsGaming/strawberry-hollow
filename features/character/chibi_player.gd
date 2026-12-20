@@ -22,6 +22,9 @@ const CAMERA_ZOOM_MIN := 2.4
 const CAMERA_ZOOM_MAX := 9.5
 const CAMERA_ZOOM_STEP := 0.65
 const PAN_ZOOM_METERS_PER_UNIT := 0.16
+const CEILING_ARM_LENGTH := 1.5
+const CEILING_ENTER_RATE := 7.5
+const CEILING_EXIT_RATE := 4.0
 const KEYBOARD_SPRINT_MULTIPLIER := 1.25
 const SPRINT_TRAIL := preload("res://features/character/chibi_sprint_trail.gd")
 const LOCAL_OWNER_META := &"_sh_chibi_player_local_owner"
@@ -67,9 +70,14 @@ var _travel_turn_rate := 0.0
 var _keyboard_sprinting := false
 var _pre_sprint_speed := 0.0
 var _sprint_trail: SPRINT_TRAIL
+var _camera_ceiling_y := INF
+var _camera_length_before_ceiling := 0.0
+var _camera_ceiling_transition := false
 
 
 func _ready() -> void:
+	# Sample local input before optional movement adapters and the motor.
+	process_physics_priority = -30
 	_ensure_input_defaults()
 	_animation_presenter.face_travel = true
 	_spawn_pose = chibi.global_transform
@@ -95,6 +103,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _controls_enabled:
 		return
+	_update_camera_ceiling(delta)
 	var look_weight := 1.0 - exp(-LOOK_RESPONSE * delta)
 	_display_yaw = wrapf(lerp_angle(_display_yaw, _camera_yaw, look_weight), -PI, PI)
 	_display_pitch = lerpf(_display_pitch, _camera_pitch, look_weight)
@@ -185,6 +194,7 @@ func travel_to(pose: Transform3D) -> void:
 	if not _owns_local_controls:
 		return
 	_clear_local_input()
+	clear_camera_ceiling()
 	chibi.reset_to(pose)
 	_display_yaw = _camera_yaw
 	_display_pitch = _camera_pitch
@@ -234,6 +244,47 @@ func set_touch_actions(jump: bool, slide: bool) -> void:
 		_slide_input_pending = true
 	_touch_jump = jump
 	_touch_slide = slide
+
+
+## Held actions are shared by keyboard, controller and touch.
+func is_rise_held() -> bool:
+	return _controls_enabled and (_touch_jump or Input.is_action_pressed(&"jump"))
+
+
+func is_dive_held() -> bool:
+	return _controls_enabled and (_touch_slide or Input.is_action_pressed(&"slide_roll"))
+
+
+## Constrain the camera below a low ceiling. Pass INF to ease back to the
+## user's requested zoom. The pivot stays below the ceiling immediately.
+func set_camera_ceiling(ceiling_y: float = INF) -> void:
+	if not is_node_ready():
+		return
+	if is_finite(ceiling_y) and not _camera_ceiling_transition:
+		_camera_length_before_ceiling = camera_arm.spring_length
+		_camera_ceiling_transition = true
+	_camera_ceiling_y = ceiling_y
+
+
+## Restore the requested zoom immediately when changing scenes or unbinding.
+func clear_camera_ceiling() -> void:
+	if _camera_ceiling_transition and is_instance_valid(camera_arm):
+		camera_arm.spring_length = _camera_length_before_ceiling
+	_camera_ceiling_y = INF
+	_camera_ceiling_transition = false
+
+
+func _update_camera_ceiling(delta: float) -> void:
+	if not _camera_ceiling_transition:
+		return
+	var constrained := is_finite(_camera_ceiling_y)
+	var target := CEILING_ARM_LENGTH if constrained else _camera_length_before_ceiling
+	var rate := CEILING_ENTER_RATE if constrained else CEILING_EXIT_RATE
+	camera_arm.spring_length = lerpf(camera_arm.spring_length, target, 1.0 - exp(-rate * delta))
+	if absf(camera_arm.spring_length - target) < 0.001:
+		camera_arm.spring_length = target
+		if not constrained:
+			_camera_ceiling_transition = false
 
 
 func _on_window_input(event: InputEvent) -> void:
@@ -372,6 +423,11 @@ func _apply_camera_orbit() -> void:
 func _set_camera_zoom(distance_delta: float) -> void:
 	if not _controls_enabled:
 		return
+	if _camera_ceiling_transition:
+		_camera_length_before_ceiling = clampf(
+			_camera_length_before_ceiling + distance_delta, camera_zoom_min, camera_zoom_max
+		)
+		return
 	camera_arm.spring_length = clampf(
 		camera_arm.spring_length + distance_delta,
 		camera_zoom_min,
@@ -381,6 +437,11 @@ func _set_camera_zoom(distance_delta: float) -> void:
 
 func _set_camera_zoom_factor(factor: float) -> void:
 	if not _controls_enabled or not is_finite(factor) or factor <= 0.0:
+		return
+	if _camera_ceiling_transition:
+		_camera_length_before_ceiling = clampf(
+			_camera_length_before_ceiling / factor, camera_zoom_min, camera_zoom_max
+		)
 		return
 	camera_arm.spring_length = clampf(
 		camera_arm.spring_length / factor,
@@ -446,7 +507,13 @@ func _exit_tree() -> void:
 
 func _update_camera(weight: float) -> void:
 	var target := chibi.global_position + camera_target_offset
+	if is_finite(_camera_ceiling_y):
+		target.x = chibi.global_position.x
+		target.z = chibi.global_position.z
+		target.y = minf(chibi.global_position.y + 0.53, _camera_ceiling_y - 0.22)
 	camera_rig.global_position = camera_rig.global_position.lerp(target, clampf(weight, 0.0, 1.0))
+	if is_finite(_camera_ceiling_y):
+		camera_rig.global_position.y = minf(camera_rig.global_position.y, _camera_ceiling_y - 0.22)
 
 
 func _claim_local_controls() -> bool:

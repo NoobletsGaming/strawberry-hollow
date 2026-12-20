@@ -12,7 +12,9 @@ animation presentation to the caller.
 - No plugin registration or autoloads.
 
 The addon uses only Godot built-ins and `sh_fsm`. It is versioned independently
-at 0.6.0. The motor, pose, and traversal modules have no persistence and write no files.
+at 0.7.0. The motor, pose, and traversal modules have no persistence and write no files.
+Version 0.7.0 adds the optional mantle-only traversal request. Existing calls
+retain their previous classification and behavior.
 
 ## Install and use
 
@@ -112,6 +114,9 @@ child pivot so animation never moves the collision body.
 | `is_external_control_active() -> bool` | Whether the locomotion FSM is currently in the `external` state. |
 | `begin_external_control(supported: bool = true, start_position: Vector3 = Vector3.INF, capsule_height: float = -1.0) -> bool` | Enter `external` control from any locomotion state, optionally repositioning immediately to a finite `start_position`, cancel active grounded actions and timers, optionally apply a compact `capsule_height` clamped to `[2 * radius, standing_height]` (or restore standing capsule height when clear by default), and zero velocity. Rejects unready machines and reentrant calls. |
 | `step_external_motion(target_position: Vector3, velocity_hint: Vector3 = Vector3.ZERO, facing_direction: Vector3 = Vector3.ZERO, preparation_load: float = 0.0, supported: bool = true) -> bool` | Queue the next externally driven foot position, velocity hint, optional horizontal facing direction, clamped preparation load (`0..1`), and snapshot support flag while in `external` control. Rejects calls outside `external`, non-finite inputs, and reentrant calls. |
+| `step_external_velocity(target_velocity: Vector3, facing_direction: Vector3 = Vector3.ZERO, supported: bool = false) -> bool` | Queue a collision-resolved 3D velocity step while in `external` control so `ShCharacter3D` calls `move_and_slide()` on the next physics tick. Rejects calls outside `external`, non-finite velocities, and reentrant calls. |
+| `set_external_speed_cap(cap: float) -> bool` / `clear_external_speed_cap() -> void` / `get_external_speed_cap() -> float` | Cap or restore grounded horizontal target speed in metres per second (defaults to `INF`, cleared on `reset_to()`). Useful for wading or surface drag without embedding game rules in the motor. |
+| `set_external_drift_velocity(drift: Vector3) -> bool` / `clear_external_drift_velocity() -> void` / `get_external_drift_velocity() -> Vector3` | Apply or clear a world-space horizontal drift velocity in metres per second (drops Y, cleared on `reset_to()`). Useful for wind or moving currents. |
 | `end_external_control(release_velocity: Vector3 = Vector3.ZERO, release_position: Vector3 = Vector3.INF) -> bool` | Exit `external` control into `airborne`, optionally repositioning to a finite `release_position` and applying `release_velocity` without setting `just_jumped`. Returns `false` if not in `external` control or on invalid/reentrant calls. |
 | `dampen_upward_velocity(scale: float) -> bool` | Multiply rising airborne `velocity.y` by `clampf(scale, 0.0, 1.0)` and clear pending initial lift. Returns `false` outside `airborne`, when `velocity.y <= 0.0`, on non-finite `scale`, or on reentrant calls. |
 | `snapshot() -> ShCharacterSnapshot` | Return current detached motion facts for late observers. |
@@ -183,6 +188,9 @@ adaptive traversal under `addons/sh_character/traversal/` is opt-in.
 Upgrading from 0.5.2 keeps existing acting adapters and traversal timing.
 The vector pelvis hook delegates to the existing Y hook by default. Traversal
 hand timing properties retain their previous values until explicitly changed.
+Upgrading from 0.5.0 keeps existing motor, pose, and traversal APIs unchanged;
+external speed cap, planar drift velocity, and collision-resolved external
+velocity stepping are opt-in.
 
 ## Optional ordered pose and IK pass (`pose/`)
 
@@ -310,7 +318,7 @@ and optionally submits `ShSupportTarget.Source.TRAVERSAL` hand locks to
 | Public class | Responsibility |
 | --- | --- |
 | `ShTraversalOffer` | Detached probe result (`Kind.NONE`, `VAULT_KONG`, `VAULT_SPEED`, `MANTLE`, `LEDGE_HANG`, `WALL_RUN`, or typed `rejection_reason`), weak support reference (`get_support_node()`), world contact/landing geometry, `hand_side`, `wall_side`, and support-local hand-plant transforms (`hand_left_local`, `hand_right_local`). Helpers: `is_valid()`, `is_vault()`, `is_wall_run()`, `rejected(reason)`. |
-| `ShVaultMantleProbe` | Stateless physics probe (`probe(character, approach_direction, collision_mask, allow_ledge_hang)`) validating front face, overhead ceiling, obstacle height/depth classification, apex and standing landing clearance, slope limits, and support-local hand frames. |
+| `ShVaultMantleProbe` | Stateless physics probe (`probe(character, approach_direction, collision_mask, allow_ledge_hang, mantle_only)`) validating front face, overhead ceiling, obstacle height/depth classification, apex and standing landing clearance, slope limits, and support-local hand frames. The last two arguments default to `false`. |
 | `ShWallRunProbe` | Stateless physics probe (`probe(character, approach_direction, collision_mask, blocked_support_id)`) validating airborne vertical side walls, floor clearance, upper wall continuation, approach angle/speed, and same-wall re-latch cooldowns. |
 | `ShTraversalController` | `Node` controller wiring `character_path`, optional `pose_receiver_owner_path`, and optional `external_priority_owner_path`. Exposes `probe_vault_or_mantle()`, `try_vault_or_mantle()`, `probe_wall_run()`, `try_wall_run()`, `try_wall_kick()`, `try_climb_from_ledge()`, `cancel_traversal()`, `is_traversal_active()`, `get_state_key()`, `get_active_kind()`, `get_active_kind_key()`, `get_traversal_progress()`, `get_hand_side()`, `get_wall_side()`, `get_shimmy_velocity()`, `get_shimmy_phase()`, `get_active_offer()`, `get_last_rejection_reason()`, `set_pose_receiver_override()`, and `clear_pose_receiver_override()`. |
 
@@ -326,6 +334,12 @@ targets release. `mantle_hand_plant_progress` delays acquisition on a direct
 mantle. A climb from a ledge hang retains its existing grip. The defaults
 preserve the earlier timing. Set these properties on the controller instance
 before traversal and keep the plant fraction below the release fraction.
+
+Pass `mantle_only = true` as the third argument to
+`probe_vault_or_mantle(direction, allow_ledge_hang, mantle_only)` or
+`try_vault_or_mantle(direction, allow_ledge_hang, mantle_only)` to request a
+standing landing on the obstacle. This skips vault and ledge-hang classification
+while retaining the same support, height, slope, and clearance checks.
 
 ```gdscript
 var traversal := ShTraversalController.new()

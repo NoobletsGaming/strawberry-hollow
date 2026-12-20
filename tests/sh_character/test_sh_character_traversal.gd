@@ -64,6 +64,9 @@ func _test_kong_vault_without_pose_receiver() -> void:
 	var offer := _controller.probe_vault_or_mantle(Vector3.FORWARD)
 	_check(offer.is_valid() and offer.kind == ShTraversalOffer.Kind.VAULT_KONG,
 		"0.64 m thin bar produces VAULT_KONG (kind=%d reason=%s)" % [offer.kind, offer.rejection_reason])
+	var mantle := _controller.probe_vault_or_mantle(Vector3.FORWARD, false, true)
+	_check(mantle.is_valid() and mantle.kind == ShTraversalOffer.Kind.MANTLE,
+		"Opt-in mantle lands on the same thin bar (kind=%d reason=%s)" % [mantle.kind, mantle.rejection_reason])
 
 	var started := _controller.try_vault_or_mantle(Vector3.FORWARD)
 	_check(started and _controller.get_state_key() == ShTraversalController.VAULTING_KEY
@@ -75,6 +78,15 @@ func _test_kong_vault_without_pose_receiver() -> void:
 		"Kong vault completes back to idle")
 	_check(_character.global_position.z < -2.4,
 		"Actor lands cleanly on far side of Kong bar (z=%.2f)" % _character.global_position.z)
+	_reset_actor(Vector3(0.0, 0.0, -0.95))
+	await _step_frames(6)
+	_check(_controller.try_vault_or_mantle(Vector3.FORWARD, false, true)
+		and _controller.get_state_key() == ShTraversalController.MANTLING_KEY,
+		"Opt-in mantle starts through the controller")
+	await _step_frames(40)
+	_check(_controller.get_state_key() == ShTraversalController.IDLE_KEY
+		and _character.global_position.y > 0.60,
+		"Opt-in mantle finishes on the bar (pos=%s)" % str(_character.global_position))
 	bar.queue_free()
 	await _step_frames(2)
 
@@ -220,6 +232,9 @@ func _test_safe_rejections() -> void:
 	var blocked_offer := _controller.probe_vault_or_mantle(Vector3.FORWARD)
 	_check(not blocked_offer.is_valid() and blocked_offer.rejection_reason == &"no_top_clearance",
 		"Low ceiling above bar rejects with no_top_clearance (got=%s)" % blocked_offer.rejection_reason)
+	var blocked_mantle := _controller.probe_vault_or_mantle(Vector3.FORWARD, false, true)
+	_check(not blocked_mantle.is_valid(),
+		"Opt-in mantle also rejects the obstructed landing (got=%s)" % blocked_mantle.rejection_reason)
 	bar.queue_free()
 	ceiling.queue_free()
 	await _step_frames(2)
