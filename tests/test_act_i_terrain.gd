@@ -115,6 +115,10 @@ func _check_samples(terrain: Node3D, check_collision: bool) -> void:
 			var query := PhysicsRayQueryParameters3D.create(
 				Vector3(point.x, ray_top, point.z), Vector3(point.x, -40.0, point.z))
 			query.collision_mask = int(terrain.get("collision_layer"))
+			# The integrated root crosses the grip. This test measures bare terrain.
+			var root_body := terrain.get_node_or_null("../MiniatureStudy/CatchingRoot") as StaticBody3D
+			if sample.name == "bank grip" and root_body != null:
+				query.exclude = [root_body.get_rid()]
 			var hit := terrain.get_world_3d().direct_space_state.intersect_ray(query)
 			_check(not hit.is_empty(), "%s has a collision surface" % sample.name)
 			if not hit.is_empty() and is_finite(height):

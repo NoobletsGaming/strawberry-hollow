@@ -2801,31 +2801,3 @@ material_override = SubResource("MOrange")
 
 [node name="Bank" type="Node3D" parent="."]
 position = Vector3(211.00000, 0.00000, -79.00000)
-
-[node name="Part001" type="MeshInstance3D" parent="Bank"]
-position = Vector3(3.00000, -0.98000, 0.00000)
-rotation = Vector3(0.00000, 0.00000, -0.32175)
-scale = Vector3(6.38456, 0.18000, 2.10000)
-mesh = SubResource("BoxMesh")
-material_override = SubResource("MBank")
-
-[node name="Part002" type="MeshInstance3D" parent="Bank"]
-position = Vector3(4.80000, -1.58000, 0.00000)
-rotation = Vector3(1.57080, 0.00000, 0.00000)
-scale = Vector3(0.30000, 1.50000, 0.30000)
-mesh = SubResource("CylinderMesh")
-material_override = SubResource("MBark")
-
-[node name="Part003" type="MeshInstance3D" parent="Bank"]
-position = Vector3(4.80000, -1.42000, 0.00000)
-rotation = Vector3(0.00000, 0.00000, 0.00000)
-scale = Vector3(0.16000, 0.13000, 0.16000)
-mesh = SubResource("SphereMesh")
-material_override = SubResource("MRose")
-
-[node name="Part004" type="MeshInstance3D" parent="Bank"]
-position = Vector3(4.75000, -1.45000, 0.08000)
-rotation = Vector3(0.00000, 0.00000, 0.00000)
-scale = Vector3(0.08500, 0.06000, 0.06000)
-mesh = SubResource("BoxMesh")
-material_override = SubResource("MRoseLight")
