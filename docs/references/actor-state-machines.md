@@ -4,7 +4,7 @@ This reference describes the runner and gives design defaults for future actor m
 
 ## Current runner
 
-[The runner scene](../../features/runner/chibi_runner.tscn) contains the Godot State Charts plugin tree. Its compound states group ledge traversal, wall climbing, and interactive stations. The serialized transitions use named `to_*` events.
+[The runner scene](../../features/runner/chibi_runner.tscn) contains the Godot State Charts plugin tree. Its compound states group ledge traversal and interactive stations. The serialized transitions use named `to_*` events.
 
 [ParkourController](../../features/runner/movement/parkour_controller.gd) owns runner physics and dispatches movement through `current_state`. `transition_to()` performs state-exit cleanup, updates that string, then sends the matching event to the chart. Physics dispatch also matches `current_state`. Keep the chart and controller in sync when touching this integration. `TouchControlsHUD` binds the chart to its optional state debugger and receives separate HUD values from the runner.
 

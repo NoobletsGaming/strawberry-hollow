@@ -12,7 +12,7 @@ extends "res://tests/sandboxed_test.gd"
 ##    - Idle standing on TranslatingPlatform stays in Idle (no fake walk) with both soles locked <= 3.0 cm
 ##    - Walking across TranslatingPlatform releases idle ground foot locks cleanly
 ##    - Jumping off releases ground foot locks; freeing TranslatingPlatform clears receiver without errors
-## 3. RotatingGrip (rotating_grip.tscn) remains deferred to #230 (&"climbable_wall", no ParkourStationCapability)
+## 3. RotatingGrip (rotating_grip.tscn) remains deferred to #230 (plain ledge body, no ParkourStationCapability)
 
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const CHIBI_SCENE := preload("res://features/character/chibi.tscn")
@@ -255,8 +255,8 @@ func _verify_rotating_grip_deferred() -> void:
 	for child in grip.find_children("*", "", true, false):
 		if child is ParkourStationCapability:
 			has_station_cap = true
-	_check(grip is AnimatableBody3D and grip.is_in_group(&"climbable_wall") and not has_station_cap,
-		"RotatingGrip remains a &'climbable_wall' AnimatableBody3D without ParkourStationCapability (deferred to #230)")
+	_check(grip is AnimatableBody3D and not has_station_cap,
+		"RotatingGrip remains a plain AnimatableBody3D without ParkourStationCapability (deferred to #230)")
 	grip.queue_free()
 
 
