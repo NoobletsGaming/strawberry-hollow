@@ -2,6 +2,18 @@
 
 These design rules define reusable foundations for future colony and planting systems. The First Steps colony prototype was retired when the Valley became a nature and movement test level. Designer Mode is the in-game placement catalog for local authored worlds, and Terrain3D region data holds authored terrain. See [current Valley gameplay](../gameplay/first-steps-valley.md), [Colony Craft prototype balance](../player-skils/colony-craft.md#retired-prototype-balance-evidence), and [world architecture](world-architecture.md).
 
+## Developer Arrange
+
+The solo developer console opens the shared [Arrange view](../gameplay/developer-arrange.md)
+in the current level with `/build`. The level supplies its world session and
+runner to the developer build coordinator. Arrangements are kept in the world's
+`developer_build` save record and restored when that world is opened. Developer
+placement uses physical support and clearance checks without designated plots.
+The Intro Home sign retains its own plot and protected areas.
+
+Developer Arrange does not award activity credit or establish player building
+permissions. The console checks developer mode and solo status at execution.
+
 ## Shared definitions and eligibility
 
 Give each reusable placeable or plant a stable definition ID and a shared feature scene. Keep Designer catalog cards for in-game placements. Build player-facing options from the same reusable definitions plus the current player's unlocks, available materials, and colony permissions. A catalog entry by itself does not grant a player permission or unlock.

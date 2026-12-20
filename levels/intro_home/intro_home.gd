@@ -3,26 +3,8 @@ extends Node3D
 ## "Change can be scary...": Chibi's new bedroom and garden. Solo only.
 
 const HomeShell := preload("res://levels/intro_home/home_shell.gd")
-const ITEMS: Array[BuildItemDef] = [
-	preload("res://features/building/items/writing_desk/writing_desk.tres"),
-	preload("res://features/building/items/milking_stool/milking_stool.tres"),
-	preload("res://features/building/items/garden_bench/garden_bench.tres"),
-	preload("res://features/building/items/cubby_cabinet/cubby_cabinet.tres"),
-	preload("res://features/building/items/moving_crate/moving_crate.tres"),
-	preload("res://features/building/items/cloth_book/cloth_book.tres"),
-	preload("res://features/building/items/bentwood_tray/bentwood_tray.tres"),
-	preload("res://features/building/items/enamel_mug/enamel_mug.tres"),
-	preload("res://features/building/items/daisy_vase/daisy_vase.tres"),
-	preload("res://features/building/items/mushroom_lamp/mushroom_lamp.tres"),
-	preload("res://features/building/items/framed_keepsake/framed_keepsake.tres"),
-	preload("res://features/building/items/braided_rug/braided_rug.tres"),
-	preload("res://features/building/items/picnic_cushion/picnic_cushion.tres"),
-	preload("res://features/building/items/potted_strawberry/potted_strawberry.tres"),
-	preload("res://features/building/items/watering_can/watering_can.tres"),
-	preload("res://features/building/items/planter_box/planter_box.tres"),
-	preload("res://features/building/items/daisy_plug/daisy_plug.tres"),
-	preload("res://features/building/items/lavender_plug/lavender_plug.tres"),
-]
+const Catalog := preload("res://features/building/build_catalog.gd")
+const ITEMS := Catalog.ITEMS
 
 const SPAWN := Vector3(0.0, 0.02, -2.35)
 const DESK_AT := Vector2(1.55, -4.05)
@@ -60,6 +42,7 @@ func _ready() -> void:
 	world_session = LivingWorld.open(self, &"intro", runner, true)
 	_camera_ctrl = runner.camera_ctrl
 	_touch_hud = runner.touch_hud
+	_touch_hud.bind_developer_build_entry(enter_developer_build)
 	world_sky.bind_level(_camera_ctrl, runner.chibi_input, _touch_hud)
 	runner.collision_mask |= HomeShell.BOUNDARY_LAYER
 	arrange_sign.runner = runner
@@ -176,3 +159,11 @@ func _physics_process(_delta: float) -> void:
 	var inside := Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), HomeShell.OUTLINE)
 	if at.y < -2.0 or not inside:
 		_place_runner_at_spawn()
+
+
+## The console uses the same room, saved layout and protected areas as the sign.
+func enter_developer_build() -> ShConsoleResult:
+	if not is_node_ready() or not is_instance_valid(build_view) or build_view.active:
+		return ShConsoleResult.failure("Arrange is unavailable right now.")
+	build_view.enter()
+	return ShConsoleResult.success("Arrange opened.") if build_view.active else ShConsoleResult.failure("No gameplay camera is available.")

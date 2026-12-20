@@ -10,6 +10,8 @@ extends SaveParticipant
 ## Host-only: a LAN guest never writes a host's room.
 
 var layout: BuildLayout
+## A disposable editor playtest can keep periodic world saves at the baseline.
+var snapshot_override: Variant = null
 ## Told after every write; false means the previous save is still on disk.
 signal saved(ok: bool)
 
@@ -22,6 +24,8 @@ func _init(build_layout: BuildLayout, record_key: StringName = &"building") -> v
 
 
 func _save_data() -> Dictionary:
+	if snapshot_override != null:
+		return (snapshot_override as Dictionary).duplicate(true)
 	return layout.to_data()
 
 

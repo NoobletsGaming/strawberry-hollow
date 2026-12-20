@@ -18,6 +18,7 @@ var _time_handler: Object
 var _lan_handler: Object
 var _developer_policy: Node
 var _world_designer_entry := Callable()
+var _developer_build_entry := Callable()
 var _world_authoring_permission := Callable()
 var _world_authoring_command := Callable()
 
@@ -34,6 +35,7 @@ func setup(hud: TouchControlsHUD, runner: Node) -> void:
 	registry = RegistryScript.new()
 	_register_time_commands()
 	_register_world_designer_command()
+	_register_developer_build_command()
 	_register_world_authoring_command()
 	_register_lan_command()
 	if runner != null:
@@ -64,7 +66,7 @@ func developer_command_denial_reason() -> String:
 	if not _developer_mode_enabled():
 		return "Enable developer mode on the title screen by pressing the strawberry three times."
 	if not is_solo_console_session():
-		return "Time, moon and teleport commands are only available in a solo session."
+		return "Developer commands are only available in a solo session."
 	return ""
 
 
@@ -76,6 +78,11 @@ func is_developer_mode_enabled() -> bool:
 ## The callable takes no arguments and returns a ShConsoleResult.
 func bind_world_designer_entry(entry: Callable) -> void:
 	_world_designer_entry = entry
+
+
+## The level supplies the same arranging entry used by its gameplay view.
+func bind_developer_build_entry(entry: Callable) -> void:
+	_developer_build_entry = entry
 
 
 ## The authored-world composition injects this without coupling the console to
@@ -108,6 +115,44 @@ func _register_world_designer_command() -> void:
 	))
 	if not registered:
 		push_error("Could not register the world designer command.")
+
+
+func _register_developer_build_command() -> void:
+	var registered := bool(registry.call(
+		"register_command",
+		&"build",
+		Callable(self, "_execute_developer_build"),
+		Callable(self, "_check_developer_build_permission"),
+		"",
+		"Open Arrange at Chibi's current position in this solo session."
+	))
+	if not registered:
+		push_error("Could not register the build developer command.")
+
+
+func _check_developer_build_permission(
+	_context: Variant, _command: StringName, arguments: PackedStringArray
+) -> Object:
+	if not arguments.is_empty():
+		return PermissionResultScript.deny("Usage: /build")
+	var reason := developer_command_denial_reason()
+	if not reason.is_empty():
+		return PermissionResultScript.deny(reason)
+	if not is_instance_valid(_hud) or _hud.is_gameplay_input_suppressed():
+		return PermissionResultScript.deny("Arrange is unavailable while another view is open.")
+	if not _developer_build_entry.is_valid():
+		return PermissionResultScript.deny("Arrange is unavailable in this world.")
+	return PermissionResultScript.allow()
+
+
+func _execute_developer_build(_context: Variant, arguments: PackedStringArray) -> Object:
+	var permission: Variant = _check_developer_build_permission(null, &"build", arguments)
+	if not permission.allowed:
+		return ShConsoleResult.failure(permission.reason)
+	var outcome: Variant = await _developer_build_entry.call()
+	if outcome is ShConsoleResult:
+		return outcome
+	return ShConsoleResult.failure("Arrange did not return a command result.")
 
 
 func _register_world_authoring_command() -> void:

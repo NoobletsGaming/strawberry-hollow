@@ -51,13 +51,13 @@ static func _paint_of(colour: Color) -> StandardMaterial3D:
 
 
 ## A holder for an item, not yet part of the arrangement.
-func make_node(def: BuildItemDef) -> Node3D:
+func make_node(def: BuildItemDef, preview := false) -> Node3D:
 	var holder := Node3D.new()
 	holder.name = String(def.id).to_pascal_case()
 	var visual := def.scene.instantiate() as Node3D
 	visual.name = "Visual"
 	holder.add_child(visual)
-	if def.solid_on_foot:
+	if def.solid_on_foot and not preview:
 		var body := StaticBody3D.new()
 		body.name = "Body"
 		body.collision_mask = 0
