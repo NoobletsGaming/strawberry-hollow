@@ -181,6 +181,7 @@ func _check_skin_contacts(samples: Array[Dictionary], roll: bool, slope: float) 
 	var belly := INF
 	var hand := INF
 	var thigh := INF
+	var calf := INF
 	var largest_air_gap := 0.0
 	var largest_height_step := 0.0
 	var previous_height := 0.0
@@ -197,6 +198,7 @@ func _check_skin_contacts(samples: Array[Dictionary], roll: bool, slope: float) 
 		belly = minf(belly, skin.belly.clearance_m)
 		hand = minf(hand, skin.hand.clearance_m)
 		thigh = minf(thigh, skin.thigh.clearance_m)
+		calf = minf(calf, skin.calf.clearance_m)
 		var nearest := INF
 		for region: Dictionary in skin.values():
 			nearest = minf(nearest, region.clearance_m)
@@ -220,6 +222,8 @@ func _check_skin_contacts(samples: Array[Dictionary], roll: bool, slope: float) 
 			"roll reaches back or shoulder support on %.0f degree slope" % slope)
 	else:
 		_check(hand >= -0.005, "sliding hands clear support on %.0f degree slope" % slope)
+		_check(thigh >= -0.002 and calf >= -0.002,
+			"sliding legs clear support on %.0f degree slope" % slope)
 		slide_support.sort()
 		_check(belly >= -0.01, "sliding belly clears support on %.0f degree slope" % slope)
 		_check(support >= -0.04 and slide_support[slide_support.size() / 2] <= 0.05,

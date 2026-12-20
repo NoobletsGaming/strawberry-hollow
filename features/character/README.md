@@ -291,5 +291,7 @@ pelvis within bounded limits. It checks skinned back, shoulder, belly, head,
 shoe and arm samples to find support. Additional bone-local thigh and hand
 samples protect the surface during rolls and slides. These samples were taken
 from the Revision 21 imported mesh using its skin weights and calibrated
-against the lowest vertices over flat and sloped action fixtures. The motor
+against the lowest vertices over flat and sloped action fixtures. Sliding
+also checks thigh and calf samples after foot and forearm corrections, lifting
+the visual pelvis only as needed to clear the leg surface. The motor
 continues to own the capsule and action transitions.

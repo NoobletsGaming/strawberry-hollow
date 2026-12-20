@@ -11,6 +11,7 @@ const ROLL_DROP_RATE := 5.5
 const ROLL_LIFT_RATE := 5.0
 const ROLL_HEAD_MARGIN := 0.04
 const EXTREMITY_MARGIN := 0.006
+const SLIDE_LEG_MARGIN := 0.004
 const MAX_HERO_ROLL_PITCH := deg_to_rad(45.0)
 
 
@@ -241,6 +242,22 @@ const EXTREMITY_PROBES := {
 	],
 }
 
+# Revision 21 leg samples, reduced from directional skin extrema on slide fixtures.
+const SLIDE_LEG_PROBES := {
+	"slide_calf": [
+		[["calf_l", -0.00047, -0.00961, -0.05798, 0.50021], ["thigh_l", 0.00253, 0.08708, -0.06509, 0.49978]],
+		[["calf_l", 0.00231, 0.00605, -0.06132, 0.50492], ["thigh_l", 0.00531, 0.10278, -0.06825, 0.49506]],
+		[["calf_l", -0.03849, 0.00083, -0.03331, 0.50001], ["thigh_l", -0.03549, 0.09723, -0.04029, 0.49998]],
+		[["calf_r", -0.00231, 0.00605, -0.06132, 0.50492], ["thigh_r", -0.00531, 0.10278, -0.06825, 0.49506]],
+	],
+	"slide_thigh": [
+		[["thigh_l", 0.00004, 0.04352, -0.08735, 0.53861], ["pelvis", 0.07804, -0.04652, 0.08735, 0.46137]],
+		[["thigh_l", 0.00158, 0.08201, -0.06445, 0.50016], ["calf_l", -0.00142, -0.01467, -0.05728, 0.49982]],
+		[["thigh_r", -0.00150, 0.04352, -0.08731, 0.54083], ["pelvis", -0.07950, -0.04652, 0.08731, 0.45916]],
+		[["thigh_r", -0.00158, 0.08201, -0.06445, 0.50016], ["calf_r", 0.00142, -0.01467, -0.05728, 0.49982]],
+	],
+}
+
 var _skeleton: Skeleton3D
 var _samples: Dictionary = {}
 var _hero_head_bone := -1
@@ -406,6 +423,15 @@ func apply_pose(skeleton: Skeleton3D, rotate_joint: Callable) -> float:
 	if clearance < EXTREMITY_MARGIN:
 		height_shift = minf(height_shift + (EXTREMITY_MARGIN - clearance) / maxf(normal.y, 0.35),
 			MAX_HEIGHT_ADJUST * _weight)
+	if _kind == &"slide":
+		shifted_plane = point - Vector3.UP * height_shift
+		# Protect the posed leg surface after the foot and forearm corrections.
+		var leg_clearance := minf(
+			_sample_clearance(skeleton, _samples.get("slide_thigh", []), normal, shifted_plane),
+			_sample_clearance(skeleton, _samples.get("slide_calf", []), normal, shifted_plane))
+		if leg_clearance < SLIDE_LEG_MARGIN:
+			height_shift = minf(height_shift + (SLIDE_LEG_MARGIN - leg_clearance) / maxf(normal.y, 0.35),
+				MAX_HEIGHT_ADJUST * _weight)
 	_height_shift = height_shift
 	return height_shift
 
@@ -519,7 +545,7 @@ func _contact_heights(skeleton: Skeleton3D, normal: Vector3, point: Vector3) -> 
 	var heights := {}
 	var poses := {}
 	for region in _samples:
-		if region == "thigh" or region == "hand":
+		if region == "thigh" or region == "hand" or region.begins_with("slide_"):
 			continue
 		var lowest := _sample_clearance(skeleton, _samples[region], normal, point, poses)
 		if is_finite(lowest):
@@ -552,6 +578,7 @@ func _bind_contact_samples(skeleton: Skeleton3D) -> void:
 	# Rig-local samples from the Revision 21 skinned mesh. Resolve names once.
 	var probes := CONTACT_PROBES.duplicate()
 	probes.merge(EXTREMITY_PROBES)
+	probes.merge(SLIDE_LEG_PROBES)
 	for region in probes:
 		var samples: Array = []
 		for sample: Array in probes[region]:
