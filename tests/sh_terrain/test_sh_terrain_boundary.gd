@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Ensures the reusable terrain addon has no Chibi-specific dependency.
 
 const ADDON_DIR := "res://addons/sh_terrain/"

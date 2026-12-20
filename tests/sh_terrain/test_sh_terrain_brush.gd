@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const Brush := preload("res://addons/sh_terrain/brush.gd")
 

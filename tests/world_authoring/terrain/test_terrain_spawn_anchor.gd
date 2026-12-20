@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 
 const TerrainAdapter := preload("res://features/terrain/authoring/terrain_authoring_adapter.gd")
 

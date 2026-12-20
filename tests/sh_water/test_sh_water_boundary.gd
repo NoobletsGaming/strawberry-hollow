@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Ensures the generic water addon does not depend on Chibi project code.
 
 const ADDON_DIR := "res://addons/sh_water/"
