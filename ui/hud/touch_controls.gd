@@ -57,6 +57,7 @@ var _console_session: Node
 var _console_hud: Control
 var _console_touch_button: Button
 var _world_designer_entry := Callable()
+var _developer_build_entry := Callable()
 var _world_authoring_permission := Callable()
 var _world_authoring_command := Callable()
 var _console_open := false
@@ -211,6 +212,8 @@ func setup_console(runner: Node) -> void:
 	_console_session.call("setup", self, runner)
 	if _world_designer_entry.is_valid():
 		_console_session.call("bind_world_designer_entry", _world_designer_entry)
+	if _developer_build_entry.is_valid():
+		_console_session.call("bind_developer_build_entry", _developer_build_entry)
 	if _world_authoring_permission.is_valid() and _world_authoring_command.is_valid():
 		_console_session.call("bind_world_authoring_commands",
 			_world_authoring_permission, _world_authoring_command)
@@ -232,6 +235,13 @@ func bind_world_designer_entry(entry: Callable) -> void:
 		_console_session.call("bind_world_designer_entry", entry)
 	if is_node_ready() and is_instance_valid(_root):
 		_sync_visibility()
+
+
+## Bind the level's Arrange entry whether the console exists yet or not.
+func bind_developer_build_entry(entry: Callable) -> void:
+	_developer_build_entry = entry
+	if is_instance_valid(_console_session):
+		_console_session.call("bind_developer_build_entry", entry)
 
 
 ## Injects the authored-world command policy and dispatcher without making the

@@ -7,6 +7,7 @@ const RooftopFootprintReceiver := preload("res://levels/rooftop_gym/scripts/roof
 const PLANT_RESPONSE_SCRIPT := preload("res://features/vegetation/plant_response/plant_proximity_response.gd")
 const BOULDER_MOSS_RESPONSE_SCRIPT := preload("res://features/environment/woodland/boulder_moss_response.gd")
 const AMBIENT_BREEZE_SCRIPT := preload("res://features/environment/woodland/ambient_breeze.gd")
+const DeveloperBuild := preload("res://features/building/developer_build.gd")
 const FOOTPRINT_SHADER_PATH := "res://levels/rooftop_gym/shaders/gym_grid.gdshader"
 
 ## Owns practice waypoint travel and fall recovery in the gym.
@@ -83,6 +84,12 @@ func _ready() -> void:
 				request_map_travel, get_map_character_marker, true
 			)
 		_setup_lan_session()
+		var developer_build := DeveloperBuild.new()
+		developer_build.name = "DeveloperBuild"
+		add_child(developer_build)
+		developer_build.setup(_player, world_session)
+		if is_instance_valid(_touch_hud):
+			_touch_hud.bind_developer_build_entry(developer_build.enter)
 		if _footprint_deck_material != null:
 			_footprint_trail = FootprintTrail.new()
 			_footprint_trail.name = "FootprintTrail"

@@ -155,6 +155,14 @@ func setup(runner: ParkourController, touch_hud: TouchControlsHUD,
 	_cutaway_root = cutaway_root
 
 
+## Start the view around a point in a large world, at its actual elevation.
+func focus_on(point: Vector3) -> void:
+	_bounds = Rect2(Vector2(point.x, point.z) - Vector2(24, 24), Vector2(48, 48))
+	focus = point
+	view_size = 8.0
+	_framed = true
+
+
 func is_settled() -> bool:
 	return active and _lift >= 1.0
 
@@ -398,7 +406,7 @@ func _ground_point(screen_point: Vector2) -> Vector3:
 	var direction := _camera.project_ray_normal(screen_point)
 	if absf(direction.y) < 0.001:
 		return focus
-	return origin - direction * (origin.y / direction.y)
+	return origin - direction * ((origin.y - focus.y) / direction.y)
 
 
 func _apply_camera() -> void:

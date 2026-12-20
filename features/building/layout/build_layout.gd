@@ -24,6 +24,8 @@ const SOCKET_REACH := 0.12
 const SOCKET_KINDS: Array[StringName] = [&"picture_hook", &"plant_socket"]
 
 var revision := 0
+## A physics-backed layout supplies its own ground instead of a flat level plane.
+var dynamic_ground := false
 ## Looking inside cabinets: their tops are set aside for pointing.
 var inside := false
 
@@ -176,7 +178,7 @@ func _occupied(owner: int, surface_id: StringName, ignoring: Array[int]) -> bool
 func set_visitor(position: Variant) -> void:
 	_visitor = null
 	if position != null:
-		_visitor = _box(Vector2(position.x, position.z), Vector2(0.45, 0.45), 0.0, 0.0, 1.0)
+		_visitor = _box(Vector2(position.x, position.z), Vector2(0.6, 0.6), 0.0, position.y, position.y + 1.2)
 
 
 func ids() -> Array[int]:
@@ -421,9 +423,12 @@ func to_data() -> Dictionary:
 	var saved := []
 	for id: int in _items:
 		var record := _items[id]
-		saved.append({"id": id, "def": String(record.def), "owner": record.owner,
+		var entry := {"id": id, "def": String(record.def), "owner": record.owner,
 				"surface": String(record.surface), "at": [record.at.x, record.at.y], "yaw": record.yaw,
-				"finish": String(record.get("finish", &""))})
+				"finish": String(record.get("finish", &""))}
+		if record.has("ground_y"):
+			entry["ground_y"] = record.ground_y
+		saved.append(entry)
 	return {"version": SAVE_VERSION, "next_id": _next_id, "items": saved}
 
 
@@ -461,6 +466,10 @@ func _read_items(data: Variant) -> Variant:
 				"owner": int(entry.get("owner", -1)), "surface": StringName(str(entry.get("surface"))),
 				"at": Vector2(entry["at"][0], entry["at"][1]), "yaw": float(entry.get("yaw", 0.0)),
 				"finish": StringName(str(entry.get("finish", "")))})
+		if entry.has("ground_y"):
+			if not (entry.ground_y is float or entry.ground_y is int) or not is_finite(float(entry.ground_y)):
+				return null
+			waiting.back()["ground_y"] = float(entry.ground_y)
 	var previous := _items
 	_items = {}
 	# Supports first: an item loads once whatever holds it has loaded.
@@ -502,6 +511,7 @@ func _apply(id: int, record: Dictionary) -> void:
 
 static func _same_place(a: Dictionary, b: Dictionary) -> bool:
 	return a.owner == b.owner and a.surface == b.surface and (a.at as Vector2).is_equal_approx(b.at) \
+			and is_equal_approx(float(a.get("ground_y", 0.0)), float(b.get("ground_y", 0.0))) \
 			and absf(angle_difference(a.yaw, b.yaw)) < 0.0001 and a.get("finish", &"") == b.get("finish", &"")
 
 
@@ -723,6 +733,8 @@ func _cast(from: Vector3, direction: Vector3, skip: Array[int], through_flat: bo
 			best_distance = distance
 			best = {"id": 0, "point": from + direction * distance}
 	for surface_id: StringName in _level_surfaces:
+		if dynamic_ground:
+			break
 		if _level_surfaces[surface_id].socket:
 			continue
 		var spot: Variant = _on_height(from, direction, _level_surfaces[surface_id].height)

@@ -176,7 +176,7 @@ func toggle_inside() -> void:
 func take(def_id: StringName, yaw := 0.0, grid := -1, quietly := false, finish: StringName = &"") -> void:
 	cancel(true)
 	held = {"id": 0, "def": def_id, "yaw": yaw, "grab": Vector3.ZERO, "grid": grid, "finish": finish}
-	_ghost = _world.make_node(_layout.def(def_id))
+	_ghost = _world.make_node(_layout.def(def_id), true)
 	_ghost.visible = false
 	_begin_hold(quietly)
 
@@ -839,13 +839,20 @@ func _draw_grid() -> void:
 		return
 	_grid_lines.visible = true
 	var frame := _layout.surface_frame(placement.owner, placement.surface)
+	if _layout.dynamic_ground and placement.owner == BuildLayout.LEVEL:
+		frame.origin.y = float(placement.get("ground_y", 0.0))
 	_grid_lines.global_transform = frame.translated(
 			Vector3.UP * (0.014 if placement.owner == BuildLayout.LEVEL else 0.002))
 	var key := "%d/%s" % [placement.owner, placement.surface]
+	if _layout.dynamic_ground and placement.owner == BuildLayout.LEVEL:
+		key += "/%d/%d" % [floori(placement.at.x / 4.0), floori(placement.at.y / 4.0)]
 	if key == _grid_key:
 		return
 	_grid_key = key
 	var area := _layout.surface(placement.owner, placement.surface).area
+	if _layout.dynamic_ground and placement.owner == BuildLayout.LEVEL:
+		var centre := Vector2(floorf(placement.at.x / 4.0), floorf(placement.at.y / 4.0)) * 4.0
+		area = Rect2(centre - Vector2(4, 4), Vector2(12, 12))
 	var step := BuildLayout.grid_step(placement.owner)
 	var mesh := _grid_lines.mesh as ImmediateMesh
 	mesh.clear_surfaces()
