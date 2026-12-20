@@ -1362,6 +1362,7 @@ func _build_terrain(chunks: Dictionary) -> bool:
 	interactive_meadow.set_script(INTERACTIVE_MEADOW_SCRIPT)
 	interactive_meadow.set("terrain", terrain)
 	interactive_meadow.set("authored_clearings", [])
+	interactive_meadow.connect("grass_created", _on_meadow_grass_created)
 	add_child(interactive_meadow)
 	terrain_water_runtime = TerrainWaterRuntimeScript.new() as AuthoredTerrainWaterRuntime
 	if terrain_water_runtime == null:
@@ -1578,7 +1579,8 @@ func _publish_after_scene_swap() -> void:
 		add_to_group("world_time_level")
 	_runner_entry.mount(self)
 	_mount_plant_proximity_response()
-	if _snapshot_has_grass(_render_snapshot):
+	var meadow := get_node_or_null("InteractiveMeadow")
+	if _snapshot_has_grass(_render_snapshot) or (meadow != null and bool(meadow.call("has_grass"))):
 		_mount_grass_inputs()
 	terrain.set("clipmap_target", NodePath("../Runner/MainCamera3D"))
 	world_session = LIVING_WORLD_SCRIPT.open(self, StringName(str(manifest.level_id)),
@@ -1620,6 +1622,9 @@ func _mount_grass_inputs() -> void:
 	_grass_inputs = PaintedGrass.Inputs.new()
 	_grass_inputs.impact = impact
 	_grass_inputs.breeze = breeze
+	var meadow := get_node_or_null("InteractiveMeadow")
+	if meadow != null:
+		meadow.call("bind_inputs", _grass_inputs)
 	if is_instance_valid(_chunk_root):
 		for chunk: Node in _chunk_root.get_children():
 			for child: Node in chunk.get_children():
@@ -1632,6 +1637,11 @@ func _restore_grass_inputs() -> void:
 		return
 	if is_instance_valid(_grass_inputs.impact) and _grass_inputs.impact.runner_entity < 0:
 		_grass_inputs.impact.bind_runner(runner)
+
+
+func _on_meadow_grass_created() -> void:
+	if _activation_complete and _grass_inputs == null:
+		_mount_grass_inputs()
 
 
 func _on_grass_chunk_activated(_cell: Vector2i, chunk: Node3D) -> void:

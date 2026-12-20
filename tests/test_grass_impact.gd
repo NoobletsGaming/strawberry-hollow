@@ -3,6 +3,12 @@ extends "res://tests/sandboxed_test.gd"
 
 const Impact := preload("res://features/vegetation/grass_impact/runner_grass_impact.gd")
 
+class FixtureRunner:
+	extends ParkourController
+
+	func _ready() -> void:
+		pass
+
 var _checks := 0
 var _failures := 0
 
@@ -19,7 +25,8 @@ func _run() -> void:
 	session.start()
 	simulation.world.spawn({&"test_plant": {&"age": 3}})
 	var saved_before := SimSave.encode(simulation.world)
-	var runner := Node3D.new()
+	var runner := FixtureRunner.new()
+	runner.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(runner)
 	runner.position = Vector3(3, 1, -2)
 	var impact := Impact.new()

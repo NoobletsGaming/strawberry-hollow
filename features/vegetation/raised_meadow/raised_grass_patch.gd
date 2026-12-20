@@ -1,7 +1,15 @@
+@tool
 extends Node3D
 
-## Opt-in comparison for the raised meadow. The legacy patch remains available
-## when the pilot is not requested.
+## Raised meadow grass bound to the level runner and breeze.
+@export var patch_size := Vector2(7.2, 5.2):
+	set(value):
+		patch_size = value.max(Vector2.ONE * 0.5)
+		_queue_preview()
+@export var seed := 1771:
+	set(value):
+		seed = value
+		_queue_preview()
 const RendererScript := preload("res://addons/sh_grass/grass_patch_renderer.gd")
 const SettingsScript := preload("res://addons/sh_grass/grass_patch_settings.gd")
 const ImpactScript := preload("res://features/vegetation/grass_impact/runner_grass_impact.gd")
@@ -14,23 +22,45 @@ var _impact: ImpactScript
 var _bounds: Rect2
 
 
-func configure(runner: ParkourController, breeze: WoodlandAmbientBreeze, size: Vector2, seed_value: int) -> void:
-	_breeze = breeze
-	_bounds = Rect2(-size * 0.5, size)
+var _preview_queued := false
+
+
+func _ready() -> void:
+	_build_renderer()
+
+
+func _queue_preview() -> void:
+	if not is_inside_tree() or _preview_queued:
+		return
+	_preview_queued = true
+	call_deferred("_build_renderer")
+
+
+func _build_renderer() -> void:
+	_preview_queued = false
+	_bounds = Rect2(-patch_size * 0.5, patch_size)
 	_settings = SettingsScript.new()
-	_settings.seed = seed_value
-	# More compact clumps fill the gaps between individual blades.
+	_settings.seed = seed
 	_settings.density = 56.0
 	_settings.blade_scale = 0.90
-	_settings.responds_to_player_presence = not OS.get_cmdline_user_args().has("--sh-grass-player=off")
-	_settings.responds_to_wind = not OS.get_cmdline_user_args().has("--sh-grass-wind=off")
-	_renderer = RendererScript.new()
-	_renderer.name = "Renderer"
-	add_child(_renderer)
+	_settings.responds_to_player_presence = not OS.get_cmdline_user_args().has("--vegetation-response=off")
+	if not is_instance_valid(_renderer):
+		_renderer = RendererScript.new()
+		_renderer.name = "Renderer"
+		add_child(_renderer)
 	_renderer.configure_patch(PATCH_ID, _bounds, _settings)
-	_impact = ImpactScript.new()
-	_impact.name = "GrassImpact"
-	add_child(_impact)
+
+
+func configure(runner: ParkourController, breeze: WoodlandAmbientBreeze) -> void:
+	if Engine.is_editor_hint():
+		return
+	_breeze = breeze
+	if not is_instance_valid(_renderer):
+		_build_renderer()
+	if not is_instance_valid(_impact):
+		_impact = ImpactScript.new()
+		_impact.name = "GrassImpact"
+		add_child(_impact)
 	_impact.bind_runner(runner)
 	set_process(true)
 
@@ -54,6 +84,8 @@ func get_responses() -> Dictionary:
 
 
 func _process(_delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	if not is_instance_valid(_renderer):
 		return
 	var impact := _impact.sample_impact() if is_instance_valid(_impact) else {}

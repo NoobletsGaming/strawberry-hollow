@@ -1,6 +1,6 @@
 # sh_grass
 
-Version 0.1.0. A Godot 4.7 grass renderer with deterministic patches, spatial
+Version 0.1.1. A Godot 4.7 grass renderer with deterministic patches, spatial
 MultiMesh batches and independent player and wind responses. No addon or game
 dependencies. The example uses only Godot and this folder.
 
@@ -81,6 +81,7 @@ A `Node3D`.
 | Method | Meaning |
 | --- | --- |
 | `configure_patch(id: StringName, bounds: Rect2, settings: GrassPatchSettings, sample_surface: Callable = Callable())` | Create or replace a patch. The optional callback accepts a local `Vector2` and returns a local `Vector3`, or `Vector3.INF` to skip. |
+| `configure_transforms(id: StringName, transforms: Array[Transform3D], settings: GrassPatchSettings)` | Create or replace a patch from explicit renderer-local transforms. The caller supplies density, rotation and scale through the transforms; response and material settings still apply. |
 | `remove_patch(id: StringName)` | Remove the patch and its batches. |
 | `set_impact_sphere(center: Vector3, radius: float, strength: float = 1.0)` | Supply the impact sphere in world coordinates. Strength ranges from 0 to 1. |
 | `set_player_position(world_position: Vector3)` | Convenience wrapper using a 0.9 m sphere at the given position. |
@@ -134,7 +135,7 @@ replacements.
 
 ## Compatibility and tests
 
-Targets Godot 4.7, including the Mobile renderer. Version 0.1.0 has no
+Targets Godot 4.7, including the Mobile renderer. Version 0.1.1 adds `configure_transforms` for externally sampled placements. It has no
 persistent data format. Future breaking API changes should include a
 version change and migration instructions.
 

@@ -10,7 +10,7 @@ const RUNNER_ROOT := "res://features/runner/"
 const CONTROLLER_SCRIPT := "res://features/runner/movement/parkour_controller.gd"
 const WORLD_SKY_SCRIPT := "res://features/sky/world_sky.gd"
 const READ_VIEW_MEMBERS := [
-	"is_available", "get_world_position", "get_capsule_center_world",
+	"is_available", "get_world_position", "get_interpolated_world_transform", "get_capsule_center_world",
 	"is_grounded", "get_planar_speed", "get_movement_mode", "has_active_water",
 ]
 const ALLOWED_CONTROLLER_REFERENCES := {
@@ -36,7 +36,6 @@ const LEGACY_ALLOWLIST := {
 	"features/sky/debug/sky_preview.gd": ["chibi_input", "touch_hud"],
 	"features/sky/world_sky.gd": ["camera_ctrl", "group:player"],
 	"features/vegetation/plant_response/plant_proximity_response.gd": ["config", "global_basis", "wind_field"],
-	"features/vegetation/reactive_grass/reactive_grass_interaction.gd": ["add_child", "get_global_transform_interpolated"],
 	"features/environment/woodland/ambient_breeze_modifier.gd": ["global_basis", "scarf_glide_phase", "wind_velocity"],
 	"features/environment/woodland/boulder_moss_response.gd": [
 		"get_rid", "get_slide_collision", "get_slide_collision_count", "global_basis", "pose_mod",

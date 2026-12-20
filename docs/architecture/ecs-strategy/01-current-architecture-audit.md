@@ -50,7 +50,7 @@ Counts over `features levels ui settings`, by `grep`:
 | `get_node` / `get_node_or_null` | 157 |
 | `_process` / `_physics_process` definitions | 45 / 16 |
 
-Autoloads: `GameSettings`, `DebugBugReporter`, `ColonyLan`, `WorldClock`, `PhantomCameraManager`, `SimpleGrass`. There is no global event bus.
+Autoloads: `GameSettings`, `DebugBugReporter`, `ColonyLan`, `WorldClock`, `PhantomCameraManager`. There is no global event bus.
 
 ## Paradigms already present
 

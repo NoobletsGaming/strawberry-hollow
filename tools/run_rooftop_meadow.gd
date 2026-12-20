@@ -5,8 +5,6 @@ const ROOFTOP_SCENE_PATH := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 const SettingsStore := preload("res://settings/game_settings.gd")
 const LANDSCAPE_DESKTOP := Vector2i(1280, 720)
 const LANDSCAPE_TOUCH := Vector2i(844, 390)
-const GRASS_INTERACTION_LAYER := 17
-const REACTIVE_GRASS_SHADER := "res://features/vegetation/reactive_grass/reactive_grass_tinted.gdshader"
 const PLANT_RESPONSE_SCRIPT := "res://features/vegetation/plant_response/plant_proximity_response.gd"
 const FOLIAGE_SHADER := "res://assets/environment/woodland/foliage.gdshader"
 const FOLIAGE_SHADER_RESOURCE: Shader = preload("res://assets/environment/woodland/foliage.gdshader")
@@ -21,9 +19,7 @@ var _runner: ParkourController
 var _gym: Node3D
 var _field: Node3D
 var _patch: Node3D
-var _grass_system: Node
 var _interaction_owner: Node
-var _proxy: MeshInstance3D
 var _plant_response: Node
 var _pebble_control: Node3D
 var _decorative_visual_snapshots: Array[Dictionary] = []
@@ -57,11 +53,9 @@ func _run() -> void:
 	_runner = _gym.get_node_or_null("ChibiRunner") as ParkourController
 	_field = _gym.get_node_or_null("RaisedMeadow") as Node3D
 	_patch = _field.get_node_or_null("GrassPatch") as Node3D if _field != null else null
-	_grass_system = root.get_node_or_null("SimpleGrass")
-	_interaction_owner = _field.get_node_or_null("GrassInteraction") if _field != null else null
-	if not _check(_runner != null and _field != null and _patch != null
-			and _interaction_owner != null and _grass_system != null,
-			"Rooftop Gym should contain RaisedMeadow, its grass patch and interaction owner, and SimpleGrass."):
+	_interaction_owner = _patch.get_node_or_null("GrassImpact") if _patch != null else null
+	if not _check(_runner != null and _field != null and _patch != null and _interaction_owner != null,
+			"Rooftop Gym should bind the new grass patch and impact owner."):
 		return
 	_plant_response = _find_method_node(_gym, "get_registered_plant_count")
 	if not _check(_plant_response != null and _plant_response.get_script() != null
@@ -119,7 +113,7 @@ func _run() -> void:
 		return
 	if not await _wait_for_interaction_state(true):
 		return
-	if not await _check_grass_response_state(true):
+	if not await _check_grass_bend():
 		return
 	var far_patch_point := patch_center + Vector3(-3.0, 0.0, 0.0)
 	if not await _move_to(far_patch_point, true, 600):
@@ -199,7 +193,6 @@ func _run() -> void:
 
 	_set_move(Vector2.ZERO)
 	_runner.touch_hud.show()
-	var proxy_path := str(_proxy.get_path()) if is_instance_valid(_proxy) else "<not present>"
 	_action(&"ui_cancel", true)
 	await process_frame
 	_action(&"ui_cancel", false)
@@ -224,12 +217,9 @@ func _run() -> void:
 		return
 	for _frame in range(2):
 		await process_frame
-	var cleaned := not bool(_grass_system.call("is_interactive")) \
-		and not _grass_system.is_processing() \
-		and not is_instance_valid(_gym)
-	print("EXIT cleanup=", cleaned, " prior_proxy=", proxy_path,
-		" pass_active=", _grass_system.call("is_interactive"), " pass_processing=", _grass_system.is_processing())
-	if not _check(cleaned, "Leaving Rooftop Gym should free the field and release every grass interaction pass."):
+	var cleaned := not is_instance_valid(_gym) and not is_instance_valid(_patch) 			and not is_instance_valid(_interaction_owner)
+	print("EXIT cleanup=", cleaned)
+	if not _check(cleaned, "Leaving Rooftop Gym should release the grass renderer and impact owner."):
 		return
 	var title := current_scene
 	var play := title.get_node_or_null("ArtworkCanvas/TitleControls/PlayButton") as BaseButton
@@ -308,18 +298,16 @@ func _check_patch_assets() -> bool:
 	if typeof(patch_size) == TYPE_VECTOR2 and not _check(Vector2(patch_size).distance_to(expected_size) < 0.05,
 			"The authored grass patch should keep its 7.2 × 5.2 m coverage."):
 		return false
-	var grass := _patch.get_node_or_null("Grass") as MultiMeshInstance3D
-	var material := grass.material_override as ShaderMaterial if grass != null else null
-	if not _check(material != null and material.shader != null
-			and material.shader.resource_path == REACTIVE_GRASS_SHADER
-			and grass.multimesh != null and grass.multimesh.instance_count > 1200,
-			"The raised bed should populate the patch with the shared reactive grass shader."):
+	var renderer := _patch.get_node_or_null("Renderer") as GrassPatchRenderer
+	if not _check(renderer != null and renderer.get_instance_count() > 1200,
+			"The raised bed should populate the new grass renderer."):
 		return false
-	if not _check(_field.has_method("bind_runner") and _interaction_owner.has_method("bind_runner"),
-			"The field and shared interaction owner should expose their runner binding APIs."):
+	if not _check(_interaction_owner is RunnerGrassImpact
+			and (_interaction_owner as RunnerGrassImpact).runner_entity >= 0,
+			"The patch should bind an ECS impact entity to Chibi."):
 		return false
 	print("FIELD position=", _field.global_position, " patch=", _patch.global_position,
-		" patch_size=", patch_size, " material=", material.shader.resource_path)
+		" patch_size=", patch_size, " clumps=", renderer.get_instance_count())
 	return true
 
 
@@ -517,7 +505,6 @@ func _capture_fungus_view() -> bool:
 	var camera := Camera3D.new()
 	camera.name = "FungusAndGrowablesCaptureCamera"
 	camera.fov = 45.0
-	camera.set_cull_mask_value(GRASS_INTERACTION_LAYER, false)
 	_gym.add_child(camera)
 	var focus := fungus.global_position + Vector3(0.0, 0.38, 0.25)
 	camera.global_position = focus + Vector3(3.1, 2.35, 3.5)
@@ -782,40 +769,32 @@ func _check_stable_contact(expected_y: float, tolerance: float, label: String) -
 
 
 func _wait_for_interaction_state(expected_active: bool) -> bool:
-	var should_be_active := expected_active and _response_enabled and DisplayServer.get_name() != "headless"
-	var reached := false
-	for _frame in range(90):
+	var local := _patch.to_local(_runner.global_position)
+	var size: Vector2 = _patch.get("patch_size")
+	var area := Rect2(-size * 0.5, size).grow(1.0)
+	var near := area.has_point(Vector2(local.x, local.z))
+	if not _check(near == expected_active, "Chibi should be %s the grass area." %
+			("near" if expected_active else "away from")):
+		return false
+	var impact := (_interaction_owner as RunnerGrassImpact).sample_impact()
+	var sphere := _interaction_owner.get_node_or_null("ImpactSphere") as MeshInstance3D
+	return _check(not impact.is_empty() and sphere != null and not sphere.visible,
+			"The white impact sphere should remain active and hidden during play.")
+
+
+func _check_grass_bend() -> bool:
+	var renderer := _patch.get_node("Renderer") as GrassPatchRenderer
+	var peak := 0.0
+	for _frame in range(12):
 		await process_frame
-		var active := bool(_grass_system.call("is_interactive"))
-		if active == should_be_active:
-			reached = true
+		for batch: MultiMeshInstance3D in renderer.get_patch_batches(&"raised_meadow"):
+			for index in batch.multimesh.instance_count:
+				peak = maxf(peak, renderer.get_clump_bend(batch, index).length())
+		if peak > 0.5:
 			break
-	if not _check(reached, "SimpleGrass interaction state should become %s as Chibi moves relative to the patch." % ("active" if should_be_active else "idle")):
-		return false
-	return await _check_grass_response_state(expected_active)
-
-
-func _check_grass_response_state(expected_active: bool) -> bool:
-	var active := bool(_grass_system.call("is_interactive"))
-	if not _check(active == (expected_active and _response_enabled and DisplayServer.get_name() != "headless"),
-			"The SimpleGrass pass should match response mode and whether rendering is available."):
-		return false
-	if DisplayServer.get_name() == "headless":
-		return true
-	if _response_enabled and expected_active:
-		if not is_instance_valid(_proxy):
-			_proxy = _runner.get_node_or_null("GrassInteractionProxy") as MeshInstance3D
-		var camera := _runner.camera_ctrl.active_camera
-		if not _check(is_instance_valid(_proxy) and _proxy.visible and _proxy.is_visible_in_tree()
-				and _proxy.get_layer_mask_value(GRASS_INTERACTION_LAYER)
-				and camera != null and not camera.get_cull_mask_value(GRASS_INTERACTION_LAYER)
-				and _field.get_node("GrassInteraction").is_processing(),
-				"Nearby rendering should activate the hidden layer-17 proxy and grass pass while keeping the proxy out of the player camera."):
-			return false
-	elif not _check(not active and (not is_instance_valid(_proxy) or not _proxy.visible),
-			"The response-off or far-away state should not render the interaction proxy."):
-		return false
-	return true
+	return _check(peak > 0.5 if _response_enabled else is_zero_approx(peak),
+			"Grass should %s under Chibi's impact (peak %.3f)." %
+			["bend" if _response_enabled else "stay upright", peak])
 
 
 func _check_ray_hits(relative_path: String, target: Vector3, expected_surface_y: float, label: String) -> bool:
@@ -875,7 +854,6 @@ func _capture_fixed_views(look_at: Vector3) -> bool:
 	var camera := Camera3D.new()
 	camera.name = "RooftopMeadowCaptureCamera"
 	camera.fov = 49.0
-	camera.set_cull_mask_value(GRASS_INTERACTION_LAYER, false)
 	_gym.add_child(camera)
 	var overview_target := _field.global_position + Vector3(0.0, 0.8, 0.0)
 	camera.global_position = _field.global_position + Vector3(13.0, 10.5, 11.5)

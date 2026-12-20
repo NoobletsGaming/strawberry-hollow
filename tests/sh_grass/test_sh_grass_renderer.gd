@@ -78,6 +78,7 @@ func _run() -> void:
 		renderer.remove_patch(id)
 	_test_recovery(renderer)
 	_test_sphere(renderer)
+	_test_explicit_transforms(renderer)
 	_test_pilot_footprint(renderer)
 	renderer.queue_free()
 
@@ -271,6 +272,27 @@ func _test_sphere(renderer: GrassPatchRenderer) -> void:
 	renderer.set_impact_sphere(root_position + Vector3(0, 0.15, 0), 0.37, 0.0)
 	_check(renderer.get_clump_bend(batch, 0).is_zero_approx(), "Zero strength has no contact")
 	renderer.remove_patch(&"sphere")
+
+
+func _test_explicit_transforms(renderer: GrassPatchRenderer) -> void:
+	var settings := GrassPatchSettings.new()
+	settings.responds_to_player_presence = true
+	settings.responds_to_wind = false
+	var transforms: Array[Transform3D] = [
+		Transform3D(Basis(Vector3.UP, 0.7).scaled(Vector3.ONE * 1.2), Vector3(-0.1, 3, 2)),
+		Transform3D(Basis.IDENTITY, Vector3(0.1, 2, 2)),
+	]
+	renderer.configure_transforms(&"authored", transforms, settings)
+	_check(renderer.get_patch_transforms(&"authored") == transforms,
+		"Explicit roots, rotation and scale survive cell grouping")
+	var batches := renderer.get_patch_batches(&"authored")
+	_check(batches.size() == 2, "Explicit transforms split across the signed boundary")
+	for batch in batches:
+		_check(is_zero_approx(float(batch.get_instance_shader_parameter(&"grass_wind_enabled"))),
+			"Explicit transforms respect wind settings")
+	renderer.configure_transforms(&"authored", [], settings)
+	_check(renderer.get_patch_transforms(&"authored").is_empty(), "Empty transforms clear the patch")
+	renderer.remove_patch(&"authored")
 
 
 func _test_pilot_footprint(renderer: GrassPatchRenderer) -> void:

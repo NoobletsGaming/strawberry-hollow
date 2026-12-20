@@ -18,6 +18,12 @@ func get_world_position() -> Vector3:
 	return runner.global_position if runner != null else Vector3.ZERO
 
 
+## Render-time transform for effects following the interpolated actor.
+func get_interpolated_world_transform() -> Transform3D:
+	var runner := _live_runner()
+	return runner.get_global_transform_interpolated() if runner != null else Transform3D.IDENTITY
+
+
 func get_capsule_center_world() -> Vector3:
 	var runner := _live_runner()
 	return runner.get_capsule_center() if runner != null else Vector3.ZERO

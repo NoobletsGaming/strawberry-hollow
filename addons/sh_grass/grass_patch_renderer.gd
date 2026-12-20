@@ -239,6 +239,50 @@ func _make_batch(cell: Vector2i, area: Rect2, settings: GrassPatchSettings,
 			custom.append(Color(tint, phase, 0.5, 0.5))
 	if transforms.is_empty():
 		return null
+	return _build_batch(cell, area, settings, transforms, custom)
+
+
+## Configure a patch from authored local transforms, grouped into spatial cells.
+## This preserves externally sampled roots, rotations and scales.
+func configure_transforms(id: StringName, transforms: Array[Transform3D],
+		settings: GrassPatchSettings) -> void:
+	remove_patch(id)
+	if settings == null:
+		return
+	var batches: Array[Batch] = []
+	_patches[id] = batches
+	var grouped: Dictionary = {}
+	for transform in transforms:
+		if not transform.is_finite():
+			continue
+		var point := Vector2(transform.origin.x, transform.origin.z)
+		var cell := Vector2i((point / CELL_SIZE).floor())
+		if not grouped.has(cell):
+			grouped[cell] = []
+		grouped[cell].append(transform)
+	var cells := grouped.keys()
+	cells.sort()
+	var random := RandomNumberGenerator.new()
+	for cell: Vector2i in cells:
+		var local_transforms: Array[Transform3D] = []
+		var custom: Array[Color] = []
+		for transform: Transform3D in grouped[cell]:
+			local_transforms.append(transform)
+			random.seed = hash(transform.origin)
+			custom.append(Color(random.randf(), random.randf(), 0.5, 0.5))
+		var area := Rect2(Vector2(cell) * CELL_SIZE, Vector2.ONE * CELL_SIZE)
+		var batch := _build_batch(cell, area, settings, local_transforms, custom)
+		batches.append(batch)
+		if not _cells.has(cell):
+			_cells[cell] = []
+		_cells[cell].append(batch)
+	if _has_player:
+		_apply_contacts()
+		_update_recovery()
+
+
+func _build_batch(cell: Vector2i, area: Rect2, settings: GrassPatchSettings,
+		transforms: Array[Transform3D], custom: Array[Color]) -> Batch:
 	var mesh := MultiMesh.new()
 	mesh.transform_format = MultiMesh.TRANSFORM_3D
 	mesh.use_custom_data = true
