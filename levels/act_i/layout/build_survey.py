@@ -197,12 +197,8 @@ for side in (-1,1):
     mesh(butterfly,P(65+side*.15,-5,1.39),(.28,.045,.31),"WingEdge","SphereMesh",rot=(0,0,side*.36))
     mesh(butterfly,P(65+side*.15,-5,1.41),(.23,.045,.26),"Orange","SphereMesh",rot=(0,0,side*.36))
 bank=group("Bank",P(211,79,0))
-seg(bank,(211,79,.02),(217,79,-1.98),2.1,.18,"Bank")
-# landmark markers indicate grip and landing
-mesh(bank,P(215.8,79,-1.58),(.30,1.5,.30),"Bark","CylinderMesh",rot=(math.pi/2,0,0))
-# Knot and loose ribbon tip remain attached at the surveyed grip.
-mesh(bank,P(215.8,79,-1.42),(.16,.13,.16),"Rose","SphereMesh")
-box(bank,215.75,78.92,-1.45,.085,.06,.06,"RoseLight")
+# Terrain supplies the bank surface. A slab obscured the miniature lens.
+# The separate miniature study owns the root and ribbon at the surveyed mark.
 (root/"layout/survey.tscn").write_text('\n'.join(lines)+'\n')
 # Level composition and camera positions. Camera local -Z points toward target.
 def cross(a,b): return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
@@ -211,16 +207,18 @@ def norm(a):
 def camera_rotation(pos, target):
     z = norm(tuple(pos[i] - target[i] for i in range(3)))
     return fmt((-math.asin(z[1]), math.atan2(z[0], z[2]), 0))
-s=['[gd_scene load_steps=6 format=3]',
+s=['[gd_scene load_steps=7 format=3]',
 '[ext_resource type="PackedScene" path="res://levels/act_i/terrain.tscn" id="1_terrain"]',
 '[ext_resource type="PackedScene" path="res://levels/act_i/layout/survey.tscn" id="2_survey"]',
 '[ext_resource type="PackedScene" path="res://levels/act_i/layout/woodland.tscn" id="3_woodland"]',
+'[ext_resource type="PackedScene" path="res://levels/act_i/layout/miniature_study.tscn" id="4_miniature"]',
 '[sub_resource type="Environment" id="Env"]\nbackground_mode = 1\nbackground_color = Color(0.72, 0.80, 0.73, 1)\nambient_light_source = 2\nambient_light_color = Color(0.88, 0.92, 0.82, 1)\nambient_light_energy = 0.85\nfog_enabled = true\nfog_light_color = Color(0.66, 0.77, 0.76, 1)\nfog_density = 0.0035',
 '[sub_resource type="Environment" id="ReviewEnv"]\nbackground_mode = 1\nbackground_color = Color(0.72, 0.80, 0.73, 1)\nambient_light_source = 2\nambient_light_color = Color(0.88, 0.92, 0.82, 1)\nambient_light_energy = 0.85',
 '[node name="ActI" type="Node3D"]',
 '[node name="Terrain" parent="." instance=ExtResource("1_terrain")]',
 '[node name="Survey" parent="." instance=ExtResource("2_survey")]',
 '[node name="NaturalBoundaries" parent="." instance=ExtResource("3_woodland")]',
+'[node name="MiniatureStudy" parent="." instance=ExtResource("4_miniature")]',
 '[node name="Environment" type="WorldEnvironment" parent="."]\nenvironment = SubResource("Env")',
 '[node name="Sun" type="DirectionalLight3D" parent="."]\nrotation = Vector3(-0.88, -0.65, 0)\nlight_color = Color(1, 0.89, 0.73, 1)\nlight_energy = 1.15\nshadow_enabled = true\ndirectional_shadow_max_distance = 650.0']
 for name,pos,target,size,current in [

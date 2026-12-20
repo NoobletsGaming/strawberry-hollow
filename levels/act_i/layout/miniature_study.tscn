@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://levels/act_i/layout/miniature_study.gd" id="1"]
+
+[node name="MiniatureStudy" type="Node3D"]
+position = Vector3(217, -2, -79)
+script = ExtResource("1")

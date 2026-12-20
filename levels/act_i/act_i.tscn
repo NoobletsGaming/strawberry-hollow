@@ -1,10 +1,12 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="PackedScene" path="res://levels/act_i/terrain.tscn" id="1_terrain"]
 
 [ext_resource type="PackedScene" path="res://levels/act_i/layout/survey.tscn" id="2_survey"]
 
 [ext_resource type="PackedScene" path="res://levels/act_i/layout/woodland.tscn" id="3_woodland"]
+
+[ext_resource type="PackedScene" path="res://levels/act_i/layout/miniature_study.tscn" id="4_miniature"]
 
 [sub_resource type="Environment" id="Env"]
 background_mode = 1
@@ -30,6 +32,8 @@ ambient_light_energy = 0.85
 [node name="Survey" parent="." instance=ExtResource("2_survey")]
 
 [node name="NaturalBoundaries" parent="." instance=ExtResource("3_woodland")]
+
+[node name="MiniatureStudy" parent="." instance=ExtResource("4_miniature")]
 
 [node name="Environment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env")
