@@ -111,7 +111,6 @@ var _stick_origin := Vector2.ZERO
 var _bounds := Rect2()
 var _layout_scale := 1.0
 var _state_name := ""
-var _wall_climb_active := false
 var _scarf_available := false
 var _scarf_active := false
 var _pickup_available := false
@@ -1041,7 +1040,7 @@ func _refresh_menu_labels() -> void:
 		_journal.set_hud_state(touch_visible, _state_debugger.visible)
 
 
-func update_hud(state_name: String, flow_level: float, speed_mps: float, wall_climb: bool = false, scarf_available: bool = false, scarf_active: bool = false) -> void:
+func update_hud(state_name: String, flow_level: float, speed_mps: float, scarf_available: bool = false, scarf_active: bool = false) -> void:
 	if _status_label == null:
 		return
 	if _status_label.visible:
@@ -1052,10 +1051,9 @@ func update_hud(state_name: String, flow_level: float, speed_mps: float, wall_cl
 		chibi_input.set_touch_jump(false, true)
 		_circles[Role.JUMP].held = false
 		_circles[Role.JUMP].queue_redraw()
-	if state_name == _state_name and wall_climb == _wall_climb_active and scarf_available == _scarf_available and scarf_active == _scarf_active:
+	if state_name == _state_name and scarf_available == _scarf_available and scarf_active == _scarf_active:
 		return
 	_state_name = state_name
-	_wall_climb_active = wall_climb
 	_scarf_available = scarf_available
 	_scarf_active = scarf_active
 	var jump := ["Jump", "jump"]
@@ -1072,12 +1070,6 @@ func update_hud(state_name: String, flow_level: float, speed_mps: float, wall_cl
 		"RopeLine", "ZipLine":
 			jump = ["Jump Off", "off"]
 			slide = ["Drop", "drop"]
-		"Climbing":
-			if wall_climb:
-				jump = ["Leap", "wall_leap"]
-				slide = ["Drop", "drop"]
-			else:
-				jump = ["Drop", "drop"]
 		"RopeSwing":
 			jump = ["Jump Off", "off"]
 	var normal_jump_action: bool = jump[1] == "jump"
@@ -1090,7 +1082,7 @@ func update_hud(state_name: String, flow_level: float, speed_mps: float, wall_cl
 		_circles[Role.JUMP].inactive = false
 		_circles[Role.JUMP].queue_redraw()
 	_set_caption(_circles[Role.SLIDE], slide[0], slide[1])
-	_circles[Role.SLIDE].visible = wall_climb or state_name not in ["Climbing", "RopeSwing"]
+	_circles[Role.SLIDE].visible = state_name != "RopeSwing"
 
 
 func set_pickup_available(available: bool, icon: Texture2D = null, item_name: String = "") -> void:
@@ -1126,7 +1118,7 @@ func show_first_steps_gear_hint_for_pickup(
 
 
 func _has_normal_jump_action(state_name: String) -> bool:
-	return state_name not in ["PoolSwim", "LedgeHang", "RopeLine", "ZipLine", "Climbing", "RopeSwing"]
+	return state_name not in ["PoolSwim", "LedgeHang", "RopeLine", "ZipLine", "RopeSwing"]
 
 
 func _set_caption(circle: Circle, caption: String, symbol: String) -> void:

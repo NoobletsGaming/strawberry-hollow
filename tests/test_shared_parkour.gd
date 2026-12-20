@@ -1,8 +1,6 @@
 extends "res://tests/sandboxed_test.gd"
 
 const RUNNER_SCENE := preload("res://features/runner/chibi_runner.tscn")
-const TOWER_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_climb_tower.tscn")
-const WALL_MOTION := preload("res://features/runner/climbing/wall_climb_motion.gd")
 const LEDGE_OFFER := preload("res://features/runner/movement/parkour_ledge_anchor_offer.gd")
 const NEAR_EDGE := Vector3(-0.24, 1.65, 0.8)
 
@@ -49,7 +47,6 @@ func _run() -> void:
 	await _check_up_mantle()
 	await _check_moving_target()
 	await _check_removed_target()
-	await _check_wall_pullback()
 
 	_release_inputs()
 	_fixture.queue_free()
@@ -560,51 +557,6 @@ func _check_removed_target() -> void:
 	await _ticks(20)
 	_check(_runner.current_state == "Locomotion" and _runner.velocity.y < 0.0,
 		"a removed destination releases Chibi to airborne movement")
-
-
-func _check_wall_pullback() -> void:
-	var tower := TOWER_SCENE.instantiate() as Node3D
-	tower.position = Vector3(12, 0, -8)
-	_fixture.add_child(tower)
-	_add_box("Tower floor", tower.position + Vector3(0, -0.15, 0), Vector3(10, 0.30, 10))
-	_runner.rotation.y = 0.0
-	_runner.camera_ctrl.yaw = 0.0
-	_runner.reset_for_respawn(tower.to_global(Vector3(0, 0.08, 3.25)))
-	await _ticks(16)
-
-	Input.action_press(&"move_forward")
-	var wall := _runner._wall_climb
-	var count := 0
-	var previous := WALL_MOTION.Phase.IDLE
-	for tick in 360:
-		_runner.chibi_input.set_touch_jump(wall.phase == WALL_MOTION.Phase.HOLD and not _runner.chibi_input.jump_held)
-		await _ticks(1)
-		if wall.phase == WALL_MOTION.Phase.HOLD and previous != WALL_MOTION.Phase.HOLD:
-			count += 1
-			if count == 3:
-				break
-		previous = wall.phase
-	Input.action_release(&"move_forward")
-	_runner.chibi_input.set_touch_jump(false)
-	await _ticks(12)
-	_check(count == 3 and wall.phase == WALL_MOTION.Phase.HOLD,
-		"Up plus Jump reaches the north tower hold shared by both directions")
-	if wall.phase != WALL_MOTION.Phase.HOLD:
-		return
-
-	var source_position := _runner.global_position
-	var source_contacts := wall.contacts.duplicate(true)
-	Input.action_press(&"move_left")
-	for tick in 30:
-		await _ticks(1)
-		if wall.phase == WALL_MOTION.Phase.REACH and wall._elapsed >= wall._duration * 0.35:
-			break
-	_check(wall.phase == WALL_MOTION.Phase.REACH, "native Left begins a supported wall reach")
-	Input.action_release(&"move_left")
-	await _ticks(26)
-	_check(wall.phase == WALL_MOTION.Phase.HOLD and wall.contacts == source_contacts
-		and _runner.global_position.distance_to(source_position) < 0.025,
-		"early wall release restores position and grip ownership")
 
 
 func _hang(x := NEAR_EDGE.x) -> bool:

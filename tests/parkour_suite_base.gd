@@ -163,8 +163,6 @@ func _test_touch_hud() -> void:
 	_assert_true(shimmy_drop and slide.get("symbol") == "drop", "Touch keeps the Drop control visible while shimmying and rounding a corner")
 	hud.update_hud("ZipLine", 0.0, 0.0)
 	_assert_true(ledge_icons and jump.get("symbol") == "off" and slide.get("symbol") == "drop", "Ledge and zipline controls show the climb and dismount silhouettes")
-	hud.update_hud("Climbing", 0.0, 0.0, true)
-	_assert_true(jump.get("symbol") == "wall_leap" and slide.get("symbol") == "drop", "Wall climbing shows the leap and drop silhouettes")
 	hud.update_hud("Locomotion", 0.0, 0.0)
 
 	_hud_touch(0, stick_origin, true)
@@ -745,9 +743,8 @@ func _test_full_gym_and_physics() -> void:
 	_assert_true(gym.get_node_or_null("Zone3_ClimbingPlaza") == null,
 		"Retired standalone Zone 3 climbing wall and route are absent")
 	var climb_tower := gym.get_node_or_null("ClimbTower") as Node3D
-	_assert_true(climb_tower != null and climb_tower.is_in_group("climbable_wall")
-		and climb_tower.is_in_group("tower_corner_route"),
-		"Production Rooftop Climb Tower retains its four-face climb route")
+	_assert_true(climb_tower != null and not climb_tower.is_in_group("climbable_wall"),
+		"Production Rooftop Climb Tower is climbed on its ordinary ledges")
 
 	# Exercise the reusable body inside the generated rooftop basin.
 	var pool := gym.get_node_or_null("Zone5_SlopedSwimPool") as ChibiPool

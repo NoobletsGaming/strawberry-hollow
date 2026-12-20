@@ -1,0 +1,364 @@
+extends Node3D
+## Temporary wordless performance. The opening owns the runner and the handoff.
+
+const S := preload("res://features/act_opening/ride_shapes.gd")
+const SOUND := preload("res://features/act_opening/lunch_sound.gd")
+const CHIBI := preload("res://assets/characters/chibi_runner.glb")
+const MUM := preload("res://assets/characters/wardrobe/jade.glb")
+const DAD := preload("res://assets/characters/wardrobe/shaun.glb")
+const SIT := preload("res://assets/characters/animations/clips/Sitting_Idle.res")
+const WALK := preload("res://assets/characters/animations/clips/Walk_Fwd.res")
+const DURATION := 32.0
+const TABLE := Vector3(2.55, 0.74, -4.95)
+const CHILD_SEAT := Vector3(3.05, 0, -4.12)
+const MUM_SEAT := Vector3(2.05, 0, -5.78)
+const DAD_SEAT := Vector3(3.05, 0, -5.78)
+const HALL := Vector3(3, 0, -1)
+const DOOR_NOTE := Vector3(2.91, 1.28, -0.06)
+const PAPER := Color("f2e2b9")
+const INK := Color("386b68")
+
+signal finished
+var elapsed := 0.0
+var attempt_count := 0
+var note_on_door := false
+var _opening: Node
+var _child: Node3D
+var _mum: Node3D
+var _dad: Node3D
+var _rigs: Dictionary = {}
+var _sitting: Dictionary = {}
+var _note: Node3D
+var _panels: Array[Node3D] = []
+var _sound: Node
+const CUE_TIMES := [5.3, 6.2, 7.2, 8.2, 10.6, 12.1, 14.0, 16.4, 19.2, 21.4, 24.6, 29.2]
+const CUE_KINDS := ["slurp", "slurp", "laugh", "laugh", "murmur", "murmur", "breath", "breath", "paper", "pen", "paper", "keys"]
+var _cue_index := 0
+var _done := false
+var _old_settings: Array[Node3D] = []
+var _drawing: Array[MeshInstance3D] = []
+var _wrapper_fold: MeshInstance3D
+
+func start(opening: Node) -> void:
+	_opening = opening
+	elapsed = 0.0
+	attempt_count = 0
+	note_on_door = false
+	_cue_index = 0
+	_done = false
+	_opening._disable_runner()
+	_opening.runner.visible = false
+	if is_instance_valid(_opening.stage):
+		_opening.stage.mother.visible = false
+		_opening.stage.father.visible = false
+	var room := _opening.get_node_or_null("Survey/House/CommonRooms")
+	if room:
+		for key in ["Part028", "Part029", "Part030"]:
+			var item := room.get_node_or_null(key) as Node3D
+			if item:
+				item.hide()
+				_old_settings.append(item)
+	_child = _actor("Chibi", CHIBI, 1.70, true)
+	_mum = _actor("Mum", MUM, 2.0, false)
+	_dad = _actor("Dad", DAD, 2.0, false)
+	_props()
+	_sound = SOUND.new()
+	add_child(_sound)
+	_update()
+
+func _actor(label: String, scene: PackedScene, factor: float, child: bool) -> Node3D:
+	var actor := Node3D.new()
+	actor.name = label
+	add_child(actor)
+	var model := scene.instantiate() as Node3D
+	actor.add_child(model)
+	model.rotation.y = PI
+	model.scale = Vector3.ONE * factor
+	if child:
+		for part in model.find_children("*", "MeshInstance3D", true, false):
+			var label_lower := str(part.name).to_lower()
+			if "sneaker" in label_lower or "crossed lace" in label_lower or "scarf" in label_lower or "eyewear" in label_lower:
+				part.hide()
+	var rigs := model.find_children("*", "Skeleton3D", true, false)
+	if not rigs.is_empty():
+		var rig := rigs[0] as Skeleton3D
+		_rigs[actor] = rig
+		if child:
+			for side in ["_l", "_r"]:
+				var idx := rig.find_bone("foot" + side)
+				if idx < 0:
+					continue
+				var socket := BoneAttachment3D.new()
+				rig.add_child(socket)
+				socket.bone_name = "foot" + side
+				var sock := S.oval(socket, Vector3.ZERO, Vector3.ONE, Color("e8dfc9"))
+				var rest := rig.get_bone_global_rest(idx)
+				sock.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + Vector3(0, -0.018, 0.038))
+				sock.scale = Vector3(0.105, 0.078, 0.185)
+	return actor
+
+func _props() -> void:
+	# Replace the survey's three plain settings with cartons and napkins.
+	for pos in [Vector3(2.04, 0.742, -5.19), Vector3(3.04, 0.742, -5.19), Vector3(3.04, 0.742, -4.67)]:
+		S.box(self, pos + Vector3(0, 0.018, 0), Vector3(0.21, 0.036, 0.16), Color("dcbd87"))
+		var lid := S.box(self, pos + Vector3(0, 0.041, 0), Vector3(0.21, 0.008, 0.16), Color("e6d3a5"))
+		lid.rotation.y = 0.04
+		var nap := S.box(self, pos + Vector3(0.15, 0.006, 0), Vector3(0.10, 0.009, 0.15), Color("ede5cb"))
+		nap.rotation.y = 0.12
+	# Milk glass and a bent straw at Chibi's place.
+	S.oval(self, Vector3(3.32, 0.82, -4.64), Vector3(0.10, 0.16, 0.10), Color("de8e9a"))
+	S.rod(self, Vector3(3.32, 0.84, -4.64), Vector3(3.32, 0.98, -4.64), 0.008, Color("f2e0b4"))
+	S.rod(self, Vector3(3.32, 0.98, -4.64), Vector3(3.27, 1.00, -4.64), 0.008, Color("f2e0b4"))
+	S.box(self, Vector3(1.94, 0.755, -4.73), Vector3(0.014, 0.014, 0.15), Color("496e80"))
+	_note = Node3D.new()
+	_note.name = "Brochure"
+	add_child(_note)
+	# Three panels, each 99 by 210 mm. Their hinges remain with the paper.
+	for i in 3:
+		var panel := Node3D.new()
+		_note.add_child(panel)
+		_panels.append(panel)
+		S.box(panel, Vector3(0.0495, 0, 0), Vector3(0.099, 0.0015, 0.210), PAPER)
+		S.box(panel, Vector3(0.0495, 0.0011, -0.075), Vector3(0.080, 0.0008, 0.016), Color("b5c994"))
+		for j in 3:
+			S.box(panel, Vector3(0.021 + j * 0.026, 0.0012, -0.027), Vector3(0.019, 0.0008, 0.027), Color("c39670"))
+		_line(panel, Vector2(0.009, 0.005), Vector2(0.087, 0.035), 0.002, INK)
+		_line(panel, Vector2(0.02, 0.040), Vector2(0.08, 0.031), 0.002, INK)
+		S.oval(panel, Vector3(0.079, 0.002, 0.038), Vector3(0.013, 0.001, 0.013), Color("789356"))
+	# The drawing sits in the clear margin of the middle panel.
+	var middle := _panels[1]
+	var before := middle.get_child_count()
+	_line(middle, Vector2(0.010, 0.068), Vector2(0.022, 0.056), 0.0018, INK)
+	_line(middle, Vector2(0.022, 0.056), Vector2(0.034, 0.068), 0.0018, INK)
+	_line(middle, Vector2(0.013, 0.068), Vector2(0.013, 0.086), 0.0018, INK)
+	_line(middle, Vector2(0.013, 0.086), Vector2(0.031, 0.086), 0.0018, INK)
+	_line(middle, Vector2(0.031, 0.086), Vector2(0.031, 0.068), 0.0018, INK)
+	for j in 16:
+		var a := TAU * j / 16
+		var b := TAU * (j + 1) / 16
+		_line(middle, Vector2(0.066, 0.076) + Vector2(cos(a), sin(a)) * 0.012,
+			Vector2(0.066, 0.076) + Vector2(cos(b), sin(b)) * 0.012, 0.0016, INK)
+	_line(middle, Vector2(0.066, 0.076), Vector2(0.066, 0.066), 0.0017, INK)
+	_line(middle, Vector2(0.066, 0.076), Vector2(0.075, 0.080), 0.0017, INK)
+	for i in range(before, middle.get_child_count()):
+		_drawing.append(middle.get_child(i) as MeshInstance3D)
+	# Put the left panel's pivot on its crease.
+	for piece in _panels[0].get_children():
+		if piece is Node3D:
+			piece.position.x -= 0.099
+	_wrapper_fold = S.box(self, Vector3(3.35, 0.748, -4.80), Vector3(0.07, 0.002, 0.065), Color("cb9e77"))
+
+func _line(parent: Node3D, a: Vector2, b: Vector2, width: float, color: Color) -> MeshInstance3D:
+	var d := b - a
+	var m := S.box(parent, Vector3((a.x + b.x) * 0.5, 0.0023, (a.y + b.y) * 0.5),
+		Vector3(d.length(), 0.0007, width), color)
+	m.rotation.y = -atan2(d.y, d.x)
+	return m
+
+func advance(delta: float) -> void:
+	if _done or delta <= 0:
+		return
+	elapsed = minf(DURATION, elapsed + delta)
+	while _cue_index < CUE_TIMES.size() and elapsed >= CUE_TIMES[_cue_index]:
+		_sound.cue(CUE_KINDS[_cue_index], _cue_index)
+		_cue_index += 1
+	_update()
+	if elapsed >= DURATION:
+		_done = true
+		_child.hide()
+		_mum.hide()
+		_dad.hide()
+		finished.emit()
+
+func _update() -> void:
+	var t := elapsed
+	var approach := smoothstep(0.0, 5.0, t)
+	var leave := smoothstep(24.7, 30.0, t)
+	var child_pos := _path([HALL, Vector3(3.85, 0, -3.35), CHILD_SEAT], approach)
+	if t >= 24.7:
+		child_pos = _path([CHILD_SEAT, Vector3(3.85, 0, -3.35), Vector3(2.9, 0, -1.7)], leave)
+		child_pos = child_pos.lerp(HALL, smoothstep(31.5, 32.0, t))
+	var sit_child := smoothstep(3.8, 5.0, t) * (1.0 - smoothstep(24.7, 25.5, t))
+	var child_yaw := lerpf(-0.55, 0.0, smoothstep(2.5, 4.7, t))
+	child_yaw = lerpf(child_yaw, PI, smoothstep(24.7, 26.0, t))
+	var child_walk := smoothstep(0.0, 0.5, t) * (1.0 - smoothstep(3.7, 4.6, t))
+	child_walk += smoothstep(25.2, 25.7, t) * (1.0 - smoothstep(29.0, 30.0, t))
+	_place(_child, child_pos, child_yaw, sit_child, child_walk, t)
+	var adults_leave := smoothstep(25.0, 29.7, t)
+	var mum_pos := _path([MUM_SEAT, Vector3(1.35, 0, -5.6), Vector3(1.35, 0, -2.5), Vector3(2.30, 0, -0.85)], adults_leave)
+	var dad_pos := _path([DAD_SEAT, Vector3(3.95, 0, -5.7), Vector3(4.12, 0, -2.5), Vector3(3.60, 0, -0.85)], adults_leave)
+	var departure := smoothstep(30.7, 32.0, t)
+	mum_pos = mum_pos.lerp(Vector3(2.70, 0, 0.75), departure)
+	dad_pos = dad_pos.lerp(Vector3(3.08, 0, 1.20), smoothstep(30.9, 32.0, t))
+	_mum.visible = t < 31.95
+	_dad.visible = t < 32.0
+	var adult_yaw := lerpf(PI, 0.0, smoothstep(25.0, 26.2, t))
+	var adult_walk := smoothstep(25.4, 25.9, t) * (1.0 - smoothstep(28.8, 29.7, t))
+	_place(_mum, mum_pos, adult_yaw, 1.0 - smoothstep(25, 25.8, t), adult_walk, t)
+	_place(_dad, dad_pos, adult_yaw, 1.0 - smoothstep(25, 25.8, t), adult_walk, t + 0.22)
+	# Three attempts diminish in amplitude. The adults keep their attention on the map.
+	var attempt := 0.0
+	attempt_count = 0
+	for i in 3:
+		var at: float = [8.0, 11.7, 15.7][i]
+		if t >= at:
+			attempt_count = i + 1
+		attempt += (1.0 - i * 0.25) * smoothstep(at, at + 0.7, t) * (1.0 - smoothstep(at + 1.7, at + 2.5, t))
+	var joke := smoothstep(5.1, 5.8, t) * (1.0 - smoothstep(7.1, 7.7, t))
+	var point := Vector3(2.68, 0.79, -4.91)
+	if t < 10.5:
+		var to_window := smoothstep(8.8, 9.4, t) * (1.0 - smoothstep(9.9, 10.5, t))
+		point = point.lerp(Vector3(4.2, 1.3, -2.0), to_window)
+	elif t < 15.5:
+		point.x += 0.025 * sin((t - 11.7) * 15.0)
+	else:
+		point = _child.position + Vector3(0.17, 1.35, -0.15)
+	_aim(_child, "hand_r", point, attempt * 0.92)
+	_aim(_child, "hand_l", Vector3(3.30, 0.82, -4.64), joke)
+	_turn(_child, "head", Vector3.UP, -0.45 * attempt + 0.15 * sin(t * 2.0) * joke)
+	var play := smoothstep(6.8, 8.2, t) * (1.0 - smoothstep(19.0, 21.0, t))
+	var stroke := sin(t * 2.0) * play
+	_aim(_mum, "hand_r", TABLE + Vector3(-0.22 + stroke * 0.28, 0.04 + absf(stroke) * 0.34, -0.05), 0.7 * (1.0 - adults_leave))
+	_aim(_dad, "hand_l", TABLE + Vector3(0.18 - stroke * 0.27, 0.07 + absf(stroke) * 0.33, -0.05), 0.6 * (1.0 - adults_leave))
+	var write := smoothstep(21.0, 21.5, t) * (1.0 - smoothstep(24.4, 24.8, t))
+	_aim(_mum, "hand_l", Vector3(2.55 + 0.035 * sin(t * 9), 0.79, -4.93), write)
+	_turn(_mum, "head", Vector3.UP, 0.55 * sin(t * 2.0) * (1.0 - adults_leave))
+	_turn(_dad, "head", Vector3.UP, -0.55 * sin(t * 2.0) * (1.0 - adults_leave))
+	# Mum writes, folds the same sheet, carries it and leaves it inside the door.
+	var fold := smoothstep(24.0, 24.7, t)
+	var carry := smoothstep(24.7, 29.4, t)
+	note_on_door = t >= 29.4
+	var base := Vector3(2.40, 0.748, -4.95)
+	var carried := base.lerp(mum_pos + Vector3(0.12, 0.99, -0.12), smoothstep(24.4, 25.4, t))
+	carried = carried.lerp(DOOR_NOTE, smoothstep(28.5, 29.4, t))
+	_opening.stage.close_door(1.0 - smoothstep(30.7, 31.3, t) + smoothstep(31.7, 32.0, t))
+	_note.position = carried
+	_note.rotation = Vector3(-PI * 0.5 * smoothstep(28.5, 29.4, t), 0, 0)
+	if t >= 29.4:
+		var hinge: Node3D = _opening.stage.door_hinge
+		var on_door := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), DOOR_NOTE)
+		var closed_hinge := Transform3D(Basis.IDENTITY, Vector3(3.59, 0.02, 0))
+		_note.global_transform = hinge.global_transform * closed_hinge.affine_inverse() * on_door
+	_panels[0].position = Vector3(0.099, 0, 0)
+	_panels[1].position = Vector3(0.099, 0, 0)
+	_panels[2].position = Vector3(0.198, 0, 0)
+	_panels[0].rotation.z = PI * fold
+	_panels[0].position.y = -0.002 * fold
+	_panels[2].rotation.z = -PI * fold
+	_panels[2].position.y = -0.004 * fold
+	for i in _drawing.size():
+		_drawing[i].visible = t >= 21.4 + 1.6 * float(i) / maxf(1.0, float(_drawing.size()))
+	_wrapper_fold.rotation.x = -0.95 * smoothstep(18.8, 20.5, t)
+	# Brief affectionate goodbye, with the child remaining in the hall.
+	var goodbye := smoothstep(29.4, 30.1, t) * (1.0 - smoothstep(30.7, 31.4, t))
+	_turn(_mum, "head", Vector3.RIGHT, -0.32 * goodbye)
+	_turn(_mum, "spine_02", Vector3.RIGHT, -0.22 * goodbye)
+	_aim(_mum, "hand_r", child_pos + Vector3(-0.1, 1.25, 0), goodbye * 0.55)
+	_aim(_dad, "hand_r", child_pos + Vector3(0, 1.25, 0), goodbye * 0.9)
+	_camera(t)
+
+func _path(points: Array, u: float) -> Vector3:
+	var total := 0.0
+	for i in range(1, points.size()):
+		total += (points[i] as Vector3).distance_to(points[i - 1])
+	var d := total * clampf(u, 0, 1)
+	for i in range(1, points.size()):
+		var a: Vector3 = points[i - 1]
+		var b: Vector3 = points[i]
+		var length := a.distance_to(b)
+		if d <= length and length > 0.0001:
+			return a.lerp(b, d / length)
+		d -= length
+	return points[-1]
+
+func _place(actor: Node3D, pos: Vector3, yaw: float, seated: float, walk: float, t: float) -> void:
+	actor.position = pos
+	actor.rotation.y = yaw
+	var rig: Skeleton3D = _rigs.get(actor)
+	if rig == null:
+		return
+	rig.reset_bone_poses()
+	if walk > 0 and WALK.length > 0:
+		var sample := fmod(t * 1.3, WALK.length)
+		for track in WALK.get_track_count():
+			if WALK.track_get_type(track) != Animation.TYPE_ROTATION_3D:
+				continue
+			var idx := rig.find_bone(str(WALK.track_get_path(track)).get_slice(":", 1))
+			if idx >= 0:
+				rig.set_bone_pose_rotation(idx, rig.get_bone_pose_rotation(idx).slerp(WALK.rotation_track_interpolate(track, sample), walk))
+	for track in SIT.get_track_count():
+		if SIT.track_get_type(track) != Animation.TYPE_ROTATION_3D:
+			continue
+		var idx := rig.find_bone(str(SIT.track_get_path(track)).get_slice(":", 1))
+		if idx >= 0:
+			var rest := rig.get_bone_pose_rotation(idx)
+			rig.set_bone_pose_rotation(idx, rest.slerp(SIT.rotation_track_interpolate(track, 0), seated))
+
+func _turn(actor: Node3D, bone: String, axis: Vector3, angle: float) -> void:
+	var rig: Skeleton3D = _rigs.get(actor)
+	if rig == null:
+		return
+	var idx := rig.find_bone(bone)
+	if idx < 0:
+		return
+	var global_rest := rig.get_bone_global_rest(idx).basis.get_rotation_quaternion()
+	rig.set_bone_pose_rotation(idx, rig.get_bone_pose_rotation(idx) * Quaternion((global_rest.inverse() * axis).normalized(), angle))
+
+# Aim the forearm and upper arm toward a visible point on the table or child.
+func _aim(actor: Node3D, hand: String, target: Vector3, weight: float) -> void:
+	var rig: Skeleton3D = _rigs.get(actor)
+	if rig == null or weight <= 0:
+		return
+	var side := "_r" if hand.ends_with("_r") else "_l"
+	var end := rig.find_bone(hand)
+	if end < 0:
+		return
+	var local_target := rig.global_transform.affine_inverse() * target
+	for bone in ["upperarm" + side, "lowerarm" + side, "upperarm" + side, "lowerarm" + side]:
+		var idx := rig.find_bone(bone)
+		if idx < 0:
+			continue
+		var pose := rig.get_bone_global_pose(idx)
+		var origin := pose.origin
+		var tip := rig.get_bone_global_pose(end).origin
+		var from := (tip - origin).normalized()
+		var to := (local_target - origin).normalized()
+		if from.length_squared() < 0.5 or to.length_squared() < 0.5:
+			continue
+		var q := Quaternion(from, to)
+		var basis := pose.basis.orthonormalized().get_rotation_quaternion()
+		var correction := basis.inverse() * q * basis
+		var rotation := rig.get_bone_pose_rotation(idx)
+		rig.set_bone_pose_rotation(idx, rotation * Quaternion.IDENTITY.slerp(correction, weight))
+
+func _camera(t: float) -> void:
+	var cam: Camera3D = _opening.sequence_camera
+	var pos := Vector3(4.55, 1.25, -3.12)
+	var focus := Vector3(2.55, 1.03, -4.95)
+	if t < 5:
+		pos = Vector3(4.55, 1.15, -1.65).lerp(pos, smoothstep(0, 5, t))
+	elif t < 8:
+		pos = Vector3(4.55, 1.18, -3.12)
+		focus = Vector3(3.0, 1.04, -4.25)
+	elif t < 20:
+		pos = Vector3(0.45, 1.30, -3.75)
+		focus = Vector3(2.55, 1.02, -4.95)
+	elif t < 24.7:
+		pos = Vector3(2.55, 1.28, -4.52)
+		focus = TABLE
+	elif t < 29.4:
+		pos = Vector3(0.65, 1.35, -2.55)
+		focus = _mum.position + Vector3.UP * 1.0
+	else:
+		pos = Vector3(0.80, 1.45, -2.55)
+		focus = Vector3(3.0, 1.04, -0.55)
+	cam.global_position = pos
+	cam.look_at(focus, Vector3.UP)
+	cam.near = 0.045
+	cam.fov = 68 if t < 20 or t >= 24.7 else 22
+	cam.make_current()
+
+func _exit_tree() -> void:
+	for item in _old_settings:
+		if is_instance_valid(item):
+			item.show()

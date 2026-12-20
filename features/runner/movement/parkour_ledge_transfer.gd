@@ -23,6 +23,13 @@ const TWO_HAND_CATCH_BUFFER_MIN_PROGRESS := 0.70
 const TWO_HAND_CATCH_BUFFER_SECONDS := 0.10
 const MANUAL_CATCH_ARRIVAL_GRACE_SECONDS := 0.08
 const LAUNCH_INPUT_DEADZONE := 0.35
+## Up and Down hops between stacked ledges on one wall face.
+const CLIMB_HOP_MIN_RISE := 0.22
+const CLIMB_HOP_MAX_RISE := 1.10
+const CLIMB_HOP_COLUMN_INSET := 0.07
+const CLIMB_HOP_LATERAL_STEPS: Array[float] = [0.0, -0.12, 0.12, -0.24, 0.24, -0.36, 0.36, -0.48, 0.48]
+const CLIMB_HOP_UP_ARC := 0.10
+const CLIMB_HOP_DOWN_ARC := 0.04
 
 enum Phase { NONE, PRELOAD, PUSH, CATCH }
 
@@ -33,6 +40,8 @@ var committed: bool = false
 var direction_world: Vector3 = Vector3.ZERO
 var lead_limb: int = -1
 var catch_hand_count := 0
+## +1 while hopping to a ledge above, -1 to a ledge below, 0 for sideways transfers.
+var vertical_sign := 0.0
 var _launch_input_sign := 0.0
 var _hand_separation := 0.28
 
@@ -60,6 +69,8 @@ var _requested_catch_hand_count := 0
 var _two_hand_catch_buffer_time := 0.0
 var _arrival_catch_grace_remaining := -1.0
 var _arrival_catch_grace_velocity: Vector3 = Vector3.ZERO
+var _auto_catch := false
+var _climb_hop_last_lead := 0
 
 
 func reset() -> void:
@@ -95,6 +106,8 @@ func reset() -> void:
 	_two_hand_catch_buffer_time = 0.0
 	_arrival_catch_grace_remaining = -1.0
 	_arrival_catch_grace_velocity = Vector3.ZERO
+	vertical_sign = 0.0
+	_auto_catch = false
 
 
 func tick_direction_buffer(delta: float) -> void:
@@ -257,6 +270,108 @@ func find_best_target(
 	return {}
 
 
+## Finds the nearest ledge straight above (`vertical_dir` 1) or below (-1) the source grip
+## on the same wall face, close enough to the side for both hands to land on it.
+func find_climb_hop_target(
+	runner: CharacterBody3D,
+	source_edge: Vector3,
+	source_normal: Vector3,
+	vertical_dir: float,
+	feet_for_edge: Callable,
+	segment_clear: Callable,
+	hand_separation: float = 0.28
+) -> Dictionary:
+	_runner = runner
+	_hand_separation = maxf(hand_separation, 0.10)
+	var outward := source_normal.slide(Vector3.UP).normalized()
+	if outward.is_zero_approx() or is_zero_approx(vertical_dir):
+		return {}
+	var tangent := Vector3.UP.cross(outward).normalized()
+	var space := runner.get_world_3d().direct_space_state
+	var exclude: Array[RID] = [runner.get_rid()]
+	var arc := CLIMB_HOP_UP_ARC if vertical_dir > 0.0 else CLIMB_HOP_DOWN_ARC
+	var best := {}
+	var best_score := INF
+	for lateral in CLIMB_HOP_LATERAL_STEPS:
+		var column := source_edge + tangent * lateral - outward * CLIMB_HOP_COLUMN_INSET
+		var top := _climb_hop_top(space, exclude, column, source_edge.y, vertical_dir)
+		if top.is_empty():
+			continue
+		var top_y: float = top["y"]
+		var support := top["support"] as Node3D
+		var score := absf(top_y - source_edge.y) + absf(lateral) * 0.8
+		if score >= best_score:
+			continue
+		var face_y := top_y - 0.05
+		var face_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			Vector3(column.x, face_y, column.z) + outward * 0.50,
+			Vector3(column.x, face_y, column.z) - outward * 0.12,
+			WORLD_MASK, exclude
+		))
+		if face_hit.is_empty() or face_hit["collider"] != support:
+			continue
+		var normal := (face_hit["normal"] as Vector3).slide(Vector3.UP).normalized()
+		if normal.dot(outward) < 0.85:
+			continue
+		var wall_point: Vector3 = face_hit["position"]
+		var edge := Vector3(wall_point.x, top_y, wall_point.z)
+		if not _both_hand_contacts_live_for(edge, normal, support):
+			continue
+		var feet: Vector3 = feet_for_edge.call(edge, normal)
+		if not _path_is_clear(runner.global_position, feet, outward, normal, arc, segment_clear):
+			continue
+		best_score = score
+		best = {
+			"edge": edge,
+			"normal": normal,
+			"support": support,
+			"local_edge": support.to_local(edge),
+			"local_normal": _normal_to_local(support, normal),
+			"feet": feet,
+			"score": score,
+		}
+	return best
+
+
+func _climb_hop_top(
+	space: PhysicsDirectSpaceState3D, exclude: Array[RID], column: Vector3,
+	source_y: float, vertical_dir: float
+) -> Dictionary:
+	var top_hit := {}
+	if vertical_dir > 0.0:
+		# Rise to the underside of the nearest hold, then read its top from just above.
+		var under := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			Vector3(column.x, source_y + 0.16, column.z),
+			Vector3(column.x, source_y + CLIMB_HOP_MAX_RISE, column.z),
+			WORLD_MASK, exclude
+		))
+		if under.is_empty():
+			return {}
+		var bottom_y: float = (under["position"] as Vector3).y
+		top_hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			Vector3(column.x, bottom_y + 0.40, column.z),
+			Vector3(column.x, bottom_y - 0.01, column.z),
+			WORLD_MASK, exclude
+		))
+		if top_hit.is_empty() or top_hit["collider"] != under["collider"]:
+			return {}
+	else:
+		top_hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			Vector3(column.x, source_y - 0.18, column.z),
+			Vector3(column.x, source_y - CLIMB_HOP_MAX_RISE, column.z),
+			WORLD_MASK, exclude
+		))
+		if top_hit.is_empty():
+			return {}
+	if (top_hit["normal"] as Vector3).y < 0.65 or not top_hit["collider"] is Node3D:
+		return {}
+	var top_y: float = (top_hit["position"] as Vector3).y
+	var rise := (top_y - source_y) * signf(vertical_dir)
+	if rise < CLIMB_HOP_MIN_RISE or rise > CLIMB_HOP_MAX_RISE:
+		return {}
+	return {"y": top_y, "support": top_hit["collider"]}
+
+
 func begin(
 	runner: CharacterBody3D,
 	source_support: Node3D,
@@ -266,7 +381,8 @@ func begin(
 	target: Dictionary,
 	direction: Vector3,
 	launch_input_sign: float = 0.0,
-	hand_separation: float = 0.28
+	hand_separation: float = 0.28,
+	climb_hop_dir: float = 0.0
 ) -> bool:
 	if runner == null or target.is_empty() or not is_instance_valid(source_support):
 		return false
@@ -281,11 +397,12 @@ func begin(
 	_target_support = target.get("support") as Node3D
 	_target_local_edge = target["local_edge"]
 	_target_local_normal = target["local_normal"]
-	direction_world = direction.slide(Vector3.UP).normalized()
-	if not is_instance_valid(_target_support) or direction_world.is_zero_approx():
+	vertical_sign = signf(climb_hop_dir)
+	direction_world = Vector3.ZERO if vertical_sign != 0.0 else direction.slide(Vector3.UP).normalized()
+	if not is_instance_valid(_target_support) \
+			or (direction_world.is_zero_approx() and vertical_sign == 0.0):
 		reset()
 		return false
-	lead_limb = 1 if direction_world.dot(runner.global_basis.x) >= 0.0 else 0
 	_launch_input_sign = signf(launch_input_sign)
 	_hand_separation = maxf(hand_separation, 0.10)
 
@@ -293,9 +410,25 @@ func begin(
 	var target_normal := _resolve_target_normal()
 	var planar_distance := source_edge.distance_to(target_edge)
 	var height_delta := target_edge.y - source_edge.y
-	_arc_height = clampf(0.38 + planar_distance * 0.17 + maxf(height_delta, 0.0) * 0.20, 0.48, 1.28)
-	_preload_duration = lerpf(PRELOAD_MIN, PRELOAD_MAX, clampf(planar_distance / MAX_RANGE, 0.0, 1.0))
-	_flight_duration = clampf(0.25 + planar_distance * 0.085 + absf(height_delta) * 0.035, 0.32, 0.76)
+	if vertical_sign != 0.0:
+		# Lead with the hand on the side the new grip sits; alternate when it is
+		# straight above or below so a long climb reads hand over hand.
+		var lateral := (target_edge - source_edge).dot(runner.global_basis.x)
+		if absf(lateral) > 0.04:
+			lead_limb = 1 if lateral > 0.0 else 0
+		else:
+			lead_limb = 1 - _climb_hop_last_lead
+		_climb_hop_last_lead = lead_limb
+		_arc_height = CLIMB_HOP_UP_ARC if vertical_sign > 0.0 else CLIMB_HOP_DOWN_ARC
+		_preload_duration = 0.12 if vertical_sign > 0.0 else 0.08
+		_flight_duration = clampf(0.30 + absf(height_delta) * 0.16, 0.34, 0.50)
+		_auto_catch = true
+	else:
+		lead_limb = 1 if direction_world.dot(runner.global_basis.x) >= 0.0 else 0
+		_arc_height = clampf(0.38 + planar_distance * 0.17 + maxf(height_delta, 0.0) * 0.20, 0.48, 1.28)
+		_preload_duration = lerpf(PRELOAD_MIN, PRELOAD_MAX, clampf(planar_distance / MAX_RANGE, 0.0, 1.0))
+		_flight_duration = clampf(0.25 + planar_distance * 0.085 + absf(height_delta) * 0.035, 0.32, 0.76)
+		_auto_catch = false
 	_elapsed = 0.0
 	progress = 0.0
 	preload_progress = 0.0
@@ -303,7 +436,7 @@ func begin(
 	phase = Phase.PRELOAD
 	_last_live_target_edge = target_edge
 	_last_velocity = direction_world * 3.2 + Vector3.UP * 1.5
-	_requested_catch_hand_count = 0
+	_requested_catch_hand_count = 2 if _auto_catch else 0
 	catch_hand_count = 0
 	_two_hand_catch_buffer_time = 0.0
 	_arrival_catch_grace_remaining = -1.0
@@ -449,8 +582,10 @@ func _advance_flight(delta: float, feet_for_edge: Callable, segment_clear: Calla
 	var close_to_grip := _runner.global_position.distance_to(target_feet) <= MANUAL_CATCH_FINISH_DISTANCE
 	var hand_contacts_live := requested_hand_count == 1 \
 		or (requested_hand_count == 2 and _two_hand_contacts_are_live())
+	# A climb hop closes on its grip only as the body arrives, so the catch never snaps.
+	var catch_progress := 1.0 if _auto_catch else MANUAL_CATCH_MIN_PROGRESS
 	if requested_hand_count > 0 and hand_contacts_live \
-			and progress >= MANUAL_CATCH_MIN_PROGRESS and close_to_grip:
+			and progress >= catch_progress and close_to_grip:
 		_requested_catch_hand_count = 0
 		_two_hand_catch_buffer_time = 0.0
 		_arrival_catch_grace_remaining = -1.0
@@ -657,16 +792,8 @@ func _hand_contact_live_for(edge: Vector3, normal: Vector3, support: Node3D) -> 
 		return false
 	var space := _runner.get_world_3d().direct_space_state
 	var exclude: Array[RID] = [_runner.get_rid()]
-	var wall_y := edge.y - 0.12
-	var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		Vector3(edge.x, wall_y, edge.z) + outward * 0.36,
-		Vector3(edge.x, wall_y, edge.z) - outward * 0.34,
-		WORLD_MASK, exclude
-	))
-	if wall_hit.is_empty() or wall_hit["collider"] != support:
-		return false
-	var wall_normal: Vector3 = (wall_hit["normal"] as Vector3).slide(Vector3.UP).normalized()
-	if wall_normal.dot(outward) < 0.60:
+	var wall_hit := _support_face_hit(space, exclude, edge, outward, support)
+	if wall_hit.is_empty():
 		return false
 	var top_probe: Vector3 = (wall_hit["position"] as Vector3) - outward * 0.10
 	var top_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
@@ -687,16 +814,7 @@ func _validate_target_surface(edge: Vector3, normal: Vector3, support: Node3D) -
 		return false
 	var space := _runner.get_world_3d().direct_space_state
 	var exclude: Array[RID] = [_runner.get_rid()]
-	var wall_y := edge.y - 0.12
-	var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		Vector3(edge.x, wall_y, edge.z) + outward * 0.36,
-		Vector3(edge.x, wall_y, edge.z) - outward * 0.34,
-		WORLD_MASK, exclude
-	))
-	if wall_hit.is_empty() or wall_hit["collider"] != support:
-		return false
-	var wall_normal: Vector3 = (wall_hit["normal"] as Vector3).slide(Vector3.UP).normalized()
-	if wall_normal.dot(outward) < 0.60:
+	if _support_face_hit(space, exclude, edge, outward, support).is_empty():
 		return false
 	var top_probe := edge - outward * 0.10
 	var top_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
@@ -707,6 +825,27 @@ func _validate_target_surface(edge: Vector3, normal: Vector3, support: Node3D) -
 	return not top_hit.is_empty() and top_hit["collider"] == support \
 		and (top_hit["normal"] as Vector3).y >= 0.65 \
 		and absf((top_hit["position"] as Vector3).y - edge.y) <= 0.12
+
+
+## Finds the support's outward face under `edge`. Thick holds are read 12 cm down;
+## thin lips such as a roof deck are read 4 cm down.
+func _support_face_hit(
+	space: PhysicsDirectSpaceState3D, exclude: Array[RID], edge: Vector3,
+	outward: Vector3, support: Node3D
+) -> Dictionary:
+	for depth: float in [0.12, 0.04]:
+		var wall_y := edge.y - depth
+		var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			Vector3(edge.x, wall_y, edge.z) + outward * 0.36,
+			Vector3(edge.x, wall_y, edge.z) - outward * 0.34,
+			WORLD_MASK, exclude
+		))
+		if wall_hit.is_empty() or wall_hit["collider"] != support:
+			continue
+		var wall_normal: Vector3 = (wall_hit["normal"] as Vector3).slide(Vector3.UP).normalized()
+		if wall_normal.dot(outward) >= 0.60:
+			return wall_hit
+	return {}
 
 
 func _support_is_live(support: Variant, edge: Vector3, normal: Vector3) -> bool:
