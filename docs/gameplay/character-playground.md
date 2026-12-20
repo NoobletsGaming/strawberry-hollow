@@ -107,10 +107,15 @@ and vertical walls through the generic `ShTraversalController` pipeline (driving
   and taller or deeper ledges trigger a two-hand pull-up **Mantle** onto the top
   surface. Blocked top clearance, steep surfaces, or unlandable tops safely
   reject and keep ordinary movement control.
-- **Ledge Catch, Hang, Shimmy & Climb-Up (Zone 2: `LedgeFlat_180`)** — Jump
-  toward a higher reachable ledge to catch and hang with two-hand contact. Steer
-  left or right along the edge to **Shimmy**, press **Jump** (or steer forward)
-  to **Climb Up**, or press **Slide** (or steer away) to drop cleanly.
+- **Ledge Catch, Hang, Shimmy & Climb-Up (Zone 2: `LedgeFlat_180`, and
+  `LedgeGripLips`: the 15° `LedgeSlope_15` and the 8 cm `LedgeStep_8cm`)** —
+  Jump toward a higher reachable ledge to catch and hang with two-hand contact.
+  Each hand grips the lip directly under it, so on a sloped or stepped lip one
+  hand sits lower than the other, and the lower hand catches a moment first.
+  Steer left or right along the edge to **Shimmy** hand over hand: one hand
+  stays planted while the other lifts and re-grips further along. Press
+  **Jump** (or steer forward) to **Climb Up**, or press **Slide** (or steer
+  away) to drop cleanly.
 - **Wall Run & Wall Kick (Zone 2: `WallRun_Left1`, `WallRun_Right1`,
   `WallRun_LandingPad`)** — Jump alongside a tall vertical wall at running speed
   while steering forward along it to latch into a **Wall Run**. Press **Jump**

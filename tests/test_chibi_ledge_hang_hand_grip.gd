@@ -2,7 +2,8 @@ extends "res://tests/sandboxed_test.gd"
 ## #270 New Chibi ledge-hang hand grip. Measures, per hand, how far the
 ## post-IK palm contact sits from the real lip directly under that hand, on a
 ## flat lip, a laterally sloped lip and a stepped lip, while hanging and while
-## shimmying. Also records when each hand locks.
+## shimmying. Also records when each hand locks. The lips are the New Chibi
+## Gym's `LedgeFlat_180` and `LedgeGripLips` (`LedgeSlope_15`, `LedgeStep_8cm`).
 ##
 ## Holding: each palm stays within MAX_GAP_CM of the lip under it, never over
 ## air, and an uneven lip catches the lower hand first, at least
@@ -14,10 +15,7 @@ const GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
 const HANDS: Array[StringName] = [
 	ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND
 ]
-const FIXTURE_ORIGIN := Vector3(60.0, 0.0, 2.0)
-const LEDGE_SIZE := Vector3(4.5, 1.65, 2.5)
-const SLOPE_DEGREES := 15.0
-const STEP_HEIGHT := 0.08
+const LIPS := "Zone2_WallRunAndLedges/LedgeGripLips"
 const HOLD_FRAMES := 24
 const SHIMMY_FRAMES := 90
 const MIN_SHIMMY_STEPS := 4
@@ -31,7 +29,6 @@ var _traversal: ShTraversalController
 var _receiver: ShPoseReceiver
 var _modifier: ShPoseModifier3D
 var _failures := 0
-var _fixture_root: Node3D
 var _collision_layer := 1
 
 ## Per-hand trace for the case being measured.
@@ -70,60 +67,27 @@ func _run() -> void:
 	var flat := _gym.get_node_or_null("Zone2_WallRunAndLedges/LedgeFlat_180") as StaticBody3D
 	if _check(flat != null, "LedgeFlat_180 exists"):
 		_collision_layer = flat.collision_layer
-		await _measure_case("flat", flat)
-	_build_fixtures()
-	await _step(2)
-	await _measure_case("slope15", _fixture_root.get_node("Slope") as Node3D)
-	await _measure_case("step8cm", _fixture_root.get_node("StepHigh") as Node3D)
+		await _measure_case("flat", flat, flat.global_position.z)
+	var slope := _gym.get_node_or_null(LIPS + "/LedgeSlope_15") as Node3D
+	if _check(slope != null, "Gym LedgeSlope_15 exists"):
+		await _measure_case("slope15", slope, slope.global_position.z)
+	var step := _gym.get_node_or_null(LIPS + "/LedgeStep_8cm") as Node3D
+	if _check(step != null, "Gym LedgeStep_8cm exists"):
+		# Hang on the seam between the low and high halves.
+		await _measure_case("step8cm", step.get_node("High") as Node3D, step.global_position.z)
 
 	print("=== #270 LEDGE HANG HAND GRIP BASELINE: %d failures ===" % _failures)
 	quit(1 if _failures > 0 else 0)
 
 
-func _build_fixtures() -> void:
-	_fixture_root = Node3D.new()
-	_fixture_root.name = "Issue270Fixtures"
-	_gym.add_child(_fixture_root)
-	_add_box("Floor", Vector3(30.0, 1.0, 30.0),
-		Transform3D(Basis.IDENTITY, FIXTURE_ORIGIN + Vector3(0.0, -0.5, 4.0)))
-	# Lip slopes along the hand line (Z); its front face (+X) stays vertical.
-	var tilt := Basis(Vector3.RIGHT, deg_to_rad(SLOPE_DEGREES))
-	var slope_center_y := LEDGE_SIZE.y - (LEDGE_SIZE.y * 0.5) * cos(deg_to_rad(SLOPE_DEGREES))
-	_add_box("Slope", LEDGE_SIZE, Transform3D(tilt, FIXTURE_ORIGIN + Vector3(0.0, slope_center_y, 0.0)))
-	# Two flat halves 8 cm apart in height, seam on the hang centre line.
-	var half := Vector3(LEDGE_SIZE.x, LEDGE_SIZE.y, LEDGE_SIZE.z * 0.5)
-	var step_z := FIXTURE_ORIGIN.z + 8.0
-	_add_box("StepLow", half, Transform3D(Basis.IDENTITY,
-		Vector3(FIXTURE_ORIGIN.x, half.y * 0.5, step_z + half.z * 0.5)))
-	var high := half + Vector3(0.0, STEP_HEIGHT, 0.0)
-	_add_box("StepHigh", high, Transform3D(Basis.IDENTITY,
-		Vector3(FIXTURE_ORIGIN.x, high.y * 0.5, step_z - half.z * 0.5)))
-
-
-func _add_box(box_name: String, size: Vector3, xform: Transform3D) -> void:
-	var body := StaticBody3D.new()
-	body.name = box_name
-	body.collision_layer = _collision_layer
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	shape.shape = box
-	body.add_child(shape)
-	_fixture_root.add_child(body)
-	body.global_transform = xform
-
-
-func _measure_case(label: String, ledge: Node3D) -> void:
+func _measure_case(label: String, ledge: Node3D, lateral_z: float) -> void:
 	_phase = ""
 	_trace = {}
 	_lock_frames = {}
 	_hang_frame = -1
 	_steps = []
 	_travel = 0.0
-	# Approach from +X, 2.25 m out, on the hang centre line of the stepped pair.
-	var lateral_z := ledge.global_position.z
-	if label == "step8cm":
-		lateral_z = FIXTURE_ORIGIN.z + 8.0
+	# Approach from +X, 2.25 m out, at lateral_z along the lip.
 	# Same run-up as the existing LedgeFlat_180 hang routes.
 	var start := Vector3(ledge.global_position.x + 2.25, 0.0, lateral_z)
 	_actor.clear_intent()

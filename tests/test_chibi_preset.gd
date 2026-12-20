@@ -35,7 +35,7 @@ const SWIM_CLIPS: Dictionary = {
 	&"Swim_Fwd": &"ual", &"Swim_Idle": &"ual",
 	&"SurfaceSwim": &"native", &"TreadWater": &"native",
 }
-const EXPECTED_LOCAL_CLIP_COUNT := 50 # 24 gait loops, 6 base clips, 8 accents, and 12 optional pose clips.
+const EXPECTED_LOCAL_CLIP_COUNT := 51 # 24 gait loops, 6 base clips, 8 accents, and 13 optional pose clips (incl. LedgeHang).
 
 var _failed := false
 

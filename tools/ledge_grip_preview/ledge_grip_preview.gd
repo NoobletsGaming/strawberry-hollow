@@ -1,7 +1,9 @@
 extends SceneTree
-## #270 playable preview: the New Chibi Gym with a 15° sloped lip and an 8 cm
-## stepped lip placed beside the spawn, so ledge-hang hand grips can be tried
-## by hand. Launch through tools/launch.gd (see README.md).
+## #270 playable preview: the New Chibi Gym's ledge grip lips (a 15° sloped
+## lip and an 8 cm stepped lip, `Zone2_WallRunAndLedges/LedgeGripLips`) and
+## LedgeFlat_180, so ledge-hang hand grips can be tried by hand. Launch through
+## tools/launch.gd. --capture=<dir> saves hang and shimmy shots; --probe and
+## --probe-shimmy log hand orientation and hand steps headlessly.
 ##
 ## F5 sloped lip, F6 stepped lip, F7 LedgeFlat_180: put Chibi 0.6 m in front
 ## of that lip, facing it. Then hold W and press Jump to catch.
@@ -9,18 +11,16 @@ extends SceneTree
 
 const GYM := preload("res://levels/rooftop_gym/rooftop_gym_new_chibi.tscn")
 const LEDGE_SIZE := Vector3(4.5, 1.65, 2.5)
-const SLOPE_DEGREES := 15.0
-const STEP_HEIGHT := 0.08
 ## Run-up from the lip face: close enough that a standing jump catches it.
 const START_GAP := 0.6
-## Clear, flat ground east of the spawn (Player is at 0, 0.1, 6); found with --scan.
-const SLOPE_AT := Vector3(7.5, 0.0, 5.0)
-const STEP_AT := Vector3(7.5, 0.0, 10.0)
+const LIPS := "Zone2_WallRunAndLedges/LedgeGripLips"
+## Ground-level centres of the sloped and stepped lips, read from the gym.
+var _slope_at := Vector3.ZERO
+var _step_at := Vector3.ZERO
 
 var _gym: Node3D
 var _player: ChibiPlayer
 var _chibi: ShCharacter3D
-var _layer := 1
 var _slow := false
 
 
@@ -34,50 +34,20 @@ func _run() -> void:
 	await process_frame
 	_player = _gym.get_node_or_null("Player") as ChibiPlayer
 	_chibi = _player.chibi if _player != null else null
-	var flat := _gym.get_node_or_null("Zone2_WallRunAndLedges/LedgeFlat_180") as StaticBody3D
-	if flat != null:
-		_layer = flat.collision_layer
+	_slope_at = (_gym.get_node(LIPS + "/LedgeSlope_15") as Node3D).global_position * Vector3(1, 0, 1)
+	_step_at = (_gym.get_node(LIPS + "/LedgeStep_8cm") as Node3D).global_position * Vector3(1, 0, 1)
 	var tc := _chibi.get_node("TraversalController") as ShTraversalController
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--drop="):
 			tc.ledge_hang_feet_drop = float(arg.trim_prefix("--drop="))
 		if arg.begins_with("--wall="):
 			tc.ledge_hang_wall_distance = float(arg.trim_prefix("--wall="))
-	if "--check" in OS.get_cmdline_user_args():
-		await physics_frame
-		quit(_check_site())
-		return
-	if "--clips" in OS.get_cmdline_user_args():
-		var presenter := _chibi.get_node("AnimationPresenter") as ChibiAnimationPresenter
-		var player := presenter.animation_player
-		var hits := []
-		for n in player.get_animation_list():
-			if String(n).to_lower().contains("ledge") or String(n).to_lower().contains("shimmy") \
-					or String(n).to_lower().contains("climb") or String(n).to_lower().contains("hang"):
-				hits.append("%s (%.2fs)" % [n, player.get_animation(n).length])
-		print("clips: %s" % [hits])
-		var ual := ResourceLoader.load("res://assets/characters/animations/chibi_ual_library.tres") as AnimationLibrary
-		var ual_hits := []
-		if ual != null:
-			for n in ual.get_animation_list():
-				if String(n).to_lower().contains("climb") or String(n).to_lower().contains("hang") or String(n).to_lower().contains("ledge"):
-					ual_hits.append("%s (%.2fs)" % [n, ual.get_animation(n).length])
-		print("ual: %s" % [ual_hits])
-		var sk := (_chibi.get_node("AnimationPresenter") as ChibiAnimationPresenter).pose_modifier.get_skeleton()
-		var bones := []
-		for i in sk.get_bone_count():
-			bones.append(sk.get_bone_name(i))
-		print("bones: %s" % [bones])
-		quit(0)
-		return
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="):
-			_build()
 			await _capture(arg.trim_prefix("--capture="))
 			quit(0)
 			return
 	if "--probe-shimmy" in OS.get_cmdline_user_args():
-		_build()
 		await _probe_shimmy()
 		quit(0)
 		return
@@ -85,81 +55,12 @@ func _run() -> void:
 		await _probe_hang()
 		quit(0)
 		return
-	if "--scan" in OS.get_cmdline_user_args():
-		await physics_frame
-		_scan()
-		quit(0)
-		return
-	_build()
 	var keys := _Keys.new()
 	keys.preview = self
 	keys.process_mode = Node.PROCESS_MODE_ALWAYS
 	root.add_child(keys)
 	print("#270 preview: F5 sloped lip, F6 stepped lip, F7 flat lip, F8 slow motion. Hold W + Jump to catch, A/D to shimmy.")
-	_go(SLOPE_AT)
-
-
-func _build() -> void:
-	var group := Node3D.new()
-	group.name = "Issue270PreviewLips"
-	_gym.add_child(group)
-	var tilt := Basis(Vector3.RIGHT, deg_to_rad(SLOPE_DEGREES))
-	var slope_y := LEDGE_SIZE.y - (LEDGE_SIZE.y * 0.5) * cos(deg_to_rad(SLOPE_DEGREES))
-	_box(group, "Slope", LEDGE_SIZE, Transform3D(tilt, SLOPE_AT + Vector3(0.0, slope_y, 0.0)),
-		Color(0.86, 0.72, 0.55))
-	var half := Vector3(LEDGE_SIZE.x, LEDGE_SIZE.y, LEDGE_SIZE.z * 0.5)
-	_box(group, "StepLow", half, Transform3D(Basis.IDENTITY,
-		STEP_AT + Vector3(0.0, half.y * 0.5, half.z * 0.5)), Color(0.62, 0.78, 0.86))
-	var high := half + Vector3(0.0, STEP_HEIGHT, 0.0)
-	_box(group, "StepHigh", high, Transform3D(Basis.IDENTITY,
-		STEP_AT + Vector3(0.0, high.y * 0.5, -half.z * 0.5)), Color(0.48, 0.64, 0.76))
-
-
-func _box(parent: Node3D, box_name: String, size: Vector3, xform: Transform3D, color: Color) -> void:
-	var body := StaticBody3D.new()
-	body.name = box_name
-	body.collision_layer = _layer
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	shape.shape = box
-	body.add_child(shape)
-	var mesh := MeshInstance3D.new()
-	var box_mesh := BoxMesh.new()
-	box_mesh.size = size
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	box_mesh.material = material
-	mesh.mesh = box_mesh
-	body.add_child(mesh)
-	parent.add_child(body)
-	body.global_transform = xform
-
-
-## Headless site check: lips must not overlap the Gym and starts need floor.
-func _check_site() -> int:
-	var space := _chibi.get_world_3d().direct_space_state
-	var bad := 0
-	for at: Vector3 in [SLOPE_AT, STEP_AT]:
-		var query := PhysicsShapeQueryParameters3D.new()
-		var box := BoxShape3D.new()
-		box.size = LEDGE_SIZE + Vector3(0.6, -0.2, 0.6)
-		query.shape = box
-		query.transform = Transform3D(Basis.IDENTITY, at + Vector3(0.0, LEDGE_SIZE.y * 0.5 + 0.15, 0.0))
-		query.collision_mask = 0xFFFFFFFF
-		query.exclude = [_chibi.get_rid()]
-		var hits := space.intersect_shape(query, 8)
-		for hit in hits:
-			print("overlap at %s: %s" % [at, (hit["collider"] as Node).get_path()])
-			bad += 1
-		for x: float in [at.x - 2.0, at.x, at.x + LEDGE_SIZE.x * 0.5 + 2.25]:
-			var ray := PhysicsRayQueryParameters3D.create(Vector3(x, 2.0, at.z), Vector3(x, -1.0, at.z))
-			var floor_hit := space.intersect_ray(ray)
-			if floor_hit.is_empty() or absf(float(floor_hit["position"].y)) > 0.12:
-				print("no flat floor at x=%.2f z=%.2f: %s" % [x, at.z, floor_hit.get("position")])
-				bad += 1
-	print("site check: %d problems" % bad)
-	return 1 if bad > 0 else 0
+	_go(_slope_at)
 
 
 ## Headless: catch LedgeFlat_180 and log hand orientation for 12 s of hanging.
@@ -254,8 +155,8 @@ func _capture(out_dir: String) -> void:
 	var camera := Camera3D.new()
 	camera.fov = 40.0
 	root.add_child(camera)
-	var lip := Vector3(SLOPE_AT.x + LEDGE_SIZE.x * 0.5, 1.65, SLOPE_AT.z)
-	_go(SLOPE_AT)
+	var lip := Vector3(_slope_at.x + LEDGE_SIZE.x * 0.5, 1.65, _slope_at.z)
+	_go(_slope_at)
 	for _i in 10:
 		await physics_frame
 	for frame in 70:
@@ -312,7 +213,7 @@ func _shoot(camera: Camera3D, focus: Vector3, views: Dictionary, out_dir: String
 func _probe_shimmy() -> void:
 	_player.set_controls_enabled(false)
 	var tc := _chibi.get_node("TraversalController") as ShTraversalController
-	_go(SLOPE_AT)
+	_go(_slope_at)
 	for _i in 10:
 		await physics_frame
 	for frame in 70:
@@ -335,37 +236,6 @@ func _probe_shimmy() -> void:
 	_chibi.clear_intent()
 
 
-func _site_clear(at: Vector3) -> bool:
-	var space := _chibi.get_world_3d().direct_space_state
-	var query := PhysicsShapeQueryParameters3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(LEDGE_SIZE.x + 5.5, LEDGE_SIZE.y, LEDGE_SIZE.z + 1.0)
-	query.shape = box
-	query.transform = Transform3D(Basis.IDENTITY, at + Vector3(1.5, LEDGE_SIZE.y * 0.5 + 0.15, 0.0))
-	query.collision_mask = 0xFFFFFFFF
-	query.exclude = [_chibi.get_rid()]
-	if not space.intersect_shape(query, 1).is_empty():
-		return false
-	for x: float in [at.x - 2.0, at.x, at.x + LEDGE_SIZE.x * 0.5 + 2.25, at.x + LEDGE_SIZE.x * 0.5 + 4.0]:
-		for dz: float in [-1.3, 0.0, 1.3]:
-			var ray := PhysicsRayQueryParameters3D.create(Vector3(x, 2.0, at.z + dz), Vector3(x, -1.0, at.z + dz))
-			var hit := space.intersect_ray(ray)
-			if hit.is_empty() or absf(float(hit["position"].y)) > 0.12:
-				return false
-	return true
-
-
-func _scan() -> void:
-	var found := []
-	for xi in range(-12, 13):
-		for zi in range(-12, 13):
-			var at := Vector3(xi * 2.5, 0.0, zi * 2.5)
-			if _site_clear(at) and _site_clear(at + Vector3(0.0, 0.0, 5.0)):
-				found.append(at)
-	found.sort_custom(func(a, b): return a.distance_to(Vector3(0, 0, 6)) < b.distance_to(Vector3(0, 0, 6)))
-	print("clear pairs nearest spawn: %s" % [found.slice(0, 8)])
-
-
 ## Stand START_GAP east of the lip's front face, on its centre line, facing west.
 func _go(lip_at: Vector3) -> void:
 	if _chibi == null:
@@ -386,9 +256,9 @@ func _toggle_slow() -> void:
 func _on_key(keycode: Key) -> void:
 	match keycode:
 		KEY_F5:
-			_go(SLOPE_AT)
+			_go(_slope_at)
 		KEY_F6:
-			_go(STEP_AT)
+			_go(_step_at)
 		KEY_F7:
 			var flat := _gym.get_node_or_null("Zone2_WallRunAndLedges/LedgeFlat_180") as Node3D
 			if flat != null:
