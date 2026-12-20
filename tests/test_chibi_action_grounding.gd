@@ -17,6 +17,8 @@ func _run() -> void:
 	for slope in [0.0, 0.1, -0.1, 20.0, -20.0]:
 		for roll in [false, true]:
 			await _case(slope, roll, false)
+	for slope in [0.0, -20.0]:
+		await _case(slope, true, false, 5.5)
 	await _case(0.0, false, true)
 	await _case(0.0, true, true)
 	print("=== CHIBI ACTION GROUNDING: %s ===" % ("FAIL" if _failed else "PASS"))
@@ -43,7 +45,9 @@ func _test_action_pose_contract() -> void:
 				action.update(state, 1.0 / 60.0, normal, Vector3.ZERO, 0.85, 0.8)
 			_check(action.is_active(), "supported action activates")
 			var height := action.apply_pose(skeleton, record)
-			_check(is_finite(height) and absf(height) <= ActionGrounding.MAX_HEIGHT_ADJUST + 0.0001,
+			var lower_bound := -ActionGrounding.MAX_ROLL_DROP if roll else -ActionGrounding.MAX_HEIGHT_ADJUST
+			_check(is_finite(height) and height >= lower_bound - 0.0001
+				and height <= ActionGrounding.MAX_HEIGHT_ADJUST + 0.0001,
 				"action height stays bounded")
 			var expected_bone := skeleton.find_bone("spine_01" if roll else "calf_l")
 			_check(_has_rotation(calls, expected_bone), "action bends the intended joints")
@@ -74,7 +78,7 @@ func _has_rotation(calls: Array[Dictionary], bone: int) -> bool:
 	return false
 
 
-func _case(slope: float, roll: bool, interrupt: bool) -> void:
+func _case(slope: float, roll: bool, interrupt: bool, jump_speed := 7.0) -> void:
 	var fixture := Node3D.new()
 	root.add_child(fixture)
 	var floor := StaticBody3D.new()
@@ -91,7 +95,7 @@ func _case(slope: float, roll: bool, interrupt: bool) -> void:
 		var actor := CHIBI.instantiate() as ShCharacter3D
 		actor.collision_layer = 0
 		fixture.add_child(actor)
-		actor.jump_velocity = 7.0 if roll else 5.5
+		actor.jump_velocity = jump_speed if roll else 5.5
 		actors.append(actor)
 	var presenter := actors[0].get_node("AnimationPresenter") as ChibiAnimationPresenter
 	var control := actors[1].get_node("AnimationPresenter") as ChibiAnimationPresenter
@@ -103,7 +107,11 @@ func _case(slope: float, roll: bool, interrupt: bool) -> void:
 		presenter.pose_modifier.modification_processed.connect(func() -> void:
 			var state := actors[0].snapshot()
 			if state.sliding or state.rolling:
-				samples.append(probe.measure(floor))
+				samples.append({
+					"skin": probe.measure(floor),
+					"height": presenter._accessory_motion._action_grounding._height_shift,
+					"tick": Engine.get_physics_frames(),
+				})
 		)
 	var starts: Array[Vector3] = [Vector3(-2, 0.06, 0), Vector3(2, 0.06, 0)]
 	for i in 2:
@@ -170,23 +178,46 @@ func _check_skin_contacts(samples: Array[Dictionary], roll: bool, slope: float) 
 	var head := INF
 	var shoe := INF
 	var back := INF
+	var belly := INF
+	var hand := INF
+	var largest_air_gap := 0.0
+	var largest_height_step := 0.0
+	var previous_height := 0.0
+	var previous_tick := -1
 	var slide_support: Array[float] = []
 	for sample in samples:
-		var a: float = sample["back" if roll else "belly"].clearance_m
-		var b: float = sample["shoulder" if roll else "forearm"].clearance_m
+		var skin: Dictionary = sample.skin
+		var a: float = skin["back" if roll else "belly"].clearance_m
+		var b: float = skin["shoulder" if roll else "forearm"].clearance_m
 		support = minf(support, minf(a, b))
-		head = minf(head, sample.head.clearance_m)
-		shoe = minf(shoe, sample.shoe.clearance_m)
-		back = minf(back, sample.back.clearance_m)
+		head = minf(head, skin.head.clearance_m)
+		shoe = minf(shoe, skin.shoe.clearance_m)
+		back = minf(back, skin.back.clearance_m)
+		belly = minf(belly, skin.belly.clearance_m)
+		hand = minf(hand, skin.hand.clearance_m)
+		var nearest := INF
+		for region: Dictionary in skin.values():
+			nearest = minf(nearest, region.clearance_m)
+		largest_air_gap = maxf(largest_air_gap, nearest)
+		if previous_tick >= 0:
+			var ticks_elapsed := maxi(1, int(sample.tick) - previous_tick)
+			largest_height_step = maxf(largest_height_step,
+				absf(float(sample.height) - previous_height) / ticks_elapsed)
+		previous_height = sample.height
+		previous_tick = sample.tick
 		slide_support.append(minf(a, b))
 	_check(head > 0.0, "head clears support on %.0f degree slope" % slope)
 	_check(shoe >= -0.02, "shoes stay within action clearance tolerance on %.0f degree slope" % slope)
 	_check(back >= -0.02, "back stays within action clearance tolerance on %.0f degree slope" % slope)
 	if roll:
+		_check(hand >= -0.02, "rolling hands clear support on %.0f degree slope" % slope)
+		_check(largest_air_gap <= 0.14, "roll stays close to support on %.0f degree slope" % slope)
+		_check(largest_height_step <= 0.14, "roll pelvis changes smoothly on %.0f degree slope" % slope)
 		_check(support <= 0.06 and support >= -0.06,
 			"roll reaches back or shoulder support on %.0f degree slope" % slope)
 	else:
 		slide_support.sort()
+		_check(belly >= -0.01, "sliding belly clears support on %.0f degree slope" % slope)
 		_check(support >= -0.04 and slide_support[slide_support.size() / 2] <= 0.05,
 			"slide settles onto belly or forearm on %.0f degree slope" % slope)
 
