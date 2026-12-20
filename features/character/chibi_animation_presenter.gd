@@ -4,6 +4,8 @@ extends Node
 ## Poses the rig from resolved motion. The motor owns all collision and root movement.
 
 const ChibiStrideStateScript := preload("res://features/character/chibi_stride_state.gd")
+const ChibiWalkContact := preload("res://features/character/chibi_walk_contact.gd")
+const ChibiJogContact := preload("res://features/character/chibi_jog_contact.gd")
 const ChibiAccessoryMotionScript := preload("res://features/character/chibi_accessory_motion.gd")
 const HeroFaceScript := preload("res://features/character/hero_face.gd")
 const ChibiSlothMountScript := preload("res://features/character/chibi_sloth_mount.gd")
@@ -14,6 +16,9 @@ const WALK_SPEED := 1.8
 const JOG_SPEED := 3.2
 const RUN_SPEED := 4.8
 const IDLE_BLEND_SPEED := 0.16
+const GAIT_BLEND_RESPONSE := 12.0
+const WALK_JOG_CLEARANCE := 0.026
+const JOG_RUN_CLEARANCE := 0.032
 const GAIT_DECELERATION := 30.0
 const AIRBORNE_SPEED_EPSILON := 0.02
 const LAND_BLEND_OUT_SECONDS := 0.46
@@ -31,6 +36,7 @@ const FRONTAL_WALL_DOT := 0.94
 const TRAVEL_BANK_MAX := deg_to_rad(18.0)
 const START_LOAD_MAX := deg_to_rad(9.0)
 const BRAKE_RECOVERY_MAX := deg_to_rad(6.0)
+const BRAKE_PRESENTATION_SECONDS := 0.20
 const DIRECTION_CHANGE_THRESHOLD := deg_to_rad(12.0)
 const DIRECTION_BLEND_PHASES := 0.25
 const REST_BEFORE_PUSH := 0.18
@@ -43,6 +49,7 @@ const CUT_PUSH_SECONDS := 0.20
 const CUT_COOLDOWN_SECONDS := 0.34
 const CUT_PLANT_WEIGHT := 0.64
 const CUT_PUSH_WEIGHT := 0.36
+const CUT_RELEASE_SECONDS := 0.06
 const UAL_PELVIS_LIFT_M := 0.064
 const UAL_MAX_RATE := 2.0
 const NATIVE_RUN_CYCLE_METRES := 1.52448
@@ -187,10 +194,9 @@ const ACTION_CLIP_NAMES: Array[StringName] = [
 	&"Brake_L", &"Brake_R", &"Push_L", &"Push_R",
 ]
 const ACTION_STATES: Array[StringName] = [
-	&"Brake_L", &"Brake_R", &"Push_L", &"Push_R",
+	&"Push_L", &"Push_R",
 ]
 const TRANSIENT_ACTION_SECONDS: Dictionary = {
-	&"Brake_L": 0.20, &"Brake_R": 0.20,
 	&"Push_L": 0.20, &"Push_R": 0.20,
 }
 
@@ -249,14 +255,20 @@ var _has_snapshot := false
 var _was_grounded := false
 var _resolved_speed := 0.0
 var _gait_speed := 0.0
+var _gait_clearance := 0.0
 var _previous_world_velocity := Vector3.ZERO
 var _previous_world_intent := Vector3.ZERO
 var _action_start_intent := Vector3.ZERO
 var _brake_latched := false
+var _brake_elapsed := -1.0
+var _brake_gait_weight := 0.0
+var _brake_recovering := false
 var _rest_seconds := 1.0
 var _cut_elapsed := 0.0
 var _cut_cooldown := 0.0
 var _cut_overlay_nodes: Dictionary = {}
+var _cut_release_weights: Dictionary = {}
+var _cut_release_elapsed := 0.0
 var cut_accent_side: StringName = &""
 var cut_accent_stage: StringName = &""
 var cut_accent_serial := 0
@@ -430,6 +442,7 @@ func get_tuft_emotion() -> String:
 
 
 func _on_motion_updated(state: ShCharacterSnapshot) -> void:
+	_gait_clearance = 0.0
 	var delta := get_physics_process_delta_time()
 	if delta <= 0.0:
 		delta = 1.0 / 60.0
@@ -476,6 +489,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_land_elapsed = 0.0
 		_action_elapsed = 0.0
 		_brake_latched = false
+		_clear_brake_presentation()
 		_rest_seconds = 1.0
 		_previous_world_velocity = Vector3.ZERO
 		_previous_world_intent = Vector3.ZERO
@@ -559,6 +573,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		if face_travel:
 			_accessory_motion.torso_lean = _travel_lean(state, visible_yaw_delta / delta, delta)
 	if _accessory_motion != null and _accessory_motion.traversal_kind == &"ledge_hang":
+		_clear_brake_presentation()
 		_accessory_motion.torso_lean = Vector2.ZERO
 		if _ground_foot_sensor != null and pose_receiver != null:
 			_ground_foot_sensor.clear(pose_receiver)
@@ -571,6 +586,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_advance_animation_tree(delta)
 		return
 	if _accessory_motion != null and _accessory_motion.traversal_kind == &"wall_run":
+		_clear_brake_presentation()
 		_accessory_motion.torso_lean = Vector2.ZERO
 		if _ground_foot_sensor != null and pose_receiver != null:
 			_ground_foot_sensor.clear(pose_receiver)
@@ -587,7 +603,10 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_advance_animation_tree(delta)
 		return
 	_resolved_speed = state.speed
-	_set_locomotion_parameters(state.speed, delta if state.grounded else 0.0)
+	# The outgoing gait remains visible during the jump crossfade. Keep its
+	# last grounded weights until the character lands, as with stride phase.
+	if state.grounded and not state.just_jumped:
+		_set_locomotion_parameters(state.speed, delta, state.local_intent.length_squared() > 0.0025)
 	_set_direction(direction, _stride_state.phase_total, state.speed)
 	_set_phase(_stride_state.phase)
 	if _ground_foot_sensor != null and _pose_modifier != null and _skeleton != null:
@@ -694,6 +713,14 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		else:
 			_request_state(&"Locomotion")
 
+	_update_brake_presentation(state, current_world_intent, previous_speed, delta)
+	if state.grounded and not state.sliding and not state.rolling \
+			and state.local_intent.length_squared() > 0.0025 \
+			and _requested_state == &"Locomotion" and _current_state() == &"Locomotion" \
+			and _brake_elapsed < 0.0 and not _balance_pose_active \
+			and _hang_pose_mode.is_empty() and _swing_pose_mode.is_empty() \
+			and not _aerial_flip_active and not external_control:
+		_gait_clearance = _forward_gait_clearance()
 	_was_grounded = state.grounded
 	_previous_world_velocity = current_world_velocity
 	_previous_world_intent = current_world_intent
@@ -849,6 +876,10 @@ func _copy_animation(
 		_lift_ual_pelvis(clip)
 		if String(local_name).begins_with("Jog_"):
 			_fit_jog_arms(clip, local_name)
+		if local_name == &"Jog_Fwd":
+			ChibiJogContact.fit(clip, float(_clip_contact_phase[local_name]))
+	if source_type == &"practice" and local_name == &"Walk_Fwd" and not already_prepared:
+		ChibiWalkContact.fit(clip)
 	_strip_root_bone_tracks(clip)
 	clip.loop_mode = Animation.LOOP_LINEAR if local_name in LOOPING_CLIPS else Animation.LOOP_NONE
 	clip.resource_name = String(local_name)
@@ -900,11 +931,15 @@ func _lift_ual_pelvis(clip: Animation) -> void:
 				clip.track_set_key_value(track_index, key_index, value)
 
 
-func _set_locomotion_parameters(speed: float, delta := 0.0) -> void:
-	# Reversals can cross two gait boundaries in two ticks. Let the swing
-	# foot finish the transition while actual travel still drives phase.
+func _set_locomotion_parameters(speed: float, delta := 0.0, has_intent := true) -> void:
+	# The motor can cross a gait boundary in a few ticks. Ease the pose
+	# weights in both directions while resolved travel continues to drive phase.
 	var resolved := clampf(speed, 0.0, RUN_SPEED)
-	if delta > 0.0 and resolved > 0.0:
+	if delta > 0.0 and resolved > 0.0 and has_intent:
+		_gait_speed = lerpf(_gait_speed, resolved, 1.0 - exp(-GAIT_BLEND_RESPONSE * delta))
+		if absf(_gait_speed - resolved) < 0.0001:
+			_gait_speed = resolved
+	elif delta > 0.0 and resolved > 0.0:
 		_gait_speed = maxf(resolved, _gait_speed - GAIT_DECELERATION * delta)
 	else:
 		_gait_speed = resolved
@@ -919,6 +954,18 @@ func _set_locomotion_parameters(speed: float, delta := 0.0) -> void:
 	animation_tree.set(
 		"parameters/Locomotion/IdleBlend/blend_amount",
 		clampf(resolved / IDLE_BLEND_SPEED, 0.0, 1.0)
+	)
+
+
+func _forward_gait_clearance() -> float:
+	# Intermediate forward poses can lower the sole between the authored gaits.
+	# Keep the correction zero at each authored speed and outside forward travel.
+	var forward := smoothstep(0.8, 0.99, _display_direction.dot(Vector2.DOWN))
+	var walk_jog := clampf(inverse_lerp(WALK_SPEED, JOG_SPEED, _gait_speed), 0.0, 1.0)
+	var jog_run := clampf(inverse_lerp(JOG_SPEED, RUN_SPEED, _gait_speed), 0.0, 1.0)
+	return forward * (
+		WALK_JOG_CLEARANCE * pow(sin(PI * walk_jog), 2.0)
+		+ JOG_RUN_CLEARANCE * pow(sin(PI * jog_run), 2.0)
 	)
 
 
@@ -1136,7 +1183,7 @@ func _choose_transient_action(
 			and state.speed < previous_speed - 0.04 \
 			and _stride_state.braking > 0.035 \
 			and current_world_intent.length() < 0.05:
-		return StringName("Brake_" + side) if local_animation_library.has_animation(StringName("Brake_" + side)) else &""
+		return &"Brake"
 	if rested and forward_start and current_world_intent.length() > 0.05 \
 			and previous_speed < 0.10 and state.speed > 0.03 \
 			and state.local_travel.length() > 0.002:
@@ -1148,6 +1195,7 @@ func _update_cut_accent(
 	state: ShCharacterSnapshot, intent: Vector3, delta: float
 ) -> void:
 	_cut_cooldown = maxf(_cut_cooldown - delta, 0.0)
+	_update_cut_release(delta)
 	if not state.grounded or state.sliding or state.rolling or _balance_pose_active \
 			or not _hang_pose_mode.is_empty() or not _swing_pose_mode.is_empty() \
 			or _aerial_flip_active or intent.length() < 0.05:
@@ -1159,7 +1207,7 @@ func _update_cut_accent(
 		and _previous_world_velocity.normalized().dot(heading) < CUT_TRAVEL_DOT
 	if not cut_accent_stage.is_empty():
 		if redirect or state.speed < 0.001:
-			_abort_cut_overlays()
+			_abort_cut_overlays(true)
 			return
 		_cut_elapsed += delta
 		if _cut_elapsed >= CUT_PLANT_SECONDS + CUT_PUSH_SECONDS:
@@ -1205,14 +1253,51 @@ func _sample_cut_pose(action: String, progress: float, strength: float) -> void:
 		animation_tree.set(path + "Seek/seek_request", progress * float(_clip_lengths[key]))
 
 
-func _abort_cut_overlays() -> void:
+func _abort_cut_overlays(smooth_release := false) -> void:
+	if not smooth_release:
+		for key: StringName in _cut_release_weights:
+			var path: String = _cut_overlay_nodes[key]
+			animation_tree.set(path + "Blend/blend_amount", 0.0)
+		_cut_release_weights.clear()
 	if cut_accent_side.is_empty():
 		return
-	_sample_cut_pose("Plant", 0.0, 0.0)
-	_sample_cut_pose("Push", 0.0, 0.0)
+	if smooth_release:
+		# Hold the sampled poses while their weights fall away. A second
+		# redirect can arrive at the peak of the first plant.
+		_cut_release_weights.clear()
+		_cut_release_elapsed = 0.0
+		for action in ["Plant", "Push"]:
+			var key := StringName(action + "_" + String(cut_accent_side))
+			var path: String = _cut_overlay_nodes[key]
+			var weight := float(animation_tree.get(path + "Blend/blend_amount"))
+			if weight > 0.0:
+				var progress := clampf(_cut_elapsed / (CUT_PLANT_SECONDS * 1.5), 0.0, 1.0) \
+					if action == "Plant" else clampf((_cut_elapsed - CUT_PLANT_SECONDS) / CUT_PUSH_SECONDS, 0.0, 1.0)
+				_cut_release_weights[key] = {
+					"weight": weight, "seek": progress * float(_clip_lengths[key])
+				}
+				animation_tree.set(path + "Seek/seek_request", float(_cut_release_weights[key]["seek"]))
+	else:
+		_sample_cut_pose("Plant", 0.0, 0.0)
+		_sample_cut_pose("Push", 0.0, 0.0)
 	cut_accent_stage = &""
 	cut_accent_side = &""
 	_cut_elapsed = 0.0
+
+
+func _update_cut_release(delta: float) -> void:
+	if _cut_release_weights.is_empty():
+		return
+	_cut_release_elapsed += delta
+	var remaining := 1.0 - smoothstep(0.0, CUT_RELEASE_SECONDS, _cut_release_elapsed)
+	for key: StringName in _cut_release_weights:
+		var path: String = _cut_overlay_nodes[key]
+		var sample: Dictionary = _cut_release_weights[key]
+		animation_tree.set(path + "Blend/blend_amount", float(sample["weight"]) * remaining)
+		if remaining > 0.0:
+			animation_tree.set(path + "Seek/seek_request", float(sample["seek"]))
+	if remaining <= 0.0:
+		_cut_release_weights.clear()
 
 
 func _should_interrupt_action(
@@ -1224,9 +1309,6 @@ func _should_interrupt_action(
 	var intent_released := current_world_intent.length() < 0.05
 	var intent_changed := not intent_released and _action_start_intent.length() > 0.05 \
 		and _action_start_intent.normalized().dot(current_world_intent.normalized()) < 0.4
-	if String(current).begins_with("Brake_"):
-		# A stop animation is allowed to finish after the player releases input.
-		return intent_changed or state.speed > previous_speed + 0.04
 	if String(current).begins_with("Push_"):
 		return intent_released or intent_changed or state.speed <= previous_speed
 	return intent_released
@@ -1251,9 +1333,51 @@ func _to_world_vector(local_vector: Vector2, facing: Vector3) -> Vector3:
 func _request_action(state_name: StringName, start_intent: Vector3) -> void:
 	_action_elapsed = 0.0
 	_action_start_intent = start_intent
-	if String(state_name).begins_with("Brake_"):
+	if state_name == &"Brake":
 		_brake_latched = true
+		_brake_elapsed = 0.0
+		_brake_gait_weight = 1.0
+		_brake_recovering = false
+		if _current_state() != &"Locomotion":
+			_playback.start(&"Locomotion", false)
+			_requested_state = &"Locomotion"
+		return
 	_request_state(state_name)
+
+
+func _update_brake_presentation(
+	state: ShCharacterSnapshot, intent: Vector3, previous_speed: float, delta: float
+) -> void:
+	if _brake_elapsed < 0.0:
+		return
+	if not state.grounded or state.sliding or state.rolling or _current_state() != &"Locomotion" \
+			or _balance_pose_active or not _hang_pose_mode.is_empty() or not _swing_pose_mode.is_empty():
+		_clear_brake_presentation()
+		return
+	if intent.length() > 0.05 or state.speed > previous_speed + 0.04:
+		_brake_recovering = true
+	if _brake_recovering:
+		var target := clampf(state.speed / IDLE_BLEND_SPEED, 0.0, 1.0)
+		_brake_gait_weight = move_toward(_brake_gait_weight, target, 20.0 * delta)
+		animation_tree.set("parameters/Locomotion/IdleBlend/blend_amount", _brake_gait_weight)
+		if is_equal_approx(_brake_gait_weight, target):
+			_clear_brake_presentation()
+		return
+	var progress := clampf(_brake_elapsed / BRAKE_PRESENTATION_SECONDS, 0.0, 1.0)
+	if progress >= 1.0:
+		_clear_brake_presentation()
+		return
+	# Keep the outgoing contact visible as travel ends, then settle into idle.
+	# The motor and gait phase remain entirely driven by resolved movement.
+	_brake_gait_weight = 1.0 - smoothstep(0.0, 1.0, progress)
+	animation_tree.set("parameters/Locomotion/IdleBlend/blend_amount", _brake_gait_weight)
+	_brake_elapsed += delta
+
+
+func _clear_brake_presentation() -> void:
+	_brake_elapsed = -1.0
+	_brake_gait_weight = 0.0
+	_brake_recovering = false
 
 
 func _advance_animation_tree(delta: float) -> void:
@@ -1284,6 +1408,7 @@ func _apply_weight_visuals(delta: float) -> void:
 		visual_pivot.position = _base_pivot_position
 		_pivot_override_active = false
 	if face_travel:
+		visual_pivot.position.y = _base_pivot_position.y + _gait_clearance
 		return
 	var target_pitch: float = _stride_state.lean.y * MAX_LEAN_RADIANS
 	var target_roll: float = _stride_state.lean.x * MAX_LEAN_RADIANS
@@ -1293,7 +1418,7 @@ func _apply_weight_visuals(delta: float) -> void:
 	visual_pivot.rotation.z = lerpf(visual_pivot.rotation.z, _base_pivot_rotation.z + target_roll, blend)
 	visual_pivot.position = _base_pivot_position + Vector3(
 		_stride_state.support * 0.025,
-		-absf(_stride_state.support) * 0.015,
+		-absf(_stride_state.support) * 0.015 + _gait_clearance,
 		0.0
 	)
 
