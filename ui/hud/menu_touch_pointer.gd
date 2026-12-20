@@ -1,6 +1,8 @@
 extends RefCounted
 
 ## Gameplay uses raw touch input. Menus forward one finger to their native GUI controls.
+const FORWARDED_META := &"menu_touch_pointer_forwarded"
+
 var _touch_index := -1
 
 
@@ -11,8 +13,12 @@ func reset(viewport: Viewport) -> void:
 	var release := InputEventMouseButton.new()
 	release.button_index = MOUSE_BUTTON_LEFT
 	release.canceled = true
-	release.device = InputEvent.DEVICE_ID_EMULATION
+	release.set_meta(FORWARDED_META, true)
 	viewport.push_input(release, true)
+
+
+static func is_forwarded_event(event: InputEvent) -> bool:
+	return bool(event.get_meta(FORWARDED_META, false))
 
 
 func forward(viewport: Viewport, event: InputEvent) -> void:
@@ -44,5 +50,5 @@ func forward(viewport: Viewport, event: InputEvent) -> void:
 
 func _send_touch_pointer(viewport: Viewport, event: InputEventMouse) -> void:
 	viewport.set_input_as_handled()
-	event.device = InputEvent.DEVICE_ID_EMULATION
+	event.set_meta(FORWARDED_META, true)
 	viewport.push_input(event, true)

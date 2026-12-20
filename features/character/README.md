@@ -8,7 +8,7 @@ movement intent.
 
 ## Install and run
 
-Use Godot 4.7.2 with the Mobile renderer, `sh_character` 0.6.0, and `sh_fsm` at
+Use Godot 4.8 with the Mobile renderer, `sh_character` 0.6.0, and `sh_fsm` at
 `cda4c6c`. Copy the paths in [`install_manifest.json`](install_manifest.json)
 into the new project, including the `.import` and `.uid` companions. The packed scene
 contains the animated model and its vertex-color materials. No plugin registration, autoload, game level, UI, or

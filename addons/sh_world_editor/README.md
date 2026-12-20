@@ -8,15 +8,16 @@ authority, streaming, lighting presentation, catalog content, and saving.
 
 ## Install and compatibility
 
-Copy `addons/sh_world_editor/` into a Godot 4.7 project. The addon uses only
+Copy `addons/sh_world_editor/` into a Godot 4.8 project. The addon uses only
 Godot's built-in GDScript, 3D nodes, and Controls. It has no plugin, autoload,
 renderer, or external addon dependency. This release is **0.2.0** (`VERSION`);
-the checked project uses Godot 4.7.2 stable.
+the checked project uses Godot 4.8 stable.
 
 No project setting is required. If the host enables **Emulate Touch From Mouse**,
 the session filters the synthetic touch event and consumes it before GUI input,
-so a desktop click does not activate a toolbar control twice. Native touch GUI
-events remain available to buttons and the daylight slider.
+so a desktop click does not activate a toolbar control twice. When mouse-from-touch
+emulation is disabled, touch on a control forwards mouse events to the GUI for
+buttons and the daylight slider.
 
 The public API is in its initial 0.x release. A breaking API change increments
 the minor version until 1.0. After 1.0, breaking API or request-data changes use
@@ -106,8 +107,8 @@ and pause guards in place through `session_closing` and clear them after
   cancels an active preview immediately, even if that contact begins over a
   toolbar control. Captured fingers cannot start or finish a tool action after
   multitouch takes over. All fingers must lift before the next tool press.
-- UI: controls use native screen-touch events; interactive toolbar contacts
-  and registered overlay rectangles are excluded from single-finger camera and
+- UI: interactive toolbar contacts and registered overlay rectangles receive
+  touch through the GUI and are excluded from single-finger camera and
   tool gestures. `add_overlay_control()` attaches a game-owned Control to the
   session's CanvasLayer and registers it for touch, wheel, and world-tool
   isolation. Call `remove_overlay_control()` when the host removes that UI.

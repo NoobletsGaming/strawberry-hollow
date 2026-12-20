@@ -47,21 +47,21 @@ function Get-RequiredEnvironment {
     return $value
 }
 
-function Assert-Sha512 {
+function Assert-Sha256 {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][string]$Expected
     )
-    $actual = (Get-FileHash -LiteralPath $Path -Algorithm SHA512).Hash.ToLowerInvariant()
+    $actual = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actual -cne $Expected) {
-        throw "SHA-512 verification failed for $(Split-Path -Leaf $Path)."
+        throw "SHA-256 verification failed for $(Split-Path -Leaf $Path)."
     }
 }
 
 function Get-GodotExecutable {
     param([Parameter(Mandatory = $true)][string]$Folder)
     $candidate = Get-ChildItem -LiteralPath $Folder -File -Filter '*win64*exe' -Recurse |
-        Where-Object { $_.Name -match '^Godot_v4\.7\.2-stable_win64(?:_console)?\.exe$' } |
+        Where-Object { $_.Name -match '^Godot_v4\.8-stable_win64(?:_console)?\.exe$' } |
         Sort-Object { if ($_.Name -like '*_console.exe') { 0 } else { 1 } } |
         Select-Object -First 1
     if (-not $candidate) {
@@ -202,20 +202,20 @@ switch ($Mode) {
 
     'InstallGodot' {
         $runnerTemp = Get-RequiredEnvironment -Name 'RUNNER_TEMP'
-        $godotRoot = Join-Path $runnerTemp 'godot-4.7.2'
+        $godotRoot = Join-Path $runnerTemp 'godot-4.8'
         $downloadRoot = Join-Path $runnerTemp 'godot-downloads'
-        $templateInstall = Join-Path $env:APPDATA 'Godot/export_templates/4.7.2.stable'
+        $templateInstall = Join-Path $env:APPDATA 'Godot/export_templates/4.8.stable'
         $null = New-Item -Path $downloadRoot -ItemType Directory -Force
         $null = New-Item -Path $templateInstall -ItemType Directory -Force
-        $engineZip = Join-Path $downloadRoot 'Godot_v4.7.2-stable_win64.exe.zip'
-        $templatesTpz = Join-Path $downloadRoot 'Godot_v4.7.2-stable_export_templates.tpz'
-        $releaseBase = 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable'
-        & curl.exe --fail --location --retry 5 --retry-delay 3 --output $engineZip "$releaseBase/Godot_v4.7.2-stable_win64.exe.zip"
-        if ($LASTEXITCODE -ne 0) { throw 'Could not download the official Godot 4.7.2 Windows archive.' }
-        & curl.exe --fail --location --retry 5 --retry-delay 3 --output $templatesTpz "$releaseBase/Godot_v4.7.2-stable_export_templates.tpz"
-        if ($LASTEXITCODE -ne 0) { throw 'Could not download the official Godot 4.7.2 export templates.' }
-        Assert-Sha512 -Path $engineZip -Expected '83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993'
-        Assert-Sha512 -Path $templatesTpz -Expected 'ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079'
+        $engineZip = Join-Path $downloadRoot 'Godot_v4.8-stable_win64.exe.zip'
+        $templatesTpz = Join-Path $downloadRoot 'Godot_v4.8-stable_export_templates.tpz'
+        $releaseBase = 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable'
+        & curl.exe --fail --location --retry 5 --retry-delay 3 --output $engineZip "$releaseBase/Godot_v4.8-stable_win64.exe.zip"
+        if ($LASTEXITCODE -ne 0) { throw 'Could not download the official Godot 4.8 Windows archive.' }
+        & curl.exe --fail --location --retry 5 --retry-delay 3 --output $templatesTpz "$releaseBase/Godot_v4.8-stable_export_templates.tpz"
+        if ($LASTEXITCODE -ne 0) { throw 'Could not download the official Godot 4.8 export templates.' }
+        Assert-Sha256 -Path $engineZip -Expected 'a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001'
+        Assert-Sha256 -Path $templatesTpz -Expected 'b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78'
         if (Test-Path -LiteralPath $godotRoot) { Remove-Item -LiteralPath $godotRoot -Recurse -Force }
         $null = New-Item -Path $godotRoot -ItemType Directory -Force
         Expand-Archive -LiteralPath $engineZip -DestinationPath $godotRoot -Force
@@ -232,11 +232,11 @@ switch ($Mode) {
             Move-Item -LiteralPath $_.FullName -Destination $templateInstall -Force
         }
         $installedVersion = ((& $godotPath --version) -join "`n").Trim()
-        if ($LASTEXITCODE -ne 0 -or $installedVersion -notmatch '^4\.7\.2\.stable') {
-            throw 'The installed Godot executable did not report version 4.7.2.stable.'
+        if ($LASTEXITCODE -ne 0 -or $installedVersion -notmatch '^4\.8\.stable') {
+            throw 'The installed Godot executable did not report version 4.8.stable.'
         }
         Write-OutputValue -Name 'godot_path' -Value $godotPath -Path (Get-RequiredEnvironment -Name 'GITHUB_OUTPUT')
-        Write-Host "Installed Godot 4.7.2 and templates at $templateInstall."
+        Write-Host "Installed Godot 4.8 and templates at $templateInstall."
     }
 
     'InstallSigningKey' {
@@ -331,8 +331,8 @@ switch ($Mode) {
         $commit = Get-RequiredEnvironment -Name 'GITHUB_SHA'
         $godotPath = Get-RequiredEnvironment -Name 'GODOT_PATH'
         $godotVersion = ((& $godotPath --version) -join "`n").Trim()
-        if ($LASTEXITCODE -ne 0 -or $godotVersion -notmatch '^4\.7\.2\.stable') {
-            throw "Expected Godot 4.7.2.stable, got '$godotVersion'."
+        if ($LASTEXITCODE -ne 0 -or $godotVersion -notmatch '^4\.8\.stable') {
+            throw "Expected Godot 4.8.stable, got '$godotVersion'."
         }
 
         $buildRoot = Join-Path $projectRoot 'builds'
@@ -348,7 +348,7 @@ switch ($Mode) {
         $buildInfo = Get-Content -LiteralPath $buildInfoPath -Raw | ConvertFrom-Json
         if ($buildInfo.schema_version -ne 1 -or $buildInfo.target -ne 'windows' -or
             $buildInfo.preset -ne 'Windows Desktop' -or $buildInfo.export_mode -ne 'release' -or
-            $buildInfo.godot_version -notmatch '^4\.7\.2\.stable' -or $buildInfo.git_revision -cne $commit -or
+            $buildInfo.godot_version -notmatch '^4\.8\.stable' -or $buildInfo.git_revision -cne $commit -or
             $buildInfo.git_worktree_dirty -ne $false) {
             throw 'Windows build_info.json failed its release metadata checks.'
         }
@@ -501,7 +501,7 @@ switch ($Mode) {
             'This release includes the Windows desktop release, its build metadata, and the signed Android arm64 debug APK.'
             ''
             "Source commit: $commit"
-            "Godot: 4.7.2 stable"
+            "Godot: 4.8 stable"
             ''
             'Verify downloads with SHA256SUMS.'
         ) -join "`n"

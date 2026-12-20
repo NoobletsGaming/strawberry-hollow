@@ -4,6 +4,7 @@ class_name HudInputHint
 
 signal mode_changed
 enum Mode { KEYBOARD, CONTROLLER, TOUCH }
+const MenuTouchPointer := preload("res://ui/hud/menu_touch_pointer.gd")
 var mode := Mode.KEYBOARD
 
 
@@ -23,7 +24,9 @@ func _input(event: InputEvent) -> void:
 		next = Mode.CONTROLLER
 	elif event is InputEventKey and event.pressed and not event.echo:
 		next = Mode.KEYBOARD
-	elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
+	elif event is InputEventMouseButton and event.pressed \
+			and event.device != InputEvent.DEVICE_ID_EMULATION \
+			and not MenuTouchPointer.is_forwarded_event(event):
 		next = Mode.KEYBOARD
 	use(next)
 

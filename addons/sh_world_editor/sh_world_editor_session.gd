@@ -329,11 +329,9 @@ func set_lighting_preview_state(hour: float, playing: bool) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_open:
+	if not is_open or _forwarding_touch_gui_event:
 		return
 	if _is_emulated(event):
-		if _forwarding_touch_gui_event:
-			return
 		if ((event is InputEventMouseButton or event is InputEventMouseMotion)
 				and Input.emulate_mouse_from_touch):
 			return
@@ -721,7 +719,8 @@ func _forward_touch_gui_motion(position: Vector2, relative: Vector2) -> void:
 	if Input.emulate_mouse_from_touch:
 		return
 	var event := InputEventMouseMotion.new()
-	event.device = InputEvent.DEVICE_ID_EMULATION
+	# Godot 4.8 native Controls ignore DEVICE_ID_EMULATION mouse events.
+	# Use the default device and guard reentrant input while forwarding to GUI.
 	event.position = position
 	event.relative = relative
 	event.button_mask = MOUSE_BUTTON_MASK_LEFT
@@ -749,7 +748,6 @@ func _push_touch_gui_mouse_button(position: Vector2, pressed: bool,
 	if Input.emulate_mouse_from_touch and not force:
 		return
 	var event := InputEventMouseButton.new()
-	event.device = InputEvent.DEVICE_ID_EMULATION
 	event.position = position
 	event.button_index = MOUSE_BUTTON_LEFT
 	event.pressed = pressed

@@ -33,10 +33,10 @@ When adding a gameplay interaction, send the same gameplay request from both lay
 
 The build script’s default `All` target exports Windows release and Android debug. `WindowsDebug` exports the Windows debug build. The build script does not cover macOS yet; export it directly (below). Cross-platform build tooling and CI exports are tracked in [#201](https://github.com/NoobletsGaming/strawberry-hollow/issues/201).
 
-The bug reporter opens in rendered Windows and macOS exports, release or debug, and in a rendered Linux build made from source. It stays off in the editor, in headless runs and on mobile. Press **Alt+B** on Windows and Linux, or **Cmd+B** on macOS. Check both modifier/B release orders: after the opening chord is released, B can be typed in the report notes. On Windows and Linux, also check that mouse look resumes if Alt is released while the dialog is open, and that the cursor stays visible if Alt remains held when it closes. On macOS, check that mouse look resumes after the dialog closes. When several Godot versions are installed, pass the 4.7.2 console executable explicitly. Android exports use the configured Android SDK and Java paths.
+The bug reporter opens in rendered Windows and macOS exports, release or debug, and in a rendered Linux build made from source. It stays off in the editor, in headless runs and on mobile. Press **Alt+B** on Windows and Linux, or **Cmd+B** on macOS. Check both modifier/B release orders: after the opening chord is released, B can be typed in the report notes. On Windows and Linux, also check that mouse look resumes if Alt is released while the dialog is open, and that the cursor stays visible if Alt remains held when it closes. On macOS, check that mouse look resumes after the dialog closes. When several Godot versions are installed, pass the 4.8 console executable explicitly. Android exports use the configured Android SDK and Java paths.
 
 ```powershell
-.\tools\build.ps1 -Target WindowsDebug -GodotPath 'C:\Tools\Godot\Godot_v4.7.2-stable_win64_console.exe'
+.\tools\build.ps1 -Target WindowsDebug -GodotPath 'C:\Tools\Godot\Godot_v4.8-stable_win64_console.exe'
 .\tools\build.ps1 -Target Windows
 .\tools\build.ps1 -Target Android
 ```

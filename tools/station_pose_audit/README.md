@@ -8,7 +8,7 @@ The trampoline route holds Jump for three launches, then moves toward the
 high deck.
 
 Run from the project root through the disposable launcher. The following
-commands use `godot` for the installed Godot 4.7.2 executable.
+commands use `godot` for the installed Godot 4.8 executable.
 
 ```sh
 godot --headless --path . --script res://tools/launch.gd -- -- --headless --fixed-fps 60 --script res://tools/station_pose_audit/station_capture.gd -- --atlas --no-images --receiver=both --output=/tmp/station-audit
