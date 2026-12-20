@@ -1,0 +1,2746 @@
+[gd_scene load_steps=35 format=3]
+
+[sub_resource type="StandardMaterial3D" id="MGrassField"]
+albedo_color = Color(0.4471, 0.5961, 0.3608, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MGrassStripe"]
+albedo_color = Color(0.5059, 0.6431, 0.4078, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MRoad"]
+albedo_color = Color(0.4667, 0.4784, 0.4392, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MRoadEdge"]
+albedo_color = Color(0.6980, 0.6431, 0.5451, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MPath"]
+albedo_color = Color(0.8314, 0.7059, 0.5137, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MTrail"]
+albedo_color = Color(0.7020, 0.5490, 0.3647, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MWater"]
+albedo_color = Color(0.3922, 0.6549, 0.6902, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MShore"]
+albedo_color = Color(0.6667, 0.6078, 0.4627, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MWall"]
+albedo_color = Color(0.9098, 0.7412, 0.5137, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MRoof"]
+albedo_color = Color(0.5843, 0.3451, 0.2863, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MGlass"]
+albedo_color = Color(0.4078, 0.5804, 0.6078, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MDoor"]
+albedo_color = Color(0.5725, 0.3725, 0.2588, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MRose"]
+albedo_color = Color(0.8392, 0.5294, 0.6196, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MRoseLight"]
+albedo_color = Color(0.9294, 0.6706, 0.7216, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MBark"]
+albedo_color = Color(0.4471, 0.3294, 0.2510, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MLeaf"]
+albedo_color = Color(0.3255, 0.4863, 0.2824, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MLeafLight"]
+albedo_color = Color(0.4471, 0.5804, 0.3216, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MLeafDark"]
+albedo_color = Color(0.2667, 0.4196, 0.2667, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MWhite"]
+albedo_color = Color(0.9333, 0.8941, 0.7882, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MFence"]
+albedo_color = Color(0.4235, 0.4667, 0.3647, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MBlue"]
+albedo_color = Color(0.4392, 0.6157, 0.6471, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MClay"]
+albedo_color = Color(0.7843, 0.5529, 0.4392, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MLilac"]
+albedo_color = Color(0.6549, 0.5843, 0.6784, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MCream"]
+albedo_color = Color(0.8745, 0.7804, 0.5922, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MCity"]
+albedo_color = Color(0.6431, 0.6078, 0.5373, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MGold"]
+albedo_color = Color(0.8392, 0.6706, 0.3961, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MBank"]
+albedo_color = Color(0.6118, 0.4667, 0.3059, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MOrange"]
+albedo_color = Color(0.9451, 0.5412, 0.1686, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="MWingEdge"]
+albedo_color = Color(0.5098, 0.2706, 0.1216, 1)
+roughness = 0.85
+
+[sub_resource type="BoxMesh" id="BoxMesh"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="SphereMesh" id="SphereMesh"]
+radius = 0.5
+height = 1.0
+radial_segments = 10
+rings = 5
+
+[sub_resource type="CylinderMesh" id="CylinderMesh"]
+top_radius = 0.5
+bottom_radius = 0.5
+height = 1.0
+radial_segments = 32
+
+[sub_resource type="PrismMesh" id="PrismMesh"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="CylinderShape3D" id="LogShape"]
+radius = 0.6
+height = 5.0
+
+[node name="Survey" type="Node3D"]
+
+[node name="Lake" type="Node3D" parent="."]
+position = Vector3(-112.00000, -1.20000, 0.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="Lake"]
+position = Vector3(0.00000, -0.22000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(94.00000, 0.24000, 90.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MShore")
+
+[node name="Part002" type="MeshInstance3D" parent="Lake"]
+position = Vector3(0.00000, 0.01000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(92.00000, 0.15000, 88.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MWater")
+
+[node name="Pier" type="Node3D" parent="."]
+position = Vector3(-72.00000, 0.00000, 21.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-5.00000, -0.42000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(15.00000, 0.25000, 2.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part002" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-12.00000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part003" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-10.75000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part004" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-9.50000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part005" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-8.25000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part006" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-7.00000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part007" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-5.75000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part008" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-4.50000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part009" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-3.25000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part010" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-2.00000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part011" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-0.75000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part012" type="MeshInstance3D" parent="Pier"]
+position = Vector3(0.50000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part013" type="MeshInstance3D" parent="Pier"]
+position = Vector3(1.75000, -0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.16000, 0.14000, 2.60000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part014" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-11.00000, -0.80000, 1.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.24000, 1.60000, 0.24000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part015" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-11.00000, -0.80000, -1.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.24000, 1.60000, 0.24000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part016" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-4.00000, -0.80000, 1.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.24000, 1.60000, 0.24000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part017" type="MeshInstance3D" parent="Pier"]
+position = Vector3(-4.00000, -0.80000, -1.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.24000, 1.60000, 0.24000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part018" type="MeshInstance3D" parent="Pier"]
+position = Vector3(3.00000, -0.80000, 1.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.24000, 1.60000, 0.24000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part019" type="MeshInstance3D" parent="Pier"]
+position = Vector3(3.00000, -0.80000, -1.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.24000, 1.60000, 0.24000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Creek" type="Node3D" parent="."]
+position = Vector3(0.00000, 0.00000, 0.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="Creek"]
+position = Vector3(-34.50000, -0.79000, 30.50000)
+rotation = Vector3(0.00000, 0.00870, 0.00852)
+scale = Vector3(115.06852, 0.22000, 4.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MShore")
+
+[node name="Part002" type="MeshInstance3D" parent="Creek"]
+position = Vector3(51.00000, -0.12500, 32.50000)
+rotation = Vector3(0.00000, -0.08905, 0.00623)
+scale = Vector3(56.28386, 0.22000, 4.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MShore")
+
+[node name="Part003" type="MeshInstance3D" parent="Creek"]
+position = Vector3(94.00000, 0.17500, 28.50000)
+rotation = Vector3(0.00000, 0.40891, 0.00765)
+scale = Vector3(32.75652, 0.22000, 4.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MShore")
+
+[node name="Part004" type="MeshInstance3D" parent="Creek"]
+position = Vector3(121.00000, 0.42500, 13.00000)
+rotation = Vector3(0.00000, 0.64350, 0.00833)
+scale = Vector3(30.06104, 0.22000, 4.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MShore")
+
+[node name="Part005" type="MeshInstance3D" parent="Creek"]
+position = Vector3(144.00000, 0.62500, -2.00000)
+rotation = Vector3(0.00000, 0.49935, 0.00599)
+scale = Vector3(25.12038, 0.22000, 4.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MShore")
+
+[node name="Part006" type="MeshInstance3D" parent="Creek"]
+position = Vector3(23.00000, -0.30000, 30.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(4.00000, 0.22000, 4.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MShore")
+
+[node name="Part007" type="MeshInstance3D" parent="Creek"]
+position = Vector3(79.00000, 0.05000, 35.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(4.00000, 0.22000, 4.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MShore")
+
+[node name="Part008" type="MeshInstance3D" parent="Creek"]
+position = Vector3(109.00000, 0.30000, 22.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(4.00000, 0.22000, 4.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MShore")
+
+[node name="Part009" type="MeshInstance3D" parent="Creek"]
+position = Vector3(133.00000, 0.55000, 4.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(4.00000, 0.22000, 4.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MShore")
+
+[node name="Part010" type="MeshInstance3D" parent="Creek"]
+position = Vector3(-34.50000, -0.69000, 30.50000)
+rotation = Vector3(0.00000, 0.00870, 0.00852)
+scale = Vector3(115.06852, 0.13000, 2.70000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWater")
+
+[node name="Part011" type="MeshInstance3D" parent="Creek"]
+position = Vector3(51.00000, -0.02500, 32.50000)
+rotation = Vector3(0.00000, -0.08905, 0.00623)
+scale = Vector3(56.28386, 0.13000, 2.70000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWater")
+
+[node name="Part012" type="MeshInstance3D" parent="Creek"]
+position = Vector3(94.00000, 0.27500, 28.50000)
+rotation = Vector3(0.00000, 0.40891, 0.00765)
+scale = Vector3(32.75652, 0.13000, 2.70000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWater")
+
+[node name="Part013" type="MeshInstance3D" parent="Creek"]
+position = Vector3(121.00000, 0.52500, 13.00000)
+rotation = Vector3(0.00000, 0.64350, 0.00833)
+scale = Vector3(30.06104, 0.13000, 2.70000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWater")
+
+[node name="Part014" type="MeshInstance3D" parent="Creek"]
+position = Vector3(144.00000, 0.72500, -2.00000)
+rotation = Vector3(0.00000, 0.49935, 0.00599)
+scale = Vector3(25.12038, 0.13000, 2.70000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWater")
+
+[node name="Part015" type="MeshInstance3D" parent="Creek"]
+position = Vector3(23.00000, -0.20000, 30.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(2.70000, 0.13000, 2.70000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MWater")
+
+[node name="Part016" type="MeshInstance3D" parent="Creek"]
+position = Vector3(79.00000, 0.15000, 35.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(2.70000, 0.13000, 2.70000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MWater")
+
+[node name="Part017" type="MeshInstance3D" parent="Creek"]
+position = Vector3(109.00000, 0.40000, 22.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(2.70000, 0.13000, 2.70000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MWater")
+
+[node name="Part018" type="MeshInstance3D" parent="Creek"]
+position = Vector3(133.00000, 0.65000, 4.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(2.70000, 0.13000, 2.70000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MWater")
+
+[node name="Footbridge" type="Node3D" parent="."]
+position = Vector3(-25.00000, 0.00000, 30.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.00000, 0.20000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.70000, 0.18000, 7.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part002" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.00000, 0.32000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.10000, 0.91000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part003" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.00000, 0.32000, 2.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.10000, 0.91000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part004" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.00000, 0.32000, 1.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.10000, 0.91000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part005" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.00000, 0.32000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.10000, 0.91000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part006" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.00000, 0.32000, -1.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.10000, 0.91000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part007" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.00000, 0.32000, -2.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.10000, 0.91000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part008" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.00000, 0.32000, -3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.10000, 0.91000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part009" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(-0.80000, 1.10000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.10000, 0.12000, 7.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part010" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(-0.80000, 0.73000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.10000, 0.85000, 0.10000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part011" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(-0.80000, 0.73000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.10000, 0.85000, 0.10000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part012" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(-0.80000, 0.73000, -3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.10000, 0.85000, 0.10000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part013" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.80000, 1.10000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.10000, 0.12000, 7.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part014" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.80000, 0.73000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.10000, 0.85000, 0.10000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part015" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.80000, 0.73000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.10000, 0.85000, 0.10000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part016" type="MeshInstance3D" parent="Footbridge"]
+position = Vector3(0.80000, 0.73000, -3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.10000, 0.85000, 0.10000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Street" type="Node3D" parent="."]
+position = Vector3(0.00000, 0.00000, 0.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="Street"]
+position = Vector3(-127.50000, 0.03500, -101.50000)
+rotation = Vector3(0.00000, -0.88760, 0.00000)
+scale = Vector3(55.50367, 0.10000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part002" type="MeshInstance3D" parent="Street"]
+position = Vector3(-97.50000, 0.03500, -65.00000)
+rotation = Vector3(0.00000, -0.87606, 0.00000)
+scale = Vector3(39.11125, 0.10000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part003" type="MeshInstance3D" parent="Street"]
+position = Vector3(-76.00000, 0.03500, -43.50000)
+rotation = Vector3(0.00000, -0.62549, 0.00000)
+scale = Vector3(22.26360, 0.10000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part004" type="MeshInstance3D" parent="Street"]
+position = Vector3(-63.50000, 0.03500, -28.50000)
+rotation = Vector3(0.00000, -1.18019, 0.00000)
+scale = Vector3(18.44478, 0.10000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part005" type="MeshInstance3D" parent="Street"]
+position = Vector3(-60.00000, 0.03500, -10.00000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+scale = Vector3(20.06000, 0.10000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part006" type="MeshInstance3D" parent="Street"]
+position = Vector3(-57.50000, 0.03500, 5.50000)
+rotation = Vector3(0.00000, -1.14417, 0.00000)
+scale = Vector3(12.14305, 0.10000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part007" type="MeshInstance3D" parent="Street"]
+position = Vector3(-50.00000, 0.03500, 12.50000)
+rotation = Vector3(0.00000, -0.29146, 0.00000)
+scale = Vector3(10.50031, 0.10000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part008" type="MeshInstance3D" parent="Street"]
+position = Vector3(-30.00000, 0.03500, 14.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(30.06000, 0.10000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part009" type="MeshInstance3D" parent="Street"]
+position = Vector3(-11.50000, 0.03500, 13.00000)
+rotation = Vector3(0.00000, 0.27830, 0.00000)
+scale = Vector3(7.34011, 0.10000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part010" type="MeshInstance3D" parent="Street"]
+position = Vector3(-8.00000, 0.03500, 8.50000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(7.06000, 0.10000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part011" type="MeshInstance3D" parent="Street"]
+position = Vector3(-110.00000, 0.03500, -80.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 0.10000, 6.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part012" type="MeshInstance3D" parent="Street"]
+position = Vector3(-85.00000, 0.03500, -50.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 0.10000, 6.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part013" type="MeshInstance3D" parent="Street"]
+position = Vector3(-67.00000, 0.03500, -37.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 0.10000, 6.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part014" type="MeshInstance3D" parent="Street"]
+position = Vector3(-60.00000, 0.03500, -20.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 0.10000, 6.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part015" type="MeshInstance3D" parent="Street"]
+position = Vector3(-60.00000, 0.03500, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 0.10000, 6.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part016" type="MeshInstance3D" parent="Street"]
+position = Vector3(-55.00000, 0.03500, 11.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 0.10000, 6.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part017" type="MeshInstance3D" parent="Street"]
+position = Vector3(-45.00000, 0.03500, 14.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 0.10000, 6.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part018" type="MeshInstance3D" parent="Street"]
+position = Vector3(-15.00000, 0.03500, 14.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 0.10000, 6.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part019" type="MeshInstance3D" parent="Street"]
+position = Vector3(-8.00000, 0.03500, 12.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 0.10000, 6.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part020" type="MeshInstance3D" parent="Street"]
+position = Vector3(-127.50000, 0.09500, -101.50000)
+rotation = Vector3(0.00000, -0.88760, 0.00000)
+scale = Vector3(55.50367, 0.08000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part021" type="MeshInstance3D" parent="Street"]
+position = Vector3(-97.50000, 0.09500, -65.00000)
+rotation = Vector3(0.00000, -0.87606, 0.00000)
+scale = Vector3(39.11125, 0.08000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part022" type="MeshInstance3D" parent="Street"]
+position = Vector3(-76.00000, 0.09500, -43.50000)
+rotation = Vector3(0.00000, -0.62549, 0.00000)
+scale = Vector3(22.26360, 0.08000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part023" type="MeshInstance3D" parent="Street"]
+position = Vector3(-63.50000, 0.09500, -28.50000)
+rotation = Vector3(0.00000, -1.18019, 0.00000)
+scale = Vector3(18.44478, 0.08000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part024" type="MeshInstance3D" parent="Street"]
+position = Vector3(-60.00000, 0.09500, -10.00000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+scale = Vector3(20.06000, 0.08000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part025" type="MeshInstance3D" parent="Street"]
+position = Vector3(-57.50000, 0.09500, 5.50000)
+rotation = Vector3(0.00000, -1.14417, 0.00000)
+scale = Vector3(12.14305, 0.08000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part026" type="MeshInstance3D" parent="Street"]
+position = Vector3(-50.00000, 0.09500, 12.50000)
+rotation = Vector3(0.00000, -0.29146, 0.00000)
+scale = Vector3(10.50031, 0.08000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part027" type="MeshInstance3D" parent="Street"]
+position = Vector3(-30.00000, 0.09500, 14.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(30.06000, 0.08000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part028" type="MeshInstance3D" parent="Street"]
+position = Vector3(-11.50000, 0.09500, 13.00000)
+rotation = Vector3(0.00000, 0.27830, 0.00000)
+scale = Vector3(7.34011, 0.08000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part029" type="MeshInstance3D" parent="Street"]
+position = Vector3(-8.00000, 0.09500, 8.50000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(7.06000, 0.08000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part030" type="MeshInstance3D" parent="Street"]
+position = Vector3(-110.00000, 0.09500, -80.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.00000, 0.08000, 5.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part031" type="MeshInstance3D" parent="Street"]
+position = Vector3(-85.00000, 0.09500, -50.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.00000, 0.08000, 5.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part032" type="MeshInstance3D" parent="Street"]
+position = Vector3(-67.00000, 0.09500, -37.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.00000, 0.08000, 5.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part033" type="MeshInstance3D" parent="Street"]
+position = Vector3(-60.00000, 0.09500, -20.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.00000, 0.08000, 5.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part034" type="MeshInstance3D" parent="Street"]
+position = Vector3(-60.00000, 0.09500, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.00000, 0.08000, 5.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part035" type="MeshInstance3D" parent="Street"]
+position = Vector3(-55.00000, 0.09500, 11.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.00000, 0.08000, 5.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part036" type="MeshInstance3D" parent="Street"]
+position = Vector3(-45.00000, 0.09500, 14.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.00000, 0.08000, 5.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part037" type="MeshInstance3D" parent="Street"]
+position = Vector3(-15.00000, 0.09500, 14.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.00000, 0.08000, 5.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part038" type="MeshInstance3D" parent="Street"]
+position = Vector3(-8.00000, 0.09500, 12.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.00000, 0.08000, 5.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part039" type="MeshInstance3D" parent="Street"]
+position = Vector3(-142.28553, 0.14500, -119.66508)
+rotation = Vector3(0.00000, -0.88760, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part040" type="MeshInstance3D" parent="Street"]
+position = Vector3(-137.23536, 0.14500, -113.46059)
+rotation = Vector3(0.00000, -0.88760, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part041" type="MeshInstance3D" parent="Street"]
+position = Vector3(-132.18519, 0.14500, -107.25609)
+rotation = Vector3(0.00000, -0.88760, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part042" type="MeshInstance3D" parent="Street"]
+position = Vector3(-127.13502, 0.14500, -101.05160)
+rotation = Vector3(0.00000, -0.88760, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part043" type="MeshInstance3D" parent="Street"]
+position = Vector3(-122.08485, 0.14500, -94.84710)
+rotation = Vector3(0.00000, -0.88760, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part044" type="MeshInstance3D" parent="Street"]
+position = Vector3(-117.03468, 0.14500, -88.64260)
+rotation = Vector3(0.00000, -0.88760, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part045" type="MeshInstance3D" parent="Street"]
+position = Vector3(-111.98451, 0.14500, -82.43811)
+rotation = Vector3(0.00000, -0.88760, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part046" type="MeshInstance3D" parent="Street"]
+position = Vector3(-107.24721, 0.14500, -76.69665)
+rotation = Vector3(0.00000, -0.87606, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part047" type="MeshInstance3D" parent="Street"]
+position = Vector3(-102.12573, 0.14500, -70.55088)
+rotation = Vector3(0.00000, -0.87606, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part048" type="MeshInstance3D" parent="Street"]
+position = Vector3(-97.00426, 0.14500, -64.40511)
+rotation = Vector3(0.00000, -0.87606, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part049" type="MeshInstance3D" parent="Street"]
+position = Vector3(-91.88278, 0.14500, -58.25934)
+rotation = Vector3(0.00000, -0.87606, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part050" type="MeshInstance3D" parent="Street"]
+position = Vector3(-86.76131, 0.14500, -52.11357)
+rotation = Vector3(0.00000, -0.87606, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part051" type="MeshInstance3D" parent="Street"]
+position = Vector3(-81.51408, 0.14500, -47.48239)
+rotation = Vector3(0.00000, -0.62549, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part052" type="MeshInstance3D" parent="Street"]
+position = Vector3(-75.02865, 0.14500, -42.79847)
+rotation = Vector3(0.00000, -0.62549, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part053" type="MeshInstance3D" parent="Street"]
+position = Vector3(-68.54321, 0.14500, -38.11454)
+rotation = Vector3(0.00000, -0.62549, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part054" type="MeshInstance3D" parent="Street"]
+position = Vector3(-65.36278, 0.14500, -33.02388)
+rotation = Vector3(0.00000, -1.18019, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part055" type="MeshInstance3D" parent="Street"]
+position = Vector3(-62.31678, 0.14500, -25.62646)
+rotation = Vector3(0.00000, -1.18019, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part056" type="MeshInstance3D" parent="Street"]
+position = Vector3(-60.00000, 0.14500, -15.70000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part057" type="MeshInstance3D" parent="Street"]
+position = Vector3(-60.00000, 0.14500, -7.70000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part058" type="MeshInstance3D" parent="Street"]
+position = Vector3(-58.22065, 0.14500, 3.91458)
+rotation = Vector3(0.00000, -1.14417, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part059" type="MeshInstance3D" parent="Street"]
+position = Vector3(-50.88135, 0.14500, 12.23560)
+rotation = Vector3(0.00000, -0.29146, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part060" type="MeshInstance3D" parent="Street"]
+position = Vector3(-40.70000, 0.14500, 14.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part061" type="MeshInstance3D" parent="Street"]
+position = Vector3(-32.70000, 0.14500, 14.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part062" type="MeshInstance3D" parent="Street"]
+position = Vector3(-24.70000, 0.14500, 14.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part063" type="MeshInstance3D" parent="Street"]
+position = Vector3(-16.70000, 0.14500, 14.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part064" type="MeshInstance3D" parent="Street"]
+position = Vector3(-10.86545, 0.14500, 12.81870)
+rotation = Vector3(0.00000, 0.27830, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part065" type="MeshInstance3D" parent="Street"]
+position = Vector3(-8.00000, 0.14500, 7.70000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(2.66000, 0.02500, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part066" type="MeshInstance3D" parent="Street"]
+position = Vector3(-8.00000, 0.07000, 6.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(12.00000, 0.12000, 11.00000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part067" type="MeshInstance3D" parent="Street"]
+position = Vector3(-8.00000, 0.13500, 6.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(10.80000, 0.08000, 9.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part068" type="MeshInstance3D" parent="Street"]
+position = Vector3(-4.50000, 0.10000, 9.50000)
+rotation = Vector3(0.00000, -0.14190, 0.00000)
+scale = Vector3(7.13107, 0.10000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoadEdge")
+
+[node name="Part069" type="MeshInstance3D" parent="Street"]
+position = Vector3(-1.00000, 0.13500, 10.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.50000, 0.08000, 6.50000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part070" type="MeshInstance3D" parent="Street"]
+position = Vector3(-4.50000, 0.16000, 9.50000)
+rotation = Vector3(0.00000, -0.14190, 0.00000)
+scale = Vector3(7.13107, 0.06000, 4.40000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoad")
+
+[node name="Part071" type="MeshInstance3D" parent="Street"]
+position = Vector3(-7.00000, 0.12000, 2.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(3.30000, 0.08000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="House" type="Node3D" parent="."]
+position = Vector3(0.00000, 0.00000, 0.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="House"]
+position = Vector3(0.00000, 0.09000, -4.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(10.00000, 0.18000, 8.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part002" type="MeshInstance3D" parent="House"]
+position = Vector3(0.00000, 3.00000, -4.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(10.00000, 0.18000, 8.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part003" type="MeshInstance3D" parent="House"]
+position = Vector3(-4.90000, 3.00000, -4.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.20000, 6.00000, 8.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part004" type="MeshInstance3D" parent="House"]
+position = Vector3(0.00000, 3.00000, -7.90000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(10.00000, 6.00000, 0.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part005" type="MeshInstance3D" parent="House"]
+position = Vector3(0.00000, 1.50000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(10.00000, 3.00000, 0.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part006" type="MeshInstance3D" parent="House"]
+position = Vector3(-1.35000, 4.50000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.30000, 3.00000, 0.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part007" type="MeshInstance3D" parent="House"]
+position = Vector3(4.35000, 4.50000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.30000, 3.00000, 0.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part008" type="MeshInstance3D" parent="House"]
+position = Vector3(3.00000, 3.35000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.40000, 0.70000, 0.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part009" type="MeshInstance3D" parent="House"]
+position = Vector3(3.00000, 5.60000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.40000, 0.80000, 0.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part010" type="MeshInstance3D" parent="House"]
+position = Vector3(5.00000, 1.50000, -4.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.20000, 3.00000, 8.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part011" type="MeshInstance3D" parent="House"]
+position = Vector3(5.00000, 4.50000, -0.70000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.20000, 3.00000, 1.40000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part012" type="MeshInstance3D" parent="House"]
+position = Vector3(5.00000, 4.50000, -5.30000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.20000, 3.00000, 5.40000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part013" type="MeshInstance3D" parent="House"]
+position = Vector3(5.00000, 3.35000, -2.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.20000, 0.70000, 1.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part014" type="MeshInstance3D" parent="House"]
+position = Vector3(5.00000, 5.60000, -2.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.20000, 0.80000, 1.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part015" type="MeshInstance3D" parent="House"]
+position = Vector3(0.00000, 6.75000, -4.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(8.60000, 1.50000, 10.60000)
+mesh = SubResource("PrismMesh")
+material_override = SubResource("MRoof")
+
+[node name="Part016" type="MeshInstance3D" parent="House"]
+position = Vector3(3.00000, 1.10000, 0.12000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.15000, 2.20000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MDoor")
+
+[node name="Part017" type="MeshInstance3D" parent="House"]
+position = Vector3(-2.30000, 1.70000, 0.12000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 1.25000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGlass")
+
+[node name="Part018" type="MeshInstance3D" parent="House"]
+position = Vector3(3.00000, 0.06000, 2.50000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.12000, 5.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part072" type="MeshInstance3D" parent="Street"]
+position = Vector3(-8.00000, 0.72000, 5.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.90000, 1.15000, 4.10000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBlue")
+
+[node name="Part073" type="MeshInstance3D" parent="Street"]
+position = Vector3(-8.00000, 1.40000, 5.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.65000, 0.65000, 2.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGlass")
+
+[node name="GardenSpur" type="Node3D" parent="."]
+position = Vector3(0.00000, 0.00000, 0.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="GardenSpur"]
+position = Vector3(4.80000, 0.06500, 1.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(3.66000, 0.10000, 1.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part002" type="MeshInstance3D" parent="GardenSpur"]
+position = Vector3(6.60000, 0.06500, -5.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(12.06000, 0.10000, 1.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part003" type="MeshInstance3D" parent="GardenSpur"]
+position = Vector3(6.60000, 0.06500, 1.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.20000, 0.10000, 1.20000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MTrail")
+
+[node name="Neighbourhood" type="Node3D" parent="."]
+position = Vector3(0.00000, 0.00000, 0.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-39.00000, 1.75000, 7.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 3.50000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MCream")
+
+[node name="Part002" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-39.00000, 4.25000, 7.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(6.60000, 1.50000, 6.60000)
+mesh = SubResource("PrismMesh")
+material_override = SubResource("MRoof")
+
+[node name="Part003" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-37.20000, 1.10000, 10.04500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.15000, 2.20000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MDoor")
+
+[node name="Part004" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-40.38000, 1.70000, 10.06500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 1.25000, 0.14000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGlass")
+
+[node name="Part005" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-29.00000, 1.75000, 7.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 3.50000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MClay")
+
+[node name="Part006" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-29.00000, 4.25000, 7.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(6.60000, 1.50000, 6.60000)
+mesh = SubResource("PrismMesh")
+material_override = SubResource("MCity")
+
+[node name="Part007" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-27.20000, 1.10000, 10.04500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.15000, 2.20000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MDoor")
+
+[node name="Part008" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-30.38000, 1.70000, 10.06500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 1.25000, 0.14000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGlass")
+
+[node name="Part009" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-19.00000, 1.75000, 7.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 3.50000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWall")
+
+[node name="Part010" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-19.00000, 4.25000, 7.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(6.60000, 1.50000, 6.60000)
+mesh = SubResource("PrismMesh")
+material_override = SubResource("MRoof")
+
+[node name="Part011" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-17.20000, 1.10000, 10.04500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.15000, 2.20000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MDoor")
+
+[node name="Part012" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-20.38000, 1.70000, 10.06500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 1.25000, 0.14000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGlass")
+
+[node name="Part013" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-45.00000, 1.75000, -1.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 3.50000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MLilac")
+
+[node name="Part014" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-45.00000, 4.25000, -1.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(6.60000, 1.50000, 6.60000)
+mesh = SubResource("PrismMesh")
+material_override = SubResource("MCity")
+
+[node name="Part015" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-43.20000, 1.10000, 2.04500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.15000, 2.20000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MDoor")
+
+[node name="Part016" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-46.38000, 1.70000, 2.06500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 1.25000, 0.14000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGlass")
+
+[node name="Part017" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-32.00000, 1.75000, -4.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 3.50000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MCream")
+
+[node name="Part018" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-32.00000, 4.25000, -4.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(6.60000, 1.50000, 6.60000)
+mesh = SubResource("PrismMesh")
+material_override = SubResource("MRoof")
+
+[node name="Part019" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-30.20000, 1.10000, -0.95500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.15000, 2.20000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MDoor")
+
+[node name="Part020" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-33.38000, 1.70000, -0.93500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 1.25000, 0.14000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGlass")
+
+[node name="Part021" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-20.00000, 1.75000, -6.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.00000, 3.50000, 6.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MClay")
+
+[node name="Part022" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-20.00000, 4.25000, -6.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(6.60000, 1.50000, 6.60000)
+mesh = SubResource("PrismMesh")
+material_override = SubResource("MCity")
+
+[node name="Part023" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-18.20000, 1.10000, -2.95500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.15000, 2.20000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MDoor")
+
+[node name="Part024" type="MeshInstance3D" parent="Neighbourhood"]
+position = Vector3(-21.38000, 1.70000, -2.93500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 1.25000, 0.14000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGlass")
+
+[node name="City" type="Node3D" parent="."]
+position = Vector3(0.00000, 0.00000, 0.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="City"]
+position = Vector3(-161.00000, 2.00000, -137.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 4.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBlue")
+
+[node name="Part002" type="MeshInstance3D" parent="City"]
+position = Vector3(-161.00000, 3.00000, -145.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 6.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MClay")
+
+[node name="Part003" type="MeshInstance3D" parent="City"]
+position = Vector3(-161.00000, 4.00000, -153.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 8.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MLilac")
+
+[node name="Part004" type="MeshInstance3D" parent="City"]
+position = Vector3(-150.00000, 3.50000, -137.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 7.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MClay")
+
+[node name="Part005" type="MeshInstance3D" parent="City"]
+position = Vector3(-150.00000, 4.50000, -145.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 9.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MLilac")
+
+[node name="Part006" type="MeshInstance3D" parent="City"]
+position = Vector3(-150.00000, 5.50000, -153.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 11.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MCream")
+
+[node name="Part007" type="MeshInstance3D" parent="City"]
+position = Vector3(-139.00000, 5.00000, -137.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 10.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MLilac")
+
+[node name="Part008" type="MeshInstance3D" parent="City"]
+position = Vector3(-139.00000, 2.00000, -145.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 4.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MCream")
+
+[node name="Part009" type="MeshInstance3D" parent="City"]
+position = Vector3(-139.00000, 3.00000, -153.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 6.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBlue")
+
+[node name="Part010" type="MeshInstance3D" parent="City"]
+position = Vector3(-128.00000, 2.50000, -137.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 5.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MCream")
+
+[node name="Part011" type="MeshInstance3D" parent="City"]
+position = Vector3(-128.00000, 3.50000, -145.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 7.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBlue")
+
+[node name="Part012" type="MeshInstance3D" parent="City"]
+position = Vector3(-128.00000, 4.50000, -153.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(7.50000, 9.00000, 5.50000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MClay")
+
+[node name="Pitch" type="Node3D" parent="."]
+position = Vector3(42.00000, 0.00000, -17.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(0.00000, 0.09000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(52.00000, 0.08000, 30.00000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGrassField")
+
+[node name="Part002" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-22.75000, 0.14000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.50000, 0.02500, 29.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGrassStripe")
+
+[node name="Part003" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-9.75000, 0.14000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.50000, 0.02500, 29.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGrassStripe")
+
+[node name="Part004" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(3.25000, 0.14000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.50000, 0.02500, 29.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGrassStripe")
+
+[node name="Part005" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(16.25000, 0.14000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.50000, 0.02500, 29.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MGrassStripe")
+
+[node name="Part006" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(0.00000, 0.17000, 15.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(52.06000, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part007" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(26.00000, 0.17000, 0.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(30.06000, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part008" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(0.00000, 0.17000, -15.00000)
+rotation = Vector3(0.00000, 3.14159, 0.00000)
+scale = Vector3(52.06000, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part009" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-26.00000, 0.17000, 0.00000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+scale = Vector3(30.06000, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part010" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(0.00000, 0.17000, 0.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(30.06000, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part011" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(3.96157, 0.17000, -0.39018)
+rotation = Vector3(0.00000, 1.66897, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part012" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(3.80933, 0.17000, -1.15555)
+rotation = Vector3(0.00000, 1.86532, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part013" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(3.51070, 0.17000, -1.87651)
+rotation = Vector3(0.00000, 2.06167, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part014" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(3.07715, 0.17000, -2.52535)
+rotation = Vector3(0.00000, 2.25802, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part015" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(2.52535, 0.17000, -3.07715)
+rotation = Vector3(0.00000, 2.45437, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part016" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(1.87651, 0.17000, -3.51070)
+rotation = Vector3(0.00000, 2.65072, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part017" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(1.15555, 0.17000, -3.80933)
+rotation = Vector3(0.00000, 2.84707, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part018" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(0.39018, 0.17000, -3.96157)
+rotation = Vector3(0.00000, 3.04342, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part019" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-0.39018, 0.17000, -3.96157)
+rotation = Vector3(0.00000, -3.04342, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part020" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-1.15555, 0.17000, -3.80933)
+rotation = Vector3(0.00000, -2.84707, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part021" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-1.87651, 0.17000, -3.51070)
+rotation = Vector3(0.00000, -2.65072, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part022" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-2.52535, 0.17000, -3.07715)
+rotation = Vector3(0.00000, -2.45437, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part023" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-3.07715, 0.17000, -2.52535)
+rotation = Vector3(0.00000, -2.25802, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part024" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-3.51070, 0.17000, -1.87651)
+rotation = Vector3(0.00000, -2.06167, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part025" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-3.80933, 0.17000, -1.15555)
+rotation = Vector3(0.00000, -1.86532, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part026" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-3.96157, 0.17000, -0.39018)
+rotation = Vector3(0.00000, -1.66897, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part027" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-3.96157, 0.17000, 0.39018)
+rotation = Vector3(0.00000, -1.47262, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part028" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-3.80933, 0.17000, 1.15555)
+rotation = Vector3(0.00000, -1.27627, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part029" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-3.51070, 0.17000, 1.87651)
+rotation = Vector3(0.00000, -1.07992, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part030" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-3.07715, 0.17000, 2.52535)
+rotation = Vector3(0.00000, -0.88357, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part031" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-2.52535, 0.17000, 3.07715)
+rotation = Vector3(0.00000, -0.68722, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part032" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-1.87651, 0.17000, 3.51070)
+rotation = Vector3(0.00000, -0.49087, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part033" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-1.15555, 0.17000, 3.80933)
+rotation = Vector3(0.00000, -0.29452, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part034" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-0.39018, 0.17000, 3.96157)
+rotation = Vector3(0.00000, -0.09817, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part035" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(0.39018, 0.17000, 3.96157)
+rotation = Vector3(0.00000, 0.09817, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part036" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(1.15555, 0.17000, 3.80933)
+rotation = Vector3(0.00000, 0.29452, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part037" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(1.87651, 0.17000, 3.51070)
+rotation = Vector3(0.00000, 0.49087, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part038" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(2.52535, 0.17000, 3.07715)
+rotation = Vector3(0.00000, 0.68722, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part039" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(3.07715, 0.17000, 2.52535)
+rotation = Vector3(0.00000, 0.88357, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part040" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(3.51070, 0.17000, 1.87651)
+rotation = Vector3(0.00000, 1.07992, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part041" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(3.80933, 0.17000, 1.15555)
+rotation = Vector3(0.00000, 1.27627, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part042" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(3.96157, 0.17000, 0.39018)
+rotation = Vector3(0.00000, 1.47262, 0.00000)
+scale = Vector3(0.84414, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part043" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-23.50000, 0.17000, 7.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.06000, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part044" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-21.00000, 0.17000, 0.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(14.06000, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part045" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-23.50000, 0.17000, -7.00000)
+rotation = Vector3(0.00000, 3.14159, 0.00000)
+scale = Vector3(5.06000, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part046" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-26.00000, 1.20000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.18000, 2.20000, 0.18000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part047" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-26.00000, 1.20000, -3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.18000, 2.20000, 0.18000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part048" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(-26.00000, 2.28000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.18000, 0.18000, 6.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part049" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(23.50000, 0.17000, 7.00000)
+rotation = Vector3(0.00000, 3.14159, 0.00000)
+scale = Vector3(5.06000, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part050" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(21.00000, 0.17000, 0.00000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(14.06000, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part051" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(23.50000, 0.17000, -7.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.06000, 0.03500, 0.13000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part052" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(26.00000, 1.20000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.18000, 2.20000, 0.18000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part053" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(26.00000, 1.20000, -3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.18000, 2.20000, 0.18000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Part054" type="MeshInstance3D" parent="Pitch"]
+position = Vector3(26.00000, 2.28000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.18000, 0.18000, 6.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MWhite")
+
+[node name="Ball" type="Node3D" parent="."]
+position = Vector3(42.00000, 0.00000, 0.50000)
+
+[node name="Part001" type="MeshInstance3D" parent="Ball"]
+position = Vector3(0.00000, 0.25000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.44000, 0.44000, 0.44000)
+mesh = SubResource("SphereMesh")
+material_override = SubResource("MWhite")
+
+[node name="PitchLoop" type="Node3D" parent="."]
+position = Vector3(0.00000, 0.00000, 0.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="PitchLoop"]
+position = Vector3(9.00000, 0.19000, -15.50000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(41.06000, 0.10000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part002" type="MeshInstance3D" parent="PitchLoop"]
+position = Vector3(43.50000, 0.19000, -36.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(69.06000, 0.10000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part003" type="MeshInstance3D" parent="PitchLoop"]
+position = Vector3(78.00000, 0.19000, -15.50000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+scale = Vector3(41.06000, 0.10000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part004" type="MeshInstance3D" parent="PitchLoop"]
+position = Vector3(9.00000, 0.19000, -36.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.10000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MPath")
+
+[node name="Part005" type="MeshInstance3D" parent="PitchLoop"]
+position = Vector3(78.00000, 0.19000, -36.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.10000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MPath")
+
+[node name="Walk" type="Node3D" parent="."]
+position = Vector3(0.00000, 0.00000, 0.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="Walk"]
+position = Vector3(3.00000, 0.10000, 2.50000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+scale = Vector3(5.06000, 0.10000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part002" type="MeshInstance3D" parent="Walk"]
+position = Vector3(40.50000, 0.10000, 5.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(75.06000, 0.10000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part003" type="MeshInstance3D" parent="Walk"]
+position = Vector3(81.00000, 0.10000, 5.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(6.06000, 0.10000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MPath")
+
+[node name="Part004" type="MeshInstance3D" parent="Walk"]
+position = Vector3(3.00000, 0.10000, 5.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.10000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MPath")
+
+[node name="Part005" type="MeshInstance3D" parent="Walk"]
+position = Vector3(78.00000, 0.10000, 5.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.10000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MPath")
+
+[node name="Part006" type="MeshInstance3D" parent="Walk"]
+position = Vector3(42.00000, 0.85000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(62.06000, 0.16000, 0.16000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part007" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part008" type="MeshInstance3D" parent="Walk"]
+position = Vector3(13.95238, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part009" type="MeshInstance3D" parent="Walk"]
+position = Vector3(16.90476, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part010" type="MeshInstance3D" parent="Walk"]
+position = Vector3(19.85714, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part011" type="MeshInstance3D" parent="Walk"]
+position = Vector3(22.80952, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part012" type="MeshInstance3D" parent="Walk"]
+position = Vector3(25.76190, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part013" type="MeshInstance3D" parent="Walk"]
+position = Vector3(28.71429, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part014" type="MeshInstance3D" parent="Walk"]
+position = Vector3(31.66667, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part015" type="MeshInstance3D" parent="Walk"]
+position = Vector3(34.61905, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part016" type="MeshInstance3D" parent="Walk"]
+position = Vector3(37.57143, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part017" type="MeshInstance3D" parent="Walk"]
+position = Vector3(40.52381, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part018" type="MeshInstance3D" parent="Walk"]
+position = Vector3(43.47619, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part019" type="MeshInstance3D" parent="Walk"]
+position = Vector3(46.42857, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part020" type="MeshInstance3D" parent="Walk"]
+position = Vector3(49.38095, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part021" type="MeshInstance3D" parent="Walk"]
+position = Vector3(52.33333, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part022" type="MeshInstance3D" parent="Walk"]
+position = Vector3(55.28571, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part023" type="MeshInstance3D" parent="Walk"]
+position = Vector3(58.23810, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part024" type="MeshInstance3D" parent="Walk"]
+position = Vector3(61.19048, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part025" type="MeshInstance3D" parent="Walk"]
+position = Vector3(64.14286, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part026" type="MeshInstance3D" parent="Walk"]
+position = Vector3(67.09524, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part027" type="MeshInstance3D" parent="Walk"]
+position = Vector3(70.04762, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part028" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.85000, -15.50000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+scale = Vector3(37.06000, 0.16000, 0.16000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part029" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, 3.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part030" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, 0.15385)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part031" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -2.69231)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part032" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -5.53846)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part033" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -8.38462)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part034" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -11.23077)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part035" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -14.07692)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part036" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -16.92308)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part037" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -19.76923)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part038" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -22.61538)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part039" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -25.46154)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part040" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -28.30769)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part041" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -31.15385)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part042" type="MeshInstance3D" parent="Walk"]
+position = Vector3(42.00000, 0.85000, -34.00000)
+rotation = Vector3(0.00000, 3.14159, 0.00000)
+scale = Vector3(62.06000, 0.16000, 0.16000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part043" type="MeshInstance3D" parent="Walk"]
+position = Vector3(73.00000, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part044" type="MeshInstance3D" parent="Walk"]
+position = Vector3(70.04762, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part045" type="MeshInstance3D" parent="Walk"]
+position = Vector3(67.09524, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part046" type="MeshInstance3D" parent="Walk"]
+position = Vector3(64.14286, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part047" type="MeshInstance3D" parent="Walk"]
+position = Vector3(61.19048, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part048" type="MeshInstance3D" parent="Walk"]
+position = Vector3(58.23810, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part049" type="MeshInstance3D" parent="Walk"]
+position = Vector3(55.28571, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part050" type="MeshInstance3D" parent="Walk"]
+position = Vector3(52.33333, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part051" type="MeshInstance3D" parent="Walk"]
+position = Vector3(49.38095, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part052" type="MeshInstance3D" parent="Walk"]
+position = Vector3(46.42857, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part053" type="MeshInstance3D" parent="Walk"]
+position = Vector3(43.47619, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part054" type="MeshInstance3D" parent="Walk"]
+position = Vector3(40.52381, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part055" type="MeshInstance3D" parent="Walk"]
+position = Vector3(37.57143, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part056" type="MeshInstance3D" parent="Walk"]
+position = Vector3(34.61905, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part057" type="MeshInstance3D" parent="Walk"]
+position = Vector3(31.66667, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part058" type="MeshInstance3D" parent="Walk"]
+position = Vector3(28.71429, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part059" type="MeshInstance3D" parent="Walk"]
+position = Vector3(25.76190, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part060" type="MeshInstance3D" parent="Walk"]
+position = Vector3(22.80952, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part061" type="MeshInstance3D" parent="Walk"]
+position = Vector3(19.85714, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part062" type="MeshInstance3D" parent="Walk"]
+position = Vector3(16.90476, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part063" type="MeshInstance3D" parent="Walk"]
+position = Vector3(13.95238, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part064" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.85000, -15.50000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+scale = Vector3(37.06000, 0.16000, 0.16000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part065" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -34.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part066" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -31.15385)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part067" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -28.30769)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part068" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -25.46154)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part069" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -22.61538)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part070" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -19.76923)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part071" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -16.92308)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part072" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -14.07692)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part073" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -11.23077)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part074" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -8.38462)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part075" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -5.53846)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part076" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, -2.69231)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part077" type="MeshInstance3D" parent="Walk"]
+position = Vector3(11.00000, 0.44000, 0.15385)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.12000, 0.88000, 0.12000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="ResidentialGate" type="Node3D" parent="."]
+position = Vector3(-60.00000, 0.00000, 0.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="ResidentialGate"]
+position = Vector3(-3.00000, 0.90000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.40000, 1.80000, 0.40000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part002" type="MeshInstance3D" parent="ResidentialGate"]
+position = Vector3(3.00000, 0.90000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.40000, 1.80000, 0.40000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part003" type="MeshInstance3D" parent="ResidentialGate"]
+position = Vector3(-3.00000, 0.85000, -1.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.13000, 0.13000, 3.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part004" type="MeshInstance3D" parent="ResidentialGate"]
+position = Vector3(-3.00000, 1.45000, -1.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.13000, 0.13000, 3.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part005" type="MeshInstance3D" parent="ResidentialGate"]
+position = Vector3(3.00000, 0.85000, -1.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.13000, 0.13000, 3.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part006" type="MeshInstance3D" parent="ResidentialGate"]
+position = Vector3(3.00000, 1.45000, -1.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.13000, 0.13000, 3.20000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="FloweringTree" type="Node3D" parent="."]
+position = Vector3(69.00000, 0.00000, 7.80000)
+
+[node name="Part001" type="MeshInstance3D" parent="FloweringTree"]
+position = Vector3(0.00000, 1.60000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.65000, 3.20000, 0.65000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBark")
+
+[node name="Part002" type="MeshInstance3D" parent="FloweringTree"]
+position = Vector3(0.00000, 4.40000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(5.00000, 3.00000, 4.80000)
+mesh = SubResource("SphereMesh")
+material_override = SubResource("MRose")
+
+[node name="Part003" type="MeshInstance3D" parent="FloweringTree"]
+position = Vector3(-1.50000, 4.50000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(2.80000, 2.30000, 3.10000)
+mesh = SubResource("SphereMesh")
+material_override = SubResource("MRoseLight")
+
+[node name="Part004" type="MeshInstance3D" parent="FloweringTree"]
+position = Vector3(1.40000, 4.80000, -0.30000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(3.20000, 2.60000, 3.00000)
+mesh = SubResource("SphereMesh")
+material_override = SubResource("MRoseLight")
+
+[node name="Trail" type="Node3D" parent="."]
+position = Vector3(0.00000, 0.00000, 0.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="Trail"]
+position = Vector3(92.50000, 0.09000, 5.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(17.06000, 0.12000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part002" type="MeshInstance3D" parent="Trail"]
+position = Vector3(108.00000, 0.09000, 1.50000)
+rotation = Vector3(0.00000, 0.46365, 0.00000)
+scale = Vector3(15.71248, 0.12000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part003" type="MeshInstance3D" parent="Trail"]
+position = Vector3(118.50000, 0.09000, -8.50000)
+rotation = Vector3(0.00000, 1.07685, 0.00000)
+scale = Vector3(14.82482, 0.12000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part004" type="MeshInstance3D" parent="Trail"]
+position = Vector3(127.00000, 0.09000, -18.50000)
+rotation = Vector3(0.00000, 0.61073, 0.00000)
+scale = Vector3(12.26656, 0.12000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part005" type="MeshInstance3D" parent="Trail"]
+position = Vector3(138.50000, 0.09000, -22.50000)
+rotation = Vector3(0.00000, 0.07677, 0.00000)
+scale = Vector3(13.09840, 0.12000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part006" type="MeshInstance3D" parent="Trail"]
+position = Vector3(148.00000, 0.09000, -30.50000)
+rotation = Vector3(0.00000, 1.19029, 0.00000)
+scale = Vector3(16.21549, 0.12000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part007" type="MeshInstance3D" parent="Trail"]
+position = Vector3(156.00000, 0.09000, -43.50000)
+rotation = Vector3(0.00000, 0.83298, 0.00000)
+scale = Vector3(14.92607, 0.12000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part008" type="MeshInstance3D" parent="Trail"]
+position = Vector3(168.50000, 0.09000, -51.00000)
+rotation = Vector3(0.00000, 0.26060, 0.00000)
+scale = Vector3(15.58417, 0.12000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part009" type="MeshInstance3D" parent="Trail"]
+position = Vector3(180.00000, 0.09000, -59.50000)
+rotation = Vector3(0.00000, 1.01914, 0.00000)
+scale = Vector3(15.32434, 0.12000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part010" type="MeshInstance3D" parent="Trail"]
+position = Vector3(191.00000, 0.09000, -71.50000)
+rotation = Vector3(0.00000, 0.66597, 0.00000)
+scale = Vector3(17.86449, 0.12000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part011" type="MeshInstance3D" parent="Trail"]
+position = Vector3(204.50000, 0.09000, -78.00000)
+rotation = Vector3(0.00000, 0.15265, 0.00000)
+scale = Vector3(13.21295, 0.12000, 1.80000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part012" type="MeshInstance3D" parent="Trail"]
+position = Vector3(101.00000, 0.09000, 5.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.12000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part013" type="MeshInstance3D" parent="Trail"]
+position = Vector3(115.00000, 0.09000, -2.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.12000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part014" type="MeshInstance3D" parent="Trail"]
+position = Vector3(122.00000, 0.09000, -15.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.12000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part015" type="MeshInstance3D" parent="Trail"]
+position = Vector3(132.00000, 0.09000, -22.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.12000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part016" type="MeshInstance3D" parent="Trail"]
+position = Vector3(145.00000, 0.09000, -23.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.12000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part017" type="MeshInstance3D" parent="Trail"]
+position = Vector3(151.00000, 0.09000, -38.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.12000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part018" type="MeshInstance3D" parent="Trail"]
+position = Vector3(161.00000, 0.09000, -49.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.12000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part019" type="MeshInstance3D" parent="Trail"]
+position = Vector3(176.00000, 0.09000, -53.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.12000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part020" type="MeshInstance3D" parent="Trail"]
+position = Vector3(184.00000, 0.09000, -66.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.12000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MTrail")
+
+[node name="Part021" type="MeshInstance3D" parent="Trail"]
+position = Vector3(198.00000, 0.09000, -77.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(1.80000, 0.12000, 1.80000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MTrail")
+
+[node name="Log" type="Node3D" parent="."]
+position = Vector3(115.00000, 0.00000, -2.00000)
+
+[node name="Trunk" type="StaticBody3D" parent="Log"]
+position = Vector3(0, 0.1, 0)
+rotation = Vector3(0, 0.46365, 0)
+
+[node name="Bark" type="MeshInstance3D" parent="Log/Trunk"]
+rotation = Vector3(1.57080, 0, 0)
+scale = Vector3(1.2, 5, 1.2)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MBark")
+
+[node name="Collision" type="CollisionShape3D" parent="Log/Trunk"]
+rotation = Vector3(1.57080, 0, 0)
+shape = SubResource("LogShape")
+
+[node name="InvitationButterfly" type="Node3D" parent="."]
+position = Vector3(65.00000, 1.35000, 5.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="InvitationButterfly"]
+position = Vector3(0.00000, 0.00000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.05500, 0.07000, 0.26000)
+mesh = SubResource("SphereMesh")
+material_override = SubResource("MWingEdge")
+
+[node name="Part002" type="MeshInstance3D" parent="InvitationButterfly"]
+position = Vector3(-0.15000, 0.04000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, -0.36000)
+scale = Vector3(0.28000, 0.04500, 0.31000)
+mesh = SubResource("SphereMesh")
+material_override = SubResource("MWingEdge")
+
+[node name="Part003" type="MeshInstance3D" parent="InvitationButterfly"]
+position = Vector3(-0.15000, 0.06000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, -0.36000)
+scale = Vector3(0.23000, 0.04500, 0.26000)
+mesh = SubResource("SphereMesh")
+material_override = SubResource("MOrange")
+
+[node name="Part004" type="MeshInstance3D" parent="InvitationButterfly"]
+position = Vector3(0.15000, 0.04000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.36000)
+scale = Vector3(0.28000, 0.04500, 0.31000)
+mesh = SubResource("SphereMesh")
+material_override = SubResource("MWingEdge")
+
+[node name="Part005" type="MeshInstance3D" parent="InvitationButterfly"]
+position = Vector3(0.15000, 0.06000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.36000)
+scale = Vector3(0.23000, 0.04500, 0.26000)
+mesh = SubResource("SphereMesh")
+material_override = SubResource("MOrange")
+
+[node name="Bank" type="Node3D" parent="."]
+position = Vector3(211.00000, 0.00000, -79.00000)
+
+[node name="Part001" type="MeshInstance3D" parent="Bank"]
+position = Vector3(3.00000, -0.98000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, -0.32175)
+scale = Vector3(6.38456, 0.18000, 2.10000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MBank")
+
+[node name="Part002" type="MeshInstance3D" parent="Bank"]
+position = Vector3(4.80000, -1.58000, 0.00000)
+rotation = Vector3(1.57080, 0.00000, 0.00000)
+scale = Vector3(0.30000, 1.50000, 0.30000)
+mesh = SubResource("CylinderMesh")
+material_override = SubResource("MBark")
+
+[node name="Part003" type="MeshInstance3D" parent="Bank"]
+position = Vector3(4.80000, -1.42000, 0.00000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.16000, 0.13000, 0.16000)
+mesh = SubResource("SphereMesh")
+material_override = SubResource("MRose")
+
+[node name="Part004" type="MeshInstance3D" parent="Bank"]
+position = Vector3(4.75000, -1.45000, 0.08000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+scale = Vector3(0.08500, 0.06000, 0.06000)
+mesh = SubResource("BoxMesh")
+material_override = SubResource("MRoseLight")
