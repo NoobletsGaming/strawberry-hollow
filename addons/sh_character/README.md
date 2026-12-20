@@ -318,9 +318,9 @@ and optionally submits `ShSupportTarget.Source.TRAVERSAL` hand locks to
 | Public class | Responsibility |
 | --- | --- |
 | `ShTraversalOffer` | Detached probe result (`Kind.NONE`, `VAULT_KONG`, `VAULT_SPEED`, `MANTLE`, `LEDGE_HANG`, `WALL_RUN`, or typed `rejection_reason`), weak support reference (`get_support_node()`), world contact/landing geometry, `hand_side`, `wall_side`, and support-local hand-plant transforms (`hand_left_local`, `hand_right_local`). Helpers: `is_valid()`, `is_vault()`, `is_wall_run()`, `rejected(reason)`. |
-| `ShVaultMantleProbe` | Stateless physics probe (`probe(character, approach_direction, collision_mask, allow_ledge_hang, mantle_only)`) validating front face, overhead ceiling, obstacle height/depth classification, apex and standing landing clearance, slope limits, and support-local hand frames. The last two arguments default to `false`. |
+| `ShVaultMantleProbe` | Stateless physics probe (`probe(character, approach_direction, collision_mask, allow_ledge_hang, mantle_only)`) validating front face, overhead ceiling, obstacle height/depth classification, apex and standing landing clearance, slope limits, and support-local hand frames. The last two arguments default to `false`. A ledge hang fits each hand to the lip under it. `fit_ledge_hand(space, mask, exclude, support, edge_xz, travel_direction, top_y)` returns `{"transform": Transform3D}` for one hand's world grip near a point on the lip's front line, sliding off a step in the lip, or `{}` when there is nothing to grip. |
 | `ShWallRunProbe` | Stateless physics probe (`probe(character, approach_direction, collision_mask, blocked_support_id)`) validating airborne vertical side walls, floor clearance, upper wall continuation, approach angle/speed, and same-wall re-latch cooldowns. |
-| `ShTraversalController` | `Node` controller wiring `character_path`, optional `pose_receiver_owner_path`, and optional `external_priority_owner_path`. Exposes `probe_vault_or_mantle()`, `try_vault_or_mantle()`, `probe_wall_run()`, `try_wall_run()`, `try_wall_kick()`, `try_climb_from_ledge()`, `cancel_traversal()`, `is_traversal_active()`, `get_state_key()`, `get_active_kind()`, `get_active_kind_key()`, `get_traversal_progress()`, `get_hand_side()`, `get_wall_side()`, `get_shimmy_velocity()`, `get_shimmy_phase()`, `get_active_offer()`, `get_last_rejection_reason()`, `set_pose_receiver_override()`, and `clear_pose_receiver_override()`. |
+| `ShTraversalController` | `Node` controller wiring `character_path`, optional `pose_receiver_owner_path`, and optional `external_priority_owner_path`. Exposes `probe_vault_or_mantle()`, `try_vault_or_mantle()`, `probe_wall_run()`, `try_wall_run()`, `try_wall_kick()`, `try_climb_from_ledge()`, `cancel_traversal()`, `is_traversal_active()`, `get_state_key()`, `get_active_kind()`, `get_active_kind_key()`, `get_traversal_progress()`, `get_hand_side()`, `get_wall_side()`, `get_shimmy_velocity()`, `get_shimmy_phase()`, `get_stepping_hand()`, `get_active_offer()`, `get_last_rejection_reason()`, `set_pose_receiver_override()`, and `clear_pose_receiver_override()`. |
 
 Signals on `ShTraversalController`:
 
@@ -334,6 +334,18 @@ targets release. `mantle_hand_plant_progress` delays acquisition on a direct
 mantle. A climb from a ledge hang retains its existing grip. The defaults
 preserve the earlier timing. Set these properties on the controller instance
 before traversal and keep the plant fraction below the release fraction.
+
+Ledge hangs grip each lip with each hand separately. On an uneven lip the
+lower hand catches first and the other follows after
+`ledge_hand_catch_stagger_seconds` (when the hands differ by at least
+`ledge_hand_stagger_min_offset`). `ledge_hang_feet_drop` and
+`ledge_hang_wall_distance` place the hanging body under the lip. Shimmying
+moves hand over hand: planted hands stay put while the body moves, and a hand
+that lags `ledge_hand_step_trigger` behind its place beside the body lifts by
+`ledge_hand_step_lift` and re-grips `ledge_hand_stride` ahead over
+`ledge_hand_step_seconds`. The body waits while a planted hand lags more than
+`ledge_hand_max_lag` (or `ledge_shimmy_speed × ledge_hand_step_seconds`, if
+larger). `get_stepping_hand()` returns the lifted hand's slot, or `&""`.
 
 Pass `mantle_only = true` as the third argument to
 `probe_vault_or_mantle(direction, allow_ledge_hang, mantle_only)` or
