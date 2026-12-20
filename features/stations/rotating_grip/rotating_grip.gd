@@ -28,7 +28,6 @@ var _visual: MeshInstance3D
 func _enter_tree() -> void:
 	collision_layer = 1
 	collision_mask = 1
-	add_to_group(&"climbable_wall")
 
 
 func _ready() -> void:

@@ -139,7 +139,6 @@ func _can_carry() -> bool:
 	if pose_modifier != null and (
 		pose_modifier.parkour_state != "Locomotion"
 		or (pose_modifier.slide_dive_active and pose_modifier.slide_dive_phase < 1.0)
-		or pose_modifier._wall_pose_blend > 0.03
 		or pose_modifier._ledge_weight > 0.03
 		or pose_modifier._swim_pose_weight > 0.02
 		or pose_modifier._wade_weight > 0.02

@@ -143,13 +143,6 @@ script = ExtResource("13_6tvh4")
 [node name="MantleUp" type="Node" parent="StateChart/ParkourRoot/Ledge" unique_id=156994864]
 script = ExtResource("13_6tvh4")
 
-[node name="Climbing" type="Node" parent="StateChart/ParkourRoot" unique_id=1557473113]
-script = ExtResource("12_l3h2w")
-initial_state = NodePath("ClimbWall")
-
-[node name="ClimbWall" type="Node" parent="StateChart/ParkourRoot/Climbing" unique_id=2049968983]
-script = ExtResource("13_6tvh4")
-
 [node name="Interactive" type="Node" parent="StateChart/ParkourRoot" unique_id=481596435]
 script = ExtResource("12_l3h2w")
 initial_state = NodePath("PolePerch")
@@ -239,12 +232,6 @@ delay_in_seconds = "0.0"
 script = ExtResource("14_wea2j")
 to = NodePath("../Ledge/MantleUp")
 event = &"to_mantle_up"
-delay_in_seconds = "0.0"
-
-[node name="To_climb_wall" type="Node" parent="StateChart/ParkourRoot" unique_id=1634329124]
-script = ExtResource("14_wea2j")
-to = NodePath("../Climbing/ClimbWall")
-event = &"to_climb_wall"
 delay_in_seconds = "0.0"
 
 [node name="To_pole_perch" type="Node" parent="StateChart/ParkourRoot" unique_id=930441085]

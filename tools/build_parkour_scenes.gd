@@ -336,18 +336,6 @@ func _build_state_chart() -> Node:
 		leaf_map[sname.to_snake_case()] = st
 	ledge_comp.set("initial_state", ledge_comp.get_path_to(leaf_map["ledge_hang"]))
 
-	# Climbing compound state
-	var climb_comp := Node.new()
-	climb_comp.name = "Climbing"
-	climb_comp.set_script(COMPOUND_STATE_SCRIPT)
-	root_state.add_child(climb_comp)
-	var climb_wall := Node.new()
-	climb_wall.name = "ClimbWall"
-	climb_wall.set_script(ATOMIC_STATE_SCRIPT)
-	climb_comp.add_child(climb_wall)
-	leaf_map["climb_wall"] = climb_wall
-	climb_comp.set("initial_state", climb_comp.get_path_to(leaf_map["climb_wall"]))
-
 	# Interactive compound state
 	var inter_comp := Node.new()
 	inter_comp.name = "Interactive"

@@ -2,14 +2,15 @@
 extends Node3D
 
 ## A compact masonry tower with separated physical holds on all four sides.
-## Corner turning is opt-in through `tower_corner_route` so ordinary climb walls
-## keep their existing single-face behavior.
+## Every hold is an ordinary ledge: Chibi catches, hangs and shimmies on it like any
+## wall ledge, and stops where it ends. Holds join `LEDGE_END_STOP_GROUP`, so she never
+## wraps around a tower corner; she hops to another face only when a hold is in reach.
 
 const BODY_HALF_EXTENT := 2.29
 const OUTER_HALF_EXTENT := 2.40
 const BODY_HEIGHT := 8.0
 const ROOF_DECK_THICKNESS := 0.09
-const WallClimbCapability := preload("res://features/runner/climbing/wall_climb_capability.gd")
+const LEDGE_END_STOP_GROUP := &"ledge_end_stop"
 
 const FIRST_HOLD_TOP := 0.78
 const HOLD_THICKNESS := 0.14
@@ -19,74 +20,16 @@ const COURSE_RISES := [0.33, 0.82, 0.78, 0.33, 0.84, 0.80, 0.33, 0.86, 0.81, 0.3
 const WINDOW_SILL_ROWS := [2, 4, 9]
 
 var _built := false
-var _climb_capability: WallClimbCapability
 
 
 func _ready() -> void:
 	_build_tower()
 
 
-## Returns the tower's XZ corner selected by the current outward normal and the
-## signed lateral direction. The returned point is at the tower's base height.
-func get_corner_point(wall_normal: Vector3, lateral_direction: Vector3) -> Vector3:
-	var local_normal := global_basis.inverse() * wall_normal
-	var local_lateral := global_basis.inverse() * lateral_direction
-	var local_corner := Vector3(
-		1.0 if (local_normal.x if absf(local_normal.x) > 0.5 else local_lateral.x) >= 0.0 else -1.0,
-		0.0,
-		1.0 if (local_normal.z if absf(local_normal.z) > 0.5 else local_lateral.z) >= 0.0 else -1.0
-	) * OUTER_HALF_EXTENT
-	return to_global(local_corner)
-
-
-## Route-specific climbing behavior is opt-in through the authored group. Removing
-## `tower_corner_route` keeps this assembly on the ordinary single-face wall path.
-func get_climb_capability() -> WallClimbCapability:
-	if not is_in_group("tower_corner_route"):
-		return null
-	if _climb_capability == null:
-		_climb_capability = WallClimbCapability.new()
-		_climb_capability.corner_point_query = Callable(self, "get_corner_point")
-		_climb_capability.summit_marker = get_node_or_null("LaunchMarker") as Marker3D
-		_climb_capability.summit_group = &"tower_summit"
-		_climb_capability.summit_height_tolerance = 0.42
-		_climb_capability.roof_reach = 0.34
-		var short_leap := WallClimbCapability.LeapProfile.new()
-		short_leap.stride = 0.48
-		short_leap.search_radius = 0.54
-		short_leap.min_forward_up = 0.24
-		short_leap.min_forward_down = 0.24
-		short_leap.max_forward = 0.86
-		short_leap.max_side_lateral = 0.24
-		short_leap.max_side_cardinal = 0.24
-		short_leap.short_side_hop = true
-		_climb_capability.short_side_leap = short_leap
-		_climb_capability.leap_profiles = [
-			_make_leap_profile(0.66, 0.92),
-			_make_leap_profile(0.88, 1.24),
-			_make_leap_profile(1.20, 1.60),
-		]
-	return _climb_capability
-
-
-func _make_leap_profile(stride: float, max_forward: float) -> WallClimbCapability.LeapProfile:
-	var profile := WallClimbCapability.LeapProfile.new()
-	profile.stride = stride
-	profile.search_radius = 0.72
-	profile.min_forward_up = 0.37
-	profile.min_forward_down = 0.22
-	profile.max_forward = max_forward
-	profile.max_side_lateral = 0.24
-	profile.max_side_cardinal = 0.70
-	return profile
-
-
 func _build_tower() -> void:
 	if _built:
 		return
 	_built = true
-	add_to_group("climbable_wall")
-	add_to_group("tower_corner_route")
 
 	var masonry := _material(Color(0.962, 0.932, 0.884), 0.82)
 	var plinth_material := _material(Color(0.923, 0.872, 0.810), 0.80)
@@ -179,6 +122,7 @@ func _build_tower() -> void:
 	var roof_deck := _add_box(generated, "RoofDeck", Vector3(0.0, BODY_HEIGHT - ROOF_DECK_THICKNESS * 0.5, 0.0),
 		Vector3(4.80, ROOF_DECK_THICKNESS, 4.80), masonry, 0.035)
 	roof_deck.add_to_group("tower_summit")
+	roof_deck.add_to_group(LEDGE_END_STOP_GROUP)
 	_add_visual(generated, "RoofMintLip", Vector3(0.0, BODY_HEIGHT + 0.012, -1.82),
 		Vector3(1.25, 0.025, 0.11), cap_materials[0], 0.006)
 
@@ -234,7 +178,7 @@ func _add_hold(
 	var center := normal * (OUTER_HALF_EXTENT - depth * 0.5) + tangent * along
 	center.y = top_y - HOLD_THICKNESS * 0.5
 	var size := Vector3(length, HOLD_THICKNESS, depth) if absf(normal.z) > 0.5 else Vector3(depth, HOLD_THICKNESS, length)
-	_add_box(parent, label, center, size, masonry)
+	_add_box(parent, label, center, size, masonry).add_to_group(LEDGE_END_STOP_GROUP)
 
 	# One soft-edged tile wraps the top and upper lip of the white brick.
 	# Its shadow would sit almost flush with the brick and flicker at a distance.
