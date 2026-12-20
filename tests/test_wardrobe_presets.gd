@@ -3,7 +3,6 @@ extends "res://tests/sandboxed_test.gd"
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const TITLE := preload("res://ui/menu/main_menu.tscn")
 const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
-const DECK := Vector3(4.0, 0.08, 21.0)
 
 var failures := 0
 
@@ -23,13 +22,6 @@ func _run() -> void:
 	settings.settings_path_override = test_path
 	Wardrobe.session_preset = "chibi"
 	await _check_title_launch()
-	for id: String in Wardrobe.load_catalog().get("presets", {}):
-		Wardrobe.session_preset = id
-		await _exercise(id)
-	await _exercise("mixed", {"face": "jade", "top": "chibi", "hair": "jade",
-		"bottoms": "shaun", "shoes": "shaun", "eyewear": "jade", "scarf": "chibi"})
-	Wardrobe.session_preset = "chibi"
-	await _exercise("mixed-chibi", {"hair": "shaun", "eyewear": "none", "top": "jade"})
 	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(test_path))
 	check(saved is Dictionary and saved.get("data", {}).get("test_metadata", {}).get("keep", "") == "unchanged"
 		and saved["data"].get("wardrobe", {}).get("custom_chibis", []).size() > 0,
@@ -102,6 +94,7 @@ func _check_title_launch() -> void:
 		"The retired Valley postcard stays visible without a Play action")
 	atlas.call("_set_selected_destination", start_destination)
 	var custom_id := await _exercise_editor(atlas, portrait)
+	check(not custom_id.is_empty(), "The custom character was saved")
 	await _save_atlas_capture("custom-chibi-postcard")
 	_click(play)
 	for frame in 600:
@@ -112,20 +105,34 @@ func _check_title_launch() -> void:
 		check(false, "Title and Atlas launch the Rooftop Gym")
 		return
 	var player := current_scene.get_node_or_null("Player") as ChibiPlayer
+	# Cosmetic refitting is deferred in #224. A legacy selection must still
+	# launch with the production Chibi visible.
+	var actor := player.chibi if player != null else null
+	var model := actor.get_node_or_null("VisualPivot/ChibiModel") as Node3D if actor != null else null
+	var visible_mesh := false
+	if model != null:
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			if mesh.mesh != null and mesh.is_visible_in_tree():
+				visible_mesh = true
+				break
 	var saved := root.get_node("GameSettings").get_custom_chibi(custom_id) as Dictionary
-	check(player != null and not saved.is_empty() and Wardrobe.selected_preset() == custom_id,
-		"The Atlas preserves the custom selection when launching Adaptive Rooftop Gym")
+	check(actor != null and actor.is_visible_in_tree() and visible_mesh,
+		"Launching with a saved legacy choice shows the production Chibi")
+	check(not saved.is_empty() and saved.get("base") == "jade" and Wardrobe.selected_preset() == custom_id,
+		"The Atlas preserves the custom selection when launching Rooftop Gym")
 	var session := current_scene.get_node_or_null("AdaptiveSession")
 	if session == null:
-		check(false, "Adaptive Gym has a pause session")
+		check(false, "Rooftop Gym has a pause session")
 		return
 	session.call("pause_game")
 	await process_frame
-	var resume := session.find_child("ResumeButton", true, false) as BaseButton
+	var journal := session.get("_journal") as Control
+	var resume := journal.find_child("ResumeButton", true, false) as BaseButton if journal != null else null
+	check(paused and resume != null and resume.is_visible_in_tree(), "Pause opens the journal with Resume")
 	if resume != null:
 		resume.pressed.emit()
 	await process_frame
-	check(not paused, "Journal Resume returns control to Adaptive Chibi")
+	check(not paused, "Journal Resume returns control to Chibi")
 	current_scene.queue_free()
 	await process_frame
 
@@ -196,52 +203,14 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	name_edit.text = "Juniper"
 	name_edit.text_changed.emit(name_edit.text)
 	await _save_atlas_capture("custom-chibi-editor")
-	_click(category_tabs.get_node("FaceTab"))
-	_click(face)
-	await process_frame
-	var camera := editor.find_child("PreviewCamera", true, false) as Camera3D
-	var appearance := preview_model.get_node_or_null("WardrobeAppearance")
-	check(appearance != null, "The editor preview has a modular wardrobe")
-	var hair := appearance.find_child("hair | *", false, false) as MeshInstance3D if appearance != null else null
-	check(hair != null and hair.get_meta("wardrobe_style") == "shaun", "Face close-up shows the active hairstyle")
-	check(appearance != null and _close_up_contains_head(camera, appearance), "Face close-up fits the face, hair and eyewear")
-	if DisplayServer.get_name() != "headless":
-		var cards := editor.get_node("Panel/OptionsPanel/StyleCards")
-		await RenderingServer.frame_post_draw
-		await process_frame
-		var portraits := _face_card_textures(cards)
-		check(not portraits.has(null) and portraits[0] != portraits[1] and portraits[1] != portraits[2]
-			and portraits[2] != portraits[0], "All three face styles render their own comparison")
-		await _save_atlas_capture("new-chibi-face-comparison")
-		_click(category_tabs.get_node("HairTab"))
-		await process_frame
-		_click(cards.get_node("StyleJade"))
-		_click(category_tabs.get_node("FaceTab"))
-		await process_frame
-		await RenderingServer.frame_post_draw
-		await process_frame
-		var next_portraits := _face_card_textures(cards)
-		for index in portraits.size():
-			check(next_portraits[index] != null and next_portraits[index] != portraits[index],
-				"Face comparison %d updates after changing the selected hair" % (index + 1))
-		_click(category_tabs.get_node("HairTab"))
-		await process_frame
-		_click(cards.get_node("StyleShaun"))
-		_click(category_tabs.get_node("FaceTab"))
-		await process_frame
-	await _save_atlas_capture("new-chibi-face-close-up")
-	var close_up_size := camera.size
-	_click(editor.get_node("Panel/PreviewFrame/RotateRightButton"))
-	check(is_equal_approx(camera.size, close_up_size)
-		and appearance != null and _close_up_contains_head(camera, appearance),
-		"The head stays framed at a fixed zoom while turning")
 	_click(apply)
 	await process_frame
 	var id := Wardrobe.selected_preset()
 	var saved: Dictionary = settings.get_custom_chibi(id)
 	check(saved.get("name") == "Juniper" and saved.get("base") == "jade"
 		and saved.get("styles", {}).get("hair") == "shaun"
-		and saved.get("colors", {}).get("hair") == custom_tint, "Apply saves and selects an independent customized character")
+		and saved.get("colors", {}).get("hair") == custom_tint,
+		"Apply saves and selects an independent customized character")
 	if saved.is_empty():
 		return ""
 	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker")
@@ -261,10 +230,6 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	var edit_crayon: Button = picker.get_character_edit_button(id)
 	check(edit_crayon.icon != null and edit_crayon.text.is_empty()
 		and edit_crayon.accessibility_name == "Edit Juniper", "The crayon is the accessible Edit control")
-	if DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().has("--capture-atlas-picker"):
-		var card: Button = picker.get_character_select_button(id)
-		var art := card.find_children("*", "TextureRect", true, false)[0] as TextureRect
-		check(art.texture is ImageTexture, "The saved card displays the actual customized appearance")
 	_click(edit_crayon)
 	await process_frame
 	editor = atlas.get_node("DesignCanvas/WardrobeFlow/ChibiEditor")
@@ -311,27 +276,6 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	check(Wardrobe.selected_preset() == id and portrait.accessibility_name.begins_with("Juniper Grove,"),
 		"A previously saved character can be selected again from its card")
 	return id
-
-
-func _face_card_textures(cards: Node) -> Array[Texture2D]:
-	var textures: Array[Texture2D] = []
-	for style in ["Chibi", "Jade", "Shaun"]:
-		var thumbnail := cards.get_node("Style%s/Thumbnail" % style) as TextureRect
-		textures.append(thumbnail.texture)
-	return textures
-
-
-func _close_up_contains_head(camera: Camera3D, appearance: Node) -> bool:
-	var frame := camera.get_viewport().get_visible_rect().grow(-2.0)
-	for part: MeshInstance3D in appearance.get_children():
-		if not part.visible or part.get_meta("wardrobe_slot") not in ["face", "hair", "eyewear"]:
-			continue
-		var bounds := part.get_aabb()
-		for index in 8:
-			var point := part.global_transform * bounds.get_endpoint(index)
-			if not frame.has_point(camera.unproject_position(point)):
-				return false
-	return true
 
 
 func _click(control: Control) -> void:
@@ -389,47 +333,6 @@ func _save_atlas_capture(name: String) -> void:
 	var suffix := "-landscape" if OS.get_cmdline_user_args().has("--mobile-menu") else ""
 	check(root.get_texture().get_image().save_png(folder.path_join(name + suffix + ".png")) == OK,
 		"Saved %s capture" % name)
-
-
-func _exercise(id: String, overrides := {}) -> void:
-	# Exercise the retained wardrobe binder on the production Chibi model.
-	var actor := preload("res://features/character/chibi.tscn").instantiate() as ShCharacter3D
-	var binder := ChibiRigBinder.new()
-	binder.visual_pivot = actor.get_node("VisualPivot") as Node3D
-	binder.appearance_preset = id if not id.begins_with("mixed") else "chibi"
-	binder.appearance_styles = overrides
-	var colors := {"scarf": "#9b7eda", "top": "#7cab99"} if not overrides.is_empty() else {}
-	binder.appearance_colors = colors
-	actor.add_child(binder)
-	root.add_child(actor)
-	await _ticks(3)
-	var assembly := binder.appearance
-	if id == "chibi":
-		check(assembly == null and binder.mesh_inst != null, "Original Chibi uses the production model")
-	else:
-		check(assembly != null, "%s loads modular parts" % id)
-		if assembly != null:
-			var look := Wardrobe.resolve_look(Wardrobe.load_catalog(), binder.appearance_preset, overrides)
-			for slot: String in Wardrobe.SLOTS:
-				var part := assembly.find_child(slot + " | *", false, false) as MeshInstance3D
-				if look[slot] == "none":
-					check(part == null, "%s uses no %s" % [id, slot])
-				else:
-					check(part != null and part.get_meta("wardrobe_style") == look[slot]
-						and part.get_node_or_null(part.skeleton) == binder.skeleton,
-						"%s binds %s to the production skeleton" % [id, slot])
-	if id == "mixed" and assembly != null:
-		var scarf := assembly.find_child("scarf | *", false, false) as MeshInstance3D
-		var material := scarf.get_active_material(0) as StandardMaterial3D if scarf != null else null
-		check(material != null and material.albedo_color.is_equal_approx(Color("#9b7eda")),
-			"Mixed look keeps the selected scarf tint")
-	actor.queue_free()
-	await process_frame
-
-
-func _ticks(count: int) -> void:
-	for tick in count:
-		await physics_frame
 
 
 func check(ok: bool, message: String) -> void:
