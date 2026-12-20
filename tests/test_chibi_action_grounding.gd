@@ -14,7 +14,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_action_pose_contract()
-	for slope in [0.0, 0.1, -0.1, 20.0, -20.0]:
+	for slope in [0.0, 0.1, -0.1, 10.0, -10.0, 15.0, -15.0, 20.0, -20.0]:
 		for roll in [false, true]:
 			await _case(slope, roll, false)
 	for slope in [0.0, -20.0]:
@@ -180,6 +180,8 @@ func _check_skin_contacts(samples: Array[Dictionary], roll: bool, slope: float) 
 	var back := INF
 	var belly := INF
 	var hand := INF
+	var thigh := INF
+	var calf := INF
 	var largest_air_gap := 0.0
 	var largest_height_step := 0.0
 	var previous_height := 0.0
@@ -195,6 +197,8 @@ func _check_skin_contacts(samples: Array[Dictionary], roll: bool, slope: float) 
 		back = minf(back, skin.back.clearance_m)
 		belly = minf(belly, skin.belly.clearance_m)
 		hand = minf(hand, skin.hand.clearance_m)
+		thigh = minf(thigh, skin.thigh.clearance_m)
+		calf = minf(calf, skin.calf.clearance_m)
 		var nearest := INF
 		for region: Dictionary in skin.values():
 			nearest = minf(nearest, region.clearance_m)
@@ -210,12 +214,16 @@ func _check_skin_contacts(samples: Array[Dictionary], roll: bool, slope: float) 
 	_check(shoe >= -0.02, "shoes stay within action clearance tolerance on %.0f degree slope" % slope)
 	_check(back >= -0.02, "back stays within action clearance tolerance on %.0f degree slope" % slope)
 	if roll:
+		_check(thigh >= -0.005, "rolling thighs clear support on %.0f degree slope" % slope)
 		_check(hand >= -0.02, "rolling hands clear support on %.0f degree slope" % slope)
 		_check(largest_air_gap <= 0.14, "roll stays close to support on %.0f degree slope" % slope)
 		_check(largest_height_step <= 0.14, "roll pelvis changes smoothly on %.0f degree slope" % slope)
 		_check(support <= 0.06 and support >= -0.06,
 			"roll reaches back or shoulder support on %.0f degree slope" % slope)
 	else:
+		_check(hand >= -0.005, "sliding hands clear support on %.0f degree slope" % slope)
+		_check(thigh >= -0.002 and calf >= -0.002,
+			"sliding legs clear support on %.0f degree slope" % slope)
 		slide_support.sort()
 		_check(belly >= -0.01, "sliding belly clears support on %.0f degree slope" % slope)
 		_check(support >= -0.04 and slide_support[slide_support.size() / 2] <= 0.05,

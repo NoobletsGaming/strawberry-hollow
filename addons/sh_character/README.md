@@ -278,6 +278,11 @@ Near a stride transition, a low, slow incoming sole can briefly share weight
 with the outgoing foot. Idle contacts retain their support-local anchors
 through braking. Moving supports allow additional lateral displacement while
 traveling, with the same trailing-distance limit.
+During active travel at 3.5 m/s or faster, a held sole rising at least
+0.65 m/s and at least 8 mm above its support releases in late stance.
+The sensor waits for the next stance before acquiring that foot again.
+The rise speed is measured from consecutive surface clearance samples.
+Travel without movement intent retains the normal braking behavior.
 
 `ShSupportTarget.acquire_blend_seconds` and `release_blend_seconds` override
 the rig's blend durations for a target and its release. Negative values use

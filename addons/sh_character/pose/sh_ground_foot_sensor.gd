@@ -29,6 +29,11 @@ const TRAVEL_ACQUIRE_SECONDS := 0.02
 const FAST_ACQUIRE_SECONDS := 0.016
 const TRAVEL_RELEASE_SECONDS := 0.025
 const MAX_PLANT_SPEED := 2.5
+const FAST_TRAVEL_SPEED := 3.5
+const TOE_OFF_CLEARANCE := 0.008
+const TOE_OFF_RISE_SPEED := 0.65
+const TOE_OFF_PHASE_START := 0.14
+const TOE_OFF_PHASE_END := 0.22
 const SLIDE_UPHILL_DOT_THRESHOLD := -0.10
 const SLIDE_CLEARANCE_TOLERANCE := 0.0005
 const SLIDE_SETTLE_FRAMES := 3
@@ -168,7 +173,8 @@ func _update_foot(
 		return
 
 	var support_moving := _support_is_moving(slot, collider, physics_frame)
-	var sole_speed := _sample_sole_speed(slot, collider, foot_world.origin, physics_frame)
+	var sole_clearance := foot_world.origin.y - hit_pos.y
+	var sole_speed := _sample_sole_speed(slot, collider, foot_world.origin, sole_clearance, physics_frame)
 	var is_idle := state.speed < IDLE_SPEED_THRESHOLD
 	var is_slope := hit_normal.y < SLOPE_NORMAL_Y_THRESHOLD
 
@@ -189,7 +195,6 @@ func _update_foot(
 	# A slide-to-walk blend can pass a low sole through the uphill surface
 	# while it is still rising. Require settling relative to that surface
 	# before allowing this foot to acquire a new lock.
-	var sole_clearance := foot_world.origin.y - hit_pos.y
 	if not _slide_recovery_ready(slot, state.facing, hit_normal, collider, sole_clearance, physics_frame):
 		_release_ground(receiver, slot)
 		return
@@ -228,6 +233,20 @@ func _update_foot(
 			or ((is_planted or other_planted) and phase < bounds.x and phase >= bounds.x - TRANSFER_PHASE_MARGIN)
 	if not in_stance:
 		_blocked_stance.erase(slot)
+	# Fast clips can lift the sole before the broad stance window ends.
+	# Release on a rising sole during active travel, and prevent relatching
+	# it until the next stance. Braking keeps its existing support anchor.
+	var local_phase := fposmod(stride_phase - (0.0 if is_left else 0.5), 1.0)
+	var rise_speed := float(_sole_samples.get(slot, {}).get("rise_speed", 0.0))
+	var fast_toe_off := is_planted and receiver.is_slot_loaded(slot) \
+		and state.speed >= FAST_TRAVEL_SPEED and not state.local_intent.is_zero_approx() \
+		and local_phase >= TOE_OFF_PHASE_START and local_phase <= TOE_OFF_PHASE_END \
+		and sole_clearance >= TOE_OFF_CLEARANCE \
+		and rise_speed >= TOE_OFF_RISE_SPEED
+	if in_stance and fast_toe_off:
+		_blocked_stance[slot] = true
+		_release_ground(receiver, slot)
+		return
 	# Keep a valid idle anchor on departure, but use travel blend durations.
 	if is_planted and int(_travel_tokens.get(slot, 0)) != planted_token:
 		var travel := receiver.slot_target(slot).duplicate_target()
@@ -305,10 +324,11 @@ static func _travel_acquire_seconds(speed: float) -> float:
 	return FAST_ACQUIRE_SECONDS if speed >= 3.5 else TRAVEL_ACQUIRE_SECONDS
 
 
-func _sample_sole_speed(slot: StringName, collider: Node3D, point: Vector3, frame: int) -> float:
+func _sample_sole_speed(slot: StringName, collider: Node3D, point: Vector3, clearance: float, frame: int) -> float:
 	var local_point := collider.global_transform.affine_inverse() * point
 	var previous: Dictionary = _sole_samples.get(slot, {})
 	var speed := INF
+	var rise_speed := 0.0
 	if int(previous.get("id", 0)) == collider.get_instance_id():
 		var elapsed := frame - int(previous["frame"])
 		if elapsed == 0:
@@ -316,7 +336,9 @@ func _sample_sole_speed(slot: StringName, collider: Node3D, point: Vector3, fram
 		if elapsed == 1:
 			var delta: Vector3 = collider.global_basis * (local_point - (previous["point"] as Vector3))
 			speed = Vector2(delta.x, delta.z).length() * Engine.physics_ticks_per_second
-	_sole_samples[slot] = {"id": collider.get_instance_id(), "point": local_point, "frame": frame, "speed": speed}
+			rise_speed = (clearance - float(previous["clearance"])) * Engine.physics_ticks_per_second
+	_sole_samples[slot] = {"id": collider.get_instance_id(), "point": local_point, "frame": frame,
+		"speed": speed, "clearance": clearance, "rise_speed": rise_speed}
 	return speed
 
 

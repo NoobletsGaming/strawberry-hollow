@@ -10,6 +10,8 @@ const SLIDE_CONTACT_MARGIN := 0.038
 const ROLL_DROP_RATE := 5.5
 const ROLL_LIFT_RATE := 5.0
 const ROLL_HEAD_MARGIN := 0.04
+const EXTREMITY_MARGIN := 0.006
+const SLIDE_LEG_MARGIN := 0.004
 const MAX_HERO_ROLL_PITCH := deg_to_rad(45.0)
 
 
@@ -215,6 +217,47 @@ const CONTACT_PROBES := {
 }
 
 
+# Revision 21 skinned thigh and hand samples in bone-local space.
+# Directional extrema were reduced against the lowest vertices in action fixtures.
+const EXTREMITY_PROBES := {
+	"hand": [
+		[["hand_l", -0.01798, 0.02275, 0.01580, 0.48383], ["lowerarm_l", -0.00659, 0.10955, -0.00777, 0.48327], ["upperarm_l", 0.01517, 0.21786, -0.01244, 0.03288]],
+		[["hand_l_index_02", -0.00090, 0.01045, -0.00888, 0.84167], ["hand_l_index_03", -0.00063, -0.00827, -0.00736, 0.10112], ["hand_l_index_01", -0.00063, 0.03638, -0.00351, 0.05719]],
+		[["hand_l_middle_03", -0.00381, 0.02014, -0.00560, 1.00000]],
+		[["hand_l_ring_03", 0.00081, 0.01981, -0.00606, 1.00000]],
+		[["hand_l_pinky_03", 0.00512, 0.01714, -0.00152, 1.00000]],
+		[["hand_l_index_03", -0.00567, 0.01867, -0.00212, 1.00000]],
+		[["hand_l_ring_03", 0.00416, 0.02076, -0.00354, 1.00000]],
+	],
+	"thigh": [
+		[["thigh_r", 0.05854, 0.03994, 0.00160, 0.68302], ["calf_r", 0.06154, -0.05595, 0.00926, 0.31696]],
+		[["thigh_r", 0.04258, 0.11703, -0.01629, 0.50002], ["calf_r", 0.04558, 0.02092, -0.00954, 0.49996]],
+		[["thigh_r", 0.00472, 0.04352, 0.09447, 0.52819], ["pelvis", -0.07328, -0.04652, -0.09447, 0.47179]],
+		[["thigh_r", -0.00158, 0.08201, -0.06445, 0.50016], ["calf_r", 0.00142, -0.01467, -0.05728, 0.49982]],
+		[["thigh_r", -0.05431, 0.04352, -0.06067, 0.65090], ["pelvis", -0.13231, -0.04652, 0.06067, 0.34908]],
+		[["thigh_r", -0.07735, 0.04352, 0.00002, 0.71159], ["pelvis", -0.15535, -0.04652, -0.00002, 0.28840]],
+		[["thigh_r", -0.04738, 0.04352, 0.07495, 0.62344], ["pelvis", -0.12538, -0.04652, -0.07495, 0.37655]],
+		[["thigh_r", -0.02941, 0.08201, -0.05495, 0.50010], ["calf_r", -0.02641, -0.01456, -0.04778, 0.49989]],
+		[["thigh_r", -0.05198, 0.11703, 0.02278, 0.49999], ["calf_r", -0.04898, 0.02138, 0.02952, 0.49999]],
+	],
+}
+
+# Revision 21 leg samples, reduced from directional skin extrema on slide fixtures.
+const SLIDE_LEG_PROBES := {
+	"slide_calf": [
+		[["calf_l", -0.00047, -0.00961, -0.05798, 0.50021], ["thigh_l", 0.00253, 0.08708, -0.06509, 0.49978]],
+		[["calf_l", 0.00231, 0.00605, -0.06132, 0.50492], ["thigh_l", 0.00531, 0.10278, -0.06825, 0.49506]],
+		[["calf_l", -0.03849, 0.00083, -0.03331, 0.50001], ["thigh_l", -0.03549, 0.09723, -0.04029, 0.49998]],
+		[["calf_r", -0.00231, 0.00605, -0.06132, 0.50492], ["thigh_r", -0.00531, 0.10278, -0.06825, 0.49506]],
+	],
+	"slide_thigh": [
+		[["thigh_l", 0.00004, 0.04352, -0.08735, 0.53861], ["pelvis", 0.07804, -0.04652, 0.08735, 0.46137]],
+		[["thigh_l", 0.00158, 0.08201, -0.06445, 0.50016], ["calf_l", -0.00142, -0.01467, -0.05728, 0.49982]],
+		[["thigh_r", -0.00150, 0.04352, -0.08731, 0.54083], ["pelvis", -0.07950, -0.04652, 0.08731, 0.45916]],
+		[["thigh_r", -0.00158, 0.08201, -0.06445, 0.50016], ["calf_r", 0.00142, -0.01467, -0.05728, 0.49982]],
+	],
+}
+
 var _skeleton: Skeleton3D
 var _samples: Dictionary = {}
 var _hero_head_bone := -1
@@ -373,6 +416,22 @@ func apply_pose(skeleton: Skeleton3D, rotate_joint: Callable) -> float:
 		shifted_plane = point - Vector3.UP * height_shift
 	if _kind == &"slide":
 		_slide_forearms(skeleton, normal, shifted_plane)
+	# The support samples alone cannot see a thigh or a fingertip below the
+	# plane. Lift only when the final posed extremity needs clearance.
+	var region := "thigh" if _kind == &"roll" else "hand"
+	var clearance := _sample_clearance(skeleton, _samples.get(region, []), normal, shifted_plane)
+	if clearance < EXTREMITY_MARGIN:
+		height_shift = minf(height_shift + (EXTREMITY_MARGIN - clearance) / maxf(normal.y, 0.35),
+			MAX_HEIGHT_ADJUST * _weight)
+	if _kind == &"slide":
+		shifted_plane = point - Vector3.UP * height_shift
+		# Protect the posed leg surface after the foot and forearm corrections.
+		var leg_clearance := minf(
+			_sample_clearance(skeleton, _samples.get("slide_thigh", []), normal, shifted_plane),
+			_sample_clearance(skeleton, _samples.get("slide_calf", []), normal, shifted_plane))
+		if leg_clearance < SLIDE_LEG_MARGIN:
+			height_shift = minf(height_shift + (SLIDE_LEG_MARGIN - leg_clearance) / maxf(normal.y, 0.35),
+				MAX_HEIGHT_ADJUST * _weight)
 	_height_shift = height_shift
 	return height_shift
 
@@ -486,19 +545,9 @@ func _contact_heights(skeleton: Skeleton3D, normal: Vector3, point: Vector3) -> 
 	var heights := {}
 	var poses := {}
 	for region in _samples:
-		var lowest := INF
-		for sample: Array in _samples[region]:
-			var posed := Vector3.ZERO
-			var total := 0.0
-			for influence: Dictionary in sample:
-				var bone: int = influence.bone
-				if not poses.has(bone):
-					poses[bone] = skeleton.get_bone_global_pose(bone)
-				var w: float = influence.weight
-				posed += ((poses[bone] as Transform3D) * (influence.point as Vector3)) * w
-				total += w
-			if total > 0.0:
-				lowest = minf(lowest, (posed / total - point).dot(normal))
+		if region == "thigh" or region == "hand" or region.begins_with("slide_"):
+			continue
+		var lowest := _sample_clearance(skeleton, _samples[region], normal, point, poses)
 		if is_finite(lowest):
 			heights[region] = lowest
 	if _hero_head_bone >= 0:
@@ -507,11 +556,32 @@ func _contact_heights(skeleton: Skeleton3D, normal: Vector3, point: Vector3) -> 
 	return heights
 
 
+func _sample_clearance(skeleton: Skeleton3D, samples: Array, normal: Vector3,
+		point: Vector3, poses: Dictionary = {}) -> float:
+	var lowest := INF
+	for sample: Array in samples:
+		var posed := Vector3.ZERO
+		var total := 0.0
+		for influence: Dictionary in sample:
+			var bone: int = influence.bone
+			if not poses.has(bone):
+				poses[bone] = skeleton.get_bone_global_pose(bone)
+			var w: float = influence.weight
+			posed += ((poses[bone] as Transform3D) * (influence.point as Vector3)) * w
+			total += w
+		if total > 0.0:
+			lowest = minf(lowest, (posed / total - point).dot(normal))
+	return lowest
+
+
 func _bind_contact_samples(skeleton: Skeleton3D) -> void:
 	# Rig-local samples from the Revision 21 skinned mesh. Resolve names once.
-	for region in CONTACT_PROBES:
+	var probes := CONTACT_PROBES.duplicate()
+	probes.merge(EXTREMITY_PROBES)
+	probes.merge(SLIDE_LEG_PROBES)
+	for region in probes:
 		var samples: Array = []
-		for sample: Array in CONTACT_PROBES[region]:
+		for sample: Array in probes[region]:
 			var influences: Array = []
 			for entry: Array in sample:
 				var bone := skeleton.find_bone(String(entry[0]))
