@@ -4,9 +4,13 @@ extends RefCounted
 
 const MAX_GRADE := deg_to_rad(22.0)
 const MAX_HEIGHT_ADJUST := 0.12
+const MAX_ROLL_DROP := 0.36
 const CONTACT_MARGIN := 0.012
+const SLIDE_CONTACT_MARGIN := 0.038
+const ROLL_DROP_RATE := 5.5
+const ROLL_LIFT_RATE := 5.0
 const ROLL_HEAD_MARGIN := 0.04
-const MAX_HERO_ROLL_PITCH := deg_to_rad(28.0)
+const MAX_HERO_ROLL_PITCH := deg_to_rad(45.0)
 
 
 # Directional extreme vertices of the revised head in head-bone bind space.
@@ -220,6 +224,8 @@ var _duration := 1.0
 var _weight := 0.0
 var _floor_normal := Vector3.UP
 var _floor_point := Vector3.ZERO
+var _height_shift := 0.0
+var _delta := 0.0
 
 
 func bind_skeleton(skeleton: Skeleton3D) -> void:
@@ -239,6 +245,8 @@ func reset() -> void:
 	_age = 0.0
 	_duration = 1.0
 	_weight = 0.0
+	_height_shift = 0.0
+	_delta = 0.0
 
 
 func is_active() -> bool:
@@ -250,11 +258,13 @@ func update(state: ShCharacterSnapshot, delta: float, normal: Vector3, point: Ve
 	if state == null or state.was_reset or not state.grounded or normal.y < 0.35:
 		reset()
 		return
+	_delta += maxf(delta, 0.0)
 	var kind: StringName = &"slide" if state.sliding else (&"roll" if state.rolling else &"")
 	if kind != &"" and kind != _kind:
 		_kind = kind
 		_age = 0.0
 		_weight = 0.0
+		_height_shift = 0.0
 		_duration = maxf(slide_duration if kind == &"slide" else roll_duration, 0.05)
 	if kind != &"":
 		_age += maxf(delta, 0.0)
@@ -271,6 +281,9 @@ func update(state: ShCharacterSnapshot, delta: float, normal: Vector3, point: Ve
 func apply_pose(skeleton: Skeleton3D, rotate_joint: Callable) -> float:
 	if skeleton == null or skeleton != _skeleton or _kind == &"" or _weight <= 0.0:
 		return 0.0
+	# The skeleton can be evaluated more than once between motor ticks.
+	var step_delta := _delta
+	_delta = 0.0
 	var inv := skeleton.global_transform.affine_inverse()
 	var normal := (inv.basis * _floor_normal).normalized()
 	var point := inv * _floor_point
@@ -327,14 +340,30 @@ func apply_pose(skeleton: Skeleton3D, rotate_joint: Callable) -> float:
 		return 0.0
 	var head_margin := ROLL_HEAD_MARGIN if _kind == &"roll" else CONTACT_MARGIN
 	var safety := head_margin - float(heights.get("head", INF))
-	var shift := maxf(CONTACT_MARGIN - support, safety)
+	var margin := SLIDE_CONTACT_MARGIN if _kind == &"slide" else CONTACT_MARGIN
+	var shift := maxf(margin - support, safety)
 	if _kind == &"roll" and phase > 0.60:
 		# Stop drawing the pelvis down as the shoes approach the recovery.
 		shift = lerpf(shift, maxf(shift, 0.0), smoothstep(0.60, 0.80, phase))
 	# The modifier writes pelvis height once, in skeleton Y.
-	var height_shift := clampf(shift / maxf(normal.y, 0.35), -MAX_HEIGHT_ADJUST, MAX_HEIGHT_ADJUST) * _weight
+	var height_shift := clampf(shift / maxf(normal.y, 0.35),
+		-MAX_ROLL_DROP if _kind == &"roll" else -MAX_HEIGHT_ADJUST, MAX_HEIGHT_ADJUST) * _weight
+	if _kind == &"roll":
+		# Follow the changing support gradually as the shoulder passes underneath.
+		# Head clearance remains a hard lower bound on the lift.
+		height_shift = move_toward(_height_shift, height_shift,
+			(ROLL_DROP_RATE if height_shift < _height_shift else ROLL_LIFT_RATE) * step_delta)
+		# The crown approaches the floor early in the roll. Lift in advance
+		# so the pelvis can follow the shoulder without a one-frame jump.
+		var early_floor := lerpf(-0.12, 0.035, smoothstep(0.0, 0.15, phase))
+		early_floor = lerpf(early_floor, -MAX_ROLL_DROP, smoothstep(0.15, 0.28, phase))
+		height_shift = maxf(height_shift, early_floor * _weight)
+		height_shift = maxf(height_shift, minf(MAX_HEIGHT_ADJUST * _weight,
+			safety / maxf(normal.y, 0.35) * _weight))
 	var shifted_plane := point - Vector3.UP * height_shift
 	_protect_feet(skeleton, normal, shifted_plane)
+	if _kind == &"roll":
+		_protect_hands(skeleton, normal, shifted_plane)
 	var corrected := _contact_heights(skeleton, normal, shifted_plane)
 	var shoe_clearance := float(corrected.get("shoe", INF))
 	if shoe_clearance < -0.01:
@@ -344,6 +373,7 @@ func apply_pose(skeleton: Skeleton3D, rotate_joint: Callable) -> float:
 		shifted_plane = point - Vector3.UP * height_shift
 	if _kind == &"slide":
 		_slide_forearms(skeleton, normal, shifted_plane)
+	_height_shift = height_shift
 	return height_shift
 
 
@@ -355,7 +385,8 @@ func _adjust_hero_roll(skeleton: Skeleton3D, rotate_joint: Callable, normal: Vec
 	if spine < 0:
 		return false
 	var pose := skeleton.get_bone_global_pose(_hero_head_bone)
-	var target := ROLL_HEAD_MARGIN - MAX_HEIGHT_ADJUST * _weight * normal.y
+	# Keep the crown tucked away before it forces a sudden pelvis lift.
+	var target := ROLL_HEAD_MARGIN - 0.035 * _weight
 	var clearance := _hero_head_clearance(pose, normal, plane)
 	if clearance >= target:
 		return false
@@ -427,6 +458,28 @@ func _slide_forearms(skeleton: Skeleton3D, normal: Vector3, plane: Vector3) -> v
 	var target := c.origin - normal * maxf(0.0, height + 0.010) * _weight
 	var solved := ShTwoBoneIK.solve_chain(a, b, c, target, -normal, 0.0)
 	ShTwoBoneIK.apply_chain_to_skeleton(skeleton, upper, lower, tip, solved, c.basis, true)
+
+
+func _protect_hands(skeleton: Skeleton3D, normal: Vector3, plane: Vector3) -> void:
+	# Fold a hand up when the rolling shoulder would otherwise drive it through the floor.
+	for suffix in ["_l", "_r"]:
+		var upper := skeleton.find_bone("upperarm" + suffix)
+		var lower := skeleton.find_bone("lowerarm" + suffix)
+		var tip := skeleton.find_bone("hand" + suffix)
+		if upper < 0 or lower < 0 or tip < 0:
+			continue
+		var a := skeleton.get_bone_global_pose(upper)
+		var b := skeleton.get_bone_global_pose(lower)
+		var c := skeleton.get_bone_global_pose(tip)
+		var hand_height := (c.origin - plane).dot(normal)
+		var elbow_height := (b.origin - plane).dot(normal)
+		# The wrist origin is inside the hand. Allow room for the fingers and
+		# the forearm's skin around the elbow as well.
+		var lift := maxf(0.0, maxf(0.16 - hand_height, 0.09 - elbow_height))
+		if lift <= 0.0:
+			continue
+		var solved := ShTwoBoneIK.solve_chain(a, b, c, c.origin + normal * lift, normal, 0.0)
+		ShTwoBoneIK.apply_chain_to_skeleton(skeleton, upper, lower, tip, solved, c.basis, true)
 
 
 func _contact_heights(skeleton: Skeleton3D, normal: Vector3, point: Vector3) -> Dictionary:

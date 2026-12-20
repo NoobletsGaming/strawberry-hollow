@@ -352,14 +352,38 @@ func _test_mantle_vault_root_rock_fixtures(
 		var prop := Node3D.new()
 		root.add_child(prop)
 		prop.global_position = pos
+		var samples: Array[Dictionary] = []
+		var hold := {"token": 0}
+		var record := func() -> void:
+			if samples.size() >= 3 or hold.token <= 0 or receiver.slot_token(slot) != hold.token \
+					or not receiver.is_slot_loaded(slot) or receiver.slot_error_metres(slot) < 0.0:
+				return
+			# This signal follows the modifier pass. Capture the first fully
+			# weighted solve and the next two, regardless of their error.
+			samples.append(modifier.measure_slot_contact_world(slot))
+		modifier.modification_processed.connect(record)
 		var tok := receiver.acquire(ShSupportTarget.new(slot, prop, Transform3D.IDENTITY, ShSupportTarget.Intent.LOCKED, ShSupportTarget.Source.FIXTURE))
-		await _step_physics(6)
-		await process_frame
-		var sample := modifier.measure_slot_contact_world(slot)
-		var err_cm := (sample["position"] as Vector3).distance_to(pos) * 100.0
-		var ok: bool = bool(sample.get("valid", false)) and err_cm <= MAX_ERROR_CM
-		_rows.append("%s / %s / LOCKED | 1 / 1 | %.2f cm / tick 0 | %s | Fixture-only (#230)" % [
-			label, String(slot), err_cm, "PASS" if ok else "FAIL"
+		hold.token = tok
+		for _frame in range(120):
+			await process_frame
+			if samples.size() == 3:
+				break
+		modifier.modification_processed.disconnect(record)
+		var err_cm := 0.0
+		var valid := 0
+		var worst_tick := -1
+		for tick in range(samples.size()):
+			var sample := samples[tick]
+			if not sample.get("valid", false):
+				continue
+			valid += 1
+			var error := (sample["position"] as Vector3).distance_to(pos) * 100.0
+			if error > err_cm:
+				err_cm = error
+				worst_tick = tick
+		var ok := valid == 3 and err_cm <= MAX_ERROR_CM
+		_rows.append("%s / %s / LOCKED | 3 / %d | %.2f cm / tick %d | %s | Fixture-only (#230)" % [
+			label, String(slot), valid, err_cm, worst_tick, "PASS" if ok else "FAIL"
 		])
 		_check(ok, "%s fixture stayed <= %.1f cm (%.2f cm)" % [label, MAX_ERROR_CM, err_cm])
 		receiver.release(slot, tok)

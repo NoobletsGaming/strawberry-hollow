@@ -107,8 +107,10 @@ pose adapter. The presenter samples the floor beneath the motor during these
 actions. A bounded visual tilt follows the support, and a single pelvis
 correction brings the body toward the surface. The slide lowers one forearm
 and keeps the legs bent. The roll follows the clip through a shoulder tuck,
-then opens into recovery. Feet receive a clearance correction only when they
-would cross the support plane. Airborne, reset and external-control states
+then opens into recovery. Its pelvis correction anticipates the head passing
+underneath and follows the support over subsequent physics ticks. Hands and
+feet receive clearance corrections when they would cross the support plane.
+Airborne, reset and external-control states
 clear the action layer. Collision, action timing and input remain motor-owned.
 
 `ChibiTraversalReach` adjusts visual pelvis placement toward the existing
