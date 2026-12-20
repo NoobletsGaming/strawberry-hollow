@@ -21,8 +21,10 @@ Terrain edits belong to the level that uses them. Do not let a new level paint i
 Run the shared [map generator](../../tools/generate_journal_map.gd) after authoring or updating a playable scene, then keep the generated `*.journal_map.res` beside its `.tscn`.
 
 ```sh
-godot --headless --path . --script res://tools/generate_journal_map.gd -- --scene res://levels/rooftop_gym/rooftop_parkour_gym.tscn
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tools/generate_journal_map.gd -- --scene res://levels/rooftop_gym/rooftop_parkour_gym.tscn --output user://journal_map_preview.res
 ```
+
+This preview writes to the launcher’s throwaway profile. For an approved map update, choose the intended scene-adjacent output path and review the resulting resource.
 
 The standard Chibi runner’s HUD discovers the adjacent resource. The mesh and the marker projection share the level’s X/Z frame, with −Z at the top. The generator reads the playable scene and any authored chunks listed for the map. The journal renders that mesh when the level loads and positions Chibi’s portrait and pins above the cached result. A level controller can supply its own `bind_level_map()` data for actions such as Rooftop **Travel** or a return point that comes from the level’s actual respawn logic.
 

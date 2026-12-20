@@ -76,17 +76,17 @@ Run the focused suite and independent project harness.
 
 ```sh
 godot --headless --path . --script res://tests/run_all.gd -- --filter sh_fsm
-godot --headless --path . --script res://tests/sh_fsm/test_sh_fsm_portability.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only tests/sh_fsm/test_sh_fsm_portability.gd
 ```
 
 The portability harness creates a disposable minimal project outside the checkout, copies the addon and examples, imports it, runs both examples and the boundary check, then seeds a forbidden `WorldClock` dependency in another disposable copy and requires the scanner to reject it.
 
-Run the examples and benchmark directly when changing the API.
+Run the examples and benchmark through the throwaway-profile launcher when changing the API.
 
 ```sh
-godot --headless --path . --script res://tests/sh_fsm/examples/timed_gate.gd
-godot --headless --path . --script res://tests/sh_fsm/examples/two_workers.gd
-godot --headless --path . --script res://tests/sh_fsm/benchmark_fsm.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_fsm/examples/timed_gate.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_fsm/examples/two_workers.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_fsm/benchmark_fsm.gd
 ```
 
 The benchmark uses repeated warm trials and has no performance threshold. Record hardware, engine, settings, results, and remaining review decisions on [issue #137](https://github.com/NoobletsGaming/strawberry-hollow/issues/137). The normal menu and level flow check is a smoke check and does not establish movement parity.

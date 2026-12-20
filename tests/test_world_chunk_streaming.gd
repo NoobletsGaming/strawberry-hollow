@@ -1,7 +1,7 @@
 extends "res://tests/sandboxed_test.gd"
 
 ## Two-region world streaming fixture. Run with:
-## Godot --headless --path . --script res://tests/test_world_chunk_streaming.gd
+## godot --headless --path . --script res://tests/run_all.gd -- --only tests/test_world_chunk_streaming.gd
 ## Add -- --eager to run the same route and collision checks as an eager control.
 
 const FIXTURE := "res://tests/fixtures/chunk_streaming/world_fixture.tscn"

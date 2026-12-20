@@ -15,8 +15,8 @@ The current touch HUD and title controls fit their interactive layout to the saf
 Run the title-to-game regression with mouse input, then repeat in the simulated touch layout.
 
 ```sh
-godot --headless --path . --script res://tests/test_menu_level_flow.gd
-godot --headless --path . --script res://tests/test_menu_level_flow.gd -- --mobile-menu
+godot --headless --path . --script res://tests/run_all.gd -- --only test_menu_level_flow
+godot --headless --path . --script res://tests/run_all.gd -- --only test_menu_level_flow -- --mobile-menu
 ```
 
 The `--mobile-menu` argument selects the mobile menu and HUD layouts and makes the test send touch input. It is a desktop simulation. It exercises the flow through Title, Atlas, level launch, pause, and Resume, along with focus restoration and atlas Back behavior. Use physical-device runs to check touch surfaces, system bars, thermals, and GPU timing.

@@ -57,8 +57,8 @@ The pinned [typed PHP state-machine implementation](https://github.com/bonlineza
 Run focused expression checks after changing reaction or arbitration behavior.
 
 ```sh
-godot --headless --path . --script res://tests/test_manual_expressions.gd
-godot --headless --path . --script res://tests/test_expression_interruptions.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only test_manual_expressions
+godot --headless --path . --script res://tests/run_all.gd -- --only test_expression_interruptions
 ```
 
 Run the gym parkour tests for changes that affect runner movement or shared state handling.
