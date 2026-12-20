@@ -286,11 +286,11 @@ func _run() -> void:
 	intro_pin = world_map.get_node_or_null("IntroPin") as BaseButton if world_map != null else null
 	lake_pin = world_map.get_node_or_null("LakePin") as BaseButton if world_map != null else null
 	rooftop_pin = world_map.get_node_or_null("RooftopGymPin") as BaseButton if world_map != null else null
-	if not _check(map_viewport != null and launch_button != null and first_steps_pin != null and intro_pin != null and lake_pin != null and rooftop_pin != null, "The reopened atlas should restore its map and all four destination controls."):
+	var practice_pin := world_map.get_node_or_null("CharacterPracticePin") as BaseButton if world_map != null else null
+	if not _check(map_viewport != null and launch_button != null and first_steps_pin != null and intro_pin != null and lake_pin != null and rooftop_pin != null and practice_pin != null, "The reopened atlas should restore its map and all destination controls."):
 		return
 
-	# Follow the Atlas neighbors through the disabled Valley, return to Intro,
-	# then select Rooftop Gym and use its postcard Play action.
+	# The New Chibi pin sits between Rooftop and Valley on the downward route.
 	_gamepad_axis(JOY_AXIS_LEFT_X, 1.0)
 	await process_frame
 	var rooftop_focus := root.gui_get_focus_owner()
@@ -298,8 +298,10 @@ func _run() -> void:
 		return
 	_gamepad_axis(JOY_AXIS_LEFT_Y, 1.0)
 	await process_frame
-	var intro_focus := root.gui_get_focus_owner()
-	if not _check(intro_focus == intro_pin, "Controller stick down should navigate from Rooftop to Intro."):
+	if not _check(root.gui_get_focus_owner() == practice_pin
+			and StringName(atlas.get("selected_destination_id")) == &"character_practice"
+			and not launch_button.disabled,
+		"Controller stick down should navigate from Rooftop to New Chibi."):
 		return
 	_gamepad_axis(JOY_AXIS_LEFT_Y, 1.0)
 	await process_frame
@@ -311,18 +313,31 @@ func _run() -> void:
 		return
 	_gamepad_axis(JOY_AXIS_LEFT_Y, -1.0)
 	await process_frame
+	if not _check(root.gui_get_focus_owner() == practice_pin
+			and StringName(atlas.get("selected_destination_id")) == &"character_practice",
+		"Controller stick up from Valley should reach New Chibi."):
+		return
+	_gamepad_axis(JOY_AXIS_LEFT_Y, -1.0)
+	await process_frame
+	if not _check(root.gui_get_focus_owner() == rooftop_pin
+			and StringName(atlas.get("selected_destination_id")) == &"rooftop_gym",
+		"Controller stick up from New Chibi should reach Rooftop Gym."):
+		return
+	_gamepad_axis(JOY_AXIS_LEFT_X, -1.0)
+	await process_frame
 	if not _check(root.gui_get_focus_owner() == intro_pin
 			and StringName(atlas.get("selected_destination_id")) == &"intro"
 			and not launch_button.disabled,
-		"Controller stick up from Valley should reach playable Intro."):
+		"Controller stick left from Rooftop Gym should reach the playable Intro postcard."):
 		return
 	if not _check(current_scene == main_menu, "Controller pin selection must not launch Rooftop Gym."):
 		return
-	rooftop_pin.grab_focus()
+	_gamepad_axis(JOY_AXIS_LEFT_Y, -1.0)
 	await process_frame
-	if not _check(StringName(atlas.get("selected_destination_id")) == &"rooftop_gym"
+	if not _check(root.gui_get_focus_owner() == rooftop_pin
+			and StringName(atlas.get("selected_destination_id")) == &"rooftop_gym"
 			and not launch_button.disabled,
-		"Selecting the Rooftop pin should restore its playable postcard."):
+		"Controller stick up from Intro should restore the playable Rooftop postcard."):
 		return
 	_gamepad_axis(JOY_AXIS_LEFT_X, 1.0)
 	await process_frame
@@ -2303,8 +2318,7 @@ func _verify_atlas_zoom_input(
 	if not await _capture_layout(capture_profile, "atlas-zoom-1x"):
 		return false
 
-	# The controller route follows the postcard's last action, the slider, then
-	# Back. The slider remains keyboard-adjustable while it owns focus.
+	# The slider remains keyboard-adjustable while it owns focus.
 	launch_button.grab_focus()
 	_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
 	await process_frame
@@ -2325,11 +2339,50 @@ func _verify_atlas_zoom_input(
 			and _check_atlas_zoom_readout(zoom_label, 1.0, "Focused slider restore"),
 		"The focused slider should return to its opening scale with a synchronized readout."):
 		return false
+	var my_worlds := atlas.get_node("DesignCanvas/MyWorldsButton") as BaseButton
+	if not _check(my_worlds.is_visible_in_tree() and not my_worlds.disabled,
+		"My Worlds should be available in the title Atlas."):
+		return false
+	_action(&"ui_focus_next", true)
+	_action(&"ui_focus_next", false)
+	await process_frame
+	if not _check(root.gui_get_focus_owner() == my_worlds and not zoom_focus_outline.is_visible_in_tree(),
+		"Tab from Atlas zoom should focus My Worlds and clear the slider outline."):
+		return false
 	_action(&"ui_focus_next", true)
 	_action(&"ui_focus_next", false)
 	await process_frame
 	if not _check(root.gui_get_focus_owner() == back and not zoom_focus_outline.is_visible_in_tree(),
-		"Tab from the Atlas zoom slider should move focus to Back in the accessible sequence."):
+		"Tab should reach Back after the available Atlas controls."):
+		return false
+	_key_event(KEY_TAB, true, false, false, true)
+	_key_event(KEY_TAB, false, false, false, true)
+	await process_frame
+	if not _check(root.gui_get_focus_owner() == my_worlds,
+		"Shift+Tab from Back should return to My Worlds."):
+		return false
+	_key_event(KEY_TAB, true, false, false, true)
+	_key_event(KEY_TAB, false, false, false, true)
+	await process_frame
+	if not _check(root.gui_get_focus_owner() == zoom_slider and zoom_focus_outline.is_visible_in_tree(),
+			"Shift+Tab should return to Atlas zoom and restore its visible focus outline."):
+		return false
+	# In region transfer mode My Worlds is hidden and must be skipped in both directions.
+	atlas.call("set_region_transfer_mode", true)
+	zoom_slider.grab_focus()
+	var transfer_hides_worlds := not my_worlds.is_visible_in_tree() and my_worlds.disabled \
+		and my_worlds.focus_mode == Control.FOCUS_NONE
+	_action(&"ui_focus_next", true)
+	_action(&"ui_focus_next", false)
+	await process_frame
+	var transfer_forward := root.gui_get_focus_owner() == back and not zoom_focus_outline.is_visible_in_tree()
+	_key_event(KEY_TAB, true, false, false, true)
+	_key_event(KEY_TAB, false, false, false, true)
+	await process_frame
+	var transfer_reverse := root.gui_get_focus_owner() == zoom_slider and zoom_focus_outline.is_visible_in_tree()
+	atlas.call("set_region_transfer_mode", false)
+	if not _check(transfer_hides_worlds and transfer_forward and transfer_reverse,
+		"Region transfer should skip hidden My Worlds between zoom and Back in both directions."):
 		return false
 	back.grab_focus()
 
