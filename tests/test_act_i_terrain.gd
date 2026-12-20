@@ -8,7 +8,7 @@ const LEVEL_SCENE := "res://levels/act_i/act_i.tscn"
 
 # Survey positions are east, north and height in metres. Godot north is -Z.
 const SAMPLES := [
-	{"name": "door control", "east": 3.0, "north": 0.0, "height": 0.0, "tolerance": 0.15},
+	{"name": "cottage ground", "east": 3.0, "north": 0.0, "height": -0.45, "tolerance": 0.15},
 	{"name": "pitch control", "east": 42.0, "north": -0.5, "height": 0.0, "tolerance": 0.15},
 	{"name": "lake floor", "east": -112.0, "north": 0.0, "height": -3.2, "tolerance": 0.3},
 	# get_height reads the lower grid vertex at fractional coordinates.
@@ -54,6 +54,11 @@ func _run() -> void:
 			_check_samples(terrain, true)
 			_check_extents(terrain)
 		_check_landmarks(level)
+		await physics_frame
+		var deck_ray := PhysicsRayQueryParameters3D.create(Vector3(3, 0.5, 0), Vector3(3, -0.2, 0))
+		var deck_hit := level.get_world_3d().direct_space_state.intersect_ray(deck_ray)
+		_check(not deck_hit.is_empty() and absf(float(deck_hit.position.y)) < 0.04,
+			"cottage threshold remains at survey zero")
 		level.free()
 	camera.free()
 	await process_frame
@@ -105,8 +110,10 @@ func _check_samples(terrain: Node3D, check_collision: bool) -> void:
 		_check(is_finite(height) and absf(height - float(sample.height)) <= float(sample.tolerance),
 			"%s saved height %.3f m" % [sample.name, height])
 		if check_collision:
+			# The integrated house sits above this terrain sample.
+			var ray_top := -0.2 if sample.name == "cottage ground" else 40.0
 			var query := PhysicsRayQueryParameters3D.create(
-				Vector3(point.x, 40.0, point.z), Vector3(point.x, -40.0, point.z))
+				Vector3(point.x, ray_top, point.z), Vector3(point.x, -40.0, point.z))
 			query.collision_mask = int(terrain.get("collision_layer"))
 			var hit := terrain.get_world_3d().direct_space_state.intersect_ray(query)
 			_check(not hit.is_empty(), "%s has a collision surface" % sample.name)

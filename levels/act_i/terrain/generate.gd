@@ -135,7 +135,7 @@ func _build() -> void:
 	var loaded = reopened.get("data")
 	var valid: bool = loaded.get_regions_active().size() == (WIDTH / REGION) * (DEPTH / REGION)
 	for sample in [
-		Vector3(3, 0, 0), Vector3(42, 0, 0.5), Vector3(-112, -3.2, 0),
+		Vector3(3, -0.45, 0), Vector3(42, 0, 0.5), Vector3(-112, -3.2, 0),
 		Vector3(211, 0, -79), Vector3(215, -4.0 / 3.0, -79),
 		Vector3(216, -5.0 / 3.0, -79), Vector3(217, -2, -79)]:
 		var actual: float = loaded.get_height(Vector3(sample.x, 0, sample.z))
@@ -222,7 +222,13 @@ func _height(p: Vector2, creek: Vector2, drive: float, walk: float, trail: float
 	var clearing := -2.0 + 7.0 * rise / 23.0
 	var clearing_x := smoothstep(217.0, 219.0, p.x)
 	var clearing_z := 1.0 - smoothstep(3.0, 36.0, absf(p.y - 79.0))
-	return lerpf(h, clearing, clearing_x * clearing_z)
+	h = lerpf(h, clearing, clearing_x * clearing_z)
+	# The cottage sits above a level garden 450 mm below its threshold.
+	# Feather the small garden cut into the existing survey outside the lot.
+	var lot_distance := Vector2(maxf(absf(p.x) - 6.0, 0.0),
+		maxf(maxf(-10.0 - p.y, p.y - 9.0), 0.0)).length()
+	var lot_weight := 1.0 - smoothstep(0.0, 3.0, lot_distance)
+	return lerpf(h, -0.45, lot_weight)
 
 
 ## Raw little-endian float32, one metre per sample. Rows follow Godot +Z.

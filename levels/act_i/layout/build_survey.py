@@ -13,7 +13,8 @@ mats={
 "Orange":"f18a2b","WingEdge":"82451f"}
 lines=[]
 def put(s): lines.append(s)
-put('[gd_scene load_steps=%d format=3]' % (1+len(mats)+5))
+put('[gd_scene load_steps=%d format=3]' % (1+len(mats)+5+1))
+put('\n[ext_resource type="PackedScene" path="res://levels/act_i/layout/house_blockout.tscn" id="HouseScene"]')
 for k,v in mats.items():
     rgb=[int(v[i:i+2],16)/255 for i in (0,2,4)]
     put(f'\n[sub_resource type="StandardMaterial3D" id="M{k}"]\nalbedo_color = Color({rgb[0]:.4f}, {rgb[1]:.4f}, {rgb[2]:.4f}, 1)\nroughness = 0.85')
@@ -95,7 +96,7 @@ line(road,[(-8,-9,.10),(-1,-10,.10)],5,.10,"RoadEdge")
 oval(road,-1,-10,.135,6.5,6.5,.08,"Road")
 seg(road,(-8,-9,.16),(-1,-10,.16),4.4,.06,"Road")
 box(road,-7,-2,.12,3.3,6,.08,"Path")
-house=group("House",P(0,0,0))
+
 def house_at(p,x,n,w,d,h,wall,roof,detail=True):
     box(p,x,n,h/2,w,d,h,wall)
     # Prism ridge runs east west
@@ -106,28 +107,9 @@ def house_at(p,x,n,w,d,h,wall,roof,detail=True):
         if h>4:
             box(p,x+w*.3,n-d/2-.07,4.45,1.5,.14,1.5,"Glass")
             box(p,x+w/2+.07,n-d/2+2,4.45,.14,1.3,1.5,"Glass")
-# Hollow shell lets the review lens see the measured east opening.
-box(house,0,4,.09,10,8,.18,"Wall")
-box(house,0,4,3,10,8,.18,"Path")
-box(house,-4.9,4,3,.2,8,6,"Wall")
-box(house,0,7.9,3,10,.2,6,"Wall")
-# South facade, with a clear upper window at x 2.3 to 3.7.
-box(house,0,0,1.5,10,.2,3,"Wall")
-box(house,-1.35,0,4.5,7.3,.2,3,"Wall")
-box(house,4.35,0,4.5,1.3,.2,3,"Wall")
-box(house,3,0,3.35,1.4,.2,.7,"Wall")
-box(house,3,0,5.6,1.4,.2,.8,"Wall")
-# East casement: north 1.4 to 2.6, height 3.7 to 5.2.
-box(house,5,4,1.5,.2,8,3,"Wall")
-box(house,5,.7,4.5,.2,1.4,3,"Wall")
-box(house,5,5.3,4.5,.2,5.4,3,"Wall")
-box(house,5,2,3.35,.2,1.2,.7,"Wall")
-box(house,5,2,5.6,.2,1.2,.8,"Wall")
-mesh(house,P(0,4,6.75),(8.6,1.5,10.6),"Roof","PrismMesh",rot=(0,math.pi/2,0))
-box(house,3,-.12,1.1,1.15,.12,2.2,"Door")
-box(house,-2.3,-.12,1.7,1.8,.12,1.25,"Glass")
-box(house,3,-2.5,.06,1.8,5,.12,"Path")
-# use exact doorway x=3
+put('\n[node name="House" parent="." instance=ExtResource("HouseScene")]')
+# Path meets the porch steps.
+
 # rectangular car proxy
 box(road,-8,-5,.72,1.9,4.1,1.15,"Blue")
 box(road,-8,-5,1.40,1.65,2.0,.65,"Glass")
@@ -161,7 +143,10 @@ loop=group("PitchLoop")
 loop_corners=[(9,-5),(9,36),(78,36),(78,-5)]
 line(loop,[(x,n,.19) for x,n in loop_corners],1.8,.10,"Path")
 walk=group("Walk")
-line(walk,[(3,0,.10),(3,-5,.10),(78,-5,.10),(84,-5,.10)],1.8,.10,"Path")
+seg(walk,(3,0,-.46),(3,-2.6,-.46),1.8,.10,"Path")
+seg(walk,(3,-2.6,-.41),(3,-5,-.45),1.8,.10,"Path")
+seg(walk,(3,-5,-.45),(10,-5,.10),1.8,.10,"Path")
+line(walk,[(10,-5,.10),(78,-5,.10),(84,-5,.10)],1.8,.10,"Path")
 # One fence surrounds the pitch, inside the walking loop.
 fence_corners=[(11,-3),(73,-3),(73,34),(11,34),(11,-3)]
 for (x,n),(X,N) in zip(fence_corners,fence_corners[1:]):
@@ -179,8 +164,16 @@ for x in (-63,-57):
     box(gate,x,1.6,1.45,.13,3.2,.13,"Bark")
 tree=group("FloweringTree",P(69,-7.8,0))
 box(tree,69,-7.8,1.6,.65,.65,3.2,"Bark")
-for x,n,h,w,d,t,m in [(69,-7.8,4.4,5,4.8,3,"Rose"),(67.5,-7.8,4.5,2.8,3.1,2.3,"RoseLight"),(70.4,-7.5,4.8,3.2,3,2.6,"RoseLight")]:
+# Uneven sprays keep the blossom silhouette distinct at the window.
+for x,n,h,w,d,t,m in [(69,-7.8,4.4,3.4,3.2,2.3,"Rose"),(67.4,-7.8,4.1,2.5,2.8,1.7,"RoseLight"),
+                       (70.3,-7.5,4.9,2.8,3,2.2,"RoseLight"),(69.1,-8.0,5.55,1.8,2.0,1.5,"Rose")]:
     mesh(tree,P(x,n,h),(w,t,d),m,"SphereMesh")
+for x,n,h in ((67.1,-8.4,4.4),(67.9,-8.8,4.8),(68.6,-8.9,4.2),
+              (69.4,-9.0,4.8),(70.2,-8.8,5.4),(71.1,-7.9,4.8),(69.0,-8.7,5.9)):
+    mesh(tree,P(x,n,h),(.65,.48,.62),"RoseLight","SphereMesh")
+    for k in range(3):
+        a=k*math.tau/3
+        mesh(tree,P(x+.22*math.cos(a),n-.22,h+.20*math.sin(a)),(.23,.18,.22),"Rose","SphereMesh")
 trail=group("Trail")
 pts=[(84,-5),(101,-5),(115,2),(122,15),(132,22),(145,23),(151,38),(161,49),(176,53),(184,66),(198,77),(211,79)]
 line(trail,[(x,n,.09) for x,n in pts],1.8,.12,"Trail")
@@ -230,4 +223,5 @@ for name,pos,target,size,current in [
 ("WoodlandReview",(248,88,12),(173,0,-48),100,False)]:
     s.append(f'[node name="{name}" type="Camera3D" parent="."]\nposition = {fmt(pos)}\nrotation = {camera_rotation(pos,target)}\nenvironment = SubResource("ReviewEnv")\nprojection = 1\nsize = {size}.0\ncurrent = {str(current).lower()}')
 s.append('[node name="WindowReview" type="Camera3D" parent="."]\nposition = Vector3(4.2, 4.25, -2)\nrotation = Vector3(0, -1.62316, 0)\nkeep_aspect = 0\nfov = 56.0\ncurrent = false')
+s.append('[node name="PhotoReview" type="Camera3D" parent="."]\nposition = Vector3(0, 0.65, 8.5)\nrotation = Vector3(0.261799, 0, 0)\nkeep_aspect = 0\nfov = 80.0\ncurrent = false')
 (root/"act_i.tscn").write_text('\n\n'.join(s)+'\n')
