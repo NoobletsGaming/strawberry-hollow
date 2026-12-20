@@ -11,6 +11,15 @@ const CLEARANCE_SKIN := 0.04
 const HAND_HALF_SPAN := 0.16
 const HAND_FORWARD_INSET := 0.08
 const MAX_LANDING_DROP := 1.45
+## Ledge hang: each hand grips the lip found under it, unless that lip is
+## further than this from the centre sample (then both keep the shared grip).
+const LEDGE_HAND_MAX_LIP_DELTA := 0.14
+const LEDGE_HAND_HALF_SPAN := 0.17
+const LEDGE_HAND_EDGE_INSET := 0.035
+const LEDGE_HAND_HOOK_DEGREES := -16.0
+## Half the palm's width: a grip slides clear of a lip step under either side.
+const LEDGE_HAND_HALF_WIDTH := 0.035
+const LEDGE_HAND_LEVEL_TOLERANCE := 0.015
 
 var probe_distance: float = 0.90
 var min_height: float = 0.36
@@ -196,6 +205,7 @@ func probe(
 		offer.landing_point_world = mantle_pos
 		offer.landing_normal_world = mantle_normal
 		_populate_hand_targets(offer, collider)
+		_fit_ledge_hands_to_lip(offer, collider, space, mask, exclude)
 		return offer
 
 	if obstacle_height > max_mantle_height:
@@ -277,13 +287,13 @@ func _populate_hand_targets(offer: ShTraversalOffer, support: Node3D) -> void:
 	var center: Vector3
 	if offer.kind == ShTraversalOffer.Kind.LEDGE_HANG:
 		# Grip right on the front lip edge so curled fingers hook cleanly onto the ledge top.
-		half_span = 0.17
+		half_span = LEDGE_HAND_HALF_SPAN
 		center = Vector3(
 			offer.front_hit_world.x,
 			offer.top_point_world.y,
 			offer.front_hit_world.z
-		) + forward * 0.035
-		basis = basis.rotated(right, deg_to_rad(-16.0)).orthonormalized()
+		) + forward * LEDGE_HAND_EDGE_INSET
+		basis = basis.rotated(right, deg_to_rad(LEDGE_HAND_HOOK_DEGREES)).orthonormalized()
 	else:
 		center = offer.top_point_world + forward * HAND_FORWARD_INSET
 	var left_world := Transform3D(basis, center - right * half_span)
@@ -291,6 +301,131 @@ func _populate_hand_targets(offer: ShTraversalOffer, support: Node3D) -> void:
 	var inv_support := support.global_transform.affine_inverse()
 	offer.hand_left_local = inv_support * left_world
 	offer.hand_right_local = inv_support * right_world
+
+
+## Place each ledge-hang hand on the lip directly under it: find the front face
+## at the hand's lateral offset, then the top just behind that edge, and orient
+## the palm to that hand's own top normal. Leaves the shared placement in place
+## when either hand's lip cannot be found or is out of reach of the centre.
+func _fit_ledge_hands_to_lip(
+	offer: ShTraversalOffer,
+	support: Node3D,
+	space: PhysicsDirectSpaceState3D,
+	mask: int,
+	exclude: Array[RID]
+) -> void:
+	var forward := Vector3(offer.travel_direction.x, 0.0, offer.travel_direction.z)
+	if forward.length_squared() < 0.0001:
+		return
+	var lateral := forward.normalized().cross(Vector3.UP).normalized()
+	var edge := Vector3(offer.front_hit_world.x, 0.0, offer.front_hit_world.z)
+	var fitted: Array[Transform3D] = []
+	for side: float in [-1.0, 1.0]:
+		var grip := fit_ledge_hand(
+			space, mask, exclude, support, edge + lateral * (LEDGE_HAND_HALF_SPAN * side),
+			forward, offer.top_point_world.y
+		)
+		if grip.is_empty():
+			return
+		fitted.append(grip["transform"])
+	var inv_support := support.global_transform.affine_inverse()
+	offer.hand_left_local = inv_support * fitted[0]
+	offer.hand_right_local = inv_support * fitted[1]
+
+
+## World grip for one ledge-hang hand near `edge_xz` (a point on the lip's front
+## line; its y is ignored), within LEDGE_HAND_MAX_LIP_DELTA of `top_y`. Returns
+## {"transform": Transform3D} with the #129 axes (+Y lip normal, -Z fingers over
+## the top, hooked LEDGE_HAND_HOOK_DEGREES), or {} when there is no lip to grip.
+func fit_ledge_hand(
+	space: PhysicsDirectSpaceState3D,
+	mask: int,
+	exclude: Array[RID],
+	support: Node3D,
+	edge_xz: Vector3,
+	travel_direction: Vector3,
+	top_y: float
+) -> Dictionary:
+	var grip := _fit_ledge_hand_once(space, mask, exclude, support, edge_xz, travel_direction, top_y)
+	if grip.is_empty():
+		return grip
+	# A palm straddling a step in the lip slides onto the level under its centre.
+	var lateral := Vector3(travel_direction.x, 0.0, travel_direction.z).normalized().cross(Vector3.UP).normalized()
+	var center_y: float = (grip["transform"] as Transform3D).origin.y
+	for side: float in [-1.0, 1.0]:
+		var edge := _fit_ledge_hand_once(
+			space, mask, exclude, support, edge_xz + lateral * (LEDGE_HAND_HALF_WIDTH * side),
+			travel_direction, top_y
+		)
+		var edge_y: float = (edge["transform"] as Transform3D).origin.y if not edge.is_empty() else -INF
+		if absf(edge_y - center_y) > LEDGE_HAND_LEVEL_TOLERANCE:
+			var moved := _fit_ledge_hand_once(
+				space, mask, exclude, support, edge_xz - lateral * (LEDGE_HAND_HALF_WIDTH * 1.5 * side),
+				travel_direction, top_y
+			)
+			if moved.is_empty() or absf((moved["transform"] as Transform3D).origin.y - center_y) > LEDGE_HAND_LEVEL_TOLERANCE:
+				return {}
+			return moved
+	return grip
+
+
+func _fit_ledge_hand_once(
+	space: PhysicsDirectSpaceState3D,
+	mask: int,
+	exclude: Array[RID],
+	support: Node3D,
+	edge_xz: Vector3,
+	travel_direction: Vector3,
+	top_y: float
+) -> Dictionary:
+	var forward := Vector3(travel_direction.x, 0.0, travel_direction.z)
+	if forward.length_squared() < 0.0001 or space == null:
+		return {}
+	forward = forward.normalized()
+	var hand_xz := Vector3(edge_xz.x, 0.0, edge_xz.z)
+	# Front face at this hand, below the lowest lip it may grip.
+	var face_y := top_y - LEDGE_HAND_MAX_LIP_DELTA - 0.04
+	var face_hit := _raycast(
+		space,
+		Vector3(hand_xz.x, face_y, hand_xz.z) - forward * 0.30,
+		Vector3(hand_xz.x, face_y, hand_xz.z) + forward * 0.30,
+		mask,
+		exclude
+	)
+	var face := hand_xz
+	if not face_hit.is_empty() and _is_grip_surface(face_hit.get("collider"), support):
+		var face_pos: Vector3 = face_hit["position"]
+		face = Vector3(face_pos.x, 0.0, face_pos.z)
+	var grip_xz := face + forward * LEDGE_HAND_EDGE_INSET
+	var lip_hit := _raycast(
+		space,
+		Vector3(grip_xz.x, top_y + LEDGE_HAND_MAX_LIP_DELTA + 0.10, grip_xz.z),
+		Vector3(grip_xz.x, top_y - LEDGE_HAND_MAX_LIP_DELTA - 0.10, grip_xz.z),
+		mask,
+		exclude
+	)
+	if lip_hit.is_empty() or not _is_grip_surface(lip_hit.get("collider"), support):
+		return {}
+	var lip_pos: Vector3 = lip_hit["position"]
+	var lip_normal: Vector3 = (lip_hit["normal"] as Vector3).normalized()
+	if absf(lip_pos.y - top_y) > LEDGE_HAND_MAX_LIP_DELTA \
+			or lip_normal.angle_to(Vector3.UP) > deg_to_rad(max_surface_slope_degrees):
+		return {}
+	var hand_forward := (forward - lip_normal * forward.dot(lip_normal)).normalized()
+	var hand_right := hand_forward.cross(lip_normal).normalized()
+	var basis := Basis(hand_right, lip_normal, -hand_forward).orthonormalized()
+	basis = basis.rotated(hand_right, deg_to_rad(LEDGE_HAND_HOOK_DEGREES)).orthonormalized()
+	return {"transform": Transform3D(basis, Vector3(grip_xz.x, lip_pos.y, grip_xz.z))}
+
+
+## A hand may grip the support itself or static geometry butted against it.
+## Moving supports only accept themselves, since targets follow the support.
+func _is_grip_surface(collider: Object, support: Node3D) -> bool:
+	if collider == support:
+		return true
+	if support is AnimatableBody3D or not support is StaticBody3D:
+		return false
+	return collider is StaticBody3D and not collider is AnimatableBody3D
 
 
 func _raycast(

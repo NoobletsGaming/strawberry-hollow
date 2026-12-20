@@ -28,6 +28,7 @@ kong_hand_release_progress = 0.3
 speed_hand_release_progress = 0.28
 mantle_hand_plant_progress = 0.1
 mantle_hand_release_progress = 0.32
+ledge_shimmy_speed = 0.55
 
 [node name="HeroFace" type="Node" parent="."]
 script = ExtResource("5_hero")

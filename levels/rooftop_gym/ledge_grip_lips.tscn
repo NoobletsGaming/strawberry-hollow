@@ -1,0 +1,63 @@
+[gd_scene load_steps=10 format=3]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_slope"]
+size = Vector3(4.5, 1.65, 2.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_slope"]
+albedo_color = Color(0.86, 0.72, 0.55, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_slope"]
+material = SubResource("StandardMaterial3D_slope")
+size = Vector3(4.5, 1.65, 2.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_low"]
+size = Vector3(4.5, 1.65, 1.25)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_low"]
+albedo_color = Color(0.62, 0.78, 0.86, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_low"]
+material = SubResource("StandardMaterial3D_low")
+size = Vector3(4.5, 1.65, 1.25)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_high"]
+size = Vector3(4.5, 1.73, 1.25)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_high"]
+albedo_color = Color(0.48, 0.64, 0.76, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_high"]
+material = SubResource("StandardMaterial3D_high")
+size = Vector3(4.5, 1.73, 1.25)
+
+[node name="LedgeGripLips" type="Node3D"]
+
+[node name="LedgeSlope_15" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.9659258, -0.258819, 0, 0.258819, 0.9659258, 0, 0.8530787, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LedgeSlope_15"]
+shape = SubResource("BoxShape3D_slope")
+
+[node name="Body" type="MeshInstance3D" parent="LedgeSlope_15"]
+mesh = SubResource("BoxMesh_slope")
+
+[node name="LedgeStep_8cm" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)
+
+[node name="Low" type="StaticBody3D" parent="LedgeStep_8cm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.825, 0.625)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LedgeStep_8cm/Low"]
+shape = SubResource("BoxShape3D_low")
+
+[node name="Body" type="MeshInstance3D" parent="LedgeStep_8cm/Low"]
+mesh = SubResource("BoxMesh_low")
+
+[node name="High" type="StaticBody3D" parent="LedgeStep_8cm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.865, -0.625)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LedgeStep_8cm/High"]
+shape = SubResource("BoxShape3D_high")
+
+[node name="Body" type="MeshInstance3D" parent="LedgeStep_8cm/High"]
+mesh = SubResource("BoxMesh_high")

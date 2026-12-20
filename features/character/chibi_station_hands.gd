@@ -1,19 +1,32 @@
 extends RefCounted
-## Chibi's forearm pronation and finger curl for station grips.
+## Chibi's forearm pronation and finger curl for station grips and, when asked,
+## ledge-hang grips, whose fingers hook further over the lip.
 
 const MAX_FOREARM_ROLL := deg_to_rad(75.0)
 const HANDS := [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]
 const DIGITS := ["index", "middle", "ring", "pinky"]
+## Per-joint curl (knuckle, middle, tip) for a held station bar or rope.
+const STATION_CURL_DEGREES := [15.0, 20.0, 15.0]
+## Fingers hooked over a ledge lip, with the thumb tucked alongside.
+const LEDGE_CURL_DEGREES := [28.0, 42.0, 30.0]
+const LEDGE_THUMB_DEGREES := [12.0, 18.0]
 
 
-static func prepare(skeleton: Skeleton3D, receiver: ShPoseReceiver, rig: ShPoseRigProfile) -> void:
+static func _grips(target: ShSupportTarget, ledge: bool) -> bool:
+	if target == null:
+		return false
+	return target.source == ShSupportTarget.Source.STATION \
+		or (ledge and target.source == ShSupportTarget.Source.TRAVERSAL)
+
+
+static func prepare(skeleton: Skeleton3D, receiver: ShPoseReceiver, rig: ShPoseRigProfile, ledge := false) -> void:
 	if receiver == null or rig == null:
 		return
 	var world_to_skeleton := skeleton.global_transform.affine_inverse()
 	for slot: StringName in HANDS:
 		var target := receiver.slot_effective_target(slot)
 		var weight := receiver.slot_weight(slot)
-		if target == null or target.source != ShSupportTarget.Source.STATION or weight <= 0.0001:
+		if not _grips(target, ledge) or weight <= 0.0001:
 			continue
 		var chain := rig.left_arm_bones if slot == ShSupportTarget.SLOT_LEFT_HAND else rig.right_arm_bones
 		if chain.size() < 3:
@@ -42,14 +55,15 @@ static func prepare(skeleton: Skeleton3D, receiver: ShPoseReceiver, rig: ShPoseR
 			(local_roll.get_rotation_quaternion() * skeleton.get_bone_pose_rotation(lower)).normalized())
 
 
-static func curl(skeleton: Skeleton3D, receiver: ShPoseReceiver, light_guide: bool) -> void:
+static func curl(skeleton: Skeleton3D, receiver: ShPoseReceiver, light_guide: bool, ledge := false) -> void:
 	if receiver == null:
 		return
 	for slot: StringName in HANDS:
 		var target := receiver.slot_effective_target(slot)
 		var weight := receiver.slot_weight(slot)
-		if target == null or target.source != ShSupportTarget.Source.STATION or weight <= 0.0001:
+		if not _grips(target, ledge) or weight <= 0.0001:
 			continue
+		var on_ledge := target.source == ShSupportTarget.Source.TRAVERSAL
 		var side := "l" if slot == ShSupportTarget.SLOT_LEFT_HAND else "r"
 		var grip_strength := 0.25 if light_guide else 1.0
 		for digit: String in DIGITS:
@@ -57,6 +71,13 @@ static func curl(skeleton: Skeleton3D, receiver: ShPoseReceiver, light_guide: bo
 				var bone := skeleton.find_bone("hand_%s_%s_%02d" % [side, digit, joint + 1])
 				if bone < 0:
 					continue
-				var angle := deg_to_rad([15.0, 20.0, 15.0][joint]) * weight * grip_strength
+				var degrees: float = (LEDGE_CURL_DEGREES if on_ledge else STATION_CURL_DEGREES)[joint]
+				var angle := deg_to_rad(degrees) * weight * grip_strength
 				var rotation := skeleton.get_bone_pose_rotation(bone) * Quaternion(Vector3.RIGHT, angle)
 				skeleton.set_bone_pose_rotation(bone, rotation.normalized())
+		if on_ledge:
+			for joint in 2:
+				var thumb := skeleton.find_bone("hand_%s_thumb_%02d" % [side, joint + 1])
+				if thumb >= 0:
+					var bend := Quaternion(Vector3.RIGHT, deg_to_rad(LEDGE_THUMB_DEGREES[joint]) * weight)
+					skeleton.set_bone_pose_rotation(thumb, (skeleton.get_bone_pose_rotation(thumb) * bend).normalized())

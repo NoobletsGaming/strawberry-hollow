@@ -72,6 +72,7 @@ const MODEL_CLIPS: Dictionary = {
 	&"BeamWalk": &"Anim_Chibi_BeamWalk",
 	&"ZipGlide": &"Anim_Chibi_ZipGlide",
 	&"SlothHang": &"Anim_Chibi_SlothHang",
+	&"LedgeHang": &"Anim_Chibi_LedgeHang",
 	&"SlothCrawl": &"Anim_Chibi_SlothCrawl",
 	&"RopeSwing": &"Anim_Chibi_RopeSwing",
 	&"RopeSwingFwd": &"Anim_Chibi_RopeSwingFwd",
@@ -184,12 +185,12 @@ const LOOPING_CLIPS: Array[StringName] = [
 	&"Run_FL", &"Run_FR", &"Run_BL", &"Run_BR",
 	&"Jump", &"Slide", &"BeamIdle", &"BeamWalk", &"ZipGlide", &"SlothHang", &"SlothCrawl",
 	&"RopeSwing", &"RopeSwingFwd", &"RopeSwingBack",
-	&"Swim_Fwd", &"Swim_Idle", &"SurfaceSwim", &"TreadWater",
+	&"Swim_Fwd", &"Swim_Idle", &"SurfaceSwim", &"TreadWater", &"LedgeHang",
 ]
 const OPTIONAL_POSE_CLIP_NAMES: Array[StringName] = [
 	&"BeamIdle", &"BeamWalk", &"ZipGlide", &"SlothHang", &"SlothCrawl",
 	&"RopeSwing", &"RopeSwingFwd", &"RopeSwingBack",
-	&"Swim_Fwd", &"Swim_Idle", &"SurfaceSwim", &"TreadWater",
+	&"Swim_Fwd", &"Swim_Idle", &"SurfaceSwim", &"TreadWater", &"LedgeHang",
 ]
 const BASE_CLIP_NAMES: Array[StringName] = [
 	&"Idle", &"Run_Fwd", &"Walk_Fwd", &"Jog_Fwd",
@@ -708,7 +709,9 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		if _ground_foot_sensor != null and pose_receiver != null:
 			_ground_foot_sensor.clear(pose_receiver)
 		_set_locomotion_parameters(0.0, 0.0)
-		_request_state(&"Locomotion")
+		var hang_clip := local_animation_library.has_animation(&"LedgeHang")
+		_accessory_motion.ledge_hang_clip_active = hang_clip
+		_request_state(&"LedgeHang" if hang_clip else &"Locomotion")
 		_was_grounded = false
 		_previous_world_velocity = current_world_velocity
 		_previous_world_intent = current_world_intent
@@ -1624,6 +1627,9 @@ func _build_animation_graph() -> AnimationNodeStateMachine:
 	if local_animation_library.has_animation(&"SlothHang"):
 		graph.add_node(&"SlothHang", _animation(&"chibi/SlothHang"), Vector2(740.0, -40.0))
 		state_names.append(&"SlothHang")
+	if local_animation_library.has_animation(&"LedgeHang"):
+		graph.add_node(&"LedgeHang", _animation(&"chibi/LedgeHang"), Vector2(740.0, -240.0))
+		state_names.append(&"LedgeHang")
 	if local_animation_library.has_animation(&"SlothCrawl"):
 		var sloth_crawl := AnimationNodeBlendTree.new()
 		sloth_crawl.add_node(&"Anim", _animation(&"chibi/SlothCrawl", true), Vector2(-180.0, 0.0))

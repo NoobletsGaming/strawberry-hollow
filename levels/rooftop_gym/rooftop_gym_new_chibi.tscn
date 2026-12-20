@@ -36,6 +36,7 @@
 [ext_resource type="Script" path="res://features/stations/core/chibi_station_interactor.gd" id="34_e7ukd"]
 [ext_resource type="Script" path="res://features/character_practice/practice_touch_controls.gd" id="35_336rw"]
 [ext_resource type="PackedScene" path="res://features/footplant_course/footplant_course.tscn" id="36_footplant"]
+[ext_resource type="PackedScene" path="res://levels/rooftop_gym/ledge_grip_lips.tscn" id="37_ledgelips"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_8oaqg"]
 shader = ExtResource("2_jvcm5")
@@ -2067,6 +2068,9 @@ mesh = SubResource("ArrayMesh_i4g0y")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.765, 0)
 material_override = SubResource("StandardMaterial3D_stcw4")
 mesh = SubResource("ArrayMesh_7sm0g")
+
+[node name="LedgeGripLips" parent="Zone2_WallRunAndLedges" instance=ExtResource("37_ledgelips")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 0, 5)
 
 [node name="LedgeCorner_220" type="StaticBody3D" parent="Zone2_WallRunAndLedges" unique_id=1226581293]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -25.5, 1.05, -4)
