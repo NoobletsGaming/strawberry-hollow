@@ -7,10 +7,10 @@ movement and collision. An optional pose receiver accepts support-local targets.
 
 ## Requirements and installation
 
-Version 0.1.2 was developed with Godot 4.7.2 Mobile. Copy
+Version 0.1.3 was developed with Godot 4.7.2 Mobile. Copy
 `addons/sh_stations/`, `addons/sh_character/` and `addons/sh_fsm/` into the
 same paths in a Godot project, then import the project. The verified dependency
-versions are `sh_character` 0.6.0 and `sh_fsm` at
+versions are `sh_character` 0.7.1 and `sh_fsm` at
 `5616f67`. Neither dependency imports this addon. No autoload, plugin
 registration, stock station scene, character rig or game assets are required.
 
@@ -23,6 +23,11 @@ movement or API changes.
 In 0.1.2, line supports can optionally supply local grip anchors on their
 pulley node through `get_pulley_hand_grip_local`. The default retains the
 width-based targets for existing supports. The API change is compatible.
+
+In 0.1.3, the climb-wall family (`climb/`) adds `ParkourStationOffer.Mode.CLIMB_WALL`,
+appended after the existing modes, and the registry role `CLIMB_WALL`. Interactors
+gain `set_climb_presentation` and `claims_traversal_support`. The changes are
+compatible.
 
 ## Getting started
 
@@ -87,11 +92,22 @@ godot --headless --path . --script res://addons/sh_stations/examples/standalone_
 | Beam and balance rope | Configure the beam route or the rope's ordered post paths and support collision. Walk onto the route without Grip, then Jump or Slide to exit. |
 | Sloth and zip line | Set the line end offset and zip mode. Register the line behavior for each mode used. An airborne contact catches automatically. Jump or Slide exits. |
 | Swing | Place the capability at the gantry anchor and set the rope length. Hold Grip for an airborne catch, release Grip to stay, then Jump to launch or Slide to drop. |
+| Climb wall | Add the capability anywhere on the wall, then register each hold's lip with `add_hold` or `add_box_hold`, marking holds with standing room above as `top_out`. Pass any other wall body to `claim_body`. Move toward the wall in the air to catch a hold. Left/Right shimmies and stops at the hold's ends. Jump with Up hops up or climbs out, Jump with Down hops down or lets go, and Jump with Left/Right leaps to the next hold in reach. Slide lets go. |
 
 Line and swing trigger areas use collision mask `3`, covering actor layers
 `1` and `2`, and collision layer `8`. Put the actor body on either detected
 layer or adapt the trigger for your project's layers. A line can clear tracked
 overlap candidates with `clear_capture_candidates()`.
+
+A climb wall owns its holds: `claims_traversal_support` reports them, and a
+`ShTraversalController` whose `external_priority_owner_path` names the
+interactor leaves them to the station instead of starting a ledge hang, vault
+or wall run there. Hand targets grip each lip with the fingers over it. Each foot
+locks onto the first surface within `brace_leg_reach` of the hip when probed
+toward the wall at a few downward angles: a hold top to stand on, or a hold face
+or the wall to press against. A foot with nothing in reach dangles. All of them are
+kept in the capability's space. A hold whose hang would put the feet in a floor
+is never caught or hopped to.
 
 The presentation hooks receive semantic keys. `set_hang_presentation` uses
 `zip`, `sloth` and `crawl`. `set_swing_presentation` uses `swing`,
@@ -127,7 +143,7 @@ art, input mappings, animation and local game rules in the consuming project.
 ## Layout and migration
 
 `core/` owns offers, arbitration, registry, contacts and coordination.
-`trampoline/`, `perch/`, `balance/`, `line/` and `swing/` contain the
+`trampoline/`, `perch/`, `balance/`, `line/`, `swing/` and `climb/` contain the
 corresponding capabilities, support contracts and behaviors. Balance has
 `beam/` and `rope/` subfolders. The rope path, footing and swing solver
 are reusable helpers. Stock meshes, authored scenes and presentation adapters
@@ -326,6 +342,78 @@ func make_landing_offer(contact: ParkourStationContact) -> ParkourStationOffer
 func make_endpoint_offers(contact: ParkourStationContact) -> Array[ParkourStationOffer]
 ```
 
+### [ParkourClimbBehavior](climb/parkour_climb_behavior.gd)
+
+Defined in `climb/parkour_climb_behavior.gd`.
+
+Public fields include `cooldown`, `phase`.
+
+Enums include `Phase` (`NONE`, `CATCHING`, `HANGING`, `HOPPING`, `TOPPING`, `DROPPING`).
+
+Constants include `HANDS`, `FEET` and the catch, hand, foot, hop, top-out and drop tuning constants.
+
+Methods
+
+```gdscript
+func _init() -> void
+func movement_mode() -> StringName
+func tick_cooldown(delta: float) -> void
+func get_hold() -> ParkourClimbHold
+func get_hand_grip_label(slot: StringName) -> String
+func try_airborne_entry(registry: ParkourStationRegistry) -> bool
+func evaluate(offer: ParkourStationOffer) -> ParkourStationEntryResult
+func can_enter(offer: ParkourStationOffer) -> bool
+func enter(offer: ParkourStationOffer) -> bool
+func committed(_support: ParkourStationSupport) -> void
+func update(delta: float, _support: ParkourStationSupport) -> void
+func exit(reason: StringName, _support: ParkourStationSupport) -> void
+func reset() -> void
+```
+
+### [ParkourClimbHold](climb/parkour_climb_hold.gd)
+
+Defined in `climb/parkour_climb_hold.gd`.
+
+Public fields include `body_ref`, `body_id`, `local_a`, `local_b`, `local_normal`, `top_out`, `label`.
+
+Methods
+
+```gdscript
+func _init( body_value: Node3D = null, a_world: Vector3 = Vector3.ZERO, b_world: Vector3 = Vector3.ZERO, normal_world: Vector3 = Vector3.BACK, top_out_value: bool = false, label_value: String = "" ) -> void
+func get_body() -> Node3D
+func is_valid() -> bool
+func world_a() -> Vector3
+func world_b() -> Vector3
+func world_normal() -> Vector3
+func world_tangent() -> Vector3
+func length() -> float
+func top_y() -> float
+func point_at(distance: float) -> Vector3
+func distance_of(world_point: Vector3) -> float
+func standoff_of(world_point: Vector3) -> float
+```
+
+### [ParkourClimbWallCapability](climb/parkour_climb_wall_capability.gd)
+
+Defined in `climb/parkour_climb_wall_capability.gd`.
+
+Public fields include `hang_wall_distance`, `hang_feet_drop`, `shimmy_speed`, `brace_hip_height`, `brace_leg_reach`, `catch_lip_height`, `catch_reach`, `hop_reach_up`, `hop_reach_down`, `hop_reach_side`.
+
+Methods
+
+```gdscript
+func get_station_mode() -> ParkourStationOffer.Mode
+func get_registry_roles() -> int
+func is_available() -> bool
+func add_hold( body: Node3D, a_world: Vector3, b_world: Vector3, normal_world: Vector3, top_out: bool = false, label: String = "" ) -> ParkourClimbHold
+func add_box_hold( body: Node3D, center_world: Vector3, size: Vector3, normal_world: Vector3, top_out: bool = false ) -> ParkourClimbHold
+func clear_holds() -> void
+func claim_body(body: Node) -> void
+func claims_body(body: Object) -> bool
+func get_holds() -> Array[ParkourClimbHold]
+func hold_named(label: String) -> ParkourClimbHold
+```
+
 ### [ParkourStationArbitrator](core/parkour_station_arbitrator.gd)
 
 Defined in `core/parkour_station_arbitrator.gd`.
@@ -452,7 +540,7 @@ Defined in `core/parkour_station_interactor.gd`.
 
 Public fields include `character_path`, `enabled`, `character`, `contacts`.
 
-Constants include `NO_ACTIVE_MODE`, `TRAVERSAL_CONTACT_SLOP`, `TRAVERSAL_PATH_SECTIONS`, `MOVEMENT_MODE_LOCOMOTION`, `MOVEMENT_MODE_TRAMPOLINE_COMPRESS`, `MOVEMENT_MODE_POLE_ATTRACT`, `MOVEMENT_MODE_POLE_PERCH`, `MOVEMENT_MODE_POLE_HOP`, `MOVEMENT_MODE_BALANCE_BEAM`, `MOVEMENT_MODE_BALANCE_ROPE`, `MOVEMENT_MODE_ZIP_LINE`, `MOVEMENT_MODE_SLOTH_LINE`, `MOVEMENT_MODE_ROPE_SWING`.
+Constants include `NO_ACTIVE_MODE`, `TRAVERSAL_CONTACT_SLOP`, `TRAVERSAL_PATH_SECTIONS`, `MOVEMENT_MODE_LOCOMOTION`, `MOVEMENT_MODE_TRAMPOLINE_COMPRESS`, `MOVEMENT_MODE_POLE_ATTRACT`, `MOVEMENT_MODE_POLE_PERCH`, `MOVEMENT_MODE_POLE_HOP`, `MOVEMENT_MODE_BALANCE_BEAM`, `MOVEMENT_MODE_BALANCE_ROPE`, `MOVEMENT_MODE_ZIP_LINE`, `MOVEMENT_MODE_SLOTH_LINE`, `MOVEMENT_MODE_ROPE_SWING`, `MOVEMENT_MODE_CLIMB_WALL`.
 
 Signals
 
@@ -490,6 +578,8 @@ func set_balance_presentation(_active: bool, _walk_phase: float = -1.0) -> void
 func set_hang_presentation(_mode: StringName = &"", _phase_or_swing: float = 0.0) -> void
 func set_swing_presentation( _mode: StringName = &"", _lean_radians: float = 0.0, _pump_sample: Vector2 = Vector2.ZERO ) -> void
 func set_aerial_flip_presentation( _active: bool, _pitch_radians: float = 0.0, _progress: float = 0.0, _pivot_height: float = 0.68 ) -> void
+func set_climb_presentation( _kind: StringName = &"", _progress: float = 0.0, _hand_side: float = 0.0, _shimmy_velocity: float = 0.0, _shimmy_phase: float = 0.0, _reach: float = 0.0 ) -> void
+func claims_traversal_support(body: Object) -> bool
 func traversal_segment_clear( from_feet: Vector3, to_feet: Vector3, extra_exclude: Array[RID] = [], capsule_height_override: float = -1.0 ) -> bool
 func traversal_path_clear(path: Callable) -> bool
 ```
@@ -518,7 +608,7 @@ Public fields include `offer_consumer`.
 
 Defined in `core/parkour_station_registry.gd`.
 
-Constants include `ROLE_BALANCE_ENDPOINT`, `ROLE_PERCH_HOP_TARGET`.
+Constants include `ROLE_BALANCE_ENDPOINT`, `ROLE_PERCH_HOP_TARGET`, `ROLE_CLIMB_WALL`.
 
 Methods
 
@@ -537,6 +627,7 @@ func take_offers_for_actor(actor: Node, physics_frame: int) -> Array[ParkourStat
 func get_capabilities() -> Array[Node]
 func get_balance_endpoint_capabilities() -> Array[Node]
 func get_perch_hop_capabilities() -> Array[Node]
+func get_climb_wall_capabilities() -> Array[Node]
 ```
 
 ### [ParkourStationSupport](core/parkour_station_support.gd)

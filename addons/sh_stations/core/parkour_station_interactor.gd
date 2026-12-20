@@ -21,6 +21,7 @@ const MOVEMENT_MODE_BALANCE_ROPE := &"BalanceRope"
 const MOVEMENT_MODE_ZIP_LINE := &"ZipLine"
 const MOVEMENT_MODE_SLOTH_LINE := &"RopeLine"
 const MOVEMENT_MODE_ROPE_SWING := &"RopeSwing"
+const MOVEMENT_MODE_CLIMB_WALL := &"ClimbWall"
 
 @export var character_path: NodePath
 @export var enabled: bool = true:
@@ -396,6 +397,29 @@ func set_swing_presentation(
 	_mode: StringName = &"", _lean_radians: float = 0.0, _pump_sample: Vector2 = Vector2.ZERO
 ) -> void:
 	pass
+
+
+## `kind` is `ledge_hang` while hanging or hopping, `mantle` while climbing out,
+## or empty to clear. `hand_side` is the leading hand (+1 right, -1 left), and
+## `reach` (0..1) how far that hand is off the lip while the other holds on.
+func set_climb_presentation(
+	_kind: StringName = &"", _progress: float = 0.0, _hand_side: float = 0.0,
+	_shimmy_velocity: float = 0.0, _shimmy_phase: float = 0.0, _reach: float = 0.0
+) -> void:
+	pass
+
+
+## Whether a station claims `body`, so the character's general traversal
+## (ledge hang, vault, wall run) leaves it to the station.
+func claims_traversal_support(body: Object) -> bool:
+	var registry := _get_station_registry()
+	if registry == null or body == null or not is_instance_valid(body):
+		return false
+	for node in registry.get_climb_wall_capabilities():
+		var wall := node as ParkourClimbWallCapability
+		if is_instance_valid(wall) and wall.is_available() and wall.claims_body(body):
+			return true
+	return false
 
 
 func set_aerial_flip_presentation(

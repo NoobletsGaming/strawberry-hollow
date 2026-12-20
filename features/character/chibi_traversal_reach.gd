@@ -16,8 +16,11 @@ static func correct_pelvis(
 	for hand: StringName in HANDS:
 		var target := receiver.slot_effective_target(hand)
 		var weight := receiver.slot_weight(hand)
+		# Ledge hangs and climb-outs come from general traversal or a climb-wall station.
+		var ledge := kind == &"ledge_hang" or kind == &"mantle"
 		var source := ShSupportTarget.Source.STATION if kind == &"sloth" else ShSupportTarget.Source.TRAVERSAL
-		if target == null or target.source != source or weight <= 0.0001:
+		if target == null or weight <= 0.0001 or (target.source != source \
+				and not (ledge and target.source == ShSupportTarget.Source.STATION)):
 			continue
 		var chain := rig.left_arm_bones if hand == ShSupportTarget.SLOT_LEFT_HAND else rig.right_arm_bones
 		if chain.size() < 3:

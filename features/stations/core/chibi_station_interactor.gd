@@ -23,6 +23,7 @@ var _perch := ParkourPerchBehavior.new()
 var _balance := ParkourBalanceBehavior.new()
 var _line := ParkourLineBehavior.new()
 var _swing := ParkourSwingBehavior.new()
+var _climb := ParkourClimbBehavior.new()
 var trampoline_cooldown: float:
 	get:
 		return _trampoline.cooldown
@@ -124,6 +125,8 @@ var perch_hold_time: float:
 	get: return _perch.hold_time
 var perch_crunch_load: float:
 	get: return _perch.crunch_load
+var climb_behavior: ParkourClimbBehavior:
+	get: return _climb
 
 func _init() -> void:
 	register_behavior(ParkourStationOffer.Mode.TRAMPOLINE, _trampoline)
@@ -133,6 +136,7 @@ func _init() -> void:
 	register_behavior(ParkourStationOffer.Mode.SLOTH_LINE, _line)
 	register_behavior(ParkourStationOffer.Mode.ZIP_LINE, _line)
 	register_behavior(ParkourStationOffer.Mode.ROPE_SWING, _swing)
+	register_behavior(ParkourStationOffer.Mode.CLIMB_WALL, _climb)
 
 
 var _left_shift_key_down := false
@@ -236,3 +240,12 @@ func set_aerial_flip_presentation(
 	var presenter := _get_presenter()
 	if is_instance_valid(presenter) and presenter.has_method("set_aerial_flip_presentation"):
 		presenter.call("set_aerial_flip_presentation", active, pitch_radians, progress, pivot_height)
+
+
+func set_climb_presentation(
+	kind: StringName = &"", progress: float = 0.0, hand_side: float = 0.0,
+	shimmy_velocity: float = 0.0, shimmy_phase: float = 0.0, reach: float = 0.0
+) -> void:
+	var presenter := _get_presenter()
+	if is_instance_valid(presenter) and presenter.has_method("set_climb_presentation"):
+		presenter.call("set_climb_presentation", kind, progress, hand_side, shimmy_velocity, shimmy_phase, reach)

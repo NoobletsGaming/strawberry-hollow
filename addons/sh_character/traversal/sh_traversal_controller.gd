@@ -460,7 +460,7 @@ func _try_auto_trigger() -> void:
 	var is_airborne := state_key == ShCharacter3D.AIRBORNE_KEY
 	if is_airborne and wall_run_enabled:
 		var wall_offer := probe_wall_run(intent)
-		if wall_offer.is_valid():
+		if wall_offer.is_valid() and not _is_claimed_by_priority_owner(wall_offer.get_support_node()):
 			_begin_wall_run(wall_offer)
 			return
 
@@ -472,6 +472,8 @@ func _try_auto_trigger() -> void:
 	# Grounded Jump triggers Vault/Mantle; Airborne forward approach can catch high ledges (LEDGE_HANG)
 	# or vault low/med bars when Jump is held.
 	var offer := probe_vault_or_mantle(intent, is_airborne)
+	if offer.is_valid() and _is_claimed_by_priority_owner(offer.get_support_node()):
+		return
 	if offer.is_valid():
 		if is_airborne and offer.is_vault() and not character.is_jump_held() and not jump_triggered:
 			return
@@ -1245,6 +1247,16 @@ func _has_higher_priority_owner() -> bool:
 	if owner_node.has_method("is_active"):
 		return bool(owner_node.call("is_active"))
 	return false
+
+
+## A priority owner such as a station interactor may claim a support for its
+## own traversal; general traversal then leaves that support alone.
+func _is_claimed_by_priority_owner(support: Node) -> bool:
+	if support == null or external_priority_owner_path.is_empty():
+		return false
+	var owner_node := get_node_or_null(external_priority_owner_path)
+	return owner_node != null and owner_node.has_method("claims_traversal_support") \
+		and bool(owner_node.call("claims_traversal_support", support))
 
 
 func _state_key() -> StringName:

@@ -12,9 +12,12 @@ animation presentation to the caller.
 - No plugin registration or autoloads.
 
 The addon uses only Godot built-ins and `sh_fsm`. It is versioned independently
-at 0.7.0. The motor, pose, and traversal modules have no persistence and write no files.
+at 0.7.1. The motor, pose, and traversal modules have no persistence and write no files.
 Version 0.7.0 adds the optional mantle-only traversal request. Existing calls
-retain their previous classification and behavior.
+retain their previous classification and behavior. In 0.7.1, an
+`external_priority_owner_path` node exposing `claims_traversal_support(body)`
+can claim supports: automatic ledge hangs, vaults, mantles and wall runs then
+skip those bodies. Owners without the method behave as before.
 
 ## Install and use
 
@@ -357,7 +360,8 @@ while retaining the same support, height, slope, and clearance checks.
 var traversal := ShTraversalController.new()
 character.add_child(traversal)
 traversal.character_path = traversal.get_path_to(character)
-# Optional: yield to a higher-priority station interactor exposing is_station_active()
+# Optional: yield to a higher-priority station interactor exposing has_active_station(),
+# and leave supports it claims through claims_traversal_support(body) to it
 # traversal.external_priority_owner_path = traversal.get_path_to(station_interactor)
 if traversal.try_vault_or_mantle(Vector3.FORWARD):
 	print("Started traversal: %s" % traversal.get_active_kind_key())

@@ -63,7 +63,7 @@ static func curl(skeleton: Skeleton3D, receiver: ShPoseReceiver, light_guide: bo
 		var weight := receiver.slot_weight(slot)
 		if not _grips(target, ledge) or weight <= 0.0001:
 			continue
-		var on_ledge := target.source == ShSupportTarget.Source.TRAVERSAL
+		var on_ledge := ledge or target.source == ShSupportTarget.Source.TRAVERSAL
 		var side := "l" if slot == ShSupportTarget.SLOT_LEFT_HAND else "r"
 		var grip_strength := 0.25 if light_guide else 1.0
 		for digit: String in DIGITS:

@@ -296,6 +296,12 @@ var sloth_mount := ChibiSlothMountScript.new()
 var _sloth_dismount := ChibiSlothDismountScript.new()
 var _hang_swing_amount := 0.0
 var _hang_crawl_phase := -1.0
+var _climb_kind: StringName = &""
+var _climb_progress := 0.0
+var _climb_hand_side := 0.0
+var _climb_shimmy_velocity := 0.0
+var _climb_shimmy_phase := 0.0
+var _climb_reach := 0.0
 var _swing_pose_mode: StringName = &""
 var _swing_lean_radians := 0.0
 var _swing_pump_sample := Vector2.ZERO
@@ -450,6 +456,20 @@ func set_hang_presentation(mode: StringName = &"", phase_or_swing: float = 0.0) 
 ## Optional posture override for pendulum swing traversal when the model provides
 ## RopeSwing, RopeSwingFwd, or RopeSwingBack clips.
 ## `mode`: `&"rope_swing"`, `&"rope_swing_fwd"`, `&"rope_swing_back"`, or `&""` (off).
+## Climb-wall station hang and climb-out, shown through the same ledge acting as
+## the general traversal: `kind` is `&"ledge_hang"`, `&"mantle"` or `&""` (off).
+func set_climb_presentation(
+	kind: StringName = &"", progress: float = 0.0, hand_side: float = 0.0,
+	shimmy_velocity: float = 0.0, shimmy_phase: float = 0.0, reach: float = 0.0
+) -> void:
+	_climb_kind = kind
+	_climb_reach = clampf(reach, 0.0, 1.0)
+	_climb_progress = clampf(progress, 0.0, 1.0)
+	_climb_hand_side = hand_side
+	_climb_shimmy_velocity = clampf(shimmy_velocity, -1.0, 1.0)
+	_climb_shimmy_phase = fposmod(shimmy_phase, 1.0)
+
+
 func set_swing_presentation(
 	mode: StringName = &"",
 	lean_radians: float = 0.0,
@@ -576,6 +596,9 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 	var traversal_kind: StringName = &""
 	if traversal_node != null and traversal_node.has_method("get_active_kind_key"):
 		traversal_kind = traversal_node.call("get_active_kind_key") as StringName
+	var climbing := traversal_kind.is_empty() and not _climb_kind.is_empty()
+	if climbing:
+		traversal_kind = _climb_kind
 	if hero_face != null:
 		hero_face.set_gameplay_state(state, delta, {
 			"balancing": _balance_pose_active,
@@ -639,6 +662,7 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_sloth_dismount.reset()
 		_hang_swing_amount = 0.0
 		_hang_crawl_phase = -1.0
+		_climb_kind = &""
 		_swing_pose_mode = &""
 		_swing_lean_radians = 0.0
 		_swing_pump_sample = Vector2.ZERO
@@ -685,7 +709,16 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_accessory_motion.swing_pump_active = not _swing_pose_mode.is_empty()
 		_accessory_motion.swing_pump_sample = _swing_pump_sample
 		_accessory_motion.aerial_flip_progress = _aerial_flip_progress if _aerial_flip_active else -1.0
-		if traversal_node != null and traversal_node.has_method("get_active_kind_key"):
+		if climbing:
+			_accessory_motion.traversal_kind = traversal_kind
+			_accessory_motion.traversal_progress = _climb_progress
+			_accessory_motion.traversal_hand_side = _climb_hand_side
+			_accessory_motion.traversal_wall_side = 0.0
+			_accessory_motion.traversal_shimmy_velocity = _climb_shimmy_velocity
+			_accessory_motion.traversal_shimmy_phase = _climb_shimmy_phase
+			_accessory_motion.traversal_reach_weight = _climb_reach
+		elif traversal_node != null and traversal_node.has_method("get_active_kind_key"):
+			_accessory_motion.traversal_reach_weight = 0.0
 			_accessory_motion.traversal_kind = traversal_kind
 			_accessory_motion.traversal_progress = float(traversal_node.call("get_traversal_progress"))
 			_accessory_motion.traversal_hand_side = float(traversal_node.call("get_hand_side"))

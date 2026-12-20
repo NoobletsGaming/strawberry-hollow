@@ -5,6 +5,9 @@ extends Node3D
 ## Every hold is an ordinary ledge: Chibi catches, hangs and shimmies on it like any
 ## wall ledge, and stops where it ends. Holds join `LEDGE_END_STOP_GROUP`, so she never
 ## wraps around a tower corner; she hops to another face only when a hold is in reach.
+##
+## The tower is also a climb-wall station (`ClimbWall`): every hold and the four roof
+## lips are registered with it, so characters using sh_stations climb it as one station.
 
 const BODY_HALF_EXTENT := 2.29
 const OUTER_HALF_EXTENT := 2.40
@@ -20,6 +23,7 @@ const COURSE_RISES := [0.33, 0.82, 0.78, 0.33, 0.84, 0.80, 0.33, 0.86, 0.81, 0.3
 const WINDOW_SILL_ROWS := [2, 4, 9]
 
 var _built := false
+var climb_wall: ParkourClimbWallCapability
 
 
 func _ready() -> void:
@@ -50,6 +54,10 @@ func _build_tower() -> void:
 	generated.name = "GeneratedMasonry"
 	add_child(generated)
 
+	climb_wall = ParkourClimbWallCapability.new()
+	climb_wall.name = "ClimbWall"
+	add_child(climb_wall)
+
 	# Low warm fill from the rooftop picks out window trim on the shaded faces.
 	var rooftop_bounce := OmniLight3D.new()
 	rooftop_bounce.name = "WarmRooftopBounce"
@@ -63,8 +71,9 @@ func _build_tower() -> void:
 	# End the climbable core exactly at the underside of the summit deck. The
 	# tagged deck is then the first collider seen by the vertical landing probe.
 	var core_height := BODY_HEIGHT - ROOF_DECK_THICKNESS
-	_add_box(generated, "MasonryCore", Vector3(0.0, core_height * 0.5, 0.0),
+	var core := _add_box(generated, "MasonryCore", Vector3(0.0, core_height * 0.5, 0.0),
 		Vector3(BODY_HALF_EXTENT * 2.0, core_height, BODY_HALF_EXTENT * 2.0), masonry, 0.08)
+	climb_wall.claim_body(core)
 
 	# A warm, chamfered foot softens the transition into the rooftop. These are
 	# visual-only details; the existing tower collision stays exactly in place.
@@ -123,6 +132,12 @@ func _build_tower() -> void:
 		Vector3(4.80, ROOF_DECK_THICKNESS, 4.80), masonry, 0.035)
 	roof_deck.add_to_group("tower_summit")
 	roof_deck.add_to_group(LEDGE_END_STOP_GROUP)
+	for side in 4:
+		var normal := _side_normal(side)
+		var tangent := Vector3.RIGHT if side % 2 == 0 else Vector3.BACK
+		var lip := normal * OUTER_HALF_EXTENT + Vector3.UP * BODY_HEIGHT
+		climb_wall.add_hold(roof_deck, to_global(lip - tangent * 2.25), to_global(lip + tangent * 2.25),
+			global_basis * normal, true, "RoofLip_Side_%d" % side)
 	_add_visual(generated, "RoofMintLip", Vector3(0.0, BODY_HEIGHT + 0.012, -1.82),
 		Vector3(1.25, 0.025, 0.11), cap_materials[0], 0.006)
 
@@ -178,7 +193,11 @@ func _add_hold(
 	var center := normal * (OUTER_HALF_EXTENT - depth * 0.5) + tangent * along
 	center.y = top_y - HOLD_THICKNESS * 0.5
 	var size := Vector3(length, HOLD_THICKNESS, depth) if absf(normal.z) > 0.5 else Vector3(depth, HOLD_THICKNESS, length)
-	_add_box(parent, label, center, size, masonry).add_to_group(LEDGE_END_STOP_GROUP)
+	var body := _add_box(parent, label, center, size, masonry)
+	body.add_to_group(LEDGE_END_STOP_GROUP)
+	var lip := normal * OUTER_HALF_EXTENT + tangent * along + Vector3.UP * top_y
+	climb_wall.add_hold(body, to_global(lip - tangent * length * 0.5), to_global(lip + tangent * length * 0.5),
+		global_basis * normal, false, label)
 
 	# One soft-edged tile wraps the top and upper lip of the white brick.
 	# Its shadow would sit almost flush with the brick and flicker at a distance.

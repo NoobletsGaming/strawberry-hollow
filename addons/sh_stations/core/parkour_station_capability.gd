@@ -4,7 +4,7 @@ extends ParkourStationSupport
 
 ## Base for Inspector-authored reusable station behaviors.
 
-enum RegistryRole { NONE = 0, BALANCE_ENDPOINT = 1, PERCH_HOP_TARGET = 2 }
+enum RegistryRole { NONE = 0, BALANCE_ENDPOINT = 1, PERCH_HOP_TARGET = 2, CLIMB_WALL = 4 }
 
 const TRANSFORM_TOLERANCE := 0.001
 

@@ -1,6 +1,8 @@
 extends ShPoseActingAdapter
 ## Layers jump weight, turning response and accessory follow-through inside the single ShPoseModifier3D pass.
 
+## Hip roll toward the planted hand at full reach during a ledge hang.
+const HANG_REACH_HIP_DEGREES := 7.0
 const FULL_AIR_SPEED := 4.8
 const SPRING_RATE := 17.0
 const SPRING_DAMPING := 19.0
@@ -62,6 +64,9 @@ var traversal_hand_side := 1.0
 var traversal_wall_side := 0.0
 var traversal_shimmy_velocity := 0.0
 var traversal_shimmy_phase := 0.0
+## 0..1 while one hand is off the lip during a ledge hang: the hips lean toward
+## the planted hand, opposite `traversal_hand_side` (the reaching hand).
+var traversal_reach_weight := 0.0
 ## The presenter plays the authored LedgeHang clip, which already raises the
 ## arms; hang acting then leaves the arms to it and the hand IK.
 var ledge_hang_clip_active := false
@@ -157,6 +162,7 @@ func update_motion(
 		traversal_wall_side = 0.0
 		traversal_shimmy_velocity = 0.0
 		traversal_shimmy_phase = 0.0
+		traversal_reach_weight = 0.0
 		_ledge_hang_time = 0.0
 		_wall_run_blend = 0.0
 		return
@@ -690,6 +696,9 @@ func _apply_ledge_hang_acting(skeleton: Skeleton3D, weight: float) -> void:
 	var shimmy_wave := sin(traversal_shimmy_phase * TAU) * shimmy_mag
 	var sway := sin(_ledge_hang_time * 1.9) * deg_to_rad(1.4) * (1.0 - shimmy_mag) \
 		+ deg_to_rad(6.0) * shimmy_wave
+	# Hang off the planted hand while the other reaches for a new grip.
+	var reach_side := 1.0 if traversal_hand_side >= 0.0 else -1.0
+	sway += deg_to_rad(HANG_REACH_HIP_DEGREES) * clampf(traversal_reach_weight, 0.0, 1.0) * reach_side
 	_rotate_joint(skeleton, _pelvis, deg_to_rad(-7.0) * weight, sway * weight)
 	_rotate_joint(skeleton, _spine_01_bone, deg_to_rad(-9.0) * weight, sway * 0.4 * weight)
 	_rotate_joint(skeleton, _torso_bone, deg_to_rad(-8.0) * weight, -sway * 0.25 * weight)
