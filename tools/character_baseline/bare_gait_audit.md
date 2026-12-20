@@ -11,7 +11,8 @@ godot --headless --path . --script res://tools/launch.gd -- \
 
 The audit samples the raw source for eight directions at each gait and both
 90-degree pivots at 120 evenly spaced times per clip. It also measures a copy
-of forward jog after the presenter's existing pelvis lift and arm fitting.
+of forward jog from the presenter's mounted local animation library, including
+pelvis lift, arm fitting and jog contact correction.
 The model is at the origin. No physics, terrain, IK or blend graph is applied.
 The source and prepared clips are never saved or modified in place.
 
@@ -36,7 +37,10 @@ forearm/hand and torso. The latter uses a deterministic reservoir of up to
 240 vertices per region and the source skin weights. It is unsigned and
 sparse, so it cannot establish penetration or guarantee surface clearance.
 
-## Reference findings
+## Historical reference findings (0f0340e)
+
+These numbers describe the earlier preparation at commit `0f0340e` and precede
+the current contact corrections. Run the audit again for current measurements.
 
 At 1.8, 3.2 and 4.8 m/s, forward walk, jog and run give 2.67, 3.81 and 5.00
 steps/s respectively. Raw sole ranges in millimetres are walk −0.68 to

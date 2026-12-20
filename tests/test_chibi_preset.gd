@@ -263,12 +263,12 @@ func _run() -> void:
 	await _settle_animation(character, _snapshot_for_direction(1.8, Vector2(0.0, 1.0)))
 	_check(is_equal_approx(float(animation_tree.get("parameters/Locomotion/WalkJog/blend_amount")), 0.0), "walk speed selects the walk gait")
 	_check(is_equal_approx(float(animation_tree.get("parameters/Locomotion/IdleBlend/blend_amount")), 1.0), "walking fades fully out of idle")
-	character.motion_updated.emit(_snapshot_for_direction(2.5, Vector2(0.0, 1.0)))
+	await _settle_animation(character, _snapshot_for_direction(2.5, Vector2(0.0, 1.0)), 60)
 	_check(is_equal_approx(float(animation_tree.get("parameters/Locomotion/WalkJog/blend_amount")), 0.5), "intermediate speed blends walk and jog")
-	character.motion_updated.emit(_snapshot_for_direction(3.2, Vector2(0.0, 1.0)))
+	await _settle_animation(character, _snapshot_for_direction(3.2, Vector2(0.0, 1.0)), 60)
 	_check(is_equal_approx(float(animation_tree.get("parameters/Locomotion/WalkJog/blend_amount")), 1.0), "jog speed selects the jog gait")
 	_check(is_equal_approx(float(animation_tree.get("parameters/Locomotion/JogRun/blend_amount")), 0.0), "jog speed stays below the run blend")
-	character.motion_updated.emit(_snapshot_for_direction(4.8, Vector2(0.0, 1.0)))
+	await _settle_animation(character, _snapshot_for_direction(4.8, Vector2(0.0, 1.0)), 60)
 	_check(is_equal_approx(float(animation_tree.get("parameters/Locomotion/JogRun/blend_amount")), 1.0), "run speed selects the run gait")
 	character.motion_updated.emit(_snapshot_for_direction(6.0, Vector2(0.0, 1.0)))
 	_check(is_equal_approx(float(animation_tree.get("parameters/Locomotion/JogRun/blend_amount")), 1.0), "resolved speed clamps at the run gait")
@@ -308,12 +308,49 @@ func _run() -> void:
 	_check(character.snapshot().was_reset, "motor publishes the reset marker")
 	_check(playback.get_current_node() == &"Locomotion", "reset immediately clears the landing roll pose")
 	_check(is_zero_approx(presenter._stride_state.phase), "reset clears the synchronized stride phase")
+	_check_gait_blends(presenter, animation_tree)
 	character.queue_free()
 	await process_frame
 	await _check_player_lateral_facing()
 
 	print("Chibi preset check complete.")
 	quit(1 if _failed else 0)
+
+
+func _check_gait_blends(presenter: ChibiAnimationPresenter, tree: AnimationTree) -> void:
+	const WALK_JOG := "parameters/Locomotion/WalkJog/blend_amount"
+	const JOG_RUN := "parameters/Locomotion/JogRun/blend_amount"
+	const IDLE := "parameters/Locomotion/IdleBlend/blend_amount"
+	presenter._set_locomotion_parameters(1.8)
+	for speed: float in [3.2, 4.8, 3.2, 1.8]:
+		var previous_walk: float = tree.get(WALK_JOG)
+		var previous_run: float = tree.get(JOG_RUN)
+		presenter._set_locomotion_parameters(speed, 1.0 / 60.0)
+		_check(
+			absf(float(tree.get(WALK_JOG)) - previous_walk) < 0.25
+				and absf(float(tree.get(JOG_RUN)) - previous_run) < 0.25,
+			"gait transition toward %.1f eases on the first tick" % speed
+		)
+		for _tick in 60:
+			presenter._set_locomotion_parameters(speed, 1.0 / 60.0)
+		_check(
+			absf(presenter._gait_speed - speed) < 0.001,
+			"gait presentation settles at %.1f" % speed
+		)
+	presenter._set_locomotion_parameters(0.0, 1.0 / 60.0)
+	_check(is_zero_approx(float(tree.get(IDLE))), "stopping retains the immediate idle path")
+	var previous_direction := presenter._display_direction
+	presenter._display_direction = Vector2.DOWN
+	for speed: float in [1.8, 3.2, 4.8]:
+		presenter._set_locomotion_parameters(speed)
+		_check(is_zero_approx(presenter._forward_gait_clearance()), "authored gait has no clearance correction")
+	presenter._set_locomotion_parameters(2.5)
+	_check(is_equal_approx(presenter._forward_gait_clearance(), 0.026), "walk and jog midpoint clearance")
+	presenter._set_locomotion_parameters(4.0)
+	_check(is_equal_approx(presenter._forward_gait_clearance(), 0.032), "jog and run midpoint clearance")
+	presenter._display_direction = Vector2.RIGHT
+	_check(is_zero_approx(presenter._forward_gait_clearance()), "side travel has no forward clearance correction")
+	presenter._display_direction = previous_direction
 
 
 func _check_stride(
@@ -351,7 +388,7 @@ func _check_stride(
 		var loaded_offset := 3.0 / 32.0 if GAITS[gait_index] == &"Run" else 0.0
 		# Let push-off, braking and their crossfades finish before sampling the loop.
 		var settled := _snapshot_for_direction(speed, Vector2(0.0, 1.0))
-		for tick in 32:
+		for tick in 60:
 			character.motion_updated.emit(settled)
 		for contact: float in [0.0, 0.5]:
 			var bone := left if is_zero_approx(contact) else right

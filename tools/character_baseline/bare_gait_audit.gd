@@ -66,15 +66,15 @@ func _run() -> void:
 	for name: String in ["Pivot_Left", "Pivot_Right"]:
 		var key: StringName = PRESENTER.UAL_CLIPS[StringName(name)]
 		clips.append(_measure(name, UAL.get_animation(key), "UAL:" + String(key), 0.0, Vector2.ZERO, lib))
-	# Exercise the presenter's existing preparation on copies for comparison.
+	# Mount through the real registration path, including all local corrections.
 	var presenter := PRESENTER.new()
-	presenter.local_animation_library = AnimationLibrary.new()
-	presenter.local_animation_library.add_animation(&"Walk_Fwd", load(String(PRESENTER.PRACTICE_CLIPS[&"Walk_Fwd"])) as Animation)
-	presenter._clip_sources[&"Walk_Fwd"] = &"practice"
-	presenter._clip_contact_phase[&"Jog_Fwd"] = PRESENTER.CONTACT_PHASE[&"Jog_Fwd"]
-	var prepared := UAL.get_animation(&"Jog_Fwd").duplicate(true) as Animation
-	presenter._lift_ual_pelvis(prepared)
-	presenter._fit_jog_arms(prepared, &"Jog_Fwd")
+	presenter.animation_player = player
+	if not presenter._mount_character_animations():
+		presenter.free()
+		printerr("Could not mount presenter animations")
+		quit(2)
+		return
+	var prepared := presenter.local_animation_library.get_animation(&"Jog_Fwd")
 	var prepared_jog := _measure("Jog_Fwd", prepared, "prepared:UAL:Jog_Fwd", 3.2, Vector2(0, 1), lib)
 	presenter.free()
 	DirAccess.make_dir_recursive_absolute(out_path.get_base_dir())
@@ -91,7 +91,7 @@ func _run() -> void:
 		"arm_proxy": "minimum distance of elbow/hand joint to pelvis-to-neck segment; joint distance, not mesh clearance",
 		"skin_proxy": "Forward clips only. Minimum unsigned separation between sampled skinned forearm/hand and torso vertices. Sparse samples can miss contact and cannot establish penetration.",
 		"cadence": "cycles/s = requested speed / presenter cycle distance; steps/s = twice cycles/s",
-		"note": "Source clips are raw before pelvis lift, arm fitting, IK, or blending. Prepared jog uses the presenter's existing pelvis lift and arm fitting. Turn clips are non-cyclic; no travel cadence."
+		"note": "Source clips are raw before pelvis lift, arm fitting, contact correction, IK, or blending. Prepared jog is the presenter's registered local clip, before IK or blending. Turn clips are non-cyclic; no travel cadence."
 	}, "clips": clips, "prepared_jog": prepared_jog}, "\t"))
 	print("Bare gait audit: ", clips.size(), " clips -> ", out_path)
 	model.queue_free()

@@ -5,6 +5,7 @@ extends Node
 
 const ChibiStrideStateScript := preload("res://features/character/chibi_stride_state.gd")
 const ChibiWalkContact := preload("res://features/character/chibi_walk_contact.gd")
+const ChibiJogContact := preload("res://features/character/chibi_jog_contact.gd")
 const ChibiAccessoryMotionScript := preload("res://features/character/chibi_accessory_motion.gd")
 const ChibiSlothMountScript := preload("res://features/character/chibi_sloth_mount.gd")
 const ChibiSlothDismountScript := preload("res://features/character/chibi_sloth_dismount.gd")
@@ -14,6 +15,9 @@ const WALK_SPEED := 1.8
 const JOG_SPEED := 3.2
 const RUN_SPEED := 4.8
 const IDLE_BLEND_SPEED := 0.16
+const GAIT_BLEND_RESPONSE := 12.0
+const WALK_JOG_CLEARANCE := 0.026
+const JOG_RUN_CLEARANCE := 0.032
 const GAIT_DECELERATION := 30.0
 const AIRBORNE_SPEED_EPSILON := 0.02
 const LAND_BLEND_OUT_SECONDS := 0.46
@@ -244,6 +248,7 @@ var _has_snapshot := false
 var _was_grounded := false
 var _resolved_speed := 0.0
 var _gait_speed := 0.0
+var _gait_clearance := 0.0
 var _previous_world_velocity := Vector3.ZERO
 var _previous_world_intent := Vector3.ZERO
 var _action_start_intent := Vector3.ZERO
@@ -399,6 +404,7 @@ func _ready() -> void:
 
 
 func _on_motion_updated(state: ShCharacterSnapshot) -> void:
+	_gait_clearance = 0.0
 	var delta := get_physics_process_delta_time()
 	if delta <= 0.0:
 		delta = 1.0 / 60.0
@@ -546,7 +552,9 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_advance_animation_tree(delta)
 		return
 	_resolved_speed = state.speed
-	_set_locomotion_parameters(state.speed, delta if state.grounded else 0.0)
+	_set_locomotion_parameters(
+		state.speed, delta if state.grounded else 0.0, state.local_intent.length_squared() > 0.0025
+	)
 	_set_direction(direction, _stride_state.phase_total, state.speed)
 	_set_phase(_stride_state.phase)
 	if _ground_foot_sensor != null and _pose_modifier != null and _skeleton != null:
@@ -654,6 +662,13 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 			_request_state(&"Locomotion")
 
 	_update_brake_presentation(state, current_world_intent, previous_speed, delta)
+	if state.grounded and not state.sliding and not state.rolling \
+			and state.local_intent.length_squared() > 0.0025 \
+			and _requested_state == &"Locomotion" and _current_state() == &"Locomotion" \
+			and _brake_elapsed < 0.0 and not _balance_pose_active \
+			and _hang_pose_mode.is_empty() and _swing_pose_mode.is_empty() \
+			and not _aerial_flip_active and not external_control:
+		_gait_clearance = _forward_gait_clearance()
 	_was_grounded = state.grounded
 	_previous_world_velocity = current_world_velocity
 	_previous_world_intent = current_world_intent
@@ -809,6 +824,8 @@ func _copy_animation(
 		_lift_ual_pelvis(clip)
 		if String(local_name).begins_with("Jog_"):
 			_fit_jog_arms(clip, local_name)
+		if local_name == &"Jog_Fwd":
+			ChibiJogContact.fit(clip, float(_clip_contact_phase[local_name]))
 	if source_type == &"practice" and local_name == &"Walk_Fwd" and not already_prepared:
 		ChibiWalkContact.fit(clip)
 	_strip_root_bone_tracks(clip)
@@ -862,11 +879,15 @@ func _lift_ual_pelvis(clip: Animation) -> void:
 				clip.track_set_key_value(track_index, key_index, value)
 
 
-func _set_locomotion_parameters(speed: float, delta := 0.0) -> void:
-	# Reversals can cross two gait boundaries in two ticks. Let the swing
-	# foot finish the transition while actual travel still drives phase.
+func _set_locomotion_parameters(speed: float, delta := 0.0, has_intent := true) -> void:
+	# The motor can cross a gait boundary in a few ticks. Ease the pose
+	# weights in both directions while resolved travel continues to drive phase.
 	var resolved := clampf(speed, 0.0, RUN_SPEED)
-	if delta > 0.0 and resolved > 0.0:
+	if delta > 0.0 and resolved > 0.0 and has_intent:
+		_gait_speed = lerpf(_gait_speed, resolved, 1.0 - exp(-GAIT_BLEND_RESPONSE * delta))
+		if absf(_gait_speed - resolved) < 0.0001:
+			_gait_speed = resolved
+	elif delta > 0.0 and resolved > 0.0:
 		_gait_speed = maxf(resolved, _gait_speed - GAIT_DECELERATION * delta)
 	else:
 		_gait_speed = resolved
@@ -881,6 +902,18 @@ func _set_locomotion_parameters(speed: float, delta := 0.0) -> void:
 	animation_tree.set(
 		"parameters/Locomotion/IdleBlend/blend_amount",
 		clampf(resolved / IDLE_BLEND_SPEED, 0.0, 1.0)
+	)
+
+
+func _forward_gait_clearance() -> float:
+	# Intermediate forward poses can lower the sole between the authored gaits.
+	# Keep the correction zero at each authored speed and outside forward travel.
+	var forward := smoothstep(0.8, 0.99, _display_direction.dot(Vector2.DOWN))
+	var walk_jog := clampf(inverse_lerp(WALK_SPEED, JOG_SPEED, _gait_speed), 0.0, 1.0)
+	var jog_run := clampf(inverse_lerp(JOG_SPEED, RUN_SPEED, _gait_speed), 0.0, 1.0)
+	return forward * (
+		WALK_JOG_CLEARANCE * pow(sin(PI * walk_jog), 2.0)
+		+ JOG_RUN_CLEARANCE * pow(sin(PI * jog_run), 2.0)
 	)
 
 
@@ -1285,6 +1318,7 @@ func _apply_weight_visuals(delta: float) -> void:
 		visual_pivot.position = _base_pivot_position
 		_pivot_override_active = false
 	if face_travel:
+		visual_pivot.position.y = _base_pivot_position.y + _gait_clearance
 		return
 	var target_pitch: float = _stride_state.lean.y * MAX_LEAN_RADIANS
 	var target_roll: float = _stride_state.lean.x * MAX_LEAN_RADIANS
@@ -1294,7 +1328,7 @@ func _apply_weight_visuals(delta: float) -> void:
 	visual_pivot.rotation.z = lerpf(visual_pivot.rotation.z, _base_pivot_rotation.z + target_roll, blend)
 	visual_pivot.position = _base_pivot_position + Vector3(
 		_stride_state.support * 0.025,
-		-absf(_stride_state.support) * 0.015,
+		-absf(_stride_state.support) * 0.015 + _gait_clearance,
 		0.0
 	)
 
