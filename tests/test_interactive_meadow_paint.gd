@@ -9,7 +9,14 @@ const EARTH_ID := 2
 const CATALOG := preload("res://features/world_loading/authored_world_catalog.gd")
 const AuthoredRootScript := preload("res://features/world_loading/authored_world_root.gd")
 const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
+const PaintedGrass := preload("res://features/vegetation/painted_grass/painted_grass_runtime.gd")
 const STONE_ASSET_ID := "nature.stone.creek_skimmer"
+
+class FixtureRunner:
+	extends ParkourController
+
+	func _ready() -> void:
+		pass
 
 class UndoBridge:
 	extends Node
@@ -54,6 +61,8 @@ func _run() -> void:
 	if (swatch == null or swatch.name != "Interactive Meadow" or grass_before.is_empty()
 			or flowers_before.is_empty() or terrain.data.get_control_base_id(point) != MEADOW_ID):
 		_fail("The saved paint and swatch did not load.")
+		return
+	if not await _verify_meadow_response(meadow, CENTER):
 		return
 	var plugin := UndoBridge.new()
 	root.add_child(plugin)
@@ -114,14 +123,48 @@ func _run() -> void:
 	quit()
 
 
+func _verify_meadow_response(meadow: Node, center: Vector3) -> bool:
+	var grass: Array = meadow.grass_batches_near(center, 5.0)
+	if grass.is_empty():
+		return _fail("No meadow renderers near the fixture center.")
+	var renderer := grass[0] as GrassPatchRenderer
+	var batches := renderer.get_patch_batches(&"meadow")
+	var transforms := renderer.get_patch_transforms(&"meadow")
+	if batches.is_empty() or transforms.is_empty():
+		return _fail("The authored meadow has no clumps.")
+	var root_position := renderer.to_global(transforms[0].origin)
+	var runner := FixtureRunner.new()
+	runner.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(runner)
+	runner.global_position = root_position - Vector3.UP * RunnerGrassImpact.DEFAULT_WAIST_OFFSET
+	var impact := RunnerGrassImpact.new()
+	root.add_child(impact)
+	impact.bind_runner(runner)
+	var inputs := PaintedGrass.Inputs.new()
+	inputs.impact = impact
+	meadow.bind_inputs(inputs)
+	await physics_frame
+	await process_frame
+	meadow.call("_process", 0.0)
+	var bent := renderer.get_clump_bend(batches[0], 0).length() > 0.0
+	var fixed := renderer.get_patch_transforms(&"meadow") == transforms
+	meadow.bind_inputs(null)
+	impact.queue_free()
+	runner.queue_free()
+	if not bent or not fixed:
+		return _fail("The shared waist impact did not bend the authored meadow with fixed roots.")
+	print("MEADOW shared impact bends authored roots without moving them")
+	return true
+
+
 func _verify_meadow_paint(terrain: Terrain3D, meadow: Node, editor: Terrain3DEditor,
 		plugin: UndoBridge, image: Image, texture: Texture2D) -> bool:
 	var point := TRAILHEAD_SEAM
 	point.y = terrain.data.get_height(point)
-	var creek_grass: Array[MultiMeshInstance3D] = meadow.grass_batches_near(CENTER, 5.0)
+	var creek_grass: Array[GrassPatchRenderer] = meadow.grass_batches_near(CENTER, 5.0)
 	if creek_grass.is_empty():
 		return _fail("The creek meadow was missing before the distant paint stroke.")
-	var creek_mesh := creek_grass[0].multimesh
+	var creek_mesh := creek_grass[0].get_patch_batches(&"meadow")[0]
 	editor.set_operation(Terrain3DEditor.ADD)
 	_paint(editor, image, texture, point, MEADOW_ID, 7.0, 22.0)
 	await _preview_frames()
@@ -138,7 +181,7 @@ func _verify_meadow_paint(terrain: Terrain3D, meadow: Node, editor: Terrain3DEdi
 	var flowers := _trailhead_positions(meadow.flower_positions)
 	if painted.size() <= blended.size() or not _spans_seam(painted) or not _spans_seam(flowers):
 		return _fail("The normal brush did not grow both plants across the trailhead region seam.")
-	if creek_grass[0].multimesh != creek_mesh:
+	if creek_grass[0].get_patch_batches(&"meadow")[0] != creek_mesh:
 		return _fail("A distant stroke rebuilt the creek grass mesh.")
 	var east_bank := Vector3(22.0, 0.0, -30.0)
 	east_bank.y = terrain.data.get_height(east_bank)
@@ -283,6 +326,16 @@ func _paint(editor: Terrain3DEditor, image: Image, texture: Texture2D, point: Ve
 func _preview_frames() -> void:
 	for tick in range(25):
 		await physics_frame
+	# Meadow batches rebuild on process frames with a time budget. Physics
+	# ticks alone can advance several times before a rendered frame.
+	await process_frame
+	await process_frame
+	var meadow := current_scene.get_node_or_null(MEADOW) if current_scene != null else null
+	if meadow != null:
+		for frame in range(600):
+			if (meadow.get("_dirty") as Dictionary).is_empty():
+				break
+			await process_frame
 
 
 func _fail(message: String) -> bool:

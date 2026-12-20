@@ -3,8 +3,10 @@ extends ShWorldEditorTool
 ## Captures one foliage pointer path and sends a typed patch through the editor.
 
 signal stroke_ready(placement_count: int)
+signal grass_selected(patch: Dictionary)
 
 const IntentScript := preload("res://features/vegetation/brush_authoring/foliage_stroke_intent.gd")
+const GrassAdapter := preload("res://features/vegetation/brush_authoring/foliage_world_authoring_adapter.gd")
 const MAX_PATH_POINTS := 512
 const MIN_POINT_SPACING_M := 0.12
 const FOOTPRINT_LIFT_M := 0.12
@@ -18,6 +20,15 @@ var confirm_strokes := true
 var apply_allowed := true
 var recipe: Dictionary = {}
 var input_enabled := true
+var grass_mode := false
+var grass_density := 56
+var grass_player := true
+var grass_wind := true
+var grass_selecting := false
+var _snapshot_source: Callable
+var _selected_grass: Dictionary = {}
+var _selected_grass_point := Vector3.ZERO
+var _grass_adapter := GrassAdapter.new()
 
 var _pointer_id := -1
 var _pointer_active := false
@@ -37,14 +48,58 @@ func set_recipe(value: Dictionary) -> void:
 	recipe = value.duplicate(true)
 
 
+func set_grass_mode(enabled: bool, snapshot_source: Callable = Callable()) -> void:
+	grass_mode = enabled
+	_snapshot_source = snapshot_source
+	grass_selecting = false
+	_selected_grass.clear()
+	_clear_pointer()
+
+
+func set_grass_settings(value_density: int, player: bool, wind: bool) -> void:
+	grass_density = clampi(value_density, 1, 64)
+	grass_player = player
+	grass_wind = wind
+
+
+func set_grass_selecting(enabled: bool) -> void:
+	grass_selecting = enabled
+	_clear_pointer()
+
+
+func preview_grass_update() -> bool:
+	if not grass_mode or _selected_grass.is_empty() or has_preview():
+		return false
+	var identity := _new_stroke_identity()
+	var points: Array[Vector3] = [_selected_grass_point]
+	var stroke := IntentScript.new(IntentScript.Operation.UPDATE, points, {},
+		brush_radius_m, spacing_m, density, feathered, int(identity.seed), str(identity.id))
+	_set_grass_intent(stroke)
+	stroke.grass_patch_seed = int(_selected_grass.get("seed", 0))
+	request_operation(ShWorldEditorOperation.preview(stroke))
+	report_status("Grass settings preview is ready. Apply or cancel.")
+	return true
+
+
+func _set_grass_intent(stroke: FoliageStrokeIntent) -> void:
+	stroke.grass_mode = grass_mode
+	stroke.grass_density = grass_density
+	stroke.grass_player = grass_player
+	stroke.grass_wind = grass_wind
+
+
 func set_operation(value: int) -> void:
 	if value not in [IntentScript.Operation.PAINT, IntentScript.Operation.ERASE]:
 		return
 	operation = value
 	_clear_pointer()
 	_update_footprint_material()
-	report_status("Paint the selected brush." if operation == IntentScript.Operation.PAINT
-		else "Erase brush-painted foliage. Hand-placed plants stay put.")
+	if grass_mode:
+		report_status("Paint grass on ready ground." if operation == IntentScript.Operation.PAINT
+			else "Erase painted grass.")
+	else:
+		report_status("Paint the selected brush." if operation == IntentScript.Operation.PAINT
+			else "Erase brush-painted foliage. Hand-placed plants stay put.")
 
 
 func set_brush(radius: float, spacing: float, plant_density: int, soft_edge: bool) -> void:
@@ -113,12 +168,20 @@ func _on_pointer_intent(intent: ShWorldEditorPointerIntent) -> void:
 func _begin_pointer(intent: ShWorldEditorPointerIntent) -> void:
 	if has_preview() or _pointer_active or intent.button_index != MOUSE_BUTTON_LEFT:
 		return
-	if operation == IntentScript.Operation.PAINT and not MyBrushesLibrary.validate_recipe_data(recipe):
+	if not grass_mode and operation == IntentScript.Operation.PAINT and not MyBrushesLibrary.validate_recipe_data(recipe):
 		report_status("Add a plant and choose its share before painting.")
 		return
 	var focus := _context.focus_at(intent.position)
 	if focus.status != ShWorldEditorFocusResult.Status.HIT:
 		report_status(focus.reason if not focus.reason.is_empty() else "No ready ground at that point.")
+		return
+	if grass_mode and grass_selecting:
+		var snapshot: Dictionary = _snapshot_source.call() if _snapshot_source.is_valid() else {}
+		var patch := _grass_adapter.grass_patch_at(snapshot, focus.world_position)
+		_selected_grass = patch.duplicate(true)
+		_selected_grass_point = focus.world_position
+		grass_selected.emit(patch)
+		report_status("Grass patch selected." if not patch.is_empty() else "No grass patch at that point.")
 		return
 	_pointer_id = intent.pointer_id
 	_pointer_active = true
@@ -163,15 +226,17 @@ func _finish_pointer(intent: ShWorldEditorPointerIntent) -> void:
 		return
 	var stroke_identity := _new_stroke_identity()
 	var stroke := IntentScript.new(operation, _stroke_points, recipe,
-		brush_radius_m, spacing_m, density, feathered,
+		brush_radius_m, spacing_m, density, true if grass_mode else feathered,
 		int(stroke_identity.seed), str(stroke_identity.id))
+	_set_grass_intent(stroke)
 	request_operation(ShWorldEditorOperation.preview(stroke))
-	stroke_ready.emit(_estimated_site_count())
+	stroke_ready.emit(0 if grass_mode else _estimated_site_count())
 	if apply_allowed:
-		report_status("Brush preview is ready. Apply to commit or cancel to discard.")
+		report_status("Grass preview is ready. Apply or cancel." if grass_mode
+			else "Brush preview is ready. Apply to commit or cancel to discard.")
 	else:
 		report_status("Draft preview ready. Cancel to discard.")
-	if not confirm_strokes:
+	if not confirm_strokes and not grass_mode:
 		request_apply()
 
 
@@ -279,8 +344,8 @@ func _create_stroke_visuals(context: ShWorldEditorToolContext) -> void:
 	_footprint = TorusMesh.new()
 	_footprint.inner_radius = maxf(0.01, brush_radius_m - 0.05)
 	_footprint.outer_radius = brush_radius_m
-	_footprint.rings = 4
-	_footprint.ring_segments = 64
+	_footprint.rings = 64
+	_footprint.ring_segments = 8
 	_footprint_material = StandardMaterial3D.new()
 	_footprint_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_footprint_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

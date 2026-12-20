@@ -2,7 +2,7 @@ class_name FoliageStrokeIntent
 extends RefCounted
 ## Typed, data-only paint or erase request for one world-space path.
 
-enum Operation { PAINT, ERASE }
+enum Operation { PAINT, ERASE, UPDATE }
 
 var operation := Operation.PAINT
 var points: Array[Vector3] = []
@@ -13,6 +13,11 @@ var density := 1
 var feathered := true
 var seed := 1
 var stroke_id := ""
+var grass_mode := false
+var grass_density := 56
+var grass_player := true
+var grass_wind := true
+var grass_patch_seed := -1
 
 
 func _init(

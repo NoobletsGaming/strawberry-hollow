@@ -33,6 +33,9 @@ const WorldFixtureRuntimeScript: Script = preload("res://features/world_editor/f
 const WorldAuthoringServiceScript: Script = preload("res://features/world_authoring/world_authoring_service.gd")
 const WorldAuthoringPlaytestScript: Script = preload("res://features/world_authoring/world_authoring_playtest.gd")
 const WorldSaveServiceScript: Script = preload("res://features/living_world/world_save_service.gd")
+const PaintedGrass := preload("res://features/vegetation/painted_grass/painted_grass_runtime.gd")
+const GrassImpact := preload("res://features/vegetation/grass_impact/runner_grass_impact.gd")
+const AmbientBreeze := preload("res://features/environment/woodland/ambient_breeze.gd")
 
 
 class AuthoringAuthority extends RefCounted:
@@ -65,6 +68,7 @@ var _runner_read: ChibiRunnerReadView
 var _asset_scenes: Dictionary = {}
 var _environment_resources: Dictionary = {}
 var _chunk_root: Node3D
+var _grass_inputs: PaintedGrass.Inputs
 var _atlas_destination_id: StringName = &""
 var _activation_requested := false
 var _activation_complete := false
@@ -137,6 +141,11 @@ func configure_candidate(prepared: Dictionary) -> void:
 func _ready() -> void:
 	if _activation_requested and not _activation_complete:
 		await _publish_after_scene_swap()
+
+
+func _enter_tree() -> void:
+	if _grass_inputs != null:
+		call_deferred("_restore_grass_inputs")
 
 
 func _physics_process(_delta: float) -> void:
@@ -420,6 +429,10 @@ func end_playtest() -> bool:
 
 
 func _exit_tree() -> void:
+	# The staging handoff can detach and reattach a live root. The impact
+	# despawns on exit and the breeze disconnects its scene-tree listeners.
+	if _grass_inputs != null and is_instance_valid(_grass_inputs.breeze):
+		_grass_inputs.breeze.request_ready()
 	# AuthoredWorldLoader temporarily detaches a validated candidate from its
 	# staging SubViewport before publishing it as current_scene. Preserve its
 	# route index across that handoff; the runtime is a child and needs explicit
@@ -778,7 +791,8 @@ func _stage_authoring_patch(
 		_release_readiness_hold(hold_token)
 		return false
 	var build := Callable(self, "_build_chunk_from_snapshot").bind(after_snapshot, _asset_scenes)
-	var streamer_lease := streamer.stage_factory_replacements(changed_cells, build)
+	var view_cells := _grass_view_cells(changed_cells, before_snapshot, after_snapshot)
+	var streamer_lease := streamer.stage_factory_replacements(view_cells, build)
 	if streamer_lease.is_empty():
 		var feature_rollback_ok := true
 		if feature_lease != null:
@@ -1001,7 +1015,8 @@ func _replace_rendered_snapshot(snapshot: Dictionary, asset_scenes: Dictionary) 
 				Terrain3DAdapterScript.rollback_patch(terrain_lease)
 			return false
 		var build := Callable(self, "_build_chunk_from_snapshot").bind(target, asset_scenes)
-		streamer_lease = streamer.stage_factory_replacements(changed, build)
+		var view_cells := _grass_view_cells(changed, _render_snapshot, target)
+		streamer_lease = streamer.stage_factory_replacements(view_cells, build)
 		if streamer_lease.is_empty():
 			if not water_lease.is_empty():
 				terrain_water_runtime.rollback_patch(water_lease)
@@ -1092,6 +1107,30 @@ func _terrain_cells_changed(before_snapshot: Dictionary,
 		if before_controls != after_controls:
 			changed.append(cell)
 	return changed
+
+
+## A tile at a cell edge interpolates the neighbouring height lattice. Rebuild
+## that neighbour's grass view too when the source height samples change.
+func _grass_view_cells(changed: Array[Vector2i], before: Dictionary,
+		after: Dictionary) -> Array[Vector2i]:
+	var result := changed.duplicate()
+	var before_chunks: Dictionary = before.get("chunks", {})
+	var after_chunks: Dictionary = after.get("chunks", {})
+	for cell: Vector2i in changed:
+		var old_chunk: Dictionary = before_chunks.get(cell, {})
+		var new_chunk: Dictionary = after_chunks.get(cell, {})
+		if old_chunk.get("height_samples_m") == new_chunk.get("height_samples_m"):
+			continue
+		for z in range(-1, 2):
+			for x in range(-1, 2):
+				var neighbour := cell + Vector2i(x, z)
+				if result.has(neighbour) or not after_chunks.has(neighbour):
+					continue
+				for record: Dictionary in after_chunks[neighbour].get("placements", []):
+					if AuthoredWorldCatalog.is_grass_patch(str(record.get("asset_id", ""))):
+						result.append(neighbour)
+						break
+	return result
 
 
 func _water_cells_changed(before_snapshot: Dictionary,
@@ -1323,6 +1362,7 @@ func _build_terrain(chunks: Dictionary) -> bool:
 	interactive_meadow.set_script(INTERACTIVE_MEADOW_SCRIPT)
 	interactive_meadow.set("terrain", terrain)
 	interactive_meadow.set("authored_clearings", [])
+	interactive_meadow.connect("grass_created", _on_meadow_grass_created)
 	add_child(interactive_meadow)
 	terrain_water_runtime = TerrainWaterRuntimeScript.new() as AuthoredTerrainWaterRuntime
 	if terrain_water_runtime == null:
@@ -1345,6 +1385,7 @@ func _build_streamer(chunks: Dictionary) -> bool:
 	add_child(streamer)
 	streamer.configure_factory(_chunk_root, _sorted_cells(chunks.keys()),
 		Callable(self, "_build_active_chunk"), CELL_SIZE_M)
+	streamer.chunk_activated.connect(_on_grass_chunk_activated)
 	if fixture_runtime == null or not fixture_runtime.bind_streamer(streamer):
 		return false
 	streamer.update_interest(_streaming_focus)
@@ -1374,11 +1415,25 @@ func _build_chunk_from_snapshot(cell: Vector2i, snapshot: Dictionary,
 	if not chunks.has(cell):
 		return null
 	var chunk_data: Dictionary = chunks[cell]
+	if not PaintedGrass.valid_chunk(cell, chunk_data):
+		return null
 	var chunk_root := Node3D.new()
 	chunk_root.name = "Cell_%d_%d" % [cell.x, cell.y]
 	chunk_root.set_meta(&"world_cell", cell)
+	var sample_grass_height := func(point: Vector2) -> float:
+		return PaintedGrass.sample_height(snapshot, point)
 	for placement: Dictionary in chunk_data.get("placements", []):
 		var asset_id := str(placement.get("asset_id", ""))
+		if AuthoredWorldCatalog.is_grass_patch(asset_id):
+			var tile := PaintedGrass.build_tile(cell, placement, sample_grass_height)
+			if tile == null:
+				chunk_root.free()
+				return null
+			tile.name = "Placement_%s" % str(placement.placement_id).replace("-", "_")
+			tile.set_meta(&"world_placement_record", placement.duplicate(true))
+			tile.bind_inputs(_grass_inputs)
+			chunk_root.add_child(tile)
+			continue
 		var packed: PackedScene = asset_scenes.get(asset_id) as PackedScene
 		if packed == null:
 			var resolved := AuthoredWorldCatalog.resolve_asset_scenes([asset_id])
@@ -1524,6 +1579,9 @@ func _publish_after_scene_swap() -> void:
 		add_to_group("world_time_level")
 	_runner_entry.mount(self)
 	_mount_plant_proximity_response()
+	var meadow := get_node_or_null("InteractiveMeadow")
+	if _snapshot_has_grass(_render_snapshot) or (meadow != null and bool(meadow.call("has_grass"))):
+		_mount_grass_inputs()
 	terrain.set("clipmap_target", NodePath("../Runner/MainCamera3D"))
 	world_session = LIVING_WORLD_SCRIPT.open(self, StringName(str(manifest.level_id)),
 		runner, true, _session_authoring_services())
@@ -1548,6 +1606,59 @@ func _mount_plant_proximity_response() -> void:
 		plant_proximity_response.name = "PlantProximityResponse"
 		add_child(plant_proximity_response)
 	plant_proximity_response.bind_level(self, runner)
+
+
+func _mount_grass_inputs() -> void:
+	if _grass_inputs != null:
+		return
+	var impact := GrassImpact.new()
+	impact.name = "RunnerGrassImpact"
+	add_child(impact)
+	impact.bind_runner(runner)
+	var breeze := AmbientBreeze.new()
+	breeze.name = "AmbientBreeze"
+	breeze.configure_level(self, runner, false)
+	add_child(breeze)
+	_grass_inputs = PaintedGrass.Inputs.new()
+	_grass_inputs.impact = impact
+	_grass_inputs.breeze = breeze
+	var meadow := get_node_or_null("InteractiveMeadow")
+	if meadow != null:
+		meadow.call("bind_inputs", _grass_inputs)
+	if is_instance_valid(_chunk_root):
+		for chunk: Node in _chunk_root.get_children():
+			for child: Node in chunk.get_children():
+				if child is PaintedGrass:
+					child.bind_inputs(_grass_inputs)
+
+
+func _restore_grass_inputs() -> void:
+	if not is_inside_tree() or _grass_inputs == null or not is_instance_valid(runner):
+		return
+	if is_instance_valid(_grass_inputs.impact) and _grass_inputs.impact.runner_entity < 0:
+		_grass_inputs.impact.bind_runner(runner)
+
+
+func _on_meadow_grass_created() -> void:
+	if _activation_complete and _grass_inputs == null:
+		_mount_grass_inputs()
+
+
+func _on_grass_chunk_activated(_cell: Vector2i, chunk: Node3D) -> void:
+	if not _activation_complete or _grass_inputs != null:
+		return
+	for child: Node in chunk.get_children():
+		if child is PaintedGrass:
+			_mount_grass_inputs()
+			return
+
+
+func _snapshot_has_grass(snapshot: Dictionary) -> bool:
+	for chunk: Dictionary in snapshot.get("chunks", {}).values():
+		for record: Dictionary in chunk.get("placements", []):
+			if AuthoredWorldCatalog.is_grass_patch(str(record.get("asset_id", ""))):
+				return true
+	return false
 
 
 func _release_staging_world_host_after_physics() -> void:

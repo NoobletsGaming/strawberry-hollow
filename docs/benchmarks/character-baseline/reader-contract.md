@@ -14,6 +14,7 @@ extends RefCounted
 
 func is_available() -> bool
 func get_world_position() -> Vector3
+func get_interpolated_world_transform() -> Transform3D
 func get_capsule_center_world() -> Vector3
 func is_grounded() -> bool
 func get_planar_speed() -> float
@@ -21,7 +22,7 @@ func get_movement_mode() -> String
 func has_active_water() -> bool
 ```
 
-Each call reads the controller’s live state; the view stores no snapshot or gameplay state. `get_movement_mode()` preserves the current state-chart labels as `String` for this issue. `has_active_water()` returns only whether a valid active water body exists; it does not return the mutable `WaterBody3D` node. `is_available()` is true while the bound runner is valid and in the scene tree; other methods return neutral values when unavailable (`Vector3.ZERO`, `false`, or `""`). The runner owns one view; callers may cache it, and it becomes unavailable when that runner leaves the tree. The view exposes no setters, controller reference, signals, movement requests, child nodes, or mutable resources.
+Each call reads the controller’s live state; the view stores no snapshot or gameplay state. `get_interpolated_world_transform()` supplies the render-time transform for effects such as the grass impact sphere. `get_movement_mode()` preserves the current state-chart labels as `String` for this issue. `has_active_water()` returns only whether a valid active water body exists; it does not return the mutable `WaterBody3D` node. `is_available()` is true while the bound runner is valid and in the scene tree; other methods return neutral values when unavailable (`Vector3.ZERO`, `Transform3D.IDENTITY`, `false`, `0.0`, or `""`). The runner owns one view; callers may cache it, and it becomes unavailable when that runner leaves the tree. The view exposes no setters, controller reference, signals, movement requests, child nodes, or mutable resources.
 
 **Water contract:** the current `get_active_water() -> WaterBody3D` returns a mutable node reference. The read view returns only `has_active_water()`. The other current readers use active water only for a null check. `valley_footsteps.gd` passes the active-water reference to `WaterBody3D.find_at()` and then checks only whether the result is null; omitting the `previous` argument preserves that condition because the argument only breaks ties between valid candidates. No water-system API change is needed.
 
@@ -47,7 +48,7 @@ Files are sorted by path. `Q` marks observations, `R` marks requests or writes, 
 | `features/stations/trampoline/parkour_trampoline.gd` | `current_state`, `global_position`, `config.capsule_radius` | `trigger_trampoline_bounce()` | — | typed `ParkourController` callback |
 | `features/vegetation/plant_response/plant_proximity_response.gd` | `global_position`, `global_basis`, `config.capsule_height`, `get_active_water()` (null test), `wind_field` | — | — | typed runner binding; water is currently returned as a mutable node |
 | `features/vegetation/raised_meadow/raised_meadow.gd` | — | — | — | typed runner is forwarded to grass and plant-response components |
-| `features/vegetation/reactive_grass/reactive_grass_interaction.gd` | `get_global_transform_interpolated()` | `add_child()` (adds the grass proxy to runner) | — | typed runner binding |
+| `features/vegetation/grass_impact/runner_grass_impact.gd` | `get_read_view().get_interpolated_world_transform()` | — | — | typed runner binding, session-local impact |
 | `levels/first_steps/course/scripts/wind_overlook_controller.gd` | `global_position`, `is_on_floor()` | assigns `wind_field` | — | resolves runner by level child path and casts it |
 | `levels/first_steps/environment/scripts/ambient_breeze.gd` | — | — | — | resolves runner path; calls `get_parent()` and recursively traverses `get_children()` to find the skeleton; typed runner binding |
 | `levels/first_steps/environment/scripts/ambient_breeze_modifier.gd` | `scarf_glide_phase`, `wind_velocity`, `is_on_floor()`, `global_basis` | — | — | typed runner binding; reads pose-adjacent wind and scarf state |
@@ -88,7 +89,7 @@ Temporary allowlist reasons, each kept narrow by file and member:
 - Footstep signals, `get_rid()` and slide-collision queries: event or collision integration, not the six read questions.
 - `get_parent()`, `get_node_or_null()`, recursive child traversal, `add_child()` and dynamic `get_map_character_marker`: hierarchy, composition, or map-presentation coupling; retain only while their owning work is open.
 
-The `add_child()` in `features/vegetation/reactive_grass/reactive_grass_interaction.gd` is a real runner reach-in: it parents `GrassInteractionProxy` to the runner. In `levels/first_steps/environment/scripts/boulder_moss_response.gd`, `pose_mod` supplies foot/body contact points while direct slide-collision and collider queries find contacted moss geometry. These are composition and detailed presentation/physics dependencies; neither is part of the proposed reader.
+In this baseline, `add_child()` in `features/vegetation/reactive_grass/reactive_grass_interaction.gd` parented `GrassInteractionProxy` to the runner. That implementation was retired in #252. In `levels/first_steps/environment/scripts/boulder_moss_response.gd`, `pose_mod` supplies foot/body contact points while direct slide-collision and collider queries find contacted moss geometry. These are composition and detailed presentation/physics dependencies; neither is part of the proposed reader.
 
 The source inventory listed `add_child()`, `set_meta()` and `collision_layer` as candidates in the balance-beam and pole scripts. Those calls target the generated station `StaticBody3D`, not the runner. Rooftop `get_children()`, `find_children()` and `get_parent()` calls walk course geometry. They are recorded as scan false positives rather than runner uses.
 

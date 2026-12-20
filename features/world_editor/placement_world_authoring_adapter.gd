@@ -125,13 +125,15 @@ func build_patch_plan(
 
 
 func validate_patch(
-	_before_snapshot: Dictionary,
+	before_snapshot: Dictionary,
 	after_snapshot: Dictionary,
 	plan: WorldAuthoringEdits.PatchPlan
 ) -> StringName:
 	if plan == null or plan.feature_kind != &"placement" \
 			or not _snapshot_shape_is_valid(after_snapshot):
 		return &"invalid_placement_patch"
+	if _grass_records(before_snapshot) != _grass_records(after_snapshot):
+		return &"grass_requires_foliage_brush"
 	var manifest: Dictionary = after_snapshot.manifest
 	var seen_ids: Dictionary = {}
 	for cell_value: Variant in after_snapshot.chunks.keys():
@@ -370,6 +372,8 @@ func _apply_route_change(chunks: Dictionary, replacements: Dictionary,
 
 func _new_placement(operation: ShPlacementOperation) -> Dictionary:
 	var asset_id := str(operation.asset_id)
+	if AuthoredWorldCatalog.is_grass_patch(asset_id):
+		return {}
 	var definition := AuthoredWorldCatalog.asset_definition(asset_id)
 	if definition.is_empty():
 		return {}
@@ -454,7 +458,19 @@ func _selected_placements(ids: Array[StringName], index: Dictionary) -> Array[Di
 		var entry: Variant = index.get(String(placement_id))
 		if not entry is Dictionary:
 			return []
+		if AuthoredWorldCatalog.is_grass_patch(str(entry.record.get("asset_id", ""))):
+			return []
 		result.append(entry)
+	return result
+
+
+func _grass_records(snapshot: Dictionary) -> Dictionary:
+	var result: Dictionary = {}
+	for cell: Variant in snapshot.get("chunks", {}):
+		var chunk: Dictionary = snapshot.chunks[cell]
+		for record: Dictionary in chunk.get("placements", []):
+			if AuthoredWorldCatalog.is_grass_patch(str(record.get("asset_id", ""))):
+				result[str(record.get("placement_id", ""))] = [cell, record]
 	return result
 
 

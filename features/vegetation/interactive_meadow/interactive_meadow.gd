@@ -9,9 +9,12 @@ const REFRESH_BUDGET_USEC := 3200
 const CHECK_INTERVAL := 0.20
 const FOOTPRINT_MARGIN := 0.08
 const FLOWER_DRAW_DISTANCE := 26.0
-const GRASS_STYLE := preload("res://features/vegetation/reactive_grass/reactive_grass_style.tscn")
-const GRASS_STYLE_HELPER := preload("res://features/vegetation/reactive_grass/reactive_grass_style.gd")
-const DEFAULT_GRASS_MESH: Mesh = preload("res://addons/simplegrasstextured/default_mesh.tres")
+const Renderer := preload("res://addons/sh_grass/grass_patch_renderer.gd")
+const Settings := preload("res://addons/sh_grass/grass_patch_settings.gd")
+const PaintedGrass := preload("res://features/vegetation/painted_grass/painted_grass_runtime.gd")
+const PATCH_ID := &"meadow"
+
+signal grass_created
 const FLOWER := preload("res://assets/environment/woodland/valley_flora/valley_bellflowers.glb")
 const WOODLAND := "res://assets/environment/woodland/"
 
@@ -30,7 +33,7 @@ class Footprint:
 		return ((Vector2(local.x, local.z) - center) / half).length_squared() <= 1.0
 
 class Batch:
-	var grass: MultiMeshInstance3D
+	var grass: Renderer
 	var grass_area: Rect2
 	var grass_positions := PackedVector3Array()
 	var flower_positions := PackedVector3Array()
@@ -61,7 +64,8 @@ var flower_positions: PackedVector3Array:
 var last_refresh_ms := 0.0
 var _batches: Dictionary[Vector2i, Batch] = {}
 var _dirty: Dictionary[Vector2i, bool] = {}
-var _interactive: Dictionary[MultiMeshInstance3D, bool] = {}
+var _inputs: PaintedGrass.Inputs
+var _active_grass: Dictionary[Renderer, bool] = {}
 var _stone_meshes: Array[MeshInstance3D] = []
 var _stone_state: Dictionary[int, Transform3D] = {}
 var _footprints: Dictionary[int, Footprint] = {}
@@ -107,7 +111,36 @@ func _scene_node_changed(node: Node) -> void:
 		_rescan_stones = true
 
 
+func bind_inputs(inputs: PaintedGrass.Inputs) -> void:
+	_inputs = inputs
+
+
+func has_grass() -> bool:
+	for batch: Batch in _batches.values():
+		if batch.grass != null:
+			return true
+	return false
+
+
 func _process(delta: float) -> void:
+	if _inputs != null and not Engine.is_editor_hint():
+		var impact := _inputs.sample()
+		var nearby: Dictionary[Renderer, bool] = {}
+		if not impact.is_empty():
+			# The sphere has a small footprint. Only nearby renderers need
+			# contact work; departing renderers continue their own recovery.
+			for grass: Renderer in grass_batches_near(impact.center, float(impact.radius) + 1.5):
+				nearby[grass] = true
+				grass.set_impact_sphere(impact.center, impact.radius, impact.strength)
+		for grass: Renderer in _active_grass:
+			if is_instance_valid(grass) and not nearby.has(grass):
+				grass.clear_player_position()
+		_active_grass = nearby
+		# Wind remains visible across the meadow. Each renderer skips shader
+		# updates when the shared wind value is unchanged.
+		for batch: Batch in _batches.values():
+			if batch.grass != null:
+				batch.grass.set_wind(_inputs.wind, _inputs.strength)
 	# Programmatic edits can refresh the maps without reporting a brush area.
 	if _regions_changed or (_map_signal and not _has_edited_area):
 		_queue_loaded_regions()
@@ -359,20 +392,6 @@ func _root_at(point: Vector2, footprints: Array[Footprint]) -> Vector3:
 	return pos
 
 
-func _create_grass(mesh: MultiMesh, style: MultiMeshInstance3D) -> MultiMeshInstance3D:
-	var grass := style
-	if Engine.is_editor_hint():
-		grass = MultiMeshInstance3D.new()
-		grass.material_override = GRASS_STYLE_HELPER.make_tinted_material(style)
-		style.free()
-	else:
-		grass.set("baked_height_map", null)
-	grass.multimesh = mesh
-	add_child(grass)
-	GRASS_STYLE_HELPER.apply_tint(grass)
-	return grass
-
-
 func _refresh_grass(batch: Batch, transforms: Array[Transform3D]) -> void:
 	if transforms.is_empty():
 		_clear_grass(batch)
@@ -389,32 +408,25 @@ func _refresh_grass(batch: Batch, transforms: Array[Transform3D]) -> void:
 		return
 	batch.grass_positions = positions
 	batch.grass_area = Rect2(minimum, maximum - minimum)
-	var style: MultiMeshInstance3D
-	if batch.grass == null:
-		style = GRASS_STYLE.instantiate() as MultiMeshInstance3D
-	var mesh := MultiMesh.new()
-	mesh.transform_format = MultiMesh.TRANSFORM_3D
-	mesh.mesh = style.get("mesh") as Mesh if style != null else batch.grass.multimesh.mesh
-	if mesh.mesh == null:
-		mesh.mesh = DEFAULT_GRASS_MESH
-	mesh.instance_count = transforms.size()
-	for index in transforms.size():
-		var transform := transforms[index]
-		transform.origin = to_local(transform.origin)
-		mesh.set_instance_transform(index, transform)
-	if style != null:
-		batch.grass = _create_grass(mesh, style)
-	else:
-		if _interactive.erase(batch.grass):
-			batch.grass.set("interactive", false)
-		batch.grass.multimesh = mesh
-		if not Engine.is_editor_hint():
-			batch.grass.set("baked_height_map", null)
+	var created := batch.grass == null
+	if created:
+		batch.grass = Renderer.new()
+		add_child(batch.grass)
+	var local: Array[Transform3D] = []
+	for transform in transforms:
+		var converted := transform
+		converted.origin = batch.grass.to_local(transform.origin)
+		local.append(converted)
+	var settings := Settings.new()
+	settings.seed = 1771
+	batch.grass.configure_transforms(PATCH_ID, local, settings)
+	if created:
+		grass_created.emit()
 
 
 func _clear_grass(batch: Batch) -> void:
 	if batch.grass != null:
-		_interactive.erase(batch.grass)
+		_active_grass.erase(batch.grass)
 		remove_child(batch.grass)
 		batch.grass.queue_free()
 		batch.grass = null
@@ -451,11 +463,11 @@ func _discard_flower(mesh: MeshInstance3D) -> void:
 	bloom.queue_free()
 
 
-func grass_batches_near(player: Vector3, radius: float) -> Array[MultiMeshInstance3D]:
+func grass_batches_near(player: Vector3, radius: float) -> Array[Renderer]:
 	var center := Vector2(player.x, player.z)
 	var first := _batch_id(center - Vector2.ONE * radius)
 	var last := _batch_id(center + Vector2.ONE * radius)
-	var nearby: Array[MultiMeshInstance3D] = []
+	var nearby: Array[Renderer] = []
 	for z in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
 			var batch: Batch = _batches.get(Vector2i(x, z))
@@ -466,27 +478,6 @@ func grass_batches_near(player: Vector3, radius: float) -> Array[MultiMeshInstan
 			if center.distance_squared_to(nearest) < radius * radius:
 				nearby.append(batch.grass)
 	return nearby
-
-
-func update_grass_interaction(player: Vector3, radius: float) -> bool:
-	var nearby: Dictionary[MultiMeshInstance3D, bool] = {}
-	for grass in grass_batches_near(player, radius):
-		nearby[grass] = true
-		if not _interactive.has(grass):
-			if grass.get("baked_height_map") == null:
-				grass.set("baked_height_map", grass.call("_create_height_map_image", false))
-			grass.set("interactive", true)
-	for grass in _interactive:
-		if not nearby.has(grass):
-			grass.set("interactive", false)
-	_interactive = nearby
-	return not _interactive.is_empty()
-
-
-func deactivate_interaction() -> void:
-	for grass in _interactive:
-		grass.set("interactive", false)
-	_interactive.clear()
 
 
 func flowers_near(player: Vector3, radius: float) -> Array[MeshInstance3D]:

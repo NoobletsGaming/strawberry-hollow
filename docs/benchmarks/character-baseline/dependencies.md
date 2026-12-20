@@ -36,7 +36,7 @@ Movement also talks to local feature contracts rather than only the runner subtr
 - Stations: balance beam/rope, poles, lines, swings and trampoline scripts/scenes. They participate through group, metadata, collision and method contracts.
 - Pickup and carry: `PickupItem`, `ItemDefinition`, `PlayerInventory`, `PlayerHotbar`, level-authored pickups, and `ChibiCarryPresenter`.
 
-The project boot path also instantiates the autoloads listed in `project.godot`: `SaveHub`, `GameSettings`, `DebugBugReporter`, `ColonyLan`, `WorldClock`, `PhantomCameraManager`, and `SimpleGrass`. `ChibiInput` and Atlas settings read `GameSettings`; `PhantomCameraManager` belongs to the camera integration. `Terrain3D` (1.1.0) and `SimpleGrassTextured` (enabled project add-on/autoload) are environment-rendering dependencies, not replacements for runner movement logic.
+At the time of this baseline, the project boot path instantiated the autoloads listed in `project.godot`: `SaveHub`, `GameSettings`, `DebugBugReporter`, `ColonyLan`, `WorldClock`, `PhantomCameraManager`, and `SimpleGrass`. `ChibiInput` and Atlas settings read `GameSettings`; `PhantomCameraManager` belongs to the camera integration. `Terrain3D` (1.1.0) supplies terrain rendering. The grass autoload recorded in this baseline was removed during #252.
 
 ## Consumers outside the runner
 

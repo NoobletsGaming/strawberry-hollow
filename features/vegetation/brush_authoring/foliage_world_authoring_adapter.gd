@@ -14,12 +14,18 @@ const MAX_PREVIEW_VISUALS := 64
 const MAX_DENSITY := 5
 const MAX_SPACING_M := 12.0
 const MIN_SPACING_M := 0.35
+const GRASS_ASSET := "vegetation.grass_patch"
+const GRASS_TILE_M := 4.0
+const GRASS_SUBCELL_M := 0.5
+const MAX_GRASS_SITES := 160000
+const MAX_GRASS_TILES := 256
 
 const WorldFormatScript := preload("res://addons/sh_world_format/world_format.gd")
 const TerrainBrushScript := preload("res://addons/sh_terrain/brush.gd")
 const CatalogScript := preload("res://features/world_loading/authored_world_catalog.gd")
 const IntentScript := preload("res://features/vegetation/brush_authoring/foliage_stroke_intent.gd")
 const PreviewScript := preload("res://addons/sh_placement/scripts/sh_placement_preview.gd")
+const GrassRuntime := preload("res://features/vegetation/painted_grass/painted_grass_runtime.gd")
 
 var _last_build_code: StringName = &""
 var _last_build_detail := ""
@@ -58,9 +64,15 @@ func build_patch_plan(
 	var mutable_chunks: Dictionary = {}
 	var reads: Array[Vector2i] = []
 	var existing_ids: Dictionary = {}
-	var occupied := _build_occupancy(snapshot, bounds, stroke.spacing_m, existing_ids)
 	var changed_count := 0
-	if stroke.operation == IntentScript.Operation.PAINT:
+	if stroke.grass_mode:
+		var result := _grass_changes(stroke, snapshot, mutable_chunks, reads)
+		if not bool(result.get("ok", false)):
+			return _fail(StringName(str(result.get("code", &"grass_failed"))),
+				str(result.get("detail", "The grass brush could not edit these cells.")))
+		changed_count = int(result.get("count", 0))
+	elif stroke.operation == IntentScript.Operation.PAINT:
+		var occupied := _build_occupancy(snapshot, bounds, stroke.spacing_m, existing_ids)
 		var result := _paint(stroke, snapshot, occupied, existing_ids, mutable_chunks, reads)
 		if not bool(result.get("ok", false)):
 			return _fail(StringName(str(result.get("code", &"paint_failed"))),
@@ -84,9 +96,11 @@ func build_patch_plan(
 		replacements[cell] = chunk
 	var plan := WorldAuthoringEdits.PatchPlan.new(FEATURE_KIND,
 		replacements, _reads_excluding_changed(reads, replacements.keys()), [bounds], {
-			"operation": "paint" if stroke.operation == IntentScript.Operation.PAINT else "erase",
+			"operation": ("paint" if stroke.operation == IntentScript.Operation.PAINT else
+				"update" if stroke.operation == IntentScript.Operation.UPDATE else "erase"),
 			"stroke_id": stroke.stroke_id,
 			"seed": stroke.seed,
+		"grass": stroke.grass_mode,
 			"placement_count": changed_count,
 		})
 	plan._bind_adapter(self)
@@ -125,7 +139,8 @@ func validate_patch(
 				if not _is_painted_record(before_record):
 					return &"foliage_removed_hand_placement"
 				continue
-			if before_record != after_records[id_value]:
+			if before_record != after_records[id_value] \
+					and not _valid_grass_record_change(before_record, after_records[id_value]):
 				return &"foliage_changed_existing_placement"
 		for id_value: Variant in after_records.keys():
 			if before_records.has(id_value):
@@ -150,6 +165,8 @@ func stage_patch(
 			or plan.feature_kind != FEATURE_KIND \
 			or after_snapshot.get("chunks") is not Dictionary:
 		return false
+	if bool(plan.diagnostics.get("grass", false)):
+		return _stage_grass_patch(root, before_snapshot, after_snapshot, plan)
 	var visual_result := preview_visuals(before_snapshot, plan)
 	var placements: Array = visual_result.get("placements", [])
 	if placements.is_empty():
@@ -242,10 +259,64 @@ func _release_preview_lease(root: Node, lease: Variant) -> bool:
 	if int(value.get("owner_id", 0)) != root.get_instance_id() \
 			or int(value.get("adapter_id", 0)) != get_instance_id():
 		return false
+	for hidden: Dictionary in value.get("hidden", []):
+		var node := hidden.get("node") as Node3D
+		if is_instance_valid(node):
+			node.visible = bool(hidden.get("visible", true))
 	var container := value.get("container") as Node3D
 	if is_instance_valid(container):
 		container.queue_free()
 	return true
+
+
+func _stage_grass_patch(root: Node, before: Dictionary, after: Dictionary,
+		plan: WorldAuthoringEdits.PatchPlan) -> Variant:
+	var parent := root.get_parent()
+	if parent == null:
+		return false
+	var changed_ids: Dictionary = {}
+	var new_tiles: Array[Dictionary] = []
+	for cell: Vector2i in plan.changed_cells:
+		var old_records := _records_by_id(before.chunks[cell].get("placements", []))
+		var new_records := _records_by_id(after.chunks[cell].get("placements", []))
+		var ids: Dictionary = {}
+		for id: Variant in old_records:
+			ids[id] = true
+		for id: Variant in new_records:
+			ids[id] = true
+		for id: Variant in ids:
+			var old_record: Dictionary = old_records.get(id, {})
+			var new_record: Dictionary = new_records.get(id, {})
+			if old_record == new_record or not (_is_grass_record(old_record) or _is_grass_record(new_record)):
+				continue
+			changed_ids[id] = true
+			if not new_record.is_empty():
+				new_tiles.append({"cell": cell, "record": new_record})
+	var container := Node3D.new()
+	container.name = "DesignerGrassPreviews"
+	container.set_as_top_level(true)
+	container.process_mode = Node.PROCESS_MODE_DISABLED
+	container.set_meta(&"authoring_preview", true)
+	parent.add_child(container)
+	container.global_transform = (root as Node3D).global_transform
+	var sample := func(point: Vector2) -> float: return GrassRuntime.sample_height(after, point)
+	for tile: Dictionary in new_tiles:
+		var cell: Vector2i = tile.cell
+		var tile_view := GrassRuntime.build_tile(cell, tile.record, sample)
+		if tile_view == null:
+			container.queue_free()
+			return false
+		var cell_origin := Node3D.new()
+		cell_origin.position = Vector3(cell.x * WorldFormatScript.CELL_SIZE_M, 0.0, cell.y * WorldFormatScript.CELL_SIZE_M)
+		container.add_child(cell_origin)
+		cell_origin.add_child(tile_view)
+	var hidden: Array[Dictionary] = []
+	for child: Node in root.find_children("*", "Node3D", true, false):
+		if child is Node3D and child.has_meta(&"placement_id") and changed_ids.has(str(child.get_meta(&"placement_id"))):
+			hidden.append({"node": child, "visible": child.visible})
+			child.visible = false
+	return {"container": container, "owner_id": root.get_instance_id(), "adapter_id": get_instance_id(),
+		"committed": false, "hidden": hidden, "total_count": new_tiles.size(), "shown_count": new_tiles.size()}
 
 
 ## Derive a deterministic visual sample from the same proposed chunks that the
@@ -455,7 +526,8 @@ func _erase(
 				return {"ok": false, "code": &"invalid_foliage_record"}
 			var record: Dictionary = record_value
 			var overrides_value: Variant = record.get("overrides", {})
-			if overrides_value is Dictionary and overrides_value.get(PAINTED_OVERRIDE) == PAINTED_VALUE:
+			if not _is_grass_record(record) and overrides_value is Dictionary \
+					and overrides_value.get(PAINTED_OVERRIDE) == PAINTED_VALUE:
 				var position := _world_position(cell, record)
 				if not position.is_finite():
 					return {"ok": false, "code": &"invalid_foliage_position"}
@@ -494,6 +566,8 @@ func _build_occupancy(
 			if not record_value is Dictionary:
 				continue
 			var record: Dictionary = record_value
+			if _is_grass_record(record):
+				continue
 			existing_ids[str(record.get("placement_id", ""))] = true
 			var position := _world_position(cell, record)
 			if position.is_finite():
@@ -522,7 +596,10 @@ func _append_neighbour_reads(
 
 
 func _valid_stroke(stroke: FoliageStrokeIntent) -> bool:
-	if stroke.operation not in [IntentScript.Operation.PAINT, IntentScript.Operation.ERASE] \
+	var operations := [IntentScript.Operation.PAINT, IntentScript.Operation.ERASE]
+	if stroke.grass_mode:
+		operations.append(IntentScript.Operation.UPDATE)
+	if stroke.operation not in operations \
 			or stroke.points.is_empty() or stroke.points.size() > MAX_PATH_POINTS \
 			or stroke.seed < 0 or stroke.seed >= 2147483647 \
 			or not WorldFormatScript.is_canonical_uuid(stroke.stroke_id) \
@@ -540,6 +617,9 @@ func _valid_stroke(stroke: FoliageStrokeIntent) -> bool:
 	if bounds.size.x > MAX_STROKE_SPAN_M + stroke.brush_radius_m * 2.0 \
 			or bounds.size.z > MAX_STROKE_SPAN_M + stroke.brush_radius_m * 2.0:
 		return false
+	if stroke.grass_mode:
+		return stroke.grass_density >= 1 and stroke.grass_density <= 64 \
+			and (stroke.operation != IntentScript.Operation.UPDATE or stroke.grass_patch_seed > 0)
 	if stroke.operation == IntentScript.Operation.PAINT:
 		if not MyBrushesLibrary.validate_recipe_data(stroke.recipe):
 			return false
@@ -554,10 +634,12 @@ func _valid_snapshot(snapshot: Dictionary) -> bool:
 
 
 func _is_supported_asset(asset_id: String) -> bool:
-	return CatalogScript.is_foliage_brush_asset(asset_id)
+	return asset_id == GRASS_ASSET or CatalogScript.is_foliage_brush_asset(asset_id)
 
 
 func _is_painted_record(record: Dictionary) -> bool:
+	if str(record.get("asset_id", "")) == GRASS_ASSET:
+		return _is_grass_record(record)
 	var overrides_value: Variant = record.get("overrides", {})
 	return overrides_value is Dictionary \
 		and overrides_value.get(PAINTED_OVERRIDE) == PAINTED_VALUE
@@ -738,3 +820,250 @@ func _fail(code: StringName, detail: String) -> WorldAuthoringEdits.PatchPlan:
 	_last_build_code = code
 	_last_build_detail = detail
 	return null
+
+
+func _is_grass_record(record: Dictionary) -> bool:
+	if str(record.get("asset_id", "")) != GRASS_ASSET:
+		return false
+	var position: Variant = record.get("position_m")
+	var rotation: Variant = record.get("rotation_xyzw")
+	if not position is Array or position.size() != 3 or not rotation is Array or rotation.size() != 4 \
+			or not is_equal_approx(float(record.get("scale", 0.0)), 1.0):
+		return false
+	for value: Variant in position + rotation:
+		if not (value is int or value is float) or not is_finite(float(value)):
+			return false
+	if float(position[0]) < 2.0 or float(position[0]) > 62.0 \
+			or float(position[2]) < 2.0 or float(position[2]) > 62.0 \
+			or not is_zero_approx(fposmod(float(position[0]) - 2.0, GRASS_TILE_M)) \
+			or not is_zero_approx(fposmod(float(position[2]) - 2.0, GRASS_TILE_M)) \
+			or not is_zero_approx(float(rotation[0])) or not is_zero_approx(float(rotation[1])) \
+			or not is_zero_approx(float(rotation[2])) or not is_equal_approx(float(rotation[3]), 1.0):
+		return false
+	var data: Variant = record.get("overrides", {})
+	if not data is Dictionary or data.size() != 8:
+		return false
+	for key: String in ["seed", "density", "player", "wind", "mask0", "mask1", "mask2", "mask3"]:
+		var value: Variant = data.get(key)
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value) != floor(float(value)):
+			return false
+	if int(data.seed) < 1 or int(data.seed) > 999999999 or int(data.density) < 1 or int(data.density) > 64 \
+			or int(data.player) not in [0, 1] or int(data.wind) not in [0, 1]:
+		return false
+	var any_mask := false
+	for index in 4:
+		var mask := int(data["mask%d" % index])
+		if mask < 0 or mask > 65535:
+			return false
+		any_mask = any_mask or mask != 0
+	return any_mask
+
+
+func _valid_grass_record_change(before: Dictionary, after: Dictionary) -> bool:
+	if not _is_grass_record(before) or not _is_grass_record(after):
+		return false
+	var old_base := before.duplicate(true)
+	var new_base := after.duplicate(true)
+	var old_data: Dictionary = old_base.get("overrides")
+	var new_data: Dictionary = new_base.get("overrides")
+	old_base.erase("overrides")
+	new_base.erase("overrides")
+	if old_base != new_base or old_data.seed != new_data.seed:
+		return false
+	var masks_equal := true
+	var subset := true
+	var superset := true
+	for index in 4:
+		var key := "mask%d" % index
+		var common := int(new_data[key]) & int(old_data[key])
+		subset = subset and common == int(new_data[key])
+		superset = superset and common == int(old_data[key])
+		masks_equal = masks_equal and old_data[key] == new_data[key]
+	var settings_equal: bool = old_data.density == new_data.density and old_data.player == new_data.player and old_data.wind == new_data.wind
+	return masks_equal or (settings_equal and (subset or superset))
+
+
+func _grass_tile(position: Vector2) -> Vector2i:
+	return Vector2i((position / GRASS_TILE_M).floor())
+
+
+func _grass_masks(data: Dictionary) -> Array[int]:
+	var masks: Array[int] = []
+	for index in 4:
+		masks.append(int(data["mask%d" % index]))
+	return masks
+
+
+func _grass_data(masks: Array[int], seed: int, density: int, player: bool, wind: bool) -> Dictionary:
+	return {"seed": seed, "density": density, "player": int(player), "wind": int(wind),
+		"mask0": masks[0], "mask1": masks[1], "mask2": masks[2], "mask3": masks[3]}
+
+
+func _grass_records(snapshot: Dictionary) -> Dictionary:
+	var records: Dictionary = {}
+	for cell: Vector2i in snapshot.chunks:
+		for value: Variant in snapshot.chunks[cell].get("placements", []):
+			if not value is Dictionary or not _is_grass_record(value):
+				continue
+			var world := _world_position(cell, value)
+			if not world.is_finite():
+				continue
+			var tile := _grass_tile(Vector2(world.x, world.z))
+			var entries: Array = records.get(tile, [])
+			entries.append({"cell": cell, "record": value})
+			records[tile] = entries
+	return records
+
+
+## Returns the brush patch covering the half-metre site under the cursor.
+func grass_patch_at(snapshot: Dictionary, world_position: Vector3) -> Dictionary:
+	if not _valid_snapshot(snapshot) or not world_position.is_finite():
+		return {}
+	var point := Vector2(world_position.x, world_position.z)
+	var tile := _grass_tile(point)
+	var local := Vector2i(((point - Vector2(tile) * GRASS_TILE_M) / GRASS_SUBCELL_M).floor())
+	var bit := local.y * 8 + local.x
+	for entry: Dictionary in _grass_records(snapshot).get(tile, []):
+		var record: Dictionary = entry.record
+		var data: Dictionary = record.overrides
+		if (int(data["mask%d" % (bit / 16)]) & (1 << (bit % 16))) != 0:
+			var result := data.duplicate()
+			result["placement_id"] = record.placement_id
+			return result
+	return {}
+
+
+func _grass_coverage(stroke: FoliageStrokeIntent) -> Dictionary:
+	var bounds := _stroke_bounds(stroke)
+	var first := Vector2i(floori(bounds.position.x / GRASS_SUBCELL_M), floori(bounds.position.z / GRASS_SUBCELL_M))
+	var last := Vector2i(floori(bounds.end.x / GRASS_SUBCELL_M), floori(bounds.end.z / GRASS_SUBCELL_M))
+	var count := (last.x - first.x + 1) * (last.y - first.y + 1)
+	if count <= 0 or count > MAX_GRASS_SITES or count * stroke.points.size() > MAX_PATH_SITE_TESTS:
+		return {"ok": false, "code": &"grass_stroke_too_large", "detail": "Reduce the brush size or shorten this stroke."}
+	var tiles: Dictionary = {}
+	for z in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var point := (Vector2(x, z) + Vector2.ONE * 0.5) * GRASS_SUBCELL_M
+			var distance := _distance_to_path(point, stroke.points)
+			if distance > stroke.brush_radius_m:
+				continue
+			if stroke.operation == IntentScript.Operation.PAINT and _random_01(stroke.seed, x, z, 19) > _coverage_probability(distance, stroke.brush_radius_m, stroke.feathered):
+				continue
+			var tile := Vector2i(floori(float(x) / 8.0), floori(float(z) / 8.0))
+			var masks: Array = tiles.get(tile, [0, 0, 0, 0])
+			var bit := posmod(z, 8) * 8 + posmod(x, 8)
+			var word := floori(float(bit) / 16.0)
+			masks[word] = int(masks[word]) | (1 << (bit % 16))
+			tiles[tile] = masks
+	return {"ok": true, "tiles": tiles}
+
+
+func _grass_changes(stroke: FoliageStrokeIntent, snapshot: Dictionary, mutable_chunks: Dictionary,
+		reads: Array[Vector2i]) -> Dictionary:
+	var records := _grass_records(snapshot)
+	var changed := 0
+	if stroke.operation == IntentScript.Operation.UPDATE:
+		for entries: Array in records.values():
+			for entry: Dictionary in entries:
+				var record: Dictionary = entry.record
+				if int(record.overrides.seed) != stroke.grass_patch_seed:
+					continue
+				var replacement := record.duplicate(true)
+				replacement.overrides["density"] = stroke.grass_density
+				replacement.overrides["player"] = int(stroke.grass_player)
+				replacement.overrides["wind"] = int(stroke.grass_wind)
+				if replacement != record:
+					if changed >= MAX_GRASS_TILES:
+						return _grass_too_large()
+					_replace_grass_record(snapshot, mutable_chunks, entry.cell, record, replacement)
+					reads.append(entry.cell)
+					changed += 1
+	else:
+		var coverage := _grass_coverage(stroke)
+		if not bool(coverage.get("ok", false)):
+			return coverage
+		var seed := _unique_grass_seed(stroke.seed, records)
+		for tile: Vector2i in coverage.tiles:
+			var mask: Array = coverage.tiles[tile]
+			var entries: Array = records.get(tile, [])
+			if stroke.operation == IntentScript.Operation.ERASE:
+				for entry: Dictionary in entries:
+					var record: Dictionary = entry.record
+					var replacement := record.duplicate(true)
+					var remaining := 0
+					for index in 4:
+						var key := "mask%d" % index
+						var word := int(record.overrides[key]) & ~int(mask[index])
+						replacement.overrides[key] = word
+						remaining |= word
+					if replacement == record:
+						continue
+					if changed >= MAX_GRASS_TILES:
+						return _grass_too_large()
+					_replace_grass_record(snapshot, mutable_chunks, entry.cell, record, replacement if remaining != 0 else {})
+					reads.append(entry.cell)
+					changed += 1
+			else:
+				var free: Array[int] = []
+				for index in 4:
+					free.append(int(mask[index]))
+				for entry: Dictionary in entries:
+					for index in 4:
+						free[index] &= ~int(entry.record.overrides["mask%d" % index])
+				if (free[0] | free[1] | free[2] | free[3]) == 0:
+					continue
+				var xz := Vector2(tile) * GRASS_TILE_M + Vector2.ONE * (GRASS_TILE_M * 0.5)
+				var cell := WorldFormatScript.cell_for_position(Vector3(xz.x, 0.0, xz.y))
+				if not snapshot.chunks.has(cell):
+					continue
+				var height := TerrainBrushScript.sample_height(snapshot, xz)
+				if height == null or not height.ok:
+					return {"ok": false, "code": &"terrain_support_unavailable", "detail": "Grass needs ready terrain support."}
+				var position := Vector3(xz.x, float(height.data.height_m), xz.y)
+				var local := WorldFormatScript.local_for_position(position)
+				var record := {"placement_id": _placement_id("%s:%d" % [stroke.stroke_id, seed], tile.x, tile.y, 0), "asset_id": GRASS_ASSET,
+					"position_m": [local.x, position.y, local.z], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0], "scale": 1.0,
+					"overrides": _grass_data(free, seed, stroke.grass_density, stroke.grass_player, stroke.grass_wind)}
+				if changed >= MAX_GRASS_TILES:
+					return _grass_too_large()
+				_replace_grass_record(snapshot, mutable_chunks, cell, {}, record)
+				reads.append(cell)
+				changed += 1
+	if changed > MAX_GRASS_TILES or mutable_chunks.size() > 64:
+		return {"ok": false, "code": &"grass_stroke_too_large", "detail": "Edit fewer grass tiles at once."}
+	return {"ok": true, "count": changed}
+
+
+func _grass_too_large() -> Dictionary:
+	return {"ok": false, "code": &"grass_stroke_too_large", "detail": "Edit at most %d grass tiles at once." % MAX_GRASS_TILES}
+
+
+func _unique_grass_seed(preferred: int, records: Dictionary) -> int:
+	var used: Dictionary = {}
+	for entries: Array in records.values():
+		for entry: Dictionary in entries:
+			used[int(entry.record.overrides.seed)] = true
+	var seed := posmod(preferred - 1, 999999999) + 1
+	while used.has(seed):
+		seed = seed % 999999999 + 1
+	return seed
+
+
+func _replace_grass_record(snapshot: Dictionary, mutable_chunks: Dictionary, cell: Vector2i,
+		before: Dictionary, after: Dictionary) -> void:
+	if not mutable_chunks.has(cell):
+		mutable_chunks[cell] = (snapshot.chunks[cell] as Dictionary).duplicate(true)
+	var chunk: Dictionary = mutable_chunks[cell]
+	var placements: Array = chunk.get("placements", [])
+	if before.is_empty():
+		placements.append(after)
+	else:
+		for index in placements.size():
+			if str(placements[index].get("placement_id", "")) != str(before.placement_id):
+				continue
+			if after.is_empty():
+				placements.remove_at(index)
+			else:
+				placements[index] = after
+			break
+	chunk["placements"] = placements

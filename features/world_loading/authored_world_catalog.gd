@@ -6,7 +6,8 @@ extends RefCounted
 
 const CATALOG_ID := "sh.chibi"
 const CATALOG_MAJOR := 1
-const CATALOG_MINOR := 4
+const CATALOG_MINOR := 5
+const GRASS_PATCH_ID := "vegetation.grass_patch"
 const PLACEMENT_CATALOG_PATH := "res://config/designer_placement_catalog.json"
 const BALANCE_ROPE_ROUTE_KIND := "station.balance_rope_route"
 const BALANCE_ROPE_ROUTE_CATALOG_MINOR := 2
@@ -161,6 +162,22 @@ const ASSET_INTRODUCED_MINOR: Dictionary = {
 }
 
 const ASSET_DEFINITIONS: Dictionary = {
+	GRASS_PATCH_ID: {
+		"scale_min": 1.0,
+		"scale_max": 1.0,
+		"terrain_contact": &"ground",
+		"min_catalog_minor": 5,
+		"overrides": {
+			"mask0": {"type": "number", "min": 0, "max": 65535},
+			"mask1": {"type": "number", "min": 0, "max": 65535},
+			"mask2": {"type": "number", "min": 0, "max": 65535},
+			"mask3": {"type": "number", "min": 0, "max": 65535},
+			"seed": {"type": "number", "min": 1, "max": 999999999},
+			"density": {"type": "number", "min": 1, "max": 64},
+			"player": {"type": "number", "min": 0, "max": 1},
+			"wind": {"type": "number", "min": 0, "max": 1},
+		},
+	},
 	"scenery.fungus_block": {
 		"scale_min": 0.5,
 		"scale_max": 2.0,
@@ -285,6 +302,10 @@ const DEFAULT_DECOR_DEFINITION: Dictionary = {
 ## data-only until their staged chunk handoff. Uniform placement scale and
 ## rotation are applied by WorldAuthoringEdits.
 const ASSET_FOOTPRINTS: Dictionary = {
+	GRASS_PATCH_ID: {
+		"origin": Vector3(-2.0, 0.0, -2.0),
+		"size": Vector3(4.0, 0.5, 4.0),
+	},
 	"scenery.fungus_block": {
 		"origin": Vector3(-0.75, 0.0, -0.75),
 		"size": Vector3(1.5, 1.1, 1.5),
@@ -319,7 +340,7 @@ const ENVIRONMENT_PRESETS: Dictionary = {
 ## Every call returns fresh containers so a caller cannot change the registry.
 static func format_catalog() -> Dictionary:
 	var assets: Dictionary = {}
-	for asset_id: String in ASSET_SCENE_PATHS:
+	for asset_id: String in asset_ids():
 		var definition := asset_definition(asset_id)
 		var runtime_overrides: Dictionary = {}
 		for override_name: String in definition.overrides:
@@ -358,6 +379,10 @@ static func format_catalog() -> Dictionary:
 static func resolve_asset_scenes(asset_ids: Array[String]) -> Dictionary:
 	var resolved: Dictionary = {}
 	for asset_id in asset_ids:
+		# Grass tiles are constructed from their record and terrain samples.
+		# They have no placeable scene or generic placement card.
+		if is_grass_patch(asset_id):
+			continue
 		if not ASSET_SCENE_PATHS.has(asset_id):
 			return {"ok": false, "code": &"missing_asset", "detail": "No game adapter is registered for %s." % asset_id}
 		if _asset_scene_cache.has(asset_id):
@@ -378,8 +403,13 @@ static func asset_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for asset_id: String in ASSET_SCENE_PATHS:
 		ids.append(asset_id)
+	ids.append(GRASS_PATCH_ID)
 	ids.sort()
 	return ids
+
+
+static func is_grass_patch(asset_id: String) -> bool:
+	return asset_id == GRASS_PATCH_ID
 
 
 ## Return a fresh validated-scale definition for any trusted runtime asset ID.

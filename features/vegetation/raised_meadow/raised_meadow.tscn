@@ -1,11 +1,10 @@
-[gd_scene load_steps=18 format=3 uid="uid://b77l34ssipfku"]
+[gd_scene load_steps=17 format=3 uid="uid://b77l34ssipfku"]
 
 [ext_resource type="Script" path="res://features/vegetation/raised_meadow/raised_meadow.gd" id="1_root_script"]
 [ext_resource type="PackedScene" uid="uid://b3qleuhl6uwqj" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="2_olive_cushion"]
 [ext_resource type="Shape3D" path="res://assets/environment/woodland/boulder_variants/collision/olive_cushion_collision.tres" id="3_olive_collision"]
 [ext_resource type="PackedScene" uid="uid://w25cs5ytwrv1" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="4_creek_bank_mat"]
-[ext_resource type="PackedScene" path="res://features/vegetation/reactive_grass/reactive_grass_patch.tscn" id="5_grass_patch"]
-[ext_resource type="Script" path="res://features/vegetation/reactive_grass/reactive_grass_interaction.gd" id="6_grass_interaction"]
+[ext_resource type="Script" path="res://features/vegetation/raised_meadow/raised_grass_patch.gd" id="5_grass_patch"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_ground/T_ValleyEarth_D.png" id="7_soil_albedo"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_ground/T_ValleyEarth_N.png" id="8_soil_normal"]
 [ext_resource type="PackedScene" uid="uid://cljkbehwnhhhw" path="res://features/vegetation/fungus_block/fungus_block.tscn" id="9_fungus_block"]
@@ -104,9 +103,7 @@ position = Vector3(-2.72, 0.657, 2.92)
 [node name="Model" parent="SmallBellflowers" instance=ExtResource("11_bellflowers")]
 scale = Vector3(0.4, 0.4, 0.4)
 
-[node name="GrassPatch" parent="." instance=ExtResource("5_grass_patch")]
+[node name="GrassPatch" type="Node3D" parent="."]
 position = Vector3(0.8, 0.657, 0)
+script = ExtResource("5_grass_patch")
 patch_size = Vector2(7.2, 5.2)
-
-[node name="GrassInteraction" type="Node" parent="."]
-script = ExtResource("6_grass_interaction")

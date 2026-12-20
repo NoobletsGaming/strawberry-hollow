@@ -5,8 +5,7 @@ class_name RaisedMeadow
 const FOLIAGE_SHADER: Shader = preload("res://assets/environment/woodland/foliage.gdshader")
 const PLANT_RESPONSE_SCRIPT := preload("res://features/vegetation/plant_response/plant_proximity_response.gd")
 
-@onready var _grass_interaction: ReactiveGrassInteraction = $GrassInteraction
-@onready var _grass_patch: Node = $GrassPatch
+@onready var _grass_patch: Node3D = $GrassPatch
 @onready var _small_mushroom_a: Node3D = $SmallMushroomA
 @onready var _small_mushroom_a_model: Node3D = $SmallMushroomA/Model
 @onready var _small_mushroom_b: Node3D = $SmallMushroomB
@@ -19,10 +18,11 @@ var _plant_response: PlantProximityResponse
 
 ## Bind the reusable meadow to the runner owned by the level instance.
 ## Keeping this explicit lets the feature open as a standalone editor scene.
-func bind_runner(player: ParkourController, shared_response: PlantProximityResponse = null) -> void:
+func bind_runner(player: ParkourController, shared_response: PlantProximityResponse = null,
+		breeze: WoodlandAmbientBreeze = null) -> void:
 	if Engine.is_editor_hint():
 		return
-	_grass_interaction.bind_runner(player, [_grass_patch])
+	_grass_patch.configure(player, breeze)
 	if shared_response != null:
 		_plant_response = shared_response
 	elif _plant_response == null:

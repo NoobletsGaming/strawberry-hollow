@@ -37,6 +37,20 @@ var _draft_preview := false
 var _confirmation_before_draft_preview := true
 var _active_feature: StringName = &"placement"
 var _current_filter := ""
+var _grass_mode := false
+var _grass_selecting := false
+var _grass_selection: Dictionary = {}
+var _plants_body: VBoxContainer
+var _grass_body: VBoxContainer
+var _plants_tab: Button
+var _grass_tab: Button
+var _grass_select: Button
+var _grass_update: Button
+var _grass_radius: SpinBox
+var _grass_density: SpinBox
+var _grass_player: CheckBox
+var _grass_wind: CheckBox
+var _grass_selection_label: Label
 
 var _tray: PanelContainer
 var _header_title: Label
@@ -44,6 +58,7 @@ var _collapse_button: Button
 var _paint_button: Button
 var _erase_button: Button
 var _browse_button: Button
+var _open_grass_button: Button
 var _favorite_filter_button: Button
 var _body: ScrollContainer
 var _body_content: VBoxContainer
@@ -102,6 +117,7 @@ func bind(
 	_tool.preview_active_changed.connect(_on_preview_active_changed)
 	_tool.status_changed.connect(_on_tool_status_changed)
 	_tool.stroke_ready.connect(_on_stroke_ready)
+	_tool.grass_selected.connect(_on_grass_selected)
 	if not _host.edit_result.is_connected(_on_edit_result):
 		_host.edit_result.connect(_on_edit_result)
 	_build_ui()
@@ -198,9 +214,15 @@ func _build_ui() -> void:
 	_body_content.add_theme_constant_override("separation", 7)
 	_body_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_child(_body_content)
-	_build_library(_body_content)
-	_build_recipe_editor(_body_content)
-	_build_stroke_controls(_body_content)
+	_plants_body = VBoxContainer.new()
+	_body_content.add_child(_plants_body)
+	_build_library(_plants_body)
+	_build_recipe_editor(_plants_body)
+	_build_stroke_controls(_plants_body)
+	_grass_body = VBoxContainer.new()
+	_body_content.add_child(_grass_body)
+	_build_grass_controls(_grass_body)
+	_refresh_grass_controls()
 	_build_actions(_body_content)
 	_set_collapsed(_collapsed)
 
@@ -219,8 +241,14 @@ func _build_header(parent: VBoxContainer) -> void:
 	_header_title.add_theme_color_override("font_color", INK)
 	_header_title.add_theme_font_size_override("font_size", 16)
 	row.add_child(_header_title)
-	_browse_button = _button("My Brushes", _toggle_expanded, Vector2(102, 42))
+	_browse_button = _button("My Brushes", _open_plants, Vector2(102, 42))
+	_browse_button.toggle_mode = true
 	row.add_child(_browse_button)
+	_open_grass_button = _button("Grass", _open_grass, Vector2(64, 42))
+	_open_grass_button.toggle_mode = true
+	row.add_child(_open_grass_button)
+	_plants_tab = _browse_button
+	_grass_tab = _open_grass_button
 	_paint_button = _button("Paint", _on_paint_pressed, Vector2(68, 42))
 	_paint_button.toggle_mode = true
 	row.add_child(_paint_button)
@@ -383,6 +411,167 @@ func _build_stroke_controls(parent: VBoxContainer) -> void:
 	parent.add_child(_confirm_toggle)
 
 
+func _build_grass_controls(parent: VBoxContainer) -> void:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 5)
+	parent.add_child(row)
+	_grass_radius = _grass_number(row, "Radius (m)", 1, 12, 0.5, 6)
+	_grass_density = _grass_number(row, "Clumps / m²", 1, 64, 1, 56)
+	_grass_radius.value_changed.connect(func(_v: float) -> void: _update_grass_settings())
+	_grass_density.value_changed.connect(func(_v: float) -> void: _update_grass_settings())
+	_grass_player = CheckBox.new()
+	_grass_player.text = "Player"
+	_grass_player.button_pressed = true
+	_grass_player.custom_minimum_size.y = 44
+	_style_grass_check(_grass_player)
+	_grass_player.toggled.connect(func(_v: bool) -> void: _update_grass_settings())
+	row.add_child(_grass_player)
+	_grass_wind = CheckBox.new()
+	_grass_wind.text = "Wind"
+	_grass_wind.button_pressed = true
+	_grass_wind.custom_minimum_size.y = 44
+	_style_grass_check(_grass_wind)
+	_grass_wind.toggled.connect(func(_v: bool) -> void: _update_grass_settings())
+	row.add_child(_grass_wind)
+	var actions := HFlowContainer.new()
+	parent.add_child(actions)
+	_grass_select = _button("Select patch", _on_grass_select_pressed, Vector2(110, 44))
+	_grass_select.toggle_mode = true
+	actions.add_child(_grass_select)
+	_grass_update = _button("Preview changes", _on_grass_update_pressed, Vector2(130, 44))
+	actions.add_child(_grass_update)
+	_grass_selection_label = Label.new()
+	_grass_selection_label.add_theme_color_override("font_color", INK)
+	parent.add_child(_grass_selection_label)
+
+
+func _grass_number(parent: Container, caption: String, low: float, high: float, step: float, initial: float) -> SpinBox:
+	var group := VBoxContainer.new()
+	parent.add_child(group)
+	var label := Label.new()
+	label.text = caption
+	label.add_theme_color_override("font_color", INK)
+	group.add_child(label)
+	var controls := HBoxContainer.new()
+	group.add_child(controls)
+	var number := SpinBox.new()
+	number.min_value = low
+	number.max_value = high
+	number.step = step
+	number.value = initial
+	number.custom_minimum_size = Vector2(68, 44)
+	var blank := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	blank.fill(Color.TRANSPARENT)
+	number.add_theme_icon_override("updown", ImageTexture.create_from_image(blank))
+	var field := number.get_line_edit()
+	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	field.add_theme_color_override("font_color", INK)
+	field.add_theme_color_override("caret_color", BERRY)
+	field.add_theme_stylebox_override("normal", _button_style(Color("#fff8ed"), Color("#c9a47f")))
+	field.add_theme_stylebox_override("focus", _button_style(Color("#fff8ed"), BERRY))
+	controls.add_child(_button("−", func() -> void: number.value = maxf(low, number.value - step), Vector2(44, 44)))
+	controls.add_child(number)
+	controls.add_child(_button("+", func() -> void: number.value = minf(high, number.value + step), Vector2(44, 44)))
+	return number
+
+
+func _style_grass_check(check: CheckBox) -> void:
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		check.add_theme_color_override(color_name, INK)
+
+
+func _set_grass_mode(enabled: bool) -> void:
+	if _preview_active or _editing or _grass_mode == enabled:
+		_refresh_grass_controls()
+		return
+	_grass_mode = enabled
+	_grass_selecting = false
+	_grass_selection.clear()
+	_tool.set_grass_mode(enabled, Callable(_world_root, "authoring_snapshot"))
+	_tool.set_operation(IntentScript.Operation.PAINT)
+	_paint_button.set_pressed_no_signal(true)
+	_erase_button.set_pressed_no_signal(false)
+	_refresh_grass_controls()
+	if enabled:
+		_update_grass_settings()
+	else:
+		_update_tool_settings()
+	_set_collapsed(false)
+	select_foliage_tool()
+
+
+func _open_grass() -> void:
+	if _read_only or _preview_active or _editing:
+		return
+	_set_grass_mode(true)
+	_set_collapsed(false)
+	select_foliage_tool()
+
+
+func _open_plants() -> void:
+	if _preview_active or _editing:
+		return
+	if _grass_mode:
+		_set_grass_mode(false)
+		_set_collapsed(false)
+	else:
+		_toggle_expanded()
+		_refresh_grass_controls()
+
+
+func _refresh_grass_controls() -> void:
+	if _plants_body == null or _grass_body == null:
+		return
+	_plants_body.visible = not _grass_mode
+	_grass_body.visible = _grass_mode
+	_plants_tab.set_pressed_no_signal(not _grass_mode)
+	_grass_tab.set_pressed_no_signal(_grass_mode)
+	_grass_select.set_pressed_no_signal(_grass_selecting)
+	_grass_update.disabled = _grass_selection.is_empty() or _read_only or _preview_active
+	_grass_selection_label.text = "Patch selected. Change settings, then preview." \
+		if not _grass_selection.is_empty() else "Select a painted patch to edit its settings."
+
+
+func _update_grass_settings() -> void:
+	if _tool == null or _grass_radius == null or _grass_wind == null:
+		return
+	_tool.set_grass_settings(int(_grass_density.value), _grass_player.button_pressed, _grass_wind.button_pressed)
+	if _grass_mode:
+		_tool.set_brush(_grass_radius.value, _spacing.value, int(_density.value), _soft_edge.button_pressed)
+
+
+func _on_grass_select_pressed() -> void:
+	if _read_only or _preview_active:
+		return
+	_grass_selecting = not _grass_selecting
+	_grass_selection.clear()
+	_tool.set_grass_selecting(_grass_selecting)
+	select_foliage_tool()
+	_paint_button.set_pressed_no_signal(false)
+	_erase_button.set_pressed_no_signal(false)
+	if not _grass_selecting:
+		_tool.set_operation(IntentScript.Operation.PAINT)
+		_paint_button.set_pressed_no_signal(true)
+	_refresh_grass_controls()
+	_status.text = "Tap a grass patch." if _grass_selecting else "Choose Paint or Erase."
+
+
+func _on_grass_selected(patch: Dictionary) -> void:
+	_grass_selection = patch.duplicate(true)
+	if not patch.is_empty():
+		_grass_density.set_value_no_signal(float(patch.get("density", 56)))
+		_grass_player.set_pressed_no_signal(bool(patch.get("player", true)))
+		_grass_wind.set_pressed_no_signal(bool(patch.get("wind", true)))
+		_update_grass_settings()
+	_refresh_grass_controls()
+
+
+func _on_grass_update_pressed() -> void:
+	if not _read_only and not _preview_active:
+		_tool.preview_grass_update()
+
+
 func _range_group(caption: String, slider: HSlider, value_label: Label) -> VBoxContainer:
 	var group := VBoxContainer.new()
 	group.custom_minimum_size.x = 142
@@ -478,7 +667,8 @@ func _refresh_recipe_view() -> void:
 			_update_share_summary(_active_recipe)
 	if _header_title != null:
 		var recipe_name := str(_active_recipe.get("name", "Forest Floor"))
-		_header_title.text = "FOLIAGE · %s" % recipe_name if not _is_compact_layout() else "FOLIAGE"
+		_header_title.text = "FOLIAGE" if _grass_mode else \
+			("FOLIAGE · %s" % recipe_name if not _is_compact_layout() else "FOLIAGE")
 
 
 func _refresh_editor_visibility() -> void:
@@ -605,7 +795,23 @@ func _refresh_access() -> void:
 		_density.editable = not _read_only and not _preview_active
 		_soft_edge.disabled = _read_only or _preview_active
 		_confirm_toggle.disabled = _read_only or _preview_active
+		_refresh_grass_access()
 		_refresh_editor_visibility()
+
+
+func _refresh_grass_access() -> void:
+	if _grass_select == null:
+		return
+	var locked := _read_only or _preview_active or _editing
+	_plants_tab.disabled = locked
+	_grass_tab.disabled = locked
+	_open_grass_button.disabled = locked
+	_grass_select.disabled = locked
+	_grass_update.disabled = locked or _grass_selection.is_empty()
+	_grass_radius.editable = not locked
+	_grass_density.editable = not locked
+	_grass_player.disabled = locked
+	_grass_wind.disabled = locked
 
 
 func _update_tool_settings() -> void:
@@ -623,6 +829,7 @@ func _on_paint_pressed() -> void:
 	if _preview_active or (_editing and not _draft_preview):
 		return
 	_tool.set_operation(IntentScript.Operation.PAINT)
+	_stop_grass_selection()
 	_paint_button.set_pressed_no_signal(true)
 	_erase_button.set_pressed_no_signal(false)
 
@@ -631,8 +838,18 @@ func _on_erase_pressed() -> void:
 	if _preview_active or (_editing and not _draft_preview):
 		return
 	_tool.set_operation(IntentScript.Operation.ERASE)
+	_stop_grass_selection()
 	_paint_button.set_pressed_no_signal(false)
 	_erase_button.set_pressed_no_signal(true)
+
+
+func _stop_grass_selection() -> void:
+	if not _grass_mode:
+		return
+	_grass_selecting = false
+	_grass_selection.clear()
+	_tool.set_grass_selecting(false)
+	_refresh_grass_controls()
 
 
 func _on_preview_active_changed(active: bool) -> void:
@@ -646,6 +863,8 @@ func _on_preview_active_changed(active: bool) -> void:
 	_density.editable = not active and not _read_only
 	_soft_edge.disabled = active or _read_only
 	_confirm_toggle.disabled = active or _read_only
+	_refresh_grass_access()
+	_layout_controls()
 	_refresh_editor_visibility()
 	if active:
 		_status.text = "Draft preview only. Cancel to discard the test stroke." \
@@ -672,6 +891,9 @@ func _on_tool_status_changed(message: String) -> void:
 
 func _on_stroke_ready(site_count: int) -> void:
 	if _status == null:
+		return
+	if _grass_mode:
+		_status.text = "Grass preview ready. Apply or cancel."
 		return
 	_status.text = "Draft preview · about %d plants. Cancel to discard." % site_count \
 		if _draft_preview else "Preview ready · about %d plants. Apply to commit." % site_count
@@ -947,7 +1169,8 @@ func _layout_controls() -> void:
 		return
 	var safe: Rect2 = SafeAreaScript.view_bounds(get_viewport())
 	var width := minf(1060.0, maxf(264.0, safe.size.x - 16.0))
-	var max_height := maxf(104.0, (safe.size.y - FOOTER_RESERVE_M) * EXPANDED_HEIGHT_FRACTION)
+	var height_fraction := 0.68 if _grass_mode and safe.size.y < 520 else EXPANDED_HEIGHT_FRACTION
+	var max_height := maxf(104.0, (safe.size.y - FOOTER_RESERVE_M) * height_fraction)
 	var collapsed_height := 58.0
 	var desired_height := collapsed_height if _collapsed else max_height
 	var height := minf(desired_height, max_height)
@@ -957,12 +1180,25 @@ func _layout_controls() -> void:
 	if _body != null:
 		_body.custom_minimum_size.y = 0.0
 	if _is_compact_layout() and _header_title != null:
+		_header_title.visible = false
 		_header_title.text = "BRUSH"
-		_browse_button.text = "Mix"
+		_browse_button.text = "Plants" if _grass_mode else "Mix"
+		_browse_button.custom_minimum_size.x = 48
 	else:
+		if _header_title != null:
+			_header_title.visible = true
 		_browse_button.text = "My Brushes"
-		if not _editing and _active_recipe.size() > 0:
+		_browse_button.custom_minimum_size.x = 102
+		if _grass_mode:
+			_header_title.text = "FOLIAGE"
+		elif not _editing and _active_recipe.size() > 0:
 			_header_title.text = "FOLIAGE · %s" % str(_active_recipe.get("name", "Brush"))
+	if _open_grass_button != null:
+		_open_grass_button.visible = not _preview_active
+	if _browse_button != null:
+		_browse_button.visible = not _preview_active
+	if _header_title != null and _preview_active and _is_compact_layout():
+		_header_title.visible = false
 
 
 func _is_compact_layout() -> bool:
@@ -1007,9 +1243,11 @@ func _button(label: String, callback: Callable, minimum: Vector2) -> Button:
 	button.add_theme_color_override("font_color", INK)
 	button.add_theme_color_override("font_hover_color", BERRY)
 	button.add_theme_color_override("font_pressed_color", BERRY)
+	button.add_theme_color_override("font_disabled_color", Color("#766557"))
 	button.add_theme_stylebox_override("normal", _button_style(Color("#fff8ed"), Color("#c9a47f")))
 	button.add_theme_stylebox_override("hover", _button_style(Color("#fff1d3"), GOLD))
 	button.add_theme_stylebox_override("pressed", _button_style(Color("#f4d9ac"), BERRY))
+	button.add_theme_stylebox_override("disabled", _button_style(Color("#e5d5c3"), Color("#c9ad91")))
 	button.add_theme_stylebox_override("focus", _button_style(Color("#fff8ed"), BERRY))
 	button.pressed.connect(callback)
 	return button
