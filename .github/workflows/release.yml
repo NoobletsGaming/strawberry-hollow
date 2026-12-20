@@ -69,7 +69,7 @@ jobs:
           }
           Write-Host "Using Android API 36 and build tools 36.0.0 from $sdk."
 
-      - name: Install pinned Godot 4.7.2 and export templates
+      - name: Install pinned Godot 4.8 and export templates
         id: godot
         shell: pwsh
         run: ./tools/ci/release.ps1 -Mode InstallGodot

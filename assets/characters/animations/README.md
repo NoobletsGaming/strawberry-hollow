@@ -20,7 +20,7 @@ library path such as `animation_player.play("ual/Crawl_Fwd")`.
 
 ## Regenerate
 
-Use Godot 4.7.2 and point the generator at the local folder containing
+Use Godot 4.8 and point the generator at the local folder containing
 `UAL1_Source/` and `UAL2_Source/`.
 
 ```sh

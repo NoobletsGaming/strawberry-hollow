@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "godot_version": "4.7.2",
+  "godot_version": "4.8",
   "renderer": "mobile",
   "entry_scene": "features/character/chibi_player.tscn",
   "root_node": "ChibiPlayer",

@@ -15,6 +15,7 @@ enum Walls { DOWN, CUTAWAY, UP }
 
 const FONT := preload("res://ui/menu/berry_journal_font.tres")
 const SafeArea := preload("res://ui/layout/safe_area.gd")
+const MenuTouchPointer := preload("res://ui/hud/menu_touch_pointer.gd")
 const FIRST_YAW := PI * 0.25 # From the south-east, looking north-west.
 const FIRST_PITCH := deg_to_rad(55.0)
 const MIN_PITCH := deg_to_rad(25.0)
@@ -466,7 +467,8 @@ func _input(event: InputEvent) -> void:
 			_touch.handle(event)
 		return
 	# A finger on a button arrives again as a stand-in mouse; only the button wants it.
-	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+	if event is InputEventMouse and (event.device == InputEvent.DEVICE_ID_EMULATION \
+			or MenuTouchPointer.is_forwarded_event(event)):
 		return
 	# Taking up the mouse again hands control back to it. A bump or a cursor
 	# jump is one event, so it takes several to count.

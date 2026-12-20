@@ -8,7 +8,7 @@ Changes can be scary...
 
 ## Build and source art
 
-Open this checkout in Godot 4.7.2. The checked-in game assets are sufficient to run and export. For Windows and Android build commands, see [Desktop and mobile verification](docs/references/desktop-mobile-verification.md#export-presets).
+Open this checkout in Godot 4.8. The checked-in game assets are sufficient to run and export. For Windows and Android build commands, see [Desktop and mobile verification](docs/references/desktop-mobile-verification.md#export-presets).
 
 To edit or regenerate a model, clone source-art next to this checkout and install its Git LFS files. Game exporters read the companion checkout's resources directory. [Blender-to-Godot handoff](docs/references/blender-to-godot.md) · [Source art](https://github.com/NoobletsGaming/source-art)
 
