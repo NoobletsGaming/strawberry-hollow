@@ -484,6 +484,8 @@ func _build_rooftop_gym_scene(new_chibi: bool = false) -> void:
 	z1.name = "Zone1_FlowAndSlides"
 	root.add_child(z1)
 	var berry := preload("res://features/items/strawberry/strawberry_pickup.tscn").instantiate() as Node3D
+	if new_chibi:
+		berry.add_to_group(&"chibi_interest", true)
 	berry.position = Vector3(3.35, 0.24, 3.7)
 	z1.add_child(berry)
 	_add_box_visual(z1, "VaultLane", Vector3(0.0, 0.003, -3.45), Vector3(5.5, 0.012, 16.4), mat_lane, 0.0)

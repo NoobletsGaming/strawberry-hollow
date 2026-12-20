@@ -1,9 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="PackedScene" path="res://addons/sh_character/sh_character_3d.tscn" id="1_character"]
-[ext_resource type="PackedScene" path="res://assets/characters/chibi_runner.glb" id="2_model"]
+[ext_resource type="PackedScene" path="res://assets/characters/chibi_personality.scn" id="2_model"]
 [ext_resource type="Script" path="res://features/character/chibi_animation_presenter.gd" id="3_presenter"]
 [ext_resource type="Script" path="res://addons/sh_character/traversal/sh_traversal_controller.gd" id="4_traversal"]
+
+[ext_resource type="Script" path="res://features/character/hero_face.gd" id="5_hero"]
 
 [node name="Chibi" instance=ExtResource("1_character")]
 jump_anticipation_seconds = 0.05
@@ -26,3 +28,6 @@ kong_hand_release_progress = 0.3
 speed_hand_release_progress = 0.28
 mantle_hand_plant_progress = 0.1
 mantle_hand_release_progress = 0.32
+
+[node name="HeroFace" type="Node" parent="."]
+script = ExtResource("5_hero")
