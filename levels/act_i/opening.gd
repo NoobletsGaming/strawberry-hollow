@@ -6,6 +6,8 @@ const RIDE := preload("res://features/act_opening/ride.gd")
 const SCORE := preload("res://features/act_opening/arrival_score.gd")
 const STAGE := preload("res://features/act_opening/arrival_stage.gd")
 const RUNNER := preload("res://features/runner/chibi_runner.tscn")
+const HOME := preload("res://features/act_opening/home_discovery.gd")
+const LUNCH := preload("res://features/act_opening/lunch.gd")
 const WAIT_SECONDS := 38.0
 const CALL_RADIUS := 3.0
 const CALL_CENTER := Vector3(-5, 0, 7.5)
@@ -38,6 +40,8 @@ var photo_camera: Camera3D
 var gameplay_camera: Camera3D
 var sequence_camera: Camera3D
 var score
+var home
+var lunch
 var _beeps_played := 0
 var _catch_played := false
 var _scrape_played := false
@@ -58,6 +62,10 @@ func _ready() -> void:
 	_build_cameras()
 	_build_stage()
 	_build_runner()
+	home = HOME.new()
+	home.name = "Home"
+	add_child(home)
+	home.setup(self)
 	_start_ride()
 
 func _build_cameras() -> void:
@@ -109,7 +117,7 @@ func _build_runner() -> void:
 		ribbon.visible = false
 	for part in runner.find_children("*", "MeshInstance3D", true, false):
 		var label := str(part.name).to_lower()
-		if "eyewear |" in label or "scarf |" in label or "sneaker" in label:
+		if "eyewear |" in label or "scarf |" in label or "sneaker" in label or "crossed lace" in label:
 			part.hide()
 	_add_slip_ons()
 	var tree: AnimationTree = runner.anim_ctrl.anim_tree
@@ -165,7 +173,20 @@ func _change_phase(next: StringName) -> void:
 	phase = next
 	phase_time = 0.0
 	_request.visible = next == &"wait"
-	_restart.visible = next == &"inside"
+	_request.text = "Ask to go in  •  E"
+	if next == &"wait":
+		_request.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		_request.offset_left = -204
+		_request.offset_right = -20
+		_request.offset_top = 20
+		_request.offset_bottom = 72
+	elif next == &"inside":
+		_request.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		_request.offset_left = -204
+		_request.offset_right = -20
+		_request.offset_top = -82
+		_request.offset_bottom = -30
+	_restart.visible = next == &"home_complete"
 	_caption.visible = false
 	phase_changed.emit(next)
 
@@ -182,6 +203,15 @@ func advance(seconds: float) -> void:
 		if phase == &"ride":
 			if is_instance_valid(ride):
 				ride.advance(step)
+			continue
+		if phase == &"box":
+			home.advance(step, phase)
+			if not home.opening_box:
+				_change_phase(&"inside")
+				_enable_runner()
+			continue
+		if phase == &"lunch":
+			lunch.advance(step)
 			continue
 		if phase == &"wait":
 			wait_elapsed += step
@@ -205,10 +235,17 @@ func advance(seconds: float) -> void:
 			_update_stage()
 			_finish_inside()
 		_update_stage()
+		if phase in [&"inside", &"home_complete"]:
+			home.advance(step, phase)
+			if phase == &"inside" and home.return_called:
+				var p: Vector3 = runner.global_position
+				if absf(p.y) < 0.65 and Vector2(p.x - 3.0, p.z + 1.0).length() < 1.25:
+					_start_lunch()
+			_refresh_home_request()
 
 func _process(delta: float) -> void:
 	# Keep the shared movement controls, while removing unrelated adventure HUD.
-	if is_instance_valid(runner) and phase in [&"wait", &"inside"]:
+	if is_instance_valid(runner) and phase in [&"wait", &"inside", &"home_complete"]:
 		var hud_root := runner.get_node_or_null("TouchControlsHUD/HUDRoot") as Control
 		if hud_root:
 			for widget in ["Expressions", "InventoryHotbarHUD", "PauseGear"]:
@@ -222,12 +259,14 @@ func _process(delta: float) -> void:
 func _ensure_phase_camera() -> void:
 	var expected: Camera3D
 	match phase:
-		&"arrival", &"departure", &"dash":
+		&"arrival", &"departure", &"dash", &"box", &"lunch":
 			expected = sequence_camera
 		&"photo":
 			expected = photo_camera
-		&"wait", &"inside":
+		&"wait", &"home_complete":
 			expected = gameplay_camera
+		&"inside":
+			expected = sequence_camera if home.window_view else gameplay_camera
 		&"ride":
 			if is_instance_valid(ride):
 				expected = ride.get_node_or_null("Vehicle/Camera") as Camera3D
@@ -303,7 +342,42 @@ func _finish_inside() -> void:
 	runner.visible = true
 	_change_phase(&"inside")
 	_enable_runner()
+	home.enter()
 	entered_house.emit()
+
+func request_home_box() -> void:
+	if phase != &"inside" or not home.begin_box(runner.global_position):
+		return
+	_change_phase(&"box")
+	_disable_runner()
+	runner.visible = true
+	_previous_scripted_pos = runner.global_position
+	sequence_camera.make_current()
+
+func _refresh_home_request() -> void:
+	if phase != &"inside":
+		return
+	_request.text = "Open box  •  E"
+	_request.visible = home.can_open(runner.global_position)
+
+func _start_lunch() -> void:
+	if phase != &"inside":
+		return
+	_change_phase(&"lunch")
+	_disable_runner()
+	home.leave_for_lunch()
+	lunch = LUNCH.new()
+	lunch.name = "Lunch"
+	add_child(lunch)
+	lunch.finished.connect(_finish_lunch)
+	lunch.start(self)
+
+func _finish_lunch() -> void:
+	runner.global_position = Vector3(3, 0.12, -1)
+	runner.rotation = Vector3.ZERO
+	runner.visible = true
+	_change_phase(&"home_complete")
+	_enable_runner()
 
 func _update_recall(delta: float) -> void:
 	var here: Vector3 = runner.global_position
@@ -326,7 +400,7 @@ func _update_recall(delta: float) -> void:
 func look_by(delta: Vector2) -> void:
 	if phase == &"ride" and is_instance_valid(ride):
 		ride.look_by(delta)
-	elif phase == &"wait" or phase == &"inside":
+	elif phase in [&"wait", &"inside", &"home_complete"]:
 		runner.camera_ctrl.apply_look(delta)
 
 func set_player_position(pos: Vector3) -> void:
@@ -335,6 +409,11 @@ func set_player_position(pos: Vector3) -> void:
 		runner.velocity = Vector3.ZERO
 
 func replay() -> void:
+	if is_instance_valid(lunch):
+		lunch.queue_free()
+		remove_child(lunch)
+		lunch = null
+	home.reset()
 	if is_instance_valid(ride):
 		ride.queue_free()
 		ride = null
@@ -356,7 +435,7 @@ func replay() -> void:
 	_start_ride()
 
 func _update_stage() -> void:
-	if phase == &"ride":
+	if phase in [&"ride", &"home_complete"]:
 		return
 	stage.animate(elapsed, phase, request_count, phase_time, elapsed - _last_request)
 	score.update_stage(phase, phase_time, stage.truck.position, stage.trolley.position)
@@ -457,7 +536,7 @@ func _build_overlay() -> void:
 	_request.offset_right = -20
 	_request.offset_top = 20
 	_request.offset_bottom = 72
-	_request.pressed.connect(request_enter)
+	_request.pressed.connect(_on_request_pressed)
 	_request.hide()
 	_restart = Button.new()
 	_restart.name = "Replay"
@@ -473,16 +552,25 @@ func _build_overlay() -> void:
 	_restart.hide()
 	_caption.hide()
 
-func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch and event.pressed and phase == &"wait" \
-			and _request.get_global_rect().has_point(event.position):
+func _on_request_pressed() -> void:
+	if phase == &"wait":
 		request_enter()
+	elif phase == &"inside":
+		request_home_box()
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and event.pressed and _request.visible and phase in [&"wait", &"inside"] \
+			and _request.get_global_rect().has_point(event.position):
+		_on_request_pressed()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if phase == &"wait" and (event.is_action_pressed("pick_up") or event.keycode == KEY_ENTER):
 			request_enter()
 			get_viewport().set_input_as_handled()
-		elif phase == &"inside" and event.keycode == KEY_R:
+		elif phase == &"inside" and (event.is_action_pressed("pick_up") or event.keycode == KEY_ENTER):
+			request_home_box()
+			get_viewport().set_input_as_handled()
+		elif phase in [&"inside", &"home_complete"] and event.keycode == KEY_R:
 			replay()
 			get_viewport().set_input_as_handled()
 
@@ -528,3 +616,4 @@ func _add_slip_ons() -> void:
 		shoe.scale = Vector3(0.19, 0.13, 0.32)
 		shoe.position = Vector3(x, 0.065, -0.035)
 		pivot.add_child(shoe)
+		shoe.name = "TravelShoe%d" % (1 if x < 0 else 2)
