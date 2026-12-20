@@ -11,6 +11,11 @@ func _init(character: ShCharacter3D, water_state_provider: Callable = Callable()
 	_water_state_provider = water_state_provider
 
 
+## Attach an optional water-state source without replacing the live view.
+func set_water_state_provider(provider: Callable) -> void:
+	_water_state_provider = provider
+
+
 func is_available() -> bool:
 	return _live_character() != null
 

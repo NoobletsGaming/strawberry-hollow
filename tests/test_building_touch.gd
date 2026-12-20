@@ -59,8 +59,12 @@ func _expect(condition: bool, message: String) -> void:
 
 
 func _enter_from_the_sign() -> void:
-	var runner: Node3D = _level.get("runner")
-	runner.global_position = _sign.global_position + _sign.pad_offset
+	var player := _level.get("player") as ChibiPlayer
+	var at := _sign.global_position + _sign.pad_offset
+	if player != null:
+		player.travel_to(Transform3D(Basis.IDENTITY, at))
+	else:
+		(_level.get("runner") as ParkourController).global_position = at
 	await _frames(20)
 	_expect(_sign.is_in_range(), "Chibi stands at the sign.")
 	var prompt := _sign.find_children("*", "PanelContainer", true, false)[0] as Control

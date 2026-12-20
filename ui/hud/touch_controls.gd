@@ -10,12 +10,12 @@ const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const SYSTEM_BACK_INTERVAL := 0.2
 
-enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, EXPRESSIONS, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6, CONSOLE }
+enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, EXPRESSIONS, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6, CONSOLE, GRIP }
 
 const STICK_RANGE := 48.0
 const STICK_DEADZONE := 7.0
 const HOTBAR_ACTION_PREFIX := "hotbar_slot_"
-const ACTION_ROLES := [Role.JUMP, Role.SLIDE, Role.PICKUP]
+const ACTION_ROLES := [Role.JUMP, Role.SLIDE, Role.PICKUP, Role.GRIP]
 const Journal := preload("res://ui/menu/journal/pause_journal.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const LevelMapGeometry := preload("res://ui/menu/journal/level_map_geometry.gd")
@@ -138,6 +138,8 @@ func _ready() -> void:
 	_circles[Role.JUMP] = _make_circle(_touch_root, "Jump", "Jump", "jump", TOUCH_PALETTE.MINT)
 	_circles[Role.SLIDE] = _make_circle(_touch_root, "Slide", "Slide", "slide", TOUCH_PALETTE.LAVENDER)
 	_circles[Role.PICKUP] = _make_circle(_touch_root, "Pickup", "Pick Up", "pickup", TOUCH_PALETTE.PEACH)
+	_circles[Role.GRIP] = _make_circle(_touch_root, "Grip", "Grip", "ledge", TOUCH_PALETTE.MINT)
+	_circles[Role.GRIP].hide()
 	_circles[Role.PICKUP].hide()
 	_circles[Role.PICKUP].hit_padding = 10.0
 	_circles[Role.PICKUP].focus_mode = Control.FOCUS_NONE
@@ -180,6 +182,24 @@ func _exit_tree() -> void:
 	_lan_transfer_offer_opened_menu = false
 	_restore_quit_on_back()
 	_expression_picker = null
+
+
+## Bind the shared journal and touch controls to a reusable Adaptive player.
+## The caller supplies the visit's pickup adapter when one is available.
+func bind_adaptive_player(player: ChibiPlayer, pickup: ChibiPickupAdapter = null) -> void:
+	if not is_instance_valid(player):
+		return
+	var bridge := preload("res://features/character_adapters/chibi_hud_input.gd").new()
+	bridge.name = "AdaptiveInput"
+	add_child(bridge)
+	bridge.bind_player(player, pickup)
+	chibi_input = bridge
+	if pickup != null:
+		bind_player_inventory(pickup.inventory, pickup.hotbar)
+		pickup.pickup_availability_changed.connect(set_pickup_available)
+		pickup.pickup_rejected.connect(show_pickup_rejected)
+	setup_console(player)
+	set_touch_visible(touch_visible)
 
 
 ## The runner initializes this only after its expression director exists.
@@ -825,6 +845,7 @@ func _layout() -> void:
 	var corner := _bounds.end
 	_place_circle(_circles[Role.JUMP], corner + Vector2(-85, -85) * _layout_scale, 110.0)
 	_place_circle(_circles[Role.SLIDE], corner + Vector2(-214, -79) * _layout_scale, 92.0)
+	_place_circle(_circles[Role.GRIP], corner + Vector2(-326, -79) * _layout_scale, 86.0)
 	_circles[Role.PICKUP].hit_padding = 12.0
 	_place_circle(_circles[Role.PICKUP], corner + Vector2(-78, -206) * _layout_scale, 90.0)
 	if _pickup_feedback != null:
@@ -963,6 +984,8 @@ func _quit_to_main_menu() -> void:
 
 
 func _sync_visibility() -> void:
+	_circles[Role.GRIP].visible = chibi_input != null and chibi_input.has_method("has_touch_grip") \
+		and bool(chibi_input.call("has_touch_grip"))
 	_touch_root.visible = touch_visible and not menu_open and not _colony_network_waiting and not _console_open
 	_circles[Role.GEAR].visible = (_mobile or touch_visible) and not menu_open and not _colony_network_waiting and not _console_open
 	_circles[Role.EXPRESSIONS].visible = (_mobile or touch_visible) and not menu_open and not _colony_network_waiting \
@@ -1452,6 +1475,9 @@ func _press_role(role: int, point: Vector2) -> void:
 				chibi_input.set_touch_jump(true)
 		Role.SLIDE:
 			chibi_input.set_touch_slide(true)
+		Role.GRIP:
+			if chibi_input.has_method("set_touch_grip"):
+				chibi_input.call("set_touch_grip", true)
 		Role.PICKUP:
 			chibi_input.trigger_touch_pickup()
 
@@ -1460,7 +1486,7 @@ func _release_role(role: int, point: Vector2, canceled: bool) -> void:
 	if role == Role.CONSOLE:
 		_console_touch_button.button_pressed = false
 		if not canceled and _console_touch_button.get_global_rect().grow(8.0 * _layout_scale).has_point(point):
-			_on_console_touch_pressed()
+			_console_touch_button.pressed.emit()
 		return
 	if _circles.has(role):
 		_circles[role].held = false
@@ -1477,6 +1503,9 @@ func _release_role(role: int, point: Vector2, canceled: bool) -> void:
 		Role.SLIDE:
 			if chibi_input != null:
 				chibi_input.set_touch_slide(false, canceled)
+		Role.GRIP:
+			if chibi_input != null and chibi_input.has_method("set_touch_grip"):
+				chibi_input.call("set_touch_grip", false)
 		Role.PICKUP:
 			if chibi_input != null and canceled:
 				chibi_input.cancel_touch_pickup()

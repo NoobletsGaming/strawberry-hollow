@@ -189,9 +189,8 @@ func _execute_world_designer(_context: Variant, arguments: PackedStringArray) ->
 
 
 func _register_teleport_command() -> void:
-	var teleport_actor := _runner as ParkourController
-	if teleport_actor == null:
-		push_error("The teleport command requires a ParkourController runner.")
+	var teleport_actor := _runner as Node3D
+	if teleport_actor == null or not teleport_actor.has_method("get_read_view"):
 		return
 	var handler_script := load("res://features/console/teleport_handler.gd") as Script
 	if handler_script == null:
@@ -310,7 +309,7 @@ func _find_level_root(runner: Node) -> Node:
 	var ancestor := runner.get_parent()
 	while ancestor != null:
 		var scene_path := str(ancestor.get("scene_file_path"))
-		if scene_path.begins_with("res://levels/"):
+		if scene_path.begins_with("res://levels/") or ancestor.has_method("is_publication_ready"):
 			result = ancestor
 		ancestor = ancestor.get_parent()
 	return result

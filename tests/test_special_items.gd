@@ -56,8 +56,7 @@ func _open_level() -> void:
 	_layout = _level.get("layout")
 	_builder = _level.get("builder")
 	_view = _level.get("build_view")
-	var runner: ParkourController = _level.get("runner")
-	runner.global_position = Vector3(0.9, 0.02, 2.2)
+	_place_actor(Vector3(0.9, 0.02, 2.2))
 	await _frames(20)
 	_view.enter()
 	await _frames(40)
@@ -347,11 +346,8 @@ func _climb_from_crates() -> void:
 	_expect(_layout.commit(moved) != 0, "The stack goes against the fence: %s" % _layout.check(moved))
 	_view.leave()
 	await _frames(40)
-	var runner: ParkourController = _level.get("runner")
 	_level.set_physics_process(false)
-	runner.global_position = Vector3(-3.25, 0.02, 4.4)
-	runner.velocity = Vector3.ZERO
-	runner.camera_ctrl.yaw = PI
+	var runner := _place_actor(Vector3(-3.25, 0.02, 4.4), PI)
 	Input.action_press(&"move_forward")
 	var furthest := 0.0
 	var highest := 0.0
@@ -366,6 +362,20 @@ func _climb_from_crates() -> void:
 	Input.action_release(&"move_forward")
 	Input.action_release(&"jump")
 	_expect(furthest < 6.0, "Chibi stays inside from the crates, reached z %.2f, y %.2f." % [furthest, highest])
+
+
+func _place_actor(at: Vector3, yaw := 0.0) -> CharacterBody3D:
+	var player := _level.get("player") as ChibiPlayer
+	if player != null:
+		var pose := Transform3D(Basis(Vector3.UP, yaw), at)
+		player.travel_to(pose)
+		player.orient_camera_to(pose)
+		return player.chibi
+	var runner := _level.get("runner") as ParkourController
+	runner.global_position = at
+	runner.velocity = Vector3.ZERO
+	runner.camera_ctrl.yaw = yaw
+	return runner
 
 
 func _newest_of_bottom_crate() -> int:

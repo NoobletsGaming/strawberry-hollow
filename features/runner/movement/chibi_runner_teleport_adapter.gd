@@ -11,15 +11,15 @@ const SURFACE_CLEARANCE := 0.025
 
 var _level_ref: WeakRef
 var _runner_ref: WeakRef
-var _read_view: ChibiRunnerReadView
+var _read_view: RefCounted
 var _bound_level_id := 0
 var _bound_runner_id := 0
 
 
-func bind(level_root: Node, runner: ParkourController) -> void:
+func bind(level_root: Node, runner: Node3D) -> void:
 	_level_ref = weakref(level_root) if is_instance_valid(level_root) else null
 	_runner_ref = weakref(runner) if is_instance_valid(runner) else null
-	_read_view = runner.get_read_view() if is_instance_valid(runner) else null
+	_read_view = runner.call("get_read_view") as RefCounted if is_instance_valid(runner) else null
 	_bound_level_id = level_root.get_instance_id() if is_instance_valid(level_root) else 0
 	_bound_runner_id = runner.get_instance_id() if is_instance_valid(runner) else 0
 
@@ -41,8 +41,8 @@ func get_footprint_radius() -> float:
 	var runner := _live_runner()
 	if runner == null:
 		return 0.28
-	if runner.collision_shape != null and runner.collision_shape.shape is CapsuleShape3D:
-		return (runner.collision_shape.shape as CapsuleShape3D).radius
+	if _collision_shape(runner) != null and _collision_shape(runner).shape is CapsuleShape3D:
+		return (_collision_shape(runner).shape as CapsuleShape3D).radius
 	return 0.28
 
 
@@ -55,7 +55,7 @@ func validate_exact_destination(destination: Vector3) -> Dictionary:
 	if not bool(shape_data.get("ok", false)):
 		return shape_data
 	var runner := _live_runner()
-	var space := runner.get_world_3d().direct_space_state
+	var space := _body(runner).get_world_3d().direct_space_state
 	var query := _standing_clearance_query(destination, shape_data)
 	if not space.intersect_shape(query, 1).is_empty():
 		return {"ok": false, "reason": "That exact destination is blocked."}
@@ -71,12 +71,12 @@ func find_safe_standing_destination(x: float, z: float) -> Dictionary:
 	if not bool(shape_data.get("ok", false)):
 		return shape_data
 	var runner := _live_runner()
-	var space := runner.get_world_3d().direct_space_state
-	var collision_mask := runner.collision_mask
-	var ignored: Array[RID] = [runner.get_rid()]
-	var start_position := _read_view.get_world_position()
-	var top_y := start_position.y + FLOOR_QUERY_HEIGHT
-	var bottom_y := start_position.y - FLOOR_QUERY_DEPTH
+	var space := _body(runner).get_world_3d().direct_space_state
+	var collision_mask := _body(runner).collision_mask
+	var ignored: Array[RID] = [_body(runner).get_rid()]
+	var start_position: Vector3 = _read_view.get_world_position()
+	var top_y: float = start_position.y + FLOOR_QUERY_HEIGHT
+	var bottom_y: float = start_position.y - FLOOR_QUERY_DEPTH
 	var last_hit_rid := RID()
 	for _surface_index in range(MAX_SURFACE_HITS):
 		var query := PhysicsRayQueryParameters3D.create(
@@ -114,12 +114,18 @@ func commit_destination(destination: Vector3) -> bool:
 	if not _binding_is_current() or not destination.is_finite():
 		return false
 	var runner := _live_runner()
-	var yaw := runner.global_rotation.y
-	runner.reset_for_respawn(destination)
-	runner.global_rotation = Vector3(0.0, yaw, 0.0)
-	runner.reset_physics_interpolation()
-	if runner.camera_ctrl != null:
-		runner.camera_ctrl.reset_after_teleport()
+	var body := _body(runner)
+	var yaw := body.global_rotation.y
+	if runner is ChibiPlayer:
+		(runner as ChibiPlayer).travel_to(Transform3D(Basis(Vector3.UP, yaw), destination))
+		(runner as ChibiPlayer).orient_camera_to(body.global_transform)
+	else:
+		var legacy := runner as ParkourController
+		legacy.reset_for_respawn(destination)
+		legacy.global_rotation = Vector3(0.0, yaw, 0.0)
+		legacy.reset_physics_interpolation()
+		if legacy.camera_ctrl != null:
+			legacy.camera_ctrl.reset_after_teleport()
 	return true
 
 
@@ -161,14 +167,14 @@ func _is_walkable_normal(normal: Vector3) -> bool:
 	if normal.length_squared() < 0.0001:
 		return false
 	var runner := _live_runner()
-	return runner != null and normal.normalized().dot(Vector3.UP) >= cos(runner.floor_max_angle)
+	return runner != null and normal.normalized().dot(Vector3.UP) >= cos(_body(runner).floor_max_angle)
 
 
 func _standing_shape_data() -> Dictionary:
 	var runner := _live_runner()
 	if runner == null:
 		return {"ok": false, "reason": "The runner is unavailable."}
-	var collision_shape := runner.collision_shape
+	var collision_shape := _collision_shape(runner)
 	if collision_shape == null or collision_shape.shape == null:
 		return {"ok": false, "reason": "The runner has no collision shape to validate."}
 	var standing_shape := collision_shape.shape.duplicate() as Shape3D
@@ -178,7 +184,12 @@ func _standing_shape_data() -> Dictionary:
 	if standing_shape is CapsuleShape3D:
 		var capsule := standing_shape as CapsuleShape3D
 		radius = capsule.radius
-		var standing_height := runner.config.capsule_height if runner.config != null else capsule.height
+		var standing_height := capsule.height
+		if runner is ChibiPlayer:
+			standing_height = (runner as ChibiPlayer).get_read_view().get_standing_height() \
+				/ maxf(_body(runner).global_basis.y.length(), 0.0001)
+		elif runner is ParkourController and (runner as ParkourController).config != null:
+			standing_height = (runner as ParkourController).config.capsule_height
 		capsule.height = maxf(standing_height, capsule.radius * 2.0)
 		return {
 			"ok": true,
@@ -200,7 +211,7 @@ func _relative_standing_transform(
 	collision_shape: CollisionShape3D, standing_height: float
 ) -> Transform3D:
 	var runner := _live_runner()
-	var relative: Transform3D = runner.global_transform.affine_inverse() * collision_shape.global_transform
+	var relative: Transform3D = _body(runner).global_transform.affine_inverse() * collision_shape.global_transform
 	if standing_height > 0.0:
 		relative.origin.y = standing_height * 0.5
 	return relative
@@ -210,14 +221,14 @@ func _standing_clearance_query(
 	destination: Vector3, shape_data: Dictionary
 ) -> PhysicsShapeQueryParameters3D:
 	var runner := _live_runner()
-	var destination_basis := Basis(Vector3.UP, runner.global_rotation.y)
+	var destination_basis := Basis(Vector3.UP, _body(runner).global_rotation.y)
 	var root_transform := Transform3D(destination_basis, destination)
 	var relative_transform: Transform3D = shape_data.get("relative_transform", Transform3D.IDENTITY)
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape_data.get("shape") as Shape3D
 	query.transform = root_transform * relative_transform
-	query.collision_mask = runner.collision_mask
-	query.exclude = [runner.get_rid()]
+	query.collision_mask = _body(runner).collision_mask
+	query.exclude = [_body(runner).get_rid()]
 	return query
 
 
@@ -228,11 +239,21 @@ func _live_level() -> Node:
 	return level as Node if is_instance_valid(level) else null
 
 
-func _live_runner() -> ParkourController:
+func _body(runner: Node3D) -> CharacterBody3D:
+	if runner is ChibiPlayer:
+		return (runner as ChibiPlayer).chibi
+	return runner as CharacterBody3D
+
+
+func _collision_shape(runner: Node3D) -> CollisionShape3D:
+	return _body(runner).get_node_or_null("CollisionShape3D") as CollisionShape3D
+
+
+func _live_runner() -> Node3D:
 	if _runner_ref == null:
 		return null
 	var runner: Object = _runner_ref.get_ref()
-	return runner as ParkourController if is_instance_valid(runner) else null
+	return runner as Node3D if is_instance_valid(runner) else null
 
 
 func _binding_is_current() -> bool:

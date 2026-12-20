@@ -3,6 +3,8 @@ extends Node3D
 ## "Change can be scary...": Chibi's new bedroom and garden. Solo only.
 
 const HomeShell := preload("res://levels/intro_home/home_shell.gd")
+const AdaptivePlayer := preload("res://features/character/chibi_player.tscn")
+const HUD := preload("res://ui/hud/touch_controls.gd")
 const ITEMS: Array[BuildItemDef] = [
 	preload("res://features/building/items/writing_desk/writing_desk.tres"),
 	preload("res://features/building/items/milking_stool/milking_stool.tres"),
@@ -38,6 +40,9 @@ const IN_WORLD_SCOPE := "world"
 ## nothing. Set before entering the tree.
 var save_path := IN_WORLD_SCOPE
 
+## Preview Adaptive on this destination while retaining the legacy route for review.
+@export var adaptive_preview := false
+
 ## This visit's world session, created in _ready() and freed with the level. Pass it down; never look it up.
 var world_session: WorldSession
 
@@ -46,7 +51,8 @@ var builder: Builder
 ## The arrangement's save record, or null when nothing is kept.
 var record: BuildRecord
 
-@onready var runner: ParkourController = $ChibiRunner
+@onready var runner: ParkourController = get_node_or_null("ChibiRunner") as ParkourController
+@onready var player: ChibiPlayer = get_node_or_null("ChibiPlayer") as ChibiPlayer
 @onready var shell: Node3D = $HomeShell
 @onready var arrange_sign: ArrangeSign = $ArrangeSign
 @onready var build_view: BuildView = $BuildView
@@ -54,17 +60,49 @@ var record: BuildRecord
 
 var _camera_ctrl: ChibiCameraController
 var _touch_hud: TouchControlsHUD
+var _adaptive := false
+
+
+func _enter_tree() -> void:
+	_adaptive = adaptive_preview or OS.get_cmdline_user_args().has("--adaptive-destinations")
+	if not _adaptive:
+		return
+	# Replace the actor before either controller enters the tree.
+	var legacy := get_node_or_null("ChibiRunner")
+	if legacy != null:
+		legacy.free()
+	var player := AdaptivePlayer.instantiate() as ChibiPlayer
+	player.name = "ChibiPlayer"
+	# The player's reset pose is sampled when it enters the tree.
+	(player.get_node("Chibi") as Node3D).transform = Transform3D(Basis(Vector3.UP, PI), SPAWN)
+	add_child(player)
+	var hud := HUD.new() as TouchControlsHUD
+	hud.name = "TouchControlsHUD"
+	add_child(hud)
 
 
 func _ready() -> void:
-	world_session = LivingWorld.open(self, &"intro", runner, true)
-	_camera_ctrl = runner.camera_ctrl
-	_touch_hud = runner.touch_hud
-	world_sky.bind_level(_camera_ctrl, runner.chibi_input, _touch_hud)
-	runner.collision_mask |= HomeShell.BOUNDARY_LAYER
-	arrange_sign.runner = runner
+	var interest: Node3D = player.chibi if _adaptive else runner
+	world_session = LivingWorld.open(self, &"intro", interest, true)
+	if _adaptive:
+		_touch_hud = $TouchControlsHUD
+		_touch_hud.bind_adaptive_player(player)
+		player.chibi.collision_mask |= HomeShell.BOUNDARY_LAYER
+		# The plot barrier blocks the body but must never become a traversal lip
+		# or obstruct a clearance query on the adjacent roof.
+		var traversal := player.chibi.get_node("TraversalController") as ShTraversalController
+		traversal.collision_mask = 1
+		traversal.traversal_started.connect(_guard_traversal.bind(traversal))
+		world_sky.bind_level(null, _touch_hud.chibi_input, _touch_hud)
+	else:
+		_camera_ctrl = runner.camera_ctrl
+		_touch_hud = runner.touch_hud
+		world_sky.bind_level(_camera_ctrl, runner.chibi_input, _touch_hud)
+		runner.collision_mask |= HomeShell.BOUNDARY_LAYER
+	var active_actor: Node3D = player if _adaptive else runner
+	arrange_sign.runner = active_actor
 	arrange_sign.activated.connect(build_view.enter)
-	build_view.setup(runner, _touch_hud, HomeShell.PLOT, shell)
+	build_view.setup(active_actor, _touch_hud, HomeShell.PLOT, shell)
 	_set_up_building()
 	build_view.entered.connect(func() -> void: arrange_sign.enabled = false)
 	build_view.exited.connect(func() -> void: arrange_sign.enabled = true)
@@ -119,7 +157,7 @@ func _set_up_building() -> void:
 	elif loaded == SaveLoad.Result.UNREADABLE:
 		builder.warning = UNREADABLE
 	layout.changed.connect(_save)
-	build_view.entered.connect(func() -> void: layout.set_visitor(runner.get_read_view().get_world_position()))
+	build_view.entered.connect(func() -> void: layout.set_visitor(_visitor_position()))
 	build_view.leaving.connect(func() -> void: layout.set_visitor(null))
 	build_view.leaving.connect(func() -> void:
 		if builder.warning == SAVE_FAILED:
@@ -161,6 +199,11 @@ func _add_surface(id: StringName, kind: StringName, label: String, area: Rect2) 
 
 
 func _place_runner_at_spawn() -> void:
+	if _adaptive:
+		var pose := Transform3D(Basis(Vector3.UP, PI), SPAWN)
+		player.travel_to(pose)
+		player.orient_camera_to(pose)
+		return
 	runner.global_position = SPAWN
 	runner.rotation.y = PI # Facing south, through the doorway.
 	runner.velocity = Vector3.ZERO
@@ -172,7 +215,34 @@ func _place_runner_at_spawn() -> void:
 
 ## The boundary should hold; this returns Chibi if a move ever slips past it.
 func _physics_process(_delta: float) -> void:
-	var at := runner.get_read_view().get_world_position()
+	var at := _visitor_position()
 	var inside := Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), HomeShell.OUTLINE)
 	if at.y < -2.0 or not inside:
 		_place_runner_at_spawn()
+
+
+func _visitor_position() -> Vector3:
+	if _adaptive:
+		return player.get_read_view().get_world_position()
+	return runner.get_read_view().get_world_position()
+
+
+## Traversal follows authored target positions directly. Keep its entire route
+## inside the plot even when a movable object offers a lip beside the fence.
+func _guard_traversal(kind: ShTraversalOffer.Kind, offer: ShTraversalOffer,
+		traversal: ShTraversalController) -> void:
+	if kind == ShTraversalOffer.Kind.WALL_RUN:
+		return
+	var start := _visitor_position()
+	for step in range(1, 9):
+		var point := start.lerp(offer.landing_point_world, float(step) / 8.0)
+		var flat := Vector2(point.x, point.z)
+		if not Geometry2D.is_point_in_polygon(flat, HomeShell.OUTLINE):
+			traversal.cancel_traversal(&"outside_plot")
+			return
+		for edge in HomeShell.OUTLINE.size():
+			var a := HomeShell.OUTLINE[edge]
+			var b := HomeShell.OUTLINE[(edge + 1) % HomeShell.OUTLINE.size()]
+			if flat.distance_to(Geometry2D.get_closest_point_to_segment(flat, a, b)) < 0.32:
+				traversal.cancel_traversal(&"outside_plot")
+				return

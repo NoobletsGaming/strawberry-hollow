@@ -447,6 +447,8 @@ func _launch_and_return(world_id: String, expected_bounds: Dictionary, expected_
 		return false
 	var collision: Object = terrain.get("collision") if is_instance_valid(terrain) else null
 	var runner: Node = world.get("runner")
+	if runner is ChibiPlayer:
+		runner = (runner as ChibiPlayer).chibi
 	if not _check(collision != null and collision.has_method("build")
 			and runner != null and runner.has_method("is_on_floor"),
 			"the loaded terrain should own collision and the playable runner"):
@@ -479,8 +481,8 @@ func _launch_and_return(world_id: String, expected_bounds: Dictionary, expected_
 
 func _return_to_atlas(world_id: String) -> bool:
 	var world := current_scene
-	var runner: Object = world.get("runner") if is_instance_valid(world) else null
-	var hud: CanvasLayer = runner.get("touch_hud") as CanvasLayer if runner != null else null
+	var entry: Object = world.get("_runner_entry") if is_instance_valid(world) else null
+	var hud: CanvasLayer = entry.get("hud") as CanvasLayer if entry != null else null
 	if not _check(is_instance_valid(hud), "the local runner should expose its shared pause journal"):
 		return false
 	hud.call("set_menu_open", true)

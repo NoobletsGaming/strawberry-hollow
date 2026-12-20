@@ -78,8 +78,12 @@ func _physics_process(_delta: float) -> void:
 
 func _can_reach() -> bool:
 	var actor := runner as ParkourController
-	var runner_position := actor.get_read_view().get_world_position() \
-		if actor != null else runner.global_position
+	var player := runner as ChibiPlayer
+	var runner_position := runner.global_position
+	if actor != null:
+		runner_position = actor.get_read_view().get_world_position()
+	elif player != null:
+		runner_position = player.get_read_view().get_world_position()
 	var offset := runner_position - (global_position + pad_offset)
 	if absf(offset.y) > 0.8 or Vector2(offset.x, offset.z).length() > pad_radius:
 		return false

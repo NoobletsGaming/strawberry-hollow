@@ -531,7 +531,7 @@ func _exercise_beam_stream_round_trip(local_root: Node, streamer: WorldChunkStre
 	if not _check(bool(local_root.call("restore_runner_streaming_focus")),
 		"return stream interest to Chibi's current focus"):
 		return false
-	var runner := local_root.get("runner") as ParkourController
+	var runner := _movement_body(local_root)
 	if runner == null:
 		return _check(false, "fixture beam stream reload retains the live runner")
 	streamer.update_interest(runner.global_position)
@@ -793,7 +793,7 @@ func _ray_hits_beam(beam: Node3D) -> bool:
 		beam.to_global(Vector3(0.0, -1.0, -3.0)),
 		1
 	)
-	var runner := current_scene.get("runner") as CollisionObject3D if current_scene != null else null
+	var runner := _movement_body(current_scene)
 	if runner != null:
 		query.exclude = [runner.get_rid()]
 	var hit := beam.get_world_3d().direct_space_state.intersect_ray(query)
@@ -803,7 +803,7 @@ func _ray_hits_beam(beam: Node3D) -> bool:
 
 func _exercise_neighbor_lease(world: Node, edits, authority: RefCounted,
 		streamer: WorldChunkStreamer) -> bool:
-	var runner := world.get("runner") as ParkourController
+	var runner := _movement_body(world)
 	if not _check(runner != null, "lease probe has the live runner position"):
 		return false
 	var prior_load_distance := streamer.load_distance
@@ -1039,7 +1039,7 @@ func _save_capture() -> void:
 	var path := OS.get_environment("CHIBI_WORLD_FIXTURE_CAPTURE")
 	if path.is_empty() or DisplayServer.get_name() == "headless":
 		return
-	var runner := current_scene.get("runner") as ParkourController if current_scene != null else null
+	var runner := _movement_body(current_scene)
 	_check(runner != null and runner.is_on_floor(), "capture starts with grounded Chibi")
 	_check(await _wait_for_live_beam(current_scene, Vector3(1.0, 0.5, 1.0)),
 		"capture includes the moved boundary beam with active collision")
@@ -1047,6 +1047,15 @@ func _save_capture() -> void:
 	var image := root.get_texture().get_image()
 	_check(image.save_png(path) == OK,
 		"capture the moved beam and grounded Chibi at %dx%d" % [image.get_width(), image.get_height()])
+
+
+func _movement_body(world: Node) -> CharacterBody3D:
+	if not is_instance_valid(world):
+		return null
+	var actor: Variant = world.get("runner")
+	if actor is ChibiPlayer:
+		return (actor as ChibiPlayer).chibi
+	return actor as ParkourController
 
 
 func _check(condition: bool, description: String) -> bool:

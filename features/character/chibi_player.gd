@@ -44,6 +44,7 @@ const LOCAL_OWNER_META := &"_sh_chibi_player_local_owner"
 @export var camera_zoom_max := CAMERA_ZOOM_MAX
 @export var camera_zoom_step := CAMERA_ZOOM_STEP
 
+var _actor_read_view: ChibiActorReadView
 var _spawn_pose := Transform3D.IDENTITY
 var _camera_yaw := 0.0
 var _camera_pitch := INITIAL_CAMERA_PITCH
@@ -73,6 +74,15 @@ var _sprint_trail: SPRINT_TRAIL
 var _camera_ceiling_y := INF
 var _camera_length_before_ceiling := 0.0
 var _camera_ceiling_transition := false
+
+
+## Value-only view used by world streaming, authoring and presentation.
+func get_read_view() -> ChibiActorReadView:
+	if not is_instance_valid(_actor_read_view):
+		var actor := get_node_or_null("Chibi") as ShCharacter3D
+		if actor != null:
+			_actor_read_view = ChibiActorReadView.new(actor)
+	return _actor_read_view
 
 
 func _ready() -> void:
@@ -167,6 +177,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			and event.button_index in [JOY_BUTTON_BACK, JOY_BUTTON_START]:
 		reset_player()
 		get_viewport().set_input_as_handled()
+
+
+## Release the pointer when the host switches to touch controls.
+func release_pointer_for_touch() -> void:
+	_release_mouse_capture()
+
+
+## Recapture the pointer when the host returns to desktop controls.
+func capture_pointer_for_desktop() -> void:
+	_capture_mouse()
 
 
 ## Enable or suppress local input and camera controls. Disabling also releases

@@ -133,7 +133,7 @@ func _verify_world(label: String) -> bool:
 	if not _check(bool(world.call("is_publication_ready")), "%s publishes its live session" % label):
 		return false
 	var streamer := _find_first(world, &"streamer") as WorldChunkStreamer
-	var runner := _find_first(world, &"runner") as ParkourController
+	var runner := _find_first(world, &"runner") as Node3D
 	if not _check(is_instance_valid(streamer) and is_instance_valid(runner), "%s uses shared streamer and Chibi" % label):
 		return false
 	var interactive_meadow := world.get_node_or_null("InteractiveMeadow") as Node3D
@@ -141,16 +141,28 @@ func _verify_world(label: String) -> bool:
 		and interactive_meadow.get_script() == InteractiveMeadowScript
 		and interactive_meadow.get("terrain") == world.get("terrain"),
 		"%s mounts Interactive Meadow on the authored Terrain3D runtime" % label)
-	_check(root.get_camera_3d() == runner.camera_ctrl.active_camera
-		and root.size_changed.is_connected(Callable(runner.touch_hud, "_layout")),
+	var body: CharacterBody3D
+	var camera: Camera3D
+	var hud: TouchControlsHUD
+	if runner is ChibiPlayer:
+		body = (runner as ChibiPlayer).chibi
+		camera = (runner as ChibiPlayer).camera
+		hud = world.get_node_or_null("TouchControlsHUD") as TouchControlsHUD
+	else:
+		var legacy := runner as ParkourController
+		body = legacy
+		camera = legacy.camera_ctrl.active_camera
+		hud = legacy.touch_hud
+	_check(root.get_camera_3d() == camera and is_instance_valid(hud)
+		and root.size_changed.is_connected(Callable(hud, "_layout")),
 		"%s binds Chibi's camera and HUD to the live viewport" % label)
 	for _frame in range(180):
 		await physics_frame
-		if streamer.get_loaded_cells().size() == FIXTURE_CELL_COUNT and runner.is_on_floor():
+		if streamer.get_loaded_cells().size() == FIXTURE_CELL_COUNT and body.is_on_floor():
 			break
-	_check(streamer.get_loaded_cells().size() == FIXTURE_CELL_COUNT and runner.is_on_floor(),
+	_check(streamer.get_loaded_cells().size() == FIXTURE_CELL_COUNT and body.is_on_floor(),
 		"%s starts grounded with all four nearby cells ready (runner %s, cells %s)"
-		% [label, runner.global_position, streamer.get_loaded_cells()])
+		% [label, body.global_position, streamer.get_loaded_cells()])
 	var marker := _find_placement(world, MARKER_ID)
 	var marker_scene := "woodland_fungus_marker.tscn" \
 		if OS.get_cmdline_user_args().has("--expect-renamed-asset") else "fungus_block.tscn"
@@ -162,8 +174,11 @@ func _verify_world(label: String) -> bool:
 		and is_equal_approx(beam.global_position.z, 2.0) and _count_beams(world) == 1,
 		"%s instantiates one tuned six-metre beam in its anchor cell" % label):
 		return false
-	runner.chibi_input.set_touch_mode(true)
-	runner.camera_ctrl.yaw = 0.0
+	if runner is ChibiPlayer:
+		(runner as ChibiPlayer).orient_camera_to(Transform3D.IDENTITY)
+	else:
+		(runner as ParkourController).chibi_input.set_touch_mode(true)
+		(runner as ParkourController).camera_ctrl.yaw = 0.0
 	for route: Array in [
 		[Vector3(4, 0, 8), Vector2i(-1, 0), &"move_left"],
 		[Vector3(-4, 0, 8), Vector2i(0, 0), &"move_right"],
@@ -174,11 +189,62 @@ func _verify_world(label: String) -> bool:
 		[Vector3(3, 0, 4), Vector2i(0, -1), &"move_forward"],
 		[Vector3(3, 0, -4), Vector2i(0, 0), &"move_back"],
 	]:
-		var crossed := await _walk_seam(runner, streamer, route[0], route[1], route[2])
+		var crossed := await _walk_seam(runner, body, streamer, route[0], route[1], route[2])
 		_check(crossed, "%s walks from %s to %s with collision" % [label, Format.cell_for_position(route[0]), route[1]])
-	runner.reset_for_respawn(Vector3(4, 1.5, 4))
+	_reset_actor(runner, Vector3(4, 1.5, 4))
 	for _frame in range(8):
 		await physics_frame
+	var teleport := ChibiRunnerTeleportAdapter.new()
+	teleport.bind(world, runner)
+	var destination := teleport.find_safe_standing_destination(4.0, 4.0)
+	_check(bool(destination.get("ok", false)), "%s finds a supported teleport destination" % label)
+	if bool(destination.get("ok", false)):
+		var position: Vector3 = destination.position
+		_check(teleport.commit_destination(position) and body.global_position.is_equal_approx(position),
+			"%s commits teleport to the live movement body" % label)
+	if runner is ChibiPlayer:
+		var player := runner as ChibiPlayer
+		var station := player.get_node_or_null("StationInteractor") as ChibiStationInteractor
+		var water := world.get_node_or_null("WaterAdapter") as ChibiWaterAdapter
+		_check(station != null and station.character == player.chibi and station.get_pose_receiver() != null,
+			"Adaptive authored station uses the live Chibi and pose receiver")
+		_check(water != null and player.get_read_view().has_method("has_active_water"),
+			"Adaptive authored world binds the shared water adapter")
+		if station != null:
+			var beam_cap := beam.get_node_or_null("StationCapability") as ParkourBalanceBeamCapability
+			var mid := beam.to_global(Vector3(0, beam.beam_radius, -beam.beam_length * 0.5))
+			player.travel_to(Transform3D(Basis.IDENTITY, mid))
+			var contact := station.capture_station_contact(ParkourStationContact.Opportunity.LANDING, -1.0, false)
+			var offer := beam_cap.make_landing_offer(contact) if beam_cap != null else null
+			var entered := offer != null and station.request_station_entry(offer).accepted
+			_check(entered and station.has_active_station(), "The authored beam accepts the Adaptive actor")
+			hud.set_world_modal(true)
+			_check(not station.has_active_station() and not station.enabled,
+				"Designer modal releases station ownership")
+			hud.set_world_modal(false)
+			_check(station.enabled, "Designer close restores station input")
+			player.travel_to(Transform3D(Basis.IDENTITY, Vector3(4, 1.5, 4)))
+		var runtime := world.get("terrain_water_runtime") as AuthoredTerrainWaterRuntime
+		if runtime != null and water != null:
+			var body_water := runtime.body()
+			var original := body_water.surface_map
+			var samples := {}
+			for z in range(10, 15):
+				for x in range(10, 15):
+					samples[z * 64 + x] = {
+						"wet": true, "surface_height_m": 2.5, "depth_m": 2.5, "volume_m3": 2.5}
+			body_water.set_surface_map({"cells": {Vector2i.ZERO: samples}, "sample_count": samples.size()})
+			player.travel_to(Transform3D(Basis.IDENTITY, Vector3(12, 1.3, 12)))
+			for _frame in range(8):
+				await physics_frame
+			_check(bool(water.get_water_state().get("swimming", false))
+				and player.get_read_view().has_active_water(),
+				"Adaptive actor swims in the authored terrain water volume")
+			water.reset()
+			body_water.set_surface_map(original)
+			player.travel_to(Transform3D(Basis.IDENTITY, Vector3(4, 1.5, 4)))
+		else:
+			_check(false, "Authored water runtime is present")
 	return true
 
 
@@ -197,24 +263,31 @@ func _return_to_curated_postcard() -> void:
 	_check(false, "leaving the world returns to the Atlas")
 
 
-func _walk_seam(runner: ParkourController, streamer: WorldChunkStreamer, start: Vector3,
+func _reset_actor(runner: Node3D, position: Vector3) -> void:
+	if runner is ChibiPlayer:
+		(runner as ChibiPlayer).travel_to(Transform3D(Basis.IDENTITY, position))
+	else:
+		(runner as ParkourController).reset_for_respawn(position)
+
+
+func _walk_seam(runner: Node3D, body: CharacterBody3D, streamer: WorldChunkStreamer, start: Vector3,
 		destination: Vector2i, action: StringName) -> bool:
-	runner.reset_for_respawn(start + Vector3.UP * 1.5)
+	_reset_actor(runner, start + Vector3.UP * 1.5)
 	for _frame in range(120):
 		await physics_frame
-		if runner.is_on_floor():
+		if body.is_on_floor():
 			break
-	if not runner.is_on_floor() or not streamer.is_chunk_ready(destination):
+	if not body.is_on_floor() or not streamer.is_chunk_ready(destination):
 		return false
 	Input.action_press(action)
 	var airborne := 0
 	var crossed := false
 	for _frame in range(180):
 		await physics_frame
-		airborne = 0 if runner.is_on_floor() else airborne + 1
+		airborne = 0 if body.is_on_floor() else airborne + 1
 		if airborne > 2:
 			break
-		if Format.cell_for_position(runner.global_position) == destination:
+		if Format.cell_for_position(body.global_position) == destination:
 			crossed = true
 			break
 	Input.action_release(action)
@@ -330,7 +403,7 @@ func _save_scope_hashes(path: String) -> Dictionary:
 func _find_first(node: Node, type: StringName) -> Node:
 	match type:
 		&"runner":
-			if node is ParkourController:
+			if node is ParkourController or node is ChibiPlayer:
 				return node
 		&"streamer":
 			if node is WorldChunkStreamer:
