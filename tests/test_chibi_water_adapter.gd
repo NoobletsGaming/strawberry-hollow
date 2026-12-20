@@ -19,6 +19,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _test_gym_swim()
+	await _test_deep_drop_and_tunnel()
 	await _test_current_and_collision()
 	if _failures.is_empty():
 		print("PASS Chibi water adapter")
@@ -144,10 +145,154 @@ func _test_gym_swim() -> void:
 		_check(gear.progress < 0.05, "Direct player travel restores dry gear")
 	player.travel_to(Transform3D(Basis.IDENTITY, deep))
 	await _ticks(12)
+	await _test_pool_mantle(player, pool, water, gear)
+	player.travel_to(Transform3D(Basis.IDENTITY, deep))
+	await _ticks(12)
+	_check(water.get_water_state().get("swimming", false), "Swimming resumes before scene unload")
 	var character := player.chibi
 	gym.queue_free()
 	await _ticks(3)
 	_check(not is_instance_valid(character), "Gym and swimming character unload together")
+
+
+func _test_pool_mantle(player: ChibiPlayer, pool: ChibiPool, water: WaterAdapter, gear: ChibiDiveGear) -> void:
+	var traversal := player.chibi.get_node("TraversalController") as ShTraversalController
+	player.set_touch_actions(true, false)
+	await _ticks(35)
+	_check(water.get_water_state().get("swimming", false) and not traversal.is_traversal_active(),
+		"Held rise in open water does not start a mantle")
+	player.set_touch_actions(false, false)
+	player._camera_yaw = -PI * 0.5
+	player.travel_to(Transform3D(Basis(Vector3.UP, -PI * 0.5), pool.to_global(Vector3(15.0, 0.42, 3.06))))
+	await _ticks(50)
+	var started := bool(water.get_water_state().get("swimming", false))
+	player.set_touch_actions(false, true)
+	await _ticks(3)
+	_check(not traversal.is_traversal_active(), "Dive alone does not mantle the pool edge")
+	player.set_touch_move(Vector2.UP)
+	player.set_touch_actions(true, false)
+	var mantled := false
+	var gear_held := true
+	for _i in 100:
+		await physics_frame
+		if traversal.get_active_kind_key() == ShTraversalController.KIND_KEY_MANTLE:
+			mantled = true
+			gear_held = gear_held and gear != null and gear.progress > 0.98 and gear.gesture_weight == 0.0
+			player.set_touch_move(Vector2.ZERO)
+			player.set_touch_actions(false, false)
+		elif mantled and not traversal.is_traversal_active():
+			break
+	player.set_touch_move(Vector2.ZERO)
+	player.set_touch_actions(false, false)
+	_check(started and mantled and not traversal.is_traversal_active()
+		and player.chibi.global_position.y > pool.water_body.get_surface_height(), "Held rise mantles onto the pool coping")
+	_check(mantled and gear_held, "Dive gear stays fitted while hands hold the ledge")
+	await _ticks(55)
+	_check(gear != null and gear.progress < 0.05, "Gear stows after the pool mantle")
+
+
+func _test_deep_drop_and_tunnel() -> void:
+	var gym := GYM.instantiate()
+	root.add_child(gym)
+	await _ticks(12)
+	var player := gym.get("player") as ChibiPlayer
+	var water := gym.get("water_adapter") as WaterAdapter
+	var pool := gym.get_node("Zone5_SlopedSwimPool") as ChibiPool
+	var tunnel := gym.get_node("TowerDropCourse/TunnelWater") as WaterBody3D
+	var drop := gym.get_node("TowerDropCourse/DropWater") as WaterBody3D
+	if player == null or water == null or pool == null or tunnel == null or drop == null:
+		_check(false, "Gym exposes the tunnel route and water bodies")
+		gym.queue_free()
+		return
+	var camera := player.camera
+	var dry_environment := camera.environment
+	var dry_length := player.camera_arm.spring_length
+	var restored_length := dry_length
+	# Drop from clear air, with no swim control or downward velocity injected.
+	player.travel_to(Transform3D(Basis.IDENTITY, Vector3(24.0, 4.8, -34.9)))
+	var saw_fall := false
+	var entered := false
+	var last_y := player.chibi.global_position.y
+	var max_step := 0.0
+	for _i in 100:
+		await physics_frame
+		var y := player.chibi.global_position.y
+		max_step = maxf(max_step, absf(y - last_y))
+		last_y = y
+		if not water.get_water_state().get("swimming", false) and player.chibi.velocity.y < -2.0:
+			saw_fall = true
+		if water.get_water_state().get("swimming", false):
+			entered = water.get_active_water() == pool.water_body
+			break
+	_check(saw_fall and entered and max_step < 0.3, "Airborne drop falls into Zone 5 without teleporting")
+	await _ticks(25)
+	var surface_y := player.chibi.global_position.y
+	player.set_touch_actions(false, true)
+	await _ticks(20)
+	_check(player.chibi.global_position.y < surface_y - 0.18, "Held Slide dives before tunnel entry")
+	var reached := await _swim_to(player, Vector3(29.0, 0.0, -34.9), 260, true)
+	_check(reached and water.get_active_water() == tunnel, "Dive crosses the Zone 5 seam into the tunnel")
+	if reached:
+		player.set_touch_actions(true, false)
+		var ceiling := tunnel.get_volume_ceiling_height()
+		var highest := -INF
+		for _i in 45:
+			await physics_frame
+			highest = maxf(highest, player.chibi.global_position.y + player.chibi.get_standing_capsule_height())
+		await process_frame
+		_check(water.get_water_state().get("swimming", false) and highest <= ceiling + 0.10,
+			"Held Jump stays below the tunnel roof")
+		_check(player.camera_arm.spring_length <= 1.51 and camera.global_position.y <= ceiling + 0.12,
+			"Camera stays under the tunnel roof")
+		_check(camera.environment != null and camera.environment != dry_environment and camera.environment.fog_enabled,
+			"Tunnel camera uses underwater fog")
+		player._set_camera_zoom(0.25)
+		restored_length = clampf(dry_length + 0.25, player.camera_zoom_min, player.camera_zoom_max)
+		_check(player.camera_arm.spring_length <= 1.6, "Zoom input keeps the camera under the roof")
+		player.set_touch_actions(false, true)
+		var far := await _swim_to(player, Vector3(34.2, 0.0, -37.1), 300)
+		var into_drop := await _swim_to(player, Vector3(35.5, 0.0, -37.5), 120)
+		_check(far and into_drop and water.get_active_water() == drop, "Swim crosses the tunnel into the drop pool")
+		var back := await _swim_to(player, Vector3(31.3, 0.0, -35.95), 300)
+		_check(back and water.get_active_water() == tunnel, "Reverse swim returns through the tunnel")
+		var returned := await _swim_to(player, Vector3(24.0, 0.0, -34.9), 360)
+		_check(returned and water.get_active_water() == pool.water_body, "Reverse swim returns to Zone 5")
+		await _ticks(90)
+		await process_frame
+		_check(absf(player.camera_arm.spring_length - restored_length) < 0.03,
+			"Leaving the tunnel restores the requested zoom")
+	player.set_touch_actions(false, false)
+	gym.call("reset_player")
+	await _ticks(60)
+	await process_frame
+	_check(camera.environment == dry_environment and absf(player.camera_arm.spring_length - restored_length) < 0.03,
+		"Reset restores the dry camera environment and zoom")
+	gym.queue_free()
+	await _ticks(3)
+
+
+func _swim_to(player: ChibiPlayer, target: Vector3, limit: int, check_camera_ease: bool = false) -> bool:
+	player.set_touch_move(Vector2.UP)
+	var reached := false
+	var checked_ease := false
+	for _i in limit:
+		var delta := target - player.chibi.global_position
+		var direction := Vector2(delta.x, delta.z)
+		if direction.length() < 0.35:
+			reached = true
+			break
+		player._camera_yaw = atan2(-direction.x, -direction.y)
+		await physics_frame
+		if check_camera_ease and not checked_ease and is_finite(player._camera_ceiling_y):
+			var initial_length := player.camera_arm.spring_length
+			await process_frame
+			_check(player.camera_arm.spring_length > 1.5 and player.camera_arm.spring_length <= initial_length + 0.01,
+				"Camera arm eases inward on tunnel entry")
+			checked_ease = true
+	player.set_touch_move(Vector2.ZERO)
+	if check_camera_ease:
+		_check(checked_ease, "Tunnel entry activates the camera constraint")
+	return reached
 
 
 func _test_current_and_collision() -> void:

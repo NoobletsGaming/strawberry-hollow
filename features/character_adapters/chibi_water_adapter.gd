@@ -19,9 +19,12 @@ const WORLD_MASK := 1
 var _character: ShCharacter3D
 var _presenter: ChibiAnimationPresenter
 var _input_source: ChibiPlayer
+var _traversal: ShTraversalController
 var _busy_check: Callable
 var _water: WaterBody3D
 var _swimming := false
+var _mantle_handoff := false
+var _mantle_retry := 0.0
 var _entry_velocity := Vector3.ZERO
 var _entry_velocity_pending := false
 var _surface_swimming := false
@@ -59,7 +62,8 @@ func bind(
 	character: ShCharacter3D,
 	presenter: ChibiAnimationPresenter = null,
 	input_source: ChibiPlayer = null,
-	busy_check: Callable = Callable()
+	busy_check: Callable = Callable(),
+	traversal: ShTraversalController = null
 ) -> bool:
 	unbind()
 	if not is_instance_valid(character):
@@ -67,6 +71,7 @@ func bind(
 	_character = character
 	_presenter = presenter
 	_input_source = input_source
+	_traversal = traversal
 	_busy_check = busy_check
 	set_physics_process(true)
 	set_process(true)
@@ -78,6 +83,7 @@ func unbind() -> void:
 	_character = null
 	_presenter = null
 	_input_source = null
+	_traversal = null
 	_busy_check = Callable()
 	set_physics_process(false)
 	set_process(false)
@@ -91,10 +97,12 @@ func reset() -> void:
 	if is_instance_valid(_presenter):
 		_presenter.clear_water_presentation()
 	if is_instance_valid(_input_source):
-		_input_source.set_camera_ceiling()
+		_input_source.clear_camera_ceiling()
 	_restore_camera()
 	_water = null
 	_swimming = false
+	_mantle_handoff = false
+	_mantle_retry = 0.0
 	_wet_depth = 0.0
 	_floor_depth = 0.0
 	_surface_y = 0.0
@@ -109,6 +117,7 @@ func get_water_state() -> Dictionary:
 	return {
 		"in_water": is_instance_valid(_water),
 		"swimming": _swimming,
+		"mantle_handoff": _mantle_handoff,
 		"wet_depth": _wet_depth,
 		"floor_depth": _floor_depth,
 		"surface_y": _surface_y,
@@ -122,10 +131,19 @@ func _exit_tree() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_character) or not _character.is_inside_tree():
 		return
+	_mantle_retry = maxf(0.0, _mantle_retry - delta)
 	# Reset or another controller may have taken the motor since the last tick.
 	if _swimming and not _character.is_external_control_active():
 		_swimming = false
 		_reset_swim_values()
+	if _mantle_handoff:
+		if is_instance_valid(_traversal) and _traversal.is_traversal_active():
+			# The traversal owns movement and hands while the mask stays fitted.
+			_publish()
+			return
+		_mantle_handoff = false
+		# Resume the ordinary wet-depth stow rule even if another owner is busy.
+		_publish()
 	var busy := (_busy_check.is_valid() and bool(_busy_check.call())) \
 		or (_character.is_external_control_active() and not _swimming)
 	if busy:
@@ -162,7 +180,8 @@ func _physics_process(delta: float) -> void:
 
 	if _swimming:
 		_character.clear_external_speed_cap()
-		_swim_step(body, delta)
+		if not _try_bank_mantle(body):
+			_swim_step(body, delta)
 	else:
 		var weight := smoothstep(0.12, 0.80, _wet_depth)
 		if weight > 0.001:
@@ -217,6 +236,47 @@ func _end_swim() -> void:
 		_character.end_external_control(_character.velocity)
 	_swimming = false
 	_reset_swim_values()
+
+
+## Transfer control only for a supported, clear landing above the open surface.
+## The traversal controller validates its own offer and owns the entire mantle.
+func _try_bank_mantle(body: WaterBody3D) -> bool:
+	if _mantle_retry > 0.0 or not is_instance_valid(_traversal) or not _traversal.enabled \
+			or body.ceiling_below_surface > 0.0 or not _character.is_on_wall() \
+			or _character.get_capsule_center_world().y < _surface_y - 0.55 \
+			or not is_instance_valid(_input_source) or not _input_source.is_rise_held():
+		return false
+	var direction := _character.get_intent_direction()
+	if direction.length_squared() < 0.04:
+		return false
+	var offer := _traversal.probe.probe(_character, direction, _traversal.collision_mask, false, true)
+	if not offer.is_valid() or offer.kind != ShTraversalOffer.Kind.MANTLE \
+			or offer.top_point_world.y < _surface_y - 0.12:
+		return false
+	var velocity := _character.velocity
+	if not _character.end_external_control(velocity):
+		return false
+	if _traversal.try_vault_or_mantle(direction, false, true):
+		_swimming = false
+		_mantle_handoff = true
+		_water = null
+		_wet_depth = 0.0
+		_floor_depth = 0.0
+		_surface_y = 0.0
+		_reset_swim_values()
+		if is_instance_valid(_input_source):
+			_input_source.set_camera_ceiling()
+		return true
+	# A traversal cooldown or higher-priority owner may reject the offer.
+	# Resume swimming without restarting the gear or emitting another splash.
+	_mantle_retry = 0.25
+	if _character.begin_external_control(false):
+		_entry_velocity = velocity
+		_entry_velocity_pending = true
+	else:
+		_swimming = false
+		return true
+	return false
 
 
 func _reset_swim_values() -> void:
@@ -373,6 +433,7 @@ func _publish() -> void:
 	_presenter.set_water_presentation({
 		"in_water": is_instance_valid(_water),
 		"swimming": _swimming,
+		"gear_fitted": _mantle_handoff,
 		"wet_depth": _wet_depth,
 		"wade_weight": smoothstep(0.20, 0.55, _wet_depth) if not _swimming else 0.0,
 		"surface_y": _surface_y,

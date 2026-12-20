@@ -351,7 +351,10 @@ func _is_swimming() -> bool:
 func _update_water_gear(delta: float) -> void:
 	if dive_gear == null:
 		return
-	dive_gear.advance(delta, "PoolSwim" if _is_swimming() else "Locomotion", float(_water.get("wet_depth", 0.0)))
+	var gear_state := "PoolSwim" if _is_swimming() else "Locomotion"
+	if bool(_water.get("gear_fitted", false)):
+		gear_state = "SwimMantle"
+	dive_gear.advance(delta, gear_state, float(_water.get("wet_depth", 0.0)))
 	var receiver := pose_receiver
 	if receiver == null or dive_gear.gesture_weight <= 0.001:
 		_release_gear_hands()

@@ -21,14 +21,18 @@ anything in this folder. A scene with no adapters runs `ShCharacter3D` and
 ## Water
 
 Add a `ChibiWaterAdapter` to the host scene and call
-`bind(character, presenter, player, busy_check)`. The optional busy check returns
+`bind(character, presenter, player, busy_check, traversal)`. The optional busy check returns
 `true` while an authored station or traversal owns the actor. The adapter samples
 `WaterBody3D` volumes before each motor step. It caps speed in shallow water and
 requests collision-resolved external movement while swimming. The player wrapper
 maps held Slide and Jump to dive and rise across desktop and touch.
+Pass an optional `ShTraversalController` to let a swimmer pull up onto a
+reachable bank. At the open surface, moving into a wall while holding Jump
+requests a mantle. Traversal owns the motor and hands during the climb.
+Without this controller the swimmer can still walk up a sloping bank.
 
 `get_water_state()` returns a detached dictionary with `in_water`, `swimming`,
-`wet_depth`, `floor_depth`, and `surface_y`. `get_active_water()` returns the
+`mantle_handoff`, `wet_depth`, `floor_depth`, and `surface_y`. `get_active_water()` returns the
 current body or `null`. Call `reset()` before a host-controlled reset or travel
 to clear water presentation, speed caps, camera constraints, and swim control.
 `unbind()` also releases the injected references. The adapter unbinds on scene

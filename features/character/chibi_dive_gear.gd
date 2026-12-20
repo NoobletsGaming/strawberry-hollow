@@ -90,7 +90,7 @@ func advance(delta: float, state: String, wet_depth: float) -> void:
 	if state in ["LedgeHang", "LedgeShimmy", "LedgeCorner", "MantleUp"]:
 		gesture_weight = 0.0
 		return
-	if state == "PoolSwim":
+	if state in ["PoolSwim", "SwimMantle"]:
 		_wanted = true
 	elif state != "Locomotion" or wet_depth < STOW_DEPTH:
 		_wanted = false
@@ -99,6 +99,9 @@ func advance(delta: float, state: String, wet_depth: float) -> void:
 		progress = next
 		_update_parts()
 	gesture_weight = smoothstep(0.05, 0.35, progress) * (1.0 - smoothstep(0.73, 0.98, progress))
+	if state == "SwimMantle":
+		# The traversal owns both hands on the ledge.
+		gesture_weight = 0.0
 
 
 func reset() -> void:

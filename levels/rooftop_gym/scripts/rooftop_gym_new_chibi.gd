@@ -123,7 +123,10 @@ func _setup_character_adapters() -> void:
 	water_adapter = ChibiWaterAdapterScript.new() as ChibiWaterAdapter
 	water_adapter.name = "WaterAdapter"
 	add_child(water_adapter)
-	water_adapter.bind(player.chibi, presenter, player, Callable(self, &"_is_actor_busy_for_carry"))
+	water_adapter.bind(
+		player.chibi, presenter, player, Callable(self, &"_is_actor_busy_for_carry"),
+		_traversal_controller as ShTraversalController
+	)
 	actor_read_view = ChibiActorReadViewScript.new(player.chibi, Callable(water_adapter, &"get_water_state"))
 
 	if is_instance_valid(_journal):

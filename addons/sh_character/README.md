@@ -12,7 +12,9 @@ animation presentation to the caller.
 - No plugin registration or autoloads.
 
 The addon uses only Godot built-ins and `sh_fsm`. It is versioned independently
-at 0.6.0. The motor, pose, and traversal modules have no persistence and write no files.
+at 0.7.0. The motor, pose, and traversal modules have no persistence and write no files.
+Version 0.7.0 adds the optional mantle-only traversal request. Existing calls
+retain their previous classification and behavior.
 
 ## Install and use
 
@@ -316,7 +318,7 @@ and optionally submits `ShSupportTarget.Source.TRAVERSAL` hand locks to
 | Public class | Responsibility |
 | --- | --- |
 | `ShTraversalOffer` | Detached probe result (`Kind.NONE`, `VAULT_KONG`, `VAULT_SPEED`, `MANTLE`, `LEDGE_HANG`, `WALL_RUN`, or typed `rejection_reason`), weak support reference (`get_support_node()`), world contact/landing geometry, `hand_side`, `wall_side`, and support-local hand-plant transforms (`hand_left_local`, `hand_right_local`). Helpers: `is_valid()`, `is_vault()`, `is_wall_run()`, `rejected(reason)`. |
-| `ShVaultMantleProbe` | Stateless physics probe (`probe(character, approach_direction, collision_mask, allow_ledge_hang)`) validating front face, overhead ceiling, obstacle height/depth classification, apex and standing landing clearance, slope limits, and support-local hand frames. |
+| `ShVaultMantleProbe` | Stateless physics probe (`probe(character, approach_direction, collision_mask, allow_ledge_hang, mantle_only)`) validating front face, overhead ceiling, obstacle height/depth classification, apex and standing landing clearance, slope limits, and support-local hand frames. The last two arguments default to `false`. |
 | `ShWallRunProbe` | Stateless physics probe (`probe(character, approach_direction, collision_mask, blocked_support_id)`) validating airborne vertical side walls, floor clearance, upper wall continuation, approach angle/speed, and same-wall re-latch cooldowns. |
 | `ShTraversalController` | `Node` controller wiring `character_path`, optional `pose_receiver_owner_path`, and optional `external_priority_owner_path`. Exposes `probe_vault_or_mantle()`, `try_vault_or_mantle()`, `probe_wall_run()`, `try_wall_run()`, `try_wall_kick()`, `try_climb_from_ledge()`, `cancel_traversal()`, `is_traversal_active()`, `get_state_key()`, `get_active_kind()`, `get_active_kind_key()`, `get_traversal_progress()`, `get_hand_side()`, `get_wall_side()`, `get_shimmy_velocity()`, `get_shimmy_phase()`, `get_active_offer()`, `get_last_rejection_reason()`, `set_pose_receiver_override()`, and `clear_pose_receiver_override()`. |
 
@@ -332,6 +334,12 @@ targets release. `mantle_hand_plant_progress` delays acquisition on a direct
 mantle. A climb from a ledge hang retains its existing grip. The defaults
 preserve the earlier timing. Set these properties on the controller instance
 before traversal and keep the plant fraction below the release fraction.
+
+Pass `mantle_only = true` as the third argument to
+`probe_vault_or_mantle(direction, allow_ledge_hang, mantle_only)` or
+`try_vault_or_mantle(direction, allow_ledge_hang, mantle_only)` to request a
+standing landing on the obstacle. This skips vault and ledge-hang classification
+while retaining the same support, height, slope, and clearance checks.
 
 ```gdscript
 var traversal := ShTraversalController.new()

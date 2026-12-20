@@ -38,7 +38,10 @@ notes for that small course appear at the end of the turning section.
   Steer with the same movement and camera controls. Hold **Slide** to dive or
   **Jump** to rise, including with the landscape touch buttons. Release movement
   to glide to a stop. Swim toward a shallow bank to regain footing and walk out.
-  A low roof limits how far you can rise in the underwater tunnel.
+  At the surface, swim into a reachable pool edge and hold **Jump** to pull
+  yourself up. Chibi keeps the mask on until both hands are free.
+  In a roofed tunnel the camera moves closer and **Jump** only raises Chibi
+  as far as the roof allows. The camera eases back to your chosen zoom on exit.
 - Chibi’s forehead goggles move over her eyes and the snorkel deploys when
   swimming begins. They stay fitted at the surface and underwater, then retract
   as she returns to wading. Reset restores the dry gear pose.

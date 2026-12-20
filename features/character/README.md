@@ -75,14 +75,17 @@ the player's look preferences. Use `look_by` for touch drag deltas.
 A host that supplies water physics can read `is_dive_held()` (Slide) and
 `is_rise_held()` (Jump) from the player. Both include touch input.
 Use `set_camera_ceiling(world_y)` under a low roof and call
-`set_camera_ceiling()` on exit to restore the chosen zoom.
+`set_camera_ceiling()` on exit to ease back to the chosen zoom. Changes to
+zoom under cover apply on exit. Use `clear_camera_ceiling()` to restore
+the distance immediately on reset or unbind.
 
 Call `ChibiAnimationPresenter.set_water_presentation(state)` before the
 motor steps. Set `swimming` when the host takes swim control, pass
 `wet_depth` in metres and `pitch_degrees` for the body tilt. Supply
 `surface_weight`, `tread_weight` and `speed` from zero to one, and a
 signed `turn` from −1 to 1. Continue sending depth on the way out so the
-goggles return to the forehead in shallow water. Call
+goggles return to the forehead in shallow water. During a pool climb, set
+`gear_fitted` while traversal controls the hands and clear it on release. Call
 `clear_water_presentation()` on reset or unbind. The snorkel outlet
 returned by `get_snorkel_outlet_world()` is finite only once deployed.
 
