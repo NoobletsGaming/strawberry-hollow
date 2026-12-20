@@ -1,10 +1,22 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="PackedScene" path="res://levels/act_i/terrain.tscn" id="1_terrain"]
 
 [ext_resource type="PackedScene" path="res://levels/act_i/layout/survey.tscn" id="2_survey"]
 
+[ext_resource type="PackedScene" path="res://levels/act_i/layout/woodland.tscn" id="3_woodland"]
+
 [sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.72, 0.80, 0.73, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.88, 0.92, 0.82, 1)
+ambient_light_energy = 0.85
+fog_enabled = true
+fog_light_color = Color(0.66, 0.77, 0.76, 1)
+fog_density = 0.0035
+
+[sub_resource type="Environment" id="ReviewEnv"]
 background_mode = 1
 background_color = Color(0.72, 0.80, 0.73, 1)
 ambient_light_source = 2
@@ -16,6 +28,8 @@ ambient_light_energy = 0.85
 [node name="Terrain" parent="." instance=ExtResource("1_terrain")]
 
 [node name="Survey" parent="." instance=ExtResource("2_survey")]
+
+[node name="NaturalBoundaries" parent="." instance=ExtResource("3_woodland")]
 
 [node name="Environment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env")
@@ -30,6 +44,7 @@ directional_shadow_max_distance = 650.0
 [node name="ReviewCamera" type="Camera3D" parent="."]
 position = Vector3(105.00000, 360.00000, 365.00000)
 rotation = Vector3(-0.74620, 0.22006, 0.00000)
+environment = SubResource("ReviewEnv")
 projection = 1
 size = 315.0
 current = true
@@ -37,6 +52,7 @@ current = true
 [node name="StreetReview" type="Camera3D" parent="."]
 position = Vector3(-26.00000, 48.00000, 57.00000)
 rotation = Vector3(-0.68127, -0.27366, 0.00000)
+environment = SubResource("ReviewEnv")
 projection = 1
 size = 45.0
 current = false
@@ -44,6 +60,7 @@ current = false
 [node name="FieldReview" type="Camera3D" parent="."]
 position = Vector3(95.00000, 61.00000, 73.00000)
 rotation = Vector3(-0.53862, 0.56898, 0.00000)
+environment = SubResource("ReviewEnv")
 projection = 1
 size = 76.0
 current = false
@@ -51,6 +68,7 @@ current = false
 [node name="WoodlandReview" type="Camera3D" parent="."]
 position = Vector3(248.00000, 88.00000, 12.00000)
 rotation = Vector3(-0.74170, 0.89606, 0.00000)
+environment = SubResource("ReviewEnv")
 projection = 1
 size = 100.0
 current = false

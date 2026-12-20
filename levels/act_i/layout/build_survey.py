@@ -131,6 +131,9 @@ box(house,3,-2.5,.06,1.8,5,.12,"Path")
 # rectangular car proxy
 box(road,-8,-5,.72,1.9,4.1,1.15,"Blue")
 box(road,-8,-5,1.40,1.65,2.0,.65,"Glass")
+# Private dirt spur terminates at the closed garden gate.
+spur=group("GardenSpur")
+line(spur,[(3,-1,.065),(6.6,-1,.065),(6.6,11,.065)],1.2,.10,"Trail")
 neigh=group("Neighbourhood")
 for i,(x,n) in enumerate([(-39,-7),(-29,-7),(-19,-7),(-45,1),(-32,4),(-20,6)]):
     house_at(neigh,x,n,6,6,3.5,["Cream","Clay","Wall","Lilac"][i%4],["Roof","City"][i%2])
@@ -200,44 +203,6 @@ mesh(bank,P(215.8,79,-1.58),(.30,1.5,.30),"Bark","CylinderMesh",rot=(math.pi/2,0
 # Knot and loose ribbon tip remain attached at the surveyed grip.
 mesh(bank,P(215.8,79,-1.42),(.16,.13,.16),"Rose","SphereMesh")
 box(bank,215.75,78.92,-1.45,.085,.06,.06,"RoseLight")
-woods=group("Woodland")
-def distance_to_path(x,n,pts):
-    out=1e9
-    for (a,b),(c,d) in zip(pts,pts[1:]):
-        t=max(0,min(1,((x-a)*(c-a)+(n-b)*(d-b))/((c-a)**2+(d-b)**2)))
-        out=min(out,math.hypot(x-a-t*(c-a),n-b-t*(d-b)))
-    return out
-creek2=[(x,n) for x,n,h in cp]
-for x0 in range(101,256,7):
-    for n0 in range(-24,147,7):
-        x=x0+rng.uniform(-3,3); n=n0+rng.uniform(-3,3)
-        if x > 249: continue
-        # An irregular, rounded woodland edge rather than a grid boundary.
-        edge=((x-183)/84)**2+((n-61)/90)**2
-        if edge > rng.uniform(.84,1.16): continue
-        if distance_to_path(x,n,pts+[(217,79)])<4.5 or distance_to_path(x,n,creek2)<4: continue
-        if math.hypot(x-220,n-79)<12: continue
-        # soften edges around trail and creek; preserve open field
-        if rng.random()<.15: continue
-        h=rng.uniform(7,13); r=rng.uniform(5.4,8.5)
-        box(woods,x,n,h*.29,.38,.38,h*.58,"Bark")
-        mesh(woods,P(x,n,h*.73),(r,h*.62,r),rng.choice(["Leaf","LeafLight","LeafDark"]),"SphereMesh")
-        mesh(woods,P(x+r*.23,n,h*.73),(r*.64,h*.45,r*.66),"Leaf","SphereMesh")
-# A few soft clusters beyond the field and behind the flowering tree.
-for x,n,h,r in [(82,23,7,5),(86,32,9,6),(87,5,7,5),
-                 (17,43,8,6),(24,47,10,7),(33,44,8,6),
-                 (48,47,9,6),(55,44,7,5),(67,46,10,7),(76,44,8,6),
-                 (86,48,9,6),(94,44,7,5)]:
-    box(woods,x,n,h*.29,.38,.38,h*.58,"Bark")
-    mesh(woods,P(x,n,h*.73),(r,h*.62,r),rng.choice(["Leaf","LeafLight","LeafDark"]),"SphereMesh")
-# lakeshore trees away from road and water
-shore=group("ShoreTrees")
-for i in range(45):
-    a=rng.uniform(0,2*math.pi)
-    x=-112+math.cos(a)*rng.uniform(49,58); n=math.sin(a)*rng.uniform(47,57)
-    if distance_to_path(x,n,drive)<7: continue
-    box(shore,x,n,1.3,.3,.3,2.6,"Bark")
-    mesh(shore,P(x,n,4.2),(4,4.8,4),rng.choice(["Leaf","LeafLight"]),"SphereMesh")
 (root/"layout/survey.tscn").write_text('\n'.join(lines)+'\n')
 # Level composition and camera positions. Camera local -Z points toward target.
 def cross(a,b): return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
@@ -246,13 +211,16 @@ def norm(a):
 def camera_rotation(pos, target):
     z = norm(tuple(pos[i] - target[i] for i in range(3)))
     return fmt((-math.asin(z[1]), math.atan2(z[0], z[2]), 0))
-s=['[gd_scene load_steps=4 format=3]',
+s=['[gd_scene load_steps=6 format=3]',
 '[ext_resource type="PackedScene" path="res://levels/act_i/terrain.tscn" id="1_terrain"]',
 '[ext_resource type="PackedScene" path="res://levels/act_i/layout/survey.tscn" id="2_survey"]',
-'[sub_resource type="Environment" id="Env"]\nbackground_mode = 1\nbackground_color = Color(0.72, 0.80, 0.73, 1)\nambient_light_source = 2\nambient_light_color = Color(0.88, 0.92, 0.82, 1)\nambient_light_energy = 0.85',
+'[ext_resource type="PackedScene" path="res://levels/act_i/layout/woodland.tscn" id="3_woodland"]',
+'[sub_resource type="Environment" id="Env"]\nbackground_mode = 1\nbackground_color = Color(0.72, 0.80, 0.73, 1)\nambient_light_source = 2\nambient_light_color = Color(0.88, 0.92, 0.82, 1)\nambient_light_energy = 0.85\nfog_enabled = true\nfog_light_color = Color(0.66, 0.77, 0.76, 1)\nfog_density = 0.0035',
+'[sub_resource type="Environment" id="ReviewEnv"]\nbackground_mode = 1\nbackground_color = Color(0.72, 0.80, 0.73, 1)\nambient_light_source = 2\nambient_light_color = Color(0.88, 0.92, 0.82, 1)\nambient_light_energy = 0.85',
 '[node name="ActI" type="Node3D"]',
 '[node name="Terrain" parent="." instance=ExtResource("1_terrain")]',
 '[node name="Survey" parent="." instance=ExtResource("2_survey")]',
+'[node name="NaturalBoundaries" parent="." instance=ExtResource("3_woodland")]',
 '[node name="Environment" type="WorldEnvironment" parent="."]\nenvironment = SubResource("Env")',
 '[node name="Sun" type="DirectionalLight3D" parent="."]\nrotation = Vector3(-0.88, -0.65, 0)\nlight_color = Color(1, 0.89, 0.73, 1)\nlight_energy = 1.15\nshadow_enabled = true\ndirectional_shadow_max_distance = 650.0']
 for name,pos,target,size,current in [
@@ -260,6 +228,6 @@ for name,pos,target,size,current in [
 ("StreetReview",(-26,48,57),(-10,0,0),45,False),
 ("FieldReview",(95,61,73),(40,0,-13),76,False),
 ("WoodlandReview",(248,88,12),(173,0,-48),100,False)]:
-    s.append(f'[node name="{name}" type="Camera3D" parent="."]\nposition = {fmt(pos)}\nrotation = {camera_rotation(pos,target)}\nprojection = 1\nsize = {size}.0\ncurrent = {str(current).lower()}')
+    s.append(f'[node name="{name}" type="Camera3D" parent="."]\nposition = {fmt(pos)}\nrotation = {camera_rotation(pos,target)}\nenvironment = SubResource("ReviewEnv")\nprojection = 1\nsize = {size}.0\ncurrent = {str(current).lower()}')
 s.append('[node name="WindowReview" type="Camera3D" parent="."]\nposition = Vector3(4.2, 4.25, -2)\nrotation = Vector3(0, -1.62316, 0)\nkeep_aspect = 0\nfov = 56.0\ncurrent = false')
 (root/"act_i.tscn").write_text('\n\n'.join(s)+'\n')

@@ -24,6 +24,15 @@ const SHOTS := {
 	"13_log_volume_iii": [Vector3(113, 0, 1.15), Vector3(115, 2, 0.55), 65.0],
 	"14_bank_contact": [Vector3(214.2, 78.2, 0.15), Vector3(215.8, 79, -1.42), 80.0],
 }
+# Woodland marks use survey east and north. Eye height follows the loaded
+# terrain so the same marks remain usable after a sculpt. Pitch is upward.
+const WOODLAND_SHOTS := {
+	"15_bend_south": [Vector2(122, 15), Vector2(145, 23), 4.0, 70.0],
+	"16_bend_north": [Vector2(161, 49), Vector2(184, 66), 4.0, 70.0],
+	"17_south_edge": [Vector2(132, 22), Vector2(135, -20), 2.0, 75.0],
+	"18_landing_east": [Vector2(217, 79), Vector2(250, 79), 3.0, 75.0],
+	"19_woodland_reverse": [Vector2(198, 77), Vector2(176, 53), 4.0, 70.0],
+}
 
 
 func _initialize() -> void:
@@ -71,6 +80,24 @@ func _run() -> void:
 			if shot in ["03_arrival", "04_house"]:
 				var aspect: float = float(SIZES[size_name].x) / SIZES[size_name].y
 				camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(40.0)) * aspect / 1.5))
+			if not await _save(output, size_name, shot):
+				quit(2)
+				return
+		var terrain_data: Object = current_scene.get_node("Terrain").get("data")
+		for shot: String in WOODLAND_SHOTS:
+			var mark: Array = WOODLAND_SHOTS[shot]
+			var eye: Vector2 = mark[0]
+			var aim: Vector2 = mark[1]
+			var ground: float = terrain_data.call("get_height", Vector3(eye.x, 0, -eye.y))
+			if not is_finite(ground):
+				printerr("Missing terrain at woodland mark ", eye)
+				quit(2)
+				return
+			var origin := Vector3(eye.x, ground + 1.05, -eye.y)
+			var direction := Vector3(aim.x - eye.x, 0, eye.y - aim.y).normalized()
+			direction.y = tan(deg_to_rad(float(mark[2])))
+			camera.look_at_from_position(origin, origin + direction, Vector3.UP)
+			camera.fov = mark[3]
 			if not await _save(output, size_name, shot):
 				quit(2)
 				return

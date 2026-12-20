@@ -23,6 +23,7 @@ const TRAIL := [Vector2(84, -5), Vector2(101, -5), Vector2(115, 2),
 	Vector2(184, 66), Vector2(198, 77), Vector2(211, 79)]
 
 var _camera: Camera3D
+var _noise := FastNoiseLite.new()
 
 
 func _initialize() -> void:
@@ -30,6 +31,25 @@ func _initialize() -> void:
 
 
 func _build() -> void:
+	_noise.seed = 276
+	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_noise.frequency = 0.012
+	_noise.fractal_octaves = 3
+	var grid_path := ""
+	var grid_only := false
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--height-grid="):
+			grid_path = argument.trim_prefix("--height-grid=")
+		elif argument == "--height-grid-only":
+			grid_only = true
+	if not grid_path.is_empty():
+		if not grid_path.is_absolute_path() or not _write_height_grid(grid_path):
+			push_error("Cannot write height grid: " + grid_path)
+			quit(1)
+			return
+	if grid_only:
+		quit(0 if not grid_path.is_empty() else 1)
+		return
 	if not ClassDB.class_exists("Terrain3D") or not ClassDB.class_exists("Terrain3DRegion"):
 		push_error("Terrain3D is unavailable.")
 		quit(1)
@@ -148,21 +168,76 @@ func _nearest(p: Vector2, line: Array) -> Vector2:
 
 
 func _height(p: Vector2, creek: Vector2, drive: float, walk: float, trail: float) -> float:
-	# Low rolling ground outside the surveyed routes.
-	var h := 0.35 * sin(p.x * 0.035) * cos(p.y * 0.029) + 0.18 * sin(p.y * 0.065)
+	# Overlapping, winding ridges rise toward the edge of the survey. Their
+	# shared height field keeps the corners continuous.
+	var east := float(MIN_X + WIDTH - 1) - p.x
+	var west := p.x - float(MIN_X)
+	var north := float(-MIN_Z) - p.y
+	var south := p.y + float(MIN_Z + DEPTH - 1)
+	var west_ridge := 1.0 - smoothstep(14.0, 72.0 + 10.0 * sin(p.y * 0.033), west)
+	var east_ridge := 1.0 - smoothstep(14.0, 72.0 + 10.0 * cos(p.y * 0.037), east)
+	# Beyond the slip, keep a low basin before the distant rise so the
+	# landing looks into receding woodland. Feather it into the side ridges.
+	var landing_corridor := 1.0 - smoothstep(16.0, 65.0, absf(p.y - 79.0))
+	east_ridge = lerpf(east_ridge, 0.27 * (1.0 - smoothstep(0.0, 30.0, east)),
+		landing_corridor)
+	var north_ridge := 1.0 - smoothstep(16.0, 76.0 + 12.0 * sin(p.x * 0.028), north)
+	var south_ridge := 1.0 - smoothstep(16.0, 80.0 + 10.0 * cos(p.x * 0.031), south)
+	var ridge := 1.0 - (1.0 - west_ridge) * (1.0 - east_ridge) \
+		* (1.0 - north_ridge) * (1.0 - south_ridge)
+	var noise := _noise.get_noise_2d(p.x, p.y)
+	var hills := ridge * (19.0 + 5.0 * noise + 2.0 * sin(p.x * 0.046 + p.y * 0.039))
+	# Smaller, uneven rises and low trail banks break up the forest floor.
+	var floor_height := 1.0 + 1.35 * noise + 0.35 * sin(p.x * 0.063 + p.y * 0.044)
+	var bank := smoothstep(3.0, 10.0, trail) * (1.0 - smoothstep(17.0, 30.0, trail))
+	var h := floor_height + hills + bank * (0.8 + 0.55 * noise)
 	var home_field := Vector2(maxf(absf(p.x - 27.0) - 60.0, 0.0),
 		maxf(absf(p.y - 8.5) - 29.5, 0.0)).length()
-	h = lerpf(0.0, h, smoothstep(0.0, 8.0, home_field))
-	var route := minf(drive / 4.0, minf(walk / 1.2, trail / 1.5))
-	h = lerpf(0.0, h, smoothstep(1.0, 3.0, route))
+	h *= smoothstep(0.0, 26.0, home_field)
+	var route_distance := minf(drive, minf(walk, trail))
+	h *= smoothstep(3.5, 34.0, route_distance)
 	var q := Vector2((p.x + 112.0) / 46.0, p.y / 44.0).length()
+	h *= smoothstep(1.1, 1.65, q)
 	h = lerpf(-3.2, h, smoothstep(0.82, 1.13, q))
 	# Bed and banks rise gently from the lake to the wooded head.
 	var water := lerpf(-1.2, 0.8, creek.y)
 	var bed := water - 0.8 + 0.8 * smoothstep(1.0, 2.5, creek.x)
-	h = lerpf(bed, h, smoothstep(2.5, 6.0, creek.x))
+	h = lerpf(bed, h, smoothstep(2.5, maxf(6.0, 2.5 + absf(h - bed) * 3.0), creek.x))
 	# Preserve the measured straight bank and its landing.
-	var bank_x := smoothstep(207.0, 211.0, p.x) * (1.0 - smoothstep(220.0, 228.0, p.x))
+	var bank_x := smoothstep(207.0, 211.0, p.x) * (1.0 - smoothstep(220.0, 224.0, p.x))
 	var bank_z := 1.0 - smoothstep(3.0, 9.0, absf(p.y - 79.0))
 	var grade := -clampf(p.x - 211.0, 0.0, 6.0) / 3.0
-	return lerpf(h, grade, bank_x * bank_z)
+	h = lerpf(h, grade, bank_x * bank_z)
+	# Keep the clearing and seat contacts level beyond the slip. The distant
+	# rise has short eased ends and a near-constant, gentle middle grade.
+	var distance := clampf(p.x - 229.0, 0.0, 26.0)
+	var rise: float
+	if distance < 3.0:
+		rise = distance * distance / 6.0
+	elif distance > 23.0:
+		var remaining := 26.0 - distance
+		rise = 23.0 - remaining * remaining / 6.0
+	else:
+		rise = distance - 1.5
+	var clearing := -2.0 + 7.0 * rise / 23.0
+	var clearing_x := smoothstep(217.0, 219.0, p.x)
+	var clearing_z := 1.0 - smoothstep(3.0, 36.0, absf(p.y - 79.0))
+	return lerpf(h, clearing, clearing_x * clearing_z)
+
+
+## Raw little-endian float32, one metre per sample. Rows follow Godot +Z.
+func _write_height_grid(path: String) -> bool:
+	var values := PackedFloat32Array()
+	values.resize(WIDTH * DEPTH)
+	for iz in DEPTH:
+		for ix in WIDTH:
+			var p := Vector2(MIN_X + ix, -(MIN_Z + iz))
+			values[iz * WIDTH + ix] = _height(p, _nearest(p, CREEK),
+				_nearest(p, DRIVE).x, _nearest(p, WALK).x, _nearest(p, TRAIL).x)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_buffer(values.to_byte_array())
+	file.close()
+	print("Act I height grid: ", path, " ", WIDTH, "x", DEPTH)
+	return true
