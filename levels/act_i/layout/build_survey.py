@@ -9,10 +9,11 @@ mats={
 "Rose":"d6879e","RoseLight":"edabb8","Bark":"725440","Leaf":"537c48",
 "LeafLight":"729452","LeafDark":"446b44","White":"eee4c9","Fence":"6c775d",
 "Blue":"709da5","Clay":"c88d70","Lilac":"a795ad","Cream":"dfc797",
-"City":"a49b89","Gold":"d6ab65","Bank":"9c774e"}
+"City":"a49b89","Gold":"d6ab65","Bank":"9c774e",
+"Orange":"f18a2b","WingEdge":"82451f"}
 lines=[]
 def put(s): lines.append(s)
-put('[gd_scene load_steps=%d format=3]' % (1+len(mats)+4))
+put('[gd_scene load_steps=%d format=3]' % (1+len(mats)+5))
 for k,v in mats.items():
     rgb=[int(v[i:i+2],16)/255 for i in (0,2,4)]
     put(f'\n[sub_resource type="StandardMaterial3D" id="M{k}"]\nalbedo_color = Color({rgb[0]:.4f}, {rgb[1]:.4f}, {rgb[2]:.4f}, 1)\nroughness = 0.85')
@@ -22,6 +23,7 @@ for typ,props in {
 "CylinderMesh":"top_radius = 0.5\nbottom_radius = 0.5\nheight = 1.0\nradial_segments = 32",
 "PrismMesh":"size = Vector3(1, 1, 1)"}.items():
     put(f'\n[sub_resource type="{typ}" id="{typ}"]\n{props}')
+put('\n[sub_resource type="CylinderShape3D" id="LogShape"]\nradius = 0.6\nheight = 5.0')
 # Mesh material is overridden per instance.
 put('\n[node name="Survey" type="Node3D"]')
 offset={}
@@ -180,11 +182,24 @@ trail=group("Trail")
 pts=[(84,-5),(101,-5),(115,2),(122,15),(132,22),(145,23),(151,38),(161,49),(176,53),(184,66),(198,77),(211,79)]
 line(trail,[(x,n,.09) for x,n in pts],1.8,.12,"Trail")
 log=group("Log",P(115,2,0))
-mesh(log,P(115,2,.28),(1.2,1.2,5),"Bark","CylinderMesh",rot=(math.pi/2,0,0))
+# CylinderMesh and CylinderShape3D both use the local Y axis.
+# Rotate the body so the trunk lies across the incoming trail.
+put(f'\n[node name="Trunk" type="StaticBody3D" parent="{log}"]\nposition = Vector3(0, 0.1, 0)\nrotation = Vector3(0, {math.atan2(7,14):.5f}, 0)')
+put(f'\n[node name="Bark" type="MeshInstance3D" parent="{log}/Trunk"]\nrotation = Vector3({math.pi/2:.5f}, 0, 0)\nscale = Vector3(1.2, 5, 1.2)\nmesh = SubResource("CylinderMesh")\nmaterial_override = SubResource("MBark")')
+put(f'\n[node name="Collision" type="CollisionShape3D" parent="{log}/Trunk"]\nrotation = Vector3({math.pi/2:.5f}, 0, 0)\nshape = SubResource("LogShape")')
+# A stationary orange stand-in marks the invitation in the survey.
+butterfly=group("InvitationButterfly",P(65,-5,1.35))
+mesh(butterfly,P(65,-5,1.35),(.055,.07,.26),"WingEdge","SphereMesh")
+for side in (-1,1):
+    mesh(butterfly,P(65+side*.15,-5,1.39),(.28,.045,.31),"WingEdge","SphereMesh",rot=(0,0,side*.36))
+    mesh(butterfly,P(65+side*.15,-5,1.41),(.23,.045,.26),"Orange","SphereMesh",rot=(0,0,side*.36))
 bank=group("Bank",P(211,79,0))
 seg(bank,(211,79,.02),(217,79,-1.98),2.1,.18,"Bank")
 # landmark markers indicate grip and landing
-box(bank,215.8,79,-1.35,.22,1.5,.2,"Bark")
+mesh(bank,P(215.8,79,-1.58),(.30,1.5,.30),"Bark","CylinderMesh",rot=(math.pi/2,0,0))
+# Knot and loose ribbon tip remain attached at the surveyed grip.
+mesh(bank,P(215.8,79,-1.42),(.16,.13,.16),"Rose","SphereMesh")
+box(bank,215.75,78.92,-1.45,.085,.06,.06,"RoseLight")
 woods=group("Woodland")
 def distance_to_path(x,n,pts):
     out=1e9
@@ -209,7 +224,7 @@ for x0 in range(101,256,7):
         mesh(woods,P(x,n,h*.73),(r,h*.62,r),rng.choice(["Leaf","LeafLight","LeafDark"]),"SphereMesh")
         mesh(woods,P(x+r*.23,n,h*.73),(r*.64,h*.45,r*.66),"Leaf","SphereMesh")
 # A few soft clusters beyond the field and behind the flowering tree.
-for x,n,h,r in [(75,5,7,5),(81,9,9,6),(87,5,7,5),
+for x,n,h,r in [(82,23,7,5),(86,32,9,6),(87,5,7,5),
                  (17,43,8,6),(24,47,10,7),(33,44,8,6),
                  (48,47,9,6),(55,44,7,5),(67,46,10,7),(76,44,8,6),
                  (86,48,9,6),(94,44,7,5)]:
@@ -234,7 +249,7 @@ def camera_rotation(pos, target):
 s=['[gd_scene load_steps=4 format=3]',
 '[ext_resource type="PackedScene" path="res://levels/act_i/terrain.tscn" id="1_terrain"]',
 '[ext_resource type="PackedScene" path="res://levels/act_i/layout/survey.tscn" id="2_survey"]',
-'[sub_resource type="Environment" id="Env"]\nbackground_mode = 1\nbackground_color = Color(0.72, 0.80, 0.73, 1)\nambient_light_source = 3\nambient_light_color = Color(0.88, 0.92, 0.82, 1)\nambient_light_energy = 0.65',
+'[sub_resource type="Environment" id="Env"]\nbackground_mode = 1\nbackground_color = Color(0.72, 0.80, 0.73, 1)\nambient_light_source = 2\nambient_light_color = Color(0.88, 0.92, 0.82, 1)\nambient_light_energy = 0.85',
 '[node name="ActI" type="Node3D"]',
 '[node name="Terrain" parent="." instance=ExtResource("1_terrain")]',
 '[node name="Survey" parent="." instance=ExtResource("2_survey")]',
