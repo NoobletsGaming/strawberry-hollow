@@ -48,6 +48,7 @@ const CUT_PUSH_SECONDS := 0.20
 const CUT_COOLDOWN_SECONDS := 0.34
 const CUT_PLANT_WEIGHT := 0.64
 const CUT_PUSH_WEIGHT := 0.36
+const CUT_RELEASE_SECONDS := 0.06
 const UAL_PELVIS_LIFT_M := 0.064
 const UAL_MAX_RATE := 2.0
 const NATIVE_RUN_CYCLE_METRES := 1.52448
@@ -260,6 +261,8 @@ var _rest_seconds := 1.0
 var _cut_elapsed := 0.0
 var _cut_cooldown := 0.0
 var _cut_overlay_nodes: Dictionary = {}
+var _cut_release_weights: Dictionary = {}
+var _cut_release_elapsed := 0.0
 var cut_accent_side: StringName = &""
 var cut_accent_stage: StringName = &""
 var cut_accent_serial := 0
@@ -552,9 +555,10 @@ func _on_motion_updated(state: ShCharacterSnapshot) -> void:
 		_advance_animation_tree(delta)
 		return
 	_resolved_speed = state.speed
-	_set_locomotion_parameters(
-		state.speed, delta if state.grounded else 0.0, state.local_intent.length_squared() > 0.0025
-	)
+	# The outgoing gait remains visible during the jump crossfade. Keep its
+	# last grounded weights until the character lands, as with stride phase.
+	if state.grounded and not state.just_jumped:
+		_set_locomotion_parameters(state.speed, delta, state.local_intent.length_squared() > 0.0025)
 	_set_direction(direction, _stride_state.phase_total, state.speed)
 	_set_phase(_stride_state.phase)
 	if _ground_foot_sensor != null and _pose_modifier != null and _skeleton != null:
@@ -1143,6 +1147,7 @@ func _update_cut_accent(
 	state: ShCharacterSnapshot, intent: Vector3, delta: float
 ) -> void:
 	_cut_cooldown = maxf(_cut_cooldown - delta, 0.0)
+	_update_cut_release(delta)
 	if not state.grounded or state.sliding or state.rolling or _balance_pose_active \
 			or not _hang_pose_mode.is_empty() or not _swing_pose_mode.is_empty() \
 			or _aerial_flip_active or intent.length() < 0.05:
@@ -1154,7 +1159,7 @@ func _update_cut_accent(
 		and _previous_world_velocity.normalized().dot(heading) < CUT_TRAVEL_DOT
 	if not cut_accent_stage.is_empty():
 		if redirect or state.speed < 0.001:
-			_abort_cut_overlays()
+			_abort_cut_overlays(true)
 			return
 		_cut_elapsed += delta
 		if _cut_elapsed >= CUT_PLANT_SECONDS + CUT_PUSH_SECONDS:
@@ -1200,14 +1205,51 @@ func _sample_cut_pose(action: String, progress: float, strength: float) -> void:
 		animation_tree.set(path + "Seek/seek_request", progress * float(_clip_lengths[key]))
 
 
-func _abort_cut_overlays() -> void:
+func _abort_cut_overlays(smooth_release := false) -> void:
+	if not smooth_release:
+		for key: StringName in _cut_release_weights:
+			var path: String = _cut_overlay_nodes[key]
+			animation_tree.set(path + "Blend/blend_amount", 0.0)
+		_cut_release_weights.clear()
 	if cut_accent_side.is_empty():
 		return
-	_sample_cut_pose("Plant", 0.0, 0.0)
-	_sample_cut_pose("Push", 0.0, 0.0)
+	if smooth_release:
+		# Hold the sampled poses while their weights fall away. A second
+		# redirect can arrive at the peak of the first plant.
+		_cut_release_weights.clear()
+		_cut_release_elapsed = 0.0
+		for action in ["Plant", "Push"]:
+			var key := StringName(action + "_" + String(cut_accent_side))
+			var path: String = _cut_overlay_nodes[key]
+			var weight := float(animation_tree.get(path + "Blend/blend_amount"))
+			if weight > 0.0:
+				var progress := clampf(_cut_elapsed / (CUT_PLANT_SECONDS * 1.5), 0.0, 1.0) \
+					if action == "Plant" else clampf((_cut_elapsed - CUT_PLANT_SECONDS) / CUT_PUSH_SECONDS, 0.0, 1.0)
+				_cut_release_weights[key] = {
+					"weight": weight, "seek": progress * float(_clip_lengths[key])
+				}
+				animation_tree.set(path + "Seek/seek_request", float(_cut_release_weights[key]["seek"]))
+	else:
+		_sample_cut_pose("Plant", 0.0, 0.0)
+		_sample_cut_pose("Push", 0.0, 0.0)
 	cut_accent_stage = &""
 	cut_accent_side = &""
 	_cut_elapsed = 0.0
+
+
+func _update_cut_release(delta: float) -> void:
+	if _cut_release_weights.is_empty():
+		return
+	_cut_release_elapsed += delta
+	var remaining := 1.0 - smoothstep(0.0, CUT_RELEASE_SECONDS, _cut_release_elapsed)
+	for key: StringName in _cut_release_weights:
+		var path: String = _cut_overlay_nodes[key]
+		var sample: Dictionary = _cut_release_weights[key]
+		animation_tree.set(path + "Blend/blend_amount", float(sample["weight"]) * remaining)
+		if remaining > 0.0:
+			animation_tree.set(path + "Seek/seek_request", float(sample["seek"]))
+	if remaining <= 0.0:
+		_cut_release_weights.clear()
 
 
 func _should_interrupt_action(

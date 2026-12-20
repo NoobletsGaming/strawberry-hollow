@@ -279,6 +279,14 @@ func _run() -> void:
 	_check(playback.get_current_node() == &"Slide", "active slide snapshot selects the embedded slide")
 	await _settle_animation(character, ShCharacterSnapshot.new(true, 1.8, 0.0, Vector3.FORWARD))
 	_check(playback.get_current_node() == &"Locomotion", "slide release interrupts the slide pose")
+	var takeoff_gait_speed := presenter._gait_speed
+	var takeoff_walk_jog := float(animation_tree.get("parameters/Locomotion/WalkJog/blend_amount"))
+	character.motion_updated.emit(ShCharacterSnapshot.new(
+		false, 3.2, 5.2, Vector3.FORWARD, false, false, false,
+		Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0.0, 0.0, true
+	))
+	_check(is_equal_approx(presenter._gait_speed, takeoff_gait_speed), "takeoff retains outgoing gait speed")
+	_check(is_equal_approx(float(animation_tree.get("parameters/Locomotion/WalkJog/blend_amount")), takeoff_walk_jog), "takeoff retains outgoing gait blend")
 	await _settle_animation(character, ShCharacterSnapshot.new(false, 0.0, 5.5, Vector3.FORWARD))
 	_check(playback.get_current_node() == &"JumpStart", "rising motion selects the jump start clip")
 	await _settle_animation(character, ShCharacterSnapshot.new(false, 0.0, -0.5, Vector3.FORWARD))
@@ -675,6 +683,36 @@ func _check_cut_accents_and_push(
 			phase_monotonic = phase_monotonic and total + EPSILON >= last_total
 			last_total = total
 		_check(presenter.cut_accent_stage.is_empty(), "interrupted cut accents clear after their short blend")
+
+	# A second redirect at peak plant releases the sampled pose over several
+	# ticks, while the new input is accepted immediately.
+	for reset_during_release: bool in [false, true]:
+		character.reset_to(Transform3D.IDENTITY)
+		for _tick in 46:
+			character.motion_updated.emit(_moving_snapshot(1.8, FORWARD))
+		character.motion_updated.emit(_moving_snapshot(1.8, BACKWARD))
+		for _tick in 3:
+			character.motion_updated.emit(_moving_snapshot(1.8, BACKWARD))
+		var release_side := presenter.cut_accent_side
+		var release_path := "parameters/Locomotion/CutPlant%sBlend/blend_amount" % release_side
+		var before_release := float(presenter.animation_tree.get(release_path))
+		_check(before_release > 0.2, "interrupted cut reaches a visible plant")
+		character.motion_updated.emit(_moving_snapshot(1.8, RIGHT))
+		_check(presenter.cut_accent_stage.is_empty(), "redirect clears the active cut immediately")
+		_check(is_equal_approx(float(presenter.animation_tree.get(release_path)), before_release),
+			"redirect retains the outgoing plant on the interruption tick")
+		if reset_during_release:
+			character.reset_to(Transform3D.IDENTITY)
+			_check(is_zero_approx(float(presenter.animation_tree.get(release_path)))
+				and presenter._cut_release_weights.is_empty(), "reset clears outgoing cut weights")
+		else:
+			character.motion_updated.emit(_moving_snapshot(1.8, RIGHT))
+			var fading := float(presenter.animation_tree.get(release_path))
+			_check(fading > 0.0 and fading < before_release, "outgoing plant fades on the next tick")
+			for _tick in 5:
+				character.motion_updated.emit(_moving_snapshot(1.8, RIGHT))
+			_check(is_zero_approx(float(presenter.animation_tree.get(release_path)))
+				and presenter._cut_release_weights.is_empty(), "outgoing plant fully releases")
 
 	_check(phase_monotonic, "cut accents and sustained turns never reset continuous foot phase")
 	_check(
