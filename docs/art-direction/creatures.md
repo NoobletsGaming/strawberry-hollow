@@ -4,7 +4,7 @@
 
 From the gameplay camera, a creature should be easy to distinguish by its body silhouette, face, and pose. Use motion to distinguish hovering, walking, and resting. At close range, use material marks and soft surface detail to reinforce its shape. Preserve that order of attention at landscape-touch size.
 
-Pip is the fairy and rigging anchor for this pilot. Use [Pip’s editable source](https://github.com/NoobletsGaming/source-art/blob/main/resources/characters/pip/PipFairy.blend) to review the fairy proportions, face, dress, and wings beside the [playable Chibi](../../features/runner/chibi_runner.tscn). Develop insect silhouettes against species-specific references. For the proposed Bug Groomer encounter, judge the bee’s silhouette and fuzz with a working model at the close interaction distance.
+Pip is the fairy and rigging anchor for the First Steps pilot. Use [Pip’s editable source](https://github.com/NoobletsGaming/source-art/blob/main/resources/characters/pip/PipFairy.blend) to review the fairy proportions, face, dress, and wings beside the [playable Chibi](../../features/runner/chibi_runner.tscn). Develop insect silhouettes against species-specific references. For the proposed Bug Groomer encounter, judge the bee’s silhouette and fuzz with a working model at the close interaction distance.
 
 ## Silhouette and material
 
@@ -15,9 +15,11 @@ Pip is the fairy and rigging anchor for this pilot. Use [Pip’s editable source
 
 ## Blender and rig conventions
 
-Verify the source dimensions, origin, forward axis, armature, and action ranges. Pip’s source uses `scale_length = 0.01` and a ground-level origin. The Blender 5.3 exporter retained the authored centimeter coordinates. Scaling the armature object alone caused a second scale on the skinned mesh while animation channels kept their authored values.
+Verify the source dimensions, origin, forward axis, armature, and action ranges. The legacy Pip source uses `scale_length = 0.01` and a ground-level origin. Its existing Godot visual child applies `0.01` to the mesh and rig together. Check the imported +Z front and the actor’s −Z front before applying the legacy 180° yaw.
 
-For Pip’s round-trip preview, export the armature, skin, materials, and named actions to GLB at the source coordinates. Place the imported scene beneath a `0.01` visual child. Keep the actor root at meter scale for placement and physics. Apply a 180° yaw to align the imported `+Z` front with a `-Z`-forward actor. Recheck posed bounds whenever the unit conversion changes.
+For Act I, Chibi stands 5 cm and Pip 4 cm. Measure neutral soles to crown on a common plane, excluding ornaments and wings. Record the raw landmark length and the unit conversion, then calculate the remaining fit factor for 0.04 m. Apply the fit consistently to mesh, rig, attachments and movement. A posed bounding box includes wings and hair and cannot establish standing height. Verify contacts and eyelines in the actual scene.
+
+Use the approved K1 appearance with plum curls, a left blossom, yellow petals and four leaf wings. Spider B has two eyes and eight short rounded paws. Reserve C for a future optional appearance. Check motion and web imagery with sensitive players before claiming an accessibility benefit.
 
 Pip’s nine-bone rig uses `root`, `body`, `head`, `arm_l`, `arm_r`, `wing_l`, `wing_r`, `leg_l`, and `leg_r`. Export both named actions, `Anim_Pip_HoverWave` (frames 1–61 at 24 fps) and `Anim_Pip_Celebrate` (frames 1–49). The eight source material slots use color factors and export without image textures. Recheck linked images and packed resources when the source changes.
 

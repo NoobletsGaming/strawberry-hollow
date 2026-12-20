@@ -1,5 +1,7 @@
 # Working on Chibi
 
+For Act I planning and production, read [the production handoff](docs/references/act-i-production.md) before dispatching work.
+
 ## Work one issue per worktree
 
 1. Start with the user’s target and its GitHub issue. Read this file and inspect the current scenes, scripts, project settings, and assets relevant to the request. Read the issue’s prerequisites, acceptance checks and latest comments.
