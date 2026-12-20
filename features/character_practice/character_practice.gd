@@ -107,12 +107,19 @@ func _input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _blocks_pause_input():
+			return
 		if is_instance_valid(_expressions) and (bool(_expressions.call("handle_expression_system_back")) \
 				or bool(_expressions.call("is_system_back_guarded"))):
 			return
 		if not _game_paused:
 			pause_game()
 		get_viewport().set_input_as_handled()
+
+
+## Hosted courses can reserve Back for a modal surface.
+func _blocks_pause_input() -> bool:
+	return false
 
 
 func toggle_pause() -> void:

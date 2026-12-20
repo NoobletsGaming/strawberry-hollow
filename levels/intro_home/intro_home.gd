@@ -5,26 +5,8 @@ extends Node3D
 const HomeShell := preload("res://levels/intro_home/home_shell.gd")
 const AdaptivePlayer := preload("res://features/character/chibi_player.tscn")
 const HUD := preload("res://ui/hud/touch_controls.gd")
-const ITEMS: Array[BuildItemDef] = [
-	preload("res://features/building/items/writing_desk/writing_desk.tres"),
-	preload("res://features/building/items/milking_stool/milking_stool.tres"),
-	preload("res://features/building/items/garden_bench/garden_bench.tres"),
-	preload("res://features/building/items/cubby_cabinet/cubby_cabinet.tres"),
-	preload("res://features/building/items/moving_crate/moving_crate.tres"),
-	preload("res://features/building/items/cloth_book/cloth_book.tres"),
-	preload("res://features/building/items/bentwood_tray/bentwood_tray.tres"),
-	preload("res://features/building/items/enamel_mug/enamel_mug.tres"),
-	preload("res://features/building/items/daisy_vase/daisy_vase.tres"),
-	preload("res://features/building/items/mushroom_lamp/mushroom_lamp.tres"),
-	preload("res://features/building/items/framed_keepsake/framed_keepsake.tres"),
-	preload("res://features/building/items/braided_rug/braided_rug.tres"),
-	preload("res://features/building/items/picnic_cushion/picnic_cushion.tres"),
-	preload("res://features/building/items/potted_strawberry/potted_strawberry.tres"),
-	preload("res://features/building/items/watering_can/watering_can.tres"),
-	preload("res://features/building/items/planter_box/planter_box.tres"),
-	preload("res://features/building/items/daisy_plug/daisy_plug.tres"),
-	preload("res://features/building/items/lavender_plug/lavender_plug.tres"),
-]
+const Catalog := preload("res://features/building/build_catalog.gd")
+const ITEMS := Catalog.ITEMS
 
 const SPAWN := Vector3(0.0, 0.02, -2.35)
 const DESK_AT := Vector2(1.55, -4.05)
@@ -73,6 +55,7 @@ func _ready() -> void:
 	world_session = LivingWorld.open(self, &"intro", interest, true)
 	_touch_hud = $TouchControlsHUD
 	_touch_hud.bind_adaptive_player(player)
+	_touch_hud.bind_developer_build_entry(enter_developer_build)
 	player.chibi.collision_mask |= HomeShell.BOUNDARY_LAYER
 	# The plot barrier blocks the body but must never become a traversal lip.
 	var traversal := player.chibi.get_node("TraversalController") as ShTraversalController
@@ -215,3 +198,11 @@ func _guard_traversal(kind: ShTraversalOffer.Kind, offer: ShTraversalOffer,
 			if flat.distance_to(Geometry2D.get_closest_point_to_segment(flat, a, b)) < 0.32:
 				traversal.cancel_traversal(&"outside_plot")
 				return
+
+
+## The console uses the same room, saved layout and protected areas as the sign.
+func enter_developer_build() -> ShConsoleResult:
+	if not is_node_ready() or not is_instance_valid(build_view) or build_view.active:
+		return ShConsoleResult.failure("Arrange is unavailable right now.")
+	build_view.enter()
+	return ShConsoleResult.success("Arrange opened.") if build_view.active else ShConsoleResult.failure("No gameplay camera is available.")

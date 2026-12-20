@@ -35,6 +35,7 @@ var touch_visible := false
 var menu_open := false
 
 ## The Strawberry tab asked to open (true) or close (false) LAN hosting.
+signal console_open_changed(open: bool)
 signal lan_hosting_requested(open: bool)
 signal lan_change_region_requested
 signal lan_transfer_response_requested(follow: bool)
@@ -55,8 +56,10 @@ var _console_session: Node
 var _console_hud: Control
 var _console_touch_button: Button
 var _world_designer_entry := Callable()
+var _developer_build_entry := Callable()
 var _world_authoring_permission := Callable()
 var _world_authoring_command := Callable()
+var _console_only := false
 var _console_open := false
 var _console_prior_focus: Control
 var _console_prior_mouse_mode := Input.MOUSE_MODE_CAPTURED
@@ -118,7 +121,6 @@ func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_presentation_clock = get_node_or_null(^"/root/WorldClock")
-	_notify_presentation_multiplayer_state()
 	_system_back_guard = Timer.new()
 	_system_back_guard.one_shot = true
 	_system_back_guard.ignore_time_scale = true
@@ -165,7 +167,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_presentation_clock) \
+	if not _console_only and is_instance_valid(_presentation_clock) \
 			and _presentation_clock.has_method("set_presentation_multiplayer_active"):
 		_presentation_clock.call("set_presentation_multiplayer_active", false)
 	_presentation_clock = null
@@ -202,6 +204,33 @@ func bind_adaptive_player(player: ChibiPlayer, pickup: ChibiPickupAdapter = null
 	set_touch_visible(touch_visible)
 
 
+## Bind only the developer console to a player whose host owns the rest of the HUD.
+## The host forwards pause and network suppression through set_gameplay_input_suppressed.
+func bind_adaptive_console(player: ChibiPlayer, pickup: ChibiPickupAdapter = null) -> void:
+	if not is_instance_valid(player) or _console_only:
+		return
+	_console_only = true
+	var bridge := preload("res://features/character_adapters/chibi_hud_input.gd").new()
+	bridge.name = "ConsoleInput"
+	add_child(bridge)
+	bridge.bind_player(player, pickup)
+	chibi_input = bridge
+	setup_console(player)
+	_sync_visibility()
+
+
+func is_console_open() -> bool:
+	return _console_open
+
+
+func is_world_modal() -> bool:
+	return _world_modal
+
+
+func is_system_back_guarded() -> bool:
+	return is_instance_valid(_system_back_guard) and not _system_back_guard.is_stopped()
+
+
 ## The runner initializes this only after its expression director exists.
 func setup_expression_picker(player: Node) -> void:
 	if is_instance_valid(_expression_picker):
@@ -231,6 +260,8 @@ func setup_console(runner: Node) -> void:
 	_console_session.call("setup", self, runner)
 	if _world_designer_entry.is_valid():
 		_console_session.call("bind_world_designer_entry", _world_designer_entry)
+	if _developer_build_entry.is_valid():
+		_console_session.call("bind_developer_build_entry", _developer_build_entry)
 	if _world_authoring_permission.is_valid() and _world_authoring_command.is_valid():
 		_console_session.call("bind_world_authoring_commands",
 			_world_authoring_permission, _world_authoring_command)
@@ -254,6 +285,13 @@ func bind_world_designer_entry(entry: Callable) -> void:
 		_sync_visibility()
 
 
+## Bind the level's Arrange entry whether the console exists yet or not.
+func bind_developer_build_entry(entry: Callable) -> void:
+	_developer_build_entry = entry
+	if is_instance_valid(_console_session):
+		_console_session.call("bind_developer_build_entry", entry)
+
+
 ## Injects the authored-world command policy and dispatcher without making the
 ## gameplay HUD load Designer implementation files.
 func bind_world_authoring_commands(permission: Callable, command: Callable) -> void:
@@ -268,6 +306,8 @@ func is_solo_console_session() -> bool:
 
 
 func _notify_presentation_multiplayer_state() -> void:
+	if _console_only:
+		return
 	if is_instance_valid(_presentation_clock) \
 			and _presentation_clock.has_method("set_presentation_multiplayer_active"):
 		_presentation_clock.call("set_presentation_multiplayer_active", not is_solo_console_session())
@@ -332,6 +372,8 @@ func set_expression_picker_open(open: bool) -> void:
 
 
 func _notification(what: int) -> void:
+	if _console_only and what == NOTIFICATION_WM_GO_BACK_REQUEST and not _console_open and not _world_modal:
+		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if _lan_transfer_offer_is_visible():
 			_respond_to_lan_transfer_offer(false)
@@ -954,6 +996,20 @@ func _quit_to_main_menu() -> void:
 
 
 func _sync_visibility() -> void:
+	if _console_only:
+		_touch_root.hide()
+		_circles[Role.GEAR].hide()
+		_circles[Role.EXPRESSIONS].hide()
+		_hotbar_hud.hide()
+		_menu_root.hide()
+		if _pickup_feedback != null:
+			_pickup_feedback.set_enabled(false)
+		if _chunk_unavailable_alert != null:
+			_chunk_unavailable_alert.hide()
+		if _console_touch_button != null:
+			_console_touch_button.visible = (_mobile or touch_visible) and not _world_modal \
+				and not _gameplay_input_suppressed and not _console_open and _is_touch_console_available()
+		return
 	_circles[Role.GRIP].visible = chibi_input != null and chibi_input.has_method("has_touch_grip") \
 		and bool(chibi_input.call("has_touch_grip"))
 	_touch_root.visible = touch_visible and not menu_open and not _colony_network_waiting and not _console_open
@@ -1230,6 +1286,7 @@ func _open_console_editor(initial_text: String) -> void:
 		chibi_input.set_menu_open(true)
 	_sync_visibility()
 	_console_hud.call("open_editor", initial_text)
+	console_open_changed.emit(true)
 
 
 func _close_console_editor() -> void:
@@ -1255,6 +1312,7 @@ func _close_console_editor() -> void:
 			and restore_focus.focus_mode != Control.FOCUS_NONE:
 		restore_focus.grab_focus.call_deferred()
 	_sync_visibility()
+	console_open_changed.emit(false)
 
 
 func _on_console_submitted(line: String) -> void:
@@ -1264,6 +1322,23 @@ func _on_console_submitted(line: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _console_only:
+		if _world_modal:
+			return
+		if _console_open:
+			if event is InputEventScreenTouch or event is InputEventScreenDrag:
+				_journal_pointer.forward(get_viewport(), event)
+				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+				handle_console_system_back()
+				get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and _can_open_console_editor():
+			var initial_text := _console_open_text_for_key(event as InputEventKey)
+			if initial_text != "__not_console_key__":
+				_open_console_editor(initial_text)
+				get_viewport().set_input_as_handled()
+		return
 	if _world_modal:
 		return
 	var gamepad_pause: bool = event is InputEventJoypadButton \

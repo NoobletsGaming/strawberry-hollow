@@ -16,6 +16,7 @@ const ChibiWindAdapterScript := preload("res://features/character_adapters/chibi
 const ChibiWaterAdapterScript := preload("res://features/character_adapters/chibi_water_adapter.gd")
 const InventoryHotbarHUDScript := preload("res://ui/hud/inventory_hotbar_hud.gd")
 const PickupFeedbackScript := preload("res://ui/hud/pickup_feedback.gd")
+const DeveloperBuildScript := preload("res://features/building/developer_build.gd")
 
 const CAMERA_ARM_LENGTH := 2.3
 const CAMERA_FOV := 59.0
@@ -44,6 +45,8 @@ var _traversal_controller: Node
 var _adapter_hud_layer: CanvasLayer
 var _hotbar_hud: InventoryHotbarHUD
 var _pickup_feedback: PickupFeedback
+var _console_hud: TouchControlsHUD
+var _developer_build: Node
 
 
 func _init() -> void:
@@ -111,11 +114,32 @@ func initialize_gym_world() -> void:
 		lan.connect("hosting_state_changed", _on_hosting_state_changed)
 	_setup_character_adapters()
 	if is_instance_valid(gym_root):
+		_setup_developer_build()
+	if is_instance_valid(gym_root):
 		_environment = AdaptiveEnvironment.new()
 		_environment.name = "RooftopAdaptiveEnvironment"
 		add_child(_environment)
 		_environment.setup(self, player)
 	_setup_lan_session()
+
+
+func _setup_developer_build() -> void:
+	_console_hud = TouchControlsHUD.new()
+	_console_hud.name = "TouchControlsHUD"
+	add_child(_console_hud)
+	_console_hud.bind_adaptive_console(player, pickup_adapter)
+	_console_hud.set_touch_visible(_show_touch_controls)
+	_console_hud.console_open_changed.connect(func(_open: bool) -> void: refresh_local_controls())
+	_developer_build = DeveloperBuildScript.new()
+	_developer_build.name = "DeveloperBuild"
+	add_child(_developer_build)
+	_developer_build.call("setup", player, world_session, _console_hud)
+	_console_hud.bind_developer_build_entry(Callable(_developer_build, &"enter"))
+	var view: BuildView = _developer_build.get("build_view") as BuildView
+	if view != null:
+		view.entered.connect(refresh_local_controls)
+		view.exited.connect(refresh_local_controls)
+	refresh_local_controls()
 
 
 func _on_hosting_state_changed(_state: StringName, _reason: StringName) -> void:
@@ -144,6 +168,8 @@ func _setup_lan_session() -> void:
 
 func set_lan_journal_live(live: bool) -> void:
 	_lan_journal_live = live
+	if is_instance_valid(_console_hud):
+		_console_hud.set_lan_multiplayer_active(live)
 	if _game_paused and is_inside_tree():
 		get_tree().paused = _tree_was_paused if live else true
 
@@ -155,7 +181,14 @@ func set_lan_input_suppressed(suppressed: bool) -> void:
 
 func refresh_local_controls() -> void:
 	var covered := is_instance_valid(gym_root) and bool(gym_root.get("_adaptive_covered"))
-	var enabled := not (_lan_input_suppressed or _game_paused or covered)
+	var arranging := _is_arranging()
+	var available := not (_lan_input_suppressed or _game_paused or covered or arranging)
+	if is_instance_valid(_console_hud):
+		_console_hud.set_gameplay_input_suppressed(not available)
+	var console_open := is_instance_valid(_console_hud) and _console_hud.is_console_open()
+	var enabled := available and not console_open
+	if is_instance_valid(_expressions):
+		_expressions.call("set_gameplay_blocked", not enabled)
 	if is_instance_valid(player):
 		player.set_controls_enabled(enabled)
 	if is_instance_valid(touch_controls):
@@ -166,6 +199,13 @@ func refresh_local_controls() -> void:
 		_adapter_hud_layer.visible = enabled
 	if is_instance_valid(_pickup_feedback):
 		_pickup_feedback.set_touch_controls_visible(enabled and _show_touch_controls)
+
+
+func _is_arranging() -> bool:
+	if not is_instance_valid(_developer_build):
+		return false
+	var view := _developer_build.get("build_view") as BuildView
+	return view != null and view.active
 
 
 
@@ -287,7 +327,11 @@ func _is_actor_busy_for_carry() -> bool:
 
 
 func pause_game() -> void:
+	if _is_arranging():
+		return
 	super.pause_game()
+	if is_instance_valid(_console_hud):
+		_console_hud.set_gameplay_input_suppressed(true)
 	if _lan_journal_live and _game_paused:
 		get_tree().paused = _tree_was_paused
 	if is_instance_valid(pickup_adapter):
@@ -341,6 +385,8 @@ func return_to_atlas() -> void:
 func _toggle_journal_touch() -> void:
 	_show_touch_controls = not _show_touch_controls
 	_journal.set_hud_state(_show_touch_controls)
+	if is_instance_valid(_console_hud):
+		_console_hud.set_touch_visible(_show_touch_controls)
 	if is_instance_valid(_pickup_feedback):
 		_pickup_feedback.set_touch_controls_visible(_show_touch_controls and not _lan_input_suppressed)
 
@@ -396,6 +442,8 @@ func _build_pause_menu() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _blocks_pause_input():
+		return
 	if _game_paused and _journal != null:
 		if event is InputEventScreenTouch or event is InputEventScreenDrag:
 			if _journal.handle_map_raw_touch(event):
@@ -415,6 +463,11 @@ func _input(event: InputEvent) -> void:
 			_open_journal_page(Journal.Page.GEAR)
 			return
 	super._input(event)
+
+
+func _blocks_pause_input() -> bool:
+	return _is_arranging() or (is_instance_valid(_console_hud) and (
+		_console_hud.is_console_open() or _console_hud.is_system_back_guarded()))
 
 
 func _open_journal_page(page: int) -> void:

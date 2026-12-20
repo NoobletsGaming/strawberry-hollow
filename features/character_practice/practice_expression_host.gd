@@ -16,6 +16,7 @@ var _controls: CharacterPracticeTouchControls
 var _button: Button
 var _picker: Picker
 var _picker_open := false
+var _blocked := false
 var _touch_index := -1
 var _back_guard: Timer
 var _owns_quit_policy := false
@@ -70,7 +71,7 @@ func _process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_instance_valid(_button) or not _button.visible:
+	if is_gameplay_input_suppressed() or not is_instance_valid(_button) or not _button.visible:
 		return
 	var touch := event as InputEventScreenTouch
 	if touch == null or touch.device == InputEvent.DEVICE_ID_EMULATION:
@@ -95,7 +96,17 @@ func set_expression_picker_open(open: bool) -> void:
 		_restore_quit_policy_if_idle()
 	if is_instance_valid(_controls):
 		var touch_layout := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")
-		_controls.set_touch_enabled(touch_layout and not open and not menu_open)
+		_controls.set_touch_enabled(touch_layout and not open and not is_gameplay_input_suppressed())
+
+
+## Reserve expression input while another surface owns the controls.
+func set_gameplay_blocked(blocked: bool) -> void:
+	_blocked = blocked
+	if blocked:
+		if is_instance_valid(_picker) and _picker.is_open():
+			_picker.close_picker()
+		if is_instance_valid(_button):
+			_button.hide()
 
 
 func handle_expression_system_back() -> bool:
@@ -123,7 +134,7 @@ func _exit_tree() -> void:
 
 
 func is_gameplay_input_suppressed() -> bool:
-	if menu_open:
+	if _blocked or menu_open:
 		return true
 	if not is_instance_valid(_session):
 		return false

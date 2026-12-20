@@ -16,6 +16,7 @@ const DESIGNER_SELECTION_COLLISION_LAYER := 1 << 19
 const MAX_STAGE_CELLS := 64
 
 const RunnerLevelEntry := preload("res://features/world_loading/adaptive_world_entry.gd")
+const DeveloperBuild := preload("res://features/building/developer_build.gd")
 const SKY_SHADER: Shader = preload("res://features/sky/world_sky.gdshader")
 const WORLD_SKY_SCRIPT: Script = preload("res://features/sky/world_sky.gd")
 const INTERACTIVE_MEADOW_SCRIPT: Script = preload("res://features/vegetation/interactive_meadow/interactive_meadow.gd")
@@ -50,6 +51,7 @@ class AuthoringAuthority extends RefCounted:
 		actor_kind = kind
 
 var world_session: WorldSession
+var _developer_build: DeveloperBuild
 var runner: Node3D
 var plant_proximity_response: PlantProximityResponse
 var streamer: WorldChunkStreamer
@@ -381,11 +383,15 @@ func begin_playtest(prepared: Dictionary) -> bool:
 	_pre_playtest_runner_state = _capture_runner_state()
 	_playtest = starting_workspace
 	_set_active_workspace(_playtest.workspace)
+	if is_instance_valid(_developer_build):
+		_developer_build.begin_disposable_playtest()
 	_set_playtest_isolation(true)
 	if not _replace_rendered_snapshot(start_snapshot, playtest_assets):
 		_playtest.close()
 		_playtest = null
 		_set_active_workspace(_persistent_edits)
+		if is_instance_valid(_developer_build):
+			_developer_build.end_disposable_playtest()
 		_set_playtest_isolation(false)
 		_clear_playtest_restore_state()
 		return false
@@ -406,6 +412,8 @@ func reset_playtest() -> bool:
 		_replace_rendered_snapshot(previous, _asset_scenes)
 		return false
 	_set_active_workspace(_playtest.workspace)
+	if is_instance_valid(_developer_build):
+		_developer_build.reset_disposable_playtest()
 	authoring_context_changed.emit(authoring_context())
 	return true
 
@@ -421,6 +429,8 @@ func end_playtest() -> bool:
 	_playtest = null
 	finished.close()
 	_set_active_workspace(_persistent_edits)
+	if is_instance_valid(_developer_build):
+		_developer_build.end_disposable_playtest()
 	_set_playtest_isolation(false)
 	_restore_runner_state(_pre_playtest_runner_state)
 	_clear_playtest_restore_state()
@@ -1585,6 +1595,12 @@ func _publish_after_scene_swap() -> void:
 	terrain.set("clipmap_target", (runner as ChibiPlayer).camera)
 	world_session = LIVING_WORLD_SCRIPT.open(self, StringName(str(manifest.level_id)),
 		(runner as ChibiPlayer).chibi, true, _session_authoring_services())
+	_developer_build = DeveloperBuild.new()
+	_developer_build.name = "DeveloperBuild"
+	add_child(_developer_build)
+	_developer_build.setup(runner as ChibiPlayer, world_session, _runner_entry.hud)
+	if is_instance_valid(_runner_entry.hud):
+		_runner_entry.hud.bind_developer_build_entry(_developer_build.enter)
 	if is_instance_valid(world_sky):
 		world_sky.process_mode = Node.PROCESS_MODE_INHERIT
 		world_sky.call("bind_level", null, _runner_entry.input, _runner_entry.hud)
