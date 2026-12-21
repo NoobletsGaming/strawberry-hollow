@@ -30,6 +30,7 @@ func _run() -> void:
 	quiet.advance(10.0, true, Vector3.ZERO, false)
 	_check(is_zero_approx(quiet.seated_weight), "Standing elsewhere never seats the player")
 	quiet.advance(0.1, true, QUIET.REMOTE, false)
+	_check(quiet.can_use_remote(Vector3(-3.18, 0, -4.72)), "Original sofa-end approach can use the remote")
 	_check(not quiet.use_remote(QUIET.BEDROOM), "Remote cannot be picked up across the house")
 	_check(quiet.use_remote(QUIET.REMOTE), "Remote is optional and available nearby")
 	_check(not quiet.use_remote(QUIET.REMOTE), "Remote cannot be duplicated")

@@ -21,6 +21,8 @@ var shoes: Node3D
 var loose_shoe: Node3D
 var box_root: Node3D
 var flaps: Array[Node3D] = []
+var end_flaps: Array[Node3D] = []
+var peel: Node3D
 var goggles: Node3D
 var box_trainers: Node3D
 var box_scarf: Node3D
@@ -72,6 +74,10 @@ func reset() -> void:
 	if is_instance_valid(box_root):
 		for flap in flaps:
 			flap.rotation.z = 0
+		for flap: Node3D in end_flaps:
+			flap.rotation.x = 0
+		peel.visible = true
+		peel.rotation.x = 0
 		goggles.visible = true
 		goggles.position = Vector3(0.81, 3.32, -1.68)
 		goggles.rotation = Vector3.ZERO
@@ -164,6 +170,11 @@ func advance(delta: float, phase: StringName) -> void:
 		var u := smoothstep(0.65, 1.6, box_time)
 		flaps[0].rotation.z = u * 2.25
 		flaps[1].rotation.z = -u * 2.25
+		var ends := smoothstep(0.85, 1.75, box_time)
+		end_flaps[0].rotation.x = -ends * 1.95
+		end_flaps[1].rotation.x = ends * 1.95
+		peel.rotation.x = -smoothstep(0.18, 0.82, box_time) * 1.35
+		peel.visible = box_time < 0.85
 		var lift := smoothstep(1.9, 2.9, box_time) * (1.0 - smoothstep(3.65, 4.5, box_time))
 		var actor: Node3D = opening.runner
 		# The imported iris meshes sit at 0.83 m in the runner's local frame.
@@ -289,8 +300,10 @@ func _build_shoes() -> void:
 		var shoe := Node3D.new()
 		shoes.add_child(shoe)
 		shoe.position = Vector3(3.78 + i * 0.18, 0, -0.63)
-		_ball(shoe, Vector3(0, 0.075, 0), Vector3(0.16, 0.14, 0.30), Color("a77a58"))
-		_ball(shoe, Vector3(0, 0.035, 0), Vector3(0.16, 0.055, 0.30), Color("665343"))
+		_ball(shoe, Vector3(0, 0.028, 0), Vector3(0.16, 0.055, 0.30), Color("665343"))
+		_ball(shoe, Vector3(0, 0.069, -0.025), Vector3(0.15, 0.11, 0.25), Color("a77a58"))
+		_ball(shoe, Vector3(0, 0.087, 0.085), Vector3(0.095, 0.018, 0.095), Color("685343"))
+		_box(shoe, Vector3(0, 0.111, -0.035), Vector3(0.10, 0.014, 0.023), Color("d0a47b"))
 		if i == 1:
 			loose_shoe = shoe
 
@@ -300,11 +313,34 @@ func _build_box() -> void:
 	add_child(box_root)
 	var cardboard := Color("bd8955")
 	var light := Color("d5a466")
+	var edge := Color("99683d")
 	_box(box_root, Vector3(0.81, 3.03, -1.68), Vector3(0.43, 0.06, 0.65), cardboard)
 	for x in [0.605, 1.015]:
 		_box(box_root, Vector3(x, 3.24, -1.68), Vector3(0.02, 0.4, 0.65), cardboard)
 	for z in [-1.995, -1.365]:
 		_box(box_root, Vector3(0.81, 3.24, z), Vector3(0.41, 0.4, 0.02), cardboard)
+	# The drawing stays on the side panel as the lid opens.
+	_crayon(Vector2(-1.68, 3.20), Color("c44b3e"), [
+		[Vector2(-0.078, 0.030), Vector2(-0.053, 0.052), Vector2(-0.017, 0.044),
+		 Vector2(0.008, 0.048), Vector2(0.044, 0.039), Vector2(0.070, 0.012),
+		 Vector2(0.049, -0.032), Vector2(0.004, -0.072), Vector2(-0.025, -0.054),
+		 Vector2(-0.062, -0.015), Vector2(-0.078, 0.030)],
+		[Vector2(-0.062, 0.015), Vector2(-0.025, -0.030), Vector2(0.032, 0.026)],
+		[Vector2(-0.050, 0.031), Vector2(-0.013, 0.008), Vector2(0.047, 0.028)]
+	])
+	_crayon(Vector2(-1.68, 3.20), Color("627b39"), [
+		[Vector2(0, 0.044), Vector2(-0.047, 0.070), Vector2(-0.069, 0.066),
+		 Vector2(-0.029, 0.043), Vector2(0, 0.044), Vector2(-0.008, 0.094),
+		 Vector2(0.008, 0.101), Vector2(0.015, 0.057), Vector2(0.051, 0.079),
+		 Vector2(0.063, 0.075), Vector2(0.027, 0.045), Vector2(0, 0.044)]
+	])
+	_crayon(Vector2(-1.68, 3.20), Color("e8ac47"), [
+		[Vector2(-0.039, 0.014), Vector2(-0.033, 0.002)],
+		[Vector2(0.005, 0.024), Vector2(0.010, 0.010)],
+		[Vector2(0.043, 0.005), Vector2(0.035, -0.007)],
+		[Vector2(-0.020, -0.018), Vector2(-0.012, -0.030)],
+		[Vector2(0.012, -0.025), Vector2(0.008, -0.039)]
+	])
 	for i in 2:
 		var flap := Node3D.new()
 		box_root.add_child(flap)
@@ -312,24 +348,44 @@ func _build_box() -> void:
 		flaps.append(flap)
 		var side := 1.0 if i == 0 else -1.0
 		_box(flap, Vector3(side * 0.1075, 0, 0), Vector3(0.215, 0.022, 0.65), light)
-		# Tape and a child's strawberry drawing travel with the lid.
-		_box(flap, Vector3(side * 0.19, 0.013, 0), Vector3(0.045, 0.004, 0.65), Color("dec18c"))
-		if i == 1:
-			_ball(flap, Vector3(-0.10, 0.018, -0.14), Vector3(0.11, 0.009, 0.14), Color("bd5264"))
-			_ball(flap, Vector3(-0.10, 0.024, -0.20), Vector3(0.10, 0.009, 0.04), Color("608052"))
-	# Each item remains visible until the player takes it.
+		_box(flap, Vector3(side * 0.1075, -0.011, 0), Vector3(0.20, 0.003, 0.63), cardboard)
+		# A thin exposed edge catches light at the fold.
+		_box(flap, Vector3(side * 0.213, 0, 0), Vector3(0.004, 0.014, 0.63), edge)
+	for i in 2:
+		var flap := Node3D.new()
+		box_root.add_child(flap)
+		flap.position = Vector3(0.81, 3.425, -1.995 if i == 0 else -1.365)
+		end_flaps.append(flap)
+		var direction := 1.0 if i == 0 else -1.0
+		_box(flap, Vector3(0, 0, direction * 0.12), Vector3(0.39, 0.016, 0.24), cardboard)
+	peel = Node3D.new()
+	box_root.add_child(peel)
+	peel.position = Vector3(0.81, 3.455, -1.995)
+	_box(peel, Vector3(0, 0, 0.32), Vector3(0.065, 0.004, 0.64), Color("ddba82"))
+	_box(peel, Vector3(0, -0.046, 0.638), Vector3(0.065, 0.09, 0.004), Color("ddba82"))
+	# Torn tape ends remain on the carton after the centre strip is lifted.
+	_box(box_root, Vector3(0.81, 3.403, -1.352), Vector3(0.064, 0.07, 0.004), Color("d6b078"))
 	box_trainers = Node3D.new()
 	box_trainers.name = "PackedTrainers"
 	box_root.add_child(box_trainers)
 	for x in [0.70, 0.83]:
-		_ball(box_trainers, Vector3(x, 3.23, -1.79), Vector3(0.10, 0.12, 0.24), Color("f3a587"))
-		for z in [-1.82, -1.78]:
-			_box(box_trainers, Vector3(x, 3.285, z), Vector3(0.078, 0.012, 0.018), Color("ac92d2"))
+		_ball(box_trainers, Vector3(x, 3.17, -1.79), Vector3(0.105, 0.045, 0.25), Color("e3c29a"))
+		_ball(box_trainers, Vector3(x, 3.22, -1.79), Vector3(0.098, 0.115, 0.235), Color("f3a587"))
+		_ball(box_trainers, Vector3(x, 3.264, -1.708), Vector3(0.064, 0.025, 0.082), Color("b47a65"))
+		for z in [-1.83, -1.78]:
+			_box(box_trainers, Vector3(x, 3.27, z), Vector3(0.082, 0.009, 0.018), Color("ac92d2"))
+		for z in [-1.865, -1.84]:
+			_box(box_trainers, Vector3(x, 3.277, z), Vector3(0.05, 0.009, 0.008), Color("f4d8b1"))
 	box_scarf = Node3D.new()
 	box_scarf.name = "PackedScarf"
 	box_root.add_child(box_scarf)
-	_box(box_scarf, Vector3(0.81, 3.24, -1.49), Vector3(0.32, 0.09, 0.14), Color("dd8178"))
-	_ball(box_scarf, Vector3(0.89, 3.29, -1.49), Vector3(0.035, 0.008, 0.039), Color("ad4e55"))
+	for j in 3:
+		_box(box_scarf, Vector3(0.81, 3.18 + j * 0.027, -1.49), Vector3(0.32, 0.026, 0.14), Color("dd8178"))
+	for j in 7:
+		_box(box_scarf, Vector3(0.68 + j * 0.042, 3.18, -1.412), Vector3(0.016, 0.018, 0.048), Color("d27269"))
+	# A small closed notebook stays packed beneath the gear.
+	_box(box_root, Vector3(0.81, 3.092, -1.68), Vector3(0.33, 0.018, 0.51), Color("8d777d"))
+	_box(box_root, Vector3(0.81, 3.103, -1.68), Vector3(0.31, 0.008, 0.49), Color("e0cda9"))
 	goggles = Node3D.new()
 	box_root.add_child(goggles)
 	for x in [-0.065, 0.065]:
@@ -341,6 +397,27 @@ func _build_box() -> void:
 		_ball(goggles, Vector3(x, 0, 0), Vector3(0.083, 0.083, 0.018), Color("79aeb8"))
 	_box(goggles, Vector3.ZERO, Vector3(0.04, 0.025, 0.025), Color("da994d"))
 	goggles.position = Vector3(0.81, 3.32, -1.68)
+
+func _crayon(center: Vector2, color: Color, strokes: Array) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for stroke in strokes:
+		for i in range(1, stroke.size()):
+			var a: Vector2 = center + stroke[i - 1]
+			var b: Vector2 = center + stroke[i]
+			var normal := (b - a).orthogonal().normalized() * (0.0025 if i % 2 else 0.0035)
+			var corners := [a - normal, a + normal, b + normal, b - normal]
+			for k in [0, 1, 2, 0, 2, 3]:
+				var pt: Vector2 = corners[k]
+				surface.set_normal(Vector3.RIGHT)
+				surface.add_vertex(Vector3(1.027, pt.y, pt.x))
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	surface.set_material(mat)
+	var mark := MeshInstance3D.new()
+	mark.mesh = surface.commit()
+	box_root.add_child(mark)
 
 ## Hide only the selected item, leaving the other available in the box.
 func set_gear_taken(item: StringName, taken: bool) -> void:

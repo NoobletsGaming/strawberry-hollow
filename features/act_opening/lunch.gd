@@ -8,6 +8,21 @@ const MUM := preload("res://assets/characters/wardrobe/jade.glb")
 const DAD := preload("res://assets/characters/wardrobe/shaun.glb")
 const SIT := preload("res://assets/characters/animations/clips/Sitting_Idle.res")
 const WALK := preload("res://assets/characters/animations/clips/Walk_Fwd.res")
+const DETAILS := {
+	"berry_tray": preload("res://features/houses/family_house/details/berry_tray.glb"),
+	"sandwich": preload("res://features/houses/family_house/details/sandwich.glb"),
+	"wrapper": preload("res://features/houses/family_house/details/wrapper.glb"),
+	"napkin": preload("res://features/houses/family_house/details/napkin.glb"),
+	"milk": preload("res://features/houses/family_house/details/milk.glb"),
+	"coffee": preload("res://features/houses/family_house/details/coffee.glb"),
+	"pen": preload("res://features/houses/family_house/details/pen.glb"),
+	"binder": preload("res://features/houses/family_house/details/binder.glb"),
+	"phone": preload("res://features/houses/family_house/details/phone.glb"),
+	"keys": preload("res://features/houses/family_house/details/keys.glb"),
+	"brochure_0": preload("res://features/houses/family_house/details/brochure_0.glb"),
+	"brochure_1": preload("res://features/houses/family_house/details/brochure_1.glb"),
+	"brochure_2": preload("res://features/houses/family_house/details/brochure_2.glb"),
+}
 const DURATION := 32.0
 const TABLE := Vector3(2.55, 0.74, -4.95)
 const CHILD_SEAT := Vector3(3.05, 0, -4.12)
@@ -35,9 +50,13 @@ const CUE_TIMES := [5.3, 6.2, 7.2, 8.2, 10.6, 12.1, 14.0, 16.4, 19.2, 21.4, 24.6
 const CUE_KINDS := ["slurp", "slurp", "laugh", "laugh", "murmur", "murmur", "breath", "breath", "paper", "pen", "paper", "keys"]
 var _cue_index := 0
 var _done := false
-var _old_settings: Array[Node3D] = []
 var _drawing: Array[MeshInstance3D] = []
-var _wrapper_fold: MeshInstance3D
+var _ink_segments: Array[Vector4] = []
+var _wrapper_fold: Node3D
+var _pen: Node3D
+var _binder: Node3D
+var _phone: Node3D
+var _keys: Node3D
 
 func start(opening: Node) -> void:
 	_opening = opening
@@ -51,13 +70,6 @@ func start(opening: Node) -> void:
 	if is_instance_valid(_opening.stage):
 		_opening.stage.mother.visible = false
 		_opening.stage.father.visible = false
-	var room := _opening.get_node_or_null("Survey/House/CommonRooms")
-	if room:
-		for key in ["Part028", "Part029", "Part030"]:
-			var item := room.get_node_or_null(key) as Node3D
-			if item:
-				item.hide()
-				_old_settings.append(item)
 	_child = _actor("Chibi", CHIBI, 1.70, true)
 	_mum = _actor("Mum", MUM, 2.0, false)
 	_dad = _actor("Dad", DAD, 2.0, false)
@@ -97,34 +109,34 @@ func _actor(label: String, scene: PackedScene, factor: float, child: bool) -> No
 				sock.scale = Vector3(0.105, 0.078, 0.185)
 	return actor
 
+func _detail(parent: Node3D, kind: String, pos: Vector3) -> Node3D:
+	var item := (DETAILS[kind] as PackedScene).instantiate() as Node3D
+	parent.add_child(item)
+	item.position = pos
+	return item
+
 func _props() -> void:
-	# Replace the survey's three plain settings with cartons and napkins.
-	for pos in [Vector3(2.04, 0.742, -5.19), Vector3(3.04, 0.742, -5.19), Vector3(3.04, 0.742, -4.67)]:
-		S.box(self, pos + Vector3(0, 0.018, 0), Vector3(0.21, 0.036, 0.16), Color("dcbd87"))
-		var lid := S.box(self, pos + Vector3(0, 0.041, 0), Vector3(0.21, 0.008, 0.16), Color("e6d3a5"))
-		lid.rotation.y = 0.04
-		var nap := S.box(self, pos + Vector3(0.15, 0.006, 0), Vector3(0.10, 0.009, 0.15), Color("ede5cb"))
-		nap.rotation.y = 0.12
-	# Milk glass and a bent straw at Chibi's place.
-	S.oval(self, Vector3(3.32, 0.82, -4.64), Vector3(0.10, 0.16, 0.10), Color("de8e9a"))
-	S.rod(self, Vector3(3.32, 0.84, -4.64), Vector3(3.32, 0.98, -4.64), 0.008, Color("f2e0b4"))
-	S.rod(self, Vector3(3.32, 0.98, -4.64), Vector3(3.27, 1.00, -4.64), 0.008, Color("f2e0b4"))
-	S.box(self, Vector3(1.94, 0.755, -4.73), Vector3(0.014, 0.014, 0.15), Color("496e80"))
+	# The same individual pieces remain in place as the family leaves.
+	for pos: Vector3 in [Vector3(2.04, 0.742, -5.19), Vector3(3.04, 0.742, -5.19), Vector3(3.04, 0.742, -4.67)]:
+		_detail(self, "berry_tray", pos)
+		_detail(self, "sandwich", pos + Vector3(0, 0, 0.133))
+		_detail(self, "napkin", pos + Vector3(0.143, 0, 0))
+	_detail(self, "milk", Vector3(3.32, 0.742, -4.64))
+	_detail(self, "coffee", Vector3(1.88, 0.742, -5.32))
+	_detail(self, "coffee", Vector3(3.27, 0.742, -5.32))
+	_pen = _detail(self, "pen", Vector3(2.32, 0.742, -4.97))
+	_binder = _detail(self, "binder", Vector3(1.83, 0.742, -5.04))
+	_phone = _detail(self, "phone", Vector3(1.83, 0.761, -5.04))
+	_keys = _detail(self, "keys", Vector3(3.27, 0.742, -5.02))
 	_note = Node3D.new()
 	_note.name = "Brochure"
 	add_child(_note)
-	# Three panels, each 99 by 210 mm. Their hinges remain with the paper.
+	# Each panel has its own printed front and reverse and pivots at its crease.
 	for i in 3:
 		var panel := Node3D.new()
 		_note.add_child(panel)
 		_panels.append(panel)
-		S.box(panel, Vector3(0.0495, 0, 0), Vector3(0.099, 0.0015, 0.210), PAPER)
-		S.box(panel, Vector3(0.0495, 0.0011, -0.075), Vector3(0.080, 0.0008, 0.016), Color("b5c994"))
-		for j in 3:
-			S.box(panel, Vector3(0.021 + j * 0.026, 0.0012, -0.027), Vector3(0.019, 0.0008, 0.027), Color("c39670"))
-		_line(panel, Vector2(0.009, 0.005), Vector2(0.087, 0.035), 0.002, INK)
-		_line(panel, Vector2(0.02, 0.040), Vector2(0.08, 0.031), 0.002, INK)
-		S.oval(panel, Vector3(0.079, 0.002, 0.038), Vector3(0.013, 0.001, 0.013), Color("789356"))
+		_detail(panel, "brochure_" + str(i), Vector3(-0.099 if i == 0 else 0, 0, 0))
 	# The drawing sits in the clear margin of the middle panel.
 	var middle := _panels[1]
 	var before := middle.get_child_count()
@@ -142,13 +154,14 @@ func _props() -> void:
 	_line(middle, Vector2(0.066, 0.076), Vector2(0.075, 0.080), 0.0017, INK)
 	for i in range(before, middle.get_child_count()):
 		_drawing.append(middle.get_child(i) as MeshInstance3D)
-	# Put the left panel's pivot on its crease.
-	for piece in _panels[0].get_children():
-		if piece is Node3D:
-			piece.position.x -= 0.099
-	_wrapper_fold = S.box(self, Vector3(3.35, 0.748, -4.80), Vector3(0.07, 0.002, 0.065), Color("cb9e77"))
+	_wrapper_fold = Node3D.new()
+	_wrapper_fold.name = "FoldableWaxCorner"
+	add_child(_wrapper_fold)
+	_wrapper_fold.position = Vector3(3.35, 0.746, -4.80)
+	_detail(_wrapper_fold, "wrapper", Vector3(-0.035, 0, 0))
 
 func _line(parent: Node3D, a: Vector2, b: Vector2, width: float, color: Color) -> MeshInstance3D:
+	_ink_segments.append(Vector4(a.x, a.y, b.x, b.y))
 	var d := b - a
 	var m := S.box(parent, Vector3((a.x + b.x) * 0.5, 0.0023, (a.y + b.y) * 0.5),
 		Vector3(d.length(), 0.0007, width), color)
@@ -215,13 +228,37 @@ func _update() -> void:
 		point = _child.position + Vector3(0.17, 1.35, -0.15)
 	_aim(_child, "hand_r", point, attempt * 0.92)
 	_aim(_child, "hand_l", Vector3(3.30, 0.82, -4.64), joke)
+	var fold_reach := smoothstep(18.0, 18.8, t) * (1.0 - smoothstep(20.3, 21.0, t))
+	_aim(_child, "hand_l", Vector3(3.32, 0.76 + 0.04 * smoothstep(18.8, 20.5, t), -4.80), fold_reach)
 	_turn(_child, "head", Vector3.UP, -0.45 * attempt + 0.15 * sin(t * 2.0) * joke)
 	var play := smoothstep(6.8, 8.2, t) * (1.0 - smoothstep(19.0, 21.0, t))
 	var stroke := sin(t * 2.0) * play
 	_aim(_mum, "hand_r", TABLE + Vector3(-0.22 + stroke * 0.28, 0.04 + absf(stroke) * 0.34, -0.05), 0.7 * (1.0 - adults_leave))
 	_aim(_dad, "hand_l", TABLE + Vector3(0.18 - stroke * 0.27, 0.07 + absf(stroke) * 0.33, -0.05), 0.6 * (1.0 - adults_leave))
-	var write := smoothstep(21.0, 21.5, t) * (1.0 - smoothstep(24.4, 24.8, t))
-	_aim(_mum, "hand_l", Vector3(2.55 + 0.035 * sin(t * 9), 0.79, -4.93), write)
+	var write := smoothstep(20.6, 21.5, t)
+	var ink_progress := clampf((t - 21.4) / 1.6, 0.0, 0.99999) * _ink_segments.size()
+	var ink_index := mini(int(ink_progress), _ink_segments.size() - 1)
+	var segment := _ink_segments[ink_index]
+	var ink_point := Vector2(segment.x, segment.y).lerp(Vector2(segment.z, segment.w), fposmod(ink_progress, 1.0))
+	var pen_tip := Vector3(2.499 + ink_point.x, 0.751, -4.95 + ink_point.y)
+	var pen_rotation := Basis.from_euler(Vector3(0.7, 0.65, 0))
+	var pen_at := pen_tip - pen_rotation * Vector3(0, 0.007, 0.072)
+	_pen.position = Vector3(2.32, 0.742, -4.97).lerp(pen_at, write)
+	_pen.basis = Basis.IDENTITY.slerp(pen_rotation, write)
+	# Lift clear of the ink before the paper starts folding.
+	_pen.position = _pen.position.lerp(mum_pos + Vector3(0.18, 0.93, -0.10), smoothstep(23.05, 23.5, t))
+	_pen.visible = t < 31.95
+	_aim(_mum, "hand_l", _pen.position + _pen.basis * Vector3(0, 0.012, -0.035),
+		write)
+	var carry_binder := smoothstep(24.8, 25.8, t)
+	_binder.position = Vector3(1.83, 0.742, -5.04).lerp(mum_pos + Vector3(-0.19, 0.94, 0), carry_binder)
+	_binder.rotation.z = -0.8 * carry_binder
+	_phone.transform = _binder.transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.019, 0))
+	_keys.position = Vector3(3.27, 0.742, -5.02).lerp(dad_pos + Vector3(0.19, 0.95, -0.08), carry_binder)
+	_keys.rotation.x = carry_binder * (1.1 + 0.18 * sin(t * 14))
+	_binder.visible = t < 31.95
+	_phone.visible = _binder.visible
+	_keys.visible = t < 32.0
 	_turn(_mum, "head", Vector3.UP, 0.55 * sin(t * 2.0) * (1.0 - adults_leave))
 	_turn(_dad, "head", Vector3.UP, -0.55 * sin(t * 2.0) * (1.0 - adults_leave))
 	# Mum writes, folds the same sheet, carries it and leaves it inside the door.
@@ -229,7 +266,7 @@ func _update() -> void:
 	var carry := smoothstep(24.7, 29.4, t)
 	note_on_door = t >= 29.4
 	var base := Vector3(2.40, 0.748, -4.95)
-	var carried := base.lerp(mum_pos + Vector3(0.12, 0.99, -0.12), smoothstep(24.4, 25.4, t))
+	var carried := base.lerp(mum_pos + Vector3(0.12, 0.99, -0.12), smoothstep(24.7, 25.4, t))
 	carried = carried.lerp(DOOR_NOTE, smoothstep(28.5, 29.4, t))
 	_opening.stage.close_door(1.0 - smoothstep(30.7, 31.3, t) + smoothstep(31.7, 32.0, t))
 	_note.position = carried
@@ -242,10 +279,10 @@ func _update() -> void:
 	_panels[0].position = Vector3(0.099, 0, 0)
 	_panels[1].position = Vector3(0.099, 0, 0)
 	_panels[2].position = Vector3(0.198, 0, 0)
-	_panels[0].rotation.z = PI * fold
-	_panels[0].position.y = -0.002 * fold
-	_panels[2].rotation.z = -PI * fold
-	_panels[2].position.y = -0.004 * fold
+	_panels[0].rotation.z = -PI * fold
+	_panels[0].position.y = 0.002 * fold
+	_panels[2].rotation.z = PI * fold
+	_panels[2].position.y = 0.004 * fold
 	for i in _drawing.size():
 		_drawing[i].visible = t >= 21.4 + 1.6 * float(i) / maxf(1.0, float(_drawing.size()))
 	_wrapper_fold.rotation.x = -0.95 * smoothstep(18.8, 20.5, t)
@@ -357,11 +394,6 @@ func _camera(t: float) -> void:
 	cam.near = 0.045
 	cam.fov = 68 if t < 20 or t >= 24.7 else 22
 	cam.make_current()
-
-func _exit_tree() -> void:
-	for item in _old_settings:
-		if is_instance_valid(item):
-			item.show()
 
 ## Keep the very same folded sheet on the moving door after the goodbye.
 func attach_brochure_to_door() -> void:
