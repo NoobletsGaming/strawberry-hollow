@@ -362,3 +362,14 @@ func _exit_tree() -> void:
 	for item in _old_settings:
 		if is_instance_valid(item):
 			item.show()
+
+## Keep the very same folded sheet on the moving door after the goodbye.
+func attach_brochure_to_door() -> void:
+	if not is_instance_valid(_note):
+		return
+	var hinge: Node3D = _opening.stage.door_hinge
+	_note.reparent(hinge, true)
+
+func hide_brochure() -> void:
+	if is_instance_valid(_note):
+		_note.hide()

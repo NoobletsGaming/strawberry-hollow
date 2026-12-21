@@ -1,7 +1,7 @@
 # Act I opening
 
 The solo intro postcard in the Roaming Atlas launches this opening. To
-launch it directly for development, use the sandbox launcher:
+launch it directly for development, use the sandbox launcher.
 
 ```bash
 "/Applications/Godot 4.8.app/Contents/MacOS/Godot" --headless --path . \
@@ -11,22 +11,27 @@ launch it directly for development, use the sandbox launcher:
 During the drive, drag with the mouse or a finger to look. Keyboard
 W/A/S/D and arrow keys also turn the view. Outside, use the shared runner
 movement and camera controls or the touch joystick and drag. Press E or
-Enter, or tap **Ask to go in**, for each request. Three requests or the
+Enter, or tap the hand picture, for each request. Three requests or the
 end of the conversation start the photograph.
 
-After entering, explore the hall, living room and kitchen or climb the
-rear stairs to the open bedroom. Look toward the east window from close
-by to see the park at eye height. Approach the strawberry box and press
-E or Enter, or tap **Open box**. Chibi opens the lid, tries the goggles
-and returns them to the box. The trainers and scarf remain packed.
-Return downstairs to the hall to join the wordless lunch. The family
-leaves a folded note on the door. Control returns after the goodbye.
+Explore the hall, living room and kitchen or climb the rear stairs to
+the bedroom. Look toward the east window from close by to see the park
+at eye height. Approach the strawberry box and use the hand picture to
+open it. Return downstairs to the hall to join the wordless lunch.
+
+After goodbye, the house remains free to explore. The remote is optional.
+Stand beside the bedroom bed to settle into the seated idle. Movement
+releases the pose. The curtain and sunlight continue while exploring.
+
+At the open box, choose either the trainer or scarf picture. Press E or
+Enter for the right-hand picture, Q for the other, or tap either one.
+Chibi puts on the goggles once both items are ready. At the door, the
+folded brochure and latch have separate pictures. Take the brochure early
+or let Chibi collect it when opening the door. A locked door prompts a
+glance at the missing gear. Walk outside freely. Pause near the earlier
+photograph mark for the familiar view, or keep moving to stay in control.
 
 Press Escape or tap **Atlas** to return to the intro postcard at any
 point. The runner's pause journal also offers a return to the Atlas.
-
-Press R to replay from the house or after lunch. The **Replay** button
-also appears after lunch. The opening retains the photograph lens and,
-when rendering, its captured frame for a later look back. The Atlas
-default remains Rooftop Gym; the Intro Home scene remains available
-for direct building tests.
+Press R or tap the replay arrow after lunch to replay. The Atlas default
+remains Rooftop Gym; Intro Home remains available for building tests.

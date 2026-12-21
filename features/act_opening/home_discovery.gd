@@ -22,6 +22,8 @@ var loose_shoe: Node3D
 var box_root: Node3D
 var flaps: Array[Node3D] = []
 var goggles: Node3D
+var box_trainers: Node3D
+var box_scarf: Node3D
 var parents: Node3D
 var mum: Node3D
 var dad: Node3D
@@ -70,9 +72,12 @@ func reset() -> void:
 	if is_instance_valid(box_root):
 		for flap in flaps:
 			flap.rotation.z = 0
+		goggles.visible = true
 		goggles.position = Vector3(0.81, 3.32, -1.68)
 		goggles.rotation = Vector3.ZERO
 		goggles.scale = Vector3.ONE
+	set_gear_taken(&"trainers", false)
+	set_gear_taken(&"scarf", false)
 	_set_worn_shoes(true)
 
 func enter() -> void:
@@ -312,10 +317,19 @@ func _build_box() -> void:
 		if i == 1:
 			_ball(flap, Vector3(-0.10, 0.018, -0.14), Vector3(0.11, 0.009, 0.14), Color("bd5264"))
 			_ball(flap, Vector3(-0.10, 0.024, -0.20), Vector3(0.10, 0.009, 0.04), Color("608052"))
-	# Packed shoes and scarf stay in the box throughout the reveal.
+	# Each item remains visible until the player takes it.
+	box_trainers = Node3D.new()
+	box_trainers.name = "PackedTrainers"
+	box_root.add_child(box_trainers)
 	for x in [0.70, 0.83]:
-		_ball(box_root, Vector3(x, 3.23, -1.79), Vector3(0.10, 0.12, 0.24), Color("e3d8bb"))
-	_box(box_root, Vector3(0.81, 3.24, -1.49), Vector3(0.32, 0.09, 0.14), Color("dd8178"))
+		_ball(box_trainers, Vector3(x, 3.23, -1.79), Vector3(0.10, 0.12, 0.24), Color("f3a587"))
+		for z in [-1.82, -1.78]:
+			_box(box_trainers, Vector3(x, 3.285, z), Vector3(0.078, 0.012, 0.018), Color("ac92d2"))
+	box_scarf = Node3D.new()
+	box_scarf.name = "PackedScarf"
+	box_root.add_child(box_scarf)
+	_box(box_scarf, Vector3(0.81, 3.24, -1.49), Vector3(0.32, 0.09, 0.14), Color("dd8178"))
+	_ball(box_scarf, Vector3(0.89, 3.29, -1.49), Vector3(0.035, 0.008, 0.039), Color("ad4e55"))
 	goggles = Node3D.new()
 	box_root.add_child(goggles)
 	for x in [-0.065, 0.065]:
@@ -327,6 +341,12 @@ func _build_box() -> void:
 		_ball(goggles, Vector3(x, 0, 0), Vector3(0.083, 0.083, 0.018), Color("79aeb8"))
 	_box(goggles, Vector3.ZERO, Vector3(0.04, 0.025, 0.025), Color("da994d"))
 	goggles.position = Vector3(0.81, 3.32, -1.68)
+
+## Hide only the selected item, leaving the other available in the box.
+func set_gear_taken(item: StringName, taken: bool) -> void:
+	var prop: Node3D = box_trainers if item == &"trainers" else box_scarf if item == &"scarf" else null
+	if is_instance_valid(prop):
+		prop.visible = not taken
 
 func _mesh(parent: Node3D, pos: Vector3, mesh: Mesh, color: Color) -> MeshInstance3D:
 	if not _materials.has(color):
