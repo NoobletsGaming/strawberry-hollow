@@ -2,6 +2,84 @@ extends Node3D
 ## Act I timing and marks. The stage presents these decisions; the runner owns
 ## movement while the player is outside and after the doorway handoff.
 
+## Small pictures identify nearby actions on both mouse and touch.
+class InteractionButton extends Button:
+	var kind: StringName = &""
+	var shortcut_key := KEY_NONE
+	var can_activate: Callable
+
+	func _input(event: InputEvent) -> void:
+		if not is_visible_in_tree() or disabled:
+			return
+		if can_activate.is_valid() and not can_activate.call():
+			return
+		var hit := false
+		if event is InputEventScreenTouch and event.pressed and not event.canceled:
+			var local: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+			hit = Rect2(Vector2.ZERO, size).has_point(local)
+		elif event is InputEventKey and event.pressed and not event.echo and shortcut_key != KEY_NONE:
+			hit = event.keycode == shortcut_key
+			if shortcut_key == KEY_E:
+				hit = hit or event.keycode == KEY_ENTER or event.is_action_pressed("pick_up")
+		if hit:
+			get_viewport().set_input_as_handled()
+			pressed.emit()
+
+	func _draw() -> void:
+		var show_key := (
+			shortcut_key != KEY_NONE and not OS.has_feature("mobile")
+			and "--mobile-menu" not in OS.get_cmdline_user_args()
+		)
+		var c := size * 0.5 + (Vector2(0, -5) if show_key else Vector2.ZERO)
+		var ink := Color("f8e8bd")
+		if show_key:
+			var hint := "E" if shortcut_key == KEY_E else "Q"
+			draw_string(ThemeDB.fallback_font, Vector2(0, size.y - 5), hint,
+				HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, ink)
+		var line := func(a: Vector2, b: Vector2):
+			draw_line(c + a, c + b, ink, 2.5, true)
+		draw_arc(c, 19, 0, TAU, 32, ink, 1.5, true)
+		match kind:
+			&"trainers":
+				line.call(Vector2(-12, 4), Vector2(-8, -6))
+				line.call(Vector2(-8, -6), Vector2(-2, -1))
+				line.call(Vector2(-2, -1), Vector2(10, 2))
+				line.call(Vector2(10, 2), Vector2(12, 7))
+				line.call(Vector2(12, 7), Vector2(-12, 7))
+			&"scarf":
+				line.call(Vector2(-10, -9), Vector2(9, -9))
+				line.call(Vector2(9, -9), Vector2(5, 11))
+				line.call(Vector2(5, 11), Vector2(-2, 8))
+				line.call(Vector2(-2, 8), Vector2(1, -3))
+				line.call(Vector2(1, -3), Vector2(-10, -9))
+			&"map":
+				for x in [-10, -3, 4]:
+					line.call(Vector2(x, -8), Vector2(x + 6, -5))
+					line.call(Vector2(x + 6, -5), Vector2(x + 6, 9))
+					line.call(Vector2(x + 6, 9), Vector2(x, 6))
+					line.call(Vector2(x, 6), Vector2(x, -8))
+			&"door":
+				line.call(Vector2(-8, 10), Vector2(-8, -10))
+				line.call(Vector2(-8, -10), Vector2(7, -7))
+				line.call(Vector2(7, -7), Vector2(7, 8))
+				line.call(Vector2(7, 8), Vector2(-8, 10))
+				draw_circle(c + Vector2(3, 1), 2, ink)
+			&"replay":
+				draw_arc(c, 10, -PI * 0.8, PI * 0.8, 24, ink, 2.5, true)
+				line.call(Vector2(-8, -8), Vector2(-13, -7))
+				line.call(Vector2(-13, -7), Vector2(-12, -13))
+			&"remote":
+				draw_rect(Rect2(c + Vector2(-6, -12), Vector2(12, 24)), ink, false, 2)
+				draw_circle(c + Vector2(0, -6), 2.5, ink)
+				draw_circle(c + Vector2(0, 2), 2, ink)
+			_:
+				# A simple open hand for the box and the early requests.
+				line.call(Vector2(-10, 1), Vector2(-5, 10))
+				line.call(Vector2(-5, 10), Vector2(7, 10))
+				line.call(Vector2(7, 10), Vector2(11, -2))
+				for x in [-5, 0, 5, 10]:
+					line.call(Vector2(x, 1), Vector2(x - 1, -9))
+
 ## Handle raw touch and Escape before the runner HUD consumes them.
 class AtlasExitButton extends Button:
 	var can_exit: Callable
@@ -22,7 +100,11 @@ const SCORE := preload("res://features/act_opening/arrival_score.gd")
 const STAGE := preload("res://features/act_opening/arrival_stage.gd")
 const ADAPTIVE_ACTOR := preload("res://features/act_opening/adaptive_actor.gd")
 const HOME := preload("res://features/act_opening/home_discovery.gd")
+const GEAR := preload("res://features/act_opening/gear.gd")
+const QUIET := preload("res://features/act_opening/quiet_house.gd")
+const DEPARTURE := preload("res://features/act_opening/departure.gd")
 const LUNCH := preload("res://features/act_opening/lunch.gd")
+const DOOR_SQUEAK := preload("res://features/act_opening/bedroom_door_squeak.gd")
 const WAIT_SECONDS := 38.0
 const CALL_RADIUS := 3.0
 const CALL_CENTER := Vector3(-5, 0, 7.5)
@@ -58,6 +140,20 @@ var sequence_camera: Camera3D
 var score
 var home
 var lunch
+var door_squeak
+var gear
+var quiet
+var departure
+var map_taken := false
+var map_pickup_count := 0
+var _brochure: Node3D
+var _parked_car_collision: CollisionShape3D
+var _interaction: StringName = &""
+var _alternate: StringName = &""
+var _alternate_button: Button
+var _focus_kind: StringName = &""
+var _focus_time := 0.0
+var _focus_blocked := false
 var _beeps_played := 0
 var _catch_played := false
 var _scrape_played := false
@@ -83,6 +179,21 @@ func _ready() -> void:
 	home.name = "Home"
 	add_child(home)
 	home.setup(self)
+	door_squeak = DOOR_SQUEAK.new()
+	door_squeak.name = "BedroomDoorSqueak"
+	add_child(door_squeak)
+	gear = GEAR.new()
+	gear.name = "Gear"
+	add_child(gear)
+	gear.setup(self)
+	quiet = QUIET.new()
+	quiet.name = "QuietHouse"
+	add_child(quiet)
+	quiet.setup(self)
+	departure = DEPARTURE.new()
+	departure.name = "Departure"
+	add_child(departure)
+	departure.setup(self)
 	_start_ride()
 	# The overlay receives input before the runner's HUD in reverse tree order.
 	move_child(_overlay, -1)
@@ -129,6 +240,12 @@ func _build_runner() -> void:
 	adaptive_actor.name = "AdaptiveActor"
 	add_child(adaptive_actor)
 	adaptive_actor.attach(self)
+	# The opening uses its own wordless gestures. The shared desktop picker
+	# has a separate CanvasLayer trigger from the touch HUD's Expressions circle.
+	var picker := adaptive_actor.hud.get_node_or_null("EmojiPicker") as CanvasLayer
+	if picker:
+		picker.visible = false
+		picker.process_mode = Node.PROCESS_MODE_DISABLED
 	runner = adaptive_actor.body
 	gameplay_camera = adaptive_actor.player.camera
 	adaptive_actor.hud.pause_atlas_return_destination = &"intro"
@@ -136,6 +253,12 @@ func _build_runner() -> void:
 	runner.visible = false
 
 func _start_ride() -> void:
+	_request.hide()
+	_alternate_button.hide()
+	_restart.hide()
+	_interaction = &""
+	_alternate = &""
+	_parked_car_collision.set_deferred("disabled", true)
 	stage.visible = true
 	stage.set_ride_mode(true)
 	score.update_stage(&"ride", 0, stage.truck.position, stage.trolley.position)
@@ -166,6 +289,7 @@ func _on_ride_finished() -> void:
 	$NaturalBoundaries.visible = true
 	stage.visible = true
 	stage.set_ride_mode(false)
+	_parked_car_collision.set_deferred("disabled", false)
 	runner.visible = true
 	runner.global_position = EXIT_MARK
 	_previous_scripted_pos = EXIT_MARK
@@ -176,26 +300,33 @@ func _change_phase(next: StringName) -> void:
 	phase = next
 	phase_time = 0.0
 	_request.visible = next == &"wait"
-	_request.text = "Ask to go in  •  E"
+	if is_instance_valid(_alternate_button):
+		_alternate_button.hide()
+	_request.text = ""
+	_request.set("kind", &"ask")
+	_request.queue_redraw()
 	if next == &"wait":
 		_request.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		_request.offset_left = -204
+		_request.offset_left = -82
 		_request.offset_right = -20
 		_request.offset_top = 20
 		_request.offset_bottom = 72
 	elif next == &"inside":
 		_request.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		_request.offset_left = -204
+		_request.offset_left = -82
 		_request.offset_right = -20
 		_request.offset_top = -82
 		_request.offset_bottom = -30
-	_restart.visible = next == &"home_complete"
+	_restart.visible = (
+		(OS.has_feature("mobile") or "--mobile-menu" in OS.get_cmdline_user_args())
+		and next in [&"home_complete", &"porch", &"departed"]
+	)
 	_caption.visible = false
 	phase_changed.emit(next)
 
 ## Advance the story clock; automatic=false permits repeatable review drives.
 func advance(seconds: float) -> void:
-	if seconds <= 0:
+	if _is_paused() or seconds <= 0:
 		return
 	var remaining := seconds
 	while remaining > 0.00001:
@@ -203,6 +334,8 @@ func advance(seconds: float) -> void:
 		remaining -= step
 		elapsed += step
 		phase_time += step
+		# The curtain and sunlight run independently of the optional idle.
+		quiet.advance(step, phase == &"home_complete", runner.global_position, _is_moving())
 		if phase == &"ride":
 			if is_instance_valid(ride):
 				ride.advance(step)
@@ -245,17 +378,28 @@ func advance(seconds: float) -> void:
 				if absf(p.y) < 0.65 and Vector2(p.x - 3.0, p.z + 1.0).length() < 1.25:
 					_start_lunch()
 			_refresh_home_request()
+		if phase in [&"home_complete", &"porch", &"departed"]:
+			var pos: Vector3 = runner.global_position
+			var moving := _is_moving()
+			gear.advance(step, pos)
+			departure.advance(step, pos, moving)
+			if phase == &"home_complete":
+				door_squeak.advance(step, pos, runner.velocity)
+			if phase == &"porch" and pos.z > 1.5:
+				_change_phase(&"departed")
+			_refresh_context()
+			_update_focus(step, pos, moving)
 
 func _process(delta: float) -> void:
 	if (OS.has_feature("mobile") or "--mobile-menu" in OS.get_cmdline_user_args()):
-		if phase in [&"wait", &"inside"]:
+		if phase == &"wait":
 			_request.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-			_request.offset_left = -92
-			_request.offset_right = 92
+			_request.offset_left = -31
+			_request.offset_right = 31
 			_request.offset_top = 20
 			_request.offset_bottom = 72
 	# Keep the shared movement controls, while removing unrelated adventure HUD.
-	if is_instance_valid(runner) and phase in [&"wait", &"inside", &"home_complete"]:
+	if is_instance_valid(runner) and phase in [&"wait", &"inside", &"home_complete", &"porch", &"departed"]:
 		var hud_root: Control = adaptive_actor.hud.get_node_or_null("HUDRoot")
 		if hud_root:
 			for widget in ["Expressions", "InventoryHotbarHUD", "PauseGear"]:
@@ -264,9 +408,15 @@ func _process(delta: float) -> void:
 				var item := hud_root.get_node_or_null(widget) as CanvasItem
 				if item:
 					item.hide()
+					item.modulate.a = 0.0
+					if item is Control:
+						item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if automatic:
 		advance(delta)
 	_ensure_phase_camera()
+	# The pose modifiers run in the skeleton's own update pass.
+	if phase == &"home_complete" and _is_moving():
+		quiet.cancel_idle()
 
 func _ensure_phase_camera() -> void:
 	var expected: Camera3D
@@ -275,8 +425,11 @@ func _ensure_phase_camera() -> void:
 			expected = sequence_camera
 		&"photo":
 			expected = photo_camera
-		&"wait", &"home_complete":
-			expected = gameplay_camera
+		&"wait", &"home_complete", &"porch", &"departed":
+			if _focus_kind != &"" and _focus_time >= 0.65 and not _focus_blocked:
+				expected = sequence_camera
+			else:
+				expected = photo_camera if departure.look_weight > 0.95 else gameplay_camera
 		&"inside":
 			expected = sequence_camera if home.window_view else gameplay_camera
 		&"ride":
@@ -287,6 +440,8 @@ func _ensure_phase_camera() -> void:
 		expected.make_current()
 
 func request_enter() -> void:
+	if _is_paused():
+		return
 	if phase != &"wait" or recalling or elapsed - _last_request < 0.8:
 		return
 	_last_request = elapsed
@@ -346,6 +501,8 @@ func _finish_inside() -> void:
 	entered_house.emit()
 
 func request_home_box() -> void:
+	if _is_paused():
+		return
 	if phase != &"inside" or not home.begin_box(runner.global_position):
 		return
 	_change_phase(&"box")
@@ -357,8 +514,155 @@ func request_home_box() -> void:
 func _refresh_home_request() -> void:
 	if phase != &"inside":
 		return
-	_request.text = "Open box  •  E"
-	_request.visible = home.can_open(runner.global_position)
+	_interaction = &"box" if home.can_open(runner.global_position) else &""
+	_alternate = &""
+	_show_interactions()
+
+## Frame short performances from the side until the player takes the view.
+func _update_focus(delta: float, pos: Vector3, moving: bool) -> void:
+	var kind: StringName = &""
+	if phase == &"home_complete":
+		if quiet.remote_time >= 0:
+			kind = &"remote"
+		elif quiet.idle_time >= 4.5:
+			kind = &"bed"
+		elif (home.revealed and not gear.ready_to_leave() and absf(pos.y - 3.0) < 0.65
+				and Vector2(pos.x - 0.81, pos.z + 1.68).length() < 1.15):
+			kind = &"gear"
+	if kind != _focus_kind:
+		_focus_kind = kind
+		_focus_time = 0
+		_focus_blocked = false
+	if moving:
+		if _focus_time > 0:
+			_focus_blocked = true
+		_focus_time = 0
+		return
+	if kind == &"" or _focus_blocked:
+		return
+	_focus_time += delta
+	var cam: Camera3D = sequence_camera
+	match kind:
+		&"remote":
+			cam.global_position = Vector3(-3.25, 2.3, -2.1)
+			cam.fov = 60
+			cam.look_at(Vector3(-3.54, 0.86, -4.22))
+		&"bed":
+			cam.global_position = Vector3(4.4, 3.8, -1.3)
+			cam.fov = 60
+			cam.look_at(Vector3(3.05, 3.51, -1.55))
+		&"gear":
+			cam.global_position = Vector3(1.85, 4.25, -2.85)
+			cam.fov = 71
+			cam.look_at(Vector3(1.42, 3.61, -1.68))
+
+## Return the available actions at a position, in display order.
+func interactions_at(pos: Vector3) -> Array[StringName]:
+	var actions: Array[StringName] = []
+	if phase == &"inside":
+		if home.can_open(pos):
+			actions.append(&"box")
+	elif phase in [&"home_complete", &"porch", &"departed"]:
+		if phase == &"home_complete":
+			for item in [&"trainers", &"scarf"]:
+				if gear.can_pick(item, pos):
+					actions.append(item)
+			if quiet.can_use_remote(pos):
+				actions.append(&"remote")
+		var at_door := absf(pos.y) < 0.65 and Vector2(pos.x - 3.0, pos.z + 1.0).length() < 1.25
+		var outside_door := (
+			phase in [&"porch", &"departed"] and absf(pos.y) < 0.65
+			and Vector2(pos.x - 3.0, pos.z - 0.8).length() < 1.1
+		)
+		if at_door:
+			if not map_taken and is_instance_valid(_brochure):
+				actions.append(&"map")
+			if not departure.door_opened:
+				actions.append(&"door")
+		elif outside_door and not departure.door_opened:
+			actions.append(&"door")
+	return actions
+
+func interaction_at(pos: Vector3) -> StringName:
+	var actions := interactions_at(pos)
+	return actions[0] if not actions.is_empty() else &""
+
+func _refresh_context() -> void:
+	var actions := interactions_at(runner.global_position)
+	_interaction = actions[0] if actions.size() > 0 else &""
+	_alternate = actions[1] if actions.size() > 1 else &""
+	_show_interactions()
+
+func _show_interactions() -> void:
+	_request.visible = _interaction != &""
+	if _request.visible:
+		_request.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_request.offset_left = 6 if _alternate != &"" else -30
+		_request.offset_right = 66 if _alternate != &"" else 30
+		_request.offset_top = -82
+		_request.offset_bottom = -22
+		_request.set("kind", _interaction)
+		_request.accessibility_name = str(_interaction).capitalize()
+		_request.queue_redraw()
+	_alternate_button.visible = _alternate != &""
+	if _alternate_button.visible:
+		_alternate_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_alternate_button.offset_left = -66
+		_alternate_button.offset_right = -6
+		_alternate_button.offset_top = -82
+		_alternate_button.offset_bottom = -22
+		_alternate_button.set("kind", _alternate)
+		_alternate_button.accessibility_name = str(_alternate).capitalize()
+		_alternate_button.queue_redraw()
+
+## Request one of the nearby actions. Door feedback remains available when locked.
+func request_interaction(item: StringName = &"") -> bool:
+	if _is_paused():
+		return false
+	var actions := interactions_at(runner.global_position)
+	if item == &"" and not actions.is_empty():
+		item = actions[0]
+	if item not in actions:
+		return false
+	match item:
+		&"box":
+			request_home_box()
+			return phase == &"box"
+		&"trainers", &"scarf":
+			return gear.pick(item)
+		&"remote":
+			return quiet.use_remote(runner.global_position)
+		&"map":
+			return _take_map()
+		&"door":
+			if not gear.ready_to_leave():
+				var state: StringName = gear.door_state()
+				departure.door_feedback(state)
+				return false
+			if not map_taken:
+				_take_map()
+			departure.begin()
+			if phase == &"home_complete":
+				_change_phase(&"porch")
+			return true
+	return false
+
+func _take_map() -> bool:
+	if map_taken or not is_instance_valid(_brochure):
+		return false
+	map_taken = true
+	map_pickup_count += 1
+	_brochure.hide()
+	gear.set_map_carried(true)
+	return true
+
+func _is_moving() -> bool:
+	var direction := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var touch: Vector2 = adaptive_actor.player._touch_move
+	return (
+		direction.length_squared() > 0.001 or touch.length_squared() > 0.001
+		or Vector2(runner.velocity.x, runner.velocity.z).length() > 0.15
+	)
 
 func _start_lunch() -> void:
 	if phase != &"inside":
@@ -373,11 +677,21 @@ func _start_lunch() -> void:
 	lunch.start(self)
 
 func _finish_lunch() -> void:
+	_parked_car_collision.set_deferred("disabled", true)
+	# The family, movers and vehicles have left the property.
+	for item in [stage.mother, stage.father, stage.mover, stage.second_mover,
+			stage.car, stage.truck, stage.dog, stage.walker, stage.trolley, stage.camera_prop]:
+		item.hide()
 	runner.global_position = Vector3(3, 0.12, -1)
 	runner.rotation = Vector3.ZERO
 	runner.visible = true
 	_change_phase(&"home_complete")
 	_enable_runner()
+	# Face into the hall so the third-person camera starts clear of the wall.
+	adaptive_actor.player.orient_camera_to(Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
+	_brochure = lunch.get_node_or_null("Brochure") as Node3D
+	lunch.attach_brochure_to_door()
+	_refresh_context()
 
 func _update_recall(delta: float) -> void:
 	var here: Vector3 = runner.global_position
@@ -401,7 +715,7 @@ func _update_recall(delta: float) -> void:
 func look_by(delta: Vector2) -> void:
 	if phase == &"ride" and is_instance_valid(ride):
 		ride.look_by(delta)
-	elif phase in [&"wait", &"inside", &"home_complete"]:
+	elif phase in [&"wait", &"inside", &"home_complete", &"porch", &"departed"]:
 		adaptive_actor.player.look_by(delta / 0.0055)
 
 func set_player_position(pos: Vector3) -> void:
@@ -412,6 +726,21 @@ func set_player_position(pos: Vector3) -> void:
 		adaptive_actor.player.refresh_camera_target()
 
 func replay() -> void:
+	door_squeak.reset()
+	quiet.reset()
+	gear.reset()
+	departure.reset()
+	map_taken = false
+	map_pickup_count = 0
+	_interaction = &""
+	_alternate = &""
+	_focus_kind = &""
+	_focus_time = 0
+	_focus_blocked = false
+	if is_instance_valid(_brochure):
+		_brochure.hide()
+		_brochure.queue_free()
+	_brochure = null
 	if is_instance_valid(lunch):
 		lunch.queue_free()
 		remove_child(lunch)
@@ -438,7 +767,7 @@ func replay() -> void:
 	_start_ride()
 
 func _update_stage() -> void:
-	if phase in [&"ride", &"home_complete"]:
+	if phase in [&"ride", &"home_complete", &"porch", &"departed"]:
 		return
 	stage.animate(elapsed, phase, request_count, phase_time, elapsed - _last_request)
 	score.update_stage(phase, phase_time, stage.truck.position, stage.trolley.position)
@@ -513,6 +842,11 @@ func return_to_atlas() -> void:
 	_leaving = true
 	adaptive_actor.hud.return_to_atlas(&"intro")
 
+func _is_paused() -> bool:
+	return (is_inside_tree() and get_tree().paused) or (
+		is_instance_valid(adaptive_actor) and adaptive_actor.hud != null and adaptive_actor.hud.menu_open
+	)
+
 func _can_exit_to_atlas() -> bool:
 	return not _leaving and is_instance_valid(runner) and not adaptive_actor.hud.menu_open
 
@@ -552,10 +886,13 @@ func _build_overlay() -> void:
 	_caption.offset_right = 250
 	_caption.offset_top = 70
 	_caption.offset_bottom = 114
-	_request = Button.new()
+	_request = InteractionButton.new()
 	_request.name = "Request"
-	_request.text = "Ask to go in  •  E"
-	_request.custom_minimum_size = Vector2(180, 52)
+	_request.accessibility_name = "Ask to go in"
+	_request.focus_mode = Control.FOCUS_NONE
+	_request.set("shortcut_key", KEY_E)
+	_request.set("can_activate", _can_activate_interaction)
+	_request.custom_minimum_size = Vector2(60, 60)
 	_overlay.add_child(_request)
 	_request.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_request.offset_left = -204
@@ -564,39 +901,65 @@ func _build_overlay() -> void:
 	_request.offset_bottom = 72
 	_request.pressed.connect(_on_request_pressed)
 	_request.hide()
-	_restart = Button.new()
+	_alternate_button = InteractionButton.new()
+	_alternate_button.name = "AlternateRequest"
+	_alternate_button.custom_minimum_size = Vector2(60, 60)
+	_alternate_button.focus_mode = Control.FOCUS_NONE
+	_alternate_button.set("shortcut_key", KEY_Q)
+	_alternate_button.set("can_activate", _can_activate_interaction)
+	_overlay.add_child(_alternate_button)
+	_alternate_button.pressed.connect(func(): request_interaction(_alternate))
+	_alternate_button.hide()
+	_restart = InteractionButton.new()
 	_restart.name = "Replay"
-	_restart.text = "Replay"
-	_restart.custom_minimum_size = Vector2(110, 44)
+	_restart.set("kind", &"replay")
+	_restart.set("can_activate", _can_activate_interaction)
+	_restart.accessibility_name = "Replay opening"
+	_restart.custom_minimum_size = Vector2(48, 48)
+	_restart.add_theme_font_size_override("font_size", 24)
+	_restart.focus_mode = Control.FOCUS_NONE
 	_overlay.add_child(_restart)
-	_restart.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_restart.offset_left = -134
-	_restart.offset_right = -20
-	_restart.offset_top = 20
-	_restart.offset_bottom = 68
+	_restart.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_restart.offset_left = 16
+	_restart.offset_right = 64
+	_restart.offset_top = 76
+	_restart.offset_bottom = 124
 	_restart.pressed.connect(replay)
 	_restart.hide()
 	_caption.hide()
 
+func _can_activate_interaction() -> bool:
+	return not _is_paused() and not _leaving
+
 func _on_request_pressed() -> void:
+	if not _can_activate_interaction():
+		return
 	if phase == &"wait":
 		request_enter()
-	elif phase == &"inside":
-		request_home_box()
+	else:
+		request_interaction(_interaction)
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch and event.pressed and _request.visible and phase in [&"wait", &"inside"] \
-			and _request.get_global_rect().has_point(event.position):
-		_on_request_pressed()
-		get_viewport().set_input_as_handled()
-	elif event is InputEventKey and event.pressed and not event.echo:
-		if phase == &"wait" and (event.is_action_pressed("pick_up") or event.keycode == KEY_ENTER):
-			request_enter()
-			get_viewport().set_input_as_handled()
-		elif phase == &"inside" and (event.is_action_pressed("pick_up") or event.keycode == KEY_ENTER):
-			request_home_box()
-			get_viewport().set_input_as_handled()
-		elif phase in [&"inside", &"home_complete"] and event.keycode == KEY_R:
+	if _is_paused():
+		return
+	if event is InputEventKey and event.pressed and (
+		event.is_action_pressed("move_left") or event.is_action_pressed("move_right")
+		or event.is_action_pressed("move_forward") or event.is_action_pressed("move_back")
+	):
+		if is_instance_valid(quiet):
+			quiet.cancel_idle()
+		if is_instance_valid(departure) and departure.look_weight > 0:
+			departure.cancel_look()
+			gameplay_camera.make_current()
+	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		if _focus_kind != &"" and _focus_time >= 0.65:
+			_focus_blocked = true
+			gameplay_camera.make_current()
+		if is_instance_valid(departure) and departure.look_weight > 0:
+			departure.cancel_look()
+			gameplay_camera.make_current()
+	if event is InputEventKey and event.pressed and not event.echo:
+		if phase in [&"inside", &"home_complete", &"porch", &"departed"] and event.keycode == KEY_R:
 			replay()
 			get_viewport().set_input_as_handled()
 
@@ -626,6 +989,7 @@ func _add_road_support() -> void:
 	car_shape.shape = car_box
 	car_shape.position = Vector3(-8, 0.84, 5)
 	body.add_child(car_shape)
+	_parked_car_collision = car_shape
 
 ## Shared access to the actor during the home performance.
 func player_position() -> Vector3:

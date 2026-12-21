@@ -97,11 +97,29 @@ func _run() -> void:
 				_check(false, "Lunch stage is present")
 			_check(_phase(scene) == &"home_complete", "Lunch restores control")
 			_check(runner.process_mode != Node.PROCESS_MODE_DISABLED, "Runner is active after lunch")
+			var squeak: Node = scene.get_node("BedroomDoorSqueak")
+			_check(not bool(squeak.get("played")), "Door stays quiet immediately after goodbye")
+			scene.call("set_player_position", Vector3(1.65, 3.1, -3.15))
+			_step(scene, 14.0)
+			_check(not bool(squeak.get("played")), "Direct upstairs route skips the squeak")
+			scene.call("set_player_position", Vector3(2.55, 0.1, -4.95))
+			runner.velocity = Vector3(1, 0, 0)
+			_step(scene, 14.0)
+			_check(not bool(squeak.get("played")), "Moving downstairs does not count as lingering")
+			runner.velocity = Vector3.ZERO
+			_step(scene, 11.5)
+			_check(not bool(squeak.get("played")), "Door stays quiet just before the idle threshold")
+			_step(scene, 0.6)
+			_check(bool(squeak.get("played")), "Lingering downstairs triggers the door once")
+			var quiet_time: float = squeak.get("quiet_time")
+			_step(scene, 5.0)
+			_check(is_equal_approx(float(squeak.get("quiet_time")), quiet_time), "Door cue does not repeat")
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
 	Engine.max_physics_steps_per_frame = 8
 	scene.call("replay")
 	_check(_phase(scene) == &"ride", "Replay returns to the ride")
+	_check(not bool(scene.get_node("BedroomDoorSqueak").get("played")), "Replay resets the door cue")
 	_step(scene, 57.2)
 	scene.call("request_enter")
 	_step(scene, 1.5)
@@ -130,6 +148,12 @@ func _run() -> void:
 	_check(_phase(scene) == &"lunch", "Detour reaches lunch")
 	_step(scene, 35.0)
 	_check(_phase(scene) == &"home_complete", "Replay completes and restores control")
+	var pending_squeak: Node = scene.get_node("BedroomDoorSqueak")
+	_check(not bool(pending_squeak.get("played")) and float(pending_squeak.get("quiet_time")) > 0.0,
+		"Post-lunch quiet time can be pending")
+	scene.call("replay")
+	_check(not bool(pending_squeak.get("played")) and is_zero_approx(float(pending_squeak.get("quiet_time"))),
+		"Replay cancels the pending door cue")
 	scene.queue_free()
 	for _frame in 3:
 		await process_frame
