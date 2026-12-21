@@ -51,6 +51,7 @@ const POSES := {
 
 var _details := FaceDetails.new()
 var _visual_details_enabled := true
+var _hair_finish_enabled := true
 var _model: Node
 var _curiosity := 0.0
 var _visual_weights: Dictionary = {}
@@ -126,7 +127,7 @@ func bind(model: Node) -> int:
 			for index in indices.values():
 				instance.set_blend_shape_value(index, 0.0)
 	if _visual_details_enabled and not same_model:
-		_details.bind(model)
+		_details.bind(model, _hair_finish_enabled)
 	return _bindings.size()
 
 
@@ -136,9 +137,19 @@ func set_visual_details_enabled(enabled: bool) -> void:
 		return
 	_visual_details_enabled = enabled
 	if enabled and is_instance_valid(_model):
-		_details.bind(_model)
+		_details.bind(_model, _hair_finish_enabled)
 	else:
 		_details.release()
+
+
+## Toggle the shared hair finish for matched comparisons.
+func set_hair_finish_enabled(enabled: bool) -> void:
+	if _hair_finish_enabled == enabled:
+		return
+	_hair_finish_enabled = enabled
+	if _visual_details_enabled and is_instance_valid(_model):
+		_details.release()
+		_details.bind(_model, _hair_finish_enabled)
 
 
 ## Supply explicit expression detail weights for a staged performance.

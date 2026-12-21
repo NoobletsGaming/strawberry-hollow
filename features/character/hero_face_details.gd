@@ -1,6 +1,9 @@
 extends RefCounted
 ## Per-actor additions to the imported facial controls. Geometry is prepared once.
 
+const HairFinish := preload("res://features/character/chibi_hair_finish.gd")
+static var _fringe_meshes: Dictionary = {}
+
 var skin: MeshInstance3D
 var eyes: MeshInstance3D
 var mouth: MeshInstance3D
@@ -28,7 +31,7 @@ var _originals: Array[Dictionary] = []
 var _remembered: Dictionary = {}
 var _bound := false
 
-func bind(actor: Node) -> void:
+func bind(actor: Node, hair_finish_enabled := true) -> void:
 	release()
 	for node in actor.find_children("*", "MeshInstance3D", true, false):
 		var m := node as MeshInstance3D
@@ -113,6 +116,8 @@ void fragment() {
 			_remember(instance)
 			fringe_parts.append(instance)
 			fringe_indices.append(_append_deformation(instance, "StudyFringe", "fringe"))
+			if hair_finish_enabled and label == "Group Hero Chestnut":
+				HairFinish.prepare(instance)
 		elif label == "Brow" or label == "Brow_001":
 			_remember(instance)
 			brow_parts.append(instance)
@@ -463,9 +468,18 @@ func _append_deformation(instance: MeshInstance3D, label: String, kind: String) 
 	var src := instance.mesh as ArrayMesh
 	if src == null:
 		return -1
+	var index := src.get_blend_shape_count()
+	var cache_fringe := kind == "fringe" and str(instance.name) == "Group Hero Chestnut"
+	if cache_fringe and _fringe_meshes.has(src):
+		var values: Array[float] = []
+		for i in instance.get_blend_shape_count():
+			values.append(instance.get_blend_shape_value(i))
+		instance.mesh = _fringe_meshes[src]
+		for i in values.size():
+			instance.set_blend_shape_value(i, values[i])
+		return index
 	var dst := ArrayMesh.new()
 	dst.blend_shape_mode = src.blend_shape_mode
-	var index := src.get_blend_shape_count()
 	for i in index:
 		dst.add_blend_shape(src.get_blend_shape_name(i))
 	dst.add_blend_shape(label)
@@ -511,5 +525,12 @@ func _append_deformation(instance: MeshInstance3D, label: String, kind: String) 
 		shapes.append(added)
 		dst.add_surface_from_arrays(src.surface_get_primitive_type(s), arrays, shapes)
 		dst.surface_set_material(s, src.surface_get_material(s))
+	if cache_fringe:
+		_fringe_meshes[src] = dst
+	var values: Array[float] = []
+	for i in instance.get_blend_shape_count():
+		values.append(instance.get_blend_shape_value(i))
 	instance.mesh = dst
+	for i in values.size():
+		instance.set_blend_shape_value(i, values[i])
 	return index
