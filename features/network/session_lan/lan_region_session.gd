@@ -23,6 +23,7 @@ var _actor: Node3D
 var _level_root: Node3D
 var _player_inventory: PlayerInventory
 var _player_hotbar: PlayerHotbar
+var _pickup_adapter: ChibiPickupAdapter
 var _bridge: RefCounted
 var _region_id: StringName = &""
 var _guest := false
@@ -52,9 +53,10 @@ func _init() -> void:
 
 ## Bind the Adaptive actor and journal to the region session. The journal
 ## adapter forwards only presentation and local input state.
-func configure_player(player: ChibiPlayer, journal: Control, set_live_journal: Callable,
+func configure_player(player: ChibiPlayer, journal: Node, set_live_journal: Callable,
 		region_id: StringName, spawn_transform: Transform3D, set_input_suppressed: Callable,
-		inventory: PlayerInventory = null, hotbar: PlayerHotbar = null) -> bool:
+		inventory: PlayerInventory = null, hotbar: PlayerHotbar = null,
+		pickup_adapter: ChibiPickupAdapter = null) -> bool:
 	if (not is_instance_valid(player) or not is_instance_valid(player.chibi)
 			or not is_instance_valid(journal)):
 		return false
@@ -63,6 +65,7 @@ func configure_player(player: ChibiPlayer, journal: Control, set_live_journal: C
 	_level_root = player.get_parent() as Node3D
 	_player_inventory = inventory
 	_player_hotbar = hotbar
+	_pickup_adapter = pickup_adapter
 	var adapter := preload("res://features/network/session_lan/lan_journal_adapter.gd").new()
 	adapter.name = "LanJournalAdapter"
 	add_child(adapter)
@@ -82,6 +85,8 @@ func _configure(hud: Node, region_id: StringName, spawn_transform: Transform3D) 
 	_place_runner_at_spawn(spawn_transform)
 	if not _guest:
 		_bridge = PresenceBridge.new(spawn_transform)
+		if _pickup_adapter != null and _pickup_adapter.adventure_record != null:
+			_bridge.call("bind_inventory", _pickup_adapter)
 	else:
 		_bridge = null
 	_publish_local_profile()
@@ -925,6 +930,8 @@ func _has_alternate_lan_region(region_id: StringName) -> bool:
 
 
 func _region_name(region_id: StringName) -> String:
+	if region_id == &"intro":
+		return "Intro Home"
 	_ensure_atlas_catalog()
 	var record: Variant = _atlas_destinations.get(region_id)
 	if record is Dictionary:

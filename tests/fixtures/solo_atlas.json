@@ -1,0 +1,17 @@
+{
+  "default_destination": "solo_fixture",
+  "destinations": [
+    {
+      "id": "solo_fixture",
+      "position": [745, 420],
+      "pin": {"image": "res://ui/menu/art/atlas/pins/intro.png", "scale": 0.75},
+      "sticker": "res://ui/menu/art/atlas/postcards/intro.png",
+      "title": "Solo fixture",
+      "tagline": "An isolated destination.",
+      "description": "A solo-only launch for Atlas tests.",
+      "enabled": true,
+      "scene": "res://levels/intro_home/intro_home.tscn",
+      "solo": true
+    }
+  ]
+}

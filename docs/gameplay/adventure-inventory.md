@@ -25,7 +25,9 @@ rewards. Previously granted claims cannot be collected again.
 For future story content, essential equipment is granted to each eligible Chibi. Optional equipment
 unlocks access to obtain it. Returning players receive simple entitlements and
 a short personal introduction to new mechanics without repeating the group's
-story. A shortcut stays assigned when its count reaches zero. It appears grey
+story. A shared story milestone can also include Chibis who join the adventure
+for the first time later. Restricted rewards remain limited to their original
+eligible Chibis. A shortcut stays assigned when its count reaches zero. It appears grey
 and cannot be used until replenished. Clearing or replacing it takes priority.
 
 The Gym uses a fresh practice loadout and pickups for each visit. Free access
@@ -33,3 +35,14 @@ to all practice gear is part of the planned equipment rules.
 Practice cannot export items, equipment or adventure XP. The Gym's existing
 simulation is retained. Permanent achievements, personal bests and cosmetic
 rewards remain future work.
+
+## Story integration
+
+The host records equipment milestones with
+`AdventureInventoryRecord.record_reward`. Pass `include_future_entrants`
+only for shared story milestones that should apply to new arrivals. It defaults
+to false. The initial eligible Chibis receive their grants in the milestone
+commit. On host admission or restore, `apply_catch_up` applies any outstanding
+shared milestones to the authenticated Chibi. Repeating it leaves the record
+unchanged. Personal introductions remain pending until the host records their
+completion with `complete_introduction`.

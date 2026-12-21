@@ -39,6 +39,10 @@ signal console_open_changed(open: bool)
 signal lan_hosting_requested(open: bool)
 signal lan_change_region_requested
 signal lan_transfer_response_requested(follow: bool)
+signal loot_mode_requested(mode: StringName)
+var _loot_mode: StringName = &"shared"
+var _can_change_loot_mode := false
+var _show_loot_mode := false
 
 var _mobile := false
 var _previously_paused := false
@@ -562,6 +566,9 @@ func _prepare_journal() -> void:
 		_journal.lan_hosting_requested.connect(lan_hosting_requested.emit)
 		_journal.lan_change_region_requested.connect(lan_change_region_requested.emit)
 		_journal.lan_transfer_response_requested.connect(lan_transfer_response_requested.emit)
+		_journal.loot_mode_requested.connect(loot_mode_requested.emit)
+		if _show_loot_mode:
+			_journal.set_loot_mode(_loot_mode, _can_change_loot_mode)
 		if _level_map_geometry != null:
 			_journal.bind_level_map(_level_map_geometry, _level_map_area_name, _level_map_pins, _level_map_travel, _level_map_marker_provider, _level_map_use_clouds, _get_level_map_texture())
 	else:
@@ -658,6 +665,14 @@ func set_colony_lan_status(message: String) -> void:
 	_colony_lan_status_message = message.strip_edges()
 	if _journal != null:
 		_journal.set_colony_lan_status(_colony_lan_status_message)
+
+
+func set_loot_mode(mode: StringName, can_change: bool) -> void:
+	_loot_mode = mode
+	_can_change_loot_mode = can_change
+	_show_loot_mode = true
+	if _journal != null:
+		_journal.set_loot_mode(mode, can_change)
 
 
 ## Keep the current host access and local address available whenever the journal opens.

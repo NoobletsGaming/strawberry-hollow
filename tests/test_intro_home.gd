@@ -67,7 +67,7 @@ func _check_catalog() -> void:
 	var intro: Dictionary = catalog.destinations.get(&"intro", {})
 	_expect(intro.get("title") == "Change can be scary...", "Intro keeps its title.")
 	_expect(Catalog.launch_scene(intro) == LEVEL, "Intro launches the home level.")
-	_expect(not Catalog.supports_lan(intro), "Intro is solo.")
+	_expect(Catalog.supports_lan(intro), "Intro supports LAN hosting and joining.")
 	var retired_valley: Dictionary = catalog.destinations.get(&"first_steps", {})
 	_expect(not retired_valley.get("enabled", true)
 		and retired_valley.get("scene", "not empty") == ""
@@ -84,9 +84,18 @@ func _check_transfer_gate() -> void:
 	atlas.call("set_region_transfer_mode", true)
 	atlas.call("_set_selected_destination", &"intro")
 	var play := atlas.find_child("LaunchButton", true, false) as BaseButton
-	_expect(play.disabled, "A LAN host cannot travel to Intro.")
+	_expect(not play.disabled, "A LAN host can travel to Intro.")
 	atlas.call("_set_selected_destination", &"rooftop_gym")
 	_expect(not play.disabled, "A LAN host can still travel to Rooftop Gym.")
+	atlas.free()
+	# Preserve the transfer restriction for an explicitly solo destination.
+	atlas = (load("res://ui/menu/atlas/atlas_preview.tscn") as PackedScene).instantiate() as Control
+	atlas.set("catalog_path", "res://tests/fixtures/solo_atlas.json")
+	root.add_child(atlas)
+	await _frames(5)
+	atlas.call("set_region_transfer_mode", true)
+	play = atlas.find_child("LaunchButton", true, false) as BaseButton
+	_expect(play != null and play.disabled, "A LAN host cannot travel to a solo destination.")
 	atlas.free()
 
 

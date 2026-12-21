@@ -186,7 +186,7 @@ func _run() -> void:
 	if not _check_postcard_copy(postcard, "Change can be scary...", "...but it doesn't always have to be."):
 		return
 	var intro_join := postcard.get_node_or_null("JoinByIPButton") as Button
-	if not _check(not launch_button.disabled and intro_join != null and not intro_join.visible, "Intro should offer Play without Join by IP."):
+	if not _check(not launch_button.disabled and intro_join != null and intro_join.visible, "Intro should offer Play and Join by IP."):
 		return
 	var lake_selected := await _select_pin(atlas, map_viewport, postcard, launch_button, &"lake", lake_pin, main_menu, touch_input)
 	if not lake_selected:

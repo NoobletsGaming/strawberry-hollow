@@ -8,6 +8,7 @@ signal join_ready(actor_id: StringName, initial_packet: Dictionary)
 signal closed(reason: StringName)
 signal guest_state_changed(peer_id: int, state: StringName, reason: StringName)
 signal state_packet_received(packet: Dictionary)
+signal inventory_result_received(request_id: int, result: Dictionary)
 signal remote_pose(peer_id: int, pose: Transform3D, item_id: StringName)
 signal remote_peer_left(peer_id: int)
 signal roster_changed
@@ -119,6 +120,7 @@ var _pending_item_id: StringName = &""
 var _has_pending_pose := false
 var _signal_api: MultiplayerAPI
 var _signals_connected := false
+var _next_inventory_request := 0
 
 
 func _enter_tree() -> void:
@@ -747,7 +749,7 @@ func _on_connected_to_server() -> void:
 	_reconnect_timer = -1.0
 	_set_connection_state(&"authenticating", &"authenticating")
 	_rpc_authenticate.rpc_id(1, _identity_token, PROTOCOL_VERSION, _session_id,
-		current_region_id, _region_epoch, _local_profile.duplicate(true))
+		current_region_id, _region_epoch, _local_profile.duplicate(true), _local_chibi_id())
 
 
 func _on_connection_failed() -> void:
@@ -821,7 +823,7 @@ func _has_active_network_connection() -> bool:
 @rpc("any_peer", "call_remote", "reliable", RELIABLE_CHANNEL)
 func _rpc_authenticate(token: PackedByteArray, version: int, expected_session_id: String,
 		expected_region_id: StringName, expected_region_epoch: int,
-		guest_profile: Dictionary) -> void:
+		guest_profile: Dictionary, chibi_id: String = "") -> void:
 	if not _is_host:
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
@@ -871,6 +873,10 @@ func _rpc_authenticate(token: PackedByteArray, version: int, expected_session_id
 		_rpc_join_response.rpc_id(peer_id, false, &"presence_unavailable", &"", {})
 		guest_state_changed.emit(peer_id, &"failed", &"world_unavailable")
 		return
+	if _bridge.has_method("admit_inventory_identity") and not bool(
+			_bridge.call("admit_inventory_identity", actor_id, chibi_id)):
+		_rpc_join_response.rpc_id(peer_id, false, &"session_identity_mismatch", &"", {})
+		return
 	var admission: Variant = _bridge.call("connect_guest", peer_id, actor_id)
 	if not admission is Dictionary or not bool(admission.get("ok", false)):
 		var reason := StringName(str(admission.get("reason", &"peer_unauthorized"))) \
@@ -890,6 +896,7 @@ func _rpc_authenticate(token: PackedByteArray, version: int, expected_session_id
 	var legacy_region := current_region_id.is_empty()
 	_authenticated_peers[peer_id] = {
 		"actor_id": actor_id,
+		"chibi_id": chibi_id,
 		"profile": sanitized_guest_profile,
 		"connected": true,
 		"bridge_ready": true,
@@ -959,6 +966,53 @@ func _rpc_join_response(ok: bool, reason: StringName, actor_id: StringName,
 	if not _join_ready_emitted:
 		_join_ready_emitted = true
 		join_ready.emit(guest_actor_id, initial_packet.duplicate(true))
+
+
+## Inventory messages contain intents only. The host resolves the Chibi from
+## the authenticated connection and the region bridge validates the action.
+func send_inventory_intent(request_id: int, intent: Dictionary) -> bool:
+	if not _is_guest_session or connection_state != &"connected" or request_id <= 0:
+		return false
+	if not _wire_value_valid(intent):
+		return false
+	_rpc_inventory_intent.rpc_id(1, _session_id, current_region_id, _region_epoch, request_id, intent)
+	return true
+
+
+func next_inventory_request_id() -> int:
+	_next_inventory_request += 1
+	return _next_inventory_request
+
+
+@rpc("any_peer", "call_remote", "reliable", RELIABLE_CHANNEL)
+func _rpc_inventory_intent(session_id: String, region_id: StringName, epoch: int,
+		request_id: int, intent: Dictionary) -> void:
+	if not _is_host or session_id != _session_id or region_id != current_region_id or epoch != _region_epoch:
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	var guest: Dictionary = _authenticated_peers.get(peer_id, {})
+	if (guest.is_empty() or not bool(guest.get("region_ready", false)) or request_id <= 0
+			or not _consume_rate(peer_id, &"inventory", 20) or not _wire_value_valid(intent)):
+		return
+	if _bridge == null or not _bridge.has_method("handle_inventory_intent"):
+		return
+	var result: Variant = _bridge.call("handle_inventory_intent", peer_id, request_id, intent)
+	if result is Dictionary:
+		_rpc_inventory_result.rpc_id(peer_id, _session_id, region_id, epoch, request_id, result)
+
+
+@rpc("authority", "call_remote", "reliable", RELIABLE_CHANNEL)
+func _rpc_inventory_result(session_id: String, region_id: StringName, epoch: int,
+		request_id: int, result: Dictionary) -> void:
+	if (multiplayer.get_remote_sender_id() != 1 or not _is_guest_session or session_id != _session_id
+			or region_id != current_region_id or epoch != _region_epoch or not _wire_value_valid(result)):
+		return
+	inventory_result_received.emit(request_id, result.duplicate(true))
+
+
+func _local_chibi_id() -> String:
+	var identity := get_node_or_null("/root/AdventureIdentity")
+	return str(identity.call("chibi_id")) if identity != null else ""
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", PRESENCE_CHANNEL)
@@ -1634,6 +1688,10 @@ func _admit_guest_to_attached_region() -> bool:
 			_drop_authenticated_peer(peer_id, &"disconnected", false, false)
 			continue
 		var actor_id := StringName(str(guest.get("actor_id", &"")))
+		if _bridge.has_method("admit_inventory_identity") and not bool(
+				_bridge.call("admit_inventory_identity", actor_id, str(guest.get("chibi_id", "")))):
+			_drop_authenticated_peer(peer_id, &"session_identity_mismatch", true, true)
+			continue
 		var admission: Variant = _bridge.call("connect_guest", peer_id, actor_id)
 		if not admission is Dictionary or not bool(admission.get("ok", false)):
 			_drop_authenticated_peer(peer_id, &"region_unavailable", true, true)

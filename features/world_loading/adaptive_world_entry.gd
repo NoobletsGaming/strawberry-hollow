@@ -52,6 +52,8 @@ func mount(parent: Node3D, destination: String = "") -> void:
 	player.get_read_view().set_water_state_provider(Callable(_water, "get_water_state"))
 	parent.add_child(hud)
 	hud.bind_adaptive_player(player, pickup)
+	if pickup.adventure_record != null:
+		pickup.bind_loot_hud(hud)
 	input = hud.chibi_input
 
 

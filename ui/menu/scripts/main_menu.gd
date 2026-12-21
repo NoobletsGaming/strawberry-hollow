@@ -156,6 +156,12 @@ var _my_worlds_requested_selection_id := ""
 
 
 func _ready() -> void:
+	# Returning to the Atlas ends the active adventure binding. A new LAN
+	# admission will bind the host again before opening the destination.
+	var identity := get_node_or_null(^"/root/AdventureIdentity")
+	if identity != null:
+		identity.clear_guest_adventure()
+		identity.set_practice(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_bind_lan_session()
 	if _local_world_library == null:

@@ -27,8 +27,7 @@
 	  "tagline": "...but it doesn't always have to be.",
 	  "description": "Revisit the summer Chibi moved to the village.",
 	  "enabled": true,
-	  "scene": "res://levels/intro_home/intro_home.tscn",
-	  "solo": true
+	  "scene": "res://levels/intro_home/intro_home.tscn"
 	},
 	{
 	  "id": "rooftop_gym",

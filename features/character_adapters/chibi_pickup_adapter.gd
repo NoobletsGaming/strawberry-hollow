@@ -19,6 +19,15 @@ var _adventure_scope: SaveScope
 var _destination := ""
 var _adventure_required := false
 var _seen_practice_items: Dictionary = {}
+var _chibi_id := ""
+var _adventure_id := ""
+var _remote := false
+var _remote_lan: Node
+var _remote_snapshot: Dictionary = {}
+var _remote_pending: Dictionary = {}
+var _restoring_remote := false
+var _loot_hud: Node
+var _refresh_timer := 0.0
 
 var _character: ShCharacter3D
 var _bound := false
@@ -48,6 +57,26 @@ func bind(
 
 
 func unbind() -> void:
+	if _remote:
+		if is_instance_valid(_remote_lan):
+			if _remote_lan.is_connected("inventory_result_received", _on_remote_result):
+				_remote_lan.disconnect("inventory_result_received", _on_remote_result)
+			if _remote_lan.is_connected("state_packet_received", _on_remote_state):
+				_remote_lan.disconnect("state_packet_received", _on_remote_state)
+		if hotbar != null:
+			if hotbar.shortcut_user_changed.is_connected(_on_remote_shortcut):
+				hotbar.shortcut_user_changed.disconnect(_on_remote_shortcut)
+			if hotbar.selection_user_changed.is_connected(_on_remote_selection):
+				hotbar.selection_user_changed.disconnect(_on_remote_selection)
+		if equipment != null and equipment.changed.is_connected(_on_remote_loadout_changed):
+			equipment.changed.disconnect(_on_remote_loadout_changed)
+	_remote = false
+	_remote_lan = null
+	_remote_snapshot = {}
+	_remote_pending.clear()
+	_loot_hud = null
+	_chibi_id = ""
+	_adventure_id = ""
 	if adventure_record != null:
 		adventure_record.unbind_player()
 		adventure_record = null
@@ -91,6 +120,9 @@ func bind_adventure(destination: String, authority: bool = true) -> bool:
 		adventure_record = null
 		return false
 	_destination = destination
+	_chibi_id = chibi_id
+	_adventure_id = adventure_id
+	adventure_record.apply_catch_up(chibi_id)
 	for node in get_tree().get_nodes_in_group(PickupItem.GROUP):
 		if get_parent().is_ancestor_of(node) and node is PickupItem and not (node as PickupItem).placement_id.is_empty():
 			(node as PickupItem).bind_inventory_record(adventure_record, destination)
@@ -117,6 +149,20 @@ func _exit_tree() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if adventure_record != null:
+		_refresh_timer += _delta
+		if _refresh_timer >= 0.5:
+			_refresh_timer = 0.0
+			_refresh_host_pickups()
+	if _remote:
+		for request_id: int in _remote_pending.keys():
+			var pending: Dictionary = _remote_pending[request_id]
+			if Time.get_ticks_msec() - int(pending.get("sent_at", 0)) > 10000:
+				_remote_pending.erase(request_id)
+				if pending.has("item_id"):
+					pickup_rejected.emit("The host did not respond")
+				else:
+					_apply_remote_snapshot(_remote_snapshot)
 	if not is_bound() or not controls_enabled:
 		_publish_availability(false, null, "")
 		return
@@ -179,6 +225,13 @@ func try_pickup_nearest() -> int:
 	if pickup == null:
 		return 0
 	if not pickup.placement_id.is_empty():
+		if _remote:
+			var balances: Dictionary = _remote_snapshot.get("pickups", {})
+			var balance: Dictionary = balances.get(pickup.placement_id, {})
+			_send_remote({"operation": "claim", "placement": pickup.placement_id,
+				"token": str(balance.get("token", "")), "observed": pickup.quantity,
+				"requested": pickup.quantity}, pickup.item_definition.id)
+			return 0
 		if adventure_record == null:
 			return 0
 		return pickup.take_with_receiver(
@@ -211,12 +264,21 @@ func _accept_persistent_pickup(definition: ItemDefinition, count: int, pickup: P
 	if adventure_record == null or not is_instance_valid(pickup):
 		return 0
 	var accepted := adventure_record.claim(_destination, pickup.placement_id, definition,
-		pickup.initial_count(), count, count)
+		pickup.initial_count(), count, count, pickup.regrow_minutes)
 	if accepted <= 0:
 		pickup_rejected.emit(adventure_record.last_claim_error)
 		return 0
 	item_picked_up.emit(definition.id, accepted)
+	call_deferred("_broadcast_inventory")
 	return accepted
+
+
+func _broadcast_inventory() -> void:
+	if not is_inside_tree():
+		return
+	var lan := get_node_or_null("/root/ColonyLan")
+	if lan != null and bool(lan.call("is_host")):
+		lan.call("broadcast_region_snapshot")
 
 
 func _assign_first_shortcut(definition: ItemDefinition) -> void:
@@ -252,3 +314,219 @@ func _hotbar_slot_for_key(physical_keycode: Key) -> int:
 			return 5
 		_:
 			return -1
+
+
+## A guest holds a presentation copy. Only the host can change its record.
+func bind_remote_adventure(destination: String, snapshot: Dictionary) -> bool:
+	_adventure_required = true
+	var identity := get_node_or_null("/root/AdventureIdentity")
+	var lan := get_node_or_null("/root/ColonyLan")
+	if not _bound or identity == null or lan == null or not bool(lan.call("is_guest")):
+		return false
+	if str(snapshot.get("chibi_id", "")) != str(identity.call("chibi_id")) \
+			or not WorldFormat.is_canonical_uuid(snapshot.get("adventure_id")):
+		return false
+	_destination = destination
+	_remote = true
+	_remote_lan = lan
+	lan.connect("inventory_result_received", _on_remote_result)
+	lan.connect("state_packet_received", _on_remote_state)
+	hotbar.shortcut_user_changed.connect(_on_remote_shortcut)
+	hotbar.selection_user_changed.connect(_on_remote_selection)
+	equipment.changed.connect(_on_remote_loadout_changed)
+	return _apply_remote_snapshot(snapshot)
+
+
+func _apply_remote_snapshot(snapshot: Dictionary) -> bool:
+	if not _remote or not snapshot.get("loadout") is Dictionary:
+		return false
+	var identity := get_node_or_null("/root/AdventureIdentity")
+	if identity == null or str(snapshot.get("chibi_id", "")) != str(identity.call("chibi_id")) \
+			or str(snapshot.get("adventure_id", "")) != str(identity.call("adventure_id")):
+		return false
+	if int(snapshot.get("revision", -1)) < int(_remote_snapshot.get("revision", -1)):
+		return false
+	var loadout: Dictionary = snapshot.loadout
+	if snapshot == _remote_snapshot and inventory.snapshot() == loadout.get("inventory") \
+			and hotbar.snapshot() == loadout.get("hotbar") and equipment.snapshot() == loadout.get("equipment"):
+		return true
+	# Validate all three parts before touching the live presentation copy.
+	var staged_inventory := PlayerInventory.new()
+	var staged_hotbar := PlayerHotbar.new()
+	var staged_equipment := PlayerEquipment.new()
+	if not staged_inventory.restore_snapshot(loadout.get("inventory", {}), AdventureInventoryRecord.DEFINITIONS, false) \
+			or not staged_hotbar.restore_snapshot(loadout.get("hotbar", {}), staged_inventory, false) \
+			or not staged_equipment.restore_snapshot(loadout.get("equipment", {}), false):
+		return false
+	_restoring_remote = true
+	inventory.restore_snapshot(staged_inventory.snapshot(), AdventureInventoryRecord.DEFINITIONS, false)
+	hotbar.restore_snapshot(staged_hotbar.snapshot(), inventory, false)
+	equipment.restore_snapshot(staged_equipment.snapshot(), false)
+	_remote_snapshot = snapshot.duplicate(true)
+	_refresh_pickups()
+	inventory.changed.emit()
+	hotbar.changed.emit()
+	equipment.changed.emit()
+	_refresh_loot_hud()
+	_restoring_remote = false
+	return true
+
+
+func _on_remote_state(packet: Dictionary) -> void:
+	var state: Variant = packet.get("state", {})
+	if state is Dictionary and state.get("inventory") is Dictionary:
+		_apply_remote_snapshot(state.inventory)
+
+
+func _on_remote_result(request_id: int, result: Dictionary) -> void:
+	if not _remote:
+		return
+	var pending: Dictionary = _remote_pending.get(request_id, {})
+	_remote_pending.erase(request_id)
+	var snapshot: Variant = result.get("snapshot", {})
+	if snapshot is Dictionary:
+		_apply_remote_snapshot(snapshot)
+	var accepted := int(result.get("accepted", 0))
+	if accepted > 0 and pending.has("item_id"):
+		inventory.item_accepted.emit(StringName(pending.item_id), accepted)
+		item_picked_up.emit(StringName(pending.item_id), accepted)
+	elif pending.has("item_id"):
+		pickup_rejected.emit("Pickup is unavailable")
+
+
+func _send_remote(intent: Dictionary, item_id: StringName = &"") -> bool:
+	if not _remote or not is_instance_valid(_remote_lan):
+		return false
+	var request_id := int(_remote_lan.call("next_inventory_request_id"))
+	if not bool(_remote_lan.call("send_inventory_intent", request_id, intent)):
+		return false
+	_remote_pending[request_id] = {"sent_at": Time.get_ticks_msec()}
+	if not item_id.is_empty():
+		_remote_pending[request_id]["item_id"] = String(item_id)
+	return true
+
+
+func _on_remote_shortcut(_operation: StringName, _slot: int, _item_id: StringName) -> void:
+	_on_remote_loadout_changed()
+
+
+func _on_remote_selection(_slot: int) -> void:
+	_on_remote_loadout_changed()
+
+
+func _on_remote_loadout_changed() -> void:
+	if _restoring_remote or not _remote:
+		return
+	if not _send_remote({"operation": "loadout", "hotbar": hotbar.snapshot(), "equipment": equipment.snapshot()}):
+		_apply_remote_snapshot(_remote_snapshot)
+
+
+## Called only by the host's authenticated LAN bridge.
+func admit_remote_chibi(actor_id: String, chibi_id: String) -> bool:
+	if adventure_record == null or not WorldFormat.is_canonical_uuid(chibi_id):
+		return false
+	return adventure_record.bind_remote_identity(actor_id, chibi_id, _chibi_id) \
+		and adventure_record.apply_catch_up(chibi_id)
+
+
+func remote_inventory_snapshot(chibi_id: String) -> Dictionary:
+	if adventure_record == null:
+		return {}
+	var pickups: Dictionary = {}
+	for node in get_tree().get_nodes_in_group(PickupItem.GROUP):
+		var item := node as PickupItem
+		if not is_instance_valid(item) or not get_parent().is_ancestor_of(item) or item.placement_id.is_empty():
+			continue
+		pickups[item.placement_id] = {
+			"remaining": adventure_record.pickup_remaining(_destination, item.placement_id,
+				item.item_definition, item.initial_count(), item.regrow_minutes),
+			"token": adventure_record.pickup_token(_destination, item.placement_id),
+		}
+	return {"adventure_id": _adventure_id, "chibi_id": chibi_id,
+		"loadout": adventure_record.private_snapshot(chibi_id), "pickups": pickups,
+		"loot_mode": String(adventure_record.loot_mode()), "revision": adventure_record.revision()}
+
+
+## All definitions and positions are resolved on the host. Client supplied
+## counts and tokens are checked against the current source.
+func handle_remote_inventory_intent(chibi_id: String, pose: Transform3D, intent: Dictionary) -> int:
+	if adventure_record == null or chibi_id.is_empty() or not pose.is_finite():
+		return 0
+	match str(intent.get("operation", "")):
+		"claim":
+			var placement := str(intent.get("placement", ""))
+			for node in get_tree().get_nodes_in_group(PickupItem.GROUP):
+				var item := node as PickupItem
+				if not is_instance_valid(item) or not get_parent().is_ancestor_of(item) \
+						or item.placement_id != placement or placement.is_empty():
+					continue
+				if not item.is_reachable_from(pose.origin + Vector3.UP * 0.68):
+					return 0
+				if str(intent.get("token", "")) != adventure_record.pickup_token(_destination, placement):
+					return 0
+				var accepted := adventure_record.claim_for_player(chibi_id, _destination, placement,
+					item.item_definition, item.initial_count(), int(intent.get("observed", 0)),
+					int(intent.get("requested", 0)), item.regrow_minutes)
+				_refresh_host_pickups()
+				return accepted
+		"loadout":
+			if intent.get("hotbar") is Dictionary and intent.get("equipment") is Dictionary:
+				return int(adventure_record.update_private_loadout(chibi_id, intent.hotbar, intent.equipment))
+	return 0
+
+
+func _refresh_pickups() -> bool:
+	var balances: Dictionary = _remote_snapshot.get("pickups", {})
+	var changed := false
+	for node in get_tree().get_nodes_in_group(PickupItem.GROUP):
+		var item := node as PickupItem
+		if not is_instance_valid(item) or not get_parent().is_ancestor_of(item) or item.placement_id.is_empty():
+			continue
+		var balance: Dictionary = balances.get(item.placement_id, {})
+		var count := int(balance.get("remaining", 0))
+		if item.quantity != count:
+			changed = true
+		item.set_remote_balance(count)
+	return changed
+
+
+func _refresh_host_pickups() -> void:
+	if adventure_record == null:
+		return
+	var changed := false
+	for node in get_tree().get_nodes_in_group(PickupItem.GROUP):
+		var item := node as PickupItem
+		if not is_instance_valid(item) or not get_parent().is_ancestor_of(item) or item.placement_id.is_empty():
+			continue
+		var count := adventure_record.pickup_remaining(_destination, item.placement_id,
+			item.item_definition, item.initial_count(), item.regrow_minutes)
+		if count != item.quantity:
+			item.set_remote_balance(count)
+			changed = true
+	if changed:
+		var lan := get_node_or_null("/root/ColonyLan")
+		if lan != null and bool(lan.call("is_host")):
+			lan.call("broadcast_region_snapshot")
+
+
+func bind_loot_hud(hud: Node) -> void:
+	_loot_hud = hud
+	if hud != null and hud.has_signal("loot_mode_requested"):
+		hud.connect("loot_mode_requested", _on_loot_mode_requested)
+	_refresh_loot_hud()
+
+
+func _on_loot_mode_requested(mode: StringName) -> void:
+	if adventure_record != null and adventure_record.set_loot_mode(mode):
+		var lan := get_node_or_null("/root/ColonyLan")
+		if lan != null and bool(lan.call("is_host")):
+			lan.call("broadcast_region_snapshot")
+	_refresh_loot_hud()
+
+
+func _refresh_loot_hud() -> void:
+	if not is_instance_valid(_loot_hud) or not _loot_hud.has_method("set_loot_mode"):
+		return
+	var mode := StringName(str(_remote_snapshot.get("loot_mode", "shared"))) if _remote else (
+		adventure_record.loot_mode() if adventure_record != null else &"shared")
+	_loot_hud.call("set_loot_mode", mode, not _remote and adventure_record != null)

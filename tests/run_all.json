@@ -13,6 +13,11 @@
       "guest_args": [
         "--lan-guest"
       ]
+    },
+    "res://tests/test_adventure_lan_inventory.gd": {
+      "guest_args": [
+        "--lan-guest"
+      ]
     }
   }
 }

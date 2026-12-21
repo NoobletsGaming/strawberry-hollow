@@ -12,6 +12,48 @@ var _guests: Dictionary[int, Dictionary] = {}
 var _actor_ids: Dictionary[StringName, int] = {}
 var _state_provider: Callable = Callable()
 var _revision: int = 0
+var _inventory_adapter: Node
+var _chibis_by_actor: Dictionary = {}
+var _inventory_requests: Dictionary = {}
+var _inventory_high_water: Dictionary = {}
+
+
+func bind_inventory(adapter: Node) -> void:
+	_inventory_adapter = adapter
+
+
+## actor_id is derived by the host from the authenticated device token.
+func admit_inventory_identity(actor_id: StringName, chibi_id: String) -> bool:
+	if not is_instance_valid(_inventory_adapter):
+		return true
+	if not bool(_inventory_adapter.call("admit_remote_chibi", String(actor_id), chibi_id)):
+		return false
+	_chibis_by_actor[actor_id] = chibi_id
+	return true
+
+
+func handle_inventory_intent(peer_id: int, request_id: int, intent: Dictionary) -> Dictionary:
+	var guest: Dictionary = _guests.get(peer_id, {})
+	if guest.is_empty() or not is_instance_valid(_inventory_adapter):
+		return {}
+	var chibi_id := str(_chibis_by_actor.get(guest.actor_id, ""))
+	if chibi_id.is_empty():
+		return {}
+	var requests: Dictionary = _inventory_requests.get(peer_id, {})
+	if requests.has(request_id):
+		var prior: Dictionary = requests[request_id]
+		if prior.intent != intent:
+			return {}
+		return {"accepted": prior.accepted, "snapshot": _inventory_adapter.call("remote_inventory_snapshot", chibi_id)}
+	if request_id <= int(_inventory_high_water.get(peer_id, 0)):
+		return {"accepted": 0, "snapshot": _inventory_adapter.call("remote_inventory_snapshot", chibi_id)}
+	_inventory_high_water[peer_id] = request_id
+	var accepted := int(_inventory_adapter.call("handle_remote_inventory_intent", chibi_id, guest.pose, intent))
+	if requests.size() >= 64:
+		requests.erase(requests.keys()[0])
+	requests[request_id] = {"intent": intent.duplicate(true), "accepted": accepted}
+	_inventory_requests[peer_id] = requests
+	return {"accepted": accepted, "snapshot": _inventory_adapter.call("remote_inventory_snapshot", chibi_id)}
 
 
 func _init(spawn: Transform3D) -> void:
@@ -38,6 +80,8 @@ func disconnect_guest(peer_id: int) -> void:
 		return
 	_actor_ids.erase(guest.actor_id)
 	_guests.erase(peer_id)
+	_inventory_requests.erase(peer_id)
+	_inventory_high_water.erase(peer_id)
 
 
 func update_guest_pose(peer_id: int, requested: Transform3D) -> Transform3D:
@@ -98,6 +142,9 @@ func _packet(actor_id: StringName, epoch: int, revision: int, kind: StringName,
 		var extra: Variant = _state_provider.call()
 		if extra is Dictionary and not (extra as Dictionary).is_empty():
 			state["grove"] = (extra as Dictionary).duplicate(true)
+	var chibi_id := str(_chibis_by_actor.get(actor_id, ""))
+	if is_instance_valid(_inventory_adapter) and not chibi_id.is_empty():
+		state["inventory"] = _inventory_adapter.call("remote_inventory_snapshot", chibi_id)
 	return {"version": LanPacketProtocol.PROTOCOL_VERSION, "epoch": epoch,
 		"revision": revision, "kind": kind, "base_revision": base_revision,
 		"state": state}
