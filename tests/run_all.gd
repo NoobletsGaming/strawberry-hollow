@@ -10,6 +10,9 @@ extends SceneTree
 ##                    one test's path, such as `intro_home`. Arguments after a
 ##                    second `--` go to the test.
 ##   --filter <text>  Only run tests whose path contains <text>.
+##   --diagnostics    Run only the opt-in animation diagnostics.
+##   --all            Run release tests and diagnostics.
+##                    Explicit --only and --filter also include diagnostics.
 ##   --jobs <n>       Run up to <n> tests at once. The default is the number of
 ##                    CPU cores minus two, at most 6. Use 1 to run one at a time.
 ##   --keep           Keep every test's temporary home folder and log.
@@ -52,6 +55,10 @@ var _test_args := PackedStringArray()
 var _jobs := clampi(OS.get_processor_count() - 2, 1, MAX_DEFAULT_JOBS)
 var _keep := false
 var _list_only := false
+var _diagnostics_only := false
+var _all := false
+var _diagnostics: Dictionary = {}
+var _selection_error := false
 var _known_failures: Dictionary = {}
 var _timeouts: Dictionary = {}
 var _two_process: Dictionary = {}
@@ -74,15 +81,31 @@ func _parse_args() -> void:
 		match args[i]:
 			"--filter":
 				i += 1
+				if i >= args.size() or args[i].begins_with("--"):
+					printerr("run_all: --filter requires a value")
+					_selection_error = true
+					break
 				_filter = args[i] if i < args.size() else ""
 			"--jobs":
 				i += 1
+				if i >= args.size() or args[i].begins_with("--"):
+					printerr("run_all: --jobs requires a value")
+					_selection_error = true
+					break
 				_jobs = maxi(1, int(args[i])) if i < args.size() else 1
 			"--only":
 				i += 1
+				if i >= args.size() or args[i].begins_with("--"):
+					printerr("run_all: --only requires a value")
+					_selection_error = true
+					break
 				_only = args[i] if i < args.size() else ""
 				_jobs = 1
 				_stream = true
+			"--diagnostics":
+				_diagnostics_only = true
+			"--all":
+				_all = true
 			"--stream":
 				_stream = true
 			"--":
@@ -95,12 +118,22 @@ func _parse_args() -> void:
 			_:
 				push_warning("run_all: unknown option %s" % args[i])
 		i += 1
+	var explicit_count := int(_only != "") + int(_filter != "")
+	if int(_diagnostics_only) + int(_all) + explicit_count > 1:
+		printerr("run_all: choose one of --only, --filter, --diagnostics or --all")
+		_selection_error = true
 
 
 func _run() -> int:
-	if not _load_config():
+	if _selection_error or not _load_config():
 		return 1
 	var tests := _discover_tests()
+	if _only == "" and _filter == "" and not _all:
+		var selected := PackedStringArray()
+		for path in tests:
+			if _diagnostics.has(path) == _diagnostics_only:
+				selected.append(path)
+		tests = selected
 	if tests.is_empty():
 		printerr("run_all: no tests matched")
 		return 1
@@ -137,7 +170,8 @@ func _run() -> int:
 
 func _load_config() -> bool:
 	if not FileAccess.file_exists(CONFIG_PATH):
-		return true
+		printerr("run_all: missing configuration: %s" % CONFIG_PATH)
+		return false
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(CONFIG_PATH))
 	if typeof(parsed) != TYPE_DICTIONARY:
 		printerr("run_all: %s is not a JSON object" % CONFIG_PATH)
@@ -146,6 +180,19 @@ func _load_config() -> bool:
 	_timeouts = parsed.get("timeouts", {})
 	_two_process = parsed.get("two_process", {})
 	_slow = parsed.get("slow", {})
+	var diagnostic_paths: Variant = parsed.get("diagnostics", null)
+	if not diagnostic_paths is Array:
+		printerr("run_all: diagnostics must be an array of test paths")
+		return false
+	var discoverable := _test_files(TESTS_DIR)
+	for path: Variant in diagnostic_paths:
+		if not path is String or path not in discoverable or not _is_scene_tree_script(path, 0):
+			printerr("run_all: diagnostics names an undiscoverable test: %s" % str(path))
+			return false
+		if _diagnostics.has(path):
+			printerr("run_all: duplicate diagnostic: %s" % path)
+			return false
+		_diagnostics[path] = true
 	for path: String in _known_failures.keys() + _timeouts.keys() + _two_process.keys() + _slow.keys():
 		if not FileAccess.file_exists(path):
 			printerr("run_all: %s names a missing test: %s" % [CONFIG_PATH, path])

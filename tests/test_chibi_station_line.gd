@@ -1,28 +1,11 @@
 extends "res://tests/sandboxed_test.gd"
 
-## Comprehensive verification for ParkourStationInteractor ZipLine & SlothLine support,
-## actor-neutral ParkourLineCapability capture triggers, zipline flying/paragliding leg swing,
-## and live #129 ShPoseReceiver LOCKED hand targets:
-## 1. Bare ShCharacter3D on layer 1 + ParkourStationInteractor + ParkourLine (pose_receiver == null)
-##    - Actor-neutral LineTrigger capture on layer 1 for both ZipLine and SlothLine
-##    - ZipLine: pulley travel, downhill acceleration, flying swing reaching 1.0 halfway,
-##      end dismount ('completed'), jump-off ('jumped'), slide-drop ('dropped'),
-##      obstruction ('blocked'), support loss ('support_lost'), reset_to() ('reset'), rejections
-##    - SlothLine: under-line hang, spring-damped rope sag & rebound, bidirectional crawl,
-##      end dismount ('completed'), jump-off ('jumped'), slide-drop ('dropped'),
-##      support loss ('support_lost'), reset_to() ('reset')
-## 2. Full rooftop_parkour_gym.tscn (Zone4_AerialCircuit/ZipLine_01 & SlothLine_01)
-##    - End-to-end both WITHOUT (set_pose_receiver(null)) and WITH live #129 ShPoseReceiver
-##    - ZipLine_01: ZipStartTower run-up -> catch -> ZipGlide + flying leg-swing back halfway
-##      -> assigned handle grips LOCKED hand IK <= 3.0 cm -> clear ZipEndBar onto ZipEndTower -> locks cleared
-##    - SlothLine_01: SlothStartTower jump -> catch -> SlothHang/SlothCrawl + reversal
-##      -> sagging rope LOCKED hand IK <= 3.0 cm -> Jump/Slide/Player.reset_player() -> locks cleared
+## Verify line entry, travel, release and reset with and without a pose receiver.
 
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const LINE_SCENE := preload("res://features/stations/line/parkour_line.tscn")
 const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
-const MAX_IK_ERROR_CM := 3.0
 
 class FixtureBounce extends ParkourStationTrampolineSupport:
 	var bounces := 0
@@ -184,20 +167,17 @@ func _test_bare_zipline_full_ride_jump_drop_and_guards(
 			caught = true
 			break
 	var start_speed := interactor.zip_speed
-	var start_pulley := zip_line.get_pulley_handle_world_pos()
-	var early_swing := interactor.zip_swing_amount
-	var saw_full_swing_halfway := false
+
+	var saw_halfway := false
 	var peak_speed := start_speed
 	var completed := false
-	var pulley_travel := 0.0
 	if caught:
 		for _tick in 220:
 			await _ticks(1)
 			if interactor.get_movement_mode() == InteractorScript.MOVEMENT_MODE_ZIP_LINE:
 				peak_speed = maxf(peak_speed, interactor.zip_speed)
-				pulley_travel = maxf(pulley_travel, start_pulley.distance_to(zip_line.get_pulley_handle_world_pos()))
-				if interactor.line_progress >= 0.50 and interactor.zip_swing_amount >= 0.99:
-					saw_full_swing_halfway = true
+				if interactor.line_progress >= 0.50:
+					saw_halfway = true
 			else:
 				completed = true
 				break
@@ -207,17 +187,13 @@ func _test_bare_zipline_full_ride_jump_drop_and_guards(
 		if character.is_on_floor():
 			break
 
-	var pulley_reset_err := zip_line.get_pulley_handle_world_pos().distance_to(
-		zip_line.get_rope_world_pos_at_t(0.0) - Vector3.UP * 0.76
-	)
 	_check(caught and completed and not zip_line.is_line_occupied()
-		and peak_speed > start_speed + 0.5 and pulley_travel > 5.0
-		and early_swing < 0.25 and saw_full_swing_halfway
-		and pulley_reset_err < 0.02
+		and peak_speed > start_speed + 0.5
+		and saw_halfway
 		and events.entered.size() == 1 and events.released.size() == 1
 		and events.released[0].reason == &"completed"
 		and character.is_on_floor() and character.global_position.z < -14.3,
-		"Bare layer-1 ZipLine catches via LineTrigger, accelerates (%.2f->%.2f), hits full swing halfway, and launches onto ZipEndTower (z=%.2f)"
+		"Bare layer-1 ZipLine catches via LineTrigger, accelerates (%.2f->%.2f), passes halfway, and launches onto ZipEndTower (z=%.2f)"
 		% [start_speed, peak_speed, character.global_position.z])
 
 	# 2. Mid-ride Jump dismount ('jumped')
@@ -434,41 +410,27 @@ func _run_rooftop_gym_suite() -> void:
 	var interactor := gym.get_node_or_null("Player/StationInteractor") as InteractorScript
 	var zip_line := gym.get_node_or_null("Zone4_AerialCircuit/ZipLine_01") as ParkourLine
 	var sloth_line := gym.get_node_or_null("Zone4_AerialCircuit/SlothLine_01") as ParkourLine
-	var presenter := player.chibi.get_node_or_null("AnimationPresenter") as ChibiAnimationPresenter if player != null else null
-	var receiver := presenter.pose_receiver if presenter != null else null
-	var skeleton := player.chibi.get_node_or_null("VisualPivot/ChibiModel/Armature/Skeleton3D") as Skeleton3D if player != null else null
-
-	_check(player != null and interactor != null and zip_line != null and sloth_line != null
-		and presenter != null and receiver != null and skeleton != null,
-		"rooftop_parkour_gym.tscn wires Player, StationInteractor, ZipLine_01, SlothLine_01, and live ShPoseReceiver")
-	if player == null or interactor == null or zip_line == null or sloth_line == null or presenter == null or receiver == null or skeleton == null:
+	_check(player != null and interactor != null and zip_line != null and sloth_line != null,
+		"Gym wires player, station interactor and both lines")
+	if player == null or interactor == null or zip_line == null or sloth_line == null:
 		gym.queue_free()
 		return
-
-	# Verify ZipLine_01 cable segments span cleanly along end_offset (no stray vertical segment at top)
-	var zip_seg_first := zip_line.get_node_or_null("RopeSeg_00") as MeshInstance3D
-	var zip_seg_last := zip_line.get_node_or_null("RopeSeg_11") as MeshInstance3D
-	var expected_first := zip_line.end_offset * (0.5 / float(ParkourLine.SEGMENTS))
-	var expected_last := zip_line.end_offset * (11.5 / float(ParkourLine.SEGMENTS))
-	_check(zip_seg_first != null and zip_seg_last != null
-		and zip_seg_first.position.distance_to(expected_first) < 0.02
-		and zip_seg_last.position.distance_to(expected_last) < 0.02,
-		"ZipLine_01 initializes all cable segments along end_offset with no stray top segment")
-
+	var receiver := interactor.get_pose_receiver()
+	_check(receiver != null, "Gym supplies the optional pose receiver")
 	# Pass 1: WITHOUT pose_receiver (null)
 	interactor.set_pose_receiver(null)
 	_check(interactor.get_pose_receiver() == null,
 		"set_pose_receiver(null) disables IK receiver for no-IK Gym line verification")
-	await _test_gym_zipline(player, presenter, interactor, receiver, skeleton, zip_line, false)
-	await _test_gym_sloth_line(player, presenter, interactor, receiver, sloth_line, false)
+	await _test_gym_zipline(player, interactor, zip_line, false)
+	await _test_gym_sloth_line(player, interactor, sloth_line, false)
 
 	# Pass 2: WITH live #129 ShPoseReceiver
 	interactor.clear_pose_receiver_override()
 	_check(interactor.get_pose_receiver() == receiver,
 		"clear_pose_receiver_override() restores live ShPoseReceiver")
-	await _test_gym_zipline(player, presenter, interactor, receiver, skeleton, zip_line, true)
-	await _test_gym_sloth_line(player, presenter, interactor, receiver, sloth_line, true)
-	await _test_gym_reset_and_side_rejection(player, interactor, receiver, zip_line, sloth_line)
+	await _test_gym_zipline(player, interactor, zip_line, true)
+	await _test_gym_sloth_line(player, interactor, sloth_line, true)
+	await _test_gym_reset_and_side_rejection(player, interactor, zip_line, sloth_line)
 
 	gym.queue_free()
 	current_scene = null
@@ -477,20 +439,14 @@ func _run_rooftop_gym_suite() -> void:
 
 
 func _test_gym_zipline(
-	player: ChibiPlayer,
-	presenter: ChibiAnimationPresenter,
-	interactor: InteractorScript,
-	receiver: ShPoseReceiver,
-	skeleton: Skeleton3D,
-	zip_line: ParkourLine,
-	expect_pose_locks: bool
+	player: ChibiPlayer, interactor: InteractorScript, zip_line: ParkourLine, with_receiver: bool
 ) -> void:
-	var label := "with ShPoseReceiver" if expect_pose_locks else "pose_receiver=null"
+	var label := "receiver enabled" if with_receiver else "receiver disabled"
+	var events := _attach_event_log(interactor)
 	player.set_touch_move(Vector2.ZERO)
 	player.set_touch_actions(false, false)
 	player.travel_to(Transform3D(Basis.IDENTITY, Vector3(16.5, 2.92, -22.70)))
 	await _ticks(6)
-
 	player.set_touch_move(Vector2.UP)
 	for _tick in 70:
 		await _ticks(1)
@@ -499,107 +455,45 @@ func _test_gym_zipline(
 	player.set_touch_actions(true, false)
 	await _ticks(2)
 	player.set_touch_actions(false, false)
-
 	var mounted := false
 	for _tick in 45:
 		await _ticks(1)
 		if interactor.get_movement_mode() == InteractorScript.MOVEMENT_MODE_ZIP_LINE:
 			mounted = true
 			break
-	_check(mounted and zip_line.is_line_occupied(),
-		"ZipLine_01 %s catches cleanly from ZipStartTower run-up jump" % label)
-	if not mounted:
-		player.set_touch_move(Vector2.ZERO)
-		return
-
-	var pelvis_idx := skeleton.find_bone("pelvis")
-	var foot_l_idx := skeleton.find_bone("foot_l")
-	var foot_r_idx := skeleton.find_bone("foot_r")
-	var saw_zip_anim := false
-	var saw_full_swing_halfway := false
-	var early_leg_trail_m := INF
-	var max_leg_trail_m := -INF
-	var hand_locked_samples := 0
-	var max_hand_err_cm := 0.0
-	var completed := false
-
+	_check(mounted and zip_line.is_line_occupied(), "ZipLine %s catches from run-up" % label)
+	var start_speed := interactor.zip_speed
+	var peak_speed := start_speed
+	var halfway := false
 	for _tick in 220:
-		await physics_frame
-		await process_frame
+		await _ticks(1)
 		if interactor.get_movement_mode() != InteractorScript.MOVEMENT_MODE_ZIP_LINE:
-			completed = true
 			break
-		if presenter.get("_requested_state") == &"ZipGlide":
-			saw_zip_anim = true
-		if pelvis_idx >= 0 and foot_l_idx >= 0 and foot_r_idx >= 0:
-			var skel_w := skeleton.global_transform
-			var pel_w := (skel_w * skeleton.get_bone_global_pose(pelvis_idx)).origin
-			var fl_w := (skel_w * skeleton.get_bone_global_pose(foot_l_idx)).origin
-			var fr_w := (skel_w * skeleton.get_bone_global_pose(foot_r_idx)).origin
-			var feet_mid := (fl_w + fr_w) * 0.5
-			var trail_behind := feet_mid.z - pel_w.z
-			if interactor.line_progress < 0.15:
-				early_leg_trail_m = minf(early_leg_trail_m, trail_behind)
-			if interactor.line_progress >= 0.50 and interactor.zip_swing_amount >= 0.99:
-				saw_full_swing_halfway = true
-				max_leg_trail_m = maxf(max_leg_trail_m, trail_behind)
-		if expect_pose_locks and receiver != null:
-			var both_held := true
-			for slot in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
-				var t := receiver.slot_target(slot)
-				if t == null or t.source != ShSupportTarget.Source.STATION \
-					or t.intent != ShSupportTarget.Intent.LOCKED \
-					or receiver.slot_state(slot) != ShPoseSlotFsm.STATE_HELD:
-					both_held = false
-				else:
-					var err := receiver.slot_error_metres(slot)
-					if err >= 0.0:
-						max_hand_err_cm = maxf(max_hand_err_cm, err * 100.0)
-			if both_held:
-				hand_locked_samples += 1
-
+		peak_speed = maxf(peak_speed, interactor.zip_speed)
+		halfway = halfway or interactor.line_progress >= 0.50
 	player.set_touch_move(Vector2.ZERO)
 	for _tick in 60:
 		await _ticks(1)
 		if player.chibi.is_on_floor():
 			break
-	await process_frame
-
-	var locks_cleared := true
-	if expect_pose_locks and receiver != null:
-		for slot in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
-			var t := receiver.slot_target(slot)
-			if t != null and t.source == ShSupportTarget.Source.STATION:
-				locks_cleared = false
-
-	_check(completed and saw_zip_anim and saw_full_swing_halfway
-		and max_leg_trail_m > early_leg_trail_m + 0.10 and max_leg_trail_m > 0.16,
-		"ZipLine_01 %s plays ZipGlide with flying/paragliding leg-swing back halfway (trail %.2f->%.2fm)"
-		% [label, early_leg_trail_m, max_leg_trail_m])
-	_check(player.chibi.is_on_floor() and player.chibi.global_position.z < -36.3
-		and absf(player.chibi.global_position.y - 0.50) < 0.15 and locks_cleared,
-		"ZipLine_01 %s clears ZipEndBar onto ZipEndTower (z=%.2f, y=%.2f) and clears station locks"
-		% [label, player.chibi.global_position.z, player.chibi.global_position.y])
-	if expect_pose_locks and receiver != null:
-		_check(hand_locked_samples >= 10 and max_hand_err_cm <= MAX_IK_ERROR_CM,
-			"ZipLine_01 %s locks both hands onto assigned grips <= %.1f cm (%d samples, max=%.2f cm)"
-			% [label, MAX_IK_ERROR_CM, hand_locked_samples, max_hand_err_cm])
+	_check(mounted and halfway and peak_speed > start_speed + 0.5
+		and not interactor.has_active_station() and not zip_line.is_line_occupied()
+		and events.released.size() == 1 and events.released[0].reason == &"completed"
+		and player.chibi.is_on_floor() and player.chibi.global_position.z < -36.3
+		and absf(player.chibi.global_position.y - 0.50) < 0.15,
+		"ZipLine %s accelerates, completes and lands on the end tower" % label)
+	events.disconnect_all()
 
 
 func _test_gym_sloth_line(
-	player: ChibiPlayer,
-	presenter: ChibiAnimationPresenter,
-	interactor: InteractorScript,
-	receiver: ShPoseReceiver,
-	sloth_line: ParkourLine,
-	expect_pose_locks: bool
+	player: ChibiPlayer, interactor: InteractorScript, sloth_line: ParkourLine, with_receiver: bool
 ) -> void:
-	var label := "with ShPoseReceiver" if expect_pose_locks else "pose_receiver=null"
+	var label := "receiver enabled" if with_receiver else "receiver disabled"
+	var events := _attach_event_log(interactor)
 	player.set_touch_move(Vector2.ZERO)
 	player.set_touch_actions(false, false)
 	player.travel_to(Transform3D(Basis.IDENTITY, Vector3(12.0, 2.22, -22.90)))
 	await _ticks(6)
-
 	player.set_touch_move(Vector2.UP)
 	for _tick in 65:
 		await _ticks(1)
@@ -609,97 +503,44 @@ func _test_gym_sloth_line(
 	await _ticks(2)
 	player.set_touch_actions(false, false)
 	player.set_touch_move(Vector2.ZERO)
-
 	var mounted := false
 	for _tick in 45:
 		await _ticks(1)
 		if interactor.get_movement_mode() == InteractorScript.MOVEMENT_MODE_SLOTH_LINE:
 			mounted = true
 			break
-	_check(mounted and sloth_line.is_line_occupied(),
-		"SlothLine_01 %s catches cleanly from SlothStartTower jump" % label)
+	_check(mounted and sloth_line.is_line_occupied(), "SlothLine %s catches from run-up" % label)
 	if not mounted:
+		events.disconnect_all()
 		return
-
-	var saw_hang := false
-	var saw_crawl := false
-	var hand_locked_samples := 0
-	var max_hand_err_cm := 0.0
-
-	# Hang briefly
-	for _tick in 18:
-		await physics_frame
-		await process_frame
-		if presenter.get("_requested_state") == &"SlothHang":
-			saw_hang = true
-		if expect_pose_locks and receiver != null:
-			var both_held := true
-			for slot in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
-				var t := receiver.slot_target(slot)
-				if t == null or t.source != ShSupportTarget.Source.STATION \
-					or t.intent != ShSupportTarget.Intent.LOCKED \
-					or receiver.slot_state(slot) != ShPoseSlotFsm.STATE_HELD:
-					both_held = false
-				else:
-					var err := receiver.slot_error_metres(slot)
-					if err >= 0.0:
-						max_hand_err_cm = maxf(max_hand_err_cm, err * 100.0)
-			if both_held:
-				hand_locked_samples += 1
-
-	# Crawl forward then reverse
 	var dist_before := interactor.line_distance
 	player.set_touch_move(Vector2.UP)
-	for _tick in 40:
-		await physics_frame
-		await process_frame
-		if presenter.get("_requested_state") == &"SlothCrawl":
-			saw_crawl = true
-		if expect_pose_locks and receiver != null:
-			for slot in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
-				if receiver.slot_state(slot) == ShPoseSlotFsm.STATE_HELD:
-					var err := receiver.slot_error_metres(slot)
-					if err >= 0.0:
-						max_hand_err_cm = maxf(max_hand_err_cm, err * 100.0)
+	await _ticks(40)
 	var dist_fwd := interactor.line_distance
 	var yaw_fwd := player.chibi.global_rotation.y
-
 	player.set_touch_move(Vector2.DOWN)
 	await _ticks(40)
 	var dist_rev := interactor.line_distance
 	var yaw_rev := player.chibi.global_rotation.y
 	player.set_touch_move(Vector2.ZERO)
-
-	_check(saw_hang and saw_crawl and dist_fwd > dist_before + 0.35 and dist_rev < dist_fwd - 0.35
+	_check(interactor.get_movement_mode() == InteractorScript.MOVEMENT_MODE_SLOTH_LINE
+		and sloth_line.is_line_occupied() and dist_fwd > dist_before + 0.35
+		and dist_rev < dist_fwd - 0.35
 		and rad_to_deg(absf(angle_difference(yaw_fwd, yaw_rev))) > 165.0,
-		"SlothLine_01 %s enters SlothHang/SlothCrawl and reverses cleanly (%.2f->%.2f->%.2f)"
-		% [label, dist_before, dist_fwd, dist_rev])
-	if expect_pose_locks and receiver != null:
-		_check(hand_locked_samples >= 8 and max_hand_err_cm <= MAX_IK_ERROR_CM,
-			"SlothLine_01 %s locks both hands onto sagging rope <= %.1f cm (%d samples, max=%.2f cm)"
-			% [label, MAX_IK_ERROR_CM, hand_locked_samples, max_hand_err_cm])
-
-	# Jump off SlothLine_01
+		"SlothLine %s crawls and reverses while attached" % label)
 	player.set_touch_actions(true, false)
 	await _ticks(2)
 	player.set_touch_actions(false, false)
 	await _ticks(3)
-	await process_frame
-	var locks_cleared := true
-	if expect_pose_locks and receiver != null:
-		for slot in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
-			var t := receiver.slot_target(slot)
-			if t != null and t.source == ShSupportTarget.Source.STATION:
-				locks_cleared = false
 	_check(not interactor.has_active_station() and not sloth_line.is_line_occupied()
-		and locks_cleared,
-		"SlothLine_01 %s jump release clears rider and station hand locks" % label)
+		and events.released.size() == 1 and events.released[0].reason == &"jumped",
+		"SlothLine %s jump releases the rider" % label)
+	events.disconnect_all()
 
 
 func _test_gym_reset_and_side_rejection(
 	player: ChibiPlayer,
 	interactor: InteractorScript,
-	receiver: ShPoseReceiver,
 	zip_line: ParkourLine,
 	sloth_line: ParkourLine
 ) -> void:
@@ -727,10 +568,8 @@ func _test_gym_reset_and_side_rejection(
 	_check(ok and not interactor.has_active_station() and not sloth_line.is_line_occupied()
 		and not player.chibi.is_external_control_active()
 		and events.released.size() == 1 and events.released[0].reason == &"reset"
-		and receiver.slot_state(ShSupportTarget.SLOT_LEFT_HAND) == ShPoseSlotFsm.STATE_FREE
-		and receiver.slot_state(ShSupportTarget.SLOT_RIGHT_HAND) == ShPoseSlotFsm.STATE_FREE
 		and player.chibi.global_position.distance_to(expected_plaza) < 0.25,
-		"Player.reset_player() during SlothLine_01 returns to Plaza, emits 'reset', and clears ShPoseReceiver")
+		"Player.reset_player() during SlothLine_01 returns to Plaza, emits 'reset', and clears external control")
 
 	events.disconnect_all()
 

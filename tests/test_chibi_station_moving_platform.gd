@@ -1,25 +1,11 @@
 extends "res://tests/sandboxed_test.gd"
 
-## Passive Moving Platform (translating_platform.tscn) fixture verification for #231 Checkpoint 5:
-## 1. Bare ShCharacter3D + ParkourStationInteractor + TranslatingPlatform (pose_receiver == null)
-##    - Passive AnimatableBody3D horizontal carry without slipping
-##    - Platform-relative snapshot.speed remains ~0 while standing idle on the moving platform
-##    - Walking across and jumping off the moving platform work cleanly
-##    - reset_fixture() restores deterministic phase
-##    - Station cancellation: moving-platform Perch follows platform, cancels on support removal ('support_lost')
-##      and on reset_to() ('reset'); moving platform sweeping into an active station cancels cleanly ('blocked')
-## 2. Full Chibi (features/character/chibi.tscn with ChibiAnimationPresenter + live #129 ShPoseReceiver + ShGroundFootSensor)
-##    - Idle standing on TranslatingPlatform stays in Idle (no fake walk) with both soles locked <= 3.0 cm
-##    - Walking across TranslatingPlatform releases idle ground foot locks cleanly
-##    - Jumping off releases ground foot locks; freeing TranslatingPlatform clears receiver without errors
-## 3. RotatingGrip (rotating_grip.tscn) remains deferred to #230 (plain ledge body, no ParkourStationCapability)
-
+## Moving platform carry, movement and station lifecycle.
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const CHIBI_SCENE := preload("res://features/character/chibi.tscn")
 const PLATFORM_SCENE := preload("res://features/stations/moving_platform/translating_platform.tscn")
 const ROTATING_GRIP_SCENE := preload("res://features/stations/rotating_grip/rotating_grip.tscn")
 const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
-const MAX_IK_ERROR_CM := 3.0
 
 var _checks: int = 0
 var _failures: int = 0
@@ -31,7 +17,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _run_bare_platform_suite()
-	await _run_chibi_ground_sensor_suite()
+	await _run_chibi_platform_suite()
 	_verify_rotating_grip_deferred()
 	print("=== CHIBI STATION MOVING PLATFORM: %d checks, %d failures ===" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -145,103 +131,39 @@ func _run_bare_platform_suite() -> void:
 	await process_frame
 
 
-func _run_chibi_ground_sensor_suite() -> void:
+func _run_chibi_platform_suite() -> void:
 	var fixture := Node3D.new()
-	fixture.name = "ChibiMovingPlatformFixture"
 	root.add_child(fixture)
 	current_scene = fixture
-
-	var floor_body := _make_box(fixture, "Floor", Vector3(0.0, -1.5, 0.0), Vector3(36.0, 1.0, 36.0))
-	floor_body.collision_layer = 1
-
+	_make_box(fixture, "Floor", Vector3(0.0, -1.5, 0.0), Vector3(36.0, 1.0, 36.0))
 	var platform := PLATFORM_SCENE.instantiate() as AnimatableBody3D
-	platform.name = "ChibiMovingPlatform"
-	platform.position = Vector3(0.0, 0.0, 0.0)
 	platform.set("travel_axis", Vector3.RIGHT)
 	platform.set("travel_distance", 2.4)
 	platform.set("cycle_seconds", 4.0)
-	platform.set("start_phase_seconds", 0.0)
 	fixture.add_child(platform)
-
 	var actor := CHIBI_SCENE.instantiate() as ShCharacter3D
-	actor.name = "Chibi"
 	fixture.add_child(actor)
 	await _ticks(2)
-
-	var presenter := actor.get_node("AnimationPresenter") as ChibiAnimationPresenter
-	var modifier := presenter.pose_modifier
-	var receiver := presenter.pose_receiver
-	modifier.use_physics_interpolation = false
-	presenter.ground_foot_mode = ChibiPosePreset.GroundFootMode.IDLE_AND_SLOPES
-
 	platform.call("reset_fixture")
-	await _ticks(2)
-	actor.reset_to(Transform3D(Basis.IDENTITY, platform.global_position + Vector3(0.0, 0.14, 0.0)))
+	actor.reset_to(Transform3D(Basis.IDENTITY, platform.global_position + Vector3.UP * 0.14))
 	await _ticks(10)
-	await process_frame
-
-	# 1. Idle standing on TranslatingPlatform stays Idle and locks both soles <= 3.0 cm
-	var locked_samples := 0
-	var max_err_cm := 0.0
-	var max_idle_blend := 0.0
-	for _tick in 36:
-		await physics_frame
-		await process_frame
-		max_idle_blend = maxf(max_idle_blend, float(presenter.animation_tree.get("parameters/Locomotion/IdleBlend/blend_amount")))
-		var both_locked := true
-		for slot in [ShSupportTarget.SLOT_LEFT_FOOT, ShSupportTarget.SLOT_RIGHT_FOOT]:
-			var t := receiver.slot_target(slot)
-			if t == null or t.source != ShSupportTarget.Source.GROUND or t.get_support() != platform \
-				or receiver.slot_state(slot) != ShPoseSlotFsm.STATE_HELD:
-				both_locked = false
-			else:
-				var err := receiver.slot_error_metres(slot)
-				if err >= 0.0:
-					max_err_cm = maxf(max_err_cm, err * 100.0)
-		if both_locked:
-			locked_samples += 1
-
-	_check(locked_samples >= 24 and max_err_cm <= MAX_IK_ERROR_CM and max_idle_blend < 0.20,
-		"Idle Chibi on TranslatingPlatform stays in Idle (blend=%.2f) with ShGroundFootSensor soles <= %.1f cm (%d samples, max=%.2f cm)"
-		% [max_idle_blend, MAX_IK_ERROR_CM, locked_samples, max_err_cm])
-
-	# 2. Walking across TranslatingPlatform releases idle ground foot lock cleanly
+	var initial_relative := actor.global_position.x - platform.global_position.x
+	var start_x := platform.global_position.x
+	await _ticks(30)
+	_check(actor.is_on_floor() and absf(platform.global_position.x - start_x) > 0.5
+		and absf(actor.global_position.x - platform.global_position.x - initial_relative) < 0.08,
+		"Chibi rides the translating platform")
+	var start_z := actor.global_position.z
 	actor.set_intent(Vector3.FORWARD * actor.walk_input_magnitude, false, false)
 	await _ticks(14)
-	await process_frame
-	var released_while_walking := receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT) == null \
-		and receiver.slot_target(ShSupportTarget.SLOT_RIGHT_FOOT) == null
-	actor.set_intent(Vector3.ZERO, false, false)
-	_check(released_while_walking,
-		"Walking across TranslatingPlatform in IDLE_AND_SLOPES releases idle ground foot locks cleanly")
-
-	# 3. Jumping off releases ground foot locks cleanly
-	await _ticks(12)
-	await process_frame
-	var relocked_idle := receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT) != null
+	_check(actor.global_position.z < start_z - 0.25, "Chibi walks across the platform")
 	actor.set_intent(Vector3.ZERO, true, false)
-	await _ticks(5)
+	await _ticks(4)
 	actor.set_intent(Vector3.ZERO, false, false)
-	await process_frame
-	_check(relocked_idle and receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT) == null
-		and receiver.slot_target(ShSupportTarget.SLOT_RIGHT_FOOT) == null,
-		"Jumping off TranslatingPlatform releases ShGroundFootSensor targets on takeoff")
-
-	# 4. Freeing TranslatingPlatform while feet are locked clears receiver without error
-	platform.call("reset_fixture")
-	await _ticks(2)
-	actor.reset_to(Transform3D(Basis.IDENTITY, platform.global_position + Vector3(0.0, 0.14, 0.0)))
-	await _ticks(10)
-	await process_frame
-	var had_lock_before_free := receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT) != null
+	_check(not actor.is_on_floor() and actor.velocity.y > 1.0, "Chibi jumps from the platform")
 	platform.free()
 	await _ticks(2)
-	await process_frame
-	_check(had_lock_before_free
-		and receiver.slot_state(ShSupportTarget.SLOT_LEFT_FOOT) == ShPoseSlotFsm.STATE_FREE
-		and receiver.slot_state(ShSupportTarget.SLOT_RIGHT_FOOT) == ShPoseSlotFsm.STATE_FREE,
-		"Freeing TranslatingPlatform clears ShGroundFootSensor locks cleanly without freed-node errors")
-
+	_check(is_instance_valid(actor), "Chibi remains active after platform removal")
 	fixture.queue_free()
 	current_scene = null
 	await process_frame

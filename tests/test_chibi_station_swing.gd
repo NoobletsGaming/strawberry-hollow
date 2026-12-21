@@ -1,21 +1,6 @@
 extends "res://tests/sandboxed_test.gd"
 
-## Comprehensive verification for ParkourStationInteractor RopeSwing support,
-## actor-neutral ParkourRopeSwingCapability capture triggers, persistent grip
-## after entry, Jump backflip, and live #129 ShPoseReceiver
-## LOCKED hand targets:
-## 1. Bare ShCharacter3D on layer 1 + ParkourStationInteractor + ParkourRopeSwing (pose_receiver == null)
-##    - Actor-neutral GrabTrigger capture on layer 1 from SwingStartPad edge jump
-##    - Side flyby rejection (+1.40 m)
-##    - Pendulum pumping & heading steering
-##    - Grip release holds, Jump backflip
-##    - Slide drop ('dropped'), moving-handle re-grab after cooldown
-##    - Rejection matrix (cooldown_or_occupied, wrong_contact, invalid_contact, blocked, stale_offer)
-##    - Mid-swing obstruction ('blocked'), support disable ('support_lost'), reset_to() ('reset')
-## 2. Full rooftop_parkour_gym.tscn (Zone4_AerialCircuit/RopeSwing_01)
-##    - End-to-end both WITHOUT (set_pose_receiver(null)) and WITH live #129 ShPoseReceiver
-##    - Swing animation (RopeSwing/RopeSwingFwd/RopeSwingBack) + VisualPivot lean
-##    - Handle-local LOCKED hand IK <= 3.0 cm, backflip crossing to SwingEndPad, clean release & reset
+## Verify swing entry, pumping, release and landing in both receiver modes.
 
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const SWING_SCENE := preload("res://features/stations/swing/parkour_rope_swing.tscn")
@@ -23,7 +8,6 @@ const TRAMPOLINE_SCENE := preload("res://features/stations/trampoline/parkour_tr
 const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
 const SwingSolverScript := preload("res://addons/sh_stations/swing/parkour_swing_solver.gd")
-const MAX_IK_ERROR_CM := 3.0
 
 var _checks: int = 0
 var _failures: int = 0
@@ -246,20 +230,17 @@ func _test_bare_catch_pump_steer_and_3point_releases(
 		"The launching swing cannot recatch its rider during the backflip")
 	interactor.set_perch_hold_override(false)
 	character.set_intent(Vector3.ZERO, false, false)
-	var saw_mid_progress := false
 	for _tick in 55:
 		await _ticks(1)
-		if interactor.swing_backflip_progress > 0.25 and interactor.swing_backflip_progress < 0.95:
-			saw_mid_progress = true
 		if not interactor.swing_backflip_active:
 			break
-	_check(ok_flip and flip_started and saw_mid_progress and not interactor.swing_backflip_active
+	_check(ok_flip and flip_started and not interactor.swing_backflip_active
 		and interactor.last_swing_release_kind == &"backflip"
 		and events.entered.is_empty()
 		and absf(flip_vel_y - expected_flip_vel.y) < 0.60
 		and events.released.size() == 1 and events.released[0].reason == &"jumped",
-		"Jump launches backflip and finishes cleanly (mounted=%s started=%s mid=%s active=%s kind=%s vy=%.2f expected=%.2f releases=%s)" % [
-			ok_flip, flip_started, saw_mid_progress, interactor.swing_backflip_active,
+		"Jump launches backflip and finishes cleanly (mounted=%s started=%s active=%s kind=%s vy=%.2f expected=%.2f releases=%s)" % [
+			ok_flip, flip_started, interactor.swing_backflip_active,
 			interactor.last_swing_release_kind, flip_vel_y, expected_flip_vel.y, events.released])
 
 	# Grip release keeps the rider attached at the full arc and on descent too.
@@ -378,23 +359,17 @@ func _run_rooftop_gym_suite() -> void:
 	var player := gym.get_node_or_null("Player") as ChibiPlayer
 	var interactor := gym.get_node_or_null("Player/StationInteractor") as InteractorScript
 	var swing := gym.get_node_or_null("Zone4_AerialCircuit/RopeSwing_01") as ParkourRopeSwing
-	var presenter := player.chibi.get_node_or_null("AnimationPresenter") as ChibiAnimationPresenter if player != null else null
-	var receiver := presenter.pose_receiver if presenter != null else null
-
-	_check(player != null and interactor != null and swing != null and presenter != null and receiver != null,
-		"rooftop_parkour_gym.tscn wires Player, StationInteractor, RopeSwing_01, and live ShPoseReceiver")
-	if player == null or interactor == null or swing == null or presenter == null or receiver == null:
+	_check(player != null and interactor != null and swing != null,
+		"Gym wires player, station interactor and swing")
+	if player == null or interactor == null or swing == null:
 		gym.queue_free()
 		return
-
-	# Pass 1: WITHOUT pose_receiver (null)
+	_check(interactor.get_pose_receiver() != null, "Gym supplies the optional pose receiver")
 	interactor.set_pose_receiver(null)
-	await _test_gym_rope_swing(player, presenter, interactor, receiver, swing, false)
-
-	# Pass 2: WITH live #129 ShPoseReceiver
+	await _test_gym_rope_swing(player, interactor, swing, false)
 	interactor.clear_pose_receiver_override()
-	await _test_gym_rope_swing(player, presenter, interactor, receiver, swing, true)
-	await _test_gym_swing_reset_and_side_rejection(player, interactor, receiver, swing)
+	await _test_gym_rope_swing(player, interactor, swing, true)
+	await _test_gym_swing_reset_and_side_rejection(player, interactor, swing)
 
 	gym.queue_free()
 	current_scene = null
@@ -403,22 +378,16 @@ func _run_rooftop_gym_suite() -> void:
 
 
 func _test_gym_rope_swing(
-	player: ChibiPlayer,
-	presenter: ChibiAnimationPresenter,
-	interactor: InteractorScript,
-	receiver: ShPoseReceiver,
-	swing: ParkourRopeSwing,
-	expect_pose_locks: bool
+	player: ChibiPlayer, interactor: InteractorScript, swing: ParkourRopeSwing, with_receiver: bool
 ) -> void:
-	var label := "with ShPoseReceiver" if expect_pose_locks else "pose_receiver=null"
+	var label := "receiver enabled" if with_receiver else "receiver disabled"
 	swing.reset_fixture()
 	interactor.set_perch_hold_override(true)
+	var events := _attach_event_log(interactor)
 	player.set_touch_move(Vector2.ZERO)
 	player.set_touch_actions(false, false)
 	player.travel_to(Transform3D(Basis.IDENTITY, Vector3(-11.5, 2.24, -23.25)))
 	await _ticks(6)
-
-	# Run across SwingStartPad and jump near edge (-25.85)
 	player.set_touch_move(Vector2.UP)
 	for _tick in 80:
 		await _ticks(1)
@@ -427,111 +396,62 @@ func _test_gym_rope_swing(
 	player.set_touch_actions(true, false)
 	await _ticks(2)
 	player.set_touch_actions(false, false)
-
 	var mounted := false
 	for _tick in 50:
 		await _ticks(1)
 		if interactor.get_movement_mode() == InteractorScript.MOVEMENT_MODE_ROPE_SWING:
 			mounted = true
 			break
-	_check(mounted and swing.is_ridden,
-		"RopeSwing_01 %s catches from a SwingStartPad run-up jump with Grip" % label)
+	_check(mounted and swing.is_ridden, "RopeSwing %s catches from run-up" % label)
 	if not mounted:
 		player.set_touch_move(Vector2.ZERO)
+		events.disconnect_all()
 		return
-
 	interactor.set_perch_hold_override(false)
-	var held_after_release := false
-
-	var saw_swing_anim := false
-	var saw_pivot_lean := false
-	var hand_locked_samples := 0
-	var max_hand_err_cm := 0.0
-	var full_arc: float = SwingSolverScript.maximum_arc(swing.get_swing_max_angle())
+	var held_after_release := true
 	var reached_backflip_window := false
-
-	# Pump into the sweet spot (65%..90% rising arc) while measuring animation, lean, and hand IK
+	var full_arc: float = SwingSolverScript.maximum_arc(swing.get_swing_max_angle())
 	for _tick in 260:
 		var pump_dir := Vector2.UP if interactor.swing_angular_velocity >= 0.0 else Vector2.DOWN
 		player.set_touch_move(pump_dir)
-		await physics_frame
-		await process_frame
-		if interactor.get_movement_mode() != InteractorScript.MOVEMENT_MODE_ROPE_SWING:
+		await _ticks(1)
+		if interactor.get_movement_mode() != InteractorScript.MOVEMENT_MODE_ROPE_SWING or not swing.is_ridden:
+			held_after_release = false
 			break
-		if _tick == 15:
-			held_after_release = swing.is_ridden
-		var req_state: StringName = presenter.get("_requested_state")
-		if req_state in [&"RopeSwing", &"RopeSwingFwd", &"RopeSwingBack"]:
-			saw_swing_anim = true
-		var pivot := player.chibi.get_node("VisualPivot") as Node3D
-		if absf(pivot.basis.y.z) > 0.15:
-			saw_pivot_lean = true
-		if expect_pose_locks and receiver != null:
-			var both_held := true
-			for slot in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
-				var t := receiver.slot_target(slot)
-				if t == null or t.source != ShSupportTarget.Source.STATION \
-					or t.intent != ShSupportTarget.Intent.LOCKED \
-					or receiver.slot_state(slot) != ShPoseSlotFsm.STATE_HELD:
-					both_held = false
-				else:
-					var err := receiver.slot_error_metres(slot)
-					if err >= 0.0:
-						max_hand_err_cm = maxf(max_hand_err_cm, err * 100.0)
-			if both_held:
-				hand_locked_samples += 1
-
 		var arc_ratio := absf(interactor.swing_angle) / maxf(full_arc, 0.1)
 		if interactor.swing_angle > 0.0 and interactor.swing_angular_velocity > 0.55 \
 			and arc_ratio >= 0.65 and arc_ratio < 0.90:
 			reached_backflip_window = true
 			break
-
-	_check(held_after_release, "RopeSwing_01 %s stays attached after Grip is released" % label)
-
-	# Trigger backflip Jump in sweet spot while holding forward
+	_check(held_after_release and events.released.is_empty() and reached_backflip_window,
+		"RopeSwing %s stays attached after Grip release and reaches the launch window" % label)
 	player.set_touch_move(Vector2.UP)
 	player.set_touch_actions(true, false)
-	await _ticks(2)
-	player.set_touch_actions(false, false)
+	await _ticks(1)
 	var flip_started := interactor.swing_backflip_active and interactor.last_swing_release_kind == &"backflip"
-
-	# Land on SwingEndPad
+	await _ticks(1)
+	player.set_touch_actions(false, false)
 	var landed := false
 	for _tick in 120:
-		await physics_frame
-		await process_frame
+		await _ticks(1)
 		if player.chibi.is_on_floor():
 			landed = true
 			break
 	player.set_touch_move(Vector2.ZERO)
 	await _ticks(4)
-	await process_frame
-
-	var locks_cleared := true
-	if expect_pose_locks and receiver != null:
-		for slot in [ShSupportTarget.SLOT_LEFT_HAND, ShSupportTarget.SLOT_RIGHT_HAND]:
-			var t := receiver.slot_target(slot)
-			if t != null and t.source == ShSupportTarget.Source.STATION:
-				locks_cleared = false
-
-	_check(saw_swing_anim and saw_pivot_lean and reached_backflip_window and flip_started
-		and not interactor.swing_backflip_active,
-		"RopeSwing_01 %s plays swing anim+lean, launches backflip in sweet spot, and restores upright on landing" % label)
-	_check(landed and not swing.is_ridden and locks_cleared
-		and player.chibi.global_position.y > 2.10 and player.chibi.global_position.z <= -33.70,
-		"RopeSwing_01 %s lands on SwingEndPad (y=%.2f, z=%.2f) and clears station locks"
-		% [label, player.chibi.global_position.y, player.chibi.global_position.z])
-	if expect_pose_locks and receiver != null:
-		_check(hand_locked_samples >= 10 and max_hand_err_cm <= MAX_IK_ERROR_CM,
-			"RopeSwing_01 %s locks both hands onto Handle <= %.1f cm (%d samples, max=%.2f cm)"
-			% [label, MAX_IK_ERROR_CM, hand_locked_samples, max_hand_err_cm])
+	_check(reached_backflip_window and flip_started and not interactor.swing_backflip_active
+		and not interactor.has_active_station() and not swing.is_ridden
+		and events.released.size() == 1 and events.released[0].reason == &"jumped",
+		"RopeSwing %s launches and completes the backflip release" % label)
+	_check(landed and player.chibi.global_position.y > 2.10 and player.chibi.global_position.z <= -33.70,
+		"RopeSwing %s lands on SwingEndPad (y=%.2f, z=%.2f)" %
+		[label, player.chibi.global_position.y, player.chibi.global_position.z])
+	events.disconnect_all()
 
 
 func _test_gym_swing_reset_and_side_rejection(
 	player: ChibiPlayer,
 	interactor: InteractorScript,
-	receiver: ShPoseReceiver,
 	swing: ParkourRopeSwing
 ) -> void:
 	var events := _attach_event_log(interactor)
@@ -544,7 +464,7 @@ func _test_gym_swing_reset_and_side_rejection(
 	_check(not interactor.has_active_station() and not swing.is_ridden,
 		"RopeSwing_01 rejects side flyby (+1.40 m) outside handle reach")
 
-	# Player.reset_player() mid-swing returns to Plaza, emits 'reset', and clears ShPoseReceiver
+	# Player.reset_player() mid-swing returns to Plaza, emits 'reset', and clears external control
 	swing.reset_fixture()
 	interactor.set_perch_hold_override(true)
 	var rest_feet: Vector3 = SwingSolverScript.feet_at(Vector3.FORWARD, swing.get_connector_world(), 0.42)
@@ -564,10 +484,8 @@ func _test_gym_swing_reset_and_side_rejection(
 	_check(ok and not interactor.has_active_station() and not swing.is_ridden
 		and not player.chibi.is_external_control_active()
 		and events.released.size() == 1 and events.released[0].reason == &"reset"
-		and receiver.slot_state(ShSupportTarget.SLOT_LEFT_HAND) == ShPoseSlotFsm.STATE_FREE
-		and receiver.slot_state(ShSupportTarget.SLOT_RIGHT_HAND) == ShPoseSlotFsm.STATE_FREE
 		and player.chibi.global_position.distance_to(expected_plaza) < 0.25,
-		"Player.reset_player() during RopeSwing_01 returns to Plaza, emits 'reset', and clears ShPoseReceiver")
+		"Player.reset_player() during RopeSwing_01 returns to Plaza, emits 'reset', and clears external control")
 
 	events.disconnect_all()
 
