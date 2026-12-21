@@ -103,6 +103,9 @@ const HOME := preload("res://features/act_opening/home_discovery.gd")
 const GEAR := preload("res://features/act_opening/gear.gd")
 const QUIET := preload("res://features/act_opening/quiet_house.gd")
 const DEPARTURE := preload("res://features/act_opening/departure.gd")
+const FIELD_TRAIL := preload("res://features/act_opening/field_trail.gd")
+const BANK_RECOVERY := preload("res://features/act_opening/bank_recovery.gd")
+const MEETING := preload("res://features/act_opening/meeting.gd")
 const LUNCH := preload("res://features/act_opening/lunch.gd")
 const DOOR_SQUEAK := preload("res://features/act_opening/bedroom_door_squeak.gd")
 const WAIT_SECONDS := 38.0
@@ -144,6 +147,10 @@ var door_squeak
 var gear
 var quiet
 var departure
+var trail
+var bank
+var meeting
+var _mini_world := false
 var map_taken := false
 var map_pickup_count := 0
 var _brochure: Node3D
@@ -194,6 +201,18 @@ func _ready() -> void:
 	departure.name = "Departure"
 	add_child(departure)
 	departure.setup(self)
+	trail = FIELD_TRAIL.new()
+	trail.name = "FieldTrail"
+	add_child(trail)
+	trail.setup(self)
+	bank = BANK_RECOVERY.new()
+	bank.name = "BankRecovery"
+	add_child(bank)
+	bank.setup(self, trail)
+	meeting = MEETING.new()
+	meeting.name = "Meeting"
+	add_child(meeting)
+	meeting.setup(self, trail)
 	_start_ride()
 	# The overlay receives input before the runner's HUD in reverse tree order.
 	move_child(_overlay, -1)
@@ -319,7 +338,7 @@ func _change_phase(next: StringName) -> void:
 		_request.offset_bottom = -30
 	_restart.visible = (
 		(OS.has_feature("mobile") or "--mobile-menu" in OS.get_cmdline_user_args())
-		and next in [&"home_complete", &"porch", &"departed"]
+		and next in [&"home_complete", &"porch", &"departed", &"small"]
 	)
 	_caption.visible = false
 	phase_changed.emit(next)
@@ -336,6 +355,33 @@ func advance(seconds: float) -> void:
 		phase_time += step
 		# The curtain and sunlight run independently of the optional idle.
 		quiet.advance(step, phase == &"home_complete", runner.global_position, _is_moving())
+		if phase == &"log_climb":
+			if trail.advance_climb(step):
+				_change_phase(&"departed")
+				_enable_runner()
+			_update_stage()
+			continue
+		if phase == &"bank":
+			bank.advance(step)
+			bank.update_camera(sequence_camera)
+			if bank.control_restored:
+				_change_phase(&"small")
+				_enable_runner()
+			continue
+		if phase == &"small":
+			bank.advance_free(step, runner.global_position)
+			_refresh_small_context()
+			if bank.at_meeting(runner.global_position):
+				_disable_runner()
+				_change_phase(&"meeting")
+				_overlay.hide()
+				meeting.begin()
+			continue
+		if phase in [&"meeting", &"card"]:
+			meeting.advance(step)
+			if meeting.finished and phase != &"card":
+				_change_phase(&"card")
+			continue
 		if phase == &"ride":
 			if is_instance_valid(ride):
 				ride.advance(step)
@@ -383,6 +429,15 @@ func advance(seconds: float) -> void:
 			var moving := _is_moving()
 			gear.advance(step, pos)
 			departure.advance(step, pos, moving)
+			if phase in [&"porch", &"departed"]:
+				if phase == &"departed":
+					# Reuse the bedroom window view on a return visit.
+					home.advance(step, &"inside")
+				trail.advance(step, pos)
+				_sync_objective()
+				if phase == &"departed" and trail.at_slip(pos):
+					_start_bank()
+					continue
 			if phase == &"home_complete":
 				door_squeak.advance(step, pos, runner.velocity)
 			if phase == &"porch" and pos.z > 1.5:
@@ -399,7 +454,7 @@ func _process(delta: float) -> void:
 			_request.offset_top = 20
 			_request.offset_bottom = 72
 	# Keep the shared movement controls, while removing unrelated adventure HUD.
-	if is_instance_valid(runner) and phase in [&"wait", &"inside", &"home_complete", &"porch", &"departed"]:
+	if is_instance_valid(runner) and phase in [&"wait", &"inside", &"home_complete", &"porch", &"departed", &"small"]:
 		var hud_root: Control = adaptive_actor.hud.get_node_or_null("HUDRoot")
 		if hud_root:
 			for widget in ["Expressions", "InventoryHotbarHUD", "PauseGear"]:
@@ -421,12 +476,18 @@ func _process(delta: float) -> void:
 func _ensure_phase_camera() -> void:
 	var expected: Camera3D
 	match phase:
-		&"arrival", &"departure", &"dash", &"box", &"lunch":
+		&"arrival", &"departure", &"dash", &"box", &"lunch", &"log_climb", &"bank":
 			expected = sequence_camera
+		&"small":
+			expected = gameplay_camera
+		&"meeting", &"card":
+			return
 		&"photo":
 			expected = photo_camera
 		&"wait", &"home_complete", &"porch", &"departed":
-			if _focus_kind != &"" and _focus_time >= 0.65 and not _focus_blocked:
+			if phase == &"departed" and home.window_view:
+				expected = sequence_camera
+			elif _focus_kind != &"" and _focus_time >= 0.65 and not _focus_blocked:
 				expected = sequence_camera
 			else:
 				expected = photo_camera if departure.look_weight > 0.95 else gameplay_camera
@@ -574,6 +635,15 @@ func interactions_at(pos: Vector3) -> Array[StringName]:
 			phase in [&"porch", &"departed"] and absf(pos.y) < 0.65
 			and Vector2(pos.x - 3.0, pos.z - 0.8).length() < 1.1
 		)
+		if phase == &"departed":
+			if trail.can_climb(pos):
+				actions.append(&"log")
+			elif trail.can_brush(pos):
+				actions.append(&"rail")
+			elif trail.can_inspect_dew(pos):
+				actions.append(&"dew")
+			elif trail.can_offer_at_window(pos):
+				actions.append(&"window")
 		if at_door:
 			if not map_taken and is_instance_valid(_brochure):
 				actions.append(&"map")
@@ -581,6 +651,8 @@ func interactions_at(pos: Vector3) -> Array[StringName]:
 				actions.append(&"door")
 		elif outside_door and not departure.door_opened:
 			actions.append(&"door")
+	elif phase == &"small" and bank.can_check_map(pos):
+		actions.append(&"map")
 	return actions
 
 func interaction_at(pos: Vector3) -> StringName:
@@ -625,6 +697,17 @@ func request_interaction(item: StringName = &"") -> bool:
 	if item not in actions:
 		return false
 	match item:
+		&"rail", &"dew", &"window":
+			trail.gesture(item)
+			return true
+		&"log":
+			if trail.begin_climb(runner.global_position):
+				_previous_scripted_pos = runner.global_position
+				_disable_runner()
+				_change_phase(&"log_climb")
+				sequence_camera.make_current()
+				return true
+			return false
 		&"box":
 			request_home_box()
 			return phase == &"box"
@@ -633,6 +716,8 @@ func request_interaction(item: StringName = &"") -> bool:
 		&"remote":
 			return quiet.use_remote(runner.global_position)
 		&"map":
+			if phase == &"small":
+				return bank.check_map()
 			return _take_map()
 		&"door":
 			if not gear.ready_to_leave():
@@ -646,6 +731,40 @@ func request_interaction(item: StringName = &"") -> bool:
 				_change_phase(&"porch")
 			return true
 	return false
+
+func _refresh_small_context() -> void:
+	_interaction = &"map" if bank.can_check_map(runner.global_position) else &""
+	_alternate = &""
+	_show_interactions()
+
+func _sync_objective() -> void:
+	if trail.objective_visible:
+		_caption.text = "Follow the butterfly"
+		_caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		_caption.offset_left = -180
+		_caption.offset_right = 180
+		_caption.offset_top = 18
+		_caption.offset_bottom = 55
+		_caption.show()
+	else:
+		_caption.hide()
+
+func _start_bank() -> void:
+	trail.clear_invitation()
+	_caption.hide()
+	_request.hide()
+	_alternate_button.hide()
+	_disable_runner()
+	_change_phase(&"bank")
+	_set_mini_world(true)
+	bank.begin()
+	bank.update_camera(sequence_camera)
+	sequence_camera.make_current()
+
+func _set_mini_world(mini: bool) -> void:
+	_mini_world = mini
+	for node in [$Terrain, $Survey, $NaturalBoundaries, stage, home, quiet, departure]:
+		node.visible = not mini
 
 func _take_map() -> bool:
 	if map_taken or not is_instance_valid(_brochure):
@@ -715,7 +834,7 @@ func _update_recall(delta: float) -> void:
 func look_by(delta: Vector2) -> void:
 	if phase == &"ride" and is_instance_valid(ride):
 		ride.look_by(delta)
-	elif phase in [&"wait", &"inside", &"home_complete", &"porch", &"departed"]:
+	elif phase in [&"wait", &"inside", &"home_complete", &"porch", &"departed", &"small"]:
 		adaptive_actor.player.look_by(delta / 0.0055)
 
 func set_player_position(pos: Vector3) -> void:
@@ -726,6 +845,14 @@ func set_player_position(pos: Vector3) -> void:
 		adaptive_actor.player.refresh_camera_target()
 
 func replay() -> void:
+	_overlay.show()
+	_set_mini_world(false)
+	bank.reset()
+	meeting.reset()
+	runner.scale = Vector3.ONE
+	runner.rotation = Vector3.ZERO
+	trail.reset()
+	_caption.hide()
 	door_squeak.reset()
 	quiet.reset()
 	gear.reset()
@@ -767,7 +894,15 @@ func replay() -> void:
 	_start_ride()
 
 func _update_stage() -> void:
-	if phase in [&"ride", &"home_complete", &"porch", &"departed"]:
+	if phase == &"log_climb":
+		var cam: Camera3D = sequence_camera
+		var p: Vector3 = runner.global_position
+		cam.global_position = p + Vector3(0.8, 1.1, 3.2)
+		cam.fov = 62
+		cam.look_at(p + Vector3.UP * 0.8)
+		cam.make_current()
+		return
+	if phase in [&"ride", &"home_complete", &"porch", &"departed", &"log_climb", &"bank", &"small", &"meeting", &"card"]:
 		return
 	stage.animate(elapsed, phase, request_count, phase_time, elapsed - _last_request)
 	score.update_stage(phase, phase_time, stage.truck.position, stage.trolley.position)

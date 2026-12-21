@@ -3,6 +3,12 @@ render_mode unshaded, blend_mix;
 
 uniform float cover_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float drift_time = 0.0;
+uniform vec3 lilac_shadow = vec3(0.72, 0.63, 0.77);
+uniform vec3 blush_shadow = vec3(0.91, 0.69, 0.74);
+uniform vec3 warm_cream = vec3(1.0, 0.965, 0.86);
+uniform vec3 halo_shadow = vec3(0.83, 0.72, 0.84);
+uniform vec3 halo_light = vec3(1.0, 0.84, 0.77);
+
 
 
 float hash21(vec2 point) {
@@ -77,15 +83,12 @@ void fragment() {
 	float mid_color = cloud_noise(color_flow * 1.85 + vec2(8.6, -3.2));
 	float highlight_noise = cloud_noise(color_flow * 3.15 + vec2(-5.7, 11.4));
 	float shade = clamp(broad_color * 0.68 + mid_color * 0.32, 0.0, 1.0);
-	vec3 lilac_shadow = vec3(0.72, 0.63, 0.77);
-	vec3 blush_shadow = vec3(0.91, 0.69, 0.74);
-	vec3 warm_cream = vec3(1.0, 0.965, 0.86);
 	vec3 cloud_tint = mix(lilac_shadow, blush_shadow, smoothstep(0.24, 0.71, shade));
 	float sunlight = smoothstep(0.39, 0.79, mid_color * 0.58 + highlight_noise * 0.42);
 	cloud_tint = mix(cloud_tint, warm_cream, sunlight * 0.84);
 	float edge_light = smoothstep(0.17, 0.92, highlight_noise) * 0.07;
 	cloud_tint += vec3(1.0, 0.73, 0.58) * edge_light;
-	vec3 halo_tint = mix(vec3(0.83, 0.72, 0.84), vec3(1.0, 0.84, 0.77), sunlight * 0.62);
+	vec3 halo_tint = mix(halo_shadow, halo_light, sunlight * 0.62);
 	vec3 final_color = mix(halo_tint, cloud_tint, density);
 	COLOR = vec4(final_color, alpha);
 }

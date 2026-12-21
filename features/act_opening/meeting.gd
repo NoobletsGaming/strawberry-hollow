@@ -1,0 +1,516 @@
+extends Node3D
+## The clearing performance runs without player input. Coordinates are metres
+## in the miniature study's enlarged frame, with one Chibi height per unit.
+
+const PIP := preload("res://features/fairies/fairy_visual.tscn")
+const SPIDER := preload("res://features/fairies/grove/dew_spider.glb")
+const WEB := preload("res://assets/environment/grove_props/dew_web.glb")
+const LEAF := preload("res://assets/environment/woodland/grove_flora/leaf_shelter.glb")
+const SIT := preload("res://assets/characters/animations/clips/GroundSit_Idle.res")
+const CARD := preload("res://features/act_opening/end_card.gd")
+const LINE := "...but we don't have to face it alone."
+const FADE_START := 17.5
+const BLACK := 19.0
+const END := 19.5
+
+class MeetingPose extends SkeletonModifier3D:
+	var source: Node
+	func _process_modification_with_delta(_delta: float) -> void:
+		if is_instance_valid(source):
+			source.call("apply_pose", get_skeleton())
+
+var opening: Node
+var trail: Node
+var phase: StringName = &"idle"
+var finished := false
+var time := 0.0
+var _start := Vector3.ZERO
+var _seat := Vector3.ZERO
+var _start_camera := Transform3D.IDENTITY
+var _props: Node3D
+var _static_props: Node3D
+var _pip: Node3D
+var _pip_rig: Skeleton3D
+var _pip_mouth: Node3D
+var _spider: Node3D
+var _beetle: Node3D
+var _legs: Array[Node3D] = []
+var _dipper: Node3D
+var _tear: Node3D
+var _drop: Node3D
+var _face: Node
+var _expression := ""
+var _overlay: CanvasLayer
+var _fade: ColorRect
+var _line: Label
+var _card
+var _audio: AudioStreamPlayer
+var _cues: Dictionary = {}
+var _played: Dictionary = {}
+var _material_cache: Dictionary = {}
+
+func setup(owner: Node, field: Node) -> void:
+	opening = owner
+	trail = field
+	_seat = trail.mini_point(220, 55, 0)
+	_props = Node3D.new()
+	_props.name = "ClearingPerformers"
+	add_child(_props)
+	_props.global_position = _seat
+	_build_props()
+	_face = opening.runner.get_node_or_null("HeroFace")
+	var rig: Skeleton3D = opening.player_skeleton()
+	if rig:
+		var modifier := MeetingPose.new()
+		modifier.source = self
+		rig.add_child(modifier)
+		_build_tear(rig)
+	_build_overlay()
+	_card = CARD.new()
+	add_child(_card)
+	_card.atlas_requested.connect(func(): opening.return_to_atlas())
+	_audio = AudioStreamPlayer.new()
+	add_child(_audio)
+	_audio.volume_db = -19
+	if DisplayServer.get_name() != "headless":
+		for cue in ["drop", "snort", "laugh", "finish"]:
+			_cues[cue] = _make_cue(cue)
+	reset()
+
+func begin() -> void:
+	if phase != &"idle":
+		return
+	_static_props = opening.find_child("MeetingProps", true, false) as Node3D
+	if is_instance_valid(_static_props):
+		_static_props.visible = false
+	_start = opening.player_position()
+	_start_camera = opening.gameplay_camera.global_transform
+	phase = &"meeting"
+	time = 0.0
+	finished = false
+	_props.visible = true
+	_overlay.visible = true
+	_update_scene()
+
+func reset() -> void:
+	phase = &"idle"
+	time = 0.0
+	finished = false
+	_played.clear()
+	_expression = ""
+	if is_instance_valid(_face):
+		_face.clear_expression_override()
+	if is_instance_valid(_static_props):
+		_static_props.visible = true
+	if is_instance_valid(_props):
+		_props.visible = false
+	if is_instance_valid(_tear):
+		_tear.visible = false
+	if is_instance_valid(_overlay):
+		_overlay.visible = false
+	if is_instance_valid(_card):
+		_card.hide_card()
+	if is_instance_valid(_audio):
+		_audio.stop()
+
+func advance(delta: float) -> void:
+	if phase not in [&"meeting", &"fade"] or delta <= 0:
+		return
+	time = minf(time + delta, END)
+	if time >= FADE_START:
+		phase = &"fade"
+	_update_scene()
+	if time >= END:
+		phase = &"card"
+		finished = true
+		_overlay.visible = false
+		_card.show_card()
+
+func _update_scene() -> void:
+	var walk := smoothstep(0.0, 2.2, time)
+	var runner: Node3D = opening.runner
+	runner.global_position = _start.lerp(_seat, walk)
+	if time < 2.2:
+		var d := _seat - _start
+		runner.rotation.y = atan2(-d.x, -d.z)
+	else:
+		runner.rotation.y = -2.05
+	# Animation is sampled by the same presenter used for the incoming stride.
+	opening.adaptive_actor.stage_walk(3.0 * (1.0 - walk) if time < 2.2 else 0.0, 0.05)
+	var seated := smoothstep(2.1, 3.6, time)
+	var peek := smoothstep(3.5, 4.8, time) * (1.0 - smoothstep(5.0, 6.0, time))
+	var sit_pip := smoothstep(6.0, 7.3, time)
+	var pip_pos := Vector3(2.4, 0, 0)
+	pip_pos.x += (1.0 - sit_pip) * (0.55 - 0.75 * peek)
+	pip_pos.y = -0.12 * sit_pip
+	_pip.position = pip_pos
+	_pip.rotation.y = lerp(2.55, 2.05, sit_pip)
+	_pose_pip(peek, sit_pip)
+	# The spider's single correction moves with the bead along the strand.
+	var nudge := smoothstep(0.6, 1.8, time)
+	_spider.position = Vector3(1.90 - 0.14 * nudge + 0.10 * smoothstep(3.0, 4.0, time), 0.53, -0.49)
+	_drop.position = Vector3(1.90 - 0.14 * nudge, 0.63, -0.48)
+	_dipper.position = Vector3(2.08, 0.34, -0.38).lerp(
+		_pip.position + Vector3(0.13, 0.41, -0.02), 1.0 - smoothstep(1.8, 3.4, time))
+	var crawl := smoothstep(6.0, 9.1, time)
+	var tip := smoothstep(8.8, 9.35, time) * (1.0 - smoothstep(10.3, 11.3, time))
+	_beetle.position = Vector3(1.22, 0.11 + sin(crawl * PI) * 0.10,
+		lerpf(0.95, -0.40, crawl) - smoothstep(11.3, 13.0, time) * 0.6)
+	_beetle.rotation.x = PI * tip
+	for i in _legs.size():
+		_legs[i].rotation.z = sin(time * (16 if tip > 0.8 else 8) + i * 2.1) * (0.38 if tip > 0.8 else 0.13)
+	var cam: Camera3D = opening.sequence_camera
+	# Keep both faces in a close, low view. The web sits just behind Pip's
+	# working hand, between the seats, and the upright leaf stays in front.
+	var reveal := 1.0 - smoothstep(4.5, 7.0, time)
+	var cam_pos := _seat + Vector3(1.20 + 0.12 * reveal, 0.70, 2.95)
+	var aim := _seat + Vector3(1.18 + 0.14 * reveal, 0.43, -0.05 - 0.16 * reveal)
+	var target_cam := Transform3D(Basis.IDENTITY.looking_at(aim - cam_pos, Vector3.UP), cam_pos)
+	cam.global_transform = _start_camera.interpolate_with(target_cam, smoothstep(0.0, 3.0, time))
+	cam.fov = lerpf(59.0, 38.0, smoothstep(0.0, 3.0, time))
+	cam.make_current()
+	_line.visible = time >= 13.5
+	_line.modulate.a = smoothstep(13.5, 14.1, time) * (1.0 - smoothstep(FADE_START, BLACK, time))
+	_fade.color = Color(0, 0, 0, smoothstep(FADE_START, BLACK, time))
+	var expression := "sad" if time >= 2.5 and time < 9.8 else "neutral"
+	if time >= 9.8:
+		expression = "happy" if time < 11.5 else "affectionate"
+	if is_instance_valid(_face) and expression != _expression:
+		_expression = expression
+		_face.set_expression(expression)
+	for cue in [["drop", 1.6], ["snort", 9.7], ["laugh", 10.4], ["finish", 12.5]]:
+		if time >= float(cue[1]) and not _played.has(cue[0]):
+			_played[cue[0]] = true
+			if _cues.has(cue[0]):
+				_audio.stream = _cues[cue[0]]
+				_audio.play()
+
+## Blend the seated clip after the normal character pose, keeping the feet
+## clear of the ground. The hand rests at the cheek until the smile settles.
+func apply_pose(rig: Skeleton3D) -> void:
+	if not is_instance_valid(rig) or phase not in [&"meeting", &"fade", &"card"]:
+		return
+	var weight := smoothstep(2.1, 3.6, time)
+	if weight <= 0:
+		return
+	for track in SIT.get_track_count():
+		var path := SIT.track_get_path(track)
+		if path.get_subname_count() == 0:
+			continue
+		var bone_name := String(path.get_subname(0))
+		if bone_name == "root":
+			continue
+		var bone := rig.find_bone(bone_name)
+		if bone < 0:
+			continue
+		var sample := fposmod(time, maxf(SIT.length, 0.001))
+		if SIT.track_get_type(track) == Animation.TYPE_ROTATION_3D:
+			var rot := rig.get_bone_pose_rotation(bone).slerp(SIT.rotation_track_interpolate(track, sample), weight)
+			rig.set_bone_pose_rotation(bone, rot)
+		elif SIT.track_get_type(track) == Animation.TYPE_POSITION_3D and bone_name == "pelvis":
+			var pos := SIT.position_track_interpolate(track, sample) + Vector3.UP * 0.064
+			rig.set_bone_pose_position(bone, rig.get_bone_pose_position(bone).lerp(pos, weight))
+	var head := rig.find_bone("head")
+	var pelvis := rig.find_bone("pelvis")
+	if pelvis >= 0:
+		var hip: Vector3 = rig.global_transform * rig.get_bone_global_pose(pelvis).origin
+		var shift := _seat.y + 0.10 - hip.y
+		for side in ["_l", "_r"]:
+			var foot := rig.find_bone("foot" + side)
+			if foot >= 0:
+				var sole := ChibiPosePreset._sole_offset_for_bone(rig, StringName("foot" + side))
+				var contact: Vector3 = rig.global_transform * rig.get_bone_global_pose(foot) * sole.origin
+				shift = maxf(shift, _seat.y - contact.y)
+		var local_shift := rig.global_basis.inverse() * (Vector3.UP * clampf(shift, -0.25, 0.25) * smoothstep(0.7, 1, weight))
+		var parent := rig.get_bone_parent(pelvis)
+		if parent >= 0:
+			local_shift = rig.get_bone_global_pose(parent).basis.inverse() * local_shift
+		rig.set_bone_pose_position(pelvis, rig.get_bone_pose_position(pelvis) + local_shift)
+	if head >= 0:
+		var look := smoothstep(6.5, 8.0, time) * (1.0 - smoothstep(11.5, 13.0, time))
+		_turn(rig, "head", Vector3.RIGHT, 0.25 * look)
+		_turn(rig, "head", Vector3.UP, 0.30 * smoothstep(11.5, 13.5, time))
+		var laugh := smoothstep(9.8, 10.1, time) * (1.0 - smoothstep(11.1, 11.8, time))
+		_turn(rig, "spine_01", Vector3.RIGHT, 0.09 * sin(time * 19.0) * laugh)
+		var cheek := smoothstep(2.8, 3.7, time) * (1.0 - smoothstep(11.0, 12.6, time))
+		var target: Vector3 = rig.global_transform * (rig.get_bone_global_pose(head).origin + Vector3(0.07, -0.03, 0.11))
+		_aim(rig, "hand_r", target, cheek)
+	if is_instance_valid(_tear):
+		_tear.visible = time >= 3.6
+
+func _turn(rig: Skeleton3D, bone: String, axis: Vector3, angle: float) -> void:
+	var idx := rig.find_bone(bone)
+	if idx < 0:
+		return
+	var rest := rig.get_bone_global_rest(idx).basis.orthonormalized().get_rotation_quaternion()
+	rig.set_bone_pose_rotation(idx, rig.get_bone_pose_rotation(idx) * Quaternion((rest.inverse() * axis).normalized(), angle))
+
+func _aim(rig: Skeleton3D, hand: String, target: Vector3, weight: float) -> void:
+	if weight <= 0:
+		return
+	var end := rig.find_bone(hand)
+	if end < 0:
+		return
+	var side := "_r" if hand.ends_with("_r") else "_l"
+	var local := rig.global_transform.affine_inverse() * target
+	for name in ["upperarm" + side, "lowerarm" + side]:
+		var idx := rig.find_bone(name)
+		if idx < 0:
+			continue
+		var pose := rig.get_bone_global_pose(idx)
+		var from := (rig.get_bone_global_pose(end).origin - pose.origin).normalized()
+		var to := (local - pose.origin).normalized()
+		if from.length_squared() < 0.01 or to.length_squared() < 0.01:
+			continue
+		var basis := pose.basis.orthonormalized().get_rotation_quaternion()
+		var correction := basis.inverse() * Quaternion(from, to) * basis
+		rig.set_bone_pose_rotation(idx, rig.get_bone_pose_rotation(idx) * Quaternion.IDENTITY.slerp(correction, weight * 0.85))
+
+func _build_props() -> void:
+	_pip = Node3D.new()
+	_pip.name = "Pip"
+	_props.add_child(_pip)
+	var visual := PIP.instantiate() as Node3D
+	_pip.add_child(visual)
+	visual.scale = Vector3.ONE * 1.44
+	_color_pip(visual)
+	var rigs := visual.find_children("*", "Skeleton3D", true, false)
+	if not rigs.is_empty():
+		_pip_rig = rigs[0] as Skeleton3D
+	for player in visual.find_children("*", "AnimationPlayer", true, false):
+		(player as AnimationPlayer).stop()
+	if _pip_rig:
+		_pip_rig.reset_bone_poses()
+		_build_pip_face()
+	var web := WEB.instantiate() as Node3D
+	_props.add_child(web)
+	web.name = "DewWeb"
+	web.position = Vector3(2.0, 0.32, -0.53)
+	web.scale = Vector3.ONE * 0.77
+	_spider = Node3D.new()
+	_spider.name = "Spider"
+	_props.add_child(_spider)
+	var spider_model := SPIDER.instantiate() as Node3D
+	_spider.add_child(spider_model)
+	spider_model.scale = Vector3.ONE * 0.75
+	for player in spider_model.find_children("*", "AnimationPlayer", true, false):
+		var anim := player as AnimationPlayer
+		for clip in anim.get_animation_list():
+			if String(clip).ends_with("DrawThread"):
+				anim.play(clip)
+				break
+	# The upright leaf is separate from the canopy.
+	var leaf := LEAF.instantiate() as Node3D
+	var leaf_holder := Node3D.new()
+	_props.add_child(leaf_holder)
+	leaf_holder.add_child(leaf)
+	var bounds := _bounds(leaf, Transform3D.IDENTITY)
+	if bounds.size.length_squared() > 0:
+		var fit := 1.25 / maxf(bounds.size.x, bounds.size.y)
+		leaf_holder.scale = Vector3.ONE * fit
+		leaf_holder.rotation.z = -0.95
+		leaf.position -= Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z)
+	leaf_holder.position = Vector3(2.78, 0, 0.13)
+	_drop = Node3D.new()
+	_props.add_child(_drop)
+	_ball(_drop, Vector3.ZERO, Vector3(0.043, 0.055, 0.043), Color("a6d5e1"))
+	_dipper = Node3D.new()
+	_props.add_child(_dipper)
+	_dipper.name = "Dipper"
+	_rod(_dipper, Vector3.ZERO, Vector3(0.22, 0.02, 0), 0.012, Color("a78050"))
+	_ball(_dipper, Vector3(0.23, 0.025, 0), Vector3(0.095, 0.048, 0.075), Color("b9945d"))
+	_ball(_dipper, Vector3(0.23, 0.05, 0), Vector3(0.05, 0.012, 0.045), Color("99cbd1"))
+	_rod(_props, Vector3(0.52, 0.085, 0.25), Vector3(1.94, 0.12, 0.25), 0.034, Color("87633e"))
+	_rod(_props, Vector3(1.55, 0.11, 0.25), Vector3(1.79, 0.17, 0.08), 0.018, Color("87633e"))
+	_beetle = Node3D.new()
+	_beetle.name = "Beetle"
+	_props.add_child(_beetle)
+	_ball(_beetle, Vector3.ZERO, Vector3(0.105, 0.073, 0.17), Color("365da3"))
+	_ball(_beetle, Vector3(0, 0, -0.086), Vector3(0.072, 0.057, 0.055), Color("343956"))
+	for side in [-1.0, 1.0]:
+		for i in 3:
+			var leg := Node3D.new()
+			_beetle.add_child(leg)
+			leg.position = Vector3(side * 0.035, -0.015, (i - 1) * 0.05)
+			_rod(leg, Vector3.ZERO, Vector3(side * 0.052, 0.008, (i - 1) * 0.024), 0.008, Color("393e50"))
+			_rod(leg, Vector3(side * 0.052, 0.008, (i - 1) * 0.024),
+				Vector3(side * 0.065, -0.045, (i - 1) * 0.033), 0.007, Color("393e50"))
+			_legs.append(leg)
+
+## The shared fairy mesh has neutral study colours. Keep its geometry and
+## use private materials for Pip's plum hair, petal dress and green wings.
+func _color_pip(visual: Node3D) -> void:
+	for part in visual.find_children("*", "MeshInstance3D", true, false):
+		var mesh := part as MeshInstance3D
+		if mesh.mesh == null:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			var original := mesh.get_active_material(surface) as BaseMaterial3D
+			if original == null:
+				continue
+			var material_name := original.resource_name.to_lower()
+			var tint := Color.TRANSPARENT
+			if "hair" in material_name:
+				tint = Color("754264")
+			elif "dress" in material_name:
+				tint = Color("e8bd52")
+			elif "wing" in material_name:
+				tint = Color("75a65c")
+			elif "skin" in material_name:
+				tint = Color("edbd96")
+			if tint.a == 0:
+				continue
+			var material := original.duplicate() as BaseMaterial3D
+			material.albedo_color = tint
+			if "wing" in material_name:
+				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				material.albedo_color.a = 0.84
+			mesh.set_surface_override_material(surface, material)
+
+## The shared Pip mesh has no mouth or eye highlights. Attach these small
+## details to the head bone so they follow each turn.
+func _build_pip_face() -> void:
+	var head := _pip_rig.find_bone("head")
+	if head < 0:
+		return
+	var socket := BoneAttachment3D.new()
+	socket.bone_name = &"head"
+	_pip_rig.add_child(socket)
+	_pip_mouth = Node3D.new()
+	socket.add_child(_pip_mouth)
+	var rest := _pip_rig.get_bone_global_rest(head)
+	_pip_mouth.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(0, 37.7, 12.6))
+	var ink := Color("8b4255")
+	_rod(_pip_mouth, Vector3(-2.0, 0.5, 0), Vector3(0, -0.25, 0.15), 0.38, ink)
+	_rod(_pip_mouth, Vector3(0, -0.25, 0.15), Vector3(2.0, 0.5, 0), 0.38, ink)
+	var glints := Node3D.new()
+	socket.add_child(glints)
+	glints.transform = rest.affine_inverse()
+	for x in [-5.4, 5.4]:
+		_ball(glints, Vector3(x, 45.1, 14.35), Vector3(1.1, 1.1, 0.5), Color("fff0cf"))
+
+func _bounds(node: Node, parent: Transform3D) -> AABB:
+	var frame := parent
+	if node is Node3D:
+		frame = parent * (node as Node3D).transform
+	var result := AABB()
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh:
+		result = frame * (node as MeshInstance3D).get_aabb()
+	for child in node.get_children():
+		var child_box := _bounds(child, frame)
+		if child_box.size.length_squared() > 0:
+			result = result.merge(child_box) if result.size.length_squared() > 0 else child_box
+	return result
+
+func _pose_pip(peek: float, seated: float) -> void:
+	if not is_instance_valid(_pip_rig):
+		return
+	_pip_rig.reset_bone_poses()
+	if is_instance_valid(_pip_mouth):
+		_pip_mouth.scale.x = lerpf(0.55, 1.2, smoothstep(9.7, 11.8, time))
+	for side in ["_l", "_r"]:
+		_pip_turn("leg" + side, Vector3.RIGHT, -1.30 * seated)
+		_pip_turn("wing" + side, Vector3.UP, (0.05 if side == "_l" else -0.05) * sin(time * 3.0))
+	_pip_turn("head", Vector3.RIGHT, 0.22 * smoothstep(6.5, 8.0, time) * (1.0 - smoothstep(11.5, 13.0, time)))
+	_pip_turn("head", Vector3.UP, -0.30 * peek)
+	_pip_turn("arm_r", Vector3.RIGHT, -0.65 * (1.0 - smoothstep(2.5, 3.5, time)))
+	_pip_turn("arm_l", Vector3.RIGHT, -0.9 * smoothstep(9.5, 9.9, time) * (1.0 - smoothstep(11.0, 12.2, time)))
+
+func _pip_turn(bone: String, axis: Vector3, angle: float) -> void:
+	var idx := _pip_rig.find_bone(bone)
+	if idx < 0:
+		return
+	var rest := _pip_rig.get_bone_global_rest(idx).basis.orthonormalized().get_rotation_quaternion()
+	_pip_rig.set_bone_pose_rotation(idx, _pip_rig.get_bone_pose_rotation(idx) * Quaternion((rest.inverse() * axis).normalized(), angle))
+
+func _build_tear(rig: Skeleton3D) -> void:
+	var head := rig.find_bone("head")
+	if head < 0:
+		return
+	var socket := BoneAttachment3D.new()
+	socket.bone_name = &"head"
+	rig.add_child(socket)
+	_tear = Node3D.new()
+	socket.add_child(_tear)
+	var rest := rig.get_bone_global_rest(head)
+	_tear.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + Vector3(0.075, -0.02, 0.12))
+	_ball(_tear, Vector3.ZERO, Vector3(0.019, 0.038, 0.014), Color("91c8d5"))
+
+func _build_overlay() -> void:
+	_overlay = CanvasLayer.new()
+	_overlay.layer = 70
+	add_child(_overlay)
+	_fade = ColorRect.new()
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(_fade)
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fade.color = Color(0, 0, 0, 0)
+	_line = Label.new()
+	_line.text = LINE
+	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_line.add_theme_font_size_override("font_size", 26)
+	_line.add_theme_color_override("font_color", Color("fff1df"))
+	_line.add_theme_color_override("font_shadow_color", Color("513b42"))
+	_line.add_theme_constant_override("shadow_offset_y", 2)
+	_overlay.add_child(_line)
+	_line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_line.offset_left = -300
+	_line.offset_right = 300
+	_line.offset_top = -80
+	_line.offset_bottom = -30
+	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _material(color: Color) -> StandardMaterial3D:
+	if not _material_cache.has(color):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		_material_cache[color] = mat
+	return _material_cache[color]
+
+func _ball(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.5
+	sphere.height = 1
+	sphere.radial_segments = 12
+	sphere.rings = 6
+	var node := MeshInstance3D.new()
+	node.mesh = sphere
+	node.material_override = _material(color)
+	parent.add_child(node)
+	node.position = pos
+	node.scale = size
+
+func _rod(parent: Node3D, a: Vector3, b: Vector3, radius: float, color: Color) -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius * 0.8
+	mesh.bottom_radius = radius
+	mesh.height = a.distance_to(b)
+	mesh.radial_segments = 8
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = _material(color)
+	parent.add_child(node)
+	node.position = (a + b) * 0.5
+	node.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
+
+func _make_cue(kind: String) -> AudioStreamWAV:
+	var rate := 22050
+	var duration := 0.38 if kind in ["snort", "laugh"] else 0.24
+	var data := PackedByteArray()
+	data.resize(int(rate * duration) * 2)
+	for i in int(rate * duration):
+		var t := float(i) / rate
+		var env := sin(PI * t / duration) * exp(-t * 4.0)
+		var pitch := 550.0
+		match kind:
+			"drop": pitch = 1050.0 - t * 900.0
+			"snort": pitch = 270.0 + sin(t * 65) * 70
+			"laugh": pitch = 410.0 + sin(t * 48) * 110
+			"finish": pitch = 330.0 if t < 0.12 else 440.0
+		var value := sin(TAU * pitch * t) * env * 0.32
+		data.encode_s16(i * 2, int(clampf(value, -1, 1) * 32767))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.data = data
+	return stream
