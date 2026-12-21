@@ -2,6 +2,7 @@ extends Node3D
 ## Disposable framing study. All authored coordinates below are centimetres
 ## from the landing, east/north/up. Conversion occurs once in point().
 
+const CATCHING_ROOT := preload("res://features/environment/catching_root/catching_root.tscn")
 const M := 0.01
 var rng := RandomNumberGenerator.new()
 var mats := {}
@@ -99,38 +100,10 @@ func tube(points: Array, radii: Array, color: String, sides := 9, rough := 0.0) 
 	return surface(verts, idx, color)
 
 func _make_root() -> void:
-	# Root crosses the bank, with the ribbon at the surveyed bark mark.
-	var spine := [point(-121,-110,36), point(-123,-75,57), point(-119,-40,53),
-		point(-126,0,52), point(-124,34,52), point(-132,72,59), point(-142,115,43)]
-	var bark_mesh := tube(spine, [3,8,11,9,11,8,2], "bark", 18, 0.19)
-	var bark_mat := ShaderMaterial.new()
-	bark_mat.shader = preload("res://levels/act_i/layout/miniature_bark.gdshader")
-	bark_mesh.material_override = bark_mat
-	var root_body := StaticBody3D.new()
-	root_body.name = "CatchingRoot"
-	add_child(root_body)
-	var radii := [3,8,11,9,11,8,2]
-	for i in spine.size() - 1:
-		var a: Vector3 = spine[i]
-		var b: Vector3 = spine[i+1]
-		var collider := CollisionShape3D.new()
-		var cylinder := CylinderShape3D.new()
-		cylinder.radius = (radii[i] + radii[i+1]) * 0.5 * M
-		cylinder.height = a.distance_to(b)
-		collider.shape = cylinder
-		collider.position = (a+b)*0.5
-		collider.basis = Basis(Quaternion(Vector3.UP, (b-a).normalized()))
-		root_body.add_child(collider)
-	for side in [-1, 1]:
-		var branch := [point(-121,side*19,51), point(-111,side*40,44),
-			point(-101,side*64,35), point(-90,side*83,27)]
-		tube(branch, [6,5,3,0.6], "bark", 10, 0.2)
-	# Thin two-sided cloth strips with a tied loop and uneven free tip.
-	_ribbon([point(-120,0,58), point(-115,-3,60), point(-111,-5,58),
-		point(-113,-4,56), point(-120,0,58)], 1.5, "pink")
-	_ribbon([point(-120,0,58), point(-115,-2,57), point(-110,-4,53),
-		point(-112,-6,50), point(-117,-5,49), point(-120,0,52)], 2.6, "silk")
-	ball(point(-120,0,58), Vector3(2.5,2.5,2.2), "pink")
+	# One shared root serves the human catch and the miniature reverse.
+	var root := CATCHING_ROOT.instantiate() as StaticBody3D
+	root.position = point(-120, 0, 40)
+	add_child(root)
 	# The sigil is a shallow carved ring, with no persistent light.
 	var ring := []
 	for j in 25:
@@ -141,17 +114,6 @@ func _make_root() -> void:
 		widths.append(0.18)
 	var carving := tube(ring, widths, "dark", 6)
 	carving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-func _ribbon(path: Array, width: float, color: String) -> void:
-	var v := PackedVector3Array()
-	var ix := PackedInt32Array()
-	for i in path.size():
-		v.append(path[i] + Vector3(0, width*M/2, 0))
-		v.append(path[i] - Vector3(0, width*M/2, 0))
-		if i:
-			var a := 2*(i-1)
-			ix.append_array(PackedInt32Array([a,a+1,a+2,a+1,a+3,a+2]))
-	surface(v, ix, color)
 
 func _make_floor() -> void:
 	# A thin shared moss plane follows the surveyed level landing.

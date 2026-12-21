@@ -234,11 +234,7 @@ func _place_fall(t: float, delta: float) -> void:
 	_turn_bone("upperarm_l", Vector3.RIGHT, -0.55 * back)
 	if grip > 0.0:
 		var anchor: Vector3 = _trail.mini_point(-120, 0, 58)
-		_aim("hand_r", anchor, grip)
-		var hand := _rig.find_bone("hand_r")
-		if hand >= 0:
-			var actual: Vector3 = _rig.global_transform * _rig.get_bone_global_pose(hand).origin
-			_runner.global_position += (anchor - actual) * grip
+		_place_catch_hand(anchor, grip)
 	# The free foot reaches the carved ring before the scale change.
 	var step_contact := smoothstep(3.03, 3.38, t) * (1.0 - smoothstep(3.49, 3.62, t))
 	if step_contact > 0.0:
@@ -248,6 +244,77 @@ func _place_fall(t: float, delta: float) -> void:
 			var actual: Vector3 = _rig.global_transform * _rig.get_bone_global_pose(foot) * sole.origin
 			var mark: Vector3 = _trail.mini_point(-60, 0, 20.6)
 			_runner.global_position += (mark - actual) * step_contact
+
+
+## Place the palm on the top of the root while the shoulder remains on
+## the downhill side. The wrist is offset from the palm contact frame.
+func _place_catch_hand(anchor: Vector3, weight: float) -> void:
+	var shoulder := _rig.find_bone("upperarm_r")
+	var elbow := _rig.find_bone("lowerarm_r")
+	var hand := _rig.find_bone("hand_r")
+	if shoulder < 0 or elbow < 0 or hand < 0:
+		return
+	var palm_offset := ChibiPosePreset.station_palm_offset(_rig, &"hand_r")
+	var forward := Vector3(-1.0, -0.35, 0.0).normalized()
+	var right := forward.cross(Vector3.UP).normalized()
+	var palm_basis := Basis(right, right.cross(forward), -forward)
+	var hand_basis := (palm_basis * palm_offset.basis.inverse()).orthonormalized()
+	var scale_factor := _rig.global_basis.get_scale().x
+	var wrist := anchor - hand_basis * (palm_offset.origin * scale_factor)
+	var to_world := _rig.global_transform
+	var shoulder_pos: Vector3 = to_world * _rig.get_bone_global_pose(shoulder).origin
+	var elbow_pos: Vector3 = to_world * _rig.get_bone_global_pose(elbow).origin
+	var wrist_pos: Vector3 = to_world * _rig.get_bone_global_pose(hand).origin
+	var reach := shoulder_pos.distance_to(elbow_pos) + elbow_pos.distance_to(wrist_pos)
+	# The right arm reaches across the root from above. Keeping the shoulder
+	# south of the knot leaves the hip and shorts clear of the bark.
+	var shoulder_dir := Vector3(0.45, 0.85, -1.25).normalized()
+	var desired_shoulder := wrist + shoulder_dir * reach * 0.88
+	_runner.global_position += (desired_shoulder - shoulder_pos) * weight
+	_aim("hand_r", wrist, weight)
+	_set_catch_elbow(weight)
+	# Match the palm to the bark, with fingers extending over its crest.
+	var pose := _rig.get_bone_global_pose(hand).basis.orthonormalized().get_rotation_quaternion()
+	var rig_basis := _rig.global_basis.orthonormalized()
+	var desired := (rig_basis.inverse() * hand_basis).orthonormalized().get_rotation_quaternion()
+	var correction := pose.inverse() * desired
+	_rig.set_bone_pose_rotation(hand, _rig.get_bone_pose_rotation(hand) \
+		* Quaternion.IDENTITY.slerp(correction, weight))
+	# The two-link solve leaves a small reach error. Seat the palm itself
+	# on the mark during the hold, easing the correction away on release.
+	var palm: Vector3 = _rig.global_transform * _rig.get_bone_global_pose(hand) * palm_offset.origin
+	_runner.global_position += (anchor - palm) * weight
+	for digit in ["index", "middle", "ring", "pinky"]:
+		for joint in 3:
+			var bone := _rig.find_bone("hand_r_%s_%02d" % [digit, joint + 1])
+			if bone >= 0:
+				var bend := Quaternion(Vector3.RIGHT, deg_to_rad([18.0, 26.0, 18.0][joint]) * weight)
+				_rig.set_bone_pose_rotation(bone, _rig.get_bone_pose_rotation(bone) * bend)
+
+
+## Rotate the upper arm about the shoulder-to-hand axis. The elbow stays
+## above the grip and on the visible side of the body as the wrist settles.
+func _set_catch_elbow(weight: float) -> void:
+	var shoulder := _rig.find_bone("upperarm_r")
+	var elbow := _rig.find_bone("lowerarm_r")
+	var hand := _rig.find_bone("hand_r")
+	if shoulder < 0 or elbow < 0 or hand < 0:
+		return
+	var upper := _rig.get_bone_global_pose(shoulder)
+	var origin := upper.origin
+	var axis := (_rig.get_bone_global_pose(hand).origin - origin).normalized()
+	if axis.length_squared() < 0.5:
+		return
+	var bend := _rig.get_bone_global_pose(elbow).origin - origin
+	bend = (bend - axis * bend.dot(axis)).normalized()
+	var pole := _rig.global_basis.inverse() * Vector3(0.0, 1.0, 0.65)
+	pole = (pole - axis * pole.dot(axis)).normalized()
+	if bend.length_squared() < 0.5 or pole.length_squared() < 0.5:
+		return
+	var angle := atan2(axis.dot(bend.cross(pole)), bend.dot(pole))
+	var basis := upper.basis.orthonormalized().get_rotation_quaternion()
+	var correction := basis.inverse() * Quaternion(axis, angle * weight) * basis
+	_rig.set_bone_pose_rotation(shoulder, _rig.get_bone_pose_rotation(shoulder) * correction)
 
 
 func _place_recovery(t: float, delta: float) -> void:
@@ -751,6 +818,11 @@ func update_camera(camera: Camera3D) -> void:
 	var side := Vector3(1.4, 0.95, 2.6) * size_factor
 	var focus := pos + Vector3.UP * 0.62 * size_factor
 	var fov := 58.0
+	# Ease toward the downhill side while the hand catches the knot.
+	var catch_view := smoothstep(1.20, 1.80, elapsed) * (1.0 - smoothstep(2.60, 3.15, elapsed))
+	if catch_view > 0.0:
+		side = side.lerp(Vector3(1.25, 0.85, 2.15) * size_factor, catch_view)
+		focus = focus.lerp((_trail.mini_point(-120, 0, 58) + pos + Vector3.UP * 0.55 * size_factor) * 0.5, catch_view)
 	var step_view := smoothstep(2.95, 3.30, elapsed) * (1.0 - smoothstep(3.55, 3.95, elapsed))
 	if step_view > 0.0:
 		side = side.lerp(Vector3(0.8, 1.5, 1.6) * size_factor, step_view)

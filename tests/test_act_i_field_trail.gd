@@ -21,6 +21,51 @@ func _step(scene: Node, seconds: float) -> void:
 		scene.call("advance", delta)
 		remaining -= delta
 
+## Sample the real bank handoff at 60 Hz, including the hand release.
+func _check_bank_contacts(scene: Node, trail: Node) -> void:
+	var rig: Skeleton3D = scene.call("player_skeleton")
+	var bank: Node = scene.get("bank")
+	var hand := rig.find_bone("hand_r")
+	var foot := rig.find_bone("foot_l")
+	if hand < 0 or foot < 0:
+		_check(false, "Bank contact bones exist")
+		return
+	var palm_offset := ChibiPosePreset.station_palm_offset(rig, &"hand_r")
+	var sole_offset := ChibiPosePreset._sole_offset_for_bone(rig, &"foot_l")
+	var mark: Vector3 = trail.call("mini_point", -120, 0, 58)
+	var foot_mark: Vector3 = trail.call("mini_point", -60, 0, 20.6)
+	var hold_ticks := 0
+	var release_ticks := 0
+	var foot_ticks := 0
+	var hold_error := 0.0
+	var foot_error := 0.0
+	var release_step := 0.0
+	var previous_palm := Vector3.ZERO
+	var previous_time := 0.0
+	for _i in 210:
+		scene.call("advance", 1.0 / 60.0)
+		var t: float = bank.get("elapsed")
+		var palm: Vector3 = rig.global_transform * rig.get_bone_global_pose(hand) * palm_offset.origin
+		var sole: Vector3 = rig.global_transform * rig.get_bone_global_pose(foot) * sole_offset.origin
+		if t >= 1.8 and t <= 2.6001:
+			hold_ticks += 1
+			hold_error = maxf(hold_error, palm.distance_to(mark) * 5.0)
+		if t > 2.6 and t <= 3.1 and previous_time >= 2.58:
+			release_ticks += 1
+			release_step = maxf(release_step, palm.distance_to(previous_palm) * 5.0)
+		if t >= 3.38 and t <= 3.49:
+			foot_ticks += 1
+			foot_error = maxf(foot_error, sole.distance_to(foot_mark) * 5.0)
+		previous_palm = palm
+		previous_time = t
+	_check(hold_ticks >= 47 and hold_error <= 0.5,
+		"Palm stays within 0.5 cm of the knot during the hold")
+	_check(release_ticks >= 28 and release_step <= 10.0,
+		"Palm releases smoothly at 60 Hz")
+	_check(foot_ticks >= 5 and foot_error <= 0.5,
+		"Left sole meets the sigil within 0.5 cm at footfall")
+
+
 func _run() -> void:
 	var scene: Node = OPENING.instantiate()
 	scene.set("automatic", false)
@@ -80,6 +125,7 @@ func _run() -> void:
 	_step(scene, 0.05)
 	_check(scene.get("phase") == &"bank" and not bool(trail.get("objective_visible")),
 		"Slip clears the objective and hands off to the bank")
+	_check_bank_contacts(scene, trail)
 	scene.call("replay")
 	_check(scene.get("phase") == &"ride" and not bool(trail.get("invited"))
 		and not bool(trail.get("dirt")) and int(trail.get("invitation_count")) == 0,
