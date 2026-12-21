@@ -48,3 +48,29 @@ Check placement with Terrain3D 1.1's `Full / Editor` mode. Use `Full / Game` for
 See the shared [Chibi art direction](README.md), [Blender-to-Godot handoff](../references/blender-to-godot.md), and [world authoring rules](../references/world-authoring-and-editor.md).
 
 For Act I, follow the [production guide](../references/act-i-production.md) for the surveyed bank, root, ribbon and sigil. Measure the shared anchors in the level frame and the landing frame. Keep the pilot measurements above scoped to the recorded workload.
+
+## Act I environment materials
+
+For woodland props and surfaces, preserve the approved source palette, fine
+relief and separation between materials. On a mossy rock, for example, keep
+the moss, stone and sprigs distinct in shade. Where the appearance permits, use
+reusable shader gradients in place of dedicated maps. Expose artist controls
+for base and accent colors, gradient direction and range, and roughness or
+relief strength where used. Record the chosen values and retained maps with
+the asset so related bank, root and rock surfaces can be tuned consistently.
+
+Compare the existing and candidate materials on the same model, with matched
+camera, pose and lighting. At both normal and miniature scale, compare close-ups
+and gameplay views in neutral and low light. Repeat the asset in a small group on Forward Mobile
+to see whether detail becomes noisy or the cost grows in play. Preserve the
+source appearance before judging memory savings. Submit the side-by-side views
+and measurements for owner review before wider rollout.
+
+Record renderer, device, viewport, render scale, instance count and material
+surfaces. Measure runtime texture memory under the same load and describe the
+measurement method and baseline. Distinguish estimates from renderer readings.
+Record exported GLB bytes separately, and compare frame time under the same
+conditions. A smaller file alone does not establish lower runtime memory or
+faster frames. Check material assignments and texture paths after clean Godot
+import and in a fresh export. Follow the [Blender handoff](../references/blender-to-godot.md)
+for source, export and importer records.
