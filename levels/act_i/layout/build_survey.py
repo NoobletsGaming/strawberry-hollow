@@ -1,5 +1,6 @@
 from pathlib import Path
 import math, random
+import sys
 root=Path(__file__).resolve().parent.parent
 rng=random.Random(276)
 mats={
@@ -115,7 +116,7 @@ box(road,-8,-5,.72,1.9,4.1,1.15,"Blue")
 box(road,-8,-5,1.40,1.65,2.0,.65,"Glass")
 # Private dirt spur terminates at the closed garden gate.
 spur=group("GardenSpur")
-line(spur,[(3,-1,.065),(6.6,-1,.065),(6.6,11,.065)],1.2,.10,"Trail")
+line(spur,[(5.15,-1,.065),(6.6,-1,.065),(6.6,11,.065)],1.2,.10,"Trail")
 neigh=group("Neighbourhood")
 for i,(x,n) in enumerate([(-39,-7),(-29,-7),(-19,-7),(-45,1),(-32,4),(-20,6)]):
     house_at(neigh,x,n,6,6,3.5,["Cream","Clay","Wall","Lilac"][i%4],["Roof","City"][i%2])
@@ -222,4 +223,5 @@ for name,pos,target,size,current in [
     s.append(f'[node name="{name}" type="Camera3D" parent="."]\nposition = {fmt(pos)}\nrotation = {camera_rotation(pos,target)}\nenvironment = SubResource("ReviewEnv")\nprojection = 1\nsize = {size}.0\ncurrent = {str(current).lower()}')
 s.append('[node name="WindowReview" type="Camera3D" parent="."]\nposition = Vector3(4.2, 4.25, -2)\nrotation = Vector3(0, -1.62316, 0)\nkeep_aspect = 0\nfov = 56.0\ncurrent = false')
 s.append('[node name="PhotoReview" type="Camera3D" parent="."]\nposition = Vector3(0, 0.65, 8.5)\nrotation = Vector3(0.261799, 0, 0)\nkeep_aspect = 0\nfov = 80.0\ncurrent = false')
-(root/"act_i.tscn").write_text('\n\n'.join(s)+'\n')
+if "--survey-only" not in sys.argv:
+    (root/"act_i.tscn").write_text('\n\n'.join(s)+'\n')

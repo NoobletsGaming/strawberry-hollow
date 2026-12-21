@@ -32,6 +32,11 @@ var _opening: Node
 var _reflection: Node3D
 var _curtain: Node3D
 var _curtain_rest := Transform3D.IDENTITY
+var _south_curtain: Node3D
+var _south_curtain_rest := Transform3D.IDENTITY
+var _leaves: Array[Node3D] = []
+var _leaf_rest: Array[Transform3D] = []
+const LEAF_HINGES := [Vector3(5, 3.7, -1.4), Vector3(5, 3.7, -2.6)]
 var _sun_patch: MeshInstance3D
 var _sun_material: StandardMaterial3D
 var _room_time := 0.0
@@ -64,6 +69,15 @@ func setup(opening: Node) -> void:
 	_curtain = opening.get_node_or_null("Survey/House/EastCurtain") as Node3D
 	if _curtain:
 		_curtain_rest = _curtain.transform
+	_south_curtain = opening.get_node_or_null("Survey/House/SouthCurtain") as Node3D
+	if _south_curtain:
+		_south_curtain_rest = _south_curtain.transform
+	_leaves.clear()
+	_leaf_rest.clear()
+	for path in ["Survey/House/EastCasement/LeafSouth", "Survey/House/EastCasement/LeafNorth"]:
+		var leaf := opening.get_node_or_null(path) as Node3D
+		_leaves.append(leaf)
+		_leaf_rest.append(leaf.transform if leaf else Transform3D.IDENTITY)
 	_build_sun_patch()
 	_click = AudioStreamPlayer3D.new()
 	_click.name = "RemoteClick"
@@ -91,6 +105,11 @@ func reset() -> void:
 	_room_time = 0.0
 	if is_instance_valid(_curtain):
 		_curtain.transform = _curtain_rest
+	if is_instance_valid(_south_curtain):
+		_south_curtain.transform = _south_curtain_rest
+	for i in _leaves.size():
+		if is_instance_valid(_leaves[i]):
+			_leaves[i].transform = _leaf_rest[i]
 	if is_instance_valid(_sun_patch):
 		_sun_patch.position.x = 0.0
 
@@ -120,11 +139,13 @@ func advance(delta: float, active: bool, pos: Vector3, moving: bool) -> void:
 	_room_time += maxf(delta, 0.0)
 	var breeze := sin(_room_time * 1.3)
 	if is_instance_valid(_curtain):
-		# Rotate around the curtain rail in house coordinates.
-		var pivot := Vector3(4.83, 5.29, -2.0)
-		var swing := Transform3D(Basis(Vector3.BACK, breeze * 0.025), Vector3.ZERO)
-		_curtain.transform = Transform3D(Basis.IDENTITY, pivot) * swing \
-			* Transform3D(Basis.IDENTITY, -pivot) * _curtain_rest
+		_curtain.transform = _swing(_curtain_rest, Vector3(4.83, 5.29, -2), Vector3.BACK, breeze * 0.025)
+	if is_instance_valid(_south_curtain):
+		_south_curtain.transform = _swing(_south_curtain_rest, Vector3(3.5, 5.2, 0), Vector3.RIGHT, breeze * 0.025)
+	for i in _leaves.size():
+		if is_instance_valid(_leaves[i]):
+			var direction := 1.0 if i == 0 else -1.0
+			_leaves[i].transform = _swing(_leaf_rest[i], LEAF_HINGES[i], Vector3.UP, direction * breeze * 0.015)
 	if is_instance_valid(_sun_patch):
 		_sun_patch.position.x = breeze * 0.025
 		_sun_material.albedo_color = Color(1.0, 0.82, 0.48, 0.13 + breeze * 0.025)
@@ -160,6 +181,11 @@ func advance(delta: float, active: bool, pos: Vector3, moving: bool) -> void:
 		seated_weight = smoothstep(5.7, SIT_SECONDS, idle_time)
 	else:
 		cancel_idle()
+
+
+func _swing(rest: Transform3D, pivot: Vector3, axis: Vector3, angle: float) -> Transform3D:
+	return Transform3D(Basis.IDENTITY, pivot) * Transform3D(Basis(axis, angle), Vector3.ZERO) \
+		* Transform3D(Basis.IDENTITY, -pivot) * rest
 
 
 func _return_remote() -> void:

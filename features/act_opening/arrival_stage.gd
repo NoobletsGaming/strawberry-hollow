@@ -14,6 +14,11 @@ var trolley: Node3D
 var _tree: Node3D
 var camera_prop: Node3D
 var door_hinge: Node3D
+var door_spindle: Node3D
+var door_latch: Node3D
+const DOOR_LEAF := preload("res://features/act_opening/porch_details/front_door_leaf.glb")
+const DOOR_PLATES := preload("res://features/act_opening/porch_details/front_door_plates.glb")
+const DOOR_SPINDLE := preload("res://features/act_opening/porch_details/front_door_spindle.glb")
 var _arms: Dictionary = {}
 var _legs: Dictionary = {}
 var _materials: Dictionary = {}
@@ -48,9 +53,25 @@ func _ready() -> void:
 		var leg := _box(camera_prop, foot * 0.5, Vector3(0.025, foot.length(), 0.025), Color("504638"))
 		leg.basis = Basis(Quaternion(Vector3.UP, foot.normalized()))
 	door_hinge = _pivot(self, Vector3(3.59, 0.02, 0))
-	_box(door_hinge, Vector3(-0.59, 1.08, 0), Vector3(1.18, 2.16, 0.085), Color("628265"))
-	_ball(door_hinge, Vector3(-1.02, 1.03, 0.07), Vector3(0.13, 0.13, 0.13), Color("c89b49"))
-	# The house already has an inward swung door. This leaf follows the same hinge.
+	door_hinge.name = "FrontDoorHinge"
+	# Fit the artwork to the casing while retaining the sequence's hinge origin.
+	var door_art := _pivot(door_hinge, Vector3(-0.03, 0, 0))
+	door_art.add_child(DOOR_LEAF.instantiate())
+	var hardware := _pivot(door_art, Vector3(-1.025, 1.09, 0))
+	hardware.add_child(DOOR_PLATES.instantiate())
+	# The spindle and sliding tongue have their own local transforms.
+	door_spindle = _pivot(door_art, hardware.position)
+	door_spindle.name = "FrontDoorSpindle"
+	door_spindle.add_child(DOOR_SPINDLE.instantiate())
+	door_latch = _pivot(door_art, Vector3(-1.10, 1.09, 0))
+	door_latch.name = "FrontDoorLatch"
+	var tongue := _box(door_latch, Vector3(-0.025, 0, 0), Vector3(0.055, 0.042, 0.035), Color("d49a39"))
+	var latch_material := StandardMaterial3D.new()
+	latch_material.albedo_color = Color("d49a39")
+	latch_material.metallic = 0.72
+	latch_material.roughness = 0.28
+	tongue.material_override = latch_material
+	# The leaf swings north into the hall on the right jamb.
 	door_hinge.rotation.y = -PI * 0.5
 	var body := StaticBody3D.new()
 	door_hinge.add_child(body)

@@ -1059,9 +1059,9 @@ material_override = SubResource("MGlass")
 position = Vector3(0.00000, 0.00000, 0.00000)
 
 [node name="Part001" type="MeshInstance3D" parent="GardenSpur"]
-position = Vector3(4.80000, 0.06500, 1.00000)
+position = Vector3(5.87500, 0.06500, 1.00000)
 rotation = Vector3(0.00000, 0.00000, 0.00000)
-scale = Vector3(3.66000, 0.10000, 1.20000)
+scale = Vector3(1.51000, 0.10000, 1.20000)
 mesh = SubResource("BoxMesh")
 material_override = SubResource("MTrail")
 

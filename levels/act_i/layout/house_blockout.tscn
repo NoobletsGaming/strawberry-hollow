@@ -1,4 +1,16 @@
-[gd_scene load_steps=86 format=3]
+[gd_scene load_steps=97 format=3]
+
+[ext_resource type="PackedScene" path="res://features/houses/family_house/exterior.glb" id="Exterior"]
+
+[ext_resource type="PackedScene" path="res://features/houses/family_house/south_curtain.glb" id="SouthLinen"]
+
+[ext_resource type="PackedScene" path="res://features/act_opening/porch_details/porch_swing.glb" id="Swing"]
+
+[ext_resource type="PackedScene" path="res://features/act_opening/porch_details/hanging_fern.glb" id="Fern"]
+
+[ext_resource type="PackedScene" path="res://features/act_opening/porch_details/potted_hydrangea.glb" id="Pot"]
+
+[ext_resource type="PackedScene" path="res://features/act_opening/porch_details/porch_lantern.glb" id="Lantern"]
 
 [sub_resource type="StandardMaterial3D" id="MSiding"]
 albedo_color = Color(0.90980, 0.74118, 0.40392, 1)
@@ -101,8 +113,10 @@ albedo_color = Color(0.94118, 0.85882, 0.66667, 1)
 roughness = 0.85
 
 [sub_resource type="StandardMaterial3D" id="MGlass"]
-albedo_color = Color(0.53725, 0.69804, 0.67843, 1)
+albedo_color = Color(0.53725, 0.69804, 0.67843, 0.2)
 roughness = 0.85
+transparency = 1
+cull_mode = 2
 
 [sub_resource type="BoxMesh" id="Box"]
 size = Vector3(1, 1, 1)
@@ -138,156 +152,186 @@ size = Vector3(1.400000, 3.000000, 0.180000)
 size = Vector3(1.800000, 1.100000, 0.180000)
 
 [sub_resource type="BoxShape3D" id="Shape5"]
-size = Vector3(1.800000, 3.650000, 0.180000)
+size = Vector3(1.800000, 1.350000, 0.180000)
 
 [sub_resource type="BoxShape3D" id="Shape6"]
-size = Vector3(1.200000, 0.800000, 0.180000)
+size = Vector3(1.800000, 0.800000, 0.180000)
 
 [sub_resource type="BoxShape3D" id="Shape7"]
-size = Vector3(3.700000, 3.000000, 0.180000)
+size = Vector3(1.200000, 0.800000, 0.180000)
 
 [sub_resource type="BoxShape3D" id="Shape8"]
-size = Vector3(1.300000, 3.000000, 0.180000)
+size = Vector3(3.700000, 3.000000, 0.180000)
 
 [sub_resource type="BoxShape3D" id="Shape9"]
-size = Vector3(1.400000, 0.700000, 0.180000)
+size = Vector3(1.300000, 3.000000, 0.180000)
 
 [sub_resource type="BoxShape3D" id="Shape10"]
-size = Vector3(1.400000, 0.800000, 0.180000)
+size = Vector3(1.400000, 0.700000, 0.180000)
 
 [sub_resource type="BoxShape3D" id="Shape11"]
-size = Vector3(0.180000, 6.000000, 8.000000)
+size = Vector3(1.400000, 0.800000, 0.180000)
 
 [sub_resource type="BoxShape3D" id="Shape12"]
-size = Vector3(10.000000, 6.000000, 0.180000)
+size = Vector3(0.180000, 6.000000, 8.000000)
 
 [sub_resource type="BoxShape3D" id="Shape13"]
-size = Vector3(0.180000, 3.000000, 8.000000)
+size = Vector3(10.000000, 6.000000, 0.180000)
 
 [sub_resource type="BoxShape3D" id="Shape14"]
-size = Vector3(0.180000, 3.000000, 1.400000)
+size = Vector3(0.180000, 3.000000, 5.900000)
 
 [sub_resource type="BoxShape3D" id="Shape15"]
-size = Vector3(0.180000, 3.000000, 5.400000)
+size = Vector3(0.180000, 3.000000, 1.100000)
 
 [sub_resource type="BoxShape3D" id="Shape16"]
-size = Vector3(0.180000, 0.700000, 1.200000)
+size = Vector3(0.180000, 1.100000, 1.000000)
 
 [sub_resource type="BoxShape3D" id="Shape17"]
-size = Vector3(0.180000, 0.800000, 1.200000)
+size = Vector3(0.180000, 0.750000, 1.000000)
 
 [sub_resource type="BoxShape3D" id="Shape18"]
-size = Vector3(10.000000, 0.280000, 2.000000)
+size = Vector3(0.180000, 3.000000, 1.400000)
 
 [sub_resource type="BoxShape3D" id="Shape19"]
-size = Vector3(1.800000, 0.160000, 0.300000)
+size = Vector3(0.180000, 3.000000, 5.400000)
 
 [sub_resource type="BoxShape3D" id="Shape20"]
-size = Vector3(1.800000, 0.150000, 0.300000)
+size = Vector3(0.180000, 0.700000, 1.200000)
 
 [sub_resource type="BoxShape3D" id="Shape21"]
-size = Vector3(0.150000, 2.720000, 0.150000)
+size = Vector3(0.180000, 0.800000, 1.200000)
 
 [sub_resource type="BoxShape3D" id="Shape22"]
-size = Vector3(0.100000, 2.200000, 1.140000)
+size = Vector3(10.000000, 0.280000, 2.000000)
 
 [sub_resource type="BoxShape3D" id="Shape23"]
-size = Vector3(10.000000, 0.240000, 6.440000)
+size = Vector3(1.800000, 0.160000, 0.300000)
 
 [sub_resource type="BoxShape3D" id="Shape24"]
-size = Vector3(1.080000, 0.240000, 1.560000)
+size = Vector3(1.800000, 0.150000, 0.300000)
 
 [sub_resource type="BoxShape3D" id="Shape25"]
-size = Vector3(3.500000, 0.240000, 1.560000)
+size = Vector3(0.150000, 2.720000, 0.150000)
 
 [sub_resource type="BoxShape3D" id="Shape26"]
-size = Vector3(4.904529, 0.200000, 1.000000)
+size = Vector3(1.800000, 1.500000, 0.180000)
 
 [sub_resource type="BoxShape3D" id="Shape27"]
-size = Vector3(1.340000, 0.200000, 1.600000)
+size = Vector3(0.180000, 1.150000, 1.000000)
 
 [sub_resource type="BoxShape3D" id="Shape28"]
-size = Vector3(5.202163, 0.090000, 0.090000)
+size = Vector3(0.100000, 2.200000, 1.140000)
 
 [sub_resource type="BoxShape3D" id="Shape29"]
-size = Vector3(4.450000, 0.980000, 0.075000)
+size = Vector3(10.000000, 0.240000, 6.440000)
 
 [sub_resource type="BoxShape3D" id="Shape30"]
-size = Vector3(0.120000, 2.960000, 3.550000)
+size = Vector3(1.080000, 0.240000, 1.560000)
 
 [sub_resource type="BoxShape3D" id="Shape31"]
-size = Vector3(0.530000, 2.960000, 0.120000)
+size = Vector3(3.500000, 0.240000, 1.560000)
 
 [sub_resource type="BoxShape3D" id="Shape32"]
-size = Vector3(2.750000, 2.960000, 0.120000)
+size = Vector3(4.904529, 0.200000, 1.000000)
 
 [sub_resource type="BoxShape3D" id="Shape33"]
-size = Vector3(1.200000, 0.740000, 0.120000)
+size = Vector3(1.340000, 0.200000, 1.600000)
 
 [sub_resource type="BoxShape3D" id="Shape34"]
-size = Vector3(0.120000, 2.960000, 2.800000)
+size = Vector3(5.202163, 0.090000, 0.090000)
 
 [sub_resource type="BoxShape3D" id="Shape35"]
-size = Vector3(1.800000, 2.960000, 0.120000)
+size = Vector3(4.450000, 0.980000, 0.075000)
 
 [sub_resource type="BoxShape3D" id="Shape36"]
-size = Vector3(1.000000, 2.960000, 0.120000)
+size = Vector3(0.120000, 2.960000, 3.550000)
 
 [sub_resource type="BoxShape3D" id="Shape37"]
-size = Vector3(0.950000, 0.740000, 0.120000)
+size = Vector3(0.530000, 2.960000, 0.120000)
 
 [sub_resource type="BoxShape3D" id="Shape38"]
-size = Vector3(3.750000, 2.960000, 0.120000)
+size = Vector3(2.750000, 2.960000, 0.120000)
 
 [sub_resource type="BoxShape3D" id="Shape39"]
-size = Vector3(0.120000, 2.960000, 3.600000)
+size = Vector3(1.200000, 0.740000, 0.120000)
 
 [sub_resource type="BoxShape3D" id="Shape40"]
-size = Vector3(0.700000, 2.960000, 0.120000)
+size = Vector3(0.120000, 2.960000, 2.800000)
 
 [sub_resource type="BoxShape3D" id="Shape41"]
-size = Vector3(0.950000, 2.960000, 0.120000)
+size = Vector3(1.800000, 2.960000, 0.120000)
 
 [sub_resource type="BoxShape3D" id="Shape42"]
-size = Vector3(0.120000, 2.960000, 2.950000)
+size = Vector3(1.000000, 2.960000, 0.120000)
 
 [sub_resource type="BoxShape3D" id="Shape43"]
-size = Vector3(0.950000, 2.180000, 0.085000)
+size = Vector3(0.950000, 0.740000, 0.120000)
 
 [sub_resource type="BoxShape3D" id="Shape44"]
-size = Vector3(1.200000, 2.200000, 0.085000)
+size = Vector3(3.750000, 2.960000, 0.120000)
 
 [sub_resource type="BoxShape3D" id="Shape45"]
-size = Vector3(0.850000, 0.570000, 2.300000)
+size = Vector3(0.120000, 2.960000, 3.600000)
 
 [sub_resource type="BoxShape3D" id="Shape46"]
-size = Vector3(0.680000, 0.480000, 1.500000)
+size = Vector3(0.700000, 2.960000, 0.120000)
 
 [sub_resource type="BoxShape3D" id="Shape47"]
-size = Vector3(0.720000, 0.900000, 4.650000)
+size = Vector3(0.950000, 2.960000, 0.120000)
 
 [sub_resource type="BoxShape3D" id="Shape48"]
-size = Vector3(4.900000, 0.900000, 0.680000)
+size = Vector3(0.120000, 2.960000, 2.950000)
 
 [sub_resource type="BoxShape3D" id="Shape49"]
-size = Vector3(1.700000, 0.180000, 1.000000)
+size = Vector3(0.950000, 2.180000, 0.085000)
 
 [sub_resource type="BoxShape3D" id="Shape50"]
-size = Vector3(0.550000, 0.640000, 0.550000)
+size = Vector3(1.200000, 2.200000, 0.085000)
 
 [sub_resource type="BoxShape3D" id="Shape51"]
-size = Vector3(2.050000, 0.250000, 1.030000)
+size = Vector3(0.850000, 0.570000, 2.300000)
 
 [sub_resource type="BoxShape3D" id="Shape52"]
-size = Vector3(0.430000, 0.420000, 0.650000)
+size = Vector3(0.680000, 0.480000, 1.500000)
 
 [sub_resource type="BoxShape3D" id="Shape53"]
-size = Vector3(0.620000, 2.600000, 0.670000)
+size = Vector3(0.720000, 0.900000, 4.650000)
 
 [sub_resource type="BoxShape3D" id="Shape54"]
+size = Vector3(4.900000, 0.900000, 0.680000)
+
+[sub_resource type="BoxShape3D" id="Shape55"]
+size = Vector3(1.700000, 0.180000, 1.000000)
+
+[sub_resource type="BoxShape3D" id="Shape56"]
+size = Vector3(0.550000, 0.640000, 0.550000)
+
+[sub_resource type="BoxShape3D" id="Shape57"]
+size = Vector3(2.050000, 0.250000, 1.030000)
+
+[sub_resource type="BoxShape3D" id="Shape58"]
+size = Vector3(0.430000, 0.420000, 0.650000)
+
+[sub_resource type="BoxShape3D" id="Shape59"]
 size = Vector3(1.650000, 0.100000, 1.281601)
 
 [node name="House" type="Node3D"]
+
+[node name="Exterior" parent="." instance=ExtResource("Exterior")]
+position = Vector3(0, 0, 0)
+
+[node name="Swing" parent="." instance=ExtResource("Swing")]
+position = Vector3(-2.4, 0, 1)
+
+[node name="Fern" parent="." instance=ExtResource("Fern")]
+position = Vector3(0, 2.15, 1.05)
+
+[node name="Pot" parent="." instance=ExtResource("Pot")]
+position = Vector3(1.95, 0, 1.35)
+
+[node name="Lantern" parent="." instance=ExtResource("Lantern")]
+position = Vector3(2.05, 1.65, 0.12)
 
 [node name="Shell" type="Node3D" parent="."]
 
@@ -1497,22 +1541,12 @@ material_override = SubResource("MFloorDark")
 position = Vector3(-4.100000, 3.000000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid172"]
-scale = Vector3(1.800000, 6.000000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
-
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid172"]
 shape = SubResource("Shape1")
 
 [node name="Solid173" type="StaticBody3D" parent="Shell"]
 position = Vector3(0.500000, 1.500000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
-
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid173"]
-scale = Vector3(3.800000, 3.000000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
 
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid173"]
 shape = SubResource("Shape2")
@@ -1521,11 +1555,6 @@ shape = SubResource("Shape2")
 position = Vector3(4.300000, 1.500000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid174"]
-scale = Vector3(1.400000, 3.000000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
-
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid174"]
 shape = SubResource("Shape3")
 
@@ -1533,734 +1562,127 @@ shape = SubResource("Shape3")
 position = Vector3(-2.300000, 0.550000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid175"]
-scale = Vector3(1.800000, 1.100000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
-
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid175"]
 shape = SubResource("Shape4")
 
 [node name="Solid176" type="StaticBody3D" parent="Shell"]
-position = Vector3(-2.300000, 4.175000, 0.000000)
+position = Vector3(-2.300000, 3.025000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
-
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid176"]
-scale = Vector3(1.800000, 3.650000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
 
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid176"]
 shape = SubResource("Shape5")
 
 [node name="Solid177" type="StaticBody3D" parent="Shell"]
-position = Vector3(3.000000, 2.600000, 0.000000)
+position = Vector3(-2.300000, 5.600000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
-
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid177"]
-scale = Vector3(1.200000, 0.800000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
 
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid177"]
 shape = SubResource("Shape6")
 
 [node name="Solid178" type="StaticBody3D" parent="Shell"]
-position = Vector3(0.450000, 4.500000, 0.000000)
+position = Vector3(3.000000, 2.600000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
-
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid178"]
-scale = Vector3(3.700000, 3.000000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
 
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid178"]
 shape = SubResource("Shape7")
 
 [node name="Solid179" type="StaticBody3D" parent="Shell"]
-position = Vector3(4.350000, 4.500000, 0.000000)
+position = Vector3(0.450000, 4.500000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
-
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid179"]
-scale = Vector3(1.300000, 3.000000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
 
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid179"]
 shape = SubResource("Shape8")
 
 [node name="Solid180" type="StaticBody3D" parent="Shell"]
-position = Vector3(3.000000, 3.350000, 0.000000)
+position = Vector3(4.350000, 4.500000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
-
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid180"]
-scale = Vector3(1.400000, 0.700000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
 
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid180"]
 shape = SubResource("Shape9")
 
 [node name="Solid181" type="StaticBody3D" parent="Shell"]
-position = Vector3(3.000000, 5.600000, 0.000000)
+position = Vector3(3.000000, 3.350000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
-
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid181"]
-scale = Vector3(1.400000, 0.800000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
 
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid181"]
 shape = SubResource("Shape10")
 
 [node name="Solid182" type="StaticBody3D" parent="Shell"]
-position = Vector3(0.500000, 1.500000, 0.000000)
+position = Vector3(3.000000, 5.600000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid182"]
-scale = Vector3(3.800000, 3.000000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
-
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid182"]
-shape = SubResource("Shape2")
+shape = SubResource("Shape11")
 
 [node name="Solid183" type="StaticBody3D" parent="Shell"]
 position = Vector3(-4.910000, 3.000000, -4.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid183"]
-scale = Vector3(0.180000, 6.000000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
-
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid183"]
-shape = SubResource("Shape11")
+shape = SubResource("Shape12")
 
 [node name="Solid184" type="StaticBody3D" parent="Shell"]
 position = Vector3(0.000000, 3.000000, -7.910000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid184"]
-scale = Vector3(10.000000, 6.000000, 0.180000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
-
 [node name="Collision" type="CollisionShape3D" parent="Shell/Solid184"]
-shape = SubResource("Shape12")
-
-[node name="Solid185" type="StaticBody3D" parent="Shell"]
-position = Vector3(4.910000, 1.500000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid185"]
-scale = Vector3(0.180000, 3.000000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
-
-[node name="Collision" type="CollisionShape3D" parent="Shell/Solid185"]
 shape = SubResource("Shape13")
 
+[node name="Solid185" type="StaticBody3D" parent="Shell"]
+position = Vector3(4.910000, 1.500000, -2.950000)
+rotation = Vector3(0.000000, 0.000000, 0.000000)
+
+[node name="Collision" type="CollisionShape3D" parent="Shell/Solid185"]
+shape = SubResource("Shape14")
+
 [node name="Solid186" type="StaticBody3D" parent="Shell"]
+position = Vector3(4.910000, 1.500000, -7.450000)
+rotation = Vector3(0.000000, 0.000000, 0.000000)
+
+[node name="Collision" type="CollisionShape3D" parent="Shell/Solid186"]
+shape = SubResource("Shape15")
+
+[node name="Solid187" type="StaticBody3D" parent="Shell"]
+position = Vector3(4.910000, 0.550000, -6.400000)
+rotation = Vector3(0.000000, 0.000000, 0.000000)
+
+[node name="Collision" type="CollisionShape3D" parent="Shell/Solid187"]
+shape = SubResource("Shape16")
+
+[node name="Solid188" type="StaticBody3D" parent="Shell"]
+position = Vector3(4.910000, 2.625000, -6.400000)
+rotation = Vector3(0.000000, 0.000000, 0.000000)
+
+[node name="Collision" type="CollisionShape3D" parent="Shell/Solid188"]
+shape = SubResource("Shape17")
+
+[node name="Solid189" type="StaticBody3D" parent="Shell"]
 position = Vector3(4.910000, 4.500000, -0.700000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid186"]
-scale = Vector3(0.180000, 3.000000, 1.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
+[node name="Collision" type="CollisionShape3D" parent="Shell/Solid189"]
+shape = SubResource("Shape18")
 
-[node name="Collision" type="CollisionShape3D" parent="Shell/Solid186"]
-shape = SubResource("Shape14")
-
-[node name="Solid187" type="StaticBody3D" parent="Shell"]
+[node name="Solid190" type="StaticBody3D" parent="Shell"]
 position = Vector3(4.910000, 4.500000, -5.300000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid187"]
-scale = Vector3(0.180000, 3.000000, 5.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
+[node name="Collision" type="CollisionShape3D" parent="Shell/Solid190"]
+shape = SubResource("Shape19")
 
-[node name="Collision" type="CollisionShape3D" parent="Shell/Solid187"]
-shape = SubResource("Shape15")
-
-[node name="Solid188" type="StaticBody3D" parent="Shell"]
+[node name="Solid191" type="StaticBody3D" parent="Shell"]
 position = Vector3(4.910000, 3.350000, -2.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid188"]
-scale = Vector3(0.180000, 0.700000, 1.200000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
+[node name="Collision" type="CollisionShape3D" parent="Shell/Solid191"]
+shape = SubResource("Shape20")
 
-[node name="Collision" type="CollisionShape3D" parent="Shell/Solid188"]
-shape = SubResource("Shape16")
-
-[node name="Solid189" type="StaticBody3D" parent="Shell"]
+[node name="Solid192" type="StaticBody3D" parent="Shell"]
 position = Vector3(4.910000, 5.600000, -2.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Shell/Solid189"]
-scale = Vector3(0.180000, 0.800000, 1.200000)
-mesh = SubResource("Box")
-material_override = SubResource("MSiding")
-
-[node name="Collision" type="CollisionShape3D" parent="Shell/Solid189"]
-shape = SubResource("Shape17")
-
-[node name="Part190" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-1.300000, 0.240000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(7.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part191" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 0.240000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part192" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 0.240000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part193" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-1.300000, 0.480000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(7.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part194" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 0.480000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part195" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 0.480000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part196" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-1.300000, 0.720000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(7.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part197" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 0.720000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part198" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 0.720000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part199" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-1.300000, 0.960000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(7.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part200" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 0.960000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part201" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 0.960000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part202" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-4.100000, 1.200000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.800000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part203" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.500000, 1.200000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(3.800000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part204" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 1.200000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part205" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 1.200000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part206" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-4.100000, 1.440000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.800000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part207" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.500000, 1.440000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(3.800000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part208" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 1.440000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part209" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 1.440000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part210" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-4.100000, 1.680000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.800000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part211" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.500000, 1.680000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(3.800000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part212" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 1.680000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part213" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 1.680000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part214" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-4.100000, 1.920000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.800000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part215" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.500000, 1.920000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(3.800000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part216" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 1.920000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part217" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 1.920000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part218" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-4.100000, 2.160000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.800000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part219" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.500000, 2.160000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(3.800000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part220" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 2.160000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part221" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 2.160000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part222" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 2.400000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(10.000000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part223" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 2.400000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part224" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 2.640000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(10.000000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part225" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 2.640000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part226" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 2.880000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(10.000000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part227" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 2.880000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part228" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 3.120000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(10.000000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part229" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 3.120000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part230" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 3.360000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(10.000000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part231" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 3.360000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part232" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 3.600000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(10.000000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part233" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 3.600000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part234" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-1.300000, 3.840000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(7.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part235" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 3.840000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part236" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 3.840000, -0.700000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 1.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part237" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 3.840000, -5.300000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 5.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part238" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-1.300000, 4.080000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(7.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part239" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 4.080000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part240" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 4.080000, -0.700000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 1.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part241" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 4.080000, -5.300000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 5.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part242" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-1.300000, 4.320000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(7.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part243" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 4.320000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part244" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 4.320000, -0.700000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 1.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part245" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 4.320000, -5.300000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 5.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part246" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-1.300000, 4.560000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(7.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part247" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 4.560000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part248" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 4.560000, -0.700000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 1.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part249" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 4.560000, -5.300000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 5.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part250" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-1.300000, 4.800000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(7.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part251" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 4.800000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part252" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 4.800000, -0.700000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 1.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part253" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 4.800000, -5.300000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 5.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part254" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-1.300000, 5.040000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(7.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part255" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.300000, 5.040000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.400000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part256" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 5.040000, -0.700000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 1.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part257" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 5.040000, -5.300000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 5.400000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part258" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 5.280000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(10.000000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part259" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 5.280000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part260" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 5.520000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(10.000000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part261" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 5.520000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part262" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 5.760000, 0.098000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(10.000000, 0.018000, 0.018000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part263" type="MeshInstance3D" parent="Shell"]
-position = Vector3(5.005000, 5.760000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.018000, 0.018000, 8.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part264" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 6.720000, -4.000000)
-rotation = Vector3(0.000000, 1.570796, 0.000000)
-scale = Vector3(8.400000, 1.500000, 10.500000)
-mesh = SubResource("Prism")
-material_override = SubResource("MRoof")
-
-[node name="Part265" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 6.020000, 0.180000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(10.600000, 0.180000, 0.130000)
-mesh = SubResource("Box")
-material_override = SubResource("MRoofEdge")
-
-[node name="Part266" type="MeshInstance3D" parent="Shell"]
-position = Vector3(0.000000, 6.020000, -8.180000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(10.600000, 0.180000, 0.130000)
-mesh = SubResource("Box")
-material_override = SubResource("MRoofEdge")
-
-[node name="Part267" type="MeshInstance3D" parent="Shell"]
-position = Vector3(-4.980000, 6.000000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.130000, 0.170000, 8.300000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part268" type="MeshInstance3D" parent="Shell"]
-position = Vector3(4.980000, 6.000000, -4.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.130000, 0.170000, 8.300000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
+[node name="Collision" type="CollisionShape3D" parent="Shell/Solid192"]
+shape = SubResource("Shape21")
 
 [node name="Porch" type="Node3D" parent="."]
 
@@ -2268,575 +1690,64 @@ material_override = SubResource("MTrim")
 position = Vector3(0.000000, -0.150000, 1.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Porch/Solid001"]
-scale = Vector3(10.000000, 0.280000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MWood")
-
 [node name="Collision" type="CollisionShape3D" parent="Porch/Solid001"]
-shape = SubResource("Shape18")
+shape = SubResource("Shape22")
 
-[node name="Part002" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-4.880952, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part003" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-4.642857, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part004" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-4.404762, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part005" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-4.166667, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part006" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-3.928571, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part007" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-3.690476, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part008" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-3.452381, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part009" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-3.214286, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part010" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-2.976190, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part011" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-2.738095, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part012" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-2.500000, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part013" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-2.261905, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part014" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-2.023810, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part015" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-1.785714, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part016" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-1.547619, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part017" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-1.309524, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part018" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-1.071429, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part019" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-0.833333, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part020" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-0.595238, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part021" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-0.357143, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part022" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-0.119048, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part023" type="MeshInstance3D" parent="Porch"]
-position = Vector3(0.119048, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part024" type="MeshInstance3D" parent="Porch"]
-position = Vector3(0.357143, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part025" type="MeshInstance3D" parent="Porch"]
-position = Vector3(0.595238, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part026" type="MeshInstance3D" parent="Porch"]
-position = Vector3(0.833333, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part027" type="MeshInstance3D" parent="Porch"]
-position = Vector3(1.071429, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part028" type="MeshInstance3D" parent="Porch"]
-position = Vector3(1.309524, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part029" type="MeshInstance3D" parent="Porch"]
-position = Vector3(1.547619, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part030" type="MeshInstance3D" parent="Porch"]
-position = Vector3(1.785714, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part031" type="MeshInstance3D" parent="Porch"]
-position = Vector3(2.023810, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part032" type="MeshInstance3D" parent="Porch"]
-position = Vector3(2.261905, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part033" type="MeshInstance3D" parent="Porch"]
-position = Vector3(2.500000, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part034" type="MeshInstance3D" parent="Porch"]
-position = Vector3(2.738095, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part035" type="MeshInstance3D" parent="Porch"]
-position = Vector3(2.976190, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part036" type="MeshInstance3D" parent="Porch"]
-position = Vector3(3.214286, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part037" type="MeshInstance3D" parent="Porch"]
-position = Vector3(3.452381, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part038" type="MeshInstance3D" parent="Porch"]
-position = Vector3(3.690476, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part039" type="MeshInstance3D" parent="Porch"]
-position = Vector3(3.928571, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part040" type="MeshInstance3D" parent="Porch"]
-position = Vector3(4.166667, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part041" type="MeshInstance3D" parent="Porch"]
-position = Vector3(4.404762, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Part042" type="MeshInstance3D" parent="Porch"]
-position = Vector3(4.642857, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloorLight")
-
-[node name="Part043" type="MeshInstance3D" parent="Porch"]
-position = Vector3(4.880952, -0.007000, 1.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.230095, 0.014000, 2.000000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
-
-[node name="Solid044" type="StaticBody3D" parent="Porch"]
+[node name="Solid002" type="StaticBody3D" parent="Porch"]
 position = Vector3(3.000000, -0.230000, 2.150000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Porch/Solid044"]
-scale = Vector3(1.800000, 0.160000, 0.300000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
+[node name="Collision" type="CollisionShape3D" parent="Porch/Solid002"]
+shape = SubResource("Shape23")
 
-[node name="Collision" type="CollisionShape3D" parent="Porch/Solid044"]
-shape = SubResource("Shape19")
-
-[node name="Solid045" type="StaticBody3D" parent="Porch"]
+[node name="Solid003" type="StaticBody3D" parent="Porch"]
 position = Vector3(3.000000, -0.380000, 2.450000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Porch/Solid045"]
-scale = Vector3(1.800000, 0.150000, 0.300000)
-mesh = SubResource("Box")
-material_override = SubResource("MFloor")
+[node name="Collision" type="CollisionShape3D" parent="Porch/Solid003"]
+shape = SubResource("Shape24")
 
-[node name="Collision" type="CollisionShape3D" parent="Porch/Solid045"]
-shape = SubResource("Shape20")
-
-[node name="Part046" type="MeshInstance3D" parent="Porch"]
-position = Vector3(0.000000, 2.850000, 1.000000)
-rotation = Vector3(-0.120000, 0.000000, 0.000000)
-scale = Vector3(10.600000, 0.160000, 2.300000)
-mesh = SubResource("Box")
-material_override = SubResource("MRoof")
-
-[node name="Solid047" type="StaticBody3D" parent="Porch"]
+[node name="Solid004" type="StaticBody3D" parent="Porch"]
 position = Vector3(-4.750000, 1.360000, 1.880000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Porch/Solid047"]
-scale = Vector3(0.150000, 2.720000, 0.150000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
+[node name="Collision" type="CollisionShape3D" parent="Porch/Solid004"]
+shape = SubResource("Shape25")
 
-[node name="Collision" type="CollisionShape3D" parent="Porch/Solid047"]
-shape = SubResource("Shape21")
-
-[node name="Part048" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-4.750000, 0.160000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.240000, 0.320000, 0.240000)
-mesh = SubResource("Box")
-material_override = SubResource("MWood")
-
-[node name="Solid049" type="StaticBody3D" parent="Porch"]
+[node name="Solid005" type="StaticBody3D" parent="Porch"]
 position = Vector3(-1.600000, 1.360000, 1.880000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Porch/Solid049"]
-scale = Vector3(0.150000, 2.720000, 0.150000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
+[node name="Collision" type="CollisionShape3D" parent="Porch/Solid005"]
+shape = SubResource("Shape25")
 
-[node name="Collision" type="CollisionShape3D" parent="Porch/Solid049"]
-shape = SubResource("Shape21")
-
-[node name="Part050" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-1.600000, 0.160000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.240000, 0.320000, 0.240000)
-mesh = SubResource("Box")
-material_override = SubResource("MWood")
-
-[node name="Solid051" type="StaticBody3D" parent="Porch"]
+[node name="Solid006" type="StaticBody3D" parent="Porch"]
 position = Vector3(1.600000, 1.360000, 1.880000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Porch/Solid051"]
-scale = Vector3(0.150000, 2.720000, 0.150000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
+[node name="Collision" type="CollisionShape3D" parent="Porch/Solid006"]
+shape = SubResource("Shape25")
 
-[node name="Collision" type="CollisionShape3D" parent="Porch/Solid051"]
-shape = SubResource("Shape21")
-
-[node name="Part052" type="MeshInstance3D" parent="Porch"]
-position = Vector3(1.600000, 0.160000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.240000, 0.320000, 0.240000)
-mesh = SubResource("Box")
-material_override = SubResource("MWood")
-
-[node name="Solid053" type="StaticBody3D" parent="Porch"]
+[node name="Solid007" type="StaticBody3D" parent="Porch"]
 position = Vector3(4.750000, 1.360000, 1.880000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
-[node name="Mesh" type="MeshInstance3D" parent="Porch/Solid053"]
-scale = Vector3(0.150000, 2.720000, 0.150000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
+[node name="Collision" type="CollisionShape3D" parent="Porch/Solid007"]
+shape = SubResource("Shape25")
 
-[node name="Collision" type="CollisionShape3D" parent="Porch/Solid053"]
-shape = SubResource("Shape21")
-
-[node name="Part054" type="MeshInstance3D" parent="Porch"]
-position = Vector3(4.750000, 0.160000, 1.880000)
+[node name="GuardCollisionSouthWindow" type="StaticBody3D" parent="Shell"]
+position = Vector3(-2.300000, 4.450000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.240000, 0.320000, 0.240000)
-mesh = SubResource("Box")
-material_override = SubResource("MWood")
 
-[node name="Part055" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-3.175000, 0.900000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(3.240000, 0.090000, 0.090000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
+[node name="Collision" type="CollisionShape3D" parent="Shell/GuardCollisionSouthWindow"]
+shape = SubResource("Shape26")
 
-[node name="Part056" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-4.435000, 0.450000, 1.880000)
+[node name="GuardCollisionEastWindow" type="StaticBody3D" parent="Shell"]
+position = Vector3(4.910000, 1.675000, -6.400000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
 
-[node name="Part057" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-4.120000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part058" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-3.805000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part059" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-3.490000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part060" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-3.175000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part061" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-2.860000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part062" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-2.545000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part063" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-2.230000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part064" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-1.915000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part065" type="MeshInstance3D" parent="Porch"]
-position = Vector3(0.000000, 0.900000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(3.290000, 0.090000, 0.090000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part066" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-1.280000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part067" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-0.960000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part068" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-0.640000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part069" type="MeshInstance3D" parent="Porch"]
-position = Vector3(-0.320000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part070" type="MeshInstance3D" parent="Porch"]
-position = Vector3(0.000000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part071" type="MeshInstance3D" parent="Porch"]
-position = Vector3(0.320000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part072" type="MeshInstance3D" parent="Porch"]
-position = Vector3(0.640000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part073" type="MeshInstance3D" parent="Porch"]
-position = Vector3(0.960000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part074" type="MeshInstance3D" parent="Porch"]
-position = Vector3(1.280000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part075" type="MeshInstance3D" parent="Porch"]
-position = Vector3(4.375000, 0.900000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.840000, 0.090000, 0.090000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part076" type="MeshInstance3D" parent="Porch"]
-position = Vector3(4.250000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part077" type="MeshInstance3D" parent="Porch"]
-position = Vector3(4.500000, 0.450000, 1.880000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.045000, 0.900000, 0.045000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
+[node name="Collision" type="CollisionShape3D" parent="Shell/GuardCollisionEastWindow"]
+shape = SubResource("Shape27")
 
 [node name="FrontDoor" type="Node3D" parent="."]
 
@@ -2850,7 +1761,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MDoor")
 
 [node name="Collision" type="CollisionShape3D" parent="FrontDoor/Solid001"]
-shape = SubResource("Shape22")
+shape = SubResource("Shape28")
 
 [node name="Part002" type="MeshInstance3D" parent="FrontDoor"]
 position = Vector3(3.490000, 1.030000, -1.040000)
@@ -2873,112 +1784,7 @@ scale = Vector3(0.025000, 0.480000, 0.820000)
 mesh = SubResource("Box")
 material_override = SubResource("MSidingShade")
 
-[node name="Part005" type="MeshInstance3D" parent="FrontDoor"]
-position = Vector3(2.370000, 1.100000, 0.105000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.120000, 2.250000, 0.150000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part006" type="MeshInstance3D" parent="FrontDoor"]
-position = Vector3(3.630000, 1.100000, 0.105000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.120000, 2.250000, 0.150000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part007" type="MeshInstance3D" parent="FrontDoor"]
-position = Vector3(3.000000, 2.230000, 0.105000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.380000, 0.120000, 0.150000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
 [node name="SouthWindow" type="Node3D" parent="."]
-
-[node name="Part001" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(2.300000, 4.450000, 0.100000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.065000, 1.500000, 0.120000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part002" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(3.700000, 4.450000, 0.100000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.065000, 1.500000, 0.120000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part003" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(3.000000, 4.450000, 0.100000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.065000, 1.500000, 0.120000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part004" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(3.000000, 3.700000, 0.100000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.470000, 0.070000, 0.120000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part005" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(3.000000, 5.200000, 0.100000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.470000, 0.070000, 0.120000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part006" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(-3.200000, 1.725000, 0.100000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.065000, 1.250000, 0.120000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part007" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(-1.400000, 1.725000, 0.100000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.065000, 1.250000, 0.120000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part008" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(-2.300000, 1.725000, 0.100000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.065000, 1.250000, 0.120000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part009" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(-2.300000, 1.100000, 0.100000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.870000, 0.070000, 0.120000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part010" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(-2.300000, 2.350000, 0.100000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.870000, 0.070000, 0.120000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part011" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(2.400000, 4.440000, -0.120000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.220000, 1.430000, 0.055000)
-mesh = SubResource("Box")
-material_override = SubResource("MCurtain")
-
-[node name="Part012" type="MeshInstance3D" parent="SouthWindow"]
-position = Vector3(3.600000, 4.440000, -0.120000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.220000, 1.430000, 0.055000)
-mesh = SubResource("Box")
-material_override = SubResource("MCurtain")
 
 [node name="UpperFloor" type="Node3D" parent="."]
 
@@ -2992,7 +1798,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MWood")
 
 [node name="Collision" type="CollisionShape3D" parent="UpperFloor/Solid001"]
-shape = SubResource("Shape23")
+shape = SubResource("Shape29")
 
 [node name="Part002" type="MeshInstance3D" parent="UpperFloor"]
 position = Vector3(0.000000, 2.995000, -0.119259)
@@ -3949,7 +2755,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MWood")
 
 [node name="Collision" type="CollisionShape3D" parent="UpperFloor/Solid137"]
-shape = SubResource("Shape24")
+shape = SubResource("Shape30")
 
 [node name="Part138" type="MeshInstance3D" parent="UpperFloor"]
 position = Vector3(-4.460000, 2.995000, -6.551429)
@@ -4010,7 +2816,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MWood")
 
 [node name="Collision" type="CollisionShape3D" parent="UpperFloor/Solid145"]
-shape = SubResource("Shape25")
+shape = SubResource("Shape31")
 
 [node name="Part146" type="MeshInstance3D" parent="UpperFloor"]
 position = Vector3(2.730000, 2.995000, -6.551429)
@@ -4355,21 +3161,21 @@ position = Vector3(-1.698832, 1.420889, -7.150000)
 rotation = Vector3(0.000000, 0.000000, 0.658182)
 
 [node name="Collision" type="CollisionShape3D" parent="./StairRamp"]
-shape = SubResource("Shape26")
+shape = SubResource("Shape32")
 
 [node name="GuardCollisionLanding" type="StaticBody3D" parent="."]
 position = Vector3(0.850000, 2.900000, -7.200000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
 [node name="Collision" type="CollisionShape3D" parent="./GuardCollisionLanding"]
-shape = SubResource("Shape27")
+shape = SubResource("Shape33")
 
 [node name="GuardCollisionRail660" type="StaticBody3D" parent="."]
 position = Vector3(-1.575000, 2.420000, -6.600000)
 rotation = Vector3(0.000000, 0.000000, 0.658182)
 
 [node name="Collision" type="CollisionShape3D" parent="./GuardCollisionRail660"]
-shape = SubResource("Shape28")
+shape = SubResource("Shape34")
 
 [node name="Part035" type="MeshInstance3D" parent="Stairs"]
 position = Vector3(-1.575000, 2.420000, -6.600000)
@@ -4432,7 +3238,7 @@ position = Vector3(-1.575000, 2.420000, -7.700000)
 rotation = Vector3(0.000000, 0.000000, 0.658182)
 
 [node name="Collision" type="CollisionShape3D" parent="./GuardCollisionRail770"]
-shape = SubResource("Shape28")
+shape = SubResource("Shape34")
 
 [node name="Part043" type="MeshInstance3D" parent="Stairs"]
 position = Vector3(-1.575000, 2.420000, -7.700000)
@@ -4502,7 +3308,7 @@ position = Vector3(-1.675000, 3.490000, -6.400000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
 
 [node name="Collision" type="CollisionShape3D" parent="./GuardCollision"]
-shape = SubResource("Shape29")
+shape = SubResource("Shape35")
 
 [node name="Part052" type="MeshInstance3D" parent="Stairs"]
 position = Vector3(-3.900000, 3.470000, -6.400000)
@@ -4621,7 +3427,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid001"]
-shape = SubResource("Shape30")
+shape = SubResource("Shape36")
 
 [node name="Solid002" type="StaticBody3D" parent="Rooms"]
 position = Vector3(0.785000, 4.480000, -3.550000)
@@ -4633,7 +3439,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid002"]
-shape = SubResource("Shape31")
+shape = SubResource("Shape37")
 
 [node name="Solid003" type="StaticBody3D" parent="Rooms"]
 position = Vector3(3.625000, 4.480000, -3.550000)
@@ -4645,7 +3451,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid003"]
-shape = SubResource("Shape32")
+shape = SubResource("Shape38")
 
 [node name="Solid004" type="StaticBody3D" parent="Rooms"]
 position = Vector3(1.650000, 5.590000, -3.550000)
@@ -4657,7 +3463,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid004"]
-shape = SubResource("Shape33")
+shape = SubResource("Shape39")
 
 [node name="Solid005" type="StaticBody3D" parent="Rooms"]
 position = Vector3(-1.250000, 4.480000, -1.400000)
@@ -4669,7 +3475,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid005"]
-shape = SubResource("Shape34")
+shape = SubResource("Shape40")
 
 [node name="Solid006" type="StaticBody3D" parent="Rooms"]
 position = Vector3(-4.100000, 4.480000, -2.800000)
@@ -4681,7 +3487,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid006"]
-shape = SubResource("Shape35")
+shape = SubResource("Shape41")
 
 [node name="Solid007" type="StaticBody3D" parent="Rooms"]
 position = Vector3(-1.750000, 4.480000, -2.800000)
@@ -4693,7 +3499,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid007"]
-shape = SubResource("Shape36")
+shape = SubResource("Shape42")
 
 [node name="Solid008" type="StaticBody3D" parent="Rooms"]
 position = Vector3(-2.725000, 5.590000, -2.800000)
@@ -4705,7 +3511,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid008"]
-shape = SubResource("Shape37")
+shape = SubResource("Shape43")
 
 [node name="Solid009" type="StaticBody3D" parent="Rooms"]
 position = Vector3(-3.125000, 4.480000, -3.800000)
@@ -4717,7 +3523,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid009"]
-shape = SubResource("Shape38")
+shape = SubResource("Shape44")
 
 [node name="Solid010" type="StaticBody3D" parent="Rooms"]
 position = Vector3(-1.250000, 4.480000, -4.600000)
@@ -4729,7 +3535,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid010"]
-shape = SubResource("Shape39")
+shape = SubResource("Shape45")
 
 [node name="Solid011" type="StaticBody3D" parent="Rooms"]
 position = Vector3(2.750000, 4.480000, -4.850000)
@@ -4741,7 +3547,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid011"]
-shape = SubResource("Shape40")
+shape = SubResource("Shape46")
 
 [node name="Solid012" type="StaticBody3D" parent="Rooms"]
 position = Vector3(4.525000, 4.480000, -4.850000)
@@ -4753,7 +3559,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid012"]
-shape = SubResource("Shape41")
+shape = SubResource("Shape47")
 
 [node name="Solid013" type="StaticBody3D" parent="Rooms"]
 position = Vector3(3.575000, 5.590000, -4.850000)
@@ -4765,7 +3571,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid013"]
-shape = SubResource("Shape37")
+shape = SubResource("Shape43")
 
 [node name="Solid014" type="StaticBody3D" parent="Rooms"]
 position = Vector3(2.400000, 4.480000, -6.325000)
@@ -4777,7 +3583,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MPlaster")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid014"]
-shape = SubResource("Shape42")
+shape = SubResource("Shape48")
 
 [node name="Solid015" type="StaticBody3D" parent="Rooms"]
 position = Vector3(-2.725000, 4.100000, -2.800000)
@@ -4789,7 +3595,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MWood")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid015"]
-shape = SubResource("Shape43")
+shape = SubResource("Shape49")
 
 [node name="Part016" type="MeshInstance3D" parent="Rooms"]
 position = Vector3(-2.383000, 4.040000, -2.730000)
@@ -4829,7 +3635,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MWood")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid020"]
-shape = SubResource("Shape43")
+shape = SubResource("Shape49")
 
 [node name="Part021" type="MeshInstance3D" parent="Rooms"]
 position = Vector3(-2.858000, 4.040000, -3.730000)
@@ -4869,7 +3675,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MWood")
 
 [node name="Collision" type="CollisionShape3D" parent="Rooms/Solid025"]
-shape = SubResource("Shape43")
+shape = SubResource("Shape49")
 
 [node name="Part026" type="MeshInstance3D" parent="Rooms"]
 position = Vector3(3.917000, 4.040000, -4.780000)
@@ -4911,7 +3717,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MWood")
 
 [node name="Collision" type="CollisionShape3D" parent="BedroomDoor/Solid001"]
-shape = SubResource("Shape44")
+shape = SubResource("Shape50")
 
 [node name="Part002" type="MeshInstance3D" parent="BedroomDoor"]
 position = Vector3(1.050000, 4.030000, -2.470000)
@@ -4953,7 +3759,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MSofa")
 
 [node name="Collision" type="CollisionShape3D" parent="CommonRooms/Solid001"]
-shape = SubResource("Shape45")
+shape = SubResource("Shape51")
 
 [node name="Part002" type="MeshInstance3D" parent="CommonRooms"]
 position = Vector3(-2.240000, 0.690000, -3.250000)
@@ -4993,7 +3799,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MWood")
 
 [node name="Collision" type="CollisionShape3D" parent="CommonRooms/Solid006"]
-shape = SubResource("Shape46")
+shape = SubResource("Shape52")
 
 [node name="Part007" type="MeshInstance3D" parent="CommonRooms"]
 position = Vector3(-4.780000, 1.250000, -3.250000)
@@ -5033,7 +3839,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MCounter")
 
 [node name="Collision" type="CollisionShape3D" parent="CommonRooms/Solid011"]
-shape = SubResource("Shape47")
+shape = SubResource("Shape53")
 
 [node name="Solid012" type="StaticBody3D" parent="CommonRooms"]
 position = Vector3(2.350000, 0.460000, -7.550000)
@@ -5045,7 +3851,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MCounter")
 
 [node name="Collision" type="CollisionShape3D" parent="CommonRooms/Solid012"]
-shape = SubResource("Shape48")
+shape = SubResource("Shape54")
 
 [node name="Part013" type="MeshInstance3D" parent="CommonRooms"]
 position = Vector3(4.580000, 0.940000, -5.200000)
@@ -5071,7 +3877,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MWood")
 
 [node name="Collision" type="CollisionShape3D" parent="CommonRooms/Solid015"]
-shape = SubResource("Shape49")
+shape = SubResource("Shape55")
 
 [node name="Part016" type="MeshInstance3D" parent="CommonRooms"]
 position = Vector3(1.950000, 0.320000, -4.620000)
@@ -5188,7 +3994,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MBox")
 
 [node name="Collision" type="CollisionShape3D" parent="CommonRooms/Solid031"]
-shape = SubResource("Shape50")
+shape = SubResource("Shape56")
 
 [node name="Part032" type="MeshInstance3D" parent="CommonRooms"]
 position = Vector3(-4.500000, 0.645000, -4.800000)
@@ -5207,7 +4013,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MBox")
 
 [node name="Collision" type="CollisionShape3D" parent="CommonRooms/Solid033"]
-shape = SubResource("Shape50")
+shape = SubResource("Shape56")
 
 [node name="Part034" type="MeshInstance3D" parent="CommonRooms"]
 position = Vector3(-4.500000, 0.645000, -5.450000)
@@ -5226,7 +4032,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MBox")
 
 [node name="Collision" type="CollisionShape3D" parent="CommonRooms/Solid035"]
-shape = SubResource("Shape50")
+shape = SubResource("Shape56")
 
 [node name="Part036" type="MeshInstance3D" parent="CommonRooms"]
 position = Vector3(-3.900000, 0.645000, -4.900000)
@@ -5275,7 +4081,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MWood")
 
 [node name="Collision" type="CollisionShape3D" parent="Bed/Solid001"]
-shape = SubResource("Shape51")
+shape = SubResource("Shape57")
 
 [node name="Part002" type="MeshInstance3D" parent="Bed"]
 position = Vector3(3.100000, 3.490000, -2.750000)
@@ -5317,7 +4123,7 @@ mesh = SubResource("Box")
 material_override = SubResource("MBox")
 
 [node name="Collision" type="CollisionShape3D" parent="StrawberryBox/Solid001"]
-shape = SubResource("Shape52")
+shape = SubResource("Shape58")
 
 [node name="Part002" type="MeshInstance3D" parent="StrawberryBox"]
 position = Vector3(0.810000, 3.440000, -1.680000)
@@ -5342,278 +4148,107 @@ material_override = SubResource("MLeaf")
 
 [node name="EastCasement" type="Node3D" parent="."]
 
-[node name="Part001" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.010000, 4.450000, -1.400000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.140000, 1.580000, 0.075000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
+[node name="LeafSouth" type="Node3D" parent="EastCasement"]
 
-[node name="Part002" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.010000, 4.450000, -2.600000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.140000, 1.580000, 0.075000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part003" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.010000, 3.700000, -2.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.180000, 0.085000, 1.340000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part004" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.010000, 5.200000, -2.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.180000, 0.085000, 1.340000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part005" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(4.970000, 3.680000, -2.000000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.330000, 0.100000, 1.440000)
-mesh = SubResource("Box")
-material_override = SubResource("MTrim")
-
-[node name="Part006" type="MeshInstance3D" parent="EastCasement"]
+[node name="Part001" type="MeshInstance3D" parent="EastCasement/LeafSouth"]
 position = Vector3(5.000000, 4.450000, -1.400000)
 rotation = Vector3(0.000000, -0.349066, 0.000000)
-scale = Vector3(0.055000, 1.430000, 0.065000)
+scale = Vector3(0.065000, 1.460000, 0.065000)
 mesh = SubResource("Box")
 material_override = SubResource("MTrim")
 
-[node name="Part007" type="MeshInstance3D" parent="EastCasement"]
+[node name="Part002" type="MeshInstance3D" parent="EastCasement/LeafSouth"]
 position = Vector3(5.563816, 4.450000, -1.194788)
 rotation = Vector3(0.000000, -0.349066, 0.000000)
-scale = Vector3(0.055000, 1.430000, 0.065000)
+scale = Vector3(0.065000, 1.460000, 0.065000)
 mesh = SubResource("Box")
 material_override = SubResource("MTrim")
 
-[node name="Part008" type="MeshInstance3D" parent="EastCasement"]
+[node name="Part003" type="MeshInstance3D" parent="EastCasement/LeafSouth"]
 position = Vector3(5.281908, 3.750000, -1.297394)
 rotation = Vector3(0.000000, -0.349066, 0.000000)
-scale = Vector3(0.660000, 0.060000, 0.055000)
+scale = Vector3(0.665000, 0.065000, 0.065000)
 mesh = SubResource("Box")
 material_override = SubResource("MTrim")
 
-[node name="Part009" type="MeshInstance3D" parent="EastCasement"]
+[node name="Part004" type="MeshInstance3D" parent="EastCasement/LeafSouth"]
 position = Vector3(5.281908, 4.820000, -1.297394)
 rotation = Vector3(0.000000, -0.349066, 0.000000)
-scale = Vector3(0.660000, 0.060000, 0.055000)
+scale = Vector3(0.665000, 0.065000, 0.065000)
 mesh = SubResource("Box")
 material_override = SubResource("MTrim")
 
-[node name="Part010" type="MeshInstance3D" parent="EastCasement"]
+[node name="Part005" type="MeshInstance3D" parent="EastCasement/LeafSouth"]
 position = Vector3(5.281908, 5.150000, -1.297394)
 rotation = Vector3(0.000000, -0.349066, 0.000000)
-scale = Vector3(0.660000, 0.060000, 0.055000)
+scale = Vector3(0.665000, 0.065000, 0.065000)
 mesh = SubResource("Box")
 material_override = SubResource("MTrim")
 
-[node name="Part011" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.120000, 4.450000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.090000, 1.530000, 0.570000)
+[node name="Part006" type="MeshInstance3D" parent="EastCasement/LeafSouth"]
+position = Vector3(5.281908, 4.985000, -1.297394)
+rotation = Vector3(0.000000, -0.349066, 0.000000)
+scale = Vector3(0.035000, 0.320000, 0.065000)
 mesh = SubResource("Box")
-material_override = SubResource("MDoor")
+material_override = SubResource("MTrim")
 
-[node name="Part012" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 3.810000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
+[node name="Part007" type="MeshInstance3D" parent="EastCasement/LeafSouth"]
+position = Vector3(5.281908, 4.450000, -1.297394)
+rotation = Vector3(0.000000, -0.349066, 0.000000)
+scale = Vector3(0.550000, 1.360000, 0.012000)
 mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
+material_override = SubResource("MGlass")
 
-[node name="Part013" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 3.935000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
+[node name="LeafNorth" type="Node3D" parent="EastCasement"]
 
-[node name="Part014" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.060000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part015" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.185000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part016" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.310000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part017" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.435000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part018" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.560000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part019" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.685000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part020" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.810000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part021" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.935000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part022" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 5.060000, -1.080000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part023" type="MeshInstance3D" parent="EastCasement"]
+[node name="Part001" type="MeshInstance3D" parent="EastCasement/LeafNorth"]
 position = Vector3(5.000000, 4.450000, -2.600000)
 rotation = Vector3(0.000000, 0.349066, 0.000000)
-scale = Vector3(0.055000, 1.430000, 0.065000)
+scale = Vector3(0.065000, 1.460000, 0.065000)
 mesh = SubResource("Box")
 material_override = SubResource("MTrim")
 
-[node name="Part024" type="MeshInstance3D" parent="EastCasement"]
+[node name="Part002" type="MeshInstance3D" parent="EastCasement/LeafNorth"]
 position = Vector3(5.563816, 4.450000, -2.805212)
 rotation = Vector3(0.000000, 0.349066, 0.000000)
-scale = Vector3(0.055000, 1.430000, 0.065000)
+scale = Vector3(0.065000, 1.460000, 0.065000)
 mesh = SubResource("Box")
 material_override = SubResource("MTrim")
 
-[node name="Part025" type="MeshInstance3D" parent="EastCasement"]
+[node name="Part003" type="MeshInstance3D" parent="EastCasement/LeafNorth"]
 position = Vector3(5.281908, 3.750000, -2.702606)
 rotation = Vector3(0.000000, 0.349066, 0.000000)
-scale = Vector3(0.660000, 0.060000, 0.055000)
+scale = Vector3(0.665000, 0.065000, 0.065000)
 mesh = SubResource("Box")
 material_override = SubResource("MTrim")
 
-[node name="Part026" type="MeshInstance3D" parent="EastCasement"]
+[node name="Part004" type="MeshInstance3D" parent="EastCasement/LeafNorth"]
 position = Vector3(5.281908, 4.820000, -2.702606)
 rotation = Vector3(0.000000, 0.349066, 0.000000)
-scale = Vector3(0.660000, 0.060000, 0.055000)
+scale = Vector3(0.665000, 0.065000, 0.065000)
 mesh = SubResource("Box")
 material_override = SubResource("MTrim")
 
-[node name="Part027" type="MeshInstance3D" parent="EastCasement"]
+[node name="Part005" type="MeshInstance3D" parent="EastCasement/LeafNorth"]
 position = Vector3(5.281908, 5.150000, -2.702606)
 rotation = Vector3(0.000000, 0.349066, 0.000000)
-scale = Vector3(0.660000, 0.060000, 0.055000)
+scale = Vector3(0.665000, 0.065000, 0.065000)
 mesh = SubResource("Box")
 material_override = SubResource("MTrim")
 
-[node name="Part028" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.120000, 4.450000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.090000, 1.530000, 0.570000)
+[node name="Part006" type="MeshInstance3D" parent="EastCasement/LeafNorth"]
+position = Vector3(5.281908, 4.985000, -2.702606)
+rotation = Vector3(0.000000, 0.349066, 0.000000)
+scale = Vector3(0.035000, 0.320000, 0.065000)
 mesh = SubResource("Box")
-material_override = SubResource("MDoor")
+material_override = SubResource("MTrim")
 
-[node name="Part029" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 3.810000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
+[node name="Part007" type="MeshInstance3D" parent="EastCasement/LeafNorth"]
+position = Vector3(5.281908, 4.450000, -2.702606)
+rotation = Vector3(0.000000, 0.349066, 0.000000)
+scale = Vector3(0.550000, 1.360000, 0.012000)
 mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part030" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 3.935000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part031" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.060000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part032" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.185000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part033" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.310000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part034" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.435000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part035" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.560000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part036" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.685000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part037" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.810000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part038" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 4.935000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
-
-[node name="Part039" type="MeshInstance3D" parent="EastCasement"]
-position = Vector3(5.180000, 5.060000, -2.920000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.050000, 0.035000, 0.480000)
-mesh = SubResource("Box")
-material_override = SubResource("MSidingShade")
+material_override = SubResource("MGlass")
 
 [node name="EastCurtain" type="Node3D" parent="."]
 
@@ -5722,147 +4357,16 @@ scale = Vector3(0.080000, 0.060000, 0.220000)
 mesh = SubResource("Box")
 material_override = SubResource("MBrass")
 
-[node name="PorchDetails" type="Node3D" parent="."]
+[node name="SouthCurtain" type="Node3D" parent="."]
 
-[node name="Part001" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(-2.300000, 0.540000, 1.030000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.650000, 0.120000, 0.550000)
-mesh = SubResource("Box")
-material_override = SubResource("MWood")
+[node name="Linen" parent="SouthCurtain" instance=ExtResource("SouthLinen")]
 
-[node name="Part002" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(-2.300000, 0.830000, 0.800000)
+[node name="Part001" type="MeshInstance3D" parent="SouthCurtain"]
+position = Vector3(3.000000, 5.240000, 0.000000)
 rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(1.650000, 0.550000, 0.080000)
-mesh = SubResource("Box")
-material_override = SubResource("MWood")
-
-[node name="Part003" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(-3.030000, 1.540000, 1.020000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.022000, 2.000000, 0.022000)
+scale = Vector3(1.480000, 0.045000, 0.045000)
 mesh = SubResource("Box")
 material_override = SubResource("MBrass")
-
-[node name="Part004" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(-1.570000, 1.540000, 1.020000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.022000, 2.000000, 0.022000)
-mesh = SubResource("Box")
-material_override = SubResource("MBrass")
-
-[node name="Part005" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(-2.680000, 0.670000, 1.040000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.560000, 0.160000, 0.450000)
-mesh = SubResource("Box")
-material_override = SubResource("MCream")
-
-[node name="Part006" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(-1.980000, 0.670000, 1.040000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.560000, 0.160000, 0.450000)
-mesh = SubResource("Box")
-material_override = SubResource("MCream")
-
-[node name="Part007" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(-4.250000, 0.240000, 1.350000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.370000, 0.450000, 0.370000)
-mesh = SubResource("Box")
-material_override = SubResource("MBox")
-
-[node name="Part008" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(-4.250000, 0.590000, 1.350000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.560000, 0.430000, 0.530000)
-mesh = SubResource("Ball")
-material_override = SubResource("MLeaf")
-
-[node name="Part009" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(-0.800000, 0.240000, 1.350000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.370000, 0.450000, 0.370000)
-mesh = SubResource("Box")
-material_override = SubResource("MBox")
-
-[node name="Part010" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(-0.800000, 0.590000, 1.350000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.560000, 0.430000, 0.530000)
-mesh = SubResource("Ball")
-material_override = SubResource("MLeaf")
-
-[node name="Part011" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(3.810000, 2.150000, 0.180000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.180000, 0.310000, 0.170000)
-mesh = SubResource("Box")
-material_override = SubResource("MBrass")
-
-[node name="Part012" type="MeshInstance3D" parent="PorchDetails"]
-position = Vector3(3.810000, 2.150000, 0.280000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.120000, 0.210000, 0.100000)
-mesh = SubResource("Box")
-material_override = SubResource("MCream")
-
-[node name="RoofDetails" type="Node3D" parent="."]
-
-[node name="Solid001" type="StaticBody3D" parent="RoofDetails"]
-position = Vector3(-3.100000, 7.900000, -4.200000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-
-[node name="Mesh" type="MeshInstance3D" parent="RoofDetails/Solid001"]
-scale = Vector3(0.620000, 2.600000, 0.670000)
-mesh = SubResource("Box")
-material_override = SubResource("MRoofEdge")
-
-[node name="Collision" type="CollisionShape3D" parent="RoofDetails/Solid001"]
-shape = SubResource("Shape53")
-
-[node name="Part002" type="MeshInstance3D" parent="RoofDetails"]
-position = Vector3(-3.100000, 9.260000, -4.200000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.760000, 0.120000, 0.800000)
-mesh = SubResource("Box")
-material_override = SubResource("MRoof")
-
-[node name="Part003" type="MeshInstance3D" parent="RoofDetails"]
-position = Vector3(3.300000, 8.600000, -4.700000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.038000, 2.400000, 0.038000)
-mesh = SubResource("Box")
-material_override = SubResource("MDark")
-
-[node name="Part004" type="MeshInstance3D" parent="RoofDetails"]
-position = Vector3(3.300000, 8.950000, -4.700000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.650000, 0.025000, 0.025000)
-mesh = SubResource("Box")
-material_override = SubResource("MDark")
-
-[node name="Part005" type="MeshInstance3D" parent="RoofDetails"]
-position = Vector3(3.300000, 9.080000, -4.700000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.560000, 0.025000, 0.025000)
-mesh = SubResource("Box")
-material_override = SubResource("MDark")
-
-[node name="Part006" type="MeshInstance3D" parent="RoofDetails"]
-position = Vector3(3.300000, 9.210000, -4.700000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.470000, 0.025000, 0.025000)
-mesh = SubResource("Box")
-material_override = SubResource("MDark")
-
-[node name="Part007" type="MeshInstance3D" parent="RoofDetails"]
-position = Vector3(3.300000, 9.340000, -4.700000)
-rotation = Vector3(0.000000, 0.000000, 0.000000)
-scale = Vector3(0.380000, 0.025000, 0.025000)
-mesh = SubResource("Box")
-material_override = SubResource("MDark")
 
 [node name="GardenBoughs" type="Node3D" parent="."]
 
@@ -6096,4 +4600,4 @@ position = Vector3(3.000000, -0.271816, 2.532444)
 rotation = Vector3(0.358771, 0.000000, 0.000000)
 
 [node name="Collision" type="CollisionShape3D" parent="./PorchWalkRamp"]
-shape = SubResource("Shape54")
+shape = SubResource("Shape59")
