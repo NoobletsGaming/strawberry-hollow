@@ -37,6 +37,8 @@ var record: BuildRecord
 @onready var world_sky: WorldSky = $WorldSky
 
 var _touch_hud: TouchControlsHUD
+var pickup: ChibiPickupAdapter
+var lan_session: LanRegionSession
 
 
 func _enter_tree() -> void:
@@ -52,9 +54,46 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	var interest: Node3D = player.chibi
-	world_session = LivingWorld.open(self, &"intro", interest, true)
+	var lan := get_node_or_null("/root/ColonyLan")
+	var identity := get_node_or_null("/root/AdventureIdentity")
+	var guest := lan != null and bool(lan.call("is_guest"))
+	var guest_snapshot: Dictionary = {}
+	if guest:
+		# A region transfer can load this scene before the host's new region
+		# snapshot arrives. Keep controls closed until that snapshot is ready.
+		player.set_controls_enabled(false)
+		guest_snapshot = await _wait_for_guest_inventory(lan)
+		if not is_inside_tree():
+			return
+		if guest_snapshot.is_empty():
+			push_warning("The host's adventure inventory is unavailable.")
+			call_deferred("_leave_failed_guest", "The host's adventure could not be loaded.")
+			return
+	if guest:
+		if identity == null or not bool(identity.call("set_guest_adventure", str(guest_snapshot.get("adventure_id", "")))):
+			call_deferred("_leave_failed_guest", "The host's adventure identity could not be verified.")
+			return
+	if identity != null:
+		identity.call("set_practice", false)
+	var role := WorldSession.Role.GUEST if guest else WorldSession.Role.LOCAL
+	if not guest and lan != null and bool(lan.call("is_host")):
+		role = WorldSession.Role.HOST
+	world_session = LivingWorld.open(self, &"intro", interest, true, [], role)
+	pickup = ChibiPickupAdapter.new()
+	pickup.name = "PickupAdapter"
+	add_child(pickup)
+	pickup.bind(player.chibi)
+	if guest:
+		if not pickup.bind_remote_adventure("intro", guest_snapshot):
+			call_deferred("_leave_failed_guest", "Your host-held inventory could not be restored.")
+			return
+		player.set_controls_enabled(true)
+	else:
+		pickup.bind_adventure("intro")
 	_touch_hud = $TouchControlsHUD
-	_touch_hud.bind_adaptive_player(player)
+	_touch_hud.bind_adaptive_player(player, pickup)
+	_touch_hud.bind_journal_level_progress(JournalLevelProgressProvider.new("Intro Home"))
+	pickup.bind_loot_hud(_touch_hud)
 	_touch_hud.bind_developer_build_entry(enter_developer_build)
 	player.chibi.collision_mask |= HomeShell.BOUNDARY_LAYER
 	# The plot barrier blocks the body but must never become a traversal lip.
@@ -68,8 +107,69 @@ func _ready() -> void:
 	build_view.setup(active_actor, _touch_hud, HomeShell.PLOT, shell)
 	_set_up_building()
 	build_view.entered.connect(func() -> void: arrange_sign.enabled = false)
-	build_view.exited.connect(func() -> void: arrange_sign.enabled = true)
+	build_view.exited.connect(func() -> void: set_lan_journal_live(false))
 	_place_runner_at_spawn()
+	_setup_lan_session()
+
+
+func _leave_failed_guest(message: String) -> void:
+	if not is_inside_tree():
+		return
+	var lan := get_node_or_null("/root/ColonyLan")
+	var identity := get_node_or_null("/root/AdventureIdentity")
+	if lan != null:
+		lan.call("stop")
+	if identity != null:
+		identity.call("clear_guest_adventure")
+	var menu := preload("res://ui/menu/scripts/main_menu.gd")
+	menu.request_atlas_return(&"intro", message)
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://ui/menu/main_menu.tscn")
+
+
+func _wait_for_guest_inventory(lan: Node) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + 15000
+	while is_inside_tree() and is_instance_valid(lan) and Time.get_ticks_msec() < deadline:
+		# The runtime returns the cached region state, without the envelope.
+		var state: Dictionary = lan.call("latest_guest_state_packet")
+		var snapshot: Dictionary = state.get("inventory", {})
+		if str(lan.get("current_region_id")) == "intro" and not snapshot.is_empty():
+			return snapshot
+		await get_tree().process_frame
+	return {}
+
+
+func _setup_lan_session() -> void:
+	lan_session = preload("res://features/network/session_lan/lan_region_session.gd").new() as LanRegionSession
+	lan_session.name = "LanSession"
+	add_child(lan_session)
+	if not lan_session.configure_player(player, _touch_hud, set_lan_journal_live, &"intro",
+			player.chibi.global_transform, set_lan_input_suppressed, pickup.inventory, pickup.hotbar, pickup):
+		lan_session.queue_free()
+		lan_session = null
+	var lan := get_node_or_null("/root/ColonyLan")
+	if lan != null and lan.has_signal("hosting_state_changed"):
+		lan.connect("hosting_state_changed", _on_hosting_state_changed)
+
+
+func _on_hosting_state_changed(_state: StringName, _reason: StringName) -> void:
+	var lan := get_node_or_null("/root/ColonyLan")
+	if lan != null and not bool(lan.call("is_guest")):
+		world_session.role = WorldSession.Role.HOST if bool(lan.call("is_host")) else WorldSession.Role.LOCAL
+		arrange_sign.enabled = not bool(lan.call("is_host")) and not build_view.active
+
+
+func set_lan_journal_live(live: bool) -> void:
+	if is_instance_valid(_touch_hud):
+		_touch_hud.set_lan_multiplayer_active(live)
+	var lan := get_node_or_null("/root/ColonyLan")
+	if is_instance_valid(arrange_sign) and lan != null:
+		arrange_sign.enabled = not bool(lan.call("is_guest")) and not bool(lan.call("is_host")) and not build_view.active
+
+
+func set_lan_input_suppressed(suppressed: bool) -> void:
+	if is_instance_valid(_touch_hud):
+		_touch_hud.set_gameplay_input_suppressed(suppressed)
 
 
 ## What this home offers to arrange, where things may go, and what stays clear.
@@ -202,6 +302,9 @@ func _guard_traversal(kind: ShTraversalOffer.Kind, offer: ShTraversalOffer,
 
 ## The console uses the same room, saved layout and protected areas as the sign.
 func enter_developer_build() -> ShConsoleResult:
+	var lan := get_node_or_null("/root/ColonyLan")
+	if lan != null and (bool(lan.call("is_host")) or bool(lan.call("is_guest"))):
+		return ShConsoleResult.failure("Arrange is available when playing solo.")
 	if not is_node_ready() or not is_instance_valid(build_view) or build_view.active:
 		return ShConsoleResult.failure("Arrange is unavailable right now.")
 	build_view.enter()

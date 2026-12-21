@@ -23,12 +23,14 @@ const FORWARDED: Array[StringName] = [&"close", &"exit", &"background", &"interv
 var scope: SaveScope
 
 var _hub: SaveHubScript
+var _adventure_id := ""
 var _role_has_authority := true
 var _writes_enabled := true
 
 
-func _init(hub: SaveHubScript) -> void:
+func _init(hub: SaveHubScript, adventure_id := "") -> void:
 	_hub = hub if is_instance_valid(hub) else null
+	_adventure_id = adventure_id
 
 
 static func of(world_session: WorldSession) -> WorldSaveService:
@@ -37,11 +39,14 @@ static func of(world_session: WorldSession) -> WorldSaveService:
 
 func _attach(world_session: WorldSession) -> void:
 	_role_has_authority = world_session.role != WorldSession.Role.GUEST
+	var scope_id := String(world_session.world_id)
+	if not _adventure_id.is_empty():
+		scope_id = "adventures/%s/levels/%s" % [_adventure_id, scope_id]
 	if _hub != null:
-		scope = _hub.open_world(world_session.world_id, _role_has_authority and _writes_enabled)
+		scope = _hub.open_world(StringName(scope_id), _role_has_authority and _writes_enabled)
 		_hub.moment.connect(_on_moment)
 	else:
-		scope = SaveScope.new("user://worlds".path_join(String(world_session.world_id)),
+		scope = SaveScope.new("user://worlds".path_join(scope_id),
 			_role_has_authority and _writes_enabled)
 	world_session.role_changed.connect(_on_role_changed)
 

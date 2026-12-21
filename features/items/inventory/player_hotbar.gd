@@ -9,6 +9,7 @@ const SNAPSHOT_VERSION := 1
 
 signal changed
 signal selection_changed(slot: int, item_id: StringName)
+signal selection_user_changed(slot: int)
 ## Presentation changes use `changed`; this signal is reserved for an explicit
 ## player assignment or clear so inventory reconciliation cannot become a LAN intent.
 signal shortcut_user_changed(operation: StringName, slot: int, item_id: StringName)
@@ -33,7 +34,7 @@ static func empty_slots() -> Array[StringName]:
 	return result
 
 
-func bind_inventory(inventory: PlayerInventory) -> void:
+func bind_inventory(inventory: PlayerInventory, notify: bool = true) -> void:
 	if _inventory == inventory:
 		return
 	if _inventory != null and _inventory.changed.is_connected(_on_inventory_changed):
@@ -41,7 +42,7 @@ func bind_inventory(inventory: PlayerInventory) -> void:
 	_inventory = inventory
 	if _inventory != null:
 		_inventory.changed.connect(_on_inventory_changed)
-	_reconcile()
+	_reconcile(notify)
 
 
 func assign(slot: int, item_id: StringName, inventory: PlayerInventory = null) -> bool:
@@ -75,19 +76,33 @@ func clear(slot: int) -> bool:
 
 
 func select(slot: int) -> bool:
-	if slot < 0 or slot >= SLOT_COUNT:
+	if not is_usable(slot):
 		return false
 	if selected_slot == slot:
 		return true
 	selected_slot = slot
 	selection_changed.emit(selected_slot, selected_item_id)
+	selection_user_changed.emit(selected_slot)
 	return true
+
+
+func is_usable(slot: int) -> bool:
+	if slot < 0 or slot >= SLOT_COUNT or _inventory == null:
+		return false
+	var item_id := slots[slot]
+	return not item_id.is_empty() and _inventory.get_definition(item_id) != null \
+		and _inventory.get_quantity(item_id) > 0
 
 
 func cycle(delta: int) -> void:
 	if delta == 0:
 		return
-	select(posmod(selected_slot + delta, SLOT_COUNT))
+	var step := 1 if delta > 0 else -1
+	for offset in range(1, SLOT_COUNT + 1):
+		var slot := posmod(selected_slot + step * offset, SLOT_COUNT)
+		if is_usable(slot):
+			select(slot)
+			return
 
 
 func snapshot() -> Dictionary:
@@ -98,20 +113,11 @@ func snapshot() -> Dictionary:
 	}
 
 
-## Returns an ID-only shortcut snapshot reconciled against a staged inventory
-## snapshot, without mutating live state or emitting presentation/network signals.
-func snapshot_for_inventory(inventory_snapshot: Dictionary) -> Dictionary:
-	var result := snapshot()
-	var quantities: Variant = inventory_snapshot.get("quantities", {})
-	if not quantities is Dictionary:
-		return result
-	var normalized_slots: Array = result.slots.duplicate()
-	for slot in SLOT_COUNT:
-		var item_id := StringName(str(normalized_slots[slot]))
-		if not item_id.is_empty() and int(quantities.get(item_id, 0)) <= 0:
-			normalized_slots[slot] = &""
-	result["slots"] = normalized_slots
-	return result
+## Return the shortcut snapshot without changing live state. Depleted IDs
+## remain assigned even when the staged inventory has no matching quantity.
+func snapshot_for_inventory(_inventory_snapshot: Dictionary) -> Dictionary:
+	# Assignments reference definitions and remain valid at zero quantity.
+	return snapshot()
 
 
 func restore_snapshot(data: Dictionary, inventory: PlayerInventory, emit_changed: bool = true) -> bool:
@@ -126,11 +132,9 @@ func restore_snapshot(data: Dictionary, inventory: PlayerInventory, emit_changed
 		if not restored[slot].is_empty():
 			if inventory.get_definition(restored[slot]) == null:
 				return false
-			if inventory.get_quantity(restored[slot]) <= 0:
-				restored[slot] = &""
 	var new_selected := int(raw_selected)
 	var previous_selected_item := selected_item_id
-	bind_inventory(inventory)
+	bind_inventory(inventory, false)
 	slots = restored
 	selected_slot = new_selected
 	if emit_changed:
@@ -168,18 +172,15 @@ func _on_inventory_changed() -> void:
 	_reconcile()
 
 
-func _reconcile() -> void:
+func _reconcile(notify: bool = true) -> void:
 	var previous_selected_item := selected_item_id
-	var slots_changed := false
 	for slot in SLOT_COUNT:
 		if not slots[slot].is_empty() and (
-				_inventory == null
-				or _inventory.get_definition(slots[slot]) == null
-				or _inventory.get_quantity(slots[slot]) <= 0
+				_inventory == null or _inventory.get_definition(slots[slot]) == null
 		):
 			slots[slot] = &""
-			slots_changed = true
-	if slots_changed:
+	# Quantity changes affect availability even when assignments remain intact.
+	if notify:
 		changed.emit()
-	if previous_selected_item != selected_item_id:
+	if notify and previous_selected_item != selected_item_id:
 		selection_changed.emit(selected_slot, selected_item_id)

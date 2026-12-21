@@ -61,7 +61,7 @@ func slot_at(point: Vector2) -> int:
 		return -1
 	for slot in _buttons.size():
 		var button := _buttons[slot]
-		if button.is_visible_in_tree() and button.get_global_rect().has_point(point):
+		if not button.disabled and button.is_visible_in_tree() and button.get_global_rect().has_point(point):
 			return slot
 	return -1
 
@@ -70,6 +70,7 @@ func refresh() -> void:
 	for slot in _buttons.size():
 		var button := _buttons[slot]
 		button.display_shortcut(inventory, hotbar, slot)
+		button.disabled = hotbar == null or not hotbar.is_usable(slot)
 		button.tooltip_text = button.accessibility_name
 
 

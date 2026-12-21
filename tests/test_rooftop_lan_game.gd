@@ -19,6 +19,7 @@ var _mobile := false
 var _checks := 0
 var _failures := 0
 var _last_reason: StringName
+var _connection_history: Array[String] = []
 var _last_pose := Vector3.INF
 var _rollback_region: StringName = &""
 
@@ -44,7 +45,10 @@ func _run() -> void:
 	var port_override := OS.get_environment("CHIBI_LAN_TEST_PORT")
 	ProjectSettings.set_setting("chibi/lan/port", int(port_override) if port_override.is_valid_int() else 24791)
 	_lan.identity_path_override = _folder.path_join(role + "-identity.bin")
-	_lan.connection_state_changed.connect(func(_state: StringName, reason: StringName) -> void: _last_reason = reason)
+	_lan.connection_state_changed.connect(func(state: StringName, reason: StringName) -> void:
+		_last_reason = reason
+		_connection_history.append("%s/%s" % [state, reason])
+	)
 	_lan.remote_pose.connect(func(_peer: int, pose: Transform3D, _item: StringName) -> void: _last_pose = pose.origin)
 	_lan.region_transfer_rollback.connect(func(region_id: StringName) -> void: _rollback_region = region_id)
 	_lan.region_transfer_started.connect(func(region: StringName) -> void: print("LAN transfer committed to ", region))
@@ -96,8 +100,8 @@ func _run_host() -> void:
 	_check(await _until(func() -> bool: return _session_shows("Rooftop Gym", HOST_NAME)),
 		"Once open to LAN, the Session page lists the local host")
 	await _capture("host-open-to-lan")
-	_check(not _visible_button(current_scene, "ChangeRegionButton"),
-		"Change Region is hidden when Rooftop is the only production LAN destination")
+	_check(_visible_button(current_scene, "ChangeRegionButton"),
+		"Change Region offers Intro Home and Rooftop Gym")
 	OS.set_environment(CATALOG_ENV, TEST_CATALOG)
 	var lan_session := current_scene.find_child("LanSession", true, false)
 	if lan_session != null:
@@ -240,9 +244,16 @@ func _run_guest() -> void:
 		return
 	if not await _submit_join(atlas):
 		return
-	_check(await _until(func() -> bool: return _last_reason == &"host_unavailable", 50000)
-			and current_scene.scene_file_path == TITLE,
-		"A solo host has no listener, so Join by IP fails and the guest stays on the Atlas")
+	var refused_on_atlas := func() -> bool:
+		return (_last_reason == &"host_unavailable" and current_scene != null
+			and current_scene.scene_file_path == TITLE and current_scene.get_node_or_null("AtlasPreview") == atlas)
+	var refused := await _until(refused_on_atlas, 50000)
+	if not refused:
+		printerr("Refusal diagnostics: states=", _connection_history, " scene=",
+			current_scene.scene_file_path if current_scene != null else "<none>",
+			" connected=", _lan.connection_state, " reason=", _last_reason,
+			" port=", ProjectSettings.get_setting("chibi/lan/port"))
+	_check(refused, "A solo host has no listener, so Join by IP fails and the guest stays on the Atlas")
 	_mark("guest-refused")
 	if not await _wait_mark("host-public"):
 		return

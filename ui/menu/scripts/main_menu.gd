@@ -156,6 +156,12 @@ var _my_worlds_requested_selection_id := ""
 
 
 func _ready() -> void:
+	# Returning to the Atlas ends the active adventure binding. A new LAN
+	# admission will bind the host again before opening the destination.
+	var identity := get_node_or_null(^"/root/AdventureIdentity")
+	if identity != null:
+		identity.clear_guest_adventure()
+		identity.set_practice(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_bind_lan_session()
 	if _local_world_library == null:
@@ -602,7 +608,19 @@ func _push_lan_state_to_atlas() -> void:
 	_atlas_preview.call("set_last_join_address", _last_join_address)
 
 
+func _select_launch_identity() -> bool:
+	var identity := get_node_or_null(^"/root/AdventureIdentity")
+	if identity == null:
+		return false
+	var selector := RunnerAppearance.selected_preset()
+	return bool(identity.is_selected(selector) or identity.select_character(selector))
+
+
 func _launch_scene(scene_path: String) -> void:
+	if not _select_launch_identity():
+		if is_instance_valid(_atlas_preview):
+			_atlas_preview.call("show_launch_error", "Your Chibi could not be loaded. Try again.")
+		return
 	if _transitioning or not is_instance_valid(_atlas_preview):
 		return
 	var preview := _atlas_preview
@@ -723,6 +741,10 @@ func _launch_authored_world(
 	transition_title: String,
 	is_local_source: bool
 ) -> void:
+	if not _select_launch_identity():
+		if is_instance_valid(_atlas_preview):
+			_atlas_preview.call("show_launch_error", "Your Chibi could not be loaded. Try again.")
+		return
 	if _transitioning or not is_instance_valid(_atlas_preview):
 		return
 	var preview := _atlas_preview

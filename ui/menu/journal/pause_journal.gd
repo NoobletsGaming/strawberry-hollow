@@ -6,6 +6,7 @@ signal toggle_touch_requested
 signal lan_hosting_requested(open: bool)
 signal lan_change_region_requested
 signal lan_transfer_response_requested(follow: bool)
+signal loot_mode_requested(mode: StringName)
 
 enum Page { GEAR, MAP, JOURNAL, OPTIONS, SESSION }
 
@@ -35,6 +36,7 @@ const GEAR_ICONS: Array[Texture2D] = [
 
 
 const GEAR_TITLES := ["Peach Scarf", "Underwater Snorkel", "Lantern"]
+const GEAR_IDS := [PlayerEquipment.SCARF, PlayerEquipment.SNORKEL, PlayerEquipment.LANTERN]
 const GEAR_DESCRIPTIONS := [
 	"Glide while falling.",
 	"Breathe underwater while swimming.",
@@ -62,6 +64,7 @@ var _gear_overlay: Control
 var _gear_preview: Control
 var _gear_details_title: Label
 var _gear_details_body: Label
+var _equip_button: Button
 var _selected_gear := 0
 var _show_glide_preview := false
 var _gear_buttons: Array[Button] = []
@@ -78,6 +81,7 @@ var _assignment_pending := false
 var _restore_focus_item_id: StringName = &""
 var _inventory: PlayerInventory
 var _hotbar: PlayerHotbar
+var _equipment: PlayerEquipment
 
 
 var _level_map: LevelMap
@@ -97,6 +101,10 @@ var _session_time_label: Label
 var _session_roster_panel: PanelContainer
 var _session_roster: VBoxContainer
 var _session_change_region_button: Button
+var _loot_mode_button: Button
+var _loot_mode: StringName = &"shared"
+var _can_change_loot_mode := false
+var _show_loot_mode := false
 var _session_players_heading: Label
 var _colony_lan_details: Dictionary = {}
 
@@ -215,27 +223,62 @@ func _notification(what: int) -> void:
 
 
 ## Gear and the gameplay hotbar share the runner-owned inventory and shortcuts.
-func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> void:
+func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar, equipment: PlayerEquipment = null) -> void:
 	if _inventory != null and _inventory.changed.is_connected(_on_inventory_changed):
 		_inventory.changed.disconnect(_on_inventory_changed)
 	if _hotbar != null and _hotbar.changed.is_connected(_on_hotbar_changed):
 		_hotbar.changed.disconnect(_on_hotbar_changed)
 	if _hotbar != null and _hotbar.selection_changed.is_connected(_on_hotbar_selected):
 		_hotbar.selection_changed.disconnect(_on_hotbar_selected)
+	if _equipment != null and _equipment.changed.is_connected(_on_equipment_changed):
+		_equipment.changed.disconnect(_on_equipment_changed)
 	_inventory = inventory
 	_hotbar = hotbar
+	_equipment = equipment
 	if _inventory != null:
 		_inventory.changed.connect(_on_inventory_changed)
 	if _hotbar != null:
 		_hotbar.changed.connect(_on_hotbar_changed)
 		_hotbar.selection_changed.connect(_on_hotbar_selected)
+	if _equipment != null:
+		_equipment.changed.connect(_on_equipment_changed)
 	_refresh_inventory()
+	if _gear_details_title != null:
+		_update_gear_details()
+
+
+func _on_equipment_changed() -> void:
+	if _gear_details_title != null:
+		_update_gear_details()
 
 
 ## Present level-owned network status in the narrow space below the journal tabs.
 func set_colony_lan_status(message: String) -> void:
 	_colony_lan_status_message = message.strip_edges()
 	_update_colony_lan_summary()
+
+
+## The adventure authority supplies the confirmed setting. Guests can read it.
+func set_loot_mode(mode: StringName, can_change: bool) -> void:
+	_loot_mode = mode
+	_can_change_loot_mode = can_change
+	_show_loot_mode = true
+	if _loot_mode_button != null:
+		_refresh_loot_mode()
+		if is_node_ready():
+			_wire_navigation()
+
+
+func _refresh_loot_mode() -> void:
+	_loot_mode_button.visible = _show_loot_mode
+	_loot_mode_button.disabled = not _can_change_loot_mode
+	_loot_mode_button.text = "Loot: %s" % ("Instanced" if _loot_mode == &"instanced" else "Shared")
+	_loot_mode_button.accessibility_description = "Adventure loot mode. Changes apply to future loot."
+
+
+func _request_loot_mode() -> void:
+	if _can_change_loot_mode:
+		loot_mode_requested.emit(&"shared" if _loot_mode == &"instanced" else &"instanced")
 
 
 ## Keep the local host's access choice and join details visible in the Journal.
@@ -312,6 +355,9 @@ func _build_gear_page() -> void:
 	_gear_details_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_gear_details_body = _new_label(_gear_overlay, "GearDetailsBody", 20)
 	_gear_details_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_equip_button = _new_button("EquipButton", _gear_overlay, "Equip selected equipment")
+	BUTTON_STYLE.apply(_equip_button, BUTTON_STYLE.Role.ACTION)
+	_equip_button.pressed.connect(_toggle_equipment)
 
 	for index in GEAR_NAMES.size():
 		var equipment_button := _new_button("EquipmentSlot%d" % index, _gear_overlay, "Preview " + GEAR_TITLES[index])
@@ -365,6 +411,10 @@ func _build_journal_page() -> void:
 
 func _build_session_page() -> void:
 	_session_overlay = _new_overlay("SessionContent")
+	_loot_mode_button = _new_button("LootModeButton", _session_overlay, "Adventure loot mode")
+	BUTTON_STYLE.apply(_loot_mode_button, BUTTON_STYLE.Role.ACTION)
+	_loot_mode_button.pressed.connect(_request_loot_mode)
+	_refresh_loot_mode()
 	_session_region_heading = _new_label(_session_overlay, "SessionRegionHeading", 21)
 	_session_region_heading.text = "Current region"
 	_session_region_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -648,6 +698,8 @@ func _wire_navigation() -> void:
 		navigation.append(_colony_lan_access_button)
 	if is_instance_valid(_session_change_region_button) and _session_change_region_button.is_visible_in_tree():
 		navigation.append(_session_change_region_button)
+	if is_instance_valid(_loot_mode_button) and _loot_mode_button.is_visible_in_tree() and not _loot_mode_button.disabled:
+		navigation.append(_loot_mode_button)
 	navigation.append(_resume_button)
 	for index in navigation.size():
 		var button := navigation[index]
@@ -657,7 +709,8 @@ func _wire_navigation() -> void:
 		button.focus_neighbor_right = button.get_path_to(next)
 		button.focus_previous = button.get_path_to(previous)
 		button.focus_next = button.get_path_to(next)
-	var above_resume := _session_change_region_button if _session_change_region_button.is_visible_in_tree() else _tab_buttons[Page.OPTIONS]
+	var above_resume: Button = _loot_mode_button if _loot_mode_button.is_visible_in_tree() and not _loot_mode_button.disabled else (
+		_session_change_region_button if _session_change_region_button.is_visible_in_tree() else _tab_buttons[Page.OPTIONS])
 	_resume_button.focus_neighbor_top = _resume_button.get_path_to(above_resume)
 	_wire_session_focus()
 	_wire_level_map_focus()
@@ -669,10 +722,16 @@ func _wire_session_focus() -> void:
 	var session_tab := _tab_buttons[Page.SESSION]
 	var entry: Control = _colony_lan_access_button if _colony_lan_access_button.is_visible_in_tree() else _session_change_region_button
 	if entry == null or not entry.is_visible_in_tree():
-		session_tab.focus_neighbor_bottom = session_tab.get_path_to(_resume_button)
+		entry = _loot_mode_button if _loot_mode_button.is_visible_in_tree() and not _loot_mode_button.disabled else _resume_button
+		session_tab.focus_neighbor_bottom = session_tab.get_path_to(entry)
+		entry.focus_neighbor_top = entry.get_path_to(session_tab)
 		return
 	session_tab.focus_neighbor_bottom = session_tab.get_path_to(entry)
 	entry.focus_neighbor_top = entry.get_path_to(session_tab)
+	if _loot_mode_button.is_visible_in_tree() and not _loot_mode_button.disabled:
+		entry.focus_neighbor_bottom = entry.get_path_to(_loot_mode_button)
+		_loot_mode_button.focus_neighbor_top = _loot_mode_button.get_path_to(entry)
+		_loot_mode_button.focus_neighbor_bottom = _loot_mode_button.get_path_to(_resume_button)
 
 
 func _wire_level_map_focus() -> void:
@@ -823,6 +882,9 @@ func _layout_controls() -> void:
 	_session_change_region_button.add_theme_font_size_override("font_size", 15 if _mobile else 19)
 	_session_change_region_button.position = Vector2(492, 335) if _mobile else Vector2(862, 416)
 	_session_change_region_button.size = Vector2(218, 48) if _mobile else Vector2(237, 57)
+	_loot_mode_button.position = Vector2(143, 266) if _mobile else Vector2(174, 388)
+	_loot_mode_button.size = Vector2(190, 39) if _mobile else Vector2(240, 51)
+	_loot_mode_button.add_theme_font_size_override("font_size", 15 if _mobile else 19)
 	_resume_button.add_theme_font_size_override("font_size", 23 if _mobile else 28)
 	_resume_button.position = Vector2(739, 345) if _mobile else Vector2(950, 610)
 	_resume_button.size = Vector2(174, 65) if _mobile else Vector2(292, 83)
@@ -870,6 +932,10 @@ func _layout_gear_details() -> void:
 	var top := 314.0 if _mobile else 508.0
 	_layout_label(_gear_details_title, Rect2(center_x - title_width * 0.5, top, title_width, 28), 19 if _mobile else 27)
 	_layout_label(_gear_details_body, Rect2(center_x - body_width * 0.5, top + (29 if _mobile else 38), body_width, 35), 14 if _mobile else 19)
+	if _equip_button != null:
+		_equip_button.position = Vector2(center_x - (63 if _mobile else 78), 370 if _mobile else 582)
+		_equip_button.size = Vector2(126, 32) if _mobile else Vector2(156, 31)
+		_equip_button.add_theme_font_size_override("font_size", 14 if _mobile else 17)
 
 
 func _fit_canvas() -> void:
@@ -1095,7 +1161,9 @@ func _connect_gear_focus_routes() -> void:
 	_clear_shortcut_button.focus_neighbor_bottom = _clear_shortcut_button.get_path_to(_gear_buttons[0])
 	for button in _gear_buttons:
 		button.focus_neighbor_top = button.get_path_to(gear_tab)
-		button.focus_neighbor_bottom = button.get_path_to(_resume_button)
+		button.focus_neighbor_bottom = button.get_path_to(_equip_button if not _equip_button.disabled else _resume_button)
+	_equip_button.focus_neighbor_top = _equip_button.get_path_to(_gear_buttons[_selected_gear])
+	_equip_button.focus_neighbor_bottom = _equip_button.get_path_to(_resume_button)
 
 
 func _choose_assignment_slot(slot: int) -> void:
@@ -1177,10 +1245,26 @@ func _update_gear_details() -> void:
 		BUTTON_STYLE.apply(_gear_buttons[index], BUTTON_STYLE.Role.ACTION, selected)
 		_gear_buttons[index].accessibility_description = "Selected preview" if selected else ""
 	_gear_details_title.text = GEAR_TITLES[_selected_gear]
-	_gear_details_body.text = GEAR_DESCRIPTIONS[_selected_gear]
+	var id: StringName = GEAR_IDS[_selected_gear]
+	var owned := _equipment != null and _equipment.owns(id)
+	var equipped := owned and _equipment.is_equipped(id)
+	_gear_details_body.text = GEAR_DESCRIPTIONS[_selected_gear] + (" · Equipped" if equipped else (" · Owned" if owned else " · Preview"))
+	if _equip_button != null:
+		_equip_button.text = "Unequip" if equipped else ("Equip" if owned else "Not owned")
+		_equip_button.disabled = not owned
+		_equip_button.accessibility_name = "%s %s" % [_equip_button.text, GEAR_TITLES[_selected_gear]]
+		if _resume_button != null and _clear_shortcut_button != null:
+			_connect_gear_focus_routes()
 	_layout_gear_details()
 	if _gear_preview != null and _gear_preview.has_method("set_selected_item"):
 		_gear_preview.call("set_selected_item", _selected_gear, _show_glide_preview)
+
+
+func _toggle_equipment() -> void:
+	if _equipment == null:
+		return
+	var id: StringName = GEAR_IDS[_selected_gear]
+	_equipment.set_equipped(id, not _equipment.is_equipped(id))
 
 
 func _select_gear(index: int) -> void:

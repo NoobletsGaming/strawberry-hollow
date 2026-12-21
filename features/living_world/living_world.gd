@@ -49,7 +49,21 @@ static func open(level: Node, world_id: StringName, runner: Node3D = null,
 			session.add_service(service)
 	# Added last so it closes first, while the services whose records it
 	# writes still hold them.
-	var saves := WorldSaveService.new(root.get_node_or_null(^"SaveHub") as WorldSaveService.SaveHubScript)
+	var identity := root.get_node_or_null(^"AdventureIdentity")
+	var adventure_id := ""
+	if identity != null:
+		identity.set_practice(world_id == &"rooftop_gym")
+		if world_id != &"rooftop_gym":
+			adventure_id = String(identity.adventure_id())
+	var clock := root.get_node_or_null(^"WorldClock")
+	var missing_identity := world_id != &"rooftop_gym" and adventure_id.is_empty() and identity != null
+	if clock != null and clock.has_method("bind_adventure"):
+		clock.bind_adventure(adventure_id, role == WorldSession.Role.GUEST or missing_identity)
+	# An unavailable identity must never fall back to the old level-only save.
+	var saves := WorldSaveService.new(root.get_node_or_null(^"SaveHub") as WorldSaveService.SaveHubScript,
+		"unavailable" if missing_identity else adventure_id)
+	if missing_identity:
+		saves.set_writes_enabled(false)
 	session.add_service(saves)
 	if sim != null:
 		# Loads the saved world and catches it up now, before the level spawns.

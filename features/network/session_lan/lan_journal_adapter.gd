@@ -11,7 +11,7 @@ const TransferDialog := preload("res://ui/hud/lan_transfer_offer_dialog.gd")
 const MainMenu := preload("res://ui/menu/scripts/main_menu.gd")
 const MAIN_MENU_SCENE := "res://ui/menu/main_menu.tscn"
 
-var _journal: Control
+var _journal: Node
 var _set_live: Callable
 var _set_suppressed: Callable
 var _reconnect: Control
@@ -21,14 +21,16 @@ var _destination: StringName
 
 var menu_open: bool:
 	get:
-		return is_instance_valid(_journal) and _journal.is_visible_in_tree()
+		if not is_instance_valid(_journal):
+			return false
+		return bool(_journal.get("menu_open")) if _journal is CanvasLayer else (_journal as Control).is_visible_in_tree()
 
 
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-func bind(journal: Control, set_live: Callable, set_suppressed: Callable) -> void:
+func bind(journal: Node, set_live: Callable, set_suppressed: Callable) -> void:
 	_journal = journal
 	_set_live = set_live
 	_set_suppressed = set_suppressed
@@ -48,7 +50,7 @@ func set_colony_lan_status(message: String) -> void:
 
 
 func set_level_map_companion_marker_provider(provider: Callable) -> void:
-	if is_instance_valid(_journal):
+	if is_instance_valid(_journal) and _journal.has_method("set_companion_marker_provider"):
 		_journal.call("set_companion_marker_provider", provider)
 
 

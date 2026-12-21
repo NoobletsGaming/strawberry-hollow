@@ -244,6 +244,10 @@ func _on_item_accepted(item_id: StringName, accepted_count: int) -> void:
 
 
 func _on_inventory_changed() -> void:
+	if _inventory != null and _inventory.get_quantity(_selected_item_id) <= 0:
+		if is_instance_valid(_selected_root):
+			_selected_root.hide()
+		return
 	if _selected_root == null and not _selected_item_id.is_empty():
 		_refresh_selected_item()
 
@@ -259,7 +263,7 @@ func _refresh_selected_item() -> void:
 	if is_instance_valid(_selected_root):
 		_selected_root.queue_free()
 	_selected_root = null
-	if _selected_item_id.is_empty():
+	if _selected_item_id.is_empty() or _inventory == null or _inventory.get_quantity(_selected_item_id) <= 0:
 		return
 	var scene := _carry_scene(_selected_item_id)
 	if scene == null:

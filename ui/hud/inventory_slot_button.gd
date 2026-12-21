@@ -3,6 +3,8 @@ class_name InventorySlotButton
 ## Shared presentation for inventory stacks and numbered shortcuts.
 
 const STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
+const UNAVAILABLE_SHADER := preload("res://ui/hud/unavailable_item.gdshader")
+static var _unavailable_material: ShaderMaterial
 var slot_number := 0
 var selected := false
 var assignment_target := false
@@ -80,12 +82,22 @@ func set_assignment_target_marker(value: bool) -> void:
 
 
 func display_shortcut(inventory: PlayerInventory, hotbar: PlayerHotbar, index: int) -> void:
-	var item_id: StringName = hotbar.slots[index] if hotbar != null and index < hotbar.slots.size() else &""
+	var item_id: StringName = hotbar.slots[index] if hotbar != null and index >= 0 and index < hotbar.slots.size() else &""
 	var definition: ItemDefinition = inventory.get_definition(item_id) if inventory != null and item_id != &"" else null
 	var title := definition.display_name if definition != null else String(item_id)
 	var count := inventory.get_quantity(item_id) if inventory != null and item_id != &"" else 0
 	display_item(title, definition.icon if definition != null else null, count)
+	if _item_icon != null:
+		if not item_id.is_empty() and count == 0:
+			if _unavailable_material == null:
+				_unavailable_material = ShaderMaterial.new()
+				_unavailable_material.shader = UNAVAILABLE_SHADER
+			_item_icon.material = _unavailable_material
+		else:
+			_item_icon.material = null
 	set_selected_marker(hotbar != null and hotbar.selected_slot == index)
+	if not item_id.is_empty() and count == 0:
+		accessibility_description = "Unavailable, no items remaining"
 	if slot_number == 0:
 		set_assignment_target_marker(false)
 

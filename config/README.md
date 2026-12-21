@@ -23,3 +23,11 @@ The order of the `destinations` array sets the tab order. Directional navigation
 destination. It uses the Adaptive Chibi player for solo and LAN visits.
 The retired `character_practice` destination ID resolves to `rooftop_gym`
 when restoring an Atlas selection.
+
+
+**Intro Home** opens `res://levels/intro_home/intro_home.tscn` and supports
+optional LAN hosting. Leave `solo` false for destinations that support host-led
+transfers and joining. Destination IDs remain stable across adventures. A
+persistent pickup also needs a unique `placement_id` within its destination.
+Keep that ID when moving the placement so its saved balance follows it.
+The Intro garden uses `intro_home_strawberry`.

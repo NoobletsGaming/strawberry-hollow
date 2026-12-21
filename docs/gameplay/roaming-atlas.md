@@ -1,6 +1,6 @@
 # Roaming Atlas
 
-Choose **Play** from the title screen to open the Roaming Atlas. Rooftop Gym is selected by default. First Steps Valley and Lake show **Coming soon** and still let you read their postcards. Select a pin to read its postcard, then choose **Play** on an available destination to visit it.
+Choose **Play** from the title screen to open the Roaming Atlas. Select the Chibi portrait to choose, create, or edit a Chibi. Each Chibi resumes their own home adventure. See [adventures and belongings](adventure-inventory.md). Rooftop Gym is selected by default. First Steps Valley and Lake show **Coming soon** and still let you read their postcards. Select a pin to read its postcard, then choose **Play** on an available destination to visit it.
 
 **Character Practice** is an optional solo destination for trying Chibi's basic movement and animations. It opens on the same Atlas route and returns to its postcard when you leave.
 
@@ -18,7 +18,7 @@ The opening view is 100% and zoom goes up to 160%. Drag the map with the mouse o
 
 Every level you launch from the Atlas starts solo. Nothing listens on the network until you choose to host. Open the strawberry tab immediately left of **Gear** in the pause journal to see the current region, time of day, and connected players. The gym displays **Daytime**.
 
-To host, select **Open to LAN** in the strawberry tab. It shows **Opening…** and then your local address. If the game can't open, for example because another copy of the game is using the LAN port, the tab explains why and offers **Retry**. Select **Session access** to choose which local address to share or to **Copy IP**. A friend selects **Join by IP** on the Rooftop Gym postcard and enters that address. The Atlas opens the host's current region.
+To host, select **Open to LAN** in the strawberry tab. It shows **Opening…** and then your local address. If the game can't open, for example because another copy of the game is using the LAN port, the tab explains why and offers **Retry**. Select **Session access** to choose which local address to share or to **Copy IP**. A friend selects **Join by IP** on a LAN-enabled postcard and enters that address. The Atlas opens the host's current region.
 
 While you host:
 
@@ -28,4 +28,4 @@ While you host:
 - **Close LAN** in **Session access** stops hosting and keeps you playing solo in the same region. If a friend is connected, the game asks you to confirm first. Your friend then returns to their Atlas.
 - Returning to the title ends hosting. The next level you launch starts solo again, as does the game after a restart.
 
-Rooftop Gym is currently the only level that can be opened to LAN. Region transfers require a second LAN destination.
+Rooftop Gym and the bedroom and garden can be opened to LAN. The host can lead a transfer between them. A visiting Chibi keeps their look and resumes the belongings held by the host’s adventure.

@@ -7,6 +7,7 @@
 [ext_resource type="Shader" path="res://features/sky/world_sky.gdshader" id="6_sky_shader"]
 [ext_resource type="Script" path="res://features/sky/world_sky.gd" id="7_world_sky"]
 [ext_resource type="Script" path="res://features/sky/sky_linked_light.gd" id="8_sky_light"]
+[ext_resource type="PackedScene" path="res://features/items/strawberry/strawberry_pickup.tscn" id="9_strawberry"]
 
 [sub_resource type="ShaderMaterial" id="SkyMaterial"]
 shader = ExtResource("6_sky_shader")
@@ -54,6 +55,10 @@ script = ExtResource("2_shell")
 
 [node name="ArrangeSign" parent="." instance=ExtResource("4_sign")]
 transform = Transform3D(-0.573576, 0, -0.819152, 0, 1, 0, 0.819152, 0, -0.573576, 1.45, 0, 1.25)
+
+[node name="StrawberryPickup" parent="." instance=ExtResource("9_strawberry")]
+position = Vector3(0.4, 0.24, -1.35)
+placement_id = "intro_home_strawberry"
 
 [node name="BuildView" type="Node" parent="."]
 script = ExtResource("5_view")

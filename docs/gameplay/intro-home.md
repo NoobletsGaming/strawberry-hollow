@@ -1,6 +1,6 @@
 # Chibi's bedroom and garden
 
-The Atlas pin **Change can be scary...** opens Chibi's new bedroom and fenced garden. It is played solo: the postcard offers **Play** without **Join by IP**, and a LAN host cannot move the party there.
+The Atlas pin **Change can be scary...** opens Chibi's new bedroom and fenced garden. Play starts solo. Open the strawberry tab in the pause journal and choose **Open to LAN** to host a friend. A friend can choose **Join by IP** on the postcard.
 
 Chibi starts indoors facing the open doorway. The garden is enclosed by the fence and the house.
 

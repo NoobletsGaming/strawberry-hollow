@@ -322,6 +322,10 @@ func set_region_transfer_mode(active: bool) -> void:
 	back_button.tooltip_text = "Back to game" if active else "Back to title"
 	if is_instance_valid(_postcard) and _postcard.has_method("set_region_transfer_mode"):
 		_postcard.call("set_region_transfer_mode", active)
+		# Re-evaluate the current destination as well as later selections.
+		var record: Variant = catalog.destinations.get(selected_destination_id)
+		if record is Dictionary:
+			_postcard.call("present", record)
 	_my_worlds_button.visible = not active
 	_update_focus_links()
 	if _interaction_enabled:

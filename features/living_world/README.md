@@ -45,7 +45,7 @@ Every session gets a `WorldEventsService`, added first so it closes last, and a 
 
 ## The world save
 
-`WorldSaveService` opens the world's `sh_save` scope at `user://worlds/<world_id>/` when the session is created, and closes it when the session closes. See [sh_save](../../addons/sh_save/README.md).
+`WorldSaveService` opens the world's `sh_save` scope at `user://worlds/adventures/<adventure_id>/levels/<world_id>/` for adventure destinations, or the existing `user://worlds/rooftop_gym/` for Gym practice when the session is created, and closes it when the session closes. See [sh_save](../../addons/sh_save/README.md).
 
 - Register a world record in it: `WorldSaveService.of(session).scope.register(record)`. Services do this in `_start`, and a level does it after `LivingWorld.open()` returns. The intro room is the `building` record of the `intro` world (`BuildRecord`).
 - It passes the `SaveHub` moments `close`, `exit`, `background` and `interval` to `session.save()`, and writes the scope whenever the session saves. It does not pass on `scene_changed`: that arrives after the old level is gone, so the session saves itself with reason `level_exit` as it leaves the tree.
@@ -53,7 +53,7 @@ Every session gets a `WorldEventsService`, added first so it closes last, and a 
 
 ## The simulation's save
 
-A simulated level's world is the world record `sim` (`SimRecord`), at `user://worlds/<world_id>/sim.json`. `open()` registers it after the plant rules have defined their components, so the saved world loads inside `open()`, before the level spawns anything.
+A simulated level's world is the world record `sim` (`SimRecord`), at the world scope’s `sim.json`. `open()` registers it after the plant rules have defined their components, so the saved world loads inside `open()`, before the level spawns anything.
 
 - **Loading:**
   - Plants whose definition this build lacks are set aside, kept in the record, and taken back once the definition exists. They do not grow while set aside.
@@ -99,3 +99,69 @@ The bus is local. On a LAN visit each machine announces what its own owners comm
 ## Bridges
 
 `WorldClockTime` reads `WorldClock` for the session's time. `WorldSaveService` is the bridge to `SaveHub`.
+
+## Adventure belongings
+
+An adventure has a separate UUID from its Chibi. The active adventure owns
+`adventure_inventory.json` at
+`user://worlds/adventures/<adventure_id>/`. The version 1 record contains a
+revision, private player entries keyed by Chibi ID, and pickup balances keyed by
+destination and stable placement ID. The player entry contains inventory,
+shortcuts and equipment. The pickup balance contains the item ID and remaining
+quantity. The local adapter restores the inventory before binding its shortcuts
+and equipment. A practice visit leaves the adventure record unbound.
+
+The pickup owner stages the accepted quantity and the corresponding world
+debit in this one record. It writes and checks the record before announcing
+success. A rejected or failed write leaves the confirmed state in place. This
+keeps the two sides of a pickup in the same file. The level simulation does not
+own the pickup balance. See
+[adventures and belongings](../../docs/gameplay/adventure-inventory.md) and
+[world architecture](../../docs/references/world-architecture.md#adventure-identity-and-save-ownership).
+
+The Intro bedroom garden contains a fixed strawberry pickup with placement ID
+`intro_home_strawberry` in destination `intro`. Its authored starting quantity
+is used only until a saved balance exists. Reloading the destination restores the
+balance. Gym pickups remain disposable and its existing simulation save is
+preserved. Production regrowth, story eligibility, catch-up introductions and
+Gym accomplishments are future systems. Their rules are documented in
+[adventures and belongings](../../docs/gameplay/adventure-inventory.md).
+
+## Recovery and identity binding
+
+Version 1 stores inventory and pickup balances together. The save scope checks
+the record before replacement and retains the previous complete file as a
+backup. A truncated primary can load its valid backup. If neither file is
+usable, the record remains read-only. A primary from a newer version also
+blocks writes when an older backup can be read. Unknown item or equipment IDs
+remain in the record; a loadout that cannot be restored is not applied or
+overwritten. The three-slot shortcut snapshot is accepted and padded to six
+when restored. Existing level-only saves remain unassigned.
+
+For LAN admission the host binds the authenticated device token hash to the
+Chibi UUID in the adventure record. One device can use several Chibis. The
+same Chibi cannot be bound to a different token or to the host’s local Chibi.
+The binding is saved before admission. Reconnection uses the stored binding.
+This is local device recognition and has no account recovery or cross-device
+identity transfer. A lost device token needs a future explicit recovery
+workflow. Guests receive their own loadout through the host and cannot write
+the host’s files.
+
+## Loot and growth policy
+
+`AdventureInventoryRecord` exposes the host-owned policy methods
+`set_loot_mode`, `create_reward_loot` and `claim_loot`. Shared is the default.
+An allocation keeps its original mode and eligible recipients once created.
+Changing the host setting affects future allocations. The record keeps the
+claim history and accepted inventory together.
+
+`record_reward` records a story milestone for eligible Chibis.
+`apply_catch_up` grants simple entitlements or queues a personal introduction.
+`complete_introduction` resolves that introduction. `obtain_equipment`
+checks optional access before granting ownership. Story scenes and lessons
+that call these interfaces remain future content.
+
+A pickup may specify a positive regrowth duration. The host stores the harvest
+time and duration and derives `pickup_growth_stage` from the adventure clock.
+A zero duration leaves the pickup exhausted. Production growth art and tuning
+remain future work.

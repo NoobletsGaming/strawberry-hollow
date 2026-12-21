@@ -141,13 +141,14 @@ func _intro_room_is_a_world_record() -> void:
 	var session: WorldSession = level.get("world_session")
 	_check(record != null and record.key == &"building" and record.host_only
 		and record.scope() == WorldSaveService.of(session).scope
-		and record.scope().path_of(record) == WORLDS.path_join("intro/building.json"),
+		and record.scope().path_of(record) == WORLDS.path_join("adventures").path_join(
+			root.get_node("AdventureIdentity").adventure_id()).path_join("levels/intro/building.json"),
 		"The intro room is the building record of the intro world")
 	var layout: BuildLayout = level.get("layout")
 	var item := layout.item(layout.ids()[0])
 	item.at += Vector2(0.01, 0.0)
 	layout.commit(item)
-	_check(FileAccess.file_exists(WORLDS.path_join("intro/building.json")), "A change saves the room at once")
+	_check(FileAccess.file_exists(record.scope().path_of(record)), "A change saves the room at once")
 	current_scene = null
 	level.free()
 	await process_frame

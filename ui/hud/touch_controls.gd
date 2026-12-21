@@ -39,6 +39,10 @@ signal console_open_changed(open: bool)
 signal lan_hosting_requested(open: bool)
 signal lan_change_region_requested
 signal lan_transfer_response_requested(follow: bool)
+signal loot_mode_requested(mode: StringName)
+var _loot_mode: StringName = &"shared"
+var _can_change_loot_mode := false
+var _show_loot_mode := false
 
 var _mobile := false
 var _previously_paused := false
@@ -65,6 +69,7 @@ var _console_prior_focus: Control
 var _console_prior_mouse_mode := Input.MOUSE_MODE_CAPTURED
 var _console_prior_input_menu_open := false
 var _hotbar_hud: InventoryHotbarHUD
+var _player_equipment: PlayerEquipment
 var _pickup_feedback: PickupFeedback
 var _chunk_unavailable_alert: PaperStatusCard
 var _chunk_alert_timer: Timer
@@ -192,7 +197,7 @@ func bind_adaptive_player(player: ChibiPlayer, pickup: ChibiPickupAdapter = null
 	bridge.bind_player(player, pickup)
 	chibi_input = bridge
 	if pickup != null:
-		bind_player_inventory(pickup.inventory, pickup.hotbar)
+		bind_player_inventory(pickup.inventory, pickup.hotbar, pickup.equipment)
 		pickup.pickup_availability_changed.connect(set_pickup_available)
 		pickup.pickup_rejected.connect(show_pickup_rejected)
 	var director := player.chibi.get_node_or_null("ExpressionDirector")
@@ -561,12 +566,15 @@ func _prepare_journal() -> void:
 		_journal.lan_hosting_requested.connect(lan_hosting_requested.emit)
 		_journal.lan_change_region_requested.connect(lan_change_region_requested.emit)
 		_journal.lan_transfer_response_requested.connect(lan_transfer_response_requested.emit)
+		_journal.loot_mode_requested.connect(loot_mode_requested.emit)
+		if _show_loot_mode:
+			_journal.set_loot_mode(_loot_mode, _can_change_loot_mode)
 		if _level_map_geometry != null:
 			_journal.bind_level_map(_level_map_geometry, _level_map_area_name, _level_map_pins, _level_map_travel, _level_map_marker_provider, _level_map_use_clouds, _get_level_map_texture())
 	else:
 		_journal.configure(_mobile)
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
-	_journal.bind_player_inventory(_hotbar_hud.inventory, _hotbar_hud.hotbar)
+	_journal.bind_player_inventory(_hotbar_hud.inventory, _hotbar_hud.hotbar, _player_equipment)
 	_journal.set_companion_marker_provider(_level_map_companion_marker_provider)
 	_journal.set_colony_lan_status(_colony_lan_status_message)
 	_journal.set_colony_lan_details(_colony_lan_details)
@@ -636,12 +644,13 @@ func try_bind_level_map_from_runner(runner: Node) -> void:
 		return
 
 
-func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> void:
+func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar, equipment: PlayerEquipment = null) -> void:
+	_player_equipment = equipment
 	_hotbar_hud.bind_data(inventory, hotbar)
 	if _pickup_feedback != null:
 		_pickup_feedback.bind_inventory(inventory)
 	if _journal != null:
-		_journal.bind_player_inventory(inventory, hotbar)
+		_journal.bind_player_inventory(inventory, hotbar, equipment)
 
 
 ## The active world's placement UI can own specific fingers before gameplay assigns them.
@@ -656,6 +665,14 @@ func set_colony_lan_status(message: String) -> void:
 	_colony_lan_status_message = message.strip_edges()
 	if _journal != null:
 		_journal.set_colony_lan_status(_colony_lan_status_message)
+
+
+func set_loot_mode(mode: StringName, can_change: bool) -> void:
+	_loot_mode = mode
+	_can_change_loot_mode = can_change
+	_show_loot_mode = true
+	if _journal != null:
+		_journal.set_loot_mode(mode, can_change)
 
 
 ## Keep the current host access and local address available whenever the journal opens.
