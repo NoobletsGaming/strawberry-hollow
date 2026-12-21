@@ -153,6 +153,9 @@ func _run() -> void:
 	_check(_hub.world_scopes().size() == initial_scopes
 		and _hub.get_signal_connection_list(&"moment").size() == initial_connections
 		and SaveScope.live_participants() == initial_participants, "The second visit also releases its scope and subscriptions")
+	# The audio server releases the Gym's wind playbacks on its audio thread
+	# after their players leave the tree. Let that thread drain before exit.
+	await create_timer(0.3).timeout
 	_remove_tree(ProjectSettings.globalize_path(WORLDS))
 	_finish()
 

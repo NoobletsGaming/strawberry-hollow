@@ -235,7 +235,9 @@ func _setup_character_adapters() -> void:
 	pickup_adapter = ChibiPickupAdapterScript.new() as ChibiPickupAdapter
 	pickup_adapter.name = "PickupAdapter"
 	add_child(pickup_adapter)
-	pickup_adapter.bind(player.chibi)
+	# Each Gym visit gets a fresh sandbox. Nothing here binds an adventure
+	# record, and the existing world simulation retains its own save scope.
+	pickup_adapter.bind(player.chibi, null, null, PlayerEquipment.practice())
 
 	carry_adapter = ChibiCarryAdapterScript.new() as ChibiCarryAdapter
 	carry_adapter.name = "CarryAdapter"
@@ -267,7 +269,7 @@ func _setup_character_adapters() -> void:
 	actor_read_view = ChibiActorReadViewScript.new(player.chibi, Callable(water_adapter, &"get_water_state"))
 
 	if is_instance_valid(_journal):
-		_journal.bind_player_inventory(pickup_adapter.inventory, pickup_adapter.hotbar)
+		_journal.bind_player_inventory(pickup_adapter.inventory, pickup_adapter.hotbar, pickup_adapter.equipment)
 	_build_adapter_hud()
 
 
