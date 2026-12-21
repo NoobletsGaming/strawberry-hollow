@@ -35,3 +35,33 @@ Press Escape or tap **Atlas** to return to the intro postcard at any
 point. The runner's pause journal also offers a return to the Atlas.
 Press R or tap the replay arrow after lunch to replay. The Atlas default
 remains Rooftop Gym; Intro Home remains available for building tests.
+
+## The park and the woods
+
+After opening the door, walk east along the outside of the fenced field.
+The ball stays inside the rails. The rail picture offers an optional
+brush when close. The butterfly approaches near the flowering tree at
+survey (65, -5). After its short flight, **Follow the butterfly** appears
+once. Turn back to the bedroom window or continue through the gap at the
+end of the public path. The visitor waits at the window and resumes its
+route when you return.
+
+Follow the woodland trail. At the fallen trunk near survey (115, 2),
+use the hand picture or E to climb in either direction. You can also
+jump with the normal controls. The climb leaves a scuff. A small drop
+beyond the trunk can be inspected with the hand picture. The trail ends
+at the sloping bank near survey (211, 79). Approaching the bank starts
+the fall automatically. The butterfly objective clears at the handoff.
+
+After the recovery, move through the miniature woodland. The map picture
+opens the folded brochure again. The route bends north of the clover
+and east towards the clearing. The meeting begins on entry and runs
+without input. The closing words fade into a separate card. Use its
+Return to Atlas button after releasing any held input.
+
+The survey uses east and north in metres, with Godot north along negative
+Z. The miniature study uses the landing as its origin. Each centimetre
+occupies 0.2 playable units. The normal movement controls remain active
+on both walks. Escape returns to the intro postcard during exploration,
+and R or the touch replay button restarts the opening before the
+directed fall. The card has its own return control.

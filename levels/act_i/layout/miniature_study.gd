@@ -7,6 +7,7 @@ var rng := RandomNumberGenerator.new()
 var mats := {}
 var sphere := SphereMesh.new()
 var figure_parent: Node3D
+var parts_parent: Node3D
 
 func point(x: float, north: float, h: float) -> Vector3:
 	return Vector3(x, h, -north) * M
@@ -33,7 +34,22 @@ func _ready() -> void:
 	_make_floor()
 	_make_plants()
 	_make_moss()
+	parts_parent = Node3D.new()
+	parts_parent.name = "WalkLeaf"
+	add_child(parts_parent)
+	var stem := [point(55,20,0.2), point(55,20,4), point(57,20,8)]
+	tube(stem,[0.6,0.45,0.2],"deep")
+	_leaf(stem[1],point(48,20,9),5.5,"leaf")
+	_leaf(stem[1],point(62,22,9),5.5,"light")
+	_leaf(stem[2],point(57,27,10),5,"leaf")
+	var drop := ball(point(48,20,8.8),Vector3(0.8,1.0,0.8),"vein")
+	drop.name = "Drop"
+	parts_parent = Node3D.new()
+	parts_parent.name = "MeetingProps"
+	add_child(parts_parent)
+	_make_upright_leaf()
 	_make_meeting()
+	parts_parent = null
 	_figure("LandingChibi", point(0, 0, 0.1), 5.0, false, false)
 	_figure("SeatChibi", point(220, 55, 0.1), 5.0, false, true)
 	_figure("SeatPip", point(232, 55, 0.1), 4.0, true, true)
@@ -47,7 +63,7 @@ func ball(pos: Vector3, size: Vector3, color: String) -> MeshInstance3D:
 	n.material_override = mats[color]
 	n.position = pos
 	n.scale = size * M
-	(figure_parent if figure_parent != null else self).add_child(n)
+	(figure_parent if figure_parent != null else parts_parent if parts_parent != null else self).add_child(n)
 	return n
 
 func surface(vertices: PackedVector3Array, indices: PackedInt32Array, color: String) -> MeshInstance3D:
@@ -59,7 +75,7 @@ func surface(vertices: PackedVector3Array, indices: PackedInt32Array, color: Str
 	var n := MeshInstance3D.new()
 	n.mesh = st.commit()
 	n.material_override = mats[color]
-	add_child(n)
+	(parts_parent if parts_parent != null else self).add_child(n)
 	return n
 
 func tube(points: Array, radii: Array, color: String, sides := 9, rough := 0.0) -> MeshInstance3D:
@@ -119,11 +135,12 @@ func _make_root() -> void:
 	var ring := []
 	for j in 25:
 		var a := TAU*j/24.0
-		ring.append(point(-60+4*cos(a), 4*sin(a), 20.6))
+		ring.append(point(-60+21*cos(a), 21*sin(a), (60-21*cos(a))/3.0 + 0.6))
 	var widths := []
 	for _j in ring.size():
-		widths.append(0.48)
-	tube(ring, widths, "dark", 6)
+		widths.append(0.18)
+	var carving := tube(ring, widths, "dark", 6)
+	carving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _ribbon(path: Array, width: float, color: String) -> void:
 	var v := PackedVector3Array()
@@ -184,16 +201,15 @@ func _make_plants() -> void:
 		var route_n := 0.25 * x if x < 180 else 50.0
 		if absf(north-route_n) < 13:
 			continue
+		# Keep the low reverse lens clear between the landing and the ribbon.
+		if x < 30 and north > -45 and north < 15:
+			continue
 		var p := point(x,north,0.2)
 		var h := rng.randf_range(5, 23)
 		for k in 3:
 			var a := rng.randf_range(0,TAU)
 			var tip := p + Vector3(cos(a)*h*0.4, h, sin(a)*h*0.4)*M
 			_leaf(p, tip, rng.randf_range(0.7,2.3), ["leaf","light","deep"][k])
-	# Upright hiding leaf stays separate from the overhead canopy.
-	var stem := [point(245,77,0.2), point(246,78,5), point(245,79,9)]
-	tube(stem,[0.5,0.4,0.2],"deep")
-	_leaf(stem[1],point(242,80,16),7,"leaf")
 	# Four stems support a broad, folded clover roof.
 	for a in [0.0, PI/2, PI, PI*1.5]:
 		var x := 220 + cos(a)*25
@@ -204,6 +220,12 @@ func _make_plants() -> void:
 		_leaf(top,tip,19,"leaf")
 		tube([top,top.lerp(tip,0.5)+Vector3.UP*0.005,tip],[0.30,0.23,0.05],"vein",5)
 		_leaf(top,point(220,55,16),13,"light")
+
+func _make_upright_leaf() -> void:
+	# The meeting may replace this leaf without removing the overhead canopy.
+	var stem := [point(245,77,0.2), point(246,78,5), point(245,79,9)]
+	tube(stem,[0.5,0.4,0.2],"deep")
+	_leaf(stem[1],point(242,80,16),7,"leaf")
 
 func _make_moss() -> void:
 	# Batch small shoots into a few meshes so the walk has foreground texture.
