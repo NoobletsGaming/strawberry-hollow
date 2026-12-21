@@ -4,6 +4,7 @@ extends "res://tests/sandboxed_test.gd"
 
 const LEVEL := "res://levels/act_i/act_i.tscn"
 const RUNNER := "res://features/character/chibi_player.tscn"
+const QUIET := preload("res://features/act_opening/quiet_house.gd")
 const ROUTE := [
 	Vector3(3, -0.45, 5), Vector3(3, -0.45, 3.5),
 	Vector3(3, 0, 1.1), Vector3(3, 0, -0.2),
@@ -48,6 +49,7 @@ func _run() -> void:
 	_check_floor_and_clearance()
 	_check_views()
 	_check_door_and_window_rays()
+	_check_window_sightlines(house as Node3D)
 	await _walk()
 	print("ACT_I_HOUSE ", "PASS" if failures == 0 else "FAIL", " failures=", failures)
 	level.queue_free()
@@ -136,6 +138,82 @@ func _check_door_and_window_rays() -> void:
 		Vector3(5.5, 4.25, -2 + 1.3 * tan(deg_to_rad(3))))
 	sight.collision_mask = 1
 	_check(space.intersect_ray(sight).is_empty(), "Window eye ray clears the opening")
+
+
+func _check_window_sightlines(house: Node3D) -> void:
+	var eye := Vector3(4.2, 4.25, -2)
+	var leaves: Array[Node3D] = []
+	for path in ["EastCasement/LeafSouth", "EastCasement/LeafNorth", "EastCurtain", "SouthCurtain"]:
+		var node := house.get_node_or_null(path) as Node3D
+		_check(node != null, "Moving house part exists: " + path)
+		if node == null:
+			return
+		leaves.append(node)
+	var meshes := house.find_children("*", "MeshInstance3D", true, false)
+	var triangle_meshes := {}
+	# Sample the goal span and crown, plus the guide. Collision rays alone miss
+	# the visual-only siding, trim, glazing and cloth.
+	var targets: Array[Vector3] = []
+	for height in [0.3, 1.2, 2.35]:
+		for z in [-20.0, -17.0, -14.0]:
+			targets.append(Vector3(68, height, z))
+	for height in [3.4, 4.5, 6.1]:
+		for z in [6.4, 7.8, 9.2]:
+			targets.append(Vector3(69, height, z))
+	targets.append(Vector3(65, 1.35, 5))
+	# Test the actual quiet-room animation at both extremes of the breeze.
+	var quiet := QUIET.new()
+	level.add_child(quiet)
+	quiet.setup(level)
+	var rest: Array[Transform3D] = []
+	for node in leaves:
+		rest.append(node.transform)
+	for delta in [0.0, PI / (2.0 * 1.3), PI / 1.3]:
+		quiet.advance(delta, true, eye, false)
+		if delta > 0:
+			for i in leaves.size():
+				_check(not leaves[i].transform.is_equal_approx(rest[i]), "Breeze moves " + str(leaves[i].name))
+		var blocked := ""
+		for target in targets:
+			var hit := _mesh_hit(meshes, triangle_meshes, eye, target)
+			if not hit.is_empty():
+				blocked = "%s toward %s" % [hit, target]
+				break
+		_check(blocked.is_empty(), "Open window sightlines clear at breeze step %s: %s" % [delta, blocked])
+	quiet.reset()
+	for i in leaves.size():
+		_check(leaves[i].transform.is_equal_approx(rest[i]), "Reset restores " + str(leaves[i].name))
+	quiet.queue_free()
+	# Close each leaf independently. Its glazing must intersect a ray through
+	# the middle of that half of the opening, and its hinge must stay fixed.
+	for i in 2:
+		var leaf := leaves[i]
+		var hinge := Vector3(5, 3.7, -1.4 if i == 0 else -2.6)
+		var rotation := Basis(Vector3.UP, deg_to_rad(110.0 if i == 0 else -110.0))
+		leaf.transform = Transform3D(rotation, hinge - rotation * hinge) * rest[i]
+		var z := -1.7 if i == 0 else -2.3
+		var through := eye + (Vector3(5, 4.25, z) - eye) * 1.5
+		var leaf_meshes := leaf.find_children("*", "MeshInstance3D", true, false)
+		_check(not _mesh_hit(leaf_meshes, triangle_meshes, eye, through).is_empty(), "Closed leaf covers its half: " + str(leaf.name))
+		leaf.transform = rest[i]
+
+
+func _mesh_hit(meshes: Array[Node], triangle_meshes: Dictionary, start: Vector3, end: Vector3) -> String:
+	for node in meshes:
+		var instance := node as MeshInstance3D
+		if instance == null or instance.mesh == null or not instance.is_visible_in_tree():
+			continue
+		var inverse := instance.global_transform.affine_inverse()
+		var a := inverse * start
+		var b := inverse * end
+		if instance.mesh.get_aabb().grow(0.0001).intersects_segment(a, b) == null:
+			continue
+		if not triangle_meshes.has(instance.mesh):
+			triangle_meshes[instance.mesh] = instance.mesh.generate_triangle_mesh()
+		var triangles: TriangleMesh = triangle_meshes[instance.mesh]
+		if triangles != null and not triangles.intersect_segment(a, b).is_empty():
+			return str(instance.get_path())
+	return ""
 
 func _in_frame(camera: Camera3D, p: Vector3, horizontal_fov: float, aspect: float) -> bool:
 	var local := camera.global_transform.affine_inverse() * p

@@ -1,4 +1,4 @@
-"""Generate the temporary, metre-scale Act I house study. Survey axes are east/north/height."""
+"""Generate the Act I house placement and collision. Survey axes are east/north/height."""
 from pathlib import Path
 import math
 
@@ -14,15 +14,21 @@ colors = {
     "Curtain":"f0dbaa", "Glass":"89b2ad"
 }
 resources=[]
+externals=[]
+for key,path in {"Exterior":"res://features/houses/family_house/exterior.glb", "SouthLinen":"res://features/houses/family_house/south_curtain.glb", **{name:"res://features/act_opening/porch_details/"+file+".glb" for name,file in (("Swing","porch_swing"),("Fern","hanging_fern"),("Pot","potted_hydrangea"),("Lantern","porch_lantern"))}}.items():
+    externals.append(f'[ext_resource type="PackedScene" path="{path}" id="{key}"]')
 for name, color in colors.items():
     rgb=[int(color[i:i+2],16)/255 for i in (0,2,4)]
-    resources.append(f'[sub_resource type="StandardMaterial3D" id="M{name}"]\nalbedo_color = Color({rgb[0]:.5f}, {rgb[1]:.5f}, {rgb[2]:.5f}, 1)\nroughness = 0.85')
+    resources.append(f'[sub_resource type="StandardMaterial3D" id="M{name}"]\nalbedo_color = Color({rgb[0]:.5f}, {rgb[1]:.5f}, {rgb[2]:.5f}, {0.2 if name == 'Glass' else 1})\nroughness = 0.85' + ('\ntransparency = 1\ncull_mode = 2' if name == 'Glass' else ''))
 resources.append('[sub_resource type="BoxMesh" id="Box"]\nsize = Vector3(1, 1, 1)')
 resources.append('[sub_resource type="SphereMesh" id="Ball"]\nradius = 0.5\nheight = 1.0\nradial_segments = 12\nrings = 6')
 resources.append('[sub_resource type="CylinderMesh" id="Branch"]\ntop_radius = 0.28\nbottom_radius = 0.5\nheight = 1.0\nradial_segments = 8')
 resources.append('[sub_resource type="PrismMesh" id="Prism"]\nsize = Vector3(1, 1, 1)')
 shapes={}
 nodes=['[node name="House" type="Node3D"]']
+for key,xyz in (("Exterior",(0,0,0)),("Swing",(-2.4,0,1)),("Fern",(0,2.15,1.05)),("Pot",(1.95,0,1.35)),("Lantern",(2.05,1.65,.12))):
+    nodes.append(f'[node name="{key}" parent="." instance=ExtResource("{key}")]\nposition = Vector3({xyz[0]}, {xyz[1]}, {xyz[2]})')
+
 counts={}
 def v(a): return 'Vector3('+', '.join(f'{x:.6f}' for x in a)+')'
 def p(x,n,h): return (x,h,-n)
@@ -30,6 +36,7 @@ def group(name):
     nodes.append(f'[node name="{name}" type="Node3D" parent="."]')
     return name
 def part(parent, x,n,h, w,d,t, mat, rot=(0,0,0), mesh="Box", name=None):
+    if parent == "Porch": return
     counts[parent]=counts.get(parent,0)+1
     name=name or f'Part{counts[parent]:03}'
     nodes.append(f'[node name="{name}" type="MeshInstance3D" parent="{parent}"]\nposition = {v(p(x,n,h))}\nrotation = {v(rot)}\nscale = {v((w,t,d))}\nmesh = SubResource("{mesh}")\nmaterial_override = SubResource("M{mat}")')
@@ -39,7 +46,7 @@ def solid(parent,x,n,h,w,d,t,mat,rot=(0,0,0),name=None):
     key=tuple(round(a,6) for a in (w,t,d))
     if key not in shapes: shapes[key]=f'Shape{len(shapes)}'
     nodes.append(f'[node name="{name}" type="StaticBody3D" parent="{parent}"]\nposition = {v(p(x,n,h))}\nrotation = {v(rot)}')
-    if name not in ("StairRamp", "PorchWalkRamp") and not name.startswith("GuardCollision"): nodes.append(f'[node name="Mesh" type="MeshInstance3D" parent="{parent}/{name}"]\nscale = {v((w,t,d))}\nmesh = SubResource("Box")\nmaterial_override = SubResource("M{mat}")')
+    if parent != "Porch" and mat != "Siding" and name not in ("StairRamp", "PorchWalkRamp") and not name.startswith("GuardCollision"): nodes.append(f'[node name="Mesh" type="MeshInstance3D" parent="{parent}/{name}"]\nscale = {v((w,t,d))}\nmesh = SubResource("Box")\nmaterial_override = SubResource("M{mat}")')
     nodes.append(f'[node name="Collision" type="CollisionShape3D" parent="{parent}/{name}"]\nshape = SubResource("{shapes[key]}")')
 def bar(g,x,n,h,X,N,H,width,depth,mat):
     dx=X-x; dn=N-n; dh=H-h
@@ -69,66 +76,37 @@ def wall(x,n,h,w,d,t):
 def south(x1,x2,z1,z2):
     if x2>x1 and z2>z1: wall((x1+x2)/2,0,(z1+z2)/2,x2-x1,.18,z2-z1)
 south(-5,-3.2,0,6); south(-1.4,2.4,0,3); south(3.6,5,0,3)
-south(-3.2,-1.4,0,1.1); south(-3.2,-1.4,2.35,6)
+south(-3.2,-1.4,0,1.1); south(-3.2,-1.4,2.35,3.7)
+south(-3.2,-1.4,5.2,6)
 south(2.4,3.6,2.2,3); south(-1.4,2.3,3,6)
 south(3.7,5,3,6); south(2.3,3.7,3,3.7); south(2.3,3.7,5.2,6)
 # Door centre is exactly x=3. South opening above ground floor.
-# Restore the ground-floor panel left of the entrance.
-south(-1.4,2.4,0,3)
 solid(shell,-4.91,4,3,.18,8,6,"Siding")
 solid(shell,0,7.91,3,10,.18,6,"Siding")
 def east(n1,n2,h1,h2):
     solid(shell,4.91,(n1+n2)/2,(h1+h2)/2,.18,n2-n1,h2-h1,"Siding")
-east(0,8,0,3); east(0,1.4,3,6); east(2.6,8,3,6)
+east(0,5.9,0,3); east(6.9,8,0,3)
+east(5.9,6.9,0,1.1); east(5.9,6.9,2.25,3)
+east(0,1.4,3,6); east(2.6,8,3,6)
 east(1.4,2.6,3,3.7); east(1.4,2.6,5.2,6)
-# Thin siding courses stop at openings.
-for i in range(1,25):
-    h=i*.24
-    spans=[(-5,2.4),(3.6,5)] if h<2.2 else [(-5,5)]
-    if 1.1<h<2.35: spans=[(a,b) for lo,hi in spans for a,b in [(lo,min(hi,-3.2)),(max(lo,-1.4),hi)] if b>a]
-    if 3.7<h<5.2: spans=[(a,b) for lo,hi in spans for a,b in [(lo,min(hi,2.4)),(max(lo,3.6),hi)] if b>a]
-    for a,b in spans: part(shell,(a+b)/2,-.098,h,b-a,.018,.018,"SidingShade")
-    spans=[(0,1.4),(2.6,8)] if 3.7<h<5.2 else [(0,8)]
-    for a,b in spans: part(shell,5.005,(a+b)/2,h,.018,b-a,.018,"SidingShade")
-# Roof ridge east-west, with visible end gables.
-part(shell,0,4,6.72,8.4,10.5,1.5,"Roof",(0,math.pi/2,0),"Prism")
-for n in (-.18,8.18):
-    part(shell,0,n,6.02,10.6,.13,.18,"RoofEdge")
-for x in (-4.98,4.98):
-    part(shell,x,4,6.0,.13,8.3,.17,"Trim")
+# Exterior finishes, roof and porch architecture are in the shared mesh.
 
 porch=group("Porch")
 solid(porch,0,-1,-.15,10,2,.28,"Wood")
-for i in range(42):
-    part(porch,-5+(i+.5)*10/42,-1,-.007,10/42-.008,2,.014,["Floor","FloorLight","Floor"][i%3])
 solid(porch,3,-2.15,-.23,1.8,.3,.16,"Floor")
 solid(porch,3,-2.45,-.38,1.8,.3,.15,"Floor")
-# Shed roof sits above the entrance and below the upper window.
-part(porch,0,-1,2.85,10.6,2.3,.16,"Roof",(-.12,0,0))
 for x in (-4.75,-1.6,1.6,4.75):
     solid(porch,x,-1.88,1.36,.15,.15,2.72,"Trim")
-    part(porch,x,-1.88,.16,.24,.24,.32,"Wood")
-for x1,x2 in [(-4.75,-1.6),(-1.6,1.6),(4,4.75)]:
-    bar(porch,x1,-1.88,.9,x2,-1.88,.9,.09,.09,"Trim")
-    for j in range(1,math.ceil((x2-x1)/.32)):
-        xx=x1+(x2-x1)*j/math.ceil((x2-x1)/.32)
-        part(porch,xx,-1.88,.45,.045,.045,.9,"Trim")
+# Invisible collision preserves the original solid wall at decorative windows.
+solid("Shell",-2.3,0,4.45,1.8,.18,1.5,"Siding",name="GuardCollisionSouthWindow")
+solid("Shell",4.91,6.4,1.675,.18,1,1.15,"Siding",name="GuardCollisionEastWindow")
 # Hinged inward on the east jamb, open 90 degrees.
 door=group("FrontDoor")
 solid(door,3.56,.57,1.1,.10,1.14,2.2,"Door")
 part(door,3.49,1.04,1.03,.13,.12,.12,"Brass",mesh="Ball")
 for h in (.5,1.25): part(door,3.497,.57,h,.025,.82,.48,"SidingShade")
-for x in (2.37,3.63): part(door,x,-.105,1.1,.12,.15,2.25,"Trim")
-part(door,3,-.105,2.23,1.38,.15,.12,"Trim")
-# South window frame, with soft curtain leaves and a clear centre.
-front=group("SouthWindow")
-def south_frame(g,x,n,h,w,t):
-    for xx in (x-w/2,x+w/2,x): part(g,xx,n,h,.065,.12,t,"Trim")
-    for hh in (h-t/2,h+t/2): part(g,x,n,hh,w+.07,.12,.07,"Trim")
-south_frame(front,3,-.10,4.45,1.4,1.5)
-south_frame(front,-2.3,-.10,1.725,1.8,1.25)
-for x in (2.4,3.6):
-    part(front,x,.12,4.44,.22,.055,1.43,"Curtain")
+# Fixed arch and window casings are part of the exterior mesh.
+group("SouthWindow")
 # Upper floor is split around the north stair well.
 upper=group("UpperFloor")
 floor(upper,0,3.22,10,6.44,3)
@@ -248,30 +226,20 @@ part(box,1.035,1.68,3.24,.014,.17,.18,"Pink",mesh="Ball")
 part(box,1.045,1.68,3.34,.015,.13,.05,"Leaf")
 
 window=group("EastCasement")
-# Outward-opening, paired casement leaves, with a central meeting stile.
-for n in (1.4,2.6):
-    part(window,5.01,n,4.45,.14,.075,1.58,"Trim")
-for h in (3.7,5.2):
-    part(window,5.01,2,h,.18,1.34,.085,"Trim")
-part(window,4.97,2,3.68,.33,1.44,.10,"Trim")
-# 110 degrees clears the goal and blossom from the approved eye mark.
-# A 72 degree trial placed the outward stiles over the goal.
+# Leaves use house coordinates and rotate around their individual jambs.
 angle=math.radians(110)
-for hinge,sign in ((1.4,1),(2.6,-1)):
-    # Each leaf pivots about its outer jamb.
+for hinge,sign,label in ((1.4,1,"LeafSouth"),(2.6,-1,"LeafNorth")):
+    nodes.append(f'[node name="{label}" type="Node3D" parent="{window}"]')
+    leaf=window+"/"+label
     endx=5+.6*math.sin(angle)
     endn=hinge+sign*.6*math.cos(angle)
     yaw=math.atan2(endn-hinge,endx-5)
     for x,n in ((5,hinge),(endx,endn)):
-        part(window,x,n,4.45,.055,.065,1.43,"Trim",(0,yaw,0))
+        part(leaf,x,n,4.45,.065,.065,1.46,"Trim",(0,yaw,0))
     for h in (3.75,4.82,5.15):
-        bar(window,5,hinge,h,endx,endn,h,.06,.055,"Trim")
-    # Shutters remain clear of the opening.
-    sn=hinge-sign*.32
-    part(window,5.12,sn,4.45,.09,.57,1.53,"Door")
-    for i in range(11):
-        part(window,5.18,sn,3.81+i*.125,.05,.48,.035,"SidingShade")
-# A light pleated curtain, mounted separately from the opening leaves.
+        bar(leaf,5,hinge,h,endx,endn,h,.065,.065,"Trim")
+    part(leaf,(5+endx)/2,(hinge+endn)/2,4.985,.035,.065,.32,"Trim",(0,yaw,0))
+    part(leaf,(5+endx)/2,(hinge+endn)/2,4.45,.55,.012,1.36,"Glass",(0,yaw,0))
 curtain=group("EastCurtain")
 part(curtain,4.83,2,5.29,.055,1.54,.055,"Brass")
 for side in (-1,1):
@@ -279,26 +247,10 @@ for side in (-1,1):
         n=2+side*(.45+j*.042)
         part(curtain,4.86-.025*math.cos(j*math.pi),n,4.44,.045,.055,1.48,"Curtain")
     part(curtain,4.83,2+side*.55,4.17,.08,.22,.06,"Brass")
-# Porch furniture and small details stay outside the walking lane.
-detail=group("PorchDetails")
-part(detail,-2.3,-1.03,.54,1.65,.55,.12,"Wood")
-part(detail,-2.3,-.80,.83,1.65,.08,.55,"Wood")
-for x in (-3.03,-1.57):
-    part(detail,x,-1.02,1.54,.022,.022,2.0,"Brass")
-for x in (-2.68,-1.98):
-    part(detail,x,-1.04,.67,.56,.45,.16,"Cream")
-for x in (-4.25,-.8):
-    part(detail,x,-1.35,.24,.37,.37,.45,"Box")
-    part(detail,x,-1.35,.59,.56,.53,.43,"Leaf",mesh="Ball")
-part(detail,3.81,-.18,2.15,.18,.17,.31,"Brass")
-part(detail,3.81,-.28,2.15,.12,.10,.21,"Cream")
-# A chimney and aerial keep the roof silhouette legible in the photo.
-roofdetail=group("RoofDetails")
-solid(roofdetail,-3.1,4.2,7.9,.62,.67,2.6,"RoofEdge")
-part(roofdetail,-3.1,4.2,9.26,.76,.80,.12,"Roof")
-part(roofdetail,3.3,4.7,8.6,.038,.038,2.4,"Dark")
-for i in range(4):
-    part(roofdetail,3.3,4.7,8.95+i*.13,.65-i*.09,.025,.025,"Dark")
+curtain=group("SouthCurtain")
+# Separate linen mesh swings around the rail.
+nodes.append('[node name="Linen" parent="SouthCurtain" instance=ExtResource("SouthLinen")]')
+part(curtain,3,0,5.24,1.48,.045,.045,"Brass")
 # West bough frames the photograph. The lighter east bough stays beyond the casement.
 bough=group("GardenBoughs")
 def limb(g,a,b,diam):
@@ -334,4 +286,4 @@ solid(".", 3, -(2.55 - math.sin(porch_angle) * .05),
       "Floor", (porch_angle, 0, 0), name="PorchWalkRamp")
 for key,name in shapes.items():
     resources.append(f'[sub_resource type="BoxShape3D" id="{name}"]\nsize = {v(key)}')
-OUT.write_text(f'[gd_scene load_steps={len(resources)+1} format=3]\n\n'+'\n\n'.join(resources+nodes)+'\n')
+OUT.write_text(f'[gd_scene load_steps={len(resources)+len(externals)+1} format=3]\n\n'+'\n\n'.join(externals+resources+nodes)+'\n')
