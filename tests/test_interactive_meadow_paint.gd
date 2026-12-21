@@ -274,13 +274,15 @@ func _verify_meadow_paint(terrain: Terrain3D, meadow: Node, editor: Terrain3DEdi
 	fixture.add_child(copy)
 	fixture.add_child(preview)
 	root.add_child(fixture)
-	await _preview_frames()
+	var remaining := await _preview_frames(preview)
 	var reopened := _trailhead_positions(preview.get("grass_positions"))
 	fixture.queue_free()
 	await process_frame
 	for file in DirAccess.get_files_at(scratch):
 		DirAccess.remove_absolute(scratch.path_join(file))
 	DirAccess.remove_absolute(scratch)
+	if remaining > 0:
+		return _fail("Meadow preview timed out with %s batches remaining." % remaining)
 	if reopened != with_hole:
 		return _fail("The saved trailhead paint did not regenerate after reopening its terrain regions.")
 	print("MEADOW brush_overlay=", blended.size(), " seam_grass=", painted.size(), " seam_flowers=", flowers.size(),
@@ -317,19 +319,22 @@ func _paint(editor: Terrain3DEditor, image: Image, texture: Texture2D, point: Ve
 	editor.stop_operation()
 
 
-func _preview_frames() -> void:
+func _preview_frames(meadow: Node = null) -> int:
 	for tick in range(25):
 		await physics_frame
 	# Meadow batches rebuild on process frames with a time budget. Physics
 	# ticks alone can advance several times before a rendered frame.
 	await process_frame
 	await process_frame
-	var meadow := current_scene.get_node_or_null(MEADOW) if current_scene != null else null
+	if meadow == null and current_scene != null:
+		meadow = current_scene.get_node_or_null(MEADOW)
 	if meadow != null:
 		for frame in range(600):
 			if (meadow.get("_dirty") as Dictionary).is_empty():
-				break
+				return 0
 			await process_frame
+		return (meadow.get("_dirty") as Dictionary).size()
+	return 0
 
 
 func _fail(message: String) -> bool:
