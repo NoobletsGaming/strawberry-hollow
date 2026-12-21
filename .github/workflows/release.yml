@@ -95,19 +95,57 @@ jobs:
             throw "Godot clean import failed with exit code $LASTEXITCODE."
           }
 
-      - name: Run the full test set
+      - name: Find the previous published release
+        id: test_base
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          # Unknown history runs every addon test.
+          $base = '0' * 40
+          $json = gh api --paginate --slurp "repos/$env:GITHUB_REPOSITORY/releases?per_page=100"
+          if ($LASTEXITCODE -eq 0) {
+            $pages = ($json -join "`n") | ConvertFrom-Json -NoEnumerate
+            $releases = @($pages | ForEach-Object { $_ } | Where-Object {
+              -not $_.draft -and $_.published_at -and
+              $_.tag_name -ne $env:GITHUB_REF_NAME -and $_.tag_name -ne $env:INPUT_VERSION
+            } | Sort-Object published_at -Descending)
+            foreach ($release in $releases) {
+              $tag = $release.tag_name
+              $commit = git rev-parse --verify --quiet "refs/tags/${tag}^{commit}"
+              if ($LASTEXITCODE -ne 0 -or $commit -eq (git rev-parse HEAD)) { continue }
+              git merge-base --is-ancestor $commit HEAD
+              if ($LASTEXITCODE -eq 0) {
+                $base = $commit
+                break
+              }
+            }
+          } else {
+            Write-Warning 'Release history unavailable. Running all addon tests.'
+          }
+          Write-Host "Addon test base: $base"
+          "base=$base" >> $env:GITHUB_OUTPUT
+          exit 0
+
+      - name: Run gameplay and affected addon tests
         shell: pwsh
         env:
           GODOT_PATH: ${{ steps.godot.outputs.godot_path }}
+          TEST_BASE: ${{ steps.test_base.outputs.base }}
           # The runner writes its logs under the temp folder. Keep it inside
           # RUNNER_TEMP so a failed run's logs can be uploaded.
           TEMP: ${{ runner.temp }}\test-run
           TMP: ${{ runner.temp }}\test-run
         run: |
           $null = New-Item -ItemType Directory -Force -Path $env:TEMP
-          & $env:GODOT_PATH --headless --path . --script res://tests/run_all.gd -- --jobs 4
-          if ($LASTEXITCODE -ne 0) {
-            throw "Tests failed with exit code $LASTEXITCODE."
+          & $env:GODOT_PATH --headless --path . --script res://tests/run_all.gd -- --jobs 4 --base $env:TEST_BASE | Tee-Object -Variable testOutput
+          $testExitCode = $LASTEXITCODE
+          if ($testExitCode -ne 0) {
+            throw "Tests failed with exit code $testExitCode."
+          }
+          if ($testOutput -cnotcontains 'RESULT: PASS') {
+            throw 'The test runner did not report RESULT: PASS.'
           }
 
       - name: Upload test logs

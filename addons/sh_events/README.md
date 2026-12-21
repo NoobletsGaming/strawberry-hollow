@@ -9,7 +9,7 @@ addons/sh_events/
   event_bus.gd   EventBus: the base class a game's bus extends
 ```
 
-Tests live in `tests/sh_events/`. `tests/test_world_events.gd` covers Chibi's world bus inside a world session.
+Tests live in `addons/sh_events/tests/`. `tests/test_world_events.gd` covers Chibi's world bus inside a world session.
 
 ## When to use a bus
 
@@ -76,4 +76,4 @@ Delivery is Godot's own: synchronous, in connection order, when the owner announ
 
 ## Dependency rule
 
-Nothing in the addon may name a path outside it, one of the game's autoloads or classes, or another first-party addon's classes. The game declares its events and owns each bus in `features/`. `tests/sh_events/test_events_boundary.gd` fails on any of these, and on a missing README.
+Nothing in the addon may name a path outside it, one of the game's autoloads or classes, or another first-party addon's classes. The game declares its events and owns each bus in `features/`. `addons/sh_events/tests/test_events_boundary.gd` fails on any of these, and on a missing README.

@@ -21,7 +21,7 @@ addons/sh_sim/
   weather/    planned: weather model (#46, #91)
 ```
 
-Tests live in `tests/sh_sim/`. The world's event bus is a separate addon, [sh_events](../sh_events/README.md); the simulation's outcomes reach it through `SimService.outcomes_noted`.
+Tests live in `addons/sh_sim/tests/`. The world's event bus is a separate addon, [sh_events](../sh_events/README.md); the simulation's outcomes reach it through `SimService.outcomes_noted`.
 
 ## Public interface
 
@@ -196,7 +196,7 @@ Runs one `SimWorld` and its `SimScheduler` inside the session. Each physics fram
 
 ## Dependency rule
 
-Nothing in the addon may name a path outside it (`res://features`, `res://levels`, `res://ui`) or one of the game's autoloads and classes. `core/` is stricter: plain `RefCounted` data with no nodes, no `get_tree()` and no global randomness, so rules run headless. `tests/sh_sim/test_sim_boundary.gd` fails on either.
+Nothing in the addon may name a path outside it (`res://features`, `res://levels`, `res://ui`) or one of the game's autoloads and classes. `core/` is stricter: plain `RefCounted` data with no nodes, no `get_tree()` and no global randomness, so rules run headless. `addons/sh_sim/tests/test_sim_boundary.gd` fails on either.
 
 ## Adding a service later
 

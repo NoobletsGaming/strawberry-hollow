@@ -29,5 +29,27 @@
     "res://tests/test_chibi_traversal_contacts.gd",
     "res://tests/test_chibi_tuft.gd",
     "res://tests/test_fairy_visual.gd"
-  ]
+  ],
+  "addon_dependencies": {
+    "sh_character": [
+      "sh_fsm"
+    ],
+    "sh_console": [],
+    "sh_events": [],
+    "sh_fsm": [],
+    "sh_grass": [],
+    "sh_placement": [],
+    "sh_save": [],
+    "sh_sim": [],
+    "sh_stations": [
+      "sh_character",
+      "sh_fsm"
+    ],
+    "sh_terrain": [
+      "terrain_3d"
+    ],
+    "sh_water": [],
+    "sh_world_editor": [],
+    "sh_world_format": []
+  }
 }

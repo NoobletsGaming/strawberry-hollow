@@ -84,7 +84,7 @@ Every task ends with: run the test runner, play the affected level, record resul
 | Rationale | There is no world-state owner today |
 | Depends | T01, T02 |
 | Existing files | Pattern from `build_layout.gd` |
-| New or changed | `addons/sh_sim/`, `tests/sh_sim/` |
+| New or changed | `addons/sh_sim/`, `addons/sh_sim/tests/` |
 | Instructions | `RefCounted` only. No autoload: the world session creates and owns it. Seeded generator held in the world |
 | Checklist | IDs · tables · spawn/despawn · commands with reasons · changed set · scheduler · import-boundary test |
 | Verify | Headless tests; a test fails if `addons/sh_sim/core` mentions `Node3D`, `res://ui` or `res://levels` |

@@ -121,4 +121,4 @@ through its shared transaction and history owner. No subclass callbacks are
 required.
 
 The sample scene and the clean-project portability proof live under
-`tests/sh_placement/`, outside addon runtime content.
+`addons/sh_placement/tests/`, outside addon runtime content.

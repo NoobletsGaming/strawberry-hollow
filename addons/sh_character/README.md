@@ -168,7 +168,7 @@ are exported under Jump.
 `roll_duration`, and `roll_speed` are exported under Slide and Land Roll.
 Speeds are metres per second; accelerations are metres per second squared.
 
-`tests/sh_character/examples/basic_character.gd` is a standalone runnable
+`addons/sh_character/tests/examples/basic_character.gd` is a standalone runnable
 example. It creates its own floor and character and prints snapshots for
 travel-facing forward movement and independent sideways movement. It also
 checks an external speed cap and its removal, horizontal drift and its
@@ -177,7 +177,7 @@ The motor also has physics and transition tests, an addon boundary check with
 a negative control, and a clean-project portability proof.
 
 ```sh
-godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_character/examples/basic_character.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://addons/sh_character/tests/examples/basic_character.gd
 godot --headless --path . --script res://tests/run_all.gd -- --filter sh_character
 ```
 
@@ -293,7 +293,7 @@ the rig defaults. The ground sensor uses shorter durations for travel contacts
 and retains the defaults for idle contacts. Other target producers keep the
 rig defaults unless they explicitly set an override.
 
-The [standalone ground contact example](../../tests/sh_character/examples/ground_contacts.gd)
+The [standalone ground contact example](tests/examples/ground_contacts.gd)
 uses a synthetic rig and support to exercise the sensor without game assets.
 
 ```gdscript

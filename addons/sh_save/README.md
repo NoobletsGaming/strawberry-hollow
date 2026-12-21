@@ -15,7 +15,7 @@ addons/sh_save/
   save_file.gd         SaveFile: safe JSON writing (temporary file, check, backup, set aside)
 ```
 
-Tests live in `tests/sh_save/` (`test_save_root.gd` covers the save root). `tests/test_world_save_scope.gd` covers the world scope inside a world session.
+Tests live in `addons/sh_save/tests/` (`test_save_root.gd` covers the save root). `tests/test_world_save_scope.gd` covers the world scope inside a world session.
 
 ## Quick start
 
@@ -170,4 +170,4 @@ Register `res://addons/sh_save/save_hub.gd` as the autoload `SaveHub`, first in 
 
 ## Dependency rule
 
-Nothing in the addon may name a path outside it, one of the game's autoloads or classes, or `sh_sim`'s classes. The game joins scopes to its own owners in `features/`. `tests/sh_save/test_save_boundary.gd` fails on any of these, and on a missing README.
+Nothing in the addon may name a path outside it, one of the game's autoloads or classes, or `sh_sim`'s classes. The game joins scopes to its own owners in `features/`. `addons/sh_save/tests/test_save_boundary.gd` fails on any of these, and on a missing README.

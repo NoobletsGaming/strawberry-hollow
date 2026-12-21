@@ -92,7 +92,7 @@ Terrain3D method, missing region, invalid map, or failed region replacement.
 From the Strawberry Hollow project root:
 
 ```sh
-godot --headless --path . --script res://tests/sh_terrain/test_sh_terrain_brush.gd
-godot --headless --path . --script res://tests/sh_terrain/test_sh_terrain_adapter.gd
-godot --headless --path . --script res://tests/sh_terrain/test_sh_terrain_boundary.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only addons/sh_terrain/tests/test_sh_terrain_brush.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only addons/sh_terrain/tests/test_sh_terrain_adapter.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only addons/sh_terrain/tests/test_sh_terrain_boundary.gd
 ```

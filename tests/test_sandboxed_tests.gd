@@ -11,6 +11,7 @@ const Sandboxed := preload("res://tests/sandboxed_test.gd")
 const UserDirSandbox := preload("res://tools/sandbox/user_dir_sandbox.gd")
 const BASE := "res://tests/sandboxed_test.gd"
 const TESTS_DIR := "res://tests/"
+const ADDONS_DIR := "res://addons/"
 
 var _failures := 0
 var _checks := 0
@@ -28,13 +29,24 @@ func _initialize() -> void:
 func _check_every_test_uses_the_base() -> void:
 	var unguarded := PackedStringArray()
 	var count := 0
-	for path in _test_files(TESTS_DIR):
+	var paths := _test_files(TESTS_DIR)
+	var addon_test_count := 0
+	for addon in DirAccess.get_directories_at(ADDONS_DIR):
+		if not addon.begins_with("sh_"):
+			continue
+		var test_dir := ADDONS_DIR.path_join(addon).path_join("tests") + "/"
+		if DirAccess.dir_exists_absolute(test_dir):
+			var addon_paths := _test_files(test_dir)
+			addon_test_count += addon_paths.size()
+			paths.append_array(addon_paths)
+	for path in paths:
 		var chain := _extends_chain(path)
 		if chain.is_empty() or chain[-1] != "SceneTree":
 			continue  # a helper the runner does not start
 		count += 1
 		if not chain.has(BASE):
 			unguarded.append(path)
+	_expect(addon_test_count > 0, "found first-party addon tests")
 	_expect(count > 50, "found the standalone tests (%d)" % count)
 	_expect(unguarded.is_empty(),
 		"these tests can run against real saves; start them with extends \"%s\":\n  %s"
