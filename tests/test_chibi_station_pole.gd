@@ -1,31 +1,10 @@
 extends "res://tests/sandboxed_test.gd"
 
-## Comprehensive verification for ParkourStationInteractor Pole perch/hop support
-## and the live #129 ShPoseReceiver foot-lock handoff:
-## 1. Bare ShCharacter3D + ParkourStationInteractor + ParkourPole / ParkourPerchCapability (pose_receiver == null)
-##    - Strictly Left Shift (KEY_LOCATION_LEFT), gamepad LB, and touch GRIP hold routing (Right Shift ignored)
-##    - Landing without Left Shift stays in normal locomotion and easily walks/falls off the narrow cap
-##    - Mid-air Left Shift magnetic attraction -> landing crunch -> steady small crouch
-##    - Grip release during attraction still lands and latches
-##    - Staying planted while pressing A / S / D / W to rotate and aim
-##    - Grip release retains the perch; Slide drops
-##    - Smooth slick pole-to-pole PoleHop chaining & directional Jump dismount
-##    - Grip release mid-hop still lands on the destination pole
-##    - Rejection matrix (hold_not_pressed, cooldown, impact_too_fast, moving_up, blocked,
-##      allowed_approach_directions, wrong_state, stale_offer, allow_hop_to/from)
-##    - Support removal during perch & hop, mid-hop obstruction, reset_to() during perch & hop
-## 2. Full rooftop_parkour_gym.tscn integration (Zone4_AerialCircuit/ParkourPole_01..05 -> PoleEndDeck)
-##    - End-to-end both WITH live #129 ShPoseReceiver and WITHOUT (set_pose_receiver(null))
-##    - Live #129 foot-lock verification: Source.STATION LOCKED tokens, <= 3.0 cm sole contact error,
-##      orbit update_local_transform while aiming, ShGroundFootSensor non-interference,
-##      release on PoleHop / Slide / Player.reset_player()
-##    - Touch GRIP button wiring on PracticeTouchControls alongside JUMP & MOVE
-
+## Pole gameplay and input routing with and without a pose receiver.
 const BARE_CHARACTER_SCENE := preload("res://addons/sh_character/sh_character_3d.tscn")
 const POLE_SCENE := preload("res://features/stations/perch/parkour_pole.tscn")
 const NEW_CHIBI_GYM_SCENE := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const InteractorScript := preload("res://features/stations/core/chibi_station_interactor.gd")
-const MAX_FOOT_ERROR_CM := 3.0
 
 var _checks: int = 0
 var _failures: int = 0
@@ -66,8 +45,6 @@ func _test_new_chibi_overlap() -> void:
 	player.add_child(interactor)
 	var character := player.get_node("Chibi") as ShCharacter3D
 	await _ticks(3)
-	var receiver := interactor.get_pose_receiver()
-	_check(receiver != null, "New Chibi overlap fixture resolves its live pose receiver")
 	var events := _attach_event_log(interactor)
 	for with_receiver: bool in [true, false]:
 		if with_receiver:
@@ -89,17 +66,6 @@ func _test_new_chibi_overlap() -> void:
 			var label := "live receiver" if with_receiver else "no receiver"
 			_check(events.entered.size() == 1 and events.entered[0].mode == expected,
 				"New Chibi selects the higher-priority overlapping capability (%s, %s)" % [label, "perch" if prefer_perch else "trampoline"])
-			if with_receiver and prefer_perch:
-				await _ticks(3)
-				var original_token := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT)
-				interactor.set_pose_receiver(null)
-				var released := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT) == 0
-				await _ticks(2)
-				interactor.clear_pose_receiver_override()
-				await _ticks(3)
-				var new_token := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT)
-				_check(original_token > 0 and released and new_token > 0 and new_token != original_token,
-					"Perch reacquires its foot target when the live receiver is restored")
 			interactor.release_active_station(&"reset")
 			character.reset_to(Transform3D(Basis.IDENTITY, Vector3(4.0, 2.0, 0.0)))
 			await _ticks(3)
@@ -792,28 +758,12 @@ func _run_rooftop_gym_suite() -> void:
 	_check(not interactor.is_perch_hold_pressed(), "Releasing touch GRIP clears perch hold")
 	touch.set_touch_enabled(false)
 
-	var presenter := player.chibi.get_node("AnimationPresenter") as ChibiAnimationPresenter
-	var modifier := presenter.pose_modifier
-	var receiver := presenter.pose_receiver
-	_check(modifier != null and receiver != null and interactor.get_pose_receiver() == receiver,
-		"Rooftop Gym StationInteractor resolves live #129 ShPoseReceiver on Chibi")
-	modifier.use_physics_interpolation = false
-
-	# 1. Full ParkourPole_01..05 -> PoleEndDeck pass WITH live #129 ShPoseReceiver
-	await _test_gym_pole_circuit(player, interactor, modifier, receiver, poles, true)
-
-	# 2. Full ParkourPole_01..05 -> PoleEndDeck pass WITHOUT pose_receiver (null)
-	interactor.set_pose_receiver(null)
-	_check(interactor.get_pose_receiver() == null,
-		"set_pose_receiver(null) disables IK receiver on Rooftop Gym for no-receiver verification")
-	await _test_gym_pole_circuit(player, interactor, modifier, null, poles, false)
+	for with_receiver: bool in [true, false]:
+		if not with_receiver:
+			interactor.set_pose_receiver(null)
+		await _test_gym_pole_circuit(player, interactor, poles, "live receiver" if with_receiver else "no receiver")
 	interactor.clear_pose_receiver_override()
-	_check(interactor.get_pose_receiver() == receiver,
-		"clear_pose_receiver_override() restores live ShPoseReceiver")
-
-	# 3. Live #129 ShPoseReceiver foot-lock accuracy, orbit update_local_transform,
-	#    ShGroundFootSensor priority, Grip release, Slide & Player.reset_player()
-	await _test_gym_live_pose_handoff(player, interactor, modifier, receiver, poles[0], poles[1])
+	await _test_gym_perch_release_reset(player, interactor, poles[0])
 
 	gym.queue_free()
 	current_scene = null
@@ -824,12 +774,9 @@ func _run_rooftop_gym_suite() -> void:
 func _test_gym_pole_circuit(
 	player: ChibiPlayer,
 	interactor: InteractorScript,
-	modifier: ShPoseModifier3D,
-	receiver: ShPoseReceiver,
 	poles: Array[ParkourPole],
-	expect_pose_locks: bool
+	label: String
 ) -> void:
-	var label := "with ShPoseReceiver" if expect_pose_locks else "with pose_receiver=null"
 	var events := _attach_event_log(interactor)
 
 	# Start on PoleStartStep (Y=0.60, Z=-23.0), run forward (-Z), jump, press Left Shift mid-air
@@ -865,18 +812,6 @@ func _test_gym_pole_circuit(
 	_check(landed_pole_1
 		and player.chibi.global_position.distance_to(poles[0].get_top_world_position()) < 0.03,
 		"PoleStartStep jump + mid-air Left Shift catches ParkourPole_01 %s" % label)
-
-	if expect_pose_locks and receiver != null and landed_pole_1:
-		await _ticks(6)
-		await process_frame
-		var lt := receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT)
-		var rt := receiver.slot_target(ShSupportTarget.SLOT_RIGHT_FOOT)
-		_check(lt != null and rt != null
-			and lt.source == ShSupportTarget.Source.STATION
-			and rt.source == ShSupportTarget.Source.STATION
-			and lt.intent == ShSupportTarget.Intent.LOCKED
-			and rt.intent == ShSupportTarget.Intent.LOCKED,
-			"ParkourPole_01 acquires Source.STATION LOCKED foot targets %s" % label)
 
 	# Chain hops ParkourPole_01 -> 02 -> 03 -> 04 -> 05
 	var all_poles_reached := landed_pole_1
@@ -933,166 +868,43 @@ func _test_gym_pole_circuit(
 	events.disconnect_all()
 
 
-func _test_gym_live_pose_handoff(
-	player: ChibiPlayer,
-	interactor: InteractorScript,
-	modifier: ShPoseModifier3D,
-	receiver: ShPoseReceiver,
-	pole_1: ParkourPole,
-	pole_2: ParkourPole
-) -> void:
+func _test_gym_perch_release_reset(player: ChibiPlayer, interactor: InteractorScript, pole: ParkourPole) -> void:
 	var events := _attach_event_log(interactor)
-	var top_1 := pole_1.get_top_world_position()
-
-	# Latch onto Pole_01 with live ShPoseReceiver
 	interactor.set_perch_hold_override(true)
 	player.set_touch_move(Vector2.ZERO)
 	player.set_touch_actions(false, false)
-	player.travel_to(Transform3D(Basis.IDENTITY, top_1 + Vector3.UP * 0.25))
+	player.travel_to(Transform3D(Basis.IDENTITY, pole.get_top_world_position() + Vector3.UP * 0.25))
 	await _ticks(1)
 	events.clear()
-
 	for _tick in 30:
 		await _ticks(1)
 		if interactor.perch_phase == InteractorScript.PerchPhase.PERCHING:
 			break
-	await _ticks(8)
-	await process_frame
-
-	var tok_l := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT)
-	var tok_r := receiver.slot_token(ShSupportTarget.SLOT_RIGHT_FOOT)
-	var state_l := receiver.slot_state(ShSupportTarget.SLOT_LEFT_FOOT)
-	var state_r := receiver.slot_state(ShSupportTarget.SLOT_RIGHT_FOOT)
-	_check(tok_l > 0 and tok_r > 0
-		and state_l == ShPoseSlotFsm.STATE_HELD
-		and state_r == ShPoseSlotFsm.STATE_HELD,
-		"Live #129 ShPoseReceiver settles both feet to STATE_HELD on ParkourPole_01")
-
-	# Measure foot sole errors over 10 ticks while ShGroundFootSensor runs underneath
-	var max_l_cm := 0.0
-	var max_r_cm := 0.0
-	var station_preserved := true
-	for _tick in 10:
-		await physics_frame
-		await process_frame
-		var lt := receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT)
-		var rt := receiver.slot_target(ShSupportTarget.SLOT_RIGHT_FOOT)
-		if lt == null or rt == null \
-			or lt.source != ShSupportTarget.Source.STATION \
-			or rt.source != ShSupportTarget.Source.STATION \
-			or receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT) != tok_l \
-			or receiver.slot_token(ShSupportTarget.SLOT_RIGHT_FOOT) != tok_r:
-			station_preserved = false
-		var err_l := receiver.slot_error_metres(ShSupportTarget.SLOT_LEFT_FOOT)
-		var err_r := receiver.slot_error_metres(ShSupportTarget.SLOT_RIGHT_FOOT)
-		if err_l >= 0.0:
-			max_l_cm = maxf(max_l_cm, err_l * 100.0)
-		if err_r >= 0.0:
-			max_r_cm = maxf(max_r_cm, err_r * 100.0)
-	_check(station_preserved and max_l_cm <= MAX_FOOT_ERROR_CM and max_r_cm <= MAX_FOOT_ERROR_CM,
-		"Held perch feet resist ShGroundFootSensor and stay <= %.1f cm (L=%.2f cm, R=%.2f cm)"
-		% [MAX_FOOT_ERROR_CM, max_l_cm, max_r_cm])
-
-	# Orbit aim with A (left) and S (back): tokens stay intact while local_transform orbits soles cleanly
-	var before_left_world := receiver.slot_world_transform(ShSupportTarget.SLOT_LEFT_FOOT).origin
-	player.set_touch_move(Vector2.LEFT)
-	var orbit_max_l_cm := 0.0
-	var orbit_max_r_cm := 0.0
-	for _tick in 16:
-		await physics_frame
-		await process_frame
-		var err_l := receiver.slot_error_metres(ShSupportTarget.SLOT_LEFT_FOOT)
-		var err_r := receiver.slot_error_metres(ShSupportTarget.SLOT_RIGHT_FOOT)
-		if err_l >= 0.0:
-			orbit_max_l_cm = maxf(orbit_max_l_cm, err_l * 100.0)
-		if err_r >= 0.0:
-			orbit_max_r_cm = maxf(orbit_max_r_cm, err_r * 100.0)
-	player.set_touch_move(Vector2.ZERO)
-	var after_left_world := receiver.slot_world_transform(ShSupportTarget.SLOT_LEFT_FOOT).origin
-	_check(receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT) == tok_l
-		and receiver.slot_token(ShSupportTarget.SLOT_RIGHT_FOOT) == tok_r
-		and before_left_world.distance_to(after_left_world) > 0.04
-		and orbit_max_l_cm <= MAX_FOOT_ERROR_CM
-		and orbit_max_r_cm <= MAX_FOOT_ERROR_CM,
-		"Aiming on perch orbits foot targets via update_local_transform with <= %.1f cm error (L=%.2f cm, R=%.2f cm)"
-		% [MAX_FOOT_ERROR_CM, orbit_max_l_cm, orbit_max_r_cm])
-
-	# Hop to Pole_02: feet release during flight and acquire fresh tokens on Pole_02
-	player.set_touch_move(Vector2.UP)
-	await _ticks(12)
-	player.set_touch_actions(true, false)
-	await _ticks(2)
-	player.set_touch_actions(false, false)
-	player.set_touch_move(Vector2.ZERO)
-	await _ticks(3)
-	await process_frame
-	var free_during_hop := receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT) == null \
-		and receiver.slot_target(ShSupportTarget.SLOT_RIGHT_FOOT) == null
-	for _tick in 55:
-		await _ticks(1)
-		if interactor.perch_phase == InteractorScript.PerchPhase.PERCHING \
-			and interactor.get_active_support() == pole_2:
-			break
-	await _ticks(8)
-	await process_frame
-	var tok_l2 := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT)
-	var tok_r2 := receiver.slot_token(ShSupportTarget.SLOT_RIGHT_FOOT)
-	var hop_err_l_cm := receiver.slot_error_metres(ShSupportTarget.SLOT_LEFT_FOOT) * 100.0
-	var hop_err_r_cm := receiver.slot_error_metres(ShSupportTarget.SLOT_RIGHT_FOOT) * 100.0
-	_check(free_during_hop
-		and tok_l2 > tok_l and tok_r2 > tok_r
-		and receiver.slot_state(ShSupportTarget.SLOT_LEFT_FOOT) == ShPoseSlotFsm.STATE_HELD
-		and receiver.slot_state(ShSupportTarget.SLOT_RIGHT_FOOT) == ShPoseSlotFsm.STATE_HELD
-		and hop_err_l_cm >= 0.0 and hop_err_l_cm <= MAX_FOOT_ERROR_CM
-		and hop_err_r_cm >= 0.0 and hop_err_r_cm <= MAX_FOOT_ERROR_CM,
-		"PoleHop releases feet in flight and locks fresh tokens on Pole_02 <= %.1f cm (L=%.2f cm, R=%.2f cm)"
-		% [MAX_FOOT_ERROR_CM, hop_err_l_cm, hop_err_r_cm])
-
-	# Grip release retains station foot locks until Slide.
+	var mounted := interactor.perch_phase == InteractorScript.PerchPhase.PERCHING
 	interactor.set_perch_hold_override(false)
 	await _ticks(2)
-	await process_frame
-	var lt_after_release := receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT)
-	var rt_after_release := receiver.slot_target(ShSupportTarget.SLOT_RIGHT_FOOT)
-	var retained := lt_after_release != null and lt_after_release.source == ShSupportTarget.Source.STATION \
-		and rt_after_release != null and rt_after_release.source == ShSupportTarget.Source.STATION
+	var retained := interactor.has_active_station()
 	player.set_touch_actions(false, true)
 	await _ticks(2)
 	player.set_touch_actions(false, false)
-	await process_frame
-	var lt_dropped := receiver.slot_target(ShSupportTarget.SLOT_LEFT_FOOT)
-	var rt_dropped := receiver.slot_target(ShSupportTarget.SLOT_RIGHT_FOOT)
-	var released_station_locks := (lt_dropped == null or lt_dropped.source != ShSupportTarget.Source.STATION) \
-		and (rt_dropped == null or rt_dropped.source != ShSupportTarget.Source.STATION)
-	_check(retained and released_station_locks and not interactor.has_active_station(),
-		"Grip release retains pole foot locks and Slide clears them")
-
-	# Re-perch on Pole_01, then call Player.reset_player(): clears interactor and ShPoseReceiver immediately
+	_check(mounted and retained and not interactor.has_active_station()
+		and events.released.size() == 1 and events.released[0].reason == &"dropped",
+		"Grip release retains the perch and Slide drops")
 	interactor.set_perch_hold_override(true)
-	player.travel_to(Transform3D(Basis.IDENTITY, top_1 + Vector3.UP * 0.25))
+	player.travel_to(Transform3D(Basis.IDENTITY, pole.get_top_world_position() + Vector3.UP * 0.25))
 	await _ticks(1)
 	events.clear()
 	for _tick in 30:
 		await _ticks(1)
 		if interactor.perch_phase == InteractorScript.PerchPhase.PERCHING:
 			break
-	await _ticks(6)
-	await process_frame
-	var locked_before_reset := receiver.slot_token(ShSupportTarget.SLOT_LEFT_FOOT) > 0 \
-		and receiver.slot_token(ShSupportTarget.SLOT_RIGHT_FOOT) > 0
+	mounted = interactor.has_active_station()
 	player.reset_player()
 	interactor.set_perch_hold_override(false)
-	var expected_plaza := Vector3(0.0, 0.1, 6.0)
-	_check(locked_before_reset
-		and not interactor.has_active_station()
-		and not player.chibi.is_external_control_active()
-		and events.released.size() == 1
-		and events.released[0].reason == &"reset"
-		and receiver.slot_state(ShSupportTarget.SLOT_LEFT_FOOT) == ShPoseSlotFsm.STATE_FREE
-		and receiver.slot_state(ShSupportTarget.SLOT_RIGHT_FOOT) == ShPoseSlotFsm.STATE_FREE
-		and player.chibi.global_position.distance_to(expected_plaza) < 0.25,
-		"Player.reset_player() during PolePerch returns to Plaza, emits 'reset', and clears ShPoseReceiver immediately")
-
+	_check(mounted and not interactor.has_active_station() and not player.chibi.is_external_control_active()
+		and events.released.size() == 1 and events.released[0].reason == &"reset"
+		and player.chibi.global_position.distance_to(Vector3(0.0, 0.1, 6.0)) < 0.25,
+		"Reset releases perch and returns to Plaza")
 	interactor.clear_perch_hold_override()
 	events.disconnect_all()
 

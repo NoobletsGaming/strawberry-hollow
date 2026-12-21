@@ -19,5 +19,15 @@
         "--lan-guest"
       ]
     }
-  }
+  },
+  "diagnostics": [
+    "res://tests/test_ambient_breeze.gd",
+    "res://tests/test_chibi_ledge_hang_hand_grip.gd",
+    "res://tests/test_chibi_pose_step2_foot_grounding.gd",
+    "res://tests/test_chibi_pose_step3_hand_ik.gd",
+    "res://tests/test_chibi_station_grip_alignment.gd",
+    "res://tests/test_chibi_traversal_contacts.gd",
+    "res://tests/test_chibi_tuft.gd",
+    "res://tests/test_fairy_visual.gd"
+  ]
 }
