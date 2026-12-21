@@ -284,6 +284,18 @@ Chibi within 2.5 m during neutral, curious, happy and excited moods.
 Explicit targets take priority. Crown and lens contact uses ellipsoid
 approximations. Timed dialogue cues are documented in hero_face.gd.
 
+HeroFace adds actor-local cheek, jaw, brow, fringe and mouth details when
+the imported facial meshes are available. Named curiosity uses a parted
+mouth, surprise uses a round aperture, and happiness brings cheek warmth
+and a smile. Speech owns the mouth while a viseme track is active. Actors
+without the expected meshes retain their imported facial controls.
+
+For a staged performance, call `set_visual_expression_weights(curiosity,
+delight, surprise)` with values from 0 to 1, then
+`clear_visual_expression_weights()` to return to named expressions.
+`set_visual_details_enabled(false)` releases the added geometry for a
+separate review renderer. Enable it again to restore the normal presentation.
+
 ## Slide and roll support
 
 The action grounding pass follows the support normal and adjusts the visual

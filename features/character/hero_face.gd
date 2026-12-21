@@ -2,6 +2,8 @@ extends Node
 ## Per-character facial presentation. Manual expressions override reactions until
 ## released; individual controls and a timed speech track can layer over either.
 
+const FaceDetails := preload("res://features/character/hero_face_details.gd")
+
 const SHAPES := [
 	"Blink", "Happy", "Worried", "Sad", "Surprise", "LookLeft", "LookRight",
 	"BlinkL", "BlinkR", "BrowUpL", "BrowUpR", "BrowDownL", "BrowDownR",
@@ -47,6 +49,11 @@ const POSES := {
 ## Time spent blending into the next timed mouth shape.
 @export_range(0.0, 0.25, 0.01) var viseme_transition_seconds := 0.06
 
+var _details := FaceDetails.new()
+var _visual_details_enabled := true
+var _model: Node
+var _curiosity := 0.0
+var _visual_weights: Dictionary = {}
 var _bindings: Array[Dictionary] = []
 var _current: Dictionary = {}
 var _target: Dictionary = {}
@@ -81,6 +88,12 @@ func _ready() -> void:
 ## Returns the number of meshes exposing supported shapes. Existing shared mesh
 ## resources are untouched; each actor owns its own MeshInstance3D weights.
 func bind(model: Node) -> int:
+	var same_model := is_instance_valid(_model) and _model == model
+	if not same_model:
+		_details.release()
+	_curiosity = 0.0
+	_visual_weights.clear()
+	_model = model
 	_bindings.clear()
 	_current.clear()
 	_target.clear()
@@ -112,7 +125,32 @@ func bind(model: Node) -> int:
 			_bindings.append({"mesh": instance, "indices": indices})
 			for index in indices.values():
 				instance.set_blend_shape_value(index, 0.0)
+	if _visual_details_enabled and not same_model:
+		_details.bind(model)
 	return _bindings.size()
+
+
+## Disable added geometry when a separate review renderer owns the face.
+func set_visual_details_enabled(enabled: bool) -> void:
+	if _visual_details_enabled == enabled:
+		return
+	_visual_details_enabled = enabled
+	if enabled and is_instance_valid(_model):
+		_details.bind(_model)
+	else:
+		_details.release()
+
+
+## Supply explicit expression detail weights for a staged performance.
+func set_visual_expression_weights(curiosity: float, delight: float, surprise: float) -> void:
+	if not is_finite(curiosity) or not is_finite(delight) or not is_finite(surprise):
+		return
+	_visual_weights = {"curiosity": clampf(curiosity, 0.0, 1.0),
+		"delight": clampf(delight, 0.0, 1.0), "surprise": clampf(surprise, 0.0, 1.0)}
+
+
+func clear_visual_expression_weights() -> void:
+	_visual_weights.clear()
 
 
 ## Holds a named expression, review pose E-H, or a single shape until cleared.
@@ -187,6 +225,8 @@ func set_gameplay_state(state: ShCharacterSnapshot, delta: float, context: Dicti
 		_event_reaction_remaining = 0.0
 		_had_gameplay_snapshot = false
 		stop_visemes()
+		_curiosity = 0.0
+		_visual_weights.clear()
 		_blink_elapsed = -1.0
 		_reset_blink_timer()
 		_set_effective_pose("neutral", POSES["neutral"])
@@ -274,6 +314,7 @@ func advance_face(delta: float) -> void:
 		_event_reaction_remaining = maxf(0.0, _event_reaction_remaining - dt)
 		_refresh_effective_pose()
 	var blend := 1.0 if transition_seconds <= 0.0 else 1.0 - exp(-dt / transition_seconds)
+	_curiosity = lerpf(_curiosity, 1.0 if _pose_name == "curious" else 0.0, blend)
 	for key in SHAPES:
 		var v := lerpf(float(_current.get(key, 0.0)), float(_target.get(key, 0.0)), blend)
 		_current[key] = clampf(v, 0.0, 1.0)
@@ -419,3 +460,11 @@ func _apply_weights(auto_blink: float, speech: Dictionary) -> void:
 			# The imported targets represent independent deformations. Dividing all
 			# weights by their sum would suppress blinks, brows and speech together.
 			instance.set_blend_shape_value(int(indices[key]), clampf(value, 0.0, 1.0))
+
+	# Additional skin and hair deformation follows the same effective controls.
+	# Speech retains sole ownership of the mouth while its track is active.
+	if _visual_details_enabled:
+		var curiosity := float(_visual_weights.get("curiosity", _curiosity))
+		var delight := float(_visual_weights.get("delight", raw.get("Happy", 0.0)))
+		var surprise := float(_visual_weights.get("surprise", raw.get("Surprise", 0.0)))
+		_details.apply(curiosity, delight, surprise, bool(speech.get("active", false)))
