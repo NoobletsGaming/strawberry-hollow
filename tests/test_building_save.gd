@@ -262,6 +262,8 @@ func _close() -> void:
 
 func _wipe() -> void:
 	var folder := SAVE.get_base_dir()
+	if not DirAccess.dir_exists_absolute(folder):
+		return
 	for file in DirAccess.get_files_at(folder):
 		if file.begins_with(SAVE.get_file()):
 			DirAccess.remove_absolute(folder.path_join(file))
