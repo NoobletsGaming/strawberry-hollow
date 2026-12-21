@@ -1,0 +1,35 @@
+# Adventures and belongings
+
+Choose a Chibi from the Atlas to resume that Chibi's home adventure. Creating a
+Chibi starts a fresh adventure, even when the name or appearance matches another
+Chibi. Renaming or changing a look keeps the same adventure. Cosmetics travel
+with the Chibi and confer no abilities.
+
+Regions belong to an adventure. Travelling between them keeps the same
+backpack, six shortcuts and equipped gear. Story progress and world unlocks
+belong to the adventure and are shared with the group. Each Chibi has a private
+loadout in each adventure. Visiting a friend restores the belongings that
+friend's adventure holds for the visiting Chibi. Home equipment stays at home.
+
+The Intro garden has a fixed strawberry pickup. Taking it leaves its saved
+quantity in the garden, and the backpack keeps the accepted amount when you
+travel or reopen the adventure.
+
+The following rules guide future content. Natural resources have one shared
+supply in either loot setting. Each resource has its own visible growth cycle.
+The host chooses Shared or Instanced for ordinary treasure and story loot. Shared gives the group one allocation.
+Instanced gives each eligible Chibi an allocation. Once a reward is created or
+first claimed, its mode stays fixed. Changing the setting affects future
+rewards. Previously granted claims cannot be collected again.
+
+For future story content, essential equipment is granted to each eligible Chibi. Optional equipment
+unlocks access to obtain it. Returning players receive simple entitlements and
+a short personal introduction to new mechanics without repeating the group's
+story. A shortcut stays assigned when its count reaches zero. It appears grey
+and cannot be used until replenished. Clearing or replacing it takes priority.
+
+The Gym uses a fresh practice loadout and pickups for each visit. Free access
+to all practice gear is part of the planned equipment rules.
+Practice cannot export items, equipment or adventure XP. The Gym's existing
+simulation is retained. Permanent achievements, personal bests and cosmetic
+rewards remain future work.

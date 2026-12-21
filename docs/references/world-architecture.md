@@ -89,3 +89,35 @@ The project retired the prototype save format without migration. General durable
 - [Activity progression](activity-progression.md) owns completion credit and per-player XP records, including the open co-op credit rule and the historical [Colony Craft balance](../player-skils/colony-craft.md#retired-prototype-balance-evidence).
 - [Actor state machines](actor-state-machines.md) describes current runner motion and expression ownership, plus typed transition defaults for future actor and villager jobs.
 - [Godot signal architecture](../../.agents/skills/godot-master/references/signal-architecture.md) covers signal syntax, lifetimes, and connection details.
+
+## Adventure identity and save ownership
+
+The Atlas wardrobe selector identifies a local appearance record. The
+`AdventureIdentity` autoload maps each selector to a stable, separately
+generated Chibi UUID and home-adventure UUID. Editing a wardrobe record keeps
+that mapping. A new selector gets a new mapping, even with identical looks.
+The app-scope `adventure_identities` record stores version 1 mappings. UUIDs
+are canonical lowercase strings and must be unique across both fields.
+An unreadable or conflicting record cannot be replaced by a fresh mapping.
+
+The active adventure normally resolves to the selected Chibi's home. A LAN
+visit can bind the host's adventure for the session without changing the home
+reference. The connection must resolve the visiting Chibi against the host's
+records before accepting private commands. Display names, appearance and peer
+numbers are never save keys. A local UUID is a recognition key, not proof of
+account ownership. Conflicting identities require rejection and explicit
+resolution. Cross-device recovery and account authentication are future work.
+
+`WorldSession.world_id` remains the authored destination ID, including the
+simulation seed. The save service opens
+`user://worlds/adventures/<adventure UUID>/levels/<destination>/`. The shared
+clock is stored at the adventure root and follows the same adventure across
+regions. Gym practice keeps its existing `worlds/rooftop_gym` simulation and
+legacy clock. Guests never open host save files locally. Existing level-only
+saves and the old app clock remain untouched. Their ownership is ambiguous,
+so no automatic migration assigns them to a Chibi. Version 1 starts fresh
+adventures; any future import needs an explicit owner decision.
+
+See [adventures and belongings](../gameplay/adventure-inventory.md) for the
+player-facing rules and [living world](../../features/living_world/README.md)
+for the session lifetime.

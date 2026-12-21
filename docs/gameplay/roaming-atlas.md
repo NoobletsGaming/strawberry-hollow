@@ -1,6 +1,6 @@
 # Roaming Atlas
 
-Choose **Play** from the title screen to open the Roaming Atlas. Rooftop Gym is selected by default. First Steps Valley and Lake show **Coming soon** and still let you read their postcards. Select a pin to read its postcard, then choose **Play** on an available destination to visit it.
+Choose **Play** from the title screen to open the Roaming Atlas. Select the Chibi portrait to choose, create, or edit a Chibi. Each Chibi resumes their own home adventure. See [adventures and belongings](adventure-inventory.md). Rooftop Gym is selected by default. First Steps Valley and Lake show **Coming soon** and still let you read their postcards. Select a pin to read its postcard, then choose **Play** on an available destination to visit it.
 
 **Character Practice** is an optional solo destination for trying Chibi's basic movement and animations. It opens on the same Atlas route and returns to its postcard when you leave.
 

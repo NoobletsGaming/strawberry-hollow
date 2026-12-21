@@ -7,8 +7,8 @@ extends Node
 ## The clock keeps one ever-increasing count, `world_minutes`. The hour and the
 ## day are derived from it, so time can only move forward. It advances only
 ## while the current scene is a playable level (its root is in the
-## `world_time_level` group) and the game is not paused. It is an app-scope
-## `sh_save` record (`world_clock`), written at every `SaveHub` moment. The
+## `world_time_level` group) and the game is not paused. The `world_clock`
+## record follows the active adventure. Practice uses the legacy app record. The
 ## world waits while the game is closed: loading restores the saved count with
 ## no catch-up for time away.
 
@@ -33,8 +33,9 @@ const SYNC_INTERVAL := 2.0
 const SNAP_THRESHOLD_HOURS := 0.02
 
 const SaveHubScript := preload("res://addons/sh_save/save_hub.gd")
+const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
 
-## The clock's record in the app scope: the count, the moon and the day length.
+## The clock record: the count, the moon and the day length.
 class ClockSave extends SaveParticipant:
 	var clock: Node
 
@@ -117,6 +118,9 @@ var presentation_moon_phase: float:
 
 var _sync_elapsed := 0.0
 var _participant := ClockSave.new(self)
+var _adventure_scope: SaveScope
+var _bound_adventure := ""
+var _guest_bound := false
 ## True while this game shows a LAN host's clock instead of its own.
 var _following_host := false
 var _presentation_offset_hours := 0.0
@@ -132,12 +136,55 @@ var _presentation_multiplayer_active := false
 
 func _ready() -> void:
 	load_saved()
+	var hub := get_node_or_null(^"/root/SaveHub") as SaveHubScript
+	if hub != null:
+		hub.moment.connect(_on_save_moment)
 
 
 func _exit_tree() -> void:
 	save()
 	if _participant.scope() != null:
 		_participant.scope().unregister(_participant, false)
+	if _adventure_scope != null:
+		_adventure_scope.close()
+		_adventure_scope = null
+
+
+## Switch the clock with the adventure. An empty ID uses the legacy app clock
+## for practice. Guests hold a transient clock and never open a local record.
+func bind_adventure(id: String, guest := false) -> void:
+	if not id.is_empty() and not WorldFormat.is_canonical_uuid(id):
+		guest = true
+		id = ""
+	if id == _bound_adventure and guest == _guest_bound:
+		return
+	if not _guest_bound and not _following_host and not _is_lan_guest():
+		save()
+	if _participant.scope() != null:
+		_participant.scope().unregister(_participant, false)
+	if _adventure_scope != null:
+		_adventure_scope.close()
+		_adventure_scope = null
+	_bound_adventure = id
+	_guest_bound = guest
+	_following_host = false
+	running = true
+	if guest:
+		_apply_data(null)
+		return
+	if not id.is_empty():
+		var hub := get_node_or_null(^"/root/SaveHub") as SaveHubScript
+		var worlds_dir := hub.worlds_dir if hub != null else "user://worlds"
+		_adventure_scope = SaveScope.new(worlds_dir.path_join("adventures").path_join(id))
+		_adventure_scope.register(_participant)
+	else:
+		load_saved()
+	reset_presentation_overrides()
+
+
+func _on_save_moment(_reason: StringName) -> void:
+	if _adventure_scope != null:
+		save()
 
 
 func _process(delta: float) -> void:
@@ -286,7 +333,7 @@ func _emit_presentation_changed() -> void:
 
 ## Writes the count if it changed. A LAN guest never saves the host's time.
 func save() -> bool:
-	if _following_host or _is_lan_guest():
+	if _guest_bound or _following_host or _is_lan_guest():
 		return false
 	if _participant.scope() == null:
 		load_saved()
@@ -299,6 +346,8 @@ func save() -> bool:
 ## Restores the saved count (registering the record the first time). With no
 ## usable save, the world starts fresh.
 func load_saved() -> SaveLoad.Result:
+	if _guest_bound:
+		return SaveLoad.Result.NO_AUTHORITY
 	if _participant.scope() != null:
 		return _participant.scope().reload(_participant)
 	var hub := get_node_or_null(^"/root/SaveHub") as SaveHubScript if is_inside_tree() else null

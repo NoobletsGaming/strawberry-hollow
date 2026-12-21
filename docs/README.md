@@ -41,6 +41,7 @@ Change the owning page when a mechanic changes. Cross-link related rules and upd
 [Rooftop Gym map and waypoints](gameplay/rooftop-gym-map.md) covers inspecting the roof and travelling to a practice area.
 
 [Roaming Atlas](gameplay/roaming-atlas.md) describes zooming, panning, and choosing a destination.
+[Adventures and belongings](gameplay/adventure-inventory.md) describes character identity, travel, loot and practice rules.
 
 [Chibi's bedroom and garden](gameplay/intro-home.md) covers the intro home and its arranging view.
 

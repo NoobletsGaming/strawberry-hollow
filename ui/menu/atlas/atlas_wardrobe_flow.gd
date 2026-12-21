@@ -46,6 +46,10 @@ func _choose_character(id: String) -> void:
 	if not _settings.select_chibi(id):
 		_character_picker.show_error("Could not select this Chibi. Try again.")
 		return
+	var identity := get_node_or_null(^"/root/AdventureIdentity")
+	if identity != null and not identity.select_character(id):
+		_character_picker.show_error("Could not open this adventure. Try again.")
+		return
 	Wardrobe.session_preset = id
 	character_changed.emit()
 	_dismiss()
@@ -73,6 +77,10 @@ func _apply_character_draft(draft: Dictionary) -> void:
 		_character_editor.show_error("Could not save this Chibi. Try again.")
 		return
 	var id := str(saved["id"])
+	var identity := get_node_or_null(^"/root/AdventureIdentity")
+	if identity != null and not identity.select_character(id):
+		_character_editor.show_error("Could not open this adventure. Try again.")
+		return
 	Wardrobe.session_preset = id
 	character_changed.emit()
 	_return_to_character_picker(id)
