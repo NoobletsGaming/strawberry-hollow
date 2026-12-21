@@ -20,6 +20,9 @@ class UndoBridge:
 	func _ready() -> void:
 		add_child(ui)
 
+	func _exit_tree() -> void:
+		history.free()
+
 	func create_undo_action(action_name: String) -> void:
 		history.create_action(action_name)
 
