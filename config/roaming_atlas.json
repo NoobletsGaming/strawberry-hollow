@@ -25,9 +25,10 @@
 	  "sticker": "res://ui/menu/art/atlas/postcards/intro.png",
 	  "title": "Change can be scary...",
 	  "tagline": "...but it doesn't always have to be.",
-	  "description": "Revisit the summer Chibi moved to the village.",
+	  "description": "Ride into Strawberry Hollow with Chibi on moving day.",
 	  "enabled": true,
-	  "scene": "res://levels/intro_home/intro_home.tscn"
+	  "scene": "res://levels/act_i/opening.tscn",
+	  "solo": true
 	},
 	{
 	  "id": "rooftop_gym",

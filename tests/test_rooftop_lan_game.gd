@@ -100,8 +100,8 @@ func _run_host() -> void:
 	_check(await _until(func() -> bool: return _session_shows("Rooftop Gym", HOST_NAME)),
 		"Once open to LAN, the Session page lists the local host")
 	await _capture("host-open-to-lan")
-	_check(_visible_button(current_scene, "ChangeRegionButton"),
-		"Change Region offers Intro Home and Rooftop Gym")
+	_check(not _visible_button(current_scene, "ChangeRegionButton"),
+		"Production has no second LAN region while Intro is solo")
 	OS.set_environment(CATALOG_ENV, TEST_CATALOG)
 	var lan_session := current_scene.find_child("LanSession", true, false)
 	if lan_session != null:

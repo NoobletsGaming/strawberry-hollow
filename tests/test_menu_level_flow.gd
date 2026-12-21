@@ -18,7 +18,7 @@ const ROOFTOP_MAP_LABELS := {
 }
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
-const INTRO_SCENE_PATH := "res://levels/intro_home/intro_home.tscn"
+const INTRO_SCENE_PATH := "res://levels/act_i/opening.tscn"
 const ROOFTOP_SCENE_PATH := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 const SCENE_LOAD_TIMEOUT_MSEC := 60000
 const SettingsStore := preload("res://settings/game_settings.gd")
@@ -186,7 +186,7 @@ func _run() -> void:
 	if not _check_postcard_copy(postcard, "Change can be scary...", "...but it doesn't always have to be."):
 		return
 	var intro_join := postcard.get_node_or_null("JoinByIPButton") as Button
-	if not _check(not launch_button.disabled and intro_join != null and intro_join.visible, "Intro should offer Play and Join by IP."):
+	if not _check(not launch_button.disabled and intro_join != null and not intro_join.visible, "Intro should offer solo Play."):
 		return
 	var lake_selected := await _select_pin(atlas, map_viewport, postcard, launch_button, &"lake", lake_pin, main_menu, touch_input)
 	if not lake_selected:
@@ -214,7 +214,7 @@ func _run() -> void:
 	var rooftop_join := postcard.get_node_or_null("JoinByIPButton") as BaseButton
 	if not _check(rooftop_join != null and rooftop_join.visible, "Rooftop Gym should offer Join by IP."):
 		return
-	# Launch the solo Intro home through its postcard and exercise a fresh title entry.
+	# Launch the solo Act I opening through its postcard.
 	if not await _select_pin(atlas, map_viewport, postcard, launch_button, &"intro", intro_pin, main_menu, touch_input):
 		return
 	if not await _check_atlas_launch_failure_recovery(main_menu, atlas, postcard, launch_button):
@@ -239,7 +239,7 @@ func _run() -> void:
 			break
 	if not await _wait_for_scene(INTRO_SCENE_PATH):
 		scene_changed.disconnect(on_launch_scene_changed)
-		_fail("Intro Play should launch the solo home level.")
+		_fail("Intro Play should launch the Act I opening.")
 		return
 	for _frame in range(180):
 		if root.get_node_or_null("AtlasCloudTransition") == null \
@@ -259,10 +259,48 @@ func _run() -> void:
 	if not _check(not is_instance_valid(main_menu) or not main_menu.is_inside_tree(),
 		"A successful launch should free the old title and atlas scene tree."):
 		return
-	if change_scene_to_file(TITLE_SCENE_PATH) != OK:
-		_fail("Could not reenter the title after the Intro route.")
+	if not _check_intro_ride(current_scene):
 		return
-	await scene_changed
+	if not await _exit_intro(touch_input):
+		return
+	var returned_atlas := current_scene.get_node_or_null("AtlasPreview") as Control
+	if not _check(returned_atlas != null and returned_atlas.is_visible_in_tree()
+			and StringName(returned_atlas.get("selected_destination_id")) == &"intro",
+			"Leaving the ride should restore the Intro postcard."):
+		return
+	var returned_postcard := returned_atlas.get_node_or_null("DesignCanvas/Postcard") as Control
+	var returned_play := returned_postcard.get_node_or_null("LaunchButton") as BaseButton if returned_postcard != null else null
+	if not _check(returned_play != null and not returned_play.disabled, "Intro should remain playable after returning."):
+		return
+	_click(_center(returned_play), touch_input)
+	if not await _wait_for_scene(INTRO_SCENE_PATH):
+		_fail("Intro should launch again after leaving the ride.")
+		return
+	# The replay also uses the cloud transition. Wait for its reveal before
+	# advancing the story so the house is visible to graphical captures.
+	var reveal_deadline := Time.get_ticks_msec() + SCENE_LOAD_TIMEOUT_MSEC
+	while (root.get_node_or_null("AtlasCloudTransition") != null
+			or root.get_node_or_null("TransitionRevealOwner") != null) 			and Time.get_ticks_msec() < reveal_deadline:
+		await process_frame
+	if not _check(root.get_node_or_null("AtlasCloudTransition") == null
+			and root.get_node_or_null("TransitionRevealOwner") == null,
+			"The replay cloud cover and reveal owner should be freed before advancing."):
+		return
+	if not _check_intro_ride(current_scene):
+		return
+	# Advance the actual scene's story clock to verify the same exit inside.
+	current_scene.call("advance", 120.0)
+	if not _check(StringName(current_scene.get("phase")) == &"inside", "Act I should reach the house interior."):
+		return
+	if not await _exit_intro(touch_input):
+		return
+	returned_atlas = current_scene.get_node_or_null("AtlasPreview") as Control
+	if not _check(returned_atlas != null and returned_atlas.is_visible_in_tree()
+			and StringName(returned_atlas.get("selected_destination_id")) == &"intro",
+			"Leaving the house should restore the Intro postcard."):
+		return
+	_gamepad_button(JOY_BUTTON_B)
+	await create_timer(0.5).timeout
 	main_menu = current_scene
 	play = main_menu.get_node("ArtworkCanvas/TitleControls/PlayButton")
 	_click(_center(play), touch_input)
@@ -330,7 +368,7 @@ func _run() -> void:
 		_fail("Return to Atlas should return to the title.")
 		return
 	await create_timer(0.5).timeout
-	var returned_atlas := current_scene.get_node_or_null("AtlasPreview") as Control
+	returned_atlas = current_scene.get_node_or_null("AtlasPreview") as Control
 	if not _check(returned_atlas != null and returned_atlas.is_visible_in_tree()
 			and StringName(returned_atlas.get("selected_destination_id")) == &"rooftop_gym",
 			"Returning from Adaptive restores the Rooftop Atlas selection."):
@@ -1830,6 +1868,46 @@ func _gamepad_axis(axis: int, value: float) -> void:
 	release.axis = axis
 	release.axis_value = 0.0
 	root.push_input(release)
+
+
+func _check_intro_ride(scene: Node) -> bool:
+	if not _check(scene != null and scene.has_method("advance") and scene.get_script() != null,
+			"Intro should load its opening controller."):
+		return false
+	if not _check(scene.get("phase") == &"ride",
+			"Intro should begin with the Act I ride."):
+		return false
+	var ride := scene.get_node_or_null("Ride")
+	var camera := scene.get_node_or_null("Ride/Vehicle/Camera") as Camera3D
+	if not _check(ride != null and camera != null and root.get_camera_3d() == camera,
+			"The real backseat camera should be active during the ride."):
+		return false
+	scene.set("automatic", false)
+	var before := float(ride.get("elapsed"))
+	scene.call("advance", 0.5)
+	return _check(float(ride.get("elapsed")) > before and StringName(scene.get("phase")) == &"ride",
+		"The backseat ride should advance its own route clock.")
+
+
+func _exit_intro(touch_input: bool) -> bool:
+	if touch_input:
+		var button := current_scene.get_node_or_null("Overlay/ReturnToAtlas") as Control
+		if not _check(button != null and button.is_visible_in_tree(),
+				"Act I should provide a visible touch return control."):
+			return false
+		_click(_center(button), true)
+	else:
+		for pressed in [true, false]:
+			var key := InputEventKey.new()
+			key.keycode = KEY_ESCAPE
+			key.physical_keycode = KEY_ESCAPE
+			key.pressed = pressed
+			root.push_input(key, true)
+	if not await _wait_for_scene(TITLE_SCENE_PATH):
+		_fail("The Act I return control should reopen the title and Atlas.")
+		return false
+	await create_timer(0.5).timeout
+	return true
 
 
 ## Waits by the clock, not by frames: headless frames are almost instant, and a
