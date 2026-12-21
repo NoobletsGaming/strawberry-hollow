@@ -2,9 +2,10 @@ extends Node3D
 ## Optional, local performances after the family leaves. Movement always wins.
 
 const REMOTE := Vector3(-3.18, 0, -4.72)
-const REMOTE_REST := Vector3(-2.98, 0.76, -4.27)
-const ORIGINAL_REMOTE := Vector3(-2.6, 0.78, -3.55)
-const TELEVISION := Vector3(-4.67, 1.25, -3.25)
+const REMOTE_REST := Vector3(-2.85, 0.782, -4.30)
+const TELEVISION := Vector3(-4.27, 1.00, -3.365)
+const REMOTE_MODEL := preload("res://features/houses/family_house/details/remote.glb")
+const PLUG_MODEL := preload("res://features/houses/family_house/details/plug.glb")
 const BEDROOM := Vector3(3.05, 3.0, -1.55)
 const SIT_SECONDS := 8.0
 const REMOTE_SECONDS := 4.8
@@ -51,20 +52,13 @@ func setup(opening: Node) -> void:
 			pose.name = "QuietPose"
 			pose.source = self
 			rig.add_child(pose)
-	# Replace the simple blockout remote with the same object in both states.
-	var rooms := opening.get_node_or_null("Survey/House/CommonRooms")
-	if rooms:
-		for child in rooms.get_children():
-			if child is MeshInstance3D and child.global_position.distance_to(ORIGINAL_REMOTE) < 0.04:
-				child.hide()
-	_remote = Node3D.new()
+	_remote = REMOTE_MODEL.instantiate() as Node3D
 	_remote.name = "Remote"
 	add_child(_remote)
-	_box(_remote, Vector3.ZERO, Vector3(0.12, 0.04, 0.28), Color("393c38"))
-	_box(_remote, Vector3(0, 0.024, -0.075), Vector3(0.045, 0.012, 0.045), Color("c56c73"))
-	for z in [-0.015, 0.035, 0.085]:
-		_box(_remote, Vector3(0, 0.024, z), Vector3(0.07, 0.012, 0.023), Color("a4ad86"))
-	_build_plug()
+	_plug = PLUG_MODEL.instantiate() as Node3D
+	_plug.name = "DisconnectedTelevisionCord"
+	add_child(_plug)
+	_plug.position = Vector3(-4.55, 0.65, -3.25)
 	_build_reflection()
 	_curtain = opening.get_node_or_null("Survey/House/EastCurtain") as Node3D
 	if _curtain:
@@ -338,55 +332,15 @@ func _aim(rig: Skeleton3D, end: int, target: Vector3, weight: float) -> void:
 		rig.set_bone_pose_rotation(bone, rig.get_bone_pose_rotation(bone) * Quaternion.IDENTITY.slerp(correction, weight * 0.85))
 
 
-func _box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
-	var item := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	item.mesh = mesh
-	item.material_override = mat
-	parent.add_child(item)
-	item.position = pos
-	return item
-
-
-func _build_plug() -> void:
-	# The cord ends short of the socket on the side of the television.
-	_plug = Node3D.new()
-	_plug.name = "DisconnectedTelevisionCord"
-	add_child(_plug)
-	var points := [Vector3(-4.86, 1.0, -3.7), Vector3(-4.60, 0.72, -3.4),
-		Vector3(-4.58, 0.26, -2.95), Vector3(-4.59, 0.38, -2.65)]
-	for i in points.size() - 1:
-		var a: Vector3 = points[i]
-		var b: Vector3 = points[i + 1]
-		var segment := MeshInstance3D.new()
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.012
-		mesh.bottom_radius = 0.012
-		mesh.height = a.distance_to(b)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color("393c38")
-		segment.mesh = mesh
-		segment.material_override = mat
-		_plug.add_child(segment)
-		segment.position = (a + b) * 0.5
-		segment.basis = Basis(Quaternion(Vector3.UP, (b - a).normalized()))
-	_box(_plug, points.back(), Vector3(0.075, 0.075, 0.11), Color("393c38"))
-	for x in [-4.61, -4.57]:
-		_box(_plug, Vector3(x, 0.38, -2.575), Vector3(0.012, 0.025, 0.055), Color("c89b49"))
-
-
 func _build_reflection() -> void:
 	_reflection = Node3D.new()
 	_reflection.name = "ScreenReflection"
 	add_child(_reflection)
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.14, 0.19, 0.18, 0.24)
-	for shape in [[Vector3(-4.65, 1.37, -3.25), Vector3(0.012, 0.22, 0.22)],
-		[Vector3(-4.65, 1.17, -3.25), Vector3(0.012, 0.18, 0.43)]]:
+	mat.albedo_color = Color(0.32, 0.37, 0.31, 0.16)
+	for shape in [[Vector3(-4.271, 1.09, -3.365), Vector3(0.002, 0.22, 0.18)],
+		[Vector3(-4.271, 0.95, -3.365), Vector3(0.002, 0.18, 0.36)]]:
 		var item := MeshInstance3D.new()
 		var mesh := SphereMesh.new()
 		mesh.radius = 0.5
