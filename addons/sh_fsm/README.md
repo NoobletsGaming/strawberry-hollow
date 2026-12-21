@@ -159,24 +159,24 @@ determinism guarantee.
 The timed gate shows a refused request and caller-controlled deadlines.
 
 ```sh
-godot --headless --path . --script res://tests/sh_fsm/examples/timed_gate.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://addons/sh_fsm/tests/examples/timed_gate.gd
 ```
 
 The two workers share a graph and handle typed orders independently.
 
 ```sh
-godot --headless --path . --script res://tests/sh_fsm/examples/two_workers.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://addons/sh_fsm/tests/examples/two_workers.gd
 ```
 
 The benchmark compares dispatch and time advancement with history disabled
 and with a capacity of 64 records.
 
 ```sh
-godot --headless --path . --script res://tests/sh_fsm/benchmark_fsm.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://addons/sh_fsm/tests/benchmark_fsm.gd
 ```
 
 The examples print ordered outcomes for repeatable comparison. To run them
-in a clean project, copy `tests/sh_fsm/examples/` alongside the addon and
+in a clean project, copy `addons/sh_fsm/tests/examples/` alongside the addon and
 scan the project with `godot --headless --editor --import --path .`.
 
 ## Verification and dependencies
@@ -191,7 +191,7 @@ Run the standalone portability proof for a fresh import of the addon and
 examples plus a boundary scanner negative control.
 
 ```sh
-godot --headless --path . --script res://tests/sh_fsm/test_sh_fsm_portability.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only addons/sh_fsm/tests/test_sh_fsm_portability.gd
 ```
 
 The core uses Godot built-ins and scripts under `addons/sh_fsm/`. It does not
@@ -231,4 +231,4 @@ rejection.
 The public scripts are under `addons/sh_fsm/`. There are no saved records or
 plugin settings. The addon writes no files at runtime. Godot scan metadata is
 maintained by the engine. Checks, examples, and the benchmark are under
-`tests/sh_fsm/` and add no runtime dependencies.
+`addons/sh_fsm/tests/` and add no runtime dependencies.

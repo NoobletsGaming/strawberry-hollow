@@ -101,20 +101,20 @@ The runnable example demonstrates an allowed asynchronous command and a
 permission denial:
 
 ```sh
-godot --headless --path <clean-project> --script res://tests/sh_console/examples/basic_console.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://addons/sh_console/tests/examples/basic_console.gd
 ```
 
 The standalone suite and portability check run from the Strawberry Hollow
 project root:
 
 ```sh
-godot --headless --path . --script res://tests/test_sh_console.gd
-godot --headless --path . --script res://tests/sh_console/test_sh_console_portability.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only addons/sh_console/tests/test_sh_console.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only addons/sh_console/tests/test_sh_console_portability.gd
 ```
 
 The portability check copies only the addon and its tests into clean temporary
 Godot projects, imports them, runs the example and boundary check, and removes
-the temporary projects. `tests/sh_console/test_sh_console_boundary.gd` scans
+the temporary projects. `addons/sh_console/tests/test_sh_console_boundary.gd` scans
 addon scripts for game code and paths outside the addon.
 
 ## Files and runtime behavior
@@ -124,4 +124,4 @@ Public runtime scripts and the optional packed panel scene live under
 resources, or external services. It writes no runtime files. Godot may create
 its normal project scan cache. Commands, callback context, and result history
 remain in memory for the lifetime of the registry. Tests and the runnable
-example live under `tests/sh_console/`.
+example live under `addons/sh_console/tests/`.

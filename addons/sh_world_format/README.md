@@ -334,12 +334,12 @@ reproducible.
 
 ## Standalone example and tests
 
-The example at `tests/sh_world_format/examples/round_trip.gd` runs using only
+The example at `addons/sh_world_format/tests/examples/round_trip.gd` runs using only
 this addon. From the game repository root:
 
 ```sh
-godot --headless --path . --script res://tests/sh_world_format/examples/round_trip.gd
-godot --headless --path . --script res://tests/sh_world_format/test_world_format.gd
-godot --headless --path . --script res://tests/sh_world_format/test_world_format_boundary.gd
-godot --headless --path . --script res://tests/sh_world_format/test_world_format_portability.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://addons/sh_world_format/tests/examples/round_trip.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only addons/sh_world_format/tests/test_world_format.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only addons/sh_world_format/tests/test_world_format_boundary.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only addons/sh_world_format/tests/test_world_format_portability.gd
 ```

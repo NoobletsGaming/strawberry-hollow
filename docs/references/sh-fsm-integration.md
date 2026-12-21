@@ -33,7 +33,7 @@ func _on_transitioned(result: ShFsmResult) -> void:
 		publish_accepted_mode(result.target)
 ```
 
-For current ownership rules, see [actor state machines](actor-state-machines.md) and [world architecture](world-architecture.md). See the full public surface in the [addon README](../../addons/sh_fsm/README.md), the [timed gate](../../tests/sh_fsm/examples/timed_gate.gd), and the [typed worker orders](../../tests/sh_fsm/examples/two_workers.gd).
+For current ownership rules, see [actor state machines](actor-state-machines.md) and [world architecture](world-architecture.md). See the full public surface in the [addon README](../../addons/sh_fsm/README.md), the [timed gate](../../addons/sh_fsm/tests/examples/timed_gate.gd), and the [typed worker orders](../../addons/sh_fsm/tests/examples/two_workers.gd).
 
 ## Runtime dependency manifest
 
@@ -42,7 +42,7 @@ For current ownership rules, see [actor state machines](actor-state-machines.md)
 | Builder and shared graph | `addons/sh_fsm/sh_fsm_builder.gd`, `addons/sh_fsm/sh_fsm_definition.gd` | Validate stable IDs and hold read-only indexed rules |
 | Per-owner runtime | `addons/sh_fsm/sh_fsm_machine.gd`, `addons/sh_fsm/sh_fsm_hooks.gd` | Hold live state and time, run guards and effects, emit results |
 | Value types | `addons/sh_fsm/types/sh_fsm_state_id.gd`, `addons/sh_fsm/types/sh_fsm_event_id.gd`, `addons/sh_fsm/types/sh_fsm_event.gd`, `addons/sh_fsm/types/sh_fsm_transition.gd`, `addons/sh_fsm/types/sh_fsm_build_result.gd`, `addons/sh_fsm/types/sh_fsm_decision.gd`, `addons/sh_fsm/types/sh_fsm_result.gd`, `addons/sh_fsm/types/sh_fsm_snapshot.gd` | Carry typed IDs, requests, rules, decisions, and read views |
-| Verification only | `tests/sh_fsm/` | Tests, isolated examples, benchmark, and portability harness |
+| Verification only | `addons/sh_fsm/tests/` | Tests, isolated examples, benchmark, and portability harness |
 
 `sh_fsm` uses Godot core GDScript and `RefCounted`. It has no game class or autoload dependencies, scene processing, plugin registration, project setting, resource file, or runtime write. Godot discovers the `class_name` scripts when it scans the project. Copy the complete `addons/sh_fsm/` directory to install it.
 
@@ -70,7 +70,7 @@ Run the focused suite and independent project harness.
 
 ```sh
 godot --headless --path . --script res://tests/run_all.gd -- --filter sh_fsm
-godot --headless --path . --script res://tests/run_all.gd -- --only tests/sh_fsm/test_sh_fsm_portability.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only addons/sh_fsm/tests/test_sh_fsm_portability.gd
 ```
 
 The portability harness creates a disposable minimal project outside the checkout, copies the addon and examples, imports it, runs both examples and the boundary check, then seeds a forbidden `WorldClock` dependency in another disposable copy and requires the scanner to reject it.
@@ -78,9 +78,9 @@ The portability harness creates a disposable minimal project outside the checkou
 Run the examples and benchmark through the throwaway-profile launcher when changing the API.
 
 ```sh
-godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_fsm/examples/timed_gate.gd
-godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_fsm/examples/two_workers.gd
-godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://tests/sh_fsm/benchmark_fsm.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://addons/sh_fsm/tests/examples/timed_gate.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://addons/sh_fsm/tests/examples/two_workers.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://addons/sh_fsm/tests/benchmark_fsm.gd
 ```
 
 The benchmark uses repeated warm trials and has no performance threshold. Record hardware, engine, settings, results, and remaining review decisions on [issue #137](https://github.com/NoobletsGaming/strawberry-hollow/issues/137). The normal menu and level flow check is a smoke check and does not establish movement parity.

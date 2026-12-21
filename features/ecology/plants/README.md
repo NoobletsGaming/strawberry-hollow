@@ -42,4 +42,4 @@ The rules use no random numbers.
 
 ## Tests
 
-`tests/ecology/test_plant_rules.gd` covers the rules, and `tests/ecology/test_plant_catch_up.gd` covers catch-up and the keep-check. `tests/sh_sim/test_sim_columns.gd` covers the storage. `tests/ecology/bench_plant_rules.gd` times them and is not part of the test run.
+`tests/ecology/test_plant_rules.gd` covers the rules, and `tests/ecology/test_plant_catch_up.gd` covers catch-up and the keep-check. `addons/sh_sim/tests/test_sim_columns.gd` covers the storage. `tests/ecology/bench_plant_rules.gd` times them and is not part of the test run.

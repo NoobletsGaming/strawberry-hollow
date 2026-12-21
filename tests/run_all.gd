@@ -1,6 +1,6 @@
 extends SceneTree
 ## Runs every test script in its own Godot process and reports one result.
-## Finds test_*.gd in res://tests/ and its subfolders (not fixtures/).
+## Finds test_*.gd in tests/ and each addons/sh_*/tests/ directory.
 ##
 ## godot --headless --path . --script res://tests/run_all.gd [-- options]
 ##
@@ -11,7 +11,9 @@ extends SceneTree
 ##                    second `--` go to the test.
 ##   --filter <text>  Only run tests whose path contains <text>.
 ##   --diagnostics    Run only the opt-in animation diagnostics.
-##   --all            Run release tests and diagnostics.
+##   --addons         Run all first-party addon tests only.
+##   --base <sha>     Compare against this ancestor for addon selection.
+##   --all            Run game tests, all addon tests and diagnostics.
 ##                    Explicit --only and --filter also include diagnostics.
 ##   --jobs <n>       Run up to <n> tests at once. The default is the number of
 ##                    CPU cores minus two, at most 6. Use 1 to run one at a time.
@@ -31,6 +33,7 @@ extends SceneTree
 
 const UserDirSandbox := preload("res://tools/sandbox/user_dir_sandbox.gd")
 const TESTS_DIR := "res://tests/"
+const ADDONS_DIR := "res://addons/"
 const CONFIG_PATH := "res://tests/run_all.json"
 const DEFAULT_TIMEOUT_SEC := 300.0
 ## Six at once took the full run from about 24 minutes to under 5 on an Apple M1
@@ -57,6 +60,9 @@ var _keep := false
 var _list_only := false
 var _diagnostics_only := false
 var _all := false
+var _addons_only := false
+var _base := ""
+var _addon_dependencies: Dictionary = {}
 var _diagnostics: Dictionary = {}
 var _selection_error := false
 var _known_failures: Dictionary = {}
@@ -106,6 +112,15 @@ func _parse_args() -> void:
 				_diagnostics_only = true
 			"--all":
 				_all = true
+			"--addons":
+				_addons_only = true
+			"--base":
+				i += 1
+				if i >= args.size() or args[i].begins_with("--"):
+					printerr("run_all: --base requires a commit")
+					_selection_error = true
+					break
+				_base = args[i]
 			"--stream":
 				_stream = true
 			"--":
@@ -119,8 +134,11 @@ func _parse_args() -> void:
 				push_warning("run_all: unknown option %s" % args[i])
 		i += 1
 	var explicit_count := int(_only != "") + int(_filter != "")
-	if int(_diagnostics_only) + int(_all) + explicit_count > 1:
-		printerr("run_all: choose one of --only, --filter, --diagnostics or --all")
+	if int(_diagnostics_only) + int(_all) + int(_addons_only) + explicit_count > 1:
+		printerr("run_all: choose one of --only, --filter, --diagnostics, --addons or --all")
+		_selection_error = true
+	if _base != "" and (_only != "" or _filter != "" or _diagnostics_only or _all or _addons_only):
+		printerr("run_all: --base applies to the default selection")
 		_selection_error = true
 
 
@@ -130,8 +148,19 @@ func _run() -> int:
 	var tests := _discover_tests()
 	if _only == "" and _filter == "" and not _all:
 		var selected := PackedStringArray()
+		var addons := _addon_names()
+		var changed: Dictionary = {}
+		if not _diagnostics_only and not _addons_only:
+			changed = _changed_addons(addons)
 		for path in tests:
-			if _diagnostics.has(path) == _diagnostics_only:
+			var addon := _test_addon(path)
+			if _diagnostics_only:
+				if _diagnostics.has(path):
+					selected.append(path)
+			elif _addons_only:
+				if addon != "" and not _diagnostics.has(path):
+					selected.append(path)
+			elif not _diagnostics.has(path) and (addon == "" or changed.has(addon)):
 				selected.append(path)
 		tests = selected
 	if tests.is_empty():
@@ -184,7 +213,12 @@ func _load_config() -> bool:
 	if not diagnostic_paths is Array:
 		printerr("run_all: diagnostics must be an array of test paths")
 		return false
-	var discoverable := _test_files(TESTS_DIR)
+	var dependencies: Variant = parsed.get("addon_dependencies", {})
+	if not dependencies is Dictionary:
+		printerr("run_all: addon_dependencies must be an object")
+		return false
+	_addon_dependencies = dependencies
+	var discoverable := _all_test_files()
 	for path: Variant in diagnostic_paths:
 		if not path is String or path not in discoverable or not _is_scene_tree_script(path, 0):
 			printerr("run_all: diagnostics names an undiscoverable test: %s" % str(path))
@@ -207,7 +241,7 @@ func _discover_tests() -> PackedStringArray:
 		found.append(exact)
 		return found
 	var text := _only if _only != "" else _filter
-	for path in _test_files(TESTS_DIR):
+	for path in _all_test_files():
 		if _is_scene_tree_script(path, 0) and (text == "" or path.contains(text)):
 			found.append(path)
 	found.sort()
@@ -223,6 +257,138 @@ func _exact_name_matches(tests: PackedStringArray) -> PackedStringArray:
 		if path.get_file() in names:
 			exact.append(path)
 	return exact if exact.size() == 1 else tests
+
+
+## First-party addon tests live with their addon and remain discoverable by
+## explicit selectors even when their addon is unchanged.
+func _addon_names() -> PackedStringArray:
+	var names := PackedStringArray()
+	for dir in DirAccess.get_directories_at(ADDONS_DIR):
+		if dir.begins_with("sh_"):
+			names.append(dir)
+	names.sort()
+	return names
+
+
+func _all_test_files() -> PackedStringArray:
+	var paths := _test_files(TESTS_DIR)
+	for addon in _addon_names():
+		var dir := ADDONS_DIR + addon + "/tests/"
+		if DirAccess.dir_exists_absolute(dir):
+			paths.append_array(_test_files(dir))
+	return paths
+
+
+func _test_addon(path: String) -> String:
+	if path.begins_with(ADDONS_DIR):
+		return path.trim_prefix(ADDONS_DIR).get_slice("/", 0)
+	return ""
+
+
+func _normalized_root(path: String) -> String:
+	var normalized := path.strip_edges().replace("\\", "/").trim_suffix("/").simplify_path()
+	return normalized.to_lower() if OS.get_name() == "Windows" else normalized
+
+
+func _git(args: PackedStringArray) -> Dictionary:
+	var output: Array = []
+	var command := PackedStringArray(["-C", ProjectSettings.globalize_path("res://"), "-c", "core.quotepath=false"])
+	command.append_array(args)
+	var code := OS.execute("git", command, output, true)
+	return {"ok": code == 0, "text": str(output[0]) if not output.is_empty() else ""}
+
+
+## A failed or ambiguous comparison runs every addon. Include both sides of
+## renames and separately inspect the index and working tree.
+func _changed_addons(addons: PackedStringArray) -> Dictionary:
+	var all := {}
+	for addon in addons:
+		all[addon] = true
+	var root := _git(PackedStringArray(["rev-parse", "--show-toplevel"]))
+	if not root.ok or _normalized_root(str(root.text)) != _normalized_root(ProjectSettings.globalize_path("res://")):
+		print("run_all: Git root unavailable; running all addon tests")
+		return all
+	var base := _base
+	if base == "":
+		var merge_base := _git(PackedStringArray(["merge-base", "HEAD", "origin/main"]))
+		if not merge_base.ok:
+			print("run_all: origin/main unavailable; running all addon tests")
+			return all
+		base = str(merge_base.text).strip_edges()
+	# Accept commit hashes only. Verify ancestry before using the comparison.
+	if base.length() < 7 or base.length() > 64 or not base.is_valid_hex_number(false):
+		print("run_all: invalid base; running all addon tests")
+		return all
+	var verified := _git(PackedStringArray(["rev-parse", "--verify", base + "^{commit}"]))
+	if not verified.ok:
+		print("run_all: missing base; running all addon tests")
+		return all
+	var commit := str(verified.text).strip_edges()
+	if not _git(PackedStringArray(["merge-base", "--is-ancestor", commit, "HEAD"])).ok:
+		print("run_all: base is not an ancestor; running all addon tests")
+		return all
+	var commands: Array = [
+		PackedStringArray(["diff", "--name-only", "--no-renames", commit, "HEAD", "--"]),
+		PackedStringArray(["diff", "--cached", "--name-only", "--no-renames", "HEAD", "--"]),
+		PackedStringArray(["diff", "--name-only", "--no-renames", "--"]),
+		PackedStringArray(["ls-files", "--others", "--exclude-standard", "--"]),
+	]
+	var changed := {}
+	for args: PackedStringArray in commands:
+		var result := _git(args)
+		if not result.ok:
+			print("run_all: Git comparison failed; running all addon tests")
+			return all
+		for line in str(result.text).split("\n", false):
+			var raw := line.trim_suffix("\r")
+			# Git quotes paths containing control characters or backslashes.
+			if raw.begins_with('"') or raw.contains("\\"):
+				return all
+			var path := raw.strip_edges()
+			if path != raw:
+				return all
+			if path.begins_with("addons/"):
+				var addon := path.get_slice("/", 1)
+				if all.has(addon):
+					changed[addon] = true
+				elif addon == "terrain_3d":
+					changed[addon] = true
+				else:
+					# Other vendored addons may affect shared engine behavior.
+					return all
+			elif (path == "project.godot" or path == ".godot-version"
+				or path == ".tool-versions" or path == "tests/run_all.gd"
+				or path == "tests/run_all.gd.uid" or path == "tests/run_all.json"
+				or path == "tests/sandboxed_test.gd" or path == "tests/sandboxed_test.gd.uid"
+				or path.begins_with("tools/sandbox/") or path == "tools/launch.gd"
+				or path == "tools/ci/release.ps1" or path == ".github/workflows/release.yml"):
+				print("run_all: shared input changed (%s); running all addon tests" % path)
+				return all
+			# Other project files belong to the game and are covered by the
+			# always-selected game suite.
+	# A new or removed addon must have its dependencies declared explicitly.
+	if _addon_dependencies.size() != addons.size():
+		print("run_all: incomplete addon dependencies; running all addon tests")
+		return all
+	for addon in addons:
+		if not _addon_dependencies.has(addon):
+			print("run_all: missing dependencies for %s; running all addon tests" % addon)
+			return all
+	# Follow reverse dependencies until no new addon is affected.
+	var progress := true
+	while progress:
+		progress = false
+		for addon: Variant in _addon_dependencies:
+			if not addon is String or not all.has(addon) or not _addon_dependencies[addon] is Array:
+				return all
+			for dependency: Variant in _addon_dependencies[addon]:
+				if not dependency is String or (not all.has(dependency) and dependency != "terrain_3d"):
+					return all
+				if changed.has(dependency) and not changed.has(addon):
+					changed[addon] = true
+					progress = true
+	print("run_all: selected changed addons: %s" % str(changed.keys()))
+	return changed
 
 
 ## Every test_*.gd under <dir>, at any depth. Skips fixtures/ and dot-folders.

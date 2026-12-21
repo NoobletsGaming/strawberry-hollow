@@ -75,7 +75,7 @@ bodies and two actors, checks competing offers, cancellation, reset, re-entry
 and optional pose targets. After importing a clean project, run it with
 
 ```sh
-godot --headless --path . --script res://addons/sh_stations/examples/standalone_stations.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://addons/sh_stations/examples/standalone_stations.gd
 ```
 
 ## Family setup

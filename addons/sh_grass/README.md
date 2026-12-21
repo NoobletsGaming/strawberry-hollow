@@ -139,7 +139,7 @@ Targets Godot 4.7, including the Mobile renderer. Version 0.1.1 adds `configure_
 persistent data format. Future breaking API changes should include a
 version change and migration instructions.
 
-The project runs `tests/sh_grass/test_sh_grass_boundary.gd`,
+The project runs `addons/sh_grass/tests/test_sh_grass_boundary.gd`,
 `test_sh_grass_renderer.gd` and `test_sh_grass_portability.gd` through its
 sandboxed runner:
 

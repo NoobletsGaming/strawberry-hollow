@@ -129,14 +129,14 @@ The self-contained example injects a test tool and exercises preview, apply,
 history reporting, focus, and camera restoration:
 
 ```sh
-godot --headless --path <clean-project> --script res://tests/sh_world_editor/examples/basic_session.gd
+godot --headless --path . --script res://tools/launch.gd -- -- --headless --script res://addons/sh_world_editor/tests/examples/basic_session.gd
 ```
 
 From this repository, run the addon-only portability proof and its isolated
 runtime coverage:
 
 ```sh
-godot --headless --path . --script res://tests/sh_world_editor/test_sh_world_editor_portability.gd
+godot --headless --path . --script res://tests/run_all.gd -- --only addons/sh_world_editor/tests/test_sh_world_editor_portability.gd
 ```
 
 The proof copies only this addon and its example/tests into fresh projects,
@@ -150,4 +150,4 @@ The addon has no file writes, plugin settings, project setting changes, or
 autoloads. Runtime state is scene scoped and in memory. Godot may write normal
 project import metadata. The independent `VERSION` file and all public runtime
 scripts and scenes live under `addons/sh_world_editor/`; its runnable example,
-boundary check, and portability proof live under `tests/sh_world_editor/`.
+boundary check, and portability proof live under `addons/sh_world_editor/tests/`.
