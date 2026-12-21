@@ -58,7 +58,9 @@ func _visits() -> void:
 	sim.scheduler.advance_to(_clock.world_minutes)
 	var at_exit := SimSave.encode(world)
 	await _close(level)
-	var path := WORLDS.path_join(String(WORLD_ID)).path_join("sim.json")
+	var adventure_id := String(root.get_node("AdventureIdentity").adventure_id())
+	var path := WORLDS.path_join("adventures").path_join(adventure_id).path_join(
+		"levels").path_join(String(WORLD_ID)).path_join("sim.json")
 	_check(FileAccess.file_exists(path), "Leaving saves the world as %s" % path)
 	var envelope: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	_check(envelope is Dictionary and envelope.key == "sim" and not FileAccess.get_file_as_string(path).contains("\n\t"),

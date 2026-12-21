@@ -15,18 +15,25 @@ class IdentitySave extends SaveParticipant:
 	func _save_data() -> Dictionary:
 		return {"characters": owner._characters}
 
-	func _load_data(data: Variant, _loaded: SaveLoad) -> void:
-		owner._characters = data.characters.duplicate(true) if data is Dictionary else {}
+	func _load_data(data: Variant, loaded: SaveLoad) -> void:
+		owner._blocked = loaded.result == SaveLoad.Result.UNREADABLE
+		if loaded.result == SaveLoad.Result.BACKUP:
+			var primary: Variant = SaveFile.parse(loaded.path)
+			if primary is Dictionary and typeof(primary.get("version")) in [TYPE_INT, TYPE_FLOAT] \
+					and int(primary.version) > version:
+				owner._blocked = true
+		owner._characters = data.characters.duplicate(true) if data is Dictionary and not owner._blocked else {}
 
 	func _should_write() -> bool:
-		return load_result != SaveLoad.Result.UNREADABLE
+		return not owner._blocked
 
 	func _check(data: Dictionary) -> String:
 		if not data.get("characters") is Dictionary:
 			return "characters must be a dictionary"
 		var ids := {}
 		for selector: Variant in data.characters:
-			if not selector is String or selector.is_empty() or not data.characters[selector] is Dictionary:
+			if not selector is String or selector.is_empty() or selector.length() > 128 \
+					or not data.characters[selector] is Dictionary:
 				return "invalid character selector"
 			var record: Dictionary = data.characters[selector]
 			for field: String in ["chibi_id", "home_adventure_id"]:
@@ -42,6 +49,7 @@ var _participant := IdentitySave.new(self)
 var _selector := ""
 var _guest_adventure := ""
 var _practice := false
+var _blocked := false
 
 
 func _ready() -> void:
@@ -60,7 +68,7 @@ func _exit_tree() -> void:
 
 ## Select a wardrobe entry. A new selector receives a distinct home once.
 func select_character(selector: String) -> bool:
-	if selector.is_empty() or selector.length() > 128:
+	if _blocked or selector.is_empty() or selector.length() > 128:
 		return false
 	if not _characters.has(selector):
 		# Never replace a record that could not be recovered.

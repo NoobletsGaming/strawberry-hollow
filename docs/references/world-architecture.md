@@ -121,3 +121,20 @@ adventures; any future import needs an explicit owner decision.
 See [adventures and belongings](../gameplay/adventure-inventory.md) for the
 player-facing rules and [living world](../../features/living_world/README.md)
 for the session lifetime.
+
+### Recovery and LAN recognition
+
+The adventure inventory record uses one versioned save for the private
+loadouts and shared pickup balances. Version 1 accepts the older three-slot
+shortcut shape and pads it to six. An unknown item or equipment definition
+blocks restoration of that loadout and prevents an overwrite. A readable
+backup may recover a truncated primary. A newer primary prevents a downgrade
+even when an older backup is available. Unreadable primary and backup files
+remain untouched.
+
+The host binds each guest Chibi UUID to the device token hash derived by the
+LAN transport. A device may use multiple Chibis. A conflicting token or the
+host’s own Chibi ID is rejected. The binding is persisted before admission.
+This recognizes the same local device on reconnect. It provides no account
+recovery, cross-device transfer, or proof of identity for a first-time
+unbound UUID.

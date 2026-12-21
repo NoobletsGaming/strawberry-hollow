@@ -108,6 +108,8 @@ func _run() -> void:
 		and pickup.equipment.is_equipped(PlayerEquipment.SNORKEL), "Re-entering Gym starts fresh")
 	gym.queue_free()
 	await process_frame
+	# Let the audio server release the Gym's wind playbacks.
+	await create_timer(0.3).timeout
 	if _failures.is_empty():
 		print("Inventory loadout checks passed")
 	else:

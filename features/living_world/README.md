@@ -126,3 +126,42 @@ balance. Gym pickups remain disposable and its existing simulation save is
 preserved. Production regrowth, story eligibility, catch-up introductions and
 Gym accomplishments are future systems. Their rules are documented in
 [adventures and belongings](../../docs/gameplay/adventure-inventory.md).
+
+## Recovery and identity binding
+
+Version 1 stores inventory and pickup balances together. The save scope checks
+the record before replacement and retains the previous complete file as a
+backup. A truncated primary can load its valid backup. If neither file is
+usable, the record remains read-only. A primary from a newer version also
+blocks writes when an older backup can be read. Unknown item or equipment IDs
+remain in the record; a loadout that cannot be restored is not applied or
+overwritten. The three-slot shortcut snapshot is accepted and padded to six
+when restored. Existing level-only saves remain unassigned.
+
+For LAN admission the host binds the authenticated device token hash to the
+Chibi UUID in the adventure record. One device can use several Chibis. The
+same Chibi cannot be bound to a different token or to the host’s local Chibi.
+The binding is saved before admission. Reconnection uses the stored binding.
+This is local device recognition and has no account recovery or cross-device
+identity transfer. A lost device token needs a future explicit recovery
+workflow. Guests receive their own loadout through the host and cannot write
+the host’s files.
+
+## Loot and growth policy
+
+`AdventureInventoryRecord` exposes the host-owned policy methods
+`set_loot_mode`, `create_reward_loot` and `claim_loot`. Shared is the default.
+An allocation keeps its original mode and eligible recipients once created.
+Changing the host setting affects future allocations. The record keeps the
+claim history and accepted inventory together.
+
+`record_reward` records a story milestone for eligible Chibis.
+`apply_catch_up` grants simple entitlements or queues a personal introduction.
+`complete_introduction` resolves that introduction. `obtain_equipment`
+checks optional access before granting ownership. Story scenes and lessons
+that call these interfaces remain future content.
+
+A pickup may specify a positive regrowth duration. The host stores the harvest
+time and duration and derives `pickup_growth_stage` from the adventure clock.
+A zero duration leaves the pickup exhausted. Production growth art and tuning
+remain future work.

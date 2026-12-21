@@ -56,7 +56,7 @@ The clock is the `world_clock` record of the [`sh_save` addon](../../addons/sh_s
 
 Each simulated level's living world is the world record `sim` (the destination’s `sim.json` in its [adventure save scope](world-architecture.md#adventure-identity-and-save-ownership), see [living world](../../features/living_world/README.md#the-simulations-save)). When a level loads, its world catches up on the clock time since it was saved, which is time the player spent in other levels, up to 7 game days. It runs through the same rules, so it matches having stayed.
 
-In LAN play the host sends its count to guests every two seconds, and a guest snaps to the host's time when it drifts. A guest shows the host's day and time but never saves it. When the session ends, the guest reloads its own saved count, so visiting cannot change a world's age. The clock message is part of LAN protocol version 4.
+In LAN play the host sends its count to guests every two seconds, and a guest snaps to the host's time when it drifts. A guest shows the host's day and time but never saves it. When the session ends, the guest reloads its own saved count, so visiting cannot change a world's age. The clock message is part of LAN protocol version 5.
 
 ## Two-region prototype acceptance
 
