@@ -30,7 +30,7 @@ func prepare(position: Vector3, yaw_radians: float) -> ChibiPlayer:
 	return player
 
 
-func mount(parent: Node3D) -> void:
+func mount(parent: Node3D, destination: String = "") -> void:
 	_root = parent
 	parent.add_child(player)
 	player.set_controls_enabled(false)
@@ -38,6 +38,8 @@ func mount(parent: Node3D) -> void:
 	pickup.name = "PickupAdapter"
 	parent.add_child(pickup)
 	pickup.bind(player.chibi)
+	if not destination.is_empty():
+		pickup.bind_adventure(destination)
 	var carry := ChibiCarryAdapter.new()
 	carry.name = "CarryAdapter"
 	parent.add_child(carry)
@@ -80,6 +82,7 @@ func capture_playtest_state(read_view: RefCounted) -> Dictionary:
 		"velocity": player.chibi.velocity,
 		"inventory": pickup.inventory.snapshot() if is_instance_valid(pickup) else {},
 		"hotbar": pickup.hotbar.snapshot() if is_instance_valid(pickup) else {},
+		"equipment": pickup.equipment.snapshot() if is_instance_valid(pickup) else {},
 	}
 
 
@@ -102,6 +105,9 @@ func restore_playtest_state(state: Dictionary) -> bool:
 			pickup.inventory.restore_snapshot(inventory)
 		if hotbar is Dictionary:
 			pickup.hotbar.restore_snapshot(hotbar, pickup.inventory)
+		var equipment: Variant = state.get("equipment")
+		if equipment is Dictionary:
+			pickup.equipment.restore_snapshot(equipment)
 	return true
 
 

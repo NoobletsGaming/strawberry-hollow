@@ -8,10 +8,17 @@ signal pickup_rejected(reason: String)
 signal item_picked_up(item_id: StringName, accepted_count: int)
 
 const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
+const WorldFormat := preload("res://addons/sh_world_format/world_format.gd")
 
 var inventory: PlayerInventory
 var hotbar: PlayerHotbar
+var equipment: PlayerEquipment
 var controls_enabled := true
+var adventure_record: AdventureInventoryRecord
+var _adventure_scope: SaveScope
+var _destination := ""
+var _adventure_required := false
+var _seen_practice_items: Dictionary = {}
 
 var _character: ShCharacter3D
 var _bound := false
@@ -23,7 +30,8 @@ var _available_name := ""
 func bind(
 	character: ShCharacter3D,
 	player_inventory: PlayerInventory = null,
-	player_hotbar: PlayerHotbar = null
+	player_hotbar: PlayerHotbar = null,
+	player_equipment: PlayerEquipment = null
 ) -> bool:
 	unbind()
 	if not is_instance_valid(character):
@@ -31,6 +39,7 @@ func bind(
 	_character = character
 	inventory = player_inventory if player_inventory != null else PlayerInventory.new()
 	hotbar = player_hotbar if player_hotbar != null else PlayerHotbar.new()
+	equipment = player_equipment if player_equipment != null else PlayerEquipment.new()
 	hotbar.bind_inventory(inventory)
 	_bound = true
 	set_physics_process(true)
@@ -39,11 +48,53 @@ func bind(
 
 
 func unbind() -> void:
+	if adventure_record != null:
+		adventure_record.unbind_player()
+		adventure_record = null
+	if _adventure_scope != null:
+		_adventure_scope.close()
+		_adventure_scope = null
+	_destination = ""
+	_adventure_required = false
+	_seen_practice_items.clear()
 	_bound = false
 	_character = null
 	_publish_availability(false, null, "")
 	set_physics_process(false)
 	set_process_unhandled_input(false)
+
+
+## Bind the active adventure before exposing its inventory to HUD or Gear.
+## Practice callers leave this unbound and retain their fresh local state.
+func bind_adventure(destination: String, authority: bool = true) -> bool:
+	_adventure_required = true
+	if not _bound or not is_inside_tree() or destination.is_empty() or _adventure_scope != null:
+		return false
+	var identity := get_node_or_null(^"/root/AdventureIdentity")
+	if identity == null:
+		return false
+	var adventure_id := str(identity.call("adventure_id"))
+	var chibi_id := str(identity.call("chibi_id"))
+	if not WorldFormat.is_canonical_uuid(adventure_id) or not WorldFormat.is_canonical_uuid(chibi_id):
+		return false
+	var hub := get_node_or_null(^"/root/SaveHub")
+	if hub == null:
+		return false
+	var worlds_dir := String(hub.get("worlds_dir"))
+	_adventure_scope = SaveScope.new(worlds_dir.path_join("adventures").path_join(adventure_id), authority)
+	adventure_record = AdventureInventoryRecord.new()
+	if not _adventure_scope.register(adventure_record) \
+			or not adventure_record.bind_player(chibi_id, inventory, hotbar, equipment):
+		_adventure_scope.unregister(adventure_record, false)
+		_adventure_scope.close()
+		_adventure_scope = null
+		adventure_record = null
+		return false
+	_destination = destination
+	for node in get_tree().get_nodes_in_group(PickupItem.GROUP):
+		if get_parent().is_ancestor_of(node) and node is PickupItem and not (node as PickupItem).placement_id.is_empty():
+			(node as PickupItem).bind_inventory_record(adventure_record, destination)
+	return true
 
 
 func is_bound() -> bool:
@@ -109,6 +160,8 @@ func find_nearest_reachable_pickup() -> PickupItem:
 		var pickup := node as PickupItem
 		if not is_instance_valid(pickup) or pickup.item_definition == null:
 			continue
+		if _adventure_required and pickup.placement_id.is_empty():
+			continue
 		if not pickup.is_reachable(_character, origin):
 			continue
 		var distance_sq := origin.distance_squared_to(pickup.global_position)
@@ -125,6 +178,13 @@ func try_pickup_nearest() -> int:
 	var pickup := find_nearest_reachable_pickup()
 	if pickup == null:
 		return 0
+	if not pickup.placement_id.is_empty():
+		if adventure_record == null:
+			return 0
+		return pickup.take_with_receiver(
+			_character, _character.get_capsule_center_world(),
+			Callable(self, &"_accept_persistent_pickup").bind(pickup)
+		)
 	return pickup.take_with_receiver(
 		_character,
 		_character.get_capsule_center_world(),
@@ -134,19 +194,37 @@ func try_pickup_nearest() -> int:
 
 ## Receive an offered pickup into the game-owned inventory and auto-slot empty hotbar shortcuts.
 func accept_pickup(definition: ItemDefinition, count: int) -> int:
-	if inventory == null or definition == null or count <= 0:
+	if _adventure_required or inventory == null or definition == null or count <= 0:
 		return 0
 	var accepted := inventory.try_add(definition, count)
 	if accepted <= 0:
 		pickup_rejected.emit("Pack full")
 		return 0
+	if not _seen_practice_items.has(definition.id):
+		_seen_practice_items[definition.id] = true
+		_assign_first_shortcut(definition)
+	item_picked_up.emit(definition.id, accepted)
+	return accepted
+
+
+func _accept_persistent_pickup(definition: ItemDefinition, count: int, pickup: PickupItem) -> int:
+	if adventure_record == null or not is_instance_valid(pickup):
+		return 0
+	var accepted := adventure_record.claim(_destination, pickup.placement_id, definition,
+		pickup.initial_count(), count, count)
+	if accepted <= 0:
+		pickup_rejected.emit(adventure_record.last_claim_error)
+		return 0
+	item_picked_up.emit(definition.id, accepted)
+	return accepted
+
+
+func _assign_first_shortcut(definition: ItemDefinition) -> void:
 	if hotbar != null and not hotbar.slots.has(definition.id):
 		for slot in PlayerHotbar.SLOT_COUNT:
 			if hotbar.slots[slot].is_empty():
 				hotbar.assign(slot, definition.id, inventory)
 				break
-	item_picked_up.emit(definition.id, accepted)
-	return accepted
 
 
 func _publish_availability(available: bool, icon: Texture2D, item_name: String) -> void:

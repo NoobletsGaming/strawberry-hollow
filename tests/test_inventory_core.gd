@@ -84,24 +84,28 @@ func _run() -> void:
 	hotbar.select(1)
 	var shortcut_events_before_depletion := shortcut_events.size()
 	var staged := hotbar.snapshot_for_inventory({"quantities": {}})
-	_check(staged.slots == Hotbar.empty_slots()
+	_check(staged.slots == hotbar.slots
 		and hotbar.slots == [definition.id, definition.id, definition.id, &"", &"", &""]
 		and shortcut_events.size() == shortcut_events_before_depletion,
-		"A staged inventory snapshot normalizes all six shortcuts without mutating live state")
+		"A staged inventory snapshot preserves shortcuts without mutating live state")
 	var remaining := first.get_quantity(definition.id)
 	_check(first.try_remove(definition.id, remaining) == remaining
-		and hotbar.slots == Hotbar.empty_slots() and hotbar.selected_item_id.is_empty()
+		and hotbar.slots == [definition.id, definition.id, definition.id, &"", &"", &""]
+		and not hotbar.is_usable(1) and not hotbar.select(2)
 		and shortcut_events.size() == shortcut_events_before_depletion,
-		"Consuming the final item clears every duplicate shortcut without a user clear event")
+		"Consuming the final item disables all shortcuts without clearing assignments")
 	var legacy_hotbar := {
 		"version": 1,
 		"slots": [definition.id, definition.id, &""],
 		"selected_slot": 2,
 	}
 	_check(hotbar.restore_snapshot(legacy_hotbar, first)
-		and hotbar.slots == Hotbar.empty_slots() and hotbar.selected_slot == 2,
-		"A legacy save clears known item IDs that are already depleted")
+		and hotbar.slots == [definition.id, definition.id, &"", &"", &"", &""]
+		and hotbar.selected_slot == 2,
+		"A legacy save preserves known depleted item IDs")
 	first.try_add(definition, 1)
+	_check(hotbar.is_usable(0) and hotbar.is_usable(1),
+		"Replenishing a depleted item reactivates its shortcuts")
 	_check(hotbar.restore_snapshot(legacy_hotbar, first)
 		and hotbar.slots == [definition.id, definition.id, &"", &"", &"", &""]
 		and hotbar.selected_slot == 2 and hotbar.selected_item_id.is_empty(),
@@ -120,6 +124,7 @@ func _run() -> void:
 		"Malformed slot counts and a selected index outside the legacy array are rejected")
 	hotbar.clear(0)
 	hotbar.clear(1)
+	hotbar.clear(2)
 	first.try_remove(definition.id, first.get_quantity(definition.id))
 	first.try_add(definition, 1)
 	_check(hotbar.slots == Hotbar.empty_slots() and hotbar.selected_item_id.is_empty(),

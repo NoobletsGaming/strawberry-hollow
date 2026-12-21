@@ -65,6 +65,7 @@ var _console_prior_focus: Control
 var _console_prior_mouse_mode := Input.MOUSE_MODE_CAPTURED
 var _console_prior_input_menu_open := false
 var _hotbar_hud: InventoryHotbarHUD
+var _player_equipment: PlayerEquipment
 var _pickup_feedback: PickupFeedback
 var _chunk_unavailable_alert: PaperStatusCard
 var _chunk_alert_timer: Timer
@@ -192,7 +193,7 @@ func bind_adaptive_player(player: ChibiPlayer, pickup: ChibiPickupAdapter = null
 	bridge.bind_player(player, pickup)
 	chibi_input = bridge
 	if pickup != null:
-		bind_player_inventory(pickup.inventory, pickup.hotbar)
+		bind_player_inventory(pickup.inventory, pickup.hotbar, pickup.equipment)
 		pickup.pickup_availability_changed.connect(set_pickup_available)
 		pickup.pickup_rejected.connect(show_pickup_rejected)
 	var director := player.chibi.get_node_or_null("ExpressionDirector")
@@ -566,7 +567,7 @@ func _prepare_journal() -> void:
 	else:
 		_journal.configure(_mobile)
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
-	_journal.bind_player_inventory(_hotbar_hud.inventory, _hotbar_hud.hotbar)
+	_journal.bind_player_inventory(_hotbar_hud.inventory, _hotbar_hud.hotbar, _player_equipment)
 	_journal.set_companion_marker_provider(_level_map_companion_marker_provider)
 	_journal.set_colony_lan_status(_colony_lan_status_message)
 	_journal.set_colony_lan_details(_colony_lan_details)
@@ -636,12 +637,13 @@ func try_bind_level_map_from_runner(runner: Node) -> void:
 		return
 
 
-func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> void:
+func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar, equipment: PlayerEquipment = null) -> void:
+	_player_equipment = equipment
 	_hotbar_hud.bind_data(inventory, hotbar)
 	if _pickup_feedback != null:
 		_pickup_feedback.bind_inventory(inventory)
 	if _journal != null:
-		_journal.bind_player_inventory(inventory, hotbar)
+		_journal.bind_player_inventory(inventory, hotbar, equipment)
 
 
 ## The active world's placement UI can own specific fingers before gameplay assigns them.

@@ -37,6 +37,7 @@ var record: BuildRecord
 @onready var world_sky: WorldSky = $WorldSky
 
 var _touch_hud: TouchControlsHUD
+var pickup: ChibiPickupAdapter
 
 
 func _enter_tree() -> void:
@@ -53,8 +54,13 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	var interest: Node3D = player.chibi
 	world_session = LivingWorld.open(self, &"intro", interest, true)
+	pickup = ChibiPickupAdapter.new()
+	pickup.name = "PickupAdapter"
+	add_child(pickup)
+	pickup.bind(player.chibi)
+	pickup.bind_adventure("intro")
 	_touch_hud = $TouchControlsHUD
-	_touch_hud.bind_adaptive_player(player)
+	_touch_hud.bind_adaptive_player(player, pickup)
 	_touch_hud.bind_developer_build_entry(enter_developer_build)
 	player.chibi.collision_mask |= HomeShell.BOUNDARY_LAYER
 	# The plot barrier blocks the body but must never become a traversal lip.

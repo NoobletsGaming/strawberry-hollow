@@ -1194,6 +1194,8 @@ func _restore_runner_state(state: Dictionary) -> void:
 
 
 func _set_playtest_isolation(enabled: bool) -> void:
+	if is_instance_valid(_runner_entry.pickup) and _runner_entry.pickup.adventure_record != null:
+		_runner_entry.pickup.adventure_record.set_disposable(enabled)
 	if enabled:
 		if is_in_group(&"world_time_level"):
 			remove_from_group(&"world_time_level")
@@ -1587,7 +1589,7 @@ func _publish_after_scene_swap() -> void:
 		return
 	if not is_in_group("world_time_level"):
 		add_to_group("world_time_level")
-	_runner_entry.mount(self)
+	_runner_entry.mount(self, String(manifest.level_id))
 	_mount_plant_proximity_response()
 	var meadow := get_node_or_null("InteractiveMeadow")
 	if _snapshot_has_grass(_render_snapshot) or (meadow != null and bool(meadow.call("has_grass"))):
