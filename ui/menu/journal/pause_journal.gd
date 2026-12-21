@@ -1,5 +1,7 @@
 extends Control
 
+const LAN_ACCESS := preload("res://ui/menu/lan_ui_access.gd")
+
 signal resume_requested
 signal quit_to_main_menu_requested
 signal toggle_touch_requested
@@ -453,6 +455,11 @@ func _build_session_page() -> void:
 func _update_colony_lan_summary() -> void:
 	if _colony_lan_status_label == null:
 		return
+	if not LAN_ACCESS.enabled(self):
+		_colony_lan_status_panel.hide()
+		_colony_lan_access_button.hide()
+		_session_change_region_button.hide()
+		return
 	var status := _colony_lan_status_message
 	var role := StringName(_colony_lan_details.get("role", &""))
 	var region_name := _session_region_name()
@@ -578,6 +585,8 @@ func _add_session_roster_player(index: int, player_name: String, badge_text: Str
 
 
 func _show_colony_lan_access_dialog() -> void:
+	if not LAN_ACCESS.enabled(self):
+		return
 	if not is_instance_valid(_colony_lan_access_dialog):
 		var dialog_script := load(COLONY_LAN_ACCESS_DIALOG_PATH) as GDScript
 		if dialog_script == null:
@@ -594,6 +603,8 @@ func _show_colony_lan_access_dialog() -> void:
 
 
 func _on_lan_access_button_pressed() -> void:
+	if not LAN_ACCESS.enabled(self):
+		return
 	if StringName(_colony_lan_details.get("role", &"")) == &"host":
 		_show_colony_lan_access_dialog()
 	else:

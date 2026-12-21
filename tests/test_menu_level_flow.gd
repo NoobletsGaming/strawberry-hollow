@@ -100,8 +100,8 @@ func _run() -> void:
 		return
 	var default_join := postcard.get_node_or_null("JoinByIPButton") as BaseButton
 	if not _check(StringName(postcard.get("current_destination")) == &"rooftop_gym"
-			and not launch_button.disabled and default_join != null and default_join.visible,
-		"Rooftop Gym should open with playable Play and Join by IP actions."):
+			and not launch_button.disabled and default_join != null and not default_join.visible,
+		"Rooftop Gym should offer Play and hide Join by IP during normal play."):
 		return
 	if not _check_rooftop_ribbon(map_viewport, "On first Atlas open"):
 		return
@@ -212,7 +212,7 @@ func _run() -> void:
 	if not _check(not launch_button.disabled and not str(postcard.get("availability_label")).is_empty(), "Rooftop Gym should be the available destination."):
 		return
 	var rooftop_join := postcard.get_node_or_null("JoinByIPButton") as BaseButton
-	if not _check(rooftop_join != null and rooftop_join.visible, "Rooftop Gym should offer Join by IP."):
+	if not _check(rooftop_join != null and not rooftop_join.visible, "Normal play hides Join by IP on Rooftop Gym."):
 		return
 	# Launch the solo Act I opening through its postcard.
 	if not await _select_pin(atlas, map_viewport, postcard, launch_button, &"intro", intro_pin, main_menu, touch_input):

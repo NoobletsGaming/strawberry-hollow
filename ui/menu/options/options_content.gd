@@ -7,7 +7,7 @@ signal toggle_touch_requested
 signal active_index_changed(active_tab: Button)
 
 enum Host { TITLE, PAUSE }
-enum Section { AUDIO, CAMERA, GRAPHICS }
+enum Section { AUDIO, CAMERA, GRAPHICS, DEVELOPER }
 
 const MENU_THEME: Theme = preload("res://ui/menu/berry_journal_theme.tres")
 const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
@@ -52,12 +52,13 @@ var _index_heading: Label
 var _page_region: Control
 var _pages: Array[VBoxContainer] = []
 var _headings: Array[Label] = []
-var _page_controls: Array[Array] = [[], [], []]
+var _page_controls: Array[Array] = [[], [], [], []]
 var _tabs: Array[Button] = []
 var _sliders: Dictionary[StringName, HSlider] = {}
 var _slider_values: Dictionary[StringName, Label] = {}
 var _quality_buttons: Array[Button] = []
 var _quality_label: Label
+var _lan_toggle: Button
 var _invert: Button
 var _view_controls: Button
 var _footer: Button
@@ -152,8 +153,9 @@ func _build_index() -> void:
 	add_child(_index)
 	_index_heading = _label(_index, "Options", &"PageTitle")
 	_rule(_index)
-	for index in SECTION_NAMES.size():
-		var title := SECTION_NAMES[index]
+	var names := _section_names()
+	for index in names.size():
+		var title := names[index]
 		var tab := _button(_index, title + "SectionButton", title, BUTTON_STYLE.Role.INDEX)
 		tab.pressed.connect(_select_section.bind(index))
 		_tabs.append(tab)
@@ -163,7 +165,7 @@ func _build_pages() -> void:
 	_page_region = Control.new()
 	_page_region.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_page_region)
-	for title in SECTION_NAMES:
+	for title: String in _section_names():
 		var page := VBoxContainer.new()
 		page.name = title + "Page"
 		page.mouse_filter = MOUSE_FILTER_IGNORE
@@ -205,6 +207,50 @@ func _build_pages() -> void:
 		button.pressed.connect(_set_setting.bind(index, &"quality"))
 		_quality_buttons.append(button)
 		_page_controls[Section.GRAPHICS].append(button)
+
+	if _pages.size() > Section.DEVELOPER:
+		var developer := _pages[Section.DEVELOPER]
+		var row := _row(developer)
+		_label(row, "Enable LAN").size_flags_horizontal = SIZE_EXPAND_FILL
+		_lan_toggle = _button(row, "LanEnabledToggle", "Off", BUTTON_STYLE.Role.ACTION)
+		_lan_toggle.toggle_mode = true
+		_lan_toggle.custom_minimum_size.x = 106.0
+		_lan_toggle.accessibility_name = "Enable LAN"
+		_lan_toggle.toggled.connect(_on_lan_toggled)
+		_page_controls[Section.DEVELOPER].append(_lan_toggle)
+		var policy := get_node_or_null("/root/DeveloperConsolePolicy")
+		if policy != null:
+			policy.connect("lan_enabled_changed", _on_lan_enabled_changed)
+		_refresh_lan_toggle()
+
+
+func _on_lan_enabled_changed(_enabled: bool) -> void:
+	_refresh_lan_toggle()
+
+
+func _section_names() -> Array[String]:
+	var names: Array[String] = SECTION_NAMES.duplicate()
+	var policy := get_node_or_null("/root/DeveloperConsolePolicy")
+	if host == Host.TITLE and policy != null and bool(policy.call("is_developer_mode_enabled")):
+		names.append("Developer")
+	return names
+
+
+func _refresh_lan_toggle() -> void:
+	if not is_instance_valid(_lan_toggle):
+		return
+	var policy := get_node_or_null("/root/DeveloperConsolePolicy")
+	var enabled := policy != null and bool(policy.call("is_lan_enabled"))
+	_lan_toggle.set_pressed_no_signal(enabled)
+	_lan_toggle.text = "On" if enabled else "Off"
+	_lan_toggle.accessibility_description = "Enable local network play for this session."
+
+
+func _on_lan_toggled(enabled: bool) -> void:
+	var policy := get_node_or_null("/root/DeveloperConsolePolicy")
+	if policy != null:
+		policy.call("set_lan_enabled", enabled)
+	_refresh_lan_toggle()
 
 
 func _add_slider(page: Section, key: StringName, title: String, minimum: float, maximum: float) -> void:

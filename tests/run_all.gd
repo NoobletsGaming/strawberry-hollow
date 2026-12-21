@@ -12,9 +12,10 @@ extends SceneTree
 ##   --filter <text>  Only run tests whose path contains <text>.
 ##   --diagnostics    Run only the opt-in animation diagnostics.
 ##   --addons         Run all first-party addon tests only.
+##   --lan            Run only the opt-in LAN tests.
 ##   --base <sha>     Compare against this ancestor for addon selection.
-##   --all            Run game tests, all addon tests and diagnostics.
-##                    Explicit --only and --filter also include diagnostics.
+##   --all            Run game tests, all addon tests, LAN and diagnostics.
+##                    Explicit --only and --filter also include LAN and diagnostics.
 ##   --jobs <n>       Run up to <n> tests at once. The default is the number of
 ##                    CPU cores minus two, at most 6. Use 1 to run one at a time.
 ##   --keep           Keep every test's temporary home folder and log.
@@ -43,10 +44,8 @@ const POLL_MSEC := 25
 const READ_CHUNK := 65536
 ## Each two-process test gets its own port so parallel runs do not collide.
 const LAN_BASE_PORT := 25800
-## Every test also gets its own game LAN port (CHIBI_LAN_PORT), because levels
-## start a LAN host when they load and tests running side by side would
-## otherwise all reach for the same one. Kept clear of the ports tests pick
-## for themselves.
+## Each test gets a separate CHIBI_LAN_PORT for scenarios that explicitly
+## enable LAN. These ports are separate from the paired test ports above.
 const GAME_BASE_PORT := 45100
 ## The runner's own engine log lands here; children never write here.
 const GUARD_IGNORED_DIRS := ["logs"]
@@ -61,6 +60,8 @@ var _list_only := false
 var _diagnostics_only := false
 var _all := false
 var _addons_only := false
+var _lan_only := false
+var _lan_tests: Dictionary = {}
 var _base := ""
 var _addon_dependencies: Dictionary = {}
 var _diagnostics: Dictionary = {}
@@ -112,6 +113,8 @@ func _parse_args() -> void:
 				_diagnostics_only = true
 			"--all":
 				_all = true
+			"--lan":
+				_lan_only = true
 			"--addons":
 				_addons_only = true
 			"--base":
@@ -134,10 +137,10 @@ func _parse_args() -> void:
 				push_warning("run_all: unknown option %s" % args[i])
 		i += 1
 	var explicit_count := int(_only != "") + int(_filter != "")
-	if int(_diagnostics_only) + int(_all) + int(_addons_only) + explicit_count > 1:
-		printerr("run_all: choose one of --only, --filter, --diagnostics, --addons or --all")
+	if int(_diagnostics_only) + int(_all) + int(_addons_only) + int(_lan_only) + explicit_count > 1:
+		printerr("run_all: choose one of --only, --filter, --diagnostics, --addons, --lan or --all")
 		_selection_error = true
-	if _base != "" and (_only != "" or _filter != "" or _diagnostics_only or _all or _addons_only):
+	if _base != "" and (_only != "" or _filter != "" or _diagnostics_only or _all or _addons_only or _lan_only):
 		printerr("run_all: --base applies to the default selection")
 		_selection_error = true
 
@@ -150,17 +153,20 @@ func _run() -> int:
 		var selected := PackedStringArray()
 		var addons := _addon_names()
 		var changed: Dictionary = {}
-		if not _diagnostics_only and not _addons_only:
+		if not _diagnostics_only and not _addons_only and not _lan_only:
 			changed = _changed_addons(addons)
 		for path in tests:
 			var addon := _test_addon(path)
-			if _diagnostics_only:
+			if _lan_only:
+				if _lan_tests.has(path):
+					selected.append(path)
+			elif _diagnostics_only:
 				if _diagnostics.has(path):
 					selected.append(path)
 			elif _addons_only:
-				if addon != "" and not _diagnostics.has(path):
+				if addon != "" and not _diagnostics.has(path) and not _lan_tests.has(path):
 					selected.append(path)
-			elif not _diagnostics.has(path) and (addon == "" or changed.has(addon)):
+			elif not _diagnostics.has(path) and not _lan_tests.has(path) and (addon == "" or changed.has(addon)):
 				selected.append(path)
 		tests = selected
 	if tests.is_empty():
@@ -213,6 +219,10 @@ func _load_config() -> bool:
 	if not diagnostic_paths is Array:
 		printerr("run_all: diagnostics must be an array of test paths")
 		return false
+	var lan_paths: Variant = parsed.get("lan", [])
+	if not lan_paths is Array:
+		printerr("run_all: lan must be an array of test paths")
+		return false
 	var dependencies: Variant = parsed.get("addon_dependencies", {})
 	if not dependencies is Dictionary:
 		printerr("run_all: addon_dependencies must be an object")
@@ -227,6 +237,14 @@ func _load_config() -> bool:
 			printerr("run_all: duplicate diagnostic: %s" % path)
 			return false
 		_diagnostics[path] = true
+	for path: Variant in lan_paths:
+		if not path is String or path not in discoverable or not _is_scene_tree_script(path, 0):
+			printerr("run_all: lan names an undiscoverable test: %s" % str(path))
+			return false
+		if _lan_tests.has(path) or _diagnostics.has(path):
+			printerr("run_all: duplicate LAN or diagnostic test: %s" % path)
+			return false
+		_lan_tests[path] = true
 	for path: String in _known_failures.keys() + _timeouts.keys() + _two_process.keys() + _slow.keys():
 		if not FileAccess.file_exists(path):
 			printerr("run_all: %s names a missing test: %s" % [CONFIG_PATH, path])
@@ -260,7 +278,8 @@ func _exact_name_matches(tests: PackedStringArray) -> PackedStringArray:
 
 
 ## First-party addon tests live with their addon and remain discoverable by
-## explicit selectors even when their addon is unchanged.
+## explicit selectors even when their addon is unchanged. LAN tests also
+## remain available through explicit selectors.
 func _addon_names() -> PackedStringArray:
 	var names := PackedStringArray()
 	for dir in DirAccess.get_directories_at(ADDONS_DIR):

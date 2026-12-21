@@ -45,6 +45,6 @@ Change the owning page when a mechanic changes. Cross-link related rules and upd
 [Roaming Atlas](gameplay/roaming-atlas.md) describes zooming, panning, and choosing a destination.
 [Adventures and belongings](gameplay/adventure-inventory.md) describes character identity, travel, loot and practice rules.
 
-[Chibi's bedroom and garden](gameplay/intro-home.md) covers the intro home and its arranging view.
+[Chibi's bedroom and garden](gameplay/intro-home.md) covers the legacy home fixture and its arranging view.
 
 [Developer Arrange](gameplay/developer-arrange.md) covers opening Arrange in a solo level with the developer console.

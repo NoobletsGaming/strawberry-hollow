@@ -37,7 +37,11 @@ func setup(hud: TouchControlsHUD, runner: Node) -> void:
 	_register_world_designer_command()
 	_register_developer_build_command()
 	_register_world_authoring_command()
-	_register_lan_command()
+	if is_instance_valid(_developer_policy) and _developer_policy.has_signal("lan_enabled_changed"):
+		var lan_changed := Callable(self, "_on_lan_enabled_changed")
+		if not _developer_policy.is_connected("lan_enabled_changed", lan_changed):
+			_developer_policy.connect("lan_enabled_changed", lan_changed)
+	_on_lan_enabled_changed(_lan_enabled())
 	if runner != null:
 		_register_teleport_command()
 
@@ -308,11 +312,28 @@ func _register_lan_command() -> void:
 		push_error("Could not register the LAN developer command.")
 
 
+func _lan_enabled() -> bool:
+	return is_instance_valid(_developer_policy) and _developer_policy.has_method("is_lan_enabled") \
+		and bool(_developer_policy.call("is_lan_enabled"))
+
+
+func _on_lan_enabled_changed(enabled: bool) -> void:
+	if registry == null:
+		return
+	if enabled:
+		if not bool(registry.call("has_command", &"lan")):
+			_register_lan_command()
+	elif bool(registry.call("has_command", &"lan")):
+		registry.call("unregister_command", &"lan")
+
+
 ## Unlike /time, /lan stays usable while a guest is connected so the host can
 ## close LAN; guests are refused at execution time by the handler too.
 func _check_lan_permission(
 	_context: Variant, _command: StringName, _arguments: PackedStringArray
 ) -> Object:
+	if not _lan_enabled():
+		return PermissionResultScript.deny("Enable LAN in developer Options first.")
 	if not _developer_mode_enabled():
 		return PermissionResultScript.deny(
 			"Enable developer mode on the title screen by pressing the strawberry three times.")

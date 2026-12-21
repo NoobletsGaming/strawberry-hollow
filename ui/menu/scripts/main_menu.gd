@@ -528,6 +528,9 @@ func _on_lan_join_ready(_actor_id: StringName, initial_packet: Dictionary) -> vo
 
 
 func _on_join_requested(address: String) -> void:
+	var policy := get_node_or_null("/root/DeveloperConsolePolicy")
+	if policy == null or not bool(policy.call("is_lan_enabled")):
+		return
 	if _transitioning or not is_instance_valid(_atlas_preview) \
 			or not _is_launchable_region(StringName(str(_atlas_preview.get("selected_destination_id")))):
 		return

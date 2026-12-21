@@ -42,7 +42,7 @@ Live nodes are runtime views of those records. On chunk load, build the authored
 
 Give the shared world one continuous authoritative time value when a feature needs gameplay time. Store planting times and schedules against that clock and derive age from saved timestamps. The loaded world owns time so a chunk unload leaves its rate alone. Evaluate one-time outcomes once across repeated loads.
 
-Choose offline advancement when designing the feature. In LAN play the host owns the clock. Live clock updates and save acknowledgments have separate lifetimes. Keep editor time preview isolated from gameplay, using a requested time to evaluate visuals or derived values. The sky preview panel is an existing example. [World architecture](world-architecture.md)
+Choose offline advancement when designing the feature. During opted-in developer LAN play the host owns the clock. Live clock updates and save acknowledgments have separate lifetimes. Keep editor time preview isolated from gameplay, using a requested time to evaluate visuals or derived values. The sky preview panel is an existing example. [World architecture](world-architecture.md)
 
 The [`WorldClock` autoload](../../features/world_time/world_clock.gd) is the one world clock. It keeps the active adventure’s count, `world_minutes`, that only goes up. The hour (`time_of_day`) and the `day` are derived from it, and `day_started(day)` fires once for each new day. A new world starts on day 0 at 17:30. Assigning an hour, or calling `advance_to_hour()`, moves forward to the next time that hour comes round; nothing winds the count back. It also holds the moon phase, day length (16 real minutes per day) and cloud drift. Each level's [`WorldSky`](../../features/sky/world_sky.gd) node reads the presentation getters, `presentation_time_of_day` and `presentation_moon_phase`, while simulation and persistence continue to use `time_of_day`, `moon_phase` and `world_minutes`.
 
@@ -56,7 +56,7 @@ The clock is the `world_clock` record of the [`sh_save` addon](../../addons/sh_s
 
 Each simulated level's living world is the world record `sim` (the destination’s `sim.json` in its [adventure save scope](world-architecture.md#adventure-identity-and-save-ownership), see [living world](../../features/living_world/README.md#the-simulations-save)). When a level loads, its world catches up on the clock time since it was saved, which is time the player spent in other levels, up to 7 game days. It runs through the same rules, so it matches having stayed.
 
-In LAN play the host sends its count to guests every two seconds, and a guest snaps to the host's time when it drifts. A guest shows the host's day and time but never saves it. When the session ends, the guest reloads its own saved count, so visiting cannot change a world's age. The clock message is part of LAN protocol version 5.
+In developer LAN play the host sends its count to guests every two seconds, and a guest snaps to the host's time when it drifts. A guest shows the host's day and time but never saves it. When the session ends, the guest reloads its own saved count, so visiting cannot change a world's age. The clock message is part of LAN protocol version 5.
 
 ## Two-region prototype acceptance
 

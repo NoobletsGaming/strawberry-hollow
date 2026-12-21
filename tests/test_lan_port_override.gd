@@ -1,5 +1,7 @@
 extends "res://tests/sandboxed_test.gd"
 
+const LanTestAccess := preload("res://tests/lan_test_access.gd")
+
 ## CHIBI_LAN_PORT replaces the chibi/lan/port setting for one process, and the
 ## test runner gives each test its own value.
 
@@ -12,6 +14,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if not LanTestAccess.enable(self):
+		printerr("Cannot enable LAN test access")
+		quit(1)
+		return
 	var from_runner := OS.get_environment(LanRuntime.PORT_ENV)
 	if from_runner != "":
 		_check(int(ProjectSettings.get_setting(LanRuntime.PORT_SETTING, 0)) == int(from_runner),

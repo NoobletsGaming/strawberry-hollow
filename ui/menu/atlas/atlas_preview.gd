@@ -1,5 +1,7 @@
 extends Control
 
+const LAN_ACCESS := preload("res://ui/menu/lan_ui_access.gd")
+
 signal back_requested
 signal launch_requested(scene_path: String)
 signal world_launch_requested(pin: Dictionary, destination_id: StringName)
@@ -469,7 +471,7 @@ func launch_selected_destination() -> void:
 
 
 func _open_join_dialog() -> void:
-	if not _interaction_enabled or is_my_worlds_open() or _region_transfer_mode or not _launch_is_enabled() \
+	if not LAN_ACCESS.enabled(self) or not _interaction_enabled or is_my_worlds_open() or _region_transfer_mode or not _launch_is_enabled() \
 			or is_instance_valid(_join_dialog):
 		return
 	_pointer_down = false
@@ -488,7 +490,8 @@ func _open_join_dialog() -> void:
 
 
 func _on_join_dialog_requested(address: String) -> void:
-	join_requested.emit(address)
+	if LAN_ACCESS.enabled(self):
+		join_requested.emit(address)
 
 
 func _close_join_dialog() -> void:
@@ -1601,6 +1604,8 @@ func _launch_is_enabled() -> bool:
 
 
 func _join_is_enabled() -> bool:
+	if not LAN_ACCESS.enabled(self):
+		return false
 	if _join_connection_state in [&"connecting", &"authenticating", &"synchronizing", &"reconnecting"]:
 		return false
 	return _join_connection_state != &"connected" or _has_guest_session

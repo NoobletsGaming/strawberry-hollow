@@ -1,6 +1,11 @@
-# Chibi's bedroom and garden
+# Chibi's bedroom and garden (legacy fixture)
 
-The Atlas pin **Change can be scary...** opens Chibi's new bedroom and fenced garden. Play starts solo. Open the strawberry tab in the pause journal and choose **Open to LAN** to host a friend. A friend can choose **Join by IP** on the postcard.
+This page describes the legacy bedroom and garden fixture. The current
+**Change can be scary...** Atlas pin launches the solo [Act I opening](roaming-atlas.md).
+
+Existing LAN play is available in eligible destinations through a developer
+setting. Press the title strawberry three times, then turn on **Enable LAN**
+in Title Options → Developer for each process. See [Roaming Atlas](roaming-atlas.md#play-with-one-friend).
 
 Chibi starts indoors facing the open doorway. The garden is enclosed by the fence and the house.
 

@@ -10,6 +10,14 @@ Use this reference to exercise the same gameplay actions across desktop and land
 
 The current touch HUD and title controls fit their interactive layout to the safe display area when available. `DisplayServer.get_display_safe_area()` returns a screen-space rectangle; convert it through the viewport screen transform before using it for `Control` layout. Touch event positions are handled in viewport coordinates, so compare them to HUD bounds in that same coordinate space. Chibi's `TouchControlsHUD._layout()` contains the working conversion for its stretched `canvas_items` viewport. The [DisplayServer reference](https://docs.godotengine.org/en/4.7/classes/class_displayserver.html#class-displayserver-method-get-display-safe-area) describes the safe rectangle, and [Godot's viewport transform guide](https://docs.godotengine.org/en/4.7/tutorials/2d/2d_transforms.html) explains screen/canvas conversion. Verify physical device cutouts and system bars on the target hardware.
 
+## LAN developer checks
+
+Normal desktop and touch checks cover solo play with LAN disabled. For LAN
+inspection, press the title strawberry three times and turn on **Enable LAN** in
+Title Options → Developer for each process. Run `tests/run_all.gd -- --lan` through Godot to
+exercise the opt-in LAN tests. Use `-- --all` to include every test group.
+Record the input layout and session state when reviewing the Atlas and journal.
+
 ## Desktop and touch flows
 
 Run the title-to-game regression with mouse input, then repeat in the simulated touch layout.
