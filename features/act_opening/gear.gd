@@ -72,9 +72,6 @@ func reset() -> void:
 		if is_instance_valid(part):
 			(part as MeshInstance3D).layers = 0
 			(part as Node3D).hide()
-	for part in _travel_shoes:
-		if is_instance_valid(part):
-			(part as Node3D).visible = false
 	if is_instance_valid(_berry_socket):
 		_berry_socket.visible = false
 	if is_instance_valid(_goggles):

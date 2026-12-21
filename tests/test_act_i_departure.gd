@@ -14,6 +14,78 @@ func _check(ok: bool, message: String) -> void:
 		failures += 1
 		push_error("FAIL: " + message)
 
+# Weld coincident vertices before counting islands because imported meshes can
+# split vertices at UV and normal seams. Each stripe is one connected island.
+func _component_root(parents: Dictionary, key: Vector3i) -> Vector3i:
+	var root_key := key
+	while parents[root_key] != root_key:
+		root_key = parents[root_key]
+	while parents[key] != key:
+		var next: Vector3i = parents[key]
+		parents[key] = root_key
+		key = next
+	return root_key
+
+func _stripe_counts(mesh: ArrayMesh) -> Vector2i:
+	var parents: Dictionary = {}
+	for surface in mesh.get_surface_count():
+		if mesh.surface_get_primitive_type(surface) != Mesh.PRIMITIVE_TRIANGLES:
+			return Vector2i(-1, -1)
+		var arrays := mesh.surface_get_arrays(surface)
+		if arrays[Mesh.ARRAY_VERTEX] == null or arrays[Mesh.ARRAY_INDEX] == null:
+			return Vector2i(-1, -1)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if indices.size() % 3 != 0:
+			return Vector2i(-1, -1)
+		for i in range(0, indices.size(), 3):
+			var keys: Array[Vector3i] = []
+			for corner in 3:
+				var key := Vector3i((vertices[indices[i + corner]] * 100000.0).round())
+				if not parents.has(key):
+					parents[key] = key
+				keys.append(key)
+			var first := _component_root(parents, keys[0])
+			parents[_component_root(parents, keys[1])] = first
+			parents[_component_root(parents, keys[2])] = first
+	var roots: Dictionary = {}
+	for key: Vector3i in parents:
+		roots[_component_root(parents, key)] = true
+	var counts := Vector2i.ZERO
+	for key: Vector3i in roots:
+		if key.x < 0:
+			counts.x += 1
+		elif key.x > 0:
+			counts.y += 1
+	return counts
+
+func _check_footwear(scene: Node, dressed: bool, in_house: bool) -> void:
+	var runner: Node3D = scene.get("runner")
+	var stripes := runner.find_children("*lavender stripes*", "MeshInstance3D", true, false)
+	_check(stripes.size() == 2, "Shared inner and outer lavender stripe meshes exist")
+	for stripe: MeshInstance3D in stripes:
+		var mesh := stripe.mesh as ArrayMesh
+		_check(mesh != null and _stripe_counts(mesh) == Vector2i(2, 2),
+			"Each side of both trainers has two stripes: " + str(stripe.name))
+		_check(stripe.skin != null and stripe.get_node_or_null(stripe.skeleton) is Skeleton3D,
+			"Stripes follow the character skeleton")
+		var material := stripe.get_active_material(0) as StandardMaterial3D
+		_check(material != null and material.resource_name == "Sneaker stripes | lavender",
+			"Stripes use their lavender material")
+		if material:
+			var color := material.albedo_color
+			_check(color.b > color.r and color.r > color.g, "Stripe tint is lavender")
+		_check(stripe.visible == dressed and (stripe.layers != 0) == dressed,
+			"Stripes appear only after selecting trainers")
+	var travel := runner.find_children("TravelShoe*", "MeshInstance3D", true, false)
+	_check(travel.size() == 2, "Both travel shoes exist")
+	for shoe: MeshInstance3D in travel:
+		_check(shoe.visible == (not in_house), "Travel shoe visibility follows the house visit: " + str(shoe.name))
+	var socks := runner.find_children("*Everyday socks*", "MeshInstance3D", true, false)
+	_check(not socks.is_empty(), "The shared sock mesh exists")
+	for sock: MeshInstance3D in socks:
+		_check(sock.visible and sock.layers != 0, "Socks remain available during dressing: " + str(sock.name))
+
 func _step(scene: Node, seconds: float) -> void:
 	var remaining := seconds
 	while remaining > 0.00001:
@@ -23,6 +95,9 @@ func _step(scene: Node, seconds: float) -> void:
 
 func _reach_home_complete(scene: Node) -> void:
 	_step(scene, 57.2)
+	_check(scene.get("phase") == &"wait" and (scene.get("runner") as Node3D).visible,
+		"Chibi is visible at the house on arrival")
+	_check_footwear(scene, false, false)
 	scene.call("request_enter")
 	_step(scene, 1.5)
 	scene.call("request_enter")
@@ -45,7 +120,9 @@ func _run() -> void:
 	scene.set("automatic", false)
 	root.add_child(scene)
 	current_scene = scene
+	_check_footwear(scene, false, false)
 	_reach_home_complete(scene)
+	_check_footwear(scene, false, true)
 	var gear: Node = scene.get("gear")
 	var home: Node = scene.get("home")
 	_check(gear.call("door_state") == &"neither", "Door starts with both items missing")
@@ -60,6 +137,7 @@ func _run() -> void:
 	_check(scene.get("departure").get("feedback") == &"neither", "Door cues both missing items")
 	await _try_closed_door(scene)
 	_check(_at_request(scene, Vector3(1.65, 3.1, -1.68), &"trainers"), "Trainers can be taken first")
+	_check_footwear(scene, true, true)
 	_check(gear.call("door_state") == &"trainers", "Scarf is still missing")
 	for part: MeshInstance3D in trainers:
 		_check(part.is_visible_in_tree() and part.layers != 0 and part.material_override == null,
@@ -82,6 +160,7 @@ func _run() -> void:
 	_check(not bool(scene.get("map_taken")), "Brochure remains on the door until departure")
 	await _test_walk_and_porch(scene)
 	scene.call("replay")
+	_check_footwear(scene, false, false)
 	_check(scene.get("phase") == &"ride" and gear.call("door_state") == &"neither", "Replay clears dressing")
 	_check(int(gear.get("don_count")) == 0 and not bool(scene.get("map_taken")), "Replay clears goggles and map")
 	_check(goggles.get_parent() == gear and not goggles.visible, "Replay unbinds and hides goggles")
@@ -96,6 +175,7 @@ func _run() -> void:
 	_check(not _at_request(scene, Vector3(3, 0.1, -1), &"door"), "Door stays shut with scarf only")
 	_check(scene.get("departure").get("feedback") == &"scarf", "Door cues missing footwear")
 	_check(_at_request(scene, Vector3(1.65, 3.1, -1.68), &"trainers"), "Trainers can follow scarf")
+	_check_footwear(scene, true, true)
 	_step(scene, 2)
 	_check(gear.call("ready_to_leave") and int(gear.get("don_count")) == 1, "Reverse order dons goggles once")
 	_check(_at_request(scene, Vector3(3, 0.1, -1), &"door"), "Door opens with the early map already collected")
