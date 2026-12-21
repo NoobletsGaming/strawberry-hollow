@@ -1,6 +1,7 @@
 # Act I opening
 
-Launch `levels/act_i/opening.tscn` through the sandbox launcher.
+The solo intro postcard in the Roaming Atlas launches this opening. To
+launch it directly for development, use the sandbox launcher:
 
 ```bash
 "/Applications/Godot 4.8.app/Contents/MacOS/Godot" --headless --path . \
@@ -21,7 +22,11 @@ and returns them to the box. The trainers and scarf remain packed.
 Return downstairs to the hall to join the wordless lunch. The family
 leaves a folded note on the door. Control returns after the goodbye.
 
+Press Escape or tap **Atlas** to return to the intro postcard at any
+point. The runner's pause journal also offers a return to the Atlas.
+
 Press R to replay from the house or after lunch. The **Replay** button
 also appears after lunch. The opening retains the photograph lens and,
-when rendering, its captured frame for a later look back. This sequence
-does not change the Atlas default or write a save.
+when rendering, its captured frame for a later look back. The Atlas
+default remains Rooftop Gym; the Intro Home scene remains available
+for direct building tests.

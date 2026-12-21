@@ -66,8 +66,8 @@ func _check_catalog() -> void:
 	catalog.read_catalog()
 	var intro: Dictionary = catalog.destinations.get(&"intro", {})
 	_expect(intro.get("title") == "Change can be scary...", "Intro keeps its title.")
-	_expect(Catalog.launch_scene(intro) == LEVEL, "Intro launches the home level.")
-	_expect(Catalog.supports_lan(intro), "Intro supports LAN hosting and joining.")
+	_expect(Catalog.launch_scene(intro) == "res://levels/act_i/opening.tscn", "Intro launches Act I.")
+	_expect(not Catalog.supports_lan(intro), "Intro remains solo.")
 	var retired_valley: Dictionary = catalog.destinations.get(&"first_steps", {})
 	_expect(not retired_valley.get("enabled", true)
 		and retired_valley.get("scene", "not empty") == ""
@@ -84,7 +84,7 @@ func _check_transfer_gate() -> void:
 	atlas.call("set_region_transfer_mode", true)
 	atlas.call("_set_selected_destination", &"intro")
 	var play := atlas.find_child("LaunchButton", true, false) as BaseButton
-	_expect(not play.disabled, "A LAN host can travel to Intro.")
+	_expect(play.disabled, "A LAN host cannot travel to solo Intro.")
 	atlas.call("_set_selected_destination", &"rooftop_gym")
 	_expect(not play.disabled, "A LAN host can still travel to Rooftop Gym.")
 	atlas.free()

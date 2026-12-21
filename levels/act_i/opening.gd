@@ -2,6 +2,21 @@ extends Node3D
 ## Act I timing and marks. The stage presents these decisions; the runner owns
 ## movement while the player is outside and after the doorway handoff.
 
+## Handle raw touch and Escape before the runner HUD consumes them.
+class AtlasExitButton extends Button:
+	var can_exit: Callable
+
+	func _input(event: InputEvent) -> void:
+		if not is_visible_in_tree() or not can_exit.is_valid() or not can_exit.call():
+			return
+		var escape: bool = event is InputEventKey and event.pressed and not event.echo \
+			and event.keycode == KEY_ESCAPE
+		var touch: bool = event is InputEventScreenTouch and event.pressed and not event.canceled \
+			and get_global_rect().has_point(event.position)
+		if escape or touch:
+			get_viewport().set_input_as_handled()
+			pressed.emit()
+
 const RIDE := preload("res://features/act_opening/ride.gd")
 const SCORE := preload("res://features/act_opening/arrival_score.gd")
 const STAGE := preload("res://features/act_opening/arrival_stage.gd")
@@ -53,6 +68,7 @@ var _caption: Label
 var _overlay: CanvasLayer
 var _photo_start := Vector3.ZERO
 var _previous_scripted_pos := Vector3.ZERO
+var _leaving := false
 
 func _ready() -> void:
 	process_priority = 100
@@ -68,6 +84,8 @@ func _ready() -> void:
 	add_child(home)
 	home.setup(self)
 	_start_ride()
+	# The overlay receives input before the runner's HUD in reverse tree order.
+	move_child(_overlay, -1)
 
 func _build_cameras() -> void:
 	photo_camera = Camera3D.new()
@@ -113,6 +131,7 @@ func _build_runner() -> void:
 	adaptive_actor.attach(self)
 	runner = adaptive_actor.body
 	gameplay_camera = adaptive_actor.player.camera
+	adaptive_actor.hud.pause_atlas_return_destination = &"intro"
 	_configure_adaptive_appearance()
 	runner.visible = false
 
@@ -487,10 +506,34 @@ func _exit_tree() -> void:
 	if clock:
 		clock.reset_presentation_overrides()
 
+## Return to the same postcard from any point in the opening.
+func return_to_atlas() -> void:
+	if _leaving or not is_inside_tree():
+		return
+	_leaving = true
+	adaptive_actor.hud.return_to_atlas(&"intro")
+
+func _can_exit_to_atlas() -> bool:
+	return not _leaving and is_instance_valid(runner) and not adaptive_actor.hud.menu_open
+
 func _build_overlay() -> void:
 	_overlay = CanvasLayer.new()
 	_overlay.name = "Overlay"
 	add_child(_overlay)
+	var exit_button := AtlasExitButton.new()
+	exit_button.name = "ReturnToAtlas"
+	exit_button.text = "Atlas  •  Esc"
+	exit_button.custom_minimum_size = Vector2(120, 48)
+	exit_button.focus_mode = Control.FOCUS_NONE
+	exit_button.accessibility_name = "Return to Atlas"
+	exit_button.can_exit = _can_exit_to_atlas
+	exit_button.pressed.connect(return_to_atlas)
+	_overlay.add_child(exit_button)
+	exit_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	exit_button.offset_left = 16
+	exit_button.offset_top = 16
+	exit_button.offset_right = 136
+	exit_button.offset_bottom = 64
 	_caption = Label.new()
 	_caption.name = "Caption"
 	_caption.text = "Change can be scary..."

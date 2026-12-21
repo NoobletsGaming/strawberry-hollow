@@ -116,6 +116,19 @@ func _check_production_catalog() -> bool:
 	production_catalog.read_catalog()
 	if not _check(production_catalog.default_id == &"rooftop_gym", "Rooftop Gym should be the fresh Atlas default."):
 		return false
+	var intro: Dictionary = production_catalog.destinations.get(&"intro", {})
+	if not _check(
+		intro.get("enabled") == true
+		and intro.get("solo") == true
+		and intro.get("title") == "Change can be scary..."
+		and intro.get("sticker") == "res://ui/menu/art/atlas/postcards/intro.png"
+		and intro.get("pin", {}).get("image") == "res://ui/menu/art/atlas/pins/intro.png"
+		and str(intro.get("description", "")).to_lower().contains("moving day")
+		and ATLAS_CATALOG.launch_scene(intro) == "res://levels/act_i/opening.tscn"
+		and not ATLAS_CATALOG.supports_lan(intro),
+		"The existing solo Intro postcard should launch Act I on moving day."
+	):
+		return false
 	var first_steps: Dictionary = production_catalog.destinations.get(&"first_steps", {})
 	var first_steps_position: Array = first_steps.get("position", [])
 	if not _check(

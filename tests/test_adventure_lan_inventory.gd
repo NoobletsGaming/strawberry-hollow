@@ -1,6 +1,8 @@
 extends "res://tests/sandboxed_test.gd"
 ## Two real ENet processes exercise host authority and private restoration.
 
+const ATLAS := preload("res://ui/menu/atlas/atlas_catalog.gd")
+const TEST_CATALOG := "res://tests/fixtures/adventure_lan_atlas.json"
 const INTRO := "res://levels/intro_home/intro_home.tscn"
 const GYM := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 const BERRY := preload("res://features/items/inventory/strawberry.tres")
@@ -26,6 +28,15 @@ func _run() -> void:
 	if _dir.is_empty():
 		quit(1)
 		return
+	# Production Intro is solo. This pair exercises the standalone home as a
+	# transferable region using a catalog available only to editor tests.
+	OS.unset_environment(ATLAS.TEST_CATALOG_PATH_ENV)
+	var production := ATLAS.new()
+	production.read_catalog(ATLAS.DEFAULT_PATH)
+	var intro: Dictionary = production.destinations.get(&"intro", {})
+	_check(not intro.is_empty() and not ATLAS.supports_lan(intro),
+		"Production Intro stays unavailable for LAN")
+	OS.set_environment(ATLAS.TEST_CATALOG_PATH_ENV, TEST_CATALOG)
 	var port := int(OS.get_environment("CHIBI_LAN_TEST_PORT")) if _guest else randi_range(30000, 44000)
 	ProjectSettings.set_setting("chibi/lan/port", port)
 	_lan.identity_path_override = _dir.path_join("guest-token" if _guest else "host-token")
