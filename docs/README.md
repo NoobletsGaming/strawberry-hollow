@@ -24,6 +24,8 @@ Change the owning page when a mechanic changes. Cross-link related rules and upd
 
 [Running and sprinting](gameplay/running.md) describes how Flow builds speed and how to sprint with Shift.
 
+[Adaptive movement review](references/adaptive-movement-review.md) gives shared criteria for reviewing weight, contact and recovery across destinations.
+
 [Climbing and ledge jumps](gameplay/climbing.md) describes shifting between grips, pulling back, and jumping to the next ledge.
 
 [Gameplay camera](gameplay/camera.md) describes mouse-wheel zoom during play.
