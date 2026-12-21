@@ -1,5 +1,7 @@
 extends "res://tests/sandboxed_test.gd"
 
+const LanTestAccess := preload("res://tests/lan_test_access.gd")
+
 const RuntimeScript := preload("res://features/network/session_lan/lan_runtime.gd")
 const PresenceBridge := preload("res://features/network/session_lan/lan_presence_bridge.gd")
 const TEST_PORT := 24779
@@ -28,6 +30,10 @@ func _check(condition: bool, description: String) -> void:
 
 
 func _run() -> void:
+	if not LanTestAccess.enable(self):
+		printerr("Cannot enable LAN test access")
+		quit(1)
+		return
 	_remove_identity(IDENTITY_A)
 	_remove_identity(IDENTITY_B)
 	var host_scope := Node.new()

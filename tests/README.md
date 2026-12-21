@@ -6,11 +6,12 @@ gives each test a disposable user folder.
 ~~~sh
 godot --headless --path . --script res://tests/run_all.gd
 godot --headless --path . --script res://tests/run_all.gd -- --diagnostics
+godot --headless --path . --script res://tests/run_all.gd -- --lan
 godot --headless --path . --script res://tests/run_all.gd -- --addons
 godot --headless --path . --script res://tests/run_all.gd -- --all
 ~~~
 
-The default run includes every game test and the tests for changed first-party
+The default run includes game tests and the tests for changed first-party
 addons and their dependents. It compares the working tree, index and commits
 against the merge base with `origin/main`. Supply `--base <commit-sha>` to
 compare against a known ancestor, such as the previous release commit. Missing
@@ -20,12 +21,17 @@ game tests alone. Update the dependency declarations in [run_all.json](run_all.j
 when addon dependencies change.
 
 `--addons` runs all addon tests alone. `--all` includes game tests, addon
-tests and animation diagnostics. The `--diagnostics` group contains animation
+tests, animation diagnostics and LAN tests. The `--diagnostics` group contains animation
 and pose measurements for focused review. Run it when changing the relevant
 rig, animation or movement presentation.
 
+`--lan` runs the opt-in LAN scenarios, including paired host and guest tests.
+These tests enable the session developer permission explicitly. Normal runs
+keep LAN disabled. Use `--all` to include LAN, or `--only` and `--filter` for
+a specific LAN test.
+
 Use `--list` to inspect any selection. Explicit `--only <test>` and
-`--filter <text>` can select diagnostics and addon tests regardless of changes.
+`--filter <text>` can select diagnostics, LAN and addon tests regardless of changes.
 Choose one selection option at a time. Arguments after a second `--` are
 passed to the selected test.
 

@@ -27,6 +27,7 @@ class SelectionTests(unittest.TestCase):
         self.write("project.godot", 'config_version=5\n[application]\nconfig/name="Selection fixture"\n')
         self.write("tests/run_all.json", json.dumps({
             "diagnostics": ["res://tests/test_pose.gd"],
+            "lan": ["res://tests/test_network.gd"],
             "addon_dependencies": {
                 "sh_character": ["sh_fsm"],
                 "sh_stations": ["sh_character", "sh_fsm"],
@@ -35,7 +36,7 @@ class SelectionTests(unittest.TestCase):
                 "sh_grass": [],
             },
         }))
-        for name in ("test_game", "test_pose"):
+        for name in ("test_game", "test_pose", "test_network"):
             self.write(f"tests/{name}.gd", "extends SceneTree\n")
         for addon in ("sh_fsm", "sh_character", "sh_stations", "sh_terrain", "sh_grass"):
             self.write(f"addons/{addon}/tests/test_{addon}.gd", "extends SceneTree\n")
@@ -75,9 +76,11 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(self.selection(), {"res://tests/test_game.gd"})
         self.write("features/game.gd", "extends Node\n")
         self.assertEqual(self.selection(), {"res://tests/test_game.gd"})
-        self.assertEqual(len(self.selection("--all")), 7)
+        self.assertEqual(len(self.selection("--all")), 8)
         self.assertEqual(len(self.selection("--addons")), 5)
         self.assertEqual(self.selection("--diagnostics"), {"res://tests/test_pose.gd"})
+        self.assertEqual(self.selection("--lan"), {"res://tests/test_network.gd"})
+        self.assertEqual(self.selection("--only", "test_network"), {"res://tests/test_network.gd"})
         self.assertEqual(self.selection("--only", "test_sh_fsm"), {"res://addons/sh_fsm/tests/test_sh_fsm.gd"})
 
     def test_transitive_staged_and_untracked(self):
@@ -95,6 +98,7 @@ class SelectionTests(unittest.TestCase):
     def test_shared_and_missing_history(self):
         self.write("tests/run_all.gd", (self.root / "tests/run_all.gd").read_text() + "\n")
         self.assertEqual(len(self.selection()), 6)
+        self.assertNotIn("res://tests/test_network.gd", self.selection())
         self.git("checkout", "--", "tests/run_all.gd")
         self.write("project.godot", 'config_version=5\n[application]\nconfig/name="Changed"\n')
         self.assertEqual(len(self.selection()), 6)
@@ -103,6 +107,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len(self.selection()), 6)
         self.assertEqual(self.selection("--base", self.base), {"res://tests/test_game.gd"})
         self.assertEqual(len(self.selection("--base", "deadbeef")), 6)
+        self.assertNotIn("res://tests/test_network.gd", self.selection("--base", "deadbeef"))
 
     def test_rename_and_committed_change(self):
         self.git("mv", "addons/sh_fsm/code.gd", "addons/sh_grass/moved.gd")

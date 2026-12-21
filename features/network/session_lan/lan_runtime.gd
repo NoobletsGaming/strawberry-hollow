@@ -146,7 +146,16 @@ static func apply_port_override() -> bool:
 	return true
 
 
+## LAN is an explicit, session-only developer opt-in. A missing policy denies access.
+func _lan_enabled() -> bool:
+	var policy := get_node_or_null("/root/DeveloperConsolePolicy") if is_inside_tree() else null
+	return policy != null and policy.has_method("is_lan_enabled") \
+		and bool(policy.call("is_lan_enabled"))
+
+
 func host(bridge: Object = null, port: int = DEFAULT_PORT) -> Error:
+	if not _lan_enabled():
+		return ERR_UNAVAILABLE
 	if _host_requested or _is_host or _is_guest_session:
 		return ERR_ALREADY_IN_USE
 	if port < 1 or port > 65535:
@@ -179,6 +188,8 @@ func host(bridge: Object = null, port: int = DEFAULT_PORT) -> Error:
 ## next frame (after any earlier listener has finished closing), so callers see
 ## `starting` first and then `open` or `failed` through `hosting_state_changed`.
 func open_to_lan() -> Error:
+	if not _lan_enabled():
+		return ERR_UNAVAILABLE
 	if _is_guest_session:
 		return ERR_UNAVAILABLE
 	if _is_host or _host_requested or _open_pending:
@@ -483,6 +494,8 @@ func join_by_ip(address: String) -> Error:
 
 
 func join(address: String, port: int = DEFAULT_PORT) -> Error:
+	if not _lan_enabled():
+		return ERR_UNAVAILABLE
 	if _host_requested or _is_host:
 		return ERR_ALREADY_IN_USE
 	if _is_guest_session and connection_state not in [&"failed", &"disconnected"]:
@@ -630,6 +643,8 @@ func send_pose(pose: Transform3D, item_id: StringName = &"") -> void:
 
 
 func _process(delta: float) -> void:
+	if (_host_requested or _is_host or _is_guest_session or _open_pending) and not _lan_enabled():
+		stop()
 	if _final_close_timer >= 0.0:
 		_final_close_timer -= delta
 		if _final_close_timer <= 0.0:
@@ -666,6 +681,8 @@ func _process(delta: float) -> void:
 
 
 func _start_host_listener() -> Error:
+	if not _lan_enabled():
+		return ERR_UNAVAILABLE
 	if not _host_requested or _is_host:
 		return OK
 	var peer := ENetMultiplayerPeer.new()
@@ -717,6 +734,8 @@ func _disconnect_multiplayer_signals(api: MultiplayerAPI) -> void:
 
 
 func _start_guest_connection(reconnecting: bool) -> Error:
+	if not _lan_enabled():
+		return ERR_UNAVAILABLE
 	if not _is_guest_session or _join_address.is_empty():
 		return ERR_UNCONFIGURED
 	_identity_token = _load_or_create_identity_token()

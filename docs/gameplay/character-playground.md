@@ -4,7 +4,8 @@ Choose **Play** from the title screen, select **Rooftop Gym (New Chibi)** in
 the Roaming Atlas, then choose **Play**. This solo comparison course uses the
 Rooftop Gym layout and starting view with Chibi's new movement. The original
 **Rooftop Gym** remains the default destination with its existing runner,
-stations, HUD, and **Join by IP** multiplayer route.
+stations and HUD. Its existing **Join by IP** route is available with LAN
+enabled in developer settings.
 
 The Atlas keeps the stable `character_practice` destination ID so returning
 from the new course reselects its postcard. This entry has no
@@ -156,4 +157,6 @@ Crouch/crawl, tower climbing, `RotatingGrip`, and wind-tunnel
 launching remain deferred to follow-up work.
 Ordinary course collision still applies. Falling below the course returns Chibi
 to the authored start. The original
-**Rooftop Gym** and its multiplayer path remain unchanged.
+**Rooftop Gym** remains available for solo play. For developer LAN testing,
+press the title strawberry three times and turn on **Enable LAN** in
+Title Options → Developer for each process.

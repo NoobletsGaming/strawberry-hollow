@@ -25,7 +25,6 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_check_catalog()
-	await _check_transfer_gate()
 	_level = (load(LEVEL) as PackedScene).instantiate() as Node3D
 	_level.set("save_path", "")
 	root.add_child(_level)
@@ -75,28 +74,6 @@ func _check_catalog() -> void:
 		"First Steps Valley keeps its pin but cannot launch.")
 	var rooftop: Dictionary = catalog.destinations.get(&"rooftop_gym", {})
 	_expect(Catalog.supports_lan(rooftop), "Rooftop Gym keeps LAN hosting and joining.")
-
-
-func _check_transfer_gate() -> void:
-	var atlas := (load("res://ui/menu/atlas/atlas_preview.tscn") as PackedScene).instantiate() as Control
-	root.add_child(atlas)
-	await _frames(5)
-	atlas.call("set_region_transfer_mode", true)
-	atlas.call("_set_selected_destination", &"intro")
-	var play := atlas.find_child("LaunchButton", true, false) as BaseButton
-	_expect(play.disabled, "A LAN host cannot travel to solo Intro.")
-	atlas.call("_set_selected_destination", &"rooftop_gym")
-	_expect(not play.disabled, "A LAN host can still travel to Rooftop Gym.")
-	atlas.free()
-	# Preserve the transfer restriction for an explicitly solo destination.
-	atlas = (load("res://ui/menu/atlas/atlas_preview.tscn") as PackedScene).instantiate() as Control
-	atlas.set("catalog_path", "res://tests/fixtures/solo_atlas.json")
-	root.add_child(atlas)
-	await _frames(5)
-	atlas.call("set_region_transfer_mode", true)
-	play = atlas.find_child("LaunchButton", true, false) as BaseButton
-	_expect(play != null and play.disabled, "A LAN host cannot travel to a solo destination.")
-	atlas.free()
 
 
 func _check_plot() -> void:

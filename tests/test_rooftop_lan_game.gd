@@ -1,5 +1,7 @@
 extends "res://tests/sandboxed_test.gd"
 
+const LanTestAccess := preload("res://tests/lan_test_access.gd")
+
 ## Run twice with a shared CHIBI_LAN_TEST_DIR, adding --lan-guest on one process.
 ## Use --mobile-menu on both processes for landscape touch.
 const TITLE := "res://ui/menu/main_menu.tscn"
@@ -29,6 +31,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if not LanTestAccess.enable(self):
+		printerr("Cannot enable LAN test access")
+		quit(1)
+		return
 	_folder = OS.get_environment("CHIBI_LAN_TEST_DIR")
 	_lan = root.get_node_or_null("ColonyLan") as LanRuntime
 	if _folder.is_empty() or _lan == null:

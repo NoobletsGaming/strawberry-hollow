@@ -51,5 +51,14 @@
     "sh_water": [],
     "sh_world_editor": [],
     "sh_world_format": []
-  }
+  },
+  "lan": [
+    "res://tests/test_adventure_lan_inventory.gd",
+    "res://tests/test_atlas_join_by_ip_ui.gd",
+    "res://tests/test_console_lan_commands.gd",
+    "res://tests/test_lan_port_override.gd",
+    "res://tests/test_lan_transport.gd",
+    "res://tests/test_rooftop_lan_game.gd",
+    "res://tests/test_world_clock_lan.gd"
+  ]
 }

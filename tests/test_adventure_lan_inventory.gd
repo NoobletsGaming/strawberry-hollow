@@ -1,4 +1,6 @@
 extends "res://tests/sandboxed_test.gd"
+
+const LanTestAccess := preload("res://tests/lan_test_access.gd")
 ## Two real ENet processes exercise host authority and private restoration.
 
 const ATLAS := preload("res://ui/menu/atlas/atlas_catalog.gd")
@@ -21,6 +23,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if not LanTestAccess.enable(self):
+		printerr("Cannot enable LAN test access")
+		quit(1)
+		return
 	_dir = OS.get_environment("CHIBI_LAN_TEST_DIR")
 	_guest = OS.get_cmdline_user_args().has("--lan-guest")
 	_lan = root.get_node("ColonyLan") as LanRuntime

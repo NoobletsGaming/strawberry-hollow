@@ -1,5 +1,7 @@
 extends "res://tests/sandboxed_test.gd"
 
+const LanTestAccess := preload("res://tests/lan_test_access.gd")
+
 ## /lan console commands and the Close LAN confirmation in the access dialog.
 
 const TouchHUDScript := preload("res://ui/hud/touch_controls.gd")
@@ -26,8 +28,6 @@ func _run() -> void:
 func _check_console() -> void:
 	var lan := root.get_node("ColonyLan") as LanRuntime
 	var policy := root.get_node("DeveloperConsolePolicy")
-	policy.set("developer_mode_enabled_state", false)
-	policy.set("title_berry_press_count", 0)
 	var hud := TouchHUDScript.new() as TouchControlsHUD
 	root.add_child(hud)
 	# Stands in for LanRegionSession, which handles the same HUD request in a level.
@@ -40,14 +40,15 @@ func _check_console() -> void:
 	hud.add_child(session)
 	session.call("setup", hud, null)
 	var registry: Object = session.get("registry")
-	_check((registry.call("command_names") as Array).has(&"lan"), "The game session registers /lan")
+	_check(not bool(policy.call("is_lan_enabled")) and not (registry.call("command_names") as Array).has(&"lan"),
+		"The game session omits /lan before LAN opt-in")
+	if not LanTestAccess.enable(self):
+		_check(false, "LAN test access can be enabled")
+		hud.queue_free()
+		return
+	_check((registry.call("command_names") as Array).has(&"lan"), "The same session registers /lan after opt-in")
 
-	var result: Variant = await registry.call("execute_line", "/lan status", session)
-	_check(not result.succeeded and result.message.contains("Enable developer mode"),
-		"/lan is denied before developer opt-in")
-	for _press in 3:
-		policy.call("record_title_berry_press")
-
+	var result: Variant
 	result = await registry.call("execute_line", "/lan status", session)
 	_check(result.succeeded and result.message.begins_with("LAN solo") and result.message.contains("listening no"),
 		"/lan status reports solo with no listener")
@@ -82,6 +83,8 @@ func _check_console() -> void:
 	lan.set("_is_guest_session", false)
 
 	lan.detach_region(&"rooftop_gym")
+	_check(bool(policy.call("set_lan_enabled", false)), "LAN can be disabled after closing the host")
+	_check(not (registry.call("command_names") as Array).has(&"lan"), "The same session removes /lan after opt-out")
 	hud.queue_free()
 	await process_frame
 

@@ -86,7 +86,7 @@ overwrite it.
 godot --headless --path . --script res://tests/run_all.gd
 ```
 
-Run this from the Godot project root using the installed Godot executable if `godot` is unavailable on PATH. By default the runner runs gameplay tests and addon tests affected since the merge base with `origin/main`. Each test runs in its own process with a time limit and a temporary `user://` folder, several at once (CPU cores minus two, at most six). The runner exits non-zero on failure, hang or script error. Use `-- --all` for all gameplay, addon and diagnostic tests, `-- --addons` for all addon tests, or `-- --diagnostics` for specialist diagnostics. Supply `-- --base <sha>` to compare addon changes with a specific revision. An unknown base runs all addon tests. Use `-- --filter <text>` for a subset or `-- --jobs 1` to run one at a time. Record expected failures (with their issue), longer time limits, slow tests to start first, and host-plus-guest LAN tests in `tests/run_all.json`. Name new standalone tests `test_*.gd` and place addon tests in `addons/sh_<name>/tests/`, with game tests in `tests/`.
+Run this from the Godot project root using the installed Godot executable if `godot` is unavailable on PATH. By default the runner runs gameplay tests and addon tests affected since the merge base with `origin/main`. Each test runs in its own process with a time limit and a temporary `user://` folder, several at once (CPU cores minus two, at most six). The runner exits non-zero on failure, hang or script error. Use `-- --all` for all gameplay, addon, LAN and diagnostic tests, `-- --addons` for all addon tests, or `-- --diagnostics` for specialist diagnostics. Supply `-- --base <sha>` to compare addon changes with a specific revision. An unknown base runs all addon tests. Use `-- --filter <text>` for a subset or `-- --jobs 1` to run one at a time. Record expected failures (with their issue), longer time limits, slow tests to start first, and host-plus-guest LAN tests in `tests/run_all.json`. Name new standalone tests `test_*.gd` and place addon tests in `addons/sh_<name>/tests/`, with game tests in `tests/`.
 
 Never start a test, probe, capture or scene with a plain `godot --script` or scene launch, headless or not: Godot would use the real `user://` folder and can overwrite saves. Run tests through the runner, even one at a time: `godot --headless --path . --script res://tests/run_all.gd -- --only <test>` (arguments after a second `--` go to the test). Start probes, captures and playtests through the launcher: `godot --headless --path . --script res://tools/launch.gd -- [--save-profile <name>] -- <godot arguments>`, which uses a throwaway profile unless you name one. Start every new test with `extends "res://tests/sandboxed_test.gd"`; it refuses to run outside the runner or launcher.
 
@@ -117,6 +117,22 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 - Treat [docs](docs/README.md) as the source of truth for Chibi’s game direction. Keep player-facing rules and minigame mechanics in `docs/gameplay/` and XP, levels, unlocks, and credit rules in `docs/player-skils/`. Update the affected documents with every approved mechanic change, including changes to existing behavior, before calling the work complete.
 - Before agreeing to any player-skill suggestion or improvement, read the relevant gameplay and skill pages, cross-linked technical references, and current implementation. Raise all related documented behavior with links. For each connection, say whether the suggestion is compatible, creates a dependency, or conflicts. Rate any conflict as low for local presentation or tuning, medium for a player-facing rule or cross-system interaction, or high for world authority, save compatibility, or a core design commitment.
 - Ask the user at least three substantive clarifying questions for each player-skill suggestion or improvement before agreeing to it. Tailor them to how it plays, how it connects to the world and other systems, and what the player gains or gives up. Record the answers, open choices, and approval in the relevant design pages.
+
+## Single-player first
+
+LAN development is deferred while the game is being polished. Build and verify new
+features for solo play. Preserve stable player and world identities, separate
+player and world records, and use commands that a future host can validate
+before committing changes. Keep shared state under its existing world owner.
+New features do not require multiplayer UI, synchronization or LAN acceptance
+checks. Keep existing LAN code available for deliberate developer testing.
+
+LAN is off at each launch. Press the title strawberry three times to enable
+developer mode, then turn on **Enable LAN** in Title Options → Developer for the current session.
+Use `-- --lan` for the LAN test group. The normal suite excludes it.
+`-- --all` includes LAN, addon and animation diagnostics alongside gameplay.
+See [world architecture](docs/references/world-architecture.md) and
+[Roaming Atlas](docs/gameplay/roaming-atlas.md).
 
 ## World rules
 

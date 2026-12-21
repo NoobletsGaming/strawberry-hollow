@@ -1,6 +1,9 @@
 # World and scene architecture
 
-Rooftop Gym supports [LAN play with one friend](../gameplay/roaming-atlas.md#play-with-one-friend). The ownership and command rules below apply to systems that commit durable world edits.
+Strawberry Hollow is currently single-player first. LAN work is deferred during
+game and world development. Existing [LAN play](../gameplay/roaming-atlas.md#play-with-one-friend)
+is available through a session-only developer setting. The ownership and
+command rules below apply to systems that commit durable world edits.
 
 ## Ownership map
 
@@ -60,11 +63,24 @@ For a durable operation, define:
 
 The LAN command adapter is a transport boundary. Validate every request on the host and publish accepted state after commit. A guest may show a local preview or pending indicator, but it does not announce durable success before the host result. Serialize typed placement and job results to dictionaries at that boundary. Scene-tree signals can refresh local views after the local owner commits; they do not replace host validation, serialization, revision handling, or persistence.
 
+### Development policy
+
+New features need a complete solo path. Keep player and world records separate,
+use stable identities for durable objects and actors, and expose commands that
+a future host can validate before applying changes. Keep authoritative state
+with the appropriate owner. LAN synchronization, multiplayer UI and multiplayer
+acceptance checks are deferred unless the owner requests them.
+
+Press the title strawberry three times, then turn on **Enable LAN** in Title Options → Developer.
+The setting resets on process restart. Run `-- --lan` for LAN tests or
+`-- --all` for all tests including diagnostics. The normal suite covers
+offline behavior and the disabled LAN boundary.
+
 ### LAN sessions and regions
 
 The loaded region owns its spawn, presence adapter, and peer avatars. The transport owns admission, the authenticated roster, and the active region identifier. The pause journal reads that roster and the region details. The two fixed-lighting levels publish **Daytime**.
 
-A level attaches its region to the transport solo: `ColonyLan.attach_region()` records the region and presence bridge but binds no port. The player opts in with **Open to LAN** in the strawberry tab, which `LanRegionSession` turns into `ColonyLan.open_to_lan()`. The transport reports `hosting_state` as `solo`, `starting`, `open` or `failed`, with a typed reason such as `port_unavailable`, through `hosting_state_changed`. Views read `hosting_snapshot()` when they bind, as described in [state snapshots and notifications](#state-snapshots-and-notifications). A failed open stays failed until the player retries; nothing rebinds in the background. `close_lan()` drops any guest with `host_exited`, releases the port and keeps the region attached for solo play. It is refused while a region transfer is committing. Detaching the region, as on return to title, ends hosting. Hosting is never saved. The `/lan status | open | close` developer command sends the same request as the strawberry tab.
+A level attaches its region to the transport solo: `ColonyLan.attach_region()` records the region and presence bridge but binds no port. With the developer LAN setting enabled, the player opts in with **Open to LAN** in the strawberry tab, which `LanRegionSession` turns into `ColonyLan.open_to_lan()`. The transport reports `hosting_state` as `solo`, `starting`, `open` or `failed`, with a typed reason such as `port_unavailable`, through `hosting_state_changed`. Views read `hosting_snapshot()` when they bind, as described in [state snapshots and notifications](#state-snapshots-and-notifications). A failed open stays failed until the player retries; nothing rebinds in the background. `close_lan()` drops any guest with `host_exited`, releases the port and keeps the region attached for solo play. It is refused while a region transfer is committing. Detaching the region, as on return to title, ends hosting. Hosting is never saved. The `/lan status | open | close` developer command sends the same request as the strawberry tab.
 
 A host-led transfer keeps the LAN visit for a guest who follows and binds it to the destination region once it is ready. The guest's transfer screen stays available while the source scene unloads. The host owns the offer deadline, and destination spawn data comes from the new level. Movement and scene-bound views are scoped to the active region. Temporary reconnect applies to the live visit. Ending the session closes admission and returns the guest to their Atlas.
 

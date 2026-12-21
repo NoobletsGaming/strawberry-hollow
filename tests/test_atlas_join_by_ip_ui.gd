@@ -1,5 +1,7 @@
 extends "res://tests/sandboxed_test.gd"
 
+const LanTestAccess := preload("res://tests/lan_test_access.gd")
+
 const ATLAS_SCENE := preload("res://ui/menu/atlas/atlas_preview.tscn")
 const JOIN_DIALOG := preload("res://ui/menu/atlas/atlas_join_dialog.gd")
 
@@ -11,6 +13,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if not LanTestAccess.enable(self):
+		printerr("Cannot enable LAN test access")
+		quit(1)
+		return
 	root.size = Vector2i(1280, 720)
 	var atlas := ATLAS_SCENE.instantiate() as Control
 	root.add_child(atlas)
@@ -178,6 +184,8 @@ func _run() -> void:
 		"An explicitly solo destination does not offer Join by IP."):
 		return
 
+	await _check_transfer_gate()
+
 	print("PASS: Join by IP validation, status, focus, unchanged Play, and LAN-capable vs solo destinations; checks=%d" % _checks)
 	atlas.queue_free()
 	await process_frame
@@ -191,3 +199,24 @@ func _check(condition: bool, message: String) -> bool:
 	push_error("FAIL: " + message)
 	quit(1)
 	return false
+
+
+func _check_transfer_gate() -> void:
+	var atlas := ATLAS_SCENE.instantiate() as Control
+	root.add_child(atlas)
+	await process_frame
+	atlas.call("set_region_transfer_mode", true)
+	atlas.call("_set_selected_destination", &"intro")
+	var play := atlas.find_child("LaunchButton", true, false) as BaseButton
+	_check(play != null and play.disabled, "A LAN host cannot travel to solo Intro.")
+	atlas.call("_set_selected_destination", &"rooftop_gym")
+	_check(play != null and not play.disabled, "A LAN host can travel to Rooftop Gym.")
+	atlas.free()
+	atlas = ATLAS_SCENE.instantiate() as Control
+	atlas.set("catalog_path", "res://tests/fixtures/solo_atlas.json")
+	root.add_child(atlas)
+	await process_frame
+	atlas.call("set_region_transfer_mode", true)
+	play = atlas.find_child("LaunchButton", true, false) as BaseButton
+	_check(play != null and play.disabled, "A LAN host cannot travel to a solo destination.")
+	atlas.free()

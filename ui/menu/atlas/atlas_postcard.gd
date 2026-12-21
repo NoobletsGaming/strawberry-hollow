@@ -1,5 +1,7 @@
 extends Control
 
+const LAN_ACCESS := preload("res://ui/menu/lan_ui_access.gd")
+
 signal launch_requested
 signal character_picker_requested
 signal join_requested
@@ -240,7 +242,8 @@ func present(record: Dictionary) -> void:
 	_launch_button.accessibility_description = _launch_action_description(title) if _launch_is_available else "%s: %s." % [title, unavailable_text.to_lower()]
 	_launch_button.tooltip_text = _launch_button.accessibility_description
 	_launch_label.add_theme_color_override("font_color", Color("#642044") if _launch_is_available else PicnicButtonStyle.DISABLED_LABEL_COLOR)
-	_join_button.visible = not _region_transfer_mode and _launch_is_available and _lan_is_supported
+	_join_button.visible = not _region_transfer_mode and _launch_is_available and _lan_is_supported \
+		and LAN_ACCESS.enabled(self)
 	_update_join_button()
 	_update_launch_highlight()
 	_layout_launch_error_label()
@@ -405,7 +408,8 @@ func _add_character_edit_badge() -> void:
 func _update_join_button() -> void:
 	if not is_instance_valid(_join_button):
 		return
-	_join_button.visible = not _region_transfer_mode and _launch_is_available and _lan_is_supported
+	_join_button.visible = not _region_transfer_mode and _launch_is_available and _lan_is_supported \
+		and LAN_ACCESS.enabled(self)
 	var description := "Connect to a friend using their local IP address. You will join their current region."
 	var busy := _join_connection_state in [&"connecting", &"authenticating", &"synchronizing", &"reconnecting"]
 	if _has_guest_session and _join_connection_state == &"connected":

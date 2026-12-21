@@ -2,7 +2,7 @@ extends "res://tests/sandboxed_test.gd"
 
 ## WorldClock day count: derived hours and days, forward-only time, counting
 ## only in playable levels and never while paused, saving through its own file,
-## and LAN guests showing the host's time without ever saving it.
+## and local save ownership.
 ##
 ## godot --headless --path . --script res://tests/run_all.gd -- --filter world_clock
 
@@ -40,7 +40,6 @@ func _run() -> void:
 	await _test_counts_only_in_playable_levels()
 	await _test_pause_stops_time()
 	_test_guest_never_saves()
-	await _test_lan_guest_follows_host_and_restores()
 	_reset_dir()
 	print("=== WORLD CLOCK: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -292,69 +291,6 @@ func _test_guest_never_saves() -> void:
 	_check(not clock._following_host and is_equal_approx(clock.world_minutes, 1150.0),
 		"When the visit ends, the clock goes back to its own saved count")
 	clock.free()
-
-
-## A host and a guest in one process, each with its own multiplayer scope.
-func _test_lan_guest_follows_host_and_restores() -> void:
-	var host_scope := Node.new()
-	host_scope.name = "HostClockRoot"
-	root.add_child(host_scope)
-	set_multiplayer(SceneMultiplayer.new(), host_scope.get_path())
-	var guest_scope := Node.new()
-	guest_scope.name = "GuestClockRoot"
-	root.add_child(guest_scope)
-	set_multiplayer(SceneMultiplayer.new(), guest_scope.get_path())
-
-	var host_clock := _new_clock("lan_host.json")
-	host_clock.name = "WorldClock"
-	host_scope.add_child(host_clock)
-	var guest_clock := _new_clock("lan_guest.json")
-	guest_clock.name = "WorldClock"
-	guest_scope.add_child(guest_clock)
-	host_clock.advance_minutes(ClockScript.MINUTES_PER_DAY * 9 + 200.0)
-	guest_clock.advance_minutes(40.0)
-	guest_clock.save()
-	var guest_file_before := FileAccess.get_file_as_string(guest_clock.save_path)
-	var guest_minutes_before: float = guest_clock.world_minutes
-
-	var server := ENetMultiplayerPeer.new()
-	_check(server.create_server(TEST_PORT, 4) == OK, "Test host opens a port")
-	get_multiplayer(host_scope.get_path()).multiplayer_peer = server
-	var client := ENetMultiplayerPeer.new()
-	_check(client.create_client("127.0.0.1", TEST_PORT) == OK, "Test guest connects")
-	get_multiplayer(guest_scope.get_path()).multiplayer_peer = client
-	var connected := false
-	for _frame in 300:
-		await process_frame
-		if not get_multiplayer(host_scope.get_path()).get_peers().is_empty() \
-				and client.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
-			connected = true
-			break
-	_check(connected, "Host and guest connect over loopback")
-
-	var followed := false
-	for _frame in 300:
-		host_clock.broadcast_to_guests()
-		await process_frame
-		if guest_clock.day == host_clock.day:
-			followed = true
-			break
-	_check(followed and guest_clock._following_host, "The guest shows the host's day (%d)" % host_clock.day)
-	_check(not guest_clock.save() and FileAccess.get_file_as_string(guest_clock.save_path) == guest_file_before,
-		"The guest's save file is unchanged during the visit")
-
-	client.close()
-	get_multiplayer(guest_scope.get_path()).multiplayer_peer = null
-	for _frame in 5:
-		await process_frame
-	_check(not guest_clock._following_host and is_equal_approx(guest_clock.world_minutes, guest_minutes_before),
-		"After the visit the guest's world is back to its own count")
-	_check(FileAccess.get_file_as_string(guest_clock.save_path) == guest_file_before,
-		"The guest's save file is byte-for-byte what it was before the visit")
-	get_multiplayer(host_scope.get_path()).multiplayer_peer = null
-	server.close()
-	host_scope.free()
-	guest_scope.free()
 
 
 func _reset_dir() -> void:
