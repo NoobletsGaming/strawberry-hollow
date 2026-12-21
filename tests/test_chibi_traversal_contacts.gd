@@ -25,6 +25,9 @@ var _started_frames: Dictionary = {}
 var _expected_frames: Dictionary = {}
 var _release_stats: Dictionary = {}
 var _last_started_kind := ShTraversalOffer.Kind.NONE
+var _production_timing := false
+var _production_kind := ShTraversalOffer.Kind.NONE
+var _production_stats: Dictionary = {}
 
 
 func _initialize() -> void:
@@ -58,6 +61,12 @@ func _run() -> void:
 	if not _check(_receiver != null and _modifier != null, "Live receiver and modifier exist"):
 		quit(1)
 		return
+	# The strict fixture samples the modifier once per physics tick. Preserve
+	# the scene's normal settings for the separate production timing pass.
+	var skeleton := _modifier.get_skeleton()
+	var callback_mode := skeleton.modifier_callback_mode_process
+	var interpolated := _modifier.use_physics_interpolation
+	skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS
 	_modifier.use_physics_interpolation = false
 	_modifier.modification_processed.connect(_on_pose_processed)
 	_traversal.traversal_started.connect(_on_traversal_started)
@@ -66,6 +75,12 @@ func _run() -> void:
 	await _bar_route("VaultBar_High", ShTraversalOffer.Kind.MANTLE)
 	await _ledge_route()
 	await _wall_route()
+	skeleton.modifier_callback_mode_process = callback_mode
+	_modifier.use_physics_interpolation = interpolated
+	_production_timing = true
+	await _production_bar_route("VaultBar_Low", ShTraversalOffer.Kind.VAULT_KONG)
+	await _production_bar_route("VaultBar_Med", ShTraversalOffer.Kind.VAULT_SPEED)
+	await _production_bar_route("VaultBar_High", ShTraversalOffer.Kind.MANTLE)
 	print("Traversal producer checks: %d failures" % _failures)
 	quit(1 if _failures else 0)
 
@@ -78,20 +93,114 @@ func _bar_route(bar_name: String, kind: ShTraversalOffer.Kind) -> void:
 	_pose_stats.clear()
 	_expected_frames.clear()
 	_release_stats.clear()
+	await _drive_bar(bar, kind, true)
+	_finish_stats(bar_name, kind)
+	_check(_receiver.slot_target(HANDS[0]) == null and _receiver.slot_target(HANDS[1]) == null,
+		bar_name + " releases hand targets")
+
+
+func _drive_bar(bar: Node3D, kind: ShTraversalOffer.Kind, collect_expected: bool) -> void:
 	_actor.clear_intent()
 	_actor.reset_to(Transform3D(Basis.IDENTITY, Vector3(bar.global_position.x, 0.0, bar.global_position.z + 1.15)))
 	await _step(6)
 	for frame in 65:
 		_actor.set_intent(Vector3.FORWARD, frame >= 4 and frame <= 8, false)
 		await physics_frame
-		await process_frame
-		if _traversal.get_active_kind() == kind:
+		if collect_expected and _traversal.get_active_kind() == kind:
 			_sample(kind, bar)
 	_actor.clear_intent()
 	await _step(10)
-	_finish_stats(bar_name, kind)
-	_check(_receiver.slot_target(HANDS[0]) == null and _receiver.slot_target(HANDS[1]) == null,
-		bar_name + " releases hand targets")
+
+
+## Exercise the same bars with the scene's original modifier timing. Loaded
+## callbacks must be accurate, but idle callbacks need not map to physics ticks.
+func _production_bar_route(bar_name: String, kind: ShTraversalOffer.Kind) -> void:
+	var bar := _gym.get_node_or_null("Zone1_FlowAndSlides/" + bar_name) as Node3D
+	if not _check(bar != null, bar_name + " exists for production timing"):
+		return
+	_route_support = bar
+	_production_kind = kind
+	_production_stats.clear()
+	# At low render rates a short hold can fall between idle poses. Shift the
+	# next route by one physics tick to cover the other render phases. Keep all
+	# observations from every attempt, including failures.
+	for attempt in 3:
+		if attempt > 0:
+			await _step(1)
+		await _drive_bar(bar, kind, false)
+		if _production_has_coverage(kind):
+			break
+	for hand in HANDS:
+		if kind == ShTraversalOffer.Kind.VAULT_SPEED and hand == ShSupportTarget.SLOT_LEFT_HAND:
+			continue
+		var stats: Dictionary = _production_stats.get(hand, {})
+		_check(not stats.is_empty() and stats.loaded > 0 and stats.invalid == 0 and stats.over == 0,
+			"%s production timing: %s loaded palm accuracy (%s)" % [bar_name, hand, stats])
+		print("%s / %s production timing | %s" % [bar_name, hand, stats])
+	_route_support = null
+
+
+func _production_has_coverage(kind: ShTraversalOffer.Kind) -> bool:
+	for hand in HANDS:
+		if kind == ShTraversalOffer.Kind.VAULT_SPEED and hand == ShSupportTarget.SLOT_LEFT_HAND:
+			continue
+		var stats: Dictionary = _production_stats.get(hand, {})
+		if stats.is_empty() or stats.loaded == 0:
+			return false
+	return true
+
+
+func _record_production_pose() -> void:
+	# The scene's modifier runs on idle. A physics callback here precedes the
+	# interpolated pose and does not represent a rendered hand contact.
+	if Engine.is_in_physics_frame():
+		return
+	if _traversal.get_active_kind() != _production_kind:
+		return
+	var offer := _traversal.get("_active_offer") as ShTraversalOffer
+	if offer == null or offer.get_support_node() != _route_support:
+		return
+	var progress := _traversal.get_traversal_progress()
+	if progress >= _release_progress(_production_kind) or _before_plant(_production_kind, offer, progress):
+		return
+	var frame := Engine.get_physics_frames()
+	# Idle poses interpolate the preceding physics step and the current one.
+	var pose_time := float(frame - 1) + Engine.get_physics_interpolation_fraction()
+	var settled := pose_time >= _settled_frame(_production_kind, offer, frame)
+	for hand in HANDS:
+		if _production_kind == ShTraversalOffer.Kind.VAULT_SPEED and hand == ShSupportTarget.SLOT_LEFT_HAND:
+			continue
+		if not _production_stats.has(hand):
+			_production_stats[hand] = {"loaded": 0, "invalid": 0, "over": 0, "worst_cm": 0.0,
+				"idle": 0, "acquisition_loaded": 0, "acquisition_over": 0,
+				"acquisition_worst_cm": 0.0}
+		var stats: Dictionary = _production_stats[hand]
+		if settled:
+			stats.idle += 1
+		var target := _receiver.slot_target(hand)
+		if target == null or not _receiver.is_slot_loaded(hand) or _receiver.slot_weight(hand) < 0.999 \
+				or _receiver.is_slot_transferring(hand):
+			if settled:
+				stats.invalid += 1
+			continue
+		var expected := _expected_palm(offer, hand)
+		var sample := _modifier.measure_slot_contact_world(hand)
+		if target.source != ShSupportTarget.Source.TRAVERSAL or target.get_support() != _route_support \
+				or target.resolve_world_transform(false).origin.distance_to(expected) > 0.001 \
+				or not sample.get("valid", false):
+			stats.invalid += 1
+			continue
+		var error_cm := (sample["position"] as Vector3).distance_to(expected) * 100.0
+		if settled:
+			stats.loaded += 1
+			stats.worst_cm = maxf(stats.worst_cm, error_cm)
+			if error_cm > 3.0:
+				stats.over += 1
+		else:
+			stats.acquisition_loaded += 1
+			stats.acquisition_worst_cm = maxf(stats.acquisition_worst_cm, error_cm)
+			if error_cm > 3.0:
+				stats.acquisition_over += 1
 
 
 func _ledge_route() -> void:
@@ -108,19 +217,18 @@ func _ledge_route() -> void:
 	for frame in 60:
 		_actor.set_intent(Vector3.LEFT, frame >= 3 and frame <= 10, false)
 		await physics_frame
-		await process_frame
 		if _traversal.get_active_kind() == ShTraversalOffer.Kind.LEDGE_HANG:
 			_sample(ShTraversalOffer.Kind.LEDGE_HANG, ledge)
 			break
 	for _frame in 12:
 		await physics_frame
-		await process_frame
 		if _traversal.get_active_kind() == ShTraversalOffer.Kind.LEDGE_HANG:
 			_sample(ShTraversalOffer.Kind.LEDGE_HANG, ledge)
 	for frame in 60:
 		_actor.set_intent(Vector3.LEFT, frame >= 1 and frame <= 4, false)
 		await physics_frame
-		await process_frame
+		if _traversal.get_active_kind() == ShTraversalOffer.Kind.LEDGE_HANG:
+			_sample(ShTraversalOffer.Kind.LEDGE_HANG, ledge)
 		if _traversal.get_active_kind() == ShTraversalOffer.Kind.MANTLE:
 			_sample(ShTraversalOffer.Kind.MANTLE, ledge)
 	_actor.clear_intent()
@@ -139,7 +247,6 @@ func _wall_route() -> void:
 		_actor.set_intent(Vector3(-0.18, 0.0, -1.0).normalized(),
 			_actor.global_position.z < 0.35 and _actor.is_on_floor(), false)
 		await physics_frame
-		await process_frame
 		if _traversal.get_state_key() == ShTraversalController.WALL_RUNNING_KEY:
 			wall_frames += 1
 			for hand in HANDS:
@@ -168,7 +275,9 @@ func _sample(kind: ShTraversalOffer.Kind, support: Node3D) -> void:
 			continue
 		_check(target != null and target.source == ShSupportTarget.Source.TRAVERSAL
 			and target.get_support() == support, "Expected traversal hand target on route support")
-		var frame := Engine.get_physics_frames()
+		# physics_frame is emitted before the next physics step. The state
+		# observed here belongs to the step that just finished.
+		var frame := Engine.get_physics_frames() - 1
 		if frame >= _settled_frame(kind, offer, frame):
 			var key := "%d/%s" % [kind, hand]
 			if not _expected_frames.has(key):
@@ -208,19 +317,22 @@ func _finish_stats(label: String, kind: ShTraversalOffer.Kind) -> void:
 		loaded_hands += 1
 		var expected_frames: Dictionary = _expected_frames.get(key, {})
 		var sampled_frames: Dictionary = trace.sampled_frames
-		var absent_frames := 0
+		var absent_frames: Array = []
 		for frame in expected_frames:
 			if not sampled_frames.has(frame):
-				absent_frames += 1
-		_check(expected_frames.size() > 0 and absent_frames == 0,
-			label + " has a post-modifier sample for every expected physics frame for " + hand)
+				absent_frames.append(frame)
+		_check(expected_frames.size() > 0 and absent_frames.is_empty(),
+			"%s has a post-modifier sample for every expected physics frame for %s; missing %s; rejections %s" %
+			[label, hand, absent_frames, trace.rejections])
+		print("%s / %s | independent expected ticks %d, recorded %d" %
+			[label, hand, expected_frames.size(), sampled_frames.size()])
 		print("%s / %s | expected %d, observed %d, missing %d, >3cm %d, worst %.2f cm at %d, first %.2f cm at %d, last %.2f cm at %d, blended %d" %
 			[label, hand, trace.expected, trace.held, trace.missing, trace.over, trace.worst_cm,
 				trace.worst_frame, trace.first_cm, trace.first_frame, trace.last_cm, trace.last_frame, trace.blended])
 		print("%s / %s | reach impossible %d, worst excess %.2f cm, unknown %d, transfers %d" %
 			[label, hand, trace.unreachable, trace.worst_excess_cm, trace.reach_unknown, trace.transfers])
 		_check(trace.expected >= 3 and trace.held == trace.expected and trace.missing == 0,
-			label + " covers every expected held frame for " + hand)
+			"%s covers every expected held frame for %s; rejections %s" % [label, hand, trace.rejections])
 		_check(trace.over == 0, label + " remains within 3 cm for " + hand)
 	_check(loaded_hands == (1 if kind == ShTraversalOffer.Kind.VAULT_SPEED else 2),
 		label + " has the expected number of post-modifier loaded hands")
@@ -272,6 +384,9 @@ func _expected_palm(offer: ShTraversalOffer, hand: StringName) -> Vector3:
 func _on_pose_processed() -> void:
 	if not is_instance_valid(_route_support) or _traversal == null:
 		return
+	if _production_timing:
+		_record_production_pose()
+		return
 	_record_release_blends()
 	var kind := _traversal.get_active_kind()
 	if kind == ShTraversalOffer.Kind.NONE or kind == ShTraversalOffer.Kind.WALL_RUN:
@@ -290,7 +405,7 @@ func _on_pose_processed() -> void:
 				"last_cm": 0.0, "worst_cm": 0.0, "worst_frame": -1, "first_frame": -1,
 				"last_frame": -1, "sample_frame": -1, "unreachable": 0, "worst_excess_cm": 0.0,
 				"reach_unknown": 0, "transfers": 0, "missing": 0, "unexpected": 0,
-				"sampled_frames": {}}
+				"sampled_frames": {}, "rejections": {}}
 		var trace: Dictionary = _pose_stats[key]
 		if trace.sample_frame == frame:
 			continue
@@ -308,18 +423,28 @@ func _on_pose_processed() -> void:
 			trace.blended += 1
 			continue
 		trace.expected += 1
-		if target == null or target.source != ShSupportTarget.Source.TRAVERSAL \
-				or target.get_support() != _route_support or not _receiver.is_slot_loaded(hand) \
-				or _receiver.slot_weight(hand) < 0.999 or _receiver.is_slot_transferring(hand):
+		var rejection := ""
+		if target == null:
+			rejection = "missing target"
+		elif target.source != ShSupportTarget.Source.TRAVERSAL or target.get_support() != _route_support:
+			rejection = "wrong target source or support"
+		elif _receiver.is_slot_transferring(hand):
+			rejection = "transferring"
+		elif not _receiver.is_slot_loaded(hand) or _receiver.slot_weight(hand) < 0.999:
+			rejection = "acquiring (weight %.3f)" % _receiver.slot_weight(hand)
+		if not rejection.is_empty():
 			trace.missing += 1
+			trace.rejections[frame] = rejection
 			continue
 		var expected := _expected_palm(offer, hand)
 		if target.resolve_world_transform(false).origin.distance_to(expected) > 0.001:
 			trace.missing += 1
+			trace.rejections[frame] = "target differs from expected palm"
 			continue
 		var sample := _modifier.measure_slot_contact_world(hand)
 		if not sample.get("valid", false):
 			trace.missing += 1
+			trace.rejections[frame] = "invalid palm measurement"
 			continue
 		var error_cm := (sample["position"] as Vector3).distance_to(expected) * 100.0
 		if trace.held == 0:
