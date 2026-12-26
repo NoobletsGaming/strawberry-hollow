@@ -1,5 +1,5 @@
 extends "res://tests/sandboxed_test.gd"
-## Exercise keyboard sprint and analog movement through the local player wrapper.
+## Exercise keyboard and gamepad sprint and analog movement through the local player wrapper.
 
 const PLAYER_SCENE := preload("res://features/character/chibi_player.tscn")
 
@@ -48,6 +48,16 @@ func _run() -> void:
 		await physics_frame
 	_check(absf(player.chibi.snapshot().speed - base_speed) < 0.15, "Release restores normal speed")
 	_check(is_zero_approx(player._sprint_trail.strength), "Trail fades after sprint release")
+	_trigger(1.0)
+	for _tick in range(35):
+		await physics_frame
+	_check(absf(player.chibi.snapshot().speed - base_speed * 1.25) < 0.15,
+		"The right trigger reaches the same sprint speed as Shift")
+	_trigger(0.0)
+	for _tick in range(35):
+		await physics_frame
+	_check(absf(player.chibi.snapshot().speed - base_speed) < 0.15,
+		"Releasing the trigger restores normal speed")
 	Input.action_release(&"move_forward")
 	player.set_touch_move(Vector2(0.0, -0.375))
 	for _tick in range(35):
@@ -97,6 +107,13 @@ func _shift(pressed: bool) -> void:
 	event.physical_keycode = KEY_SHIFT
 	event.location = KEY_LOCATION_LEFT
 	event.pressed = pressed
+	Input.parse_input_event(event)
+
+
+func _trigger(value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.axis = JOY_AXIS_TRIGGER_RIGHT
+	event.axis_value = value
 	Input.parse_input_event(event)
 
 

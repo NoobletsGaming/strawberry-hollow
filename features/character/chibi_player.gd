@@ -25,7 +25,7 @@ const PAN_ZOOM_METERS_PER_UNIT := 0.16
 const CEILING_ARM_LENGTH := 1.5
 const CEILING_ENTER_RATE := 7.5
 const CEILING_EXIT_RATE := 4.0
-const KEYBOARD_SPRINT_MULTIPLIER := 1.25
+const SPRINT_MULTIPLIER := 1.25
 const SPRINT_TRAIL := preload("res://features/character/chibi_sprint_trail.gd")
 const LOCAL_OWNER_META := &"_sh_chibi_player_local_owner"
 
@@ -68,7 +68,7 @@ var _slide_input_pending := false
 var _last_gesture_event_id := 0
 var _held_travel_heading := Vector2.ZERO
 var _travel_turn_rate := 0.0
-var _keyboard_sprinting := false
+var _sprinting := false
 var _pre_sprint_speed := 0.0
 var _sprint_trail: SPRINT_TRAIL
 var _camera_ceiling_y := INF
@@ -354,7 +354,7 @@ func _send_movement_intent(delta: float) -> void:
 	direction_2d = (direction_2d + _touch_move).limit_length(1.0)
 	var local_input := Vector3(direction_2d.x, 0.0, direction_2d.y)
 	var direction := local_input.rotated(Vector3.UP, _camera_yaw)
-	_set_keyboard_sprint(Input.is_key_pressed(KEY_SHIFT))
+	_set_sprint(Input.is_key_pressed(KEY_SHIFT) or Input.is_action_pressed(&"sprint"))
 	var facing := Vector3.ZERO
 	if direction.is_zero_approx():
 		_clear_travel_heading()
@@ -381,7 +381,7 @@ func _update_sprint_trail(delta: float) -> void:
 	if state.was_reset or chibi.is_external_control_active():
 		_clear_sprint_trail()
 		return
-	var emitting := _keyboard_sprinting and state.speed > _pre_sprint_speed + 0.1 \
+	var emitting := _sprinting and state.speed > _pre_sprint_speed + 0.1 \
 		and not state.sliding and not state.rolling
 	var facing := state.facing
 	var travel := facing * state.local_velocity.y + facing.cross(Vector3.UP) * state.local_velocity.x
@@ -393,15 +393,15 @@ func _clear_sprint_trail() -> void:
 		_sprint_trail.clear_trail()
 
 
-## Preserve the actor's authored speed while applying the keyboard sprint.
+## Preserve the actor's authored speed while applying the sprint.
 ## Analog input continues to request a proportional speed through set_intent.
-func _set_keyboard_sprint(enabled: bool) -> void:
-	if not is_instance_valid(chibi) or enabled == _keyboard_sprinting:
+func _set_sprint(enabled: bool) -> void:
+	if not is_instance_valid(chibi) or enabled == _sprinting:
 		return
-	_keyboard_sprinting = enabled
+	_sprinting = enabled
 	if enabled:
 		_pre_sprint_speed = chibi.jog_speed
-		chibi.jog_speed = _pre_sprint_speed * KEYBOARD_SPRINT_MULTIPLIER
+		chibi.jog_speed = _pre_sprint_speed * SPRINT_MULTIPLIER
 	else:
 		chibi.jog_speed = _pre_sprint_speed
 
@@ -531,7 +531,7 @@ func _notification(what: int) -> void:
 
 func _clear_local_input() -> void:
 	_clear_sprint_trail()
-	_set_keyboard_sprint(false)
+	_set_sprint(false)
 	_clear_travel_heading()
 	_touch_move = Vector2.ZERO
 	_touch_jump = false
@@ -549,7 +549,7 @@ func _guard_held_actions() -> void:
 
 
 func _exit_tree() -> void:
-	_set_keyboard_sprint(false)
+	_set_sprint(false)
 	if _owns_local_controls and _desktop_mouse_supported:
 		Input.mouse_mode = _original_mouse_mode
 	var viewport := get_viewport()
@@ -584,6 +584,7 @@ func _ensure_input_defaults() -> void:
 	_ensure_axis_action(&"move_right", KEY_D, KEY_RIGHT, JOY_AXIS_LEFT_X, 1.0)
 	_ensure_axis_action(&"move_forward", KEY_W, KEY_UP, JOY_AXIS_LEFT_Y, -1.0)
 	_ensure_axis_action(&"move_back", KEY_S, KEY_DOWN, JOY_AXIS_LEFT_Y, 1.0)
+	_ensure_axis_action(&"sprint", KEY_SHIFT, KEY_NONE, JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_ensure_button_action(&"jump", KEY_SPACE, JOY_BUTTON_A)
 	_ensure_button_action(&"slide_roll", KEY_C, JOY_BUTTON_B, KEY_CTRL)
 
@@ -599,7 +600,8 @@ func _ensure_axis_action(
 		return
 	InputMap.add_action(action, 0.2)
 	_add_physical_key(action, primary_key)
-	_add_physical_key(action, secondary_key)
+	if secondary_key != KEY_NONE:
+		_add_physical_key(action, secondary_key)
 	var stick := InputEventJoypadMotion.new()
 	stick.axis = joy_axis
 	stick.axis_value = joy_value
