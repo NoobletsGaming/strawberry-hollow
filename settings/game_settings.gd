@@ -2,13 +2,15 @@ extends Node
 
 ## Persisted player settings applied to audio, input, and the active viewport.
 ## They are the app-scope `sh_save` record `settings`: preferences under
-## `game`, the wardrobe under `wardrobe` and controller setups under
-## `controllers`. Keys this build does not know are kept as they are.
+## `game`, the wardrobe under `wardrobe`, controller setups under
+## `controllers` and the touch layout under `touch`. Keys this build does not
+## know are kept as they are.
 
 signal setting_changed(key: StringName, value: Variant)
 
 const SaveHubScript := preload("res://addons/sh_save/save_hub.gd")
 const ControllerSetup := preload("res://settings/controller_setup.gd")
+const TouchLayout := preload("res://settings/touch_layout.gd")
 const SAVE_VERSION := 1
 const SETTINGS_SECTION := "game"
 const WARDROBE_SECTION := "wardrobe"
@@ -17,6 +19,8 @@ const SELECTED_CHIBI_KEY := "selected_chibi"
 const DESIGNER_PLACEMENT_SECTION := "designer_placement"
 const DESIGNER_PLACEMENT_FAVORITES_KEY := "favorites"
 const CONTROLLERS_SECTION := "controllers"
+const TOUCH_SECTION := "touch"
+const TOUCH_LAYOUT_KEY := "layout"
 const WARDROBE_CATALOG_PATH := "res://config/wardrobe.json"
 const STOCK_CHIBI_IDS := ["chibi", "jade", "shaun"]
 const MAX_CUSTOM_CHIBI_NAME_LENGTH := 32
@@ -295,6 +299,27 @@ func _map_controller(id: String, buttons: Dictionary) -> void:
 	if not buttons.is_empty():
 		Input.add_joy_mapping(ControllerSetup.to_mapping(id, controller_name, buttons), true)
 		_mapped_controllers[id] = true
+
+
+## Where the player put the touch buttons, or nothing when they use the standard places.
+func get_touch_layout() -> Dictionary:
+	return TouchLayout.clean(_read_value(_record, TOUCH_SECTION, TOUCH_LAYOUT_KEY, {}))
+
+
+## Save a touch layout and use it; empty returns to the standard places.
+func save_touch_layout(layout: Dictionary) -> bool:
+	var cleaned := TouchLayout.clean(layout)
+	if cleaned.is_empty() and not layout.is_empty():
+		return false
+	var config := _load_config_for_update()
+	if not cleaned.is_empty():
+		_write_value(config, TOUCH_SECTION, TOUCH_LAYOUT_KEY, cleaned)
+	elif config.get(TOUCH_SECTION) is Dictionary:
+		(config[TOUCH_SECTION] as Dictionary).erase(TOUCH_LAYOUT_KEY)
+	if not _save_config(config):
+		return false
+	setting_changed.emit(&"touch_layout", cleaned)
+	return true
 
 
 ## A button held while its meaning changes would never report its release.

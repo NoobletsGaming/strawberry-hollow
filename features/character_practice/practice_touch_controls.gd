@@ -4,6 +4,7 @@ extends Control
 ## Game-owned touch adapter for the reusable Chibi player.
 
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
+const TouchLayout := preload("res://settings/touch_layout.gd")
 const INK := Color("302b3d")
 const CREAM := Color("fff8ee")
 const MINT := Color("a6dbc7")
@@ -15,6 +16,13 @@ const STICK_DIAMETER := 106.0
 
 enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, RESET, PAUSE, GRIP, PICKUP, HOTBAR }
 
+## The buttons a saved touch layout places, by their name in it.
+const LAYOUT_NAMES := {
+	Role.JUMP: "jump", Role.SLIDE: "slide", Role.GRIP: "grip", Role.PICKUP: "pickup", Role.PAUSE: "pause",
+}
+
+## The buttons moved, because the screen or the player's touch layout changed.
+signal layout_changed
 signal move_changed(direction: Vector2)
 signal look_delta(pixel_delta: Vector2)
 signal jump_changed(pressed: bool)
@@ -31,6 +39,9 @@ var _pickup_available := false
 var _hotbar_slot_at: Callable
 var _bounds := Rect2()
 var _layout_scale := 1.0
+## Places from the player's touch layout; empty while the standard ones are used.
+var _places: Dictionary[String, Rect2] = {}
+var _settings: Node
 var _owners: Dictionary[int, int] = {}
 var _touch_origins: Dictionary[int, Vector2] = {}
 var _touch_positions: Dictionary[int, Vector2] = {}
@@ -52,6 +63,9 @@ func _ready() -> void:
 	visible = false
 	get_viewport().size_changed.connect(_layout)
 	SAFE_AREA.watch(self, _layout)
+	_settings = get_node_or_null(^"/root/GameSettings")
+	if _settings != null:
+		_settings.setting_changed.connect(_on_setting_changed)
 	_layout()
 
 
@@ -103,8 +117,22 @@ func active_touch_count() -> int:
 
 func _layout() -> void:
 	_bounds = SAFE_AREA.view_bounds(get_viewport())
-	_layout_scale = clampf(minf(_bounds.size.x / 520.0, _bounds.size.y / 450.0), 0.55, 1.0)
+	_layout_scale = TouchLayout.unit(_bounds)
+	var saved: Dictionary = _settings.get_touch_layout() if _settings != null else {}
+	_places = TouchLayout.resolve(saved, _bounds)
 	queue_redraw()
+	layout_changed.emit()
+
+
+func _on_setting_changed(key: StringName, _value: Variant) -> void:
+	if key == &"touch_layout":
+		_reset_touches()
+		_layout()
+
+
+## Where the player put Expressions, or an empty rect for its standard place.
+func expressions_rect() -> Rect2:
+	return _places.get("expressions", Rect2())
 
 
 func _input(event: InputEvent) -> void:
@@ -221,18 +249,18 @@ func _end_touch(index: int, point: Vector2, canceled: bool) -> void:
 
 
 func _role_at(point: Vector2) -> int:
-	if _button_rect(Role.PAUSE).has_point(point):
+	if _button_has_point(Role.PAUSE, point):
 		return Role.PAUSE
-	if _button_rect(Role.RESET).has_point(point):
-		return Role.RESET
-	if _button_rect(Role.JUMP).has_point(point):
+	if _button_has_point(Role.JUMP, point):
 		return Role.JUMP
-	if _button_rect(Role.SLIDE).has_point(point):
+	if _button_has_point(Role.SLIDE, point):
 		return Role.SLIDE
-	if _pickup_available and _button_rect(Role.PICKUP).has_point(point):
+	if _pickup_available and _button_has_point(Role.PICKUP, point):
 		return Role.PICKUP
-	if _grip_enabled and _button_rect(Role.GRIP).has_point(point):
+	if _grip_enabled and _button_has_point(Role.GRIP, point):
 		return Role.GRIP
+	if _button_has_point(Role.RESET, point):
+		return Role.RESET
 	if point.x < _bounds.position.x + _bounds.size.x * 0.43 \
 			and point.y > _bounds.position.y + _bounds.size.y * 0.42:
 		return Role.MOVE if _move_index < 0 else Role.NONE
@@ -241,7 +269,17 @@ func _role_at(point: Vector2) -> int:
 	return Role.NONE
 
 
+func _button_has_point(role: int, point: Vector2) -> bool:
+	var rect := _button_rect(role)
+	if _places.is_empty() or role == Role.RESET:
+		return rect.has_point(point)
+	# Buttons the player moved can be close neighbours, so only the circle counts.
+	return rect.get_center().distance_to(point) <= (rect.size.x + TouchLayout.GAP * _layout_scale) * 0.5
+
+
 func _button_center(role: int) -> Vector2:
+	if _places.has(LAYOUT_NAMES.get(role, "")):
+		return _places[LAYOUT_NAMES[role]].get_center()
 	var corner := _bounds.end
 	match role:
 		Role.JUMP:
@@ -260,6 +298,8 @@ func _button_center(role: int) -> Vector2:
 
 
 func _button_diameter(role: int) -> float:
+	if _places.has(LAYOUT_NAMES.get(role, "")):
+		return _places[LAYOUT_NAMES[role]].size.x
 	return (96.0 if role == Role.JUMP else 78.0 if role in [Role.SLIDE, Role.GRIP, Role.PICKUP] else 96.0) * _layout_scale
 
 
@@ -342,5 +382,8 @@ func _draw_circle_control(center: Vector2, diameter: float, accent: Color,
 	var font := ThemeDB.fallback_font
 	var font_size := roundi((15.0 if caption == "PICK UP" else 20.0) * _layout_scale)
 	var text_size := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	if not _places.is_empty() and text_size.x > diameter * 0.78:
+		font_size = maxi(floori(font_size * diameter * 0.78 / text_size.x), 8)
+		text_size = font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	draw_string(font, center + Vector2(-text_size.x * 0.5, text_size.y * 0.34), caption,
 		HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, CREAM)
