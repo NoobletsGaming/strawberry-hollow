@@ -584,7 +584,7 @@ func _ensure_input_defaults() -> void:
 	_ensure_axis_action(&"move_right", KEY_D, KEY_RIGHT, JOY_AXIS_LEFT_X, 1.0)
 	_ensure_axis_action(&"move_forward", KEY_W, KEY_UP, JOY_AXIS_LEFT_Y, -1.0)
 	_ensure_axis_action(&"move_back", KEY_S, KEY_DOWN, JOY_AXIS_LEFT_Y, 1.0)
-	_ensure_axis_action(&"sprint", KEY_SHIFT, KEY_NONE, JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_ensure_button_action(&"sprint", KEY_SHIFT, JOY_BUTTON_LEFT_STICK)
 	_ensure_button_action(&"jump", KEY_SPACE, JOY_BUTTON_A)
 	_ensure_button_action(&"slide_roll", KEY_C, JOY_BUTTON_B, KEY_CTRL)
 
@@ -600,8 +600,7 @@ func _ensure_axis_action(
 		return
 	InputMap.add_action(action, 0.2)
 	_add_physical_key(action, primary_key)
-	if secondary_key != KEY_NONE:
-		_add_physical_key(action, secondary_key)
+	_add_physical_key(action, secondary_key)
 	var stick := InputEventJoypadMotion.new()
 	stick.axis = joy_axis
 	stick.axis_value = joy_value

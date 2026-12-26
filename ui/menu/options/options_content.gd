@@ -23,7 +23,8 @@ const SECTION_NAMES: Array[String] = ["Audio", "Camera", "Graphics"]
 const DESKTOP_BINDINGS := [
 	["Move", "WASD / Arrow Keys  ·  Left Stick"],
 	["Look", "Mouse  ·  Right Stick"],
-	["Sprint", "Hold Shift  ·  Hold Right Trigger"],
+	["Sprint", "Hold Shift  ·  Hold Left Stick Click"],
+	["Grip", "Hold Left Shift  ·  Hold Right Trigger"],
 	["Jump", "Space  ·  Gamepad South"],
 	["Slide / Roll", "C or Left Ctrl  ·  Gamepad East"],
 	["Pick Up", "E  ·  Gamepad West"],
