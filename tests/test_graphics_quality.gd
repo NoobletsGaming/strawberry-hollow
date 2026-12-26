@@ -29,6 +29,7 @@ func _run() -> void:
 	_test_defaults(settings)
 	await _test_sky(settings)
 	await _test_simple_lighting(settings)
+	_test_bedroom_faces()
 	print("GRAPHICS QUALITY: %d failures" % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -142,3 +143,16 @@ func _test_simple_lighting(settings: Node) -> void:
 	for node in nodes:
 		node.queue_free()
 	await process_frame
+
+
+## Lamp light only shows on a large face that has corners near the lamp.
+func _test_bedroom_faces() -> void:
+	var shell := (load("res://levels/intro_home/home_shell.gd") as GDScript).new() as Node3D
+	root.add_child(shell)
+	var widest := 0.0
+	for node in shell.get_node("Ground").find_children("*", "MeshInstance3D", true, false):
+		var board := (node as MeshInstance3D).mesh as BoxMesh
+		if is_equal_approx(board.size.z, 5.0):
+			widest = maxf(widest, board.size.z / (board.subdivide_depth + 1))
+	_check(widest > 0.0 and widest < 0.5, "The bedroom floor has corners for lamp light to show on")
+	shell.free()
