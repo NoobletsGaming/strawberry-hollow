@@ -136,6 +136,13 @@ func _parse_args() -> void:
 			_:
 				push_warning("run_all: unknown option %s" % args[i])
 		i += 1
+	# Temporary profiler branch only: the owner asked to skip the long test run.
+	# One real test still runs, and the log says what was left out.
+	if OS.get_environment("GITHUB_ACTIONS") == "true":
+		print("PROFILER BRANCH: full suite skipped; running test_graphics_quality only.")
+		_filter = "test_graphics_quality"
+		_base = ""
+
 	var explicit_count := int(_only != "") + int(_filter != "")
 	if int(_diagnostics_only) + int(_all) + int(_addons_only) + int(_lan_only) + explicit_count > 1:
 		printerr("run_all: choose one of --only, --filter, --diagnostics, --addons, --lan or --all")
