@@ -23,9 +23,9 @@ notes for that small course appear at the end of the turning section.
 
 - **WASD** or the **left stick** moves relative to the camera. Stick tilt moves
   from walking through jogging to running. Full movement reaches 4.8 m/s.
-  Hold **Shift** on the keyboard to sprint at 6 m/s. Pale wind trails appear
-  behind Chibi at sprint speed and fade as she slows. The touch stick uses the
-  same analog speed range. Hold **Grip** (**Left Shift** / **LB** / touch
+  Hold **Shift** or click and hold the **left stick** to sprint at 6 m/s. Pale
+  wind trails appear behind Chibi at sprint speed and fade as she slows. The
+  touch stick uses the same analog speed range. Hold **Grip** (**Left Shift** / **RT** / touch
   **GRIP**) to catch a swing or pole perch. Balance stations accept a walking
   approach without Grip.
 - **Space** or gamepad **A** jumps. Near a clear obstacle or ledge, **Jump**
@@ -54,6 +54,9 @@ notes for that small course appear at the end of the turning section.
   Scroll up or pinch outward to move closer; scroll down or pinch inward to
   move farther. Hold **Alt** to show the pointer temporarily; releasing Alt
   captures it again.
+- Press **M** or **D-pad up** for the Map, **J** or **D-pad down** for the
+  Journal, and **I** or gamepad **Y** for the inventory. Once the Journal is
+  open, the D-pad moves between its controls.
 - Press **R** or gamepad **Back/View** to reset. Press **Escape**, gamepad
   **Start**, or the touch **Pause** button to open the Journal. Use **Resume**
   to continue or **Return to Atlas** in **Options** to reselect the Rooftop Gym

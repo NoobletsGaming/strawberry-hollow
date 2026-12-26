@@ -454,7 +454,8 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and _journal.close_guide():
 			get_viewport().set_input_as_handled()
 			return
-	if event is InputEventKey and event.pressed and not event.echo:
+	if (event is InputEventKey and event.pressed and not event.echo) \
+			or (event is InputEventJoypadButton and _can_open_page_from_gamepad()):
 		if event.is_action_pressed(&"open_map", false, true):
 			_open_journal_page(Journal.Page.MAP)
 			return
@@ -470,6 +471,12 @@ func _input(event: InputEvent) -> void:
 func _blocks_pause_input() -> bool:
 	return _is_arranging() or (is_instance_valid(_console_hud) and (
 		_console_hud.is_console_open() or _console_hud.is_system_back_guarded()))
+
+
+## The D-pad moves focus in the journal and the Expressions picker, so gamepad
+## page buttons only work during play.
+func _can_open_page_from_gamepad() -> bool:
+	return not _game_paused and not (is_instance_valid(_expressions) and bool(_expressions.call("is_picker_open")))
 
 
 func _open_journal_page(page: int) -> void:

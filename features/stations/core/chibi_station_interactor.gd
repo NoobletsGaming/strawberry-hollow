@@ -135,6 +135,9 @@ func _init() -> void:
 	register_behavior(ParkourStationOffer.Mode.ROPE_SWING, _swing)
 
 
+## How far the right trigger must be pulled to count as Grip.
+const GRIP_TRIGGER_THRESHOLD := 0.5
+
 var _left_shift_key_down := false
 var _gamepad_perch_hold_down := false
 var _touch_perch_hold_down := false
@@ -148,10 +151,10 @@ func _input(event: InputEvent) -> void:
 		if (key_event.physical_keycode == KEY_SHIFT or key_event.keycode == KEY_SHIFT) \
 			and key_event.location == KEY_LOCATION_LEFT:
 			_left_shift_key_down = key_event.pressed
-	elif event is InputEventJoypadButton:
-		var button_event := event as InputEventJoypadButton
-		if button_event.button_index == JOY_BUTTON_LEFT_SHOULDER:
-			_gamepad_perch_hold_down = button_event.pressed
+	elif event is InputEventJoypadMotion:
+		var motion := event as InputEventJoypadMotion
+		if motion.axis == JOY_AXIS_TRIGGER_RIGHT:
+			_gamepad_perch_hold_down = motion.axis_value >= GRIP_TRIGGER_THRESHOLD
 
 func _clear_adapter_input() -> void:
 	_left_shift_key_down = false

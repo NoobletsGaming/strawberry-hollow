@@ -1386,8 +1386,8 @@ func _input(event: InputEvent) -> void:
 			_open_console_editor(initial_text)
 			get_viewport().set_input_as_handled()
 			return
-	if not menu_open and not get_tree().paused and event is InputEventKey:
-		var requested_page := _page_for_menu_shortcut(event as InputEventKey)
+	if not menu_open and not get_tree().paused:
+		var requested_page := _page_for_menu_shortcut(event)
 		if requested_page >= 0:
 			_open_journal_page(requested_page)
 			get_viewport().set_input_as_handled()
@@ -1440,9 +1440,17 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-func _page_for_menu_shortcut(event: InputEventKey) -> int:
-	if not event.pressed or event.echo \
-			or event.shift_pressed or event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
+func _page_for_menu_shortcut(event: InputEvent) -> int:
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if not key.pressed or key.echo \
+				or key.shift_pressed or key.alt_pressed or key.ctrl_pressed or key.meta_pressed:
+			return -1
+	elif event is InputEventJoypadButton:
+		# The D-pad moves focus while the Expressions picker is open.
+		if is_instance_valid(_expression_picker) and _expression_picker.is_open():
+			return -1
+	else:
 		return -1
 	if event.is_action_pressed(&"open_map", false, true):
 		return Journal.Page.MAP
