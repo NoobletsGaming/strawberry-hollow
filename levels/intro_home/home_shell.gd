@@ -21,6 +21,10 @@ const FENCE_CHAIN: PackedVector2Array = [
 const WALL_HEIGHT := 2.4
 const WALL_THICKNESS := 0.15
 const STUB_HEIGHT := 0.22
+## Large faces are split about this often, in metres, so lamp light still has a
+## shape on them when Low graphics lights only the corners.
+const LIGHT_STEP := 0.35
+const MOST_SPLITS := 20
 ## The fence returns sit inside the south wall's thickness so no post shows indoors.
 const RETURN_INSET := Vector3(0.0, 0.0, WALL_THICKNESS * 0.5)
 
@@ -61,12 +65,19 @@ func _group(parent: Node, node_name: String) -> Node3D:
 func _box(parent: Node, centre: Vector3, size: Vector3, hex: String) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
+	mesh.subdivide_width = _splits(size.x)
+	mesh.subdivide_height = _splits(size.y)
+	mesh.subdivide_depth = _splits(size.z)
 	mesh.material = _material(hex)
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.position = centre
 	parent.add_child(instance)
 	return instance
+
+
+static func _splits(length: float) -> int:
+	return clampi(roundi(length / LIGHT_STEP) - 1, 0, MOST_SPLITS)
 
 
 func _solid(parent: Node, centre: Vector3, size: Vector3, layer := 1, yaw := 0.0) -> StaticBody3D:
