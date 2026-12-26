@@ -137,6 +137,7 @@ func _toggle_panel() -> void:
 		message.text = "Stopping…"
 		return
 	panel.visible = not panel.visible
+	panel.position.x = get_tree().root.get_visible_rect().size.x - panel.size.x - 20.0
 	open_button.text = "Close" if panel.visible else "Test"
 	message.text = ""
 	if panel.visible:
@@ -202,8 +203,8 @@ func apply() -> void:
 			sky.fill_light.visible = state.fill
 		if is_instance_valid(sky.sun_light):
 			sky.sun_light.shadow_enabled = state.shadow
-	for pair: Array in [["ClimbTower", "tower"], ["ChibiPlayer", "body"]]:
-		var node := scene.find_child(pair[0], true, false) as Node3D
+	for pair: Array in [["ClimbTower", "tower"], ["ChibiPlayer", "body"], ["Player", "body"]]:
+		var node := scene.get_node_or_null(NodePath(pair[0])) as Node3D
 		if node != null:
 			node.visible = state[pair[1]]
 
@@ -220,8 +221,8 @@ func run_profile() -> void:
 	DisplayServer.screen_set_keep_on(true)
 	results = ""
 	_say("Strawberry Hollow phone test, %s" % TEST_BUILD)
-	_say("%s, %s, Android %s, window %s, screen %.0f Hz, %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(),
-		OS.get_version(), get_tree().root.size, DisplayServer.screen_get_refresh_rate(), Time.get_datetime_string_from_system()])
+	_say("%s, %s, %s %s, window %s, screen %.0f Hz, %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(),
+		OS.get_name(), OS.get_version(), get_tree().root.size, DisplayServer.screen_get_refresh_rate(), Time.get_datetime_string_from_system()])
 	var began := Time.get_ticks_msec()
 	for place: Array in [["Gym", GYM], ["Bedroom", HOME]]:
 		if stop:
