@@ -62,7 +62,7 @@ func _check_title_options() -> void:
 	root.add_child(page)
 	await process_frame
 	var opener := page.find_child("SetUpControllerButton", true, false) as Button
-	(page.find_child("CameraSectionButton", true, false) as Button).pressed.emit()
+	(page.find_child("ControlsSectionButton", true, false) as Button).pressed.emit()
 	await process_frame
 	opener.pressed.emit()
 	await _settle()
@@ -176,7 +176,7 @@ func _check_journal() -> void:
 	await _settle()
 	var journal: Node = hud.get("_journal")
 	journal.call("select_page", 3)
-	(journal.find_child("CameraSectionButton", true, false) as Button).pressed.emit()
+	(journal.find_child("ControlsSectionButton", true, false) as Button).pressed.emit()
 	(journal.find_child("SetUpControllerButton", true, false) as Button).pressed.emit()
 	await _settle()
 	var dialog := journal.find_child("ControllerSetup", true, false) as SetupDialog

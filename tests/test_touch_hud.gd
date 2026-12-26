@@ -119,7 +119,7 @@ func _test_touch_hud() -> void:
 	await _tap_journal_button(journal, "GraphicsSectionButton")
 	var ultra := journal.find_child("QualityUltraButton", true, false) as Button
 	_assert_true(ultra != null and ultra.is_visible_in_tree(), "Graphics index opens the quality presets")
-	await _tap_journal_button(journal, "CameraSectionButton")
+	await _tap_journal_button(journal, "ControlsSectionButton")
 	await _tap_journal_button(journal, "ViewControlsButton")
 	await _tap_journal_button(journal, "TouchControlsToggle")
 	_assert_true(paused and not hud.touch_visible, "A mobile tap can toggle touch controls while paused")

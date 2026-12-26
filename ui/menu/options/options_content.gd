@@ -7,7 +7,7 @@ signal toggle_touch_requested
 signal active_index_changed(active_tab: Button)
 
 enum Host { TITLE, PAUSE }
-enum Section { AUDIO, CAMERA, GRAPHICS, DEVELOPER }
+enum Section { AUDIO, CAMERA, CONTROLS, GRAPHICS, DEVELOPER }
 
 const MENU_THEME: Theme = preload("res://ui/menu/berry_journal_theme.tres")
 const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
@@ -21,7 +21,7 @@ const DESKTOP_BOOK := preload("res://ui/menu/art/pause_journal/desktop_book.png"
 const COMPACT_BOOK := preload("res://ui/menu/art/pause_journal/mobile_book.png")
 const DESKTOP_SIZE := Vector2(1280, 720)
 const COMPACT_SIZE := Vector2(923, 426)
-const SECTION_NAMES: Array[String] = ["Audio", "Camera", "Graphics"]
+const SECTION_NAMES: Array[String] = ["Audio", "Camera", "Controls", "Graphics"]
 const DESKTOP_BINDINGS := [
 	["Move", "WASD / Arrow Keys  ·  Left Stick"],
 	["Look", "Mouse  ·  Right Stick"],
@@ -59,7 +59,7 @@ var _index_heading: Label
 var _page_region: Control
 var _pages: Array[VBoxContainer] = []
 var _headings: Array[Label] = []
-var _page_controls: Array[Array] = [[], [], [], []]
+var _page_controls: Array[Array] = [[], [], [], [], []]
 var _tabs: Array[Button] = []
 var _sliders: Dictionary[StringName, HSlider] = {}
 var _slider_values: Dictionary[StringName, Label] = {}
@@ -198,24 +198,24 @@ func _build_pages() -> void:
 	_add_slider(Section.AUDIO, &"music_volume", "Music", 0.0, 1.0)
 	_add_slider(Section.AUDIO, &"sfx_volume", "Sound Effects", 0.0, 1.0)
 	_add_slider(Section.CAMERA, &"sensitivity", "Sensitivity", 0.5, 2.0)
-	var camera := _pages[Section.CAMERA]
-	var invert_row := _row(camera)
+	var controls := _pages[Section.CONTROLS]
+	var invert_row := _row(controls)
 	_label(invert_row, "Invert Y").size_flags_horizontal = SIZE_EXPAND_FILL
 	_invert = _button(invert_row, "InvertYToggle", "Off", BUTTON_STYLE.Role.ACTION)
 	_invert.custom_minimum_size.x = 106.0
 	_invert.accessibility_name = "Invert Y"
 	_invert.toggle_mode = true
 	_invert.toggled.connect(_set_setting.bind(&"invert_y"))
-	var controls_row := _row(camera)
+	var controls_row := _row(controls)
 	_view_controls = _button(controls_row, "ViewControlsButton", "View Controls", BUTTON_STYLE.Role.ACTION)
 	_view_controls.size_flags_horizontal = SIZE_EXPAND_FILL
-	_page_controls[Section.CAMERA].append_array([_invert, _view_controls])
+	_page_controls[Section.CONTROLS].append_array([_invert, _view_controls])
 	_view_controls.pressed.connect(_open_controls)
 	if settings != null and settings.can_set_up_controllers():
 		_setup_controller = _button(controls_row, "SetUpControllerButton", "Set Up Controller", BUTTON_STYLE.Role.ACTION)
 		_setup_controller.size_flags_horizontal = SIZE_EXPAND_FILL
 		_setup_controller.pressed.connect(_open_controller_setup)
-		_page_controls[Section.CAMERA].append(_setup_controller)
+		_page_controls[Section.CONTROLS].append(_setup_controller)
 
 	var graphics := _pages[Section.GRAPHICS]
 	_quality_label = _label(graphics, "", &"SectionHeading")
@@ -319,14 +319,21 @@ func _add_slider(page: Section, key: StringName, title: String, minimum: float, 
 func _layout() -> void:
 	_index.position = Vector2(164, 84) if compact else Vector2(217, 177)
 	_index.size = Vector2(250, 248) if compact else Vector2(290, 340)
-	_index.add_theme_constant_override(&"separation", 10 if compact else 15)
+	# Developer mode adds a fifth section, which needs shorter tabs to stay on the page.
+	var crowded := _tabs.size() > 4
+	var gap := 10 if compact else 15
+	var tab_height := 47.0 if compact else 64.0
+	if crowded:
+		gap = 6 if compact else 12
+		tab_height = 39.0 if compact else 52.0
+	_index.add_theme_constant_override(&"separation", gap)
 	_index_heading.add_theme_font_size_override(&"font_size", 29 if compact else 38)
 	_page_region.position = Vector2(483, 82) if compact else Vector2(676, 175)
 	_page_region.size = Vector2(334, 232) if compact else Vector2(389, 353)
 	for title in _headings:
 		title.add_theme_font_size_override(&"font_size", 28 if compact else 37)
 	for tab in _tabs:
-		tab.custom_minimum_size.y = 47.0 if compact else 64.0
+		tab.custom_minimum_size.y = tab_height
 		tab.add_theme_font_size_override(&"font_size", 21 if compact else 27)
 	if host == Host.PAUSE:
 		_footer.add_theme_font_size_override(&"font_size", 17 if compact else 19)
