@@ -19,7 +19,8 @@ const KEEP_SHADERS_WITH := ["unshaded", "vertex_lighting", "blend_mix", "shadow_
 static var _on := false
 ## Stays true after the first use: until then new nodes need no look at all.
 static var _used := false
-static var _materials: Array[WeakRef] = []
+## Instance ids of changed materials, so a freed one is not kept alive.
+static var _materials: Dictionary[int, bool] = {}
 ## Changed shader to its authored code.
 static var _shader_code: Dictionary[Shader, String] = {}
 
@@ -28,6 +29,14 @@ var _new_nodes: Array[GeometryInstance3D] = []
 
 func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
+	get_tree().scene_changed.connect(_forget_freed)
+
+
+## Without this the list would grow with every level visited.
+static func _forget_freed() -> void:
+	for id: int in _materials.keys():
+		if not is_instance_id_valid(id):
+			_materials.erase(id)
 
 
 static func is_on() -> bool:
@@ -43,8 +52,9 @@ func set_on(on: bool) -> void:
 		for shader in _shader_code:
 			shader.code = _shader_code[shader]
 		_shader_code.clear()
-		for reference in _materials:
-			cover_material(reference.get_ref() as Material)
+		for id in _materials:
+			if is_instance_id_valid(id):
+				cover_material(instance_from_id(id) as Material)
 		_materials.clear()
 	for node in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
 		_cover_node(node as GeometryInstance3D)
@@ -59,7 +69,7 @@ static func cover_material(material: Material) -> void:
 		if _on and base.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL:
 			base.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 			base.set_meta(MARK, true)
-			_materials.append(weakref(base))
+			_materials[base.get_instance_id()] = true
 		elif not _on and base.has_meta(MARK):
 			base.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 			base.remove_meta(MARK)
