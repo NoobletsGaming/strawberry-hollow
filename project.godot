@@ -27,6 +27,7 @@ DebugBugReporter="*res://settings/debug_bug_reporter.gd"
 ColonyLan="*res://features/network/session_lan/lan_runtime.gd"
 WorldClock="*res://features/world_time/world_clock.gd"
 PhantomCameraManager="*res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd"
+GymPhoneProfiler="*res://debug_profiler/gym_phone_profiler.gd"
 
 [display]
 

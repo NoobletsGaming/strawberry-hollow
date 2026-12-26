@@ -398,7 +398,7 @@ switch ($Mode) {
             throw 'Android APK does not target the expected arm64-v8a ABI.'
         }
         $expectedVersionName = "$($version.Substring(1))+build.$runNumber"
-        $metadataLine = $apkMetadata | Where-Object { $_ -match "^package: name='com\.strawberryhollow\.chibi'" } | Select-Object -First 1
+        $metadataLine = $apkMetadata | Where-Object { $_ -match "^package: name='com\.strawberryhollow\.chibi\.profiler'" } | Select-Object -First 1
         $escapedVersionName = [regex]::Escape($expectedVersionName)
         if (-not $metadataLine -or $metadataLine -notmatch "versionCode='$runNumber'" -or
             $metadataLine -notmatch "versionName='$escapedVersionName'") {
