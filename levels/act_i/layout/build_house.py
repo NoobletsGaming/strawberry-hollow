@@ -372,6 +372,9 @@ porch_angle = math.atan2(.45, 1.2)
 solid(".", 3, -(2.55 - math.sin(porch_angle) * .05),
       -.225 - math.cos(porch_angle) * .05, 1.65, math.hypot(1.2, .45), .1,
       "Floor", (porch_angle, 0, 0), name="PorchWalkRamp")
+# Visuals only. Keep the original shell, anchors and all collision in place.
+externals.append('[ext_resource type="Script" path="res://features/houses/family_house/hearth/hearth.gd" id="HearthArt"]')
+nodes.append('[node name="Hearth" type="Node3D" parent="."]\nscript = ExtResource("HearthArt")')
 for key,name in shapes.items():
     resources.append(f'[sub_resource type="BoxShape3D" id="{name}"]\nsize = {v(key)}')
 OUT.write_text(f'[gd_scene load_steps={len(resources)+len(externals)+1} format=3]\n\n'+'\n\n'.join(externals+resources+nodes)+'\n')
