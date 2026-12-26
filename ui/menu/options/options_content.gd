@@ -13,6 +13,8 @@ const MENU_THEME: Theme = preload("res://ui/menu/berry_journal_theme.tres")
 const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
 const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 const SettingsStore := preload("res://settings/game_settings.gd")
+const ControllerSetup := preload("res://settings/controller_setup.gd")
+const ControllerSetupDialog := preload("res://ui/menu/options/controller_setup_dialog.gd")
 const THUMB: Texture2D = preload("res://ui/menu/art/mobile_options/slider_thumb.png")
 const PREVIEW_SOUND := preload("res://assets/audio/SFX_Jump.wav")
 const DESKTOP_BOOK := preload("res://ui/menu/art/pause_journal/desktop_book.png")
@@ -69,6 +71,9 @@ var _view_controls: Button
 var _footer: Button
 var _outside_focus: Control
 var _guide: PaperDialog
+var _guide_descriptions: Array[Label] = []
+var _setup_controller: Button
+var _setup: ControllerSetupDialog
 var _touch_toggle: Button
 var _touch_enabled := false
 var _preview: AudioStreamPlayer
@@ -105,8 +110,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_guide):
-		_guide.queue_free()
+	for dialog: PaperDialog in [_guide, _setup]:
+		if is_instance_valid(dialog):
+			dialog.queue_free()
 
 
 func _notification(what: int) -> void:
@@ -126,6 +132,9 @@ func set_compact_layout(enabled: bool) -> void:
 		if is_instance_valid(_guide):
 			_guide.queue_free()
 			_guide = null
+		if is_instance_valid(_setup):
+			_setup.queue_free()
+			_setup = null
 
 
 func focus_index() -> void:
@@ -143,7 +152,11 @@ func set_hud_state(touch_enabled: bool) -> void:
 	_refresh_guide_actions()
 
 
+## Close whichever card is open over Options.
 func close_guide() -> bool:
+	if is_instance_valid(_setup) and _setup.visible:
+		_setup.cancel()
+		return true
 	if not is_instance_valid(_guide) or not _guide.visible:
 		return false
 	_guide.hide()
@@ -193,9 +206,16 @@ func _build_pages() -> void:
 	_invert.accessibility_name = "Invert Y"
 	_invert.toggle_mode = true
 	_invert.toggled.connect(_set_setting.bind(&"invert_y"))
-	_view_controls = _button(camera, "ViewControlsButton", "View Controls", BUTTON_STYLE.Role.ACTION)
+	var controls_row := _row(camera)
+	_view_controls = _button(controls_row, "ViewControlsButton", "View Controls", BUTTON_STYLE.Role.ACTION)
+	_view_controls.size_flags_horizontal = SIZE_EXPAND_FILL
 	_page_controls[Section.CAMERA].append_array([_invert, _view_controls])
 	_view_controls.pressed.connect(_open_controls)
+	if settings != null and settings.can_set_up_controllers():
+		_setup_controller = _button(controls_row, "SetUpControllerButton", "Set Up Controller", BUTTON_STYLE.Role.ACTION)
+		_setup_controller.size_flags_horizontal = SIZE_EXPAND_FILL
+		_setup_controller.pressed.connect(_open_controller_setup)
+		_page_controls[Section.CAMERA].append(_setup_controller)
 
 	var graphics := _pages[Section.GRAPHICS]
 	_quality_label = _label(graphics, "", &"SectionHeading")
@@ -421,12 +441,23 @@ func _setup_preview() -> void:
 func _open_controls() -> void:
 	if not is_instance_valid(_guide):
 		_build_guide()
+	_refresh_guide_descriptions()
 	_guide.show()
 	var back := _guide.find_child("CloseControlsGuideButton", true, false) as Button
 	back.grab_focus.call_deferred()
 
 
+func _open_controller_setup() -> void:
+	if not is_instance_valid(_setup):
+		_setup = ControllerSetupDialog.new()
+		_setup.settings = settings
+		(modal_host if is_instance_valid(modal_host) else self as Control).add_child(_setup)
+		_setup.closed.connect(func() -> void: _setup_controller.grab_focus.call_deferred())
+	_setup.open()
+
+
 func _build_guide() -> void:
+	_guide_descriptions.clear()
 	_guide = PaperDialog.new()
 	_guide.name = "ControlsGuide"
 	_guide.dialog_title = "View Controls"
@@ -440,6 +471,7 @@ func _build_guide() -> void:
 		var description := _label(row, binding[1], &"Caption")
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		description.size_flags_horizontal = SIZE_EXPAND_FILL
+		_guide_descriptions.append(description)
 	var focus: Array[Control] = []
 	if host == Host.PAUSE:
 		_touch_toggle = _guide.add_action("TouchControlsToggle", "")
@@ -450,6 +482,14 @@ func _build_guide() -> void:
 	focus.append(back)
 	_guide.trap_focus(focus)
 	_refresh_guide_actions()
+
+
+## Name the buttons of the player's own controller setup.
+func _refresh_guide_descriptions() -> void:
+	var bindings := TOUCH_BINDINGS if compact else DESKTOP_BINDINGS
+	var buttons := settings.current_controller_setup() if settings != null else {}
+	for index in _guide_descriptions.size():
+		_guide_descriptions[index].text = ControllerSetup.relabel(bindings[index][1], buttons)
 
 
 func _refresh_guide_actions() -> void:
