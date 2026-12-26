@@ -1,0 +1,156 @@
+extends RefCounted
+## The very first slope is also seen from Chibi's much smaller landing.
+## Keep the actor, grip, ring and geometry of the survey under BankRecovery.
+## Place the woodland meshes in its local metre frame, before the scale change.
+var rng:=RandomNumberGenerator.new()
+var bank
+var slope
+var wood
+
+func local_foot(x:float,z:float) -> Vector3:
+	return Vector3(x,bank._ground_height(x,z)-.032,z)
+
+func build(host):
+	wood=host
+	bank=wood.opening.bank
+	slope=bank._bank_ground
+	if slope.has_node("SlipGarden"):return
+	var garden:=Node3D.new()
+	garden.name="SlipGarden"
+	slope.add_child(garden)
+	rng.seed=781
+	for n in slope.get_children():
+		if not n is MeshInstance3D:continue
+		if n.mesh is CylinderMesh or n.mesh is SphereMesh:
+			n.hide()
+		elif n.material_override is ShaderMaterial:
+			earth(n)
+		elif n.material_override is StandardMaterial3D and n.material_override.vertex_color_use_as_albedo:
+			n.hide()
+	slope_grass(garden)
+	# Low, mossy forks against the north side of the fall, clear of the lens.
+	var anchors:=[]
+	for child in wood.get_children():
+		if child is MeshInstance3D and child.material_override==wood.back_bark and child.position.x>122.:
+			var bounds: AABB=child.mesh.get_aabb()
+			if bounds.position.y<0. and bounds.size.y>3.1:
+				anchors.append(child.mesh)
+	if anchors.is_empty():return
+	for k in 48:
+		var row:=k/16
+		var x:float=-24.+2.34*(k%16)+rng.randf_range(-.83,.83)
+		var z:float=-3.6-4.4*row+rng.randf_range(-1.4,1.)
+		var tree:=MeshInstance3D.new()
+		tree.mesh=anchors[rng.randi_range(0,anchors.size()-1)]
+		tree.material_override=wood.back_bark
+		tree.position=local_foot(x,z)
+		tree.rotation.y=rng.randf()*TAU
+		tree.scale=Vector3.ONE*rng.randf_range(.93,1.74)
+		garden.add_child(tree)
+	for k in 3:
+		var b=wood.shrub_source.new()
+		b.tier=1
+		var f=wood.fern_source.new()
+		f.tier=1
+		scatter(garden,b.grow(k),wood.shrub_shader_lod,94,true)
+		scatter(garden,f.fern(k),wood.fern_shader_lod,65,false)
+	for node in wood.get_children():
+		if not node is MultiMeshInstance3D:continue
+		var label:=str(node.name)
+		if label.begins_with("WoodlandBlooms"):
+			scatter(garden,node.multimesh.mesh,node.material_override,12,false)
+		elif label.begins_with("LowerCanopy"):
+			var poses:=[]
+			for j in 108:
+				var base:=local_foot(rng.randf_range(-17.,6.),rng.randf_range(-11.,-3.4))
+				base.y+=rng.randf_range(1.7,4.9)
+				var span:=rng.randf_range(.77,2.1) if label!="LowerCanopy2" else .68
+				poses.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*span),base))
+			batch(garden,node.multimesh.mesh,node.material_override,poses)
+	for spec in [[-5.4,-.32,1.74],[-1.6,-.39,1.37]]:
+		var glow:=OmniLight3D.new()
+		garden.add_child(glow)
+		glow.position=local_foot(spec[0],spec[1])+Vector3.UP*spec[2]
+		glow.light_color=Color("#ffdfad")
+		glow.light_energy=.89
+		glow.omni_range=3.25*20.
+		glow.omni_attenuation=.64
+
+func scatter(garden,mesh,mat,count,bush):
+	var poses:=[]
+	for j in count:
+		var x:=rng.randf_range(-12.,2.7)
+		var z:=rng.randf_range(-7.6,-1.13) if bush else rng.randf_range(-3.7,-.59)
+		# The sequence camera tracks the south side of the slope.
+		# Keep tall leaves behind Chibi throughout the tumble.
+		if j%5==0 and x< -2.4:
+			z=rng.randf_range(.89,1.9) if not bush else rng.randf_range(-3.5,-1.65)
+		var size:=rng.randf_range(.66,1.46)
+		if absf(z)<1.55:size*=.63
+		if z>0.:size*=.51
+		poses.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*size),local_foot(x,z)))
+	batch(garden,mesh,mat,poses)
+
+func batch(garden,mesh,mat,poses):
+	var mm:=MultiMesh.new()
+	mm.mesh=mesh
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.instance_count=poses.size()
+	for i in poses.size():mm.set_instance_transform(i,poses[i])
+	var node:=MultiMeshInstance3D.new()
+	node.multimesh=mm
+	node.material_override=mat
+	garden.add_child(node)
+
+func earth(node):
+	var mat=wood.soil.duplicate()
+	mat.shader=wood.soil.shader.duplicate()
+	mat.shader.code=wood.soil.shader.code.replace("void vertex(){p=VERTEX.xz;}","""void vertex(){
+		p=VERTEX.xz+vec2(102.,-77.);
+		UV2=vec2(max(.84*abs(VERTEX.z),.24+1.16*smoothstep(-1.87,-.05,VERTEX.x)),.043);
+		TANGENT=normalize(vec3(1.,-.33,0.));
+		BINORMAL=vec3(0.,0.,1.);
+	}""").replace("shader_type spatial;","shader_type spatial;\nrender_mode cull_disabled;")
+	# The flat miniature landing cuts the slope just below the root.
+	# Match its moss, including the world-space grain and level normal,
+	# before the intersection. Neither collision surface moves.
+	mat.shader.code=mat.shader.code.replace("ROUGHNESS=mix(ROUGHNESS,.76,stampInk);","""
+		vec2 foot=p-vec2(102.,-77.);
+		vec2 rug=foot-vec2(1.35,-.30);
+		float transition=smoothstep(-.82,-.085,foot.x+.09*(patch-.5)+.115*(clay-.5));
+		transition*=1.-smoothstep(.68,1.06,abs(rug.y));
+		float fibre=.46*island(rug*22.)+.32*island(rug*110.)+.22*island(rug*720.);
+		vec3 carpet=mix(vec3(.035,.075,.012),vec3(.15,.25,.045),fibre);
+		ALBEDO=mix(ALBEDO,carpet,transition);
+		NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,transition));
+		NORMAL_MAP_DEPTH*=1.-transition;
+		ROUGHNESS=mix(ROUGHNESS,.98,transition);
+		AO=mix(AO,1.,transition);
+	""")
+	node.material_override=mat
+
+func slope_grass(garden):
+	var grass=load(wood.dir+"understory/two_tuft6.gd").new().tuft(false)
+	var pigment:=ShaderMaterial.new()
+	pigment.shader=Shader.new()
+	pigment.shader.code="""shader_type spatial;
+render_mode cull_disabled;
+varying float h;
+void vertex(){ h=smoothstep(.0,.14,VERTEX.y); }
+void fragment(){
+	if(!FRONT_FACING) NORMAL=-NORMAL;
+	ALBEDO=mix(vec3(.028,.078,.013),vec3(.32,.47,.057),h)*COLOR.rgb;
+	BACKLIGHT=ALBEDO*.69;
+	ROUGHNESS=.84;
+}"""
+	var poses:=[]
+	var g:=RandomNumberGenerator.new()
+	g.seed=422
+	for i in 192:
+		var x:=g.randf_range(-9.,-.15)
+		var z:=g.randf_range(.62,2.57)*(-1. if i%3==0 else 1.)
+		for j in 7:
+			var pos:=local_foot(x+g.randfn(0.,.13),z+g.randfn(0.,.088))
+			var size:=g.randf_range(.48,1.25)
+			poses.append(Transform3D(Basis(Vector3.UP,2.4*j+x).scaled(Vector3.ONE*size),pos+Vector3.UP*.031))
+	batch(garden,grass,pigment,poses)

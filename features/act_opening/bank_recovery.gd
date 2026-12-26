@@ -221,7 +221,10 @@ func _place_fall(t: float, delta: float) -> void:
 	var at: Vector3 = _trail.mini_point(x, 0, s.height)
 	# Lower the back onto the sloping soil as the ankle skates forward.
 	var back := smoothstep(0.12, 0.65, t) * (1.0 - smoothstep(1.8, 2.85, t))
-	at.y -= 2.0 * back
+	# The sole pivot sits below the spine in this pose. Clear the slope
+	# during the roll, then yield to the original palm and sole solvers.
+	var clearance := 0.195 * back * (1.0 - smoothstep(1.33, 1.79, t))
+	at.y += scale_factor * (clearance - 0.1 * back)
 	var rotation := Vector3(tilt, -PI / 2.0, 0)
 	var tumble_weight := smoothstep(3.52, 3.72, t)
 	at += _body_pivot_offset(rotation, scale_factor) * tumble_weight

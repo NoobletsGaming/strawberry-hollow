@@ -181,6 +181,11 @@ func _ready() -> void:
 	_build_overlay()
 	_build_cameras()
 	_build_stage()
+	if DisplayServer.get_name() != "headless":
+		var garden = preload("res://levels/act_i/sunlit_hollow/homestead.gd").new()
+		garden.name = "Homestead"
+		$Survey.add_child(garden)
+		garden.build(self)
 	_build_runner()
 	home = HOME.new()
 	home.name = "Home"
@@ -445,6 +450,67 @@ func advance(seconds: float) -> void:
 			_refresh_context()
 			_update_focus(step, pos, moving)
 
+# Keep the woodland local to the trail and share the opening actor.
+var _woodland
+var _slope_light: Environment
+var _before_slope: Environment
+
+func _update_woodland(delta: float) -> void:
+	if not is_instance_valid(runner):
+		return
+	# At the slip, a metre becomes twenty scene units. Match the airborne
+	# haze to the lens and ease out again as Chibi reaches the landing.
+	if phase==&"bank" and _woodland:
+		if not _slope_light:
+			_before_slope=sequence_camera.environment
+			_slope_light=$Environment.environment.duplicate()
+			sequence_camera.environment=_slope_light
+		var weight:=1.-smoothstep(3.48,5.18,float(bank.elapsed))
+		_slope_light.fog_density=lerpf($Environment.environment.fog_density,.00124,weight)
+		_slope_light.ambient_light_color=$Environment.environment.ambient_light_color.lerp(Color("#aecaf0"),weight)
+	elif _slope_light:
+		sequence_camera.environment=_before_slope
+		_slope_light=null
+		_before_slope=null
+	var in_trail := phase in [&"departed", &"log_climb"]
+	var distance: float = runner.global_position.distance_to(Vector3(115, 0, -2))
+	var near_log: bool = in_trail and distance < (55.0 if _woodland and _woodland.active else 48.0)
+	# Reveal the finished backdrop at the arrival cut. The doorway and the
+	# bedroom then look onto the same field without a new visibility swap.
+	var rendered := DisplayServer.get_name() != "headless"
+	var home_view := rendered and phase in [
+		&"arrival", &"wait", &"photo", &"departure", &"dash",
+		&"inside", &"box", &"lunch", &"home_complete", &"porch"
+	]
+	# Advance just one hidden construction step per frame, never per physics
+	# substep. A replay reuses the same scenery, even midway through loading.
+	var prepare := rendered and phase == &"ride" and phase_time >= 0.25
+	if (prepare or in_trail or home_view) and not _woodland:
+		_woodland = preload("res://levels/act_i/sunlit_hollow/hollow_woodland.gd").new()
+		_woodland.name = "SunlitHollow"
+		add_child(_woodland)
+		_woodland.mount(self, not in_trail, prepare)
+	elif _woodland and _woodland.building:
+		_woodland.next_batch.emit()
+	if _woodland and not _woodland.building:
+		_woodland.set_backdrop(in_trail or home_view, in_trail)
+		if phase == &"porch":
+			_woodland.park.approach_door(phase_time)
+		elif not in_trail:
+			_woodland.park.finish_door()
+		if in_trail:
+			_woodland.guide.update(trail,delta)
+		# Continue the same camera environment and brush contacts to the slip.
+		if in_trail and not near_log:
+			var p: Vector3 = runner.global_position
+			if p.x>120. and p.x<222. and p.z< -10. and p.z> -93.:
+				near_log=absf(_woodland.reach.offset(p))<(15. if _woodland.active else 13.)
+		_woodland.set_active(near_log)
+		if near_log:
+			_woodland.step(delta)
+		if in_trail:
+			_woodland.park.advance(delta)
+
 func _process(delta: float) -> void:
 	if (OS.has_feature("mobile") or "--mobile-menu" in OS.get_cmdline_user_args()):
 		if phase == &"wait":
@@ -469,6 +535,7 @@ func _process(delta: float) -> void:
 	if automatic:
 		advance(delta)
 	_ensure_phase_camera()
+	_update_woodland(delta)
 	# The pose modifiers run in the skeleton's own update pass.
 	if phase == &"home_complete" and _is_moving():
 		quiet.cancel_idle()
@@ -758,6 +825,8 @@ func _start_bank() -> void:
 	_change_phase(&"bank")
 	_set_mini_world(true)
 	bank.begin()
+	if _woodland and not _woodland.building:
+		load(_woodland.dir+"slip.gd").new().build(_woodland)
 	bank.update_camera(sequence_camera)
 	sequence_camera.make_current()
 

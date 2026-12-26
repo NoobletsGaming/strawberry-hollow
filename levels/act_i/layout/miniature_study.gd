@@ -1,8 +1,9 @@
 extends Node3D
-## Disposable framing study. All authored coordinates below are centimetres
+## Miniature woodland and survey references. All authored coordinates below are centimetres
 ## from the landing, east/north/up. Conversion occurs once in point().
 
 const CATCHING_ROOT := preload("res://features/environment/catching_root/catching_root.tscn")
+const WOOD := preload("res://levels/act_i/layout/first_clover/woodland.gd")
 const M := 0.01
 var rng := RandomNumberGenerator.new()
 var mats := {}
@@ -33,18 +34,15 @@ func _ready() -> void:
 		mats[entry[0]] = mat
 	_make_root()
 	_make_floor()
-	_make_plants()
-	_make_moss()
 	parts_parent = Node3D.new()
 	parts_parent.name = "WalkLeaf"
 	add_child(parts_parent)
-	var stem := [point(55,20,0.2), point(55,20,4), point(57,20,8)]
-	tube(stem,[0.6,0.45,0.2],"deep")
-	_leaf(stem[1],point(48,20,9),5.5,"leaf")
-	_leaf(stem[1],point(62,22,9),5.5,"light")
-	_leaf(stem[2],point(57,27,10),5,"leaf")
 	var drop := ball(point(48,20,8.8),Vector3(0.8,1.0,0.8),"vein")
 	drop.name = "Drop"
+	var wood := WOOD.new()
+	wood.name = "FirstClover"
+	add_child(wood)
+	wood.grow(drop)
 	parts_parent = Node3D.new()
 	parts_parent.name = "MeetingProps"
 	add_child(parts_parent)
@@ -116,16 +114,7 @@ func _make_root() -> void:
 	carving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _make_floor() -> void:
-	# A thin shared moss plane follows the surveyed level landing.
-	var floor_mesh := BoxMesh.new()
-	floor_mesh.size = Vector3(3.1, 0.001, 2.0)
-	var floor_node := MeshInstance3D.new()
-	floor_node.mesh = floor_mesh
-	var moss := ShaderMaterial.new()
-	moss.shader = preload("res://levels/act_i/layout/miniature_moss.gdshader")
-	floor_node.material_override = moss
-	floor_node.position = point(135, 30, 0.05)
-	add_child(floor_node)
+	# The visual skin sits on this shared collision plane.
 	var body := StaticBody3D.new()
 	body.name = "MossFloor"
 	body.position = point(135,30,-0.05)
@@ -155,70 +144,11 @@ func _leaf(base: Vector3, tip: Vector3, width: float, color: String) -> void:
 			ix.append_array(PackedInt32Array([a,a+1,a+3,a+1,a+4,a+3,a+1,a+2,a+4,a+2,a+5,a+4]))
 	surface(v, ix, color)
 
-func _make_plants() -> void:
-	# Clusters leave a generous continuous corridor along the walking line.
-	for j in 100:
-		var x := rng.randf_range(-5, 290)
-		var north := rng.randf_range(-65, 125)
-		var route_n := 0.25 * x if x < 180 else 50.0
-		if absf(north-route_n) < 13:
-			continue
-		# Keep the low reverse lens clear between the landing and the ribbon.
-		if x < 30 and north > -45 and north < 15:
-			continue
-		var p := point(x,north,0.2)
-		var h := rng.randf_range(5, 23)
-		for k in 3:
-			var a := rng.randf_range(0,TAU)
-			var tip := p + Vector3(cos(a)*h*0.4, h, sin(a)*h*0.4)*M
-			_leaf(p, tip, rng.randf_range(0.7,2.3), ["leaf","light","deep"][k])
-	# Four stems support a broad, folded clover roof.
-	for a in [0.0, PI/2, PI, PI*1.5]:
-		var x := 220 + cos(a)*25
-		var n := 55 + sin(a)*22
-		var top := point(x,n,15+sin(a)*1.5)
-		tube([point(x+3,n,0.2),point(x+2,n,7),top],[0.8,0.65,0.35],"deep")
-		var tip := point(220+cos(a)*41,55+sin(a)*37,12.5)
-		_leaf(top,tip,19,"leaf")
-		tube([top,top.lerp(tip,0.5)+Vector3.UP*0.005,tip],[0.30,0.23,0.05],"vein",5)
-		_leaf(top,point(220,55,16),13,"light")
-
 func _make_upright_leaf() -> void:
 	# The meeting may replace this leaf without removing the overhead canopy.
 	var stem := [point(245,77,0.2), point(246,78,5), point(245,79,9)]
 	tube(stem,[0.5,0.4,0.2],"deep")
 	_leaf(stem[1],point(242,80,16),7,"leaf")
-
-func _make_moss() -> void:
-	# Batch small shoots into a few meshes so the walk has foreground texture.
-	var batches := {"moss": [PackedVector3Array(),PackedInt32Array()],
-		"light": [PackedVector3Array(),PackedInt32Array()],
-		"deep": [PackedVector3Array(),PackedInt32Array()]}
-	for j in 12500:
-		var x := rng.randf_range(-15,285)
-		var n := rng.randf_range(-65,125)
-		var route_n := minf(x*0.36,55.0)
-		var h := rng.randf_range(0.12,0.65)
-		if absf(n-route_n) < 4.0:
-			h *= 0.28
-		var base := point(x,n,0.10)
-		for k in 3:
-			var col: String = ["moss","light","deep"][rng.randi_range(0,2)]
-			var batch: Array = batches[col]
-			var verts: PackedVector3Array = batch[0]
-			var inds: PackedInt32Array = batch[1]
-			var a := rng.randf_range(0,TAU)
-			var side := Vector3(cos(a),0,sin(a))*rng.randf_range(0.035,0.09)*M
-			var tip := base + Vector3(cos(a)*h*0.35,h,sin(a)*h*0.35)*M
-			var start := verts.size()
-			verts.append(base-side)
-			verts.append(base+side)
-			verts.append(tip)
-			inds.append_array(PackedInt32Array([start,start+1,start+2]))
-			batch[0] = verts
-			batch[1] = inds
-	for col: String in batches:
-		surface(batches[col][0],batches[col][1],col)
 
 func _limb(a: Vector3, b: Vector3, width: float, color: String) -> void:
 	var n := ball((a+b)*0.5, Vector3(width,a.distance_to(b)*100.0+width,width), color)
