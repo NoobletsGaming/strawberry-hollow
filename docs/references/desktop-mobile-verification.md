@@ -37,9 +37,19 @@ When adding a gameplay interaction, send the same gameplay request from both lay
 
 ## Graphics quality on phones
 
-Phones start on **Low**: 70% 3D resolution, no shadows and no MSAA. Computers start on High. A quality the player has chosen is kept on both.
+Phones start on **Low**: 60% 3D resolution, simpler lighting, no shadows and no MSAA. Computers start on High. A quality the player has chosen is kept on both.
 
 On Low and Medium, [`WorldSky`](../../features/sky/world_sky.gd) swaps the shared sky to `world_sky_light.gdshader`, which works out the cloud shapes at a quarter of the width and height. The gradient, cloud colours, sun, moon and stars stay at full resolution. Both shaders include `world_sky.gdshaderinc`, so change the look there. The Mobile renderer keeps no usable alpha in its small sky passes, so the shapes travel in `COLOR`.
+
+Low and Medium also spread the refresh of the sky's light over several frames (`Sky.PROCESS_MODE_INCREMENTAL`) in levels that refresh it every frame.
+
+On Low, [`SimpleLighting`](../../features/graphics/simple_lighting.gd) works out light at mesh corners instead of at every pixel. It covers every level and restores the authored lighting when the quality goes up. Three things to know when adding content:
+
+- A large flat face needs extra corners for a lamp to show on it. The bedroom splits its floor and walls about every 0.35 m.
+- Code that gives an existing node a new material during play passes it to `SimpleLighting.cover_material()`. New nodes are covered on their own.
+- Unshaded materials and see-through shaders such as water keep their own lighting.
+
+Phone measurements are in [Low graphics on an entry-level phone](../benchmarks/low-graphics-phone-2026-12.md).
 
 ## Export presets
 
