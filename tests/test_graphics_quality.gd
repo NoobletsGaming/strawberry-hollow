@@ -131,6 +131,11 @@ func _test_simple_lighting(settings: Node) -> void:
 	_check(late.shading_mode == VERTEX, "Something that appears later is covered")
 	var copy := plain.duplicate() as StandardMaterial3D
 	nodes[0].set_surface_override_material(0, copy)
+	var kept := SimpleLighting._materials.size()
+	for i in 20:
+		SimpleLighting.cover_material(StandardMaterial3D.new())
+	SimpleLighting._forget_freed()
+	_check(SimpleLighting._materials.size() <= kept, "Freed materials are forgotten")
 	var painted := BuildWorld._paint_of(Color(0.31, 0.62, 0.93))
 	_check(painted.shading_mode == VERTEX, "Fresh paint on a wall is covered")
 
