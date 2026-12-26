@@ -1,0 +1,41 @@
+# STG-LX2 Adreno (TM) 610 window (2376, 1080)
+step	frame	p95	gpu	render_cpu	process	physics	draws	tris	n
+# open rooftop_parkour_gym.tscn err 0 took 3753 ms
+# materials 214 shader materials 17
+# shader res://levels/rooftop_gym/shaders/gym_grid.gdshader
+# shader res://features/water/shaders/water_surface.gdshader
+# shader res://features/water/shaders/water_caustic_receiver.gdshader
+# shader res://features/environment/woodland/shaders/boulder_moss_press.gdshader
+# shader res://assets/environment/woodland/foliage.gdshader
+# shader res://addons/sh_grass/grass.gdshader
+# shader res://ui/menu/journal/journal_gear_shadow.gdshader
+# shader res://features/runner/shaders/scarf_glider.gdshader
+now	96.1	103.9	93.6	3.1	71.5	12.7	833	237211	43
+  passes[now] Cull 3D Scene=2.7 ; Setup Sky=8.4 ; Setup Sky Resolution Buffers=12.6 ; Render Opaque=65.1 ; Render Transparent=0.3 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+simple light + gentle sky, 70%	54.5	68.5	52.0	3.2	47.2	11.9	833	237299	73
+  passes[simple light + gentle sky, 70%] Cull 3D Scene=2.7 ; Setup Sky=1.4 ; Setup Sky Resolution Buffers=12.0 ; Render Opaque=31.3 ; Render Transparent=0.3 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+simple light + gentle sky, 60%	50.1	72.1	42.4	3.2	58.9	11.1	833	237299	84
+  passes[simple light + gentle sky, 60%] Cull 3D Scene=2.7 ; Setup Sky=0.2 ; Setup Sky Resolution Buffers=8.4 ; Render Opaque=25.5 ; Render Transparent=0.2 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+simple light + gentle sky, 50%	45.5	63.5	35.6	3.3	52.2	11.2	833	237299	89
+  passes[simple light + gentle sky, 50%] Cull 3D Scene=2.7 ; Setup Sky Resolution Buffers=7.1 ; Render Opaque=20.6 ; Render Transparent=0.2 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+same at 50%, no clouds drawn	45.1	57.4	30.4	3.4	40.2	11.1	833	237291	90
+  passes[same at 50%, no clouds drawn] Cull 3D Scene=2.9 ; Setup Sky=0.9 ; Render Opaque=21.5 ; Render Transparent=0.2 ; Tonemap=3.9 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+same at 50%, no tower	44.4	60.2	34.1	2.2	39.7	11.9	341	215619	91
+  passes[same at 50%, no tower] Cull 3D Scene=2.7 ; Setup Sky=2.8 ; Setup Sky Resolution Buffers=6.7 ; Render Opaque=18.7 ; Render Transparent=0.2 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+same at 50%, no tower or character	34.7	51.2	25.3	1.8	35.3	12.2	291	94736	109
+  passes[same at 50%, no tower or character] Setup Sky Resolution Buffers=6.8 ; Render Opaque=12.8 ; Render Transparent=0.2 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.4
+simple light, 60%, no fill light	44.9	82.9	40.9	3.1	42.7	11.1	833	237303	85
+  passes[simple light, 60%, no fill light] Cull 3D Scene=2.7 ; Setup Sky=2.9 ; Setup Sky Resolution Buffers=8.4 ; Render Opaque=24.3 ; Render Transparent=0.2 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+simple light, 60%, smooth edges	50.3	74.2	47.3	3.3	50.2	14.3	833	237307	79
+  passes[simple light, 60%, smooth edges] Cull 3D Scene=2.7 ; Setup Sky Resolution Buffers=8.5 ; Render Opaque=29.4 ; Render Transparent=1.5 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.4
+simple light, 60%, sun shadow	48.2	81.7	45.0	4.8	56.6	12.8	1328	529286	80
+  passes[simple light, 60%, sun shadow] Cull DirectionalLight3D, Split 3=2.9 ; Setup Sky=0.2 ; Setup Sky Resolution Buffers=8.5 ; Render Shadows=4.1 ; Render Opaque=24.8 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+normal light, no fill, 60%, sun shadow	50.1	75.0	44.6	4.7	57.3	13.0	1328	529310	82
+  passes[normal light, no fill, 60%, sun shadow] Cull DirectionalLight3D, Split 3=2.8 ; Setup Sky=10.3 ; Setup Sky Resolution Buffers=8.7 ; Render Shadows=3.8 ; Render Opaque=24.1 ; Render Transparent=0.2 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+normal light, no fill, 60%, brighter ambient	45.0	61.2	37.5	3.4	43.1	13.3	833	237351	88
+  passes[normal light, no fill, 60%, brighter ambient] Cull 3D Scene=2.7 ; Setup Sky=2.8 ; Setup Sky Resolution Buffers=8.4 ; Render Opaque=20.4 ; Render Transparent=0.2 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+simple light, 60%, sprinting	43.3	80.6	38.6	2.7	53.2	13.2	549	213189	179
+simple light, 60%, steady 1	43.9	57.5	37.6	2.8	37.7	11.8	549	213181	225
+simple light, 60%, steady 2	44.3	57.9	37.3	2.8	39.2	11.5	549	213181	220
+simple light, 60%, steady 3	44.3	57.3	37.3	2.8	37.0	11.9	549	213181	224
+DONE

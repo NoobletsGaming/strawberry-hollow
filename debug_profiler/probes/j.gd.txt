@@ -1,0 +1,124 @@
+extends Node
+var host: Node
+var vp: RID
+var file: FileAccess
+var step := 0
+var settle := 0.6
+var span := 2.0
+var want_passes := false
+func say(t: String) -> void:
+	print("PF ", t); file.store_line(t); file.flush()
+func med(v: Array) -> float:
+	if v.is_empty(): return 0.0
+	var s := v.duplicate(); s.sort(); return s[s.size() / 2]
+func pct(v: Array, p: float) -> float:
+	var s := v.duplicate(); s.sort(); return s[mini(int(s.size() * p), s.size() - 1)]
+func measure(title: String) -> void:
+	step += 1
+	host.status.text = "Profiling %d: %s\nTouches are ignored until it finishes." % [step, title]
+	await get_tree().create_timer(settle).timeout
+	var f := []; var g := []; var c := []; var p := []; var ph := []
+	var last := Time.get_ticks_usec(); var end := last + int(span * 1e6)
+	while last < end or f.size() < 8:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec(); f.append((now - last) / 1000.0); last = now
+		g.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+		c.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu())
+		p.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+		ph.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	say("%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%d\t%d\t%d" % [title, med(f), pct(f, 0.95), med(g), med(c), med(p), med(ph), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), f.size()])
+	if want_passes: passes(title)
+func passes(title: String) -> void:
+	var rd := RenderingServer.get_rendering_device(); var n := rd.get_captured_timestamps_count()
+	var t: PackedStringArray = []
+	for i in n - 1:
+		var d := (rd.get_captured_timestamp_gpu_time(i + 1) - rd.get_captured_timestamp_gpu_time(i)) / 1e6
+		if d > 0.15: t.append("%s=%.1f" % [rd.get_captured_timestamp_name(i), d])
+	say("  passes[%s] %s" % [title, " ; ".join(t)])
+func begin(name: String) -> void:
+	file = FileAccess.open("user://%s.tsv" % name, FileAccess.WRITE)
+	vp = get_tree().root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	host.block_touches(true)
+	say("# %s %s window %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(), get_tree().root.size])
+	say("step\tframe\tp95\tgpu\trender_cpu\tprocess\tphysics\tdraws\ttris\tn")
+func finish() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	host.block_touches(false); host.status.text = "Profile finished. You can play now."
+	say("DONE"); file.close()
+func quality(q: int) -> void:
+	var gs := get_node("/root/GameSettings"); gs.quality = q; gs.call("_apply_graphics")
+	var s := get_tree().current_scene.get_node_or_null("WorldSky")
+	if s: s.use_quality(q)
+func open_scene(path: String, wait := 9.0) -> Node:
+	host.status.text = "Profiling: opening " + path.get_file()
+	var t := Time.get_ticks_msec(); var err := get_tree().change_scene_to_file(path)
+	await get_tree().process_frame; await get_tree().process_frame
+	say("# open %s err %d took %d ms" % [path.get_file(), err, Time.get_ticks_msec() - t])
+	await get_tree().create_timer(wait).timeout
+	return get_tree().current_scene
+func shot(n: String) -> void:
+	host.status.visible = false
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_tree().root.get_texture().get_image().save_png("user://shot_%s.png" % n)
+	host.status.visible = true
+func vertex_lit(on: bool, mats: Array, grids: Array) -> void:
+	for m: BaseMaterial3D in mats: m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX if on else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	for s in grids: s[0].shader = s[2] if on else s[1]
+func run() -> void:
+	begin("j")
+	span = 1.8
+	var home := await open_scene("res://levels/intro_home/intro_home.tscn", 10.0)
+	var root := get_tree().root; quality(0)
+	var env: Environment = null
+	for w in root.find_children("*", "WorldEnvironment", true, false): env = w.environment; break
+	var mats := {}; var grids := {}; var others := {}
+	for g in root.find_children("*", "GeometryInstance3D", true, false):
+		var list := [g.material_override, g.material_overlay]
+		if g is MeshInstance3D and g.mesh:
+			for i in g.mesh.get_surface_count(): list.append(g.get_active_material(i))
+		for m in list:
+			if m is BaseMaterial3D and m.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL: mats[m] = true
+			elif m is ShaderMaterial and m.shader and m.shader.code.contains("shader_type spatial") and m.shader.code.contains("render_mode ") and not m.shader.code.contains("vertex_lighting") and not m.shader.code.contains("unshaded"):
+				if not others.has(m.shader):
+					var v := Shader.new(); v.code = m.shader.code.replace("render_mode ", "render_mode vertex_lighting, "); others[m.shader] = v
+				grids[m] = [m, m.shader, others[m.shader]]
+	say("# materials %d shader materials %d" % [mats.size(), grids.size()])
+	for s in others: say("# shader " + s.resource_path)
+	var lights := []
+	for l: Light3D in root.find_children("*", "Light3D", true, false):
+		if l.is_visible_in_tree() and l.get_world_3d() == root.find_world_3d():
+			lights.append(l); say("# light %s %s energy %.2f range %.1f shadow %s" % [l.name, l.get_class(), l.light_energy, l.get("omni_range") if l is OmniLight3D else 0.0, l.shadow_enabled])
+	want_passes = true
+	await measure("baseline 1"); await shot("j1_now")
+	want_passes = false
+	for l in lights:
+		l.visible = false; await measure("light off: " + l.name); l.visible = true
+	for l in lights: if not l is DirectionalLight3D: l.visible = false
+	await measure("all lamps off")
+	for l in lights: l.visible = false
+	await measure("every light off")
+	for l in lights: l.visible = true
+	if env:
+		env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+		await measure("gentle sky refresh")
+	want_passes = true
+	vertex_lit(true, mats.keys(), grids.values())
+	await get_tree().create_timer(3.0).timeout
+	await measure("simple light + gentle sky, 70%"); await shot("j2_simple_70")
+	root.scaling_3d_scale = 0.6
+	await measure("simple light + gentle sky, 60%")
+	root.scaling_3d_scale = 0.5
+	await measure("simple light + gentle sky, 50%"); await shot("j3_simple_50")
+	root.scaling_3d_scale = 0.7
+	vertex_lit(false, mats.keys(), grids.values())
+	if env: env.sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	want_passes = false
+	await measure("baseline 2")
+	for c in home.get_children():
+		if c is Node3D and not c is Light3D and c.visible and c.find_children("*", "GeometryInstance3D", true, false).size() > 0:
+			c.visible = false; await measure("hide " + c.name); c.visible = true
+	await measure("baseline 3")
+	finish()

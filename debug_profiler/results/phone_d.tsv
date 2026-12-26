@@ -1,0 +1,7 @@
+# STG-LX2 Adreno (TM) 610 window (2376, 1080)
+step	frame	p95	gpu	render_cpu	process	physics	draws	tris	n
+# open act_i.tscn err 0 took 21153 ms
+act_i: Low	589.6	599.8	585.8	6.4	596.4	0.5	2884	9672244	8
+  passes[act_i: Low] Render Opaque + Transparent=583.3 ; Tonemap=2.0
+act_i: no 3D	22.4	26.2	2.3	0.5	45.8	1.2	4	208	81
+act_i: unshaded	499.8	504.4	498.7	8.7	500.0	0.5	2884	9672264	8

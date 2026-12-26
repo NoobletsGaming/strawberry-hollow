@@ -1,0 +1,121 @@
+extends Node
+var host: Node
+var vp: RID
+var file: FileAccess
+var step := 0
+var settle := 0.6
+var span := 2.0
+var want_passes := false
+func say(t: String) -> void:
+	print("PF ", t); file.store_line(t); file.flush()
+func med(v: Array) -> float:
+	if v.is_empty(): return 0.0
+	var s := v.duplicate(); s.sort(); return s[s.size() / 2]
+func pct(v: Array, p: float) -> float:
+	var s := v.duplicate(); s.sort(); return s[mini(int(s.size() * p), s.size() - 1)]
+func measure(title: String) -> void:
+	step += 1
+	host.status.text = "Profiling %d: %s\nTouches are ignored until it finishes." % [step, title]
+	await get_tree().create_timer(settle).timeout
+	var f := []; var g := []; var c := []; var p := []; var ph := []
+	var last := Time.get_ticks_usec(); var end := last + int(span * 1e6)
+	while last < end or f.size() < 8:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec(); f.append((now - last) / 1000.0); last = now
+		g.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+		c.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu())
+		p.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+		ph.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	say("%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%d\t%d\t%d" % [title, med(f), pct(f, 0.95), med(g), med(c), med(p), med(ph), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), f.size()])
+	if want_passes: passes(title)
+func passes(title: String) -> void:
+	var rd := RenderingServer.get_rendering_device(); var n := rd.get_captured_timestamps_count()
+	var t: PackedStringArray = []
+	for i in n - 1:
+		var d := (rd.get_captured_timestamp_gpu_time(i + 1) - rd.get_captured_timestamp_gpu_time(i)) / 1e6
+		if d > 0.15: t.append("%s=%.1f" % [rd.get_captured_timestamp_name(i), d])
+	say("  passes[%s] %s" % [title, " ; ".join(t)])
+func begin(name: String) -> void:
+	file = FileAccess.open("user://%s.tsv" % name, FileAccess.WRITE)
+	vp = get_tree().root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	host.block_touches(true)
+	say("# %s %s window %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(), get_tree().root.size])
+	say("step\tframe\tp95\tgpu\trender_cpu\tprocess\tphysics\tdraws\ttris\tn")
+func finish() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	host.block_touches(false); host.status.text = "Profile finished. You can play now."
+	say("DONE"); file.close()
+func quality(q: int) -> void:
+	var gs := get_node("/root/GameSettings"); gs.quality = q; gs.call("_apply_graphics")
+	var s := get_tree().current_scene.get_node_or_null("WorldSky")
+	if s: s.use_quality(q)
+func open_scene(path: String, wait := 9.0) -> Node:
+	host.status.text = "Profiling: opening " + path.get_file()
+	var t := Time.get_ticks_msec(); var err := get_tree().change_scene_to_file(path)
+	await get_tree().process_frame; await get_tree().process_frame
+	say("# open %s err %d took %d ms" % [path.get_file(), err, Time.get_ticks_msec() - t])
+	await get_tree().create_timer(wait).timeout
+	return get_tree().current_scene
+func run() -> void:
+	begin("e")
+	span = 1.8
+	var gym := await open_scene("res://levels/rooftop_gym/rooftop_parkour_gym.tscn", 10.0)
+	var root := get_tree().root; quality(0)
+	var env: Environment = gym.get_node("WorldEnvironment").environment
+	var sky: Node = gym.get_node("WorldSky"); var mat: ShaderMaterial = env.sky.sky_material
+	var player: Node3D = gym.get_node("Player")
+	var inc: ShaderInclude = load("res://features/sky/world_sky.gdshaderinc")
+	var live := mat.shader; var still := Shader.new()
+	still.code = live.code.replace("#include \"res://features/sky/world_sky.gdshaderinc\"", inc.code).replace("use_engine_time ? TIME : cloud_time", "cloud_time")
+	await measure("Low baseline 1")
+	# --- character: which pieces cost the most
+	var parts := []
+	for m: MeshInstance3D in player.find_children("*", "MeshInstance3D", true, false):
+		if not m.is_visible_in_tree() or m.mesh == null: continue
+		var tris := 0; var kinds := {}
+		for i in m.mesh.get_surface_count():
+			if m.mesh is ArrayMesh: tris += maxi(m.mesh.surface_get_array_index_len(i), 0) / 3
+			var am: Material = m.get_active_material(i)
+			if am is BaseMaterial3D: kinds["std n%d r%d ss%d cc%d rim%d det%d tr%d" % [int(am.normal_enabled), int(am.roughness_texture != null), int(am.subsurf_scatter_enabled), int(am.clearcoat_enabled), int(am.rim_enabled), int(am.detail_enabled), am.transparency]] = true
+			elif am is ShaderMaterial: kinds["shader " + am.shader.resource_path.get_file()] = true
+		parts.append([tris, m, kinds.keys()])
+	parts.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for p in parts: say("# mesh %s tris %d blend %d %s" % [p[1].name, p[0], p[1].mesh.get_blend_shape_count() if p[1].mesh is ArrayMesh else 0, p[2]])
+	var plain := StandardMaterial3D.new(); plain.albedo_color = Color(0.7, 0.5, 0.45)
+	for p in parts: p[1].material_override = plain
+	await measure("character plain material")
+	plain.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	await measure("character unshaded")
+	for p in parts: p[1].material_override = null
+	for i in mini(6, parts.size()):
+		parts[i][1].visible = false
+		await measure("hide mesh " + parts[i][1].name)
+		parts[i][1].visible = true
+	for i in range(6, parts.size()): parts[i][1].visible = false
+	await measure("only 6 biggest character meshes")
+	for p in parts: p[1].visible = false
+	await measure("all character meshes hidden")
+	for p in parts: p[1].visible = true
+	# --- likely fixes, one on top of the other
+	await measure("Low baseline 2")
+	want_passes = true
+	mat.shader = still; sky.process_mode = Node.PROCESS_MODE_DISABLED
+	await measure("fix 1: sky light held still")
+	root.scaling_3d_scale = 0.6
+	await measure("fix 1+2: and 60% scale")
+	root.scaling_3d_scale = 0.5
+	await measure("fix 1+3: and 50% scale")
+	var tower: Node3D = gym.get_node("ClimbTower"); tower.visible = false
+	await measure("fix 1+3, tower hidden")
+	player.visible = false
+	await measure("fix 1+3, tower and character hidden")
+	player.visible = true; tower.visible = true
+	root.scaling_3d_scale = 0.7
+	mat.shader = live; sky.process_mode = Node.PROCESS_MODE_INHERIT
+	want_passes = false
+	# --- long run: does the phone slow down as it warms up?
+	span = 10.0
+	for i in 6: await measure("steady run %d" % (i + 1))
+	finish()

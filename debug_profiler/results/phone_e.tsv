@@ -1,0 +1,82 @@
+# STG-LX2 Adreno (TM) 610 window (2376, 1080)
+step	frame	p95	gpu	render_cpu	process	physics	draws	tris	n
+# open rooftop_parkour_gym.tscn err 0 took 3785 ms
+Low baseline 1	95.0	107.6	93.5	3.1	73.4	11.5	833	237247	19
+# mesh Group Hero Chestnut tris 33719 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh ExpressionEyes tris 14784 blend 18 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Chibi Face C | dimensional shell tris 12500 blend 18 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Body_V5 upper hoodie shell tris 9653 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh scarf | Outfit tris 8720 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Chibi Skin tris 5600 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Everyday laces | soft cream tris 3480 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Everyday sneakers | apricot tris 2296 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Hero Skin tris 2128 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Ribbing and goggle frame | warm cream tris 1940 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Ribbing and goggle frame | warm cream2 tris 1920 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Hoodie | quiet mint2 tris 1880 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Sprout tris 1350 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh ExpressionMouth tris 1300 blend 18 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Swim frame_001 tris 1300 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Swim frame tris 1300 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Soft lilac goggle band tris 1300 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Everyday socks | warm oat tris 1240 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Scarf collar tris 1200 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Honey cream ribbing | knitted fabric tris 960 blend 0 ["std n1 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Shorts | hem seam highlight tris 960 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Everyday sneakers | lavender stripes inner tris 560 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Glass gasket tris 530 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Glass gasket_001 tris 530 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Lens tris 530 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Lens_001 tris 530 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Seal tris 530 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Revision 10 goggle bridge tris 530 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Revision 10 goggle bridge underside tris 530 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Strap clasp_001 tris 530 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Seal_001 tris 530 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Strap clasp tris 530 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Body_V5 upper puff sleeve L tris 480 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Body_V5 upper puff sleeve R tris 480 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Lower_V5 shorts waist tris 480 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Lens light tris 432 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh eyewear | Lens light_001 tris 432 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Body_V5 upper cream ribbed hem tris 337 blend 0 ["std n1 r0 ss0 cc0 rim0 det0 tr0", "std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Brow tris 288 blend 18 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Brow_001 tris 288 blend 18 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Shorts | lavender tris 280 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Everyday soles | peach cream tris 280 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Shorts | turned lavender hem tris 280 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Everyday sneaker tongue | pale apricot tris 280 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Body_V5 upper thick knit cuff R tris 280 blend 0 ["std n1 r0 ss0 cc0 rim0 det0 tr0", "std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Body_V5 upper thick knit cuff L tris 280 blend 0 ["std n1 r0 ss0 cc0 rim0 det0 tr0", "std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Hoodie | quiet mint tris 276 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Group Everyday sneakers | lavender stripes outer tris 176 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Neck tris 140 blend 0 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+# mesh Speech teeth tris 48 blend 18 ["std n0 r0 ss0 cc0 rim0 det0 tr0"]
+character plain material	88.2	97.5	87.7	3.1	68.5	13.0	833	237287	21
+character unshaded	83.1	86.6	81.1	3.1	60.5	11.9	833	237267	22
+hide mesh Group Hero Chestnut	92.2	105.4	90.3	3.1	70.1	10.3	832	203580	20
+hide mesh ExpressionEyes	94.5	100.1	92.9	3.1	69.0	12.3	832	222503	20
+hide mesh Chibi Face C | dimensional shell	95.8	102.4	92.2	3.1	73.5	12.4	832	224839	20
+hide mesh Body_V5 upper hoodie shell	95.8	108.6	92.2	3.1	74.9	10.6	832	227670	20
+hide mesh scarf | Outfit	94.6	110.8	92.5	3.1	71.2	12.3	832	228555	20
+hide mesh Group Chibi Skin	95.1	102.2	92.6	3.1	70.9	12.8	832	231687	20
+only 6 biggest character meshes	94.0	102.6	90.3	2.9	69.1	9.3	789	201360	20
+all character meshes hidden	78.5	87.8	76.7	2.8	68.7	11.8	783	116372	24
+Low baseline 2	95.7	111.4	93.6	3.1	71.7	10.1	833	237251	19
+fix 1: sky light held still	87.8	103.7	88.2	3.0	281.9	13.1	833	237287	21
+  passes[fix 1: sky light held still] Cull 3D Scene=2.7 ; Setup Sky Resolution Buffers=15.8 ; Render Opaque=64.6 ; Render Transparent=0.3 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+fix 1+2: and 60% scale	69.9	78.7	68.2	3.1	52.2	14.0	833	237271	26
+  passes[fix 1+2: and 60% scale] Cull 3D Scene=2.9 ; Setup Sky Resolution Buffers=10.9 ; Render Opaque=51.1 ; Render Transparent=0.2 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.6
+fix 1+3: and 50% scale	60.8	68.5	57.0	3.0	47.9	12.7	833	237271	31
+  passes[fix 1+3: and 50% scale] Cull 3D Scene=2.8 ; Setup Sky Resolution Buffers=8.7 ; Render Opaque=41.1 ; Render Transparent=0.2 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+fix 1+3, tower hidden	52.2	63.7	50.1	2.1	43.6	12.0	341	215623	35
+  passes[fix 1+3, tower hidden] Cull 3D Scene=2.7 ; Setup Sky Resolution Buffers=8.6 ; Render Opaque=34.5 ; Render Transparent=0.2 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+fix 1+3, tower and character hidden	35.8	90.9	36.8	1.7	59.4	13.2	291	94744	37
+  passes[fix 1+3, tower and character hidden] Setup Sky Resolution Buffers=8.8 ; Render Opaque=23.5 ; Render Transparent=0.2 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+steady run 1	95.2	104.5	93.3	3.1	72.6	12.3	833	237243	106
+steady run 2	95.4	105.2	93.5	3.1	72.4	12.0	833	237243	105
+steady run 3	96.2	105.3	93.7	3.1	72.9	12.7	833	237243	106
+steady run 4	95.4	103.6	93.5	3.1	71.8	12.1	833	237243	106
+steady run 5	95.2	105.7	93.0	3.1	72.8	11.9	833	237243	106
+steady run 6	95.3	103.6	93.2	3.1	71.6	12.2	833	237243	106
+DONE

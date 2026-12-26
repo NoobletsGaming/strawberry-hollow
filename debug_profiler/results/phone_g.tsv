@@ -1,0 +1,85 @@
+# STG-LX2 Adreno (TM) 610 window (2376, 1080)
+step	frame	p95	gpu	render_cpu	process	physics	draws	tris	n
+# open rooftop_parkour_gym.tscn err 0 took 4037 ms
+# animation players 3 skeleton modifiers 3 script groups 37 nodes 2847
+# group addons/sh_save/save_hub.gd x1 idle true physics false
+# group features/network/session_lan/lan_runtime.gd x1 idle true physics false
+# group features/world_time/world_clock.gd x1 idle true physics false
+# group features/sky/world_sky.gd x1 idle true physics false
+# group features/stations/trampoline/parkour_trampoline.gd x1 idle true physics false
+# group features/stations/line/parkour_line.gd x2 idle false physics true
+# group features/stations/swing/parkour_rope_swing.gd x1 idle true physics true
+# group features/water/scripts/water_body_3d.gd x3 idle true physics false
+# group levels/rooftop_gym/stations/rooftop_wind_tunnel.gd x1 idle true physics true
+# group features/vegetation/raised_meadow/raised_grass_patch.gd x1 idle true physics false
+# group addons/sh_grass/grass_patch_renderer.gd x1 idle true physics false
+# group features/character/chibi_player.gd x1 idle true physics true
+# group addons/sh_character/sh_character_3d.gd x1 idle false physics true
+# group addons/sh_character/traversal/sh_traversal_controller.gd x1 idle false physics true
+# group features/character/hero_face.gd x1 idle true physics false
+# group features/stations/core/chibi_station_interactor.gd x1 idle false physics true
+# group addons/sh_stations/core/parkour_station_offer_resolver.gd x1 idle false physics true
+# group levels/rooftop_gym/scripts/tower_fall_meter.gd x1 idle false physics true
+# group levels/rooftop_gym/scripts/rooftop_gym_session.gd x1 idle false physics true
+# group ui/menu/journal/journal_scarf_preview.gd x1 idle true physics false
+# group ui/menu/journal/level_map_view.gd x1 idle true physics false
+# group features/character_practice/practice_expression_host.gd x1 idle true physics false
+# group ui/emoji_picker.gd x1 idle true physics false
+# group features/character_adapters/chibi_pickup_adapter.gd x1 idle false physics true
+# group features/character_adapters/chibi_carry_adapter.gd x1 idle true physics false
+# group features/character_adapters/chibi_wind_adapter.gd x1 idle false physics true
+# group features/character_adapters/chibi_water_adapter.gd x1 idle true physics true
+# group ui/hud/pickup_feedback.gd x2 idle true physics false
+# group features/console/game_console_hud.gd x1 idle true physics false
+# group features/building/layout/build_world.gd x1 idle true physics false
+# group features/sky/sky_linked_light.gd x1 idle true physics false
+# group levels/rooftop_gym/scripts/rooftop_adaptive_environment.gd x1 idle false physics true
+# group features/vegetation/plant_response/plant_proximity_response.gd x1 idle false physics true
+# group features/environment/woodland/boulder_moss_response.gd x1 idle false physics true
+# group features/environment/woodland/ambient_breeze.gd x1 idle true physics false
+# group addons/sh_sim/session/world_session.gd x1 idle false physics true
+# group features/network/session_lan/lan_region_session.gd x1 idle true physics false
+cpu baseline 1	45.6	53.7	2.0	1.3	68.4	13.0	67	6382	34
+off: addons/sh_save/save_hub.gd	33.4	47.2	3.6	0.9	41.5	14.8	67	6450	45
+off: features/network/session_lan/lan_runtime.gd	25.1	36.0	3.6	1.1	26.5	10.0	67	6518	61
+off: features/world_time/world_clock.gd	17.5	28.0	3.6	1.0	18.4	8.0	67	6482	80
+off: features/sky/world_sky.gd	17.0	26.2	3.6	1.0	20.3	8.1	67	6446	90
+off: features/stations/trampoline/parkour_trampoline.gd	16.8	19.2	3.6	1.0	13.3	7.4	67	6546	90
+off: features/stations/line/parkour_line.gd	16.3	24.1	3.6	1.0	18.4	7.9	67	6498	91
+off: features/stations/swing/parkour_rope_swing.gd	16.5	21.7	3.6	1.0	17.7	7.5	67	6526	90
+off: features/water/scripts/water_body_3d.gd	16.4	21.9	3.6	1.0	17.3	7.3	67	6502	91
+off: levels/rooftop_gym/stations/rooftop_wind_tunnel.gd	16.7	23.0	3.7	1.0	17.1	8.4	67	6550	90
+off: features/vegetation/raised_meadow/raised_grass_patch.gd	16.6	19.2	3.7	1.0	14.3	8.5	67	6570	90
+off: addons/sh_grass/grass_patch_renderer.gd	16.7	19.1	3.6	1.0	13.7	7.9	67	6506	91
+off: features/character/chibi_player.gd	16.8	18.5	3.6	1.0	14.4	7.2	67	6486	90
+off: addons/sh_character/sh_character_3d.gd	16.7	19.5	3.8	1.1	14.9	6.8	67	6502	91
+off: addons/sh_character/traversal/sh_traversal_controller.gd	16.5	18.9	3.7	1.0	15.6	7.9	67	6574	91
+off: features/character/hero_face.gd	16.6	18.7	3.6	1.0	12.9	6.8	67	6474	91
+off: features/stations/core/chibi_station_interactor.gd	16.5	19.4	3.7	1.0	13.4	6.6	67	6550	91
+off: addons/sh_stations/core/parkour_station_offer_resolver.gd	16.4	23.0	3.7	1.0	18.3	7.7	67	6574	90
+off: levels/rooftop_gym/scripts/tower_fall_meter.gd	16.9	18.8	3.7	1.0	18.7	9.6	67	6534	90
+off: levels/rooftop_gym/scripts/rooftop_gym_session.gd	16.8	19.1	3.7	1.0	14.6	7.1	67	6546	90
+off: ui/menu/journal/journal_scarf_preview.gd	16.7	19.2	3.6	1.0	13.9	6.9	67	6510	90
+off: ui/menu/journal/level_map_view.gd	16.7	19.2	3.6	1.0	13.9	7.2	67	6482	90
+off: features/character_practice/practice_expression_host.gd	16.8	19.2	3.7	1.0	13.4	7.4	67	6570	91
+off: ui/emoji_picker.gd	16.6	19.1	3.6	1.0	13.6	6.9	67	6422	90
+off: features/character_adapters/chibi_pickup_adapter.gd	16.7	19.2	3.7	1.0	14.7	7.6	67	6554	90
+off: features/character_adapters/chibi_carry_adapter.gd	16.5	18.8	3.6	1.0	13.2	7.2	67	6550	90
+off: features/character_adapters/chibi_wind_adapter.gd	16.7	19.1	3.7	1.0	13.4	7.0	67	6546	91
+off: features/character_adapters/chibi_water_adapter.gd	16.7	19.6	3.7	1.0	28.5	7.0	67	6550	91
+off: ui/hud/pickup_feedback.gd	16.7	18.8	3.6	1.0	13.8	8.2	67	6450	91
+off: features/console/game_console_hud.gd	16.9	19.5	3.6	1.0	13.1	7.4	67	6494	90
+off: features/building/layout/build_world.gd	16.8	19.3	3.6	1.0	13.9	7.3	67	6506	90
+off: features/sky/sky_linked_light.gd	16.7	19.6	3.6	1.0	13.6	8.1	67	6478	91
+off: levels/rooftop_gym/scripts/rooftop_adaptive_environment.gd	16.7	19.3	3.7	1.0	13.8	6.8	67	6582	90
+off: features/vegetation/plant_response/plant_proximity_response.gd	16.7	19.3	3.7	1.0	14.1	7.4	67	6598	90
+off: features/environment/woodland/boulder_moss_response.gd	16.8	19.3	3.7	1.0	13.2	6.9	67	6566	90
+off: features/environment/woodland/ambient_breeze.gd	16.7	19.3	3.7	1.0	13.6	7.6	67	6538	90
+off: addons/sh_sim/session/world_session.gd	16.9	18.9	3.6	1.0	14.2	8.4	67	6502	90
+off: features/network/session_lan/lan_region_session.gd	16.7	19.3	3.7	1.0	14.1	6.6	67	6550	90
+off: animation players	16.5	19.4	3.6	1.0	14.8	5.9	67	6414	90
+off: skeleton modifiers	16.6	19.1	3.6	1.0	14.6	10.0	67	6414	90
+cpu baseline 2	16.7	19.9	3.5	1.0	13.8	6.9	67	6386	90
+off: everything	16.6	20.0	3.7	1.1	17.2	6.7	67	6390	90
+off: everything and menus hidden	16.6	21.0	2.4	0.9	17.5	4.6	4	280	90
+DONE

@@ -1,0 +1,91 @@
+extends Node
+var host: Node
+var vp: RID
+var file: FileAccess
+var step := 0
+var settle := 0.6
+var span := 2.0
+var want_passes := false
+func say(t: String) -> void:
+	print("PF ", t); file.store_line(t); file.flush()
+func med(v: Array) -> float:
+	if v.is_empty(): return 0.0
+	var s := v.duplicate(); s.sort(); return s[s.size() / 2]
+func pct(v: Array, p: float) -> float:
+	var s := v.duplicate(); s.sort(); return s[mini(int(s.size() * p), s.size() - 1)]
+func measure(title: String) -> void:
+	step += 1
+	host.status.text = "Profiling %d: %s\nTouches are ignored until it finishes." % [step, title]
+	await get_tree().create_timer(settle).timeout
+	var f := []; var g := []; var c := []; var p := []; var ph := []
+	var last := Time.get_ticks_usec(); var end := last + int(span * 1e6)
+	while last < end or f.size() < 8:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec(); f.append((now - last) / 1000.0); last = now
+		g.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+		c.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu())
+		p.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+		ph.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	say("%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%d\t%d\t%d" % [title, med(f), pct(f, 0.95), med(g), med(c), med(p), med(ph), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), f.size()])
+	if want_passes: passes(title)
+func passes(title: String) -> void:
+	var rd := RenderingServer.get_rendering_device(); var n := rd.get_captured_timestamps_count()
+	var t: PackedStringArray = []
+	for i in n - 1:
+		var d := (rd.get_captured_timestamp_gpu_time(i + 1) - rd.get_captured_timestamp_gpu_time(i)) / 1e6
+		if d > 0.15: t.append("%s=%.1f" % [rd.get_captured_timestamp_name(i), d])
+	say("  passes[%s] %s" % [title, " ; ".join(t)])
+func begin(name: String) -> void:
+	file = FileAccess.open("user://%s.tsv" % name, FileAccess.WRITE)
+	vp = get_tree().root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	host.block_touches(true)
+	say("# %s %s window %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(), get_tree().root.size])
+	say("step\tframe\tp95\tgpu\trender_cpu\tprocess\tphysics\tdraws\ttris\tn")
+func finish() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	host.block_touches(false); host.status.text = "Profile finished. You can play now."
+	say("DONE"); file.close()
+func quality(q: int) -> void:
+	var gs := get_node("/root/GameSettings"); gs.quality = q; gs.call("_apply_graphics")
+	var s := get_tree().current_scene.get_node_or_null("WorldSky")
+	if s: s.use_quality(q)
+func open_scene(path: String, wait := 9.0) -> Node:
+	host.status.text = "Profiling: opening " + path.get_file()
+	var t := Time.get_ticks_msec(); var err := get_tree().change_scene_to_file(path)
+	await get_tree().process_frame; await get_tree().process_frame
+	say("# open %s err %d took %d ms" % [path.get_file(), err, Time.get_ticks_msec() - t])
+	await get_tree().create_timer(wait).timeout
+	return get_tree().current_scene
+func run() -> void:
+	begin("d")
+	span = 1.8; want_passes = true
+	for path in ["res://levels/act_i/act_i.tscn"]:
+		var name: String = path.get_file().get_basename()
+		var sc := await open_scene(path, 9.0)
+		if sc == null: say("# %s did not open" % name); continue
+		var root := get_tree().root
+		var kept := root.scaling_3d_scale
+		quality(0)
+		want_passes = true
+		await measure(name + ": Low")
+		want_passes = false
+		root.disable_3d = true
+		await measure(name + ": no 3D")
+		root.disable_3d = false
+		root.debug_draw = Viewport.DEBUG_DRAW_UNSHADED
+		await measure(name + ": unshaded")
+		root.debug_draw = Viewport.DEBUG_DRAW_DISABLED
+		root.scaling_3d_scale = 0.5
+		await measure(name + ": scale 0.50")
+		quality(2)
+		await measure(name + ": High")
+		quality(0)
+		var we: WorldEnvironment = null
+		for w in root.find_children("*", "WorldEnvironment", true, false): we = w; break
+		if we and we.environment and we.environment.sky:
+			var s := we.environment.sky; we.environment.sky = null
+			await measure(name + ": no sky")
+			we.environment.sky = s
+	finish()

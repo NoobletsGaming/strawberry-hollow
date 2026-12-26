@@ -1,0 +1,100 @@
+extends Node
+var host: Node
+var vp: RID
+var file: FileAccess
+var step := 0
+var settle := 0.6
+var span := 2.0
+var want_passes := false
+func say(t: String) -> void:
+	print("PF ", t); file.store_line(t); file.flush()
+func med(v: Array) -> float:
+	if v.is_empty(): return 0.0
+	var s := v.duplicate(); s.sort(); return s[s.size() / 2]
+func pct(v: Array, p: float) -> float:
+	var s := v.duplicate(); s.sort(); return s[mini(int(s.size() * p), s.size() - 1)]
+func measure(title: String) -> void:
+	step += 1
+	host.status.text = "Profiling %d: %s\nTouches are ignored until it finishes." % [step, title]
+	await get_tree().create_timer(settle).timeout
+	var f := []; var g := []; var c := []; var p := []; var ph := []
+	var last := Time.get_ticks_usec(); var end := last + int(span * 1e6)
+	while last < end or f.size() < 8:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec(); f.append((now - last) / 1000.0); last = now
+		g.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+		c.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu())
+		p.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+		ph.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	say("%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%d\t%d\t%d" % [title, med(f), pct(f, 0.95), med(g), med(c), med(p), med(ph), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), f.size()])
+	if want_passes: passes(title)
+func passes(title: String) -> void:
+	var rd := RenderingServer.get_rendering_device(); var n := rd.get_captured_timestamps_count()
+	var t: PackedStringArray = []
+	for i in n - 1:
+		var d := (rd.get_captured_timestamp_gpu_time(i + 1) - rd.get_captured_timestamp_gpu_time(i)) / 1e6
+		if d > 0.15: t.append("%s=%.1f" % [rd.get_captured_timestamp_name(i), d])
+	say("  passes[%s] %s" % [title, " ; ".join(t)])
+func begin(name: String) -> void:
+	file = FileAccess.open("user://%s.tsv" % name, FileAccess.WRITE)
+	vp = get_tree().root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	host.block_touches(true)
+	say("# %s %s window %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(), get_tree().root.size])
+	say("step\tframe\tp95\tgpu\trender_cpu\tprocess\tphysics\tdraws\ttris\tn")
+func finish() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	host.block_touches(false); host.status.text = "Profile finished. You can play now."
+	say("DONE"); file.close()
+func quality(q: int) -> void:
+	var gs := get_node("/root/GameSettings"); gs.quality = q; gs.call("_apply_graphics")
+	var s := get_tree().current_scene.get_node_or_null("WorldSky")
+	if s: s.use_quality(q)
+func open_scene(path: String, wait := 9.0) -> Node:
+	host.status.text = "Profiling: opening " + path.get_file()
+	var t := Time.get_ticks_msec(); var err := get_tree().change_scene_to_file(path)
+	await get_tree().process_frame; await get_tree().process_frame
+	say("# open %s err %d took %d ms" % [path.get_file(), err, Time.get_ticks_msec() - t])
+	await get_tree().create_timer(wait).timeout
+	return get_tree().current_scene
+# Processor detail: with 3D drawing off, pause one group of scripts at a time.
+func run() -> void:
+	begin("g")
+	span = 1.5; settle = 0.4
+	var gym := await open_scene("res://levels/rooftop_gym/rooftop_parkour_gym.tscn", 9.0)
+	var root := get_tree().root; quality(0); root.disable_3d = true
+	var groups := {}; var anim := []; var skel := []
+	for n in root.find_children("*", "", true, false):
+		if n == self or n == host or host.is_ancestor_of(n): continue
+		if n is AnimationMixer and n.active: anim.append(n)
+		if n is SkeletonModifier3D and n.active: skel.append(n)
+		if n.is_processing() or n.is_physics_processing():
+			var s: Script = n.get_script()
+			var k: String = s.resource_path.trim_prefix("res://") if s else n.get_class()
+			if not groups.has(k): groups[k] = []
+			groups[k].append([n, n.is_processing(), n.is_physics_processing()])
+	say("# animation players %d skeleton modifiers %d script groups %d nodes %d" % [anim.size(), skel.size(), groups.size(), root.find_children("*", "", true, false).size()])
+	for k in groups: say("# group %s x%d idle %s physics %s" % [k, groups[k].size(), groups[k][0][1], groups[k][0][2]])
+	await measure("cpu baseline 1")
+	for k in groups:
+		for e in groups[k]: e[0].set_process(false); e[0].set_physics_process(false)
+		await measure("off: " + k)
+		for e in groups[k]:
+			if is_instance_valid(e[0]): e[0].set_process(e[1]); e[0].set_physics_process(e[2])
+	for a in anim: a.active = false
+	await measure("off: animation players")
+	for a in anim: a.active = true
+	for a in skel: a.active = false
+	await measure("off: skeleton modifiers")
+	for a in skel: a.active = true
+	await measure("cpu baseline 2")
+	for k in groups:
+		for e in groups[k]: e[0].set_process(false); e[0].set_physics_process(false)
+	for a in anim: a.active = false
+	for a in skel: a.active = false
+	await measure("off: everything")
+	for l in root.find_children("*", "CanvasLayer", true, false):
+		if l.name != "ProfilerOverlay": l.visible = false
+	await measure("off: everything and menus hidden")
+	finish()

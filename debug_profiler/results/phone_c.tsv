@@ -1,0 +1,18 @@
+# STG-LX2 Adreno (TM) 610 window (2376, 1080)
+step	frame	p95	gpu	render_cpu	process	physics	draws	tris	n
+# open main_menu.tscn err 0 took 59 ms
+main_menu: Low	11.2	12.9	6.7	0.5	13.8	0.4	20	588	161
+  passes[main_menu: Low] Render CanvasItems=6.6
+main_menu: no 3D	11.1	13.1	6.7	0.5	13.5	0.4	20	592	161
+main_menu: unshaded	11.1	12.8	6.7	0.5	14.2	0.6	20	608	161
+main_menu: scale 0.50	11.2	12.7	6.7	0.5	19.5	0.5	20	612	162
+main_menu: High	11.1	13.7	6.7	0.5	12.3	0.3	20	592	160
+# open intro_home.tscn err 0 took 3913 ms
+intro_home: Low	141.8	151.1	141.5	1.8	124.5	10.8	416	199553	13
+  passes[intro_home: Low] Cull 3D Scene=2.7 ; Setup Sky=8.3 ; Setup Sky Resolution Buffers=10.2 ; Render Opaque + Transparent=112.5 ; Tonemap=3.3 ; Render CanvasItems=1.2
+intro_home: no 3D	44.4	56.2	2.9	0.9	120.9	12.1	83	8950	41
+intro_home: unshaded	57.1	65.8	55.1	1.9	49.0	11.2	416	199573	32
+intro_home: scale 0.50	94.3	105.0	92.8	2.0	79.5	12.3	416	199577	20
+intro_home: High	152.8	161.2	150.2	3.2	130.9	10.8	642	780858	12
+intro_home: no sky	114.6	122.5	114.1	1.7	94.0	11.4	416	199565	16
+DONE

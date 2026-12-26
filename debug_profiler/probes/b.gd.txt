@@ -1,0 +1,111 @@
+extends Node
+var host: Node
+var vp: RID
+var file: FileAccess
+var step := 0
+var settle := 0.6
+var span := 2.0
+var want_passes := false
+func say(t: String) -> void:
+	print("PF ", t); file.store_line(t); file.flush()
+func med(v: Array) -> float:
+	if v.is_empty(): return 0.0
+	var s := v.duplicate(); s.sort(); return s[s.size() / 2]
+func pct(v: Array, p: float) -> float:
+	var s := v.duplicate(); s.sort(); return s[mini(int(s.size() * p), s.size() - 1)]
+func measure(title: String) -> void:
+	step += 1
+	host.status.text = "Profiling %d: %s\nTouches are ignored until it finishes." % [step, title]
+	await get_tree().create_timer(settle).timeout
+	var f := []; var g := []; var c := []; var p := []; var ph := []
+	var last := Time.get_ticks_usec(); var end := last + int(span * 1e6)
+	while last < end or f.size() < 8:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec(); f.append((now - last) / 1000.0); last = now
+		g.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+		c.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu())
+		p.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+		ph.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	say("%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%d\t%d\t%d" % [title, med(f), pct(f, 0.95), med(g), med(c), med(p), med(ph), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), f.size()])
+	if want_passes: passes(title)
+func passes(title: String) -> void:
+	var rd := RenderingServer.get_rendering_device(); var n := rd.get_captured_timestamps_count()
+	var t: PackedStringArray = []
+	for i in n - 1:
+		var d := (rd.get_captured_timestamp_gpu_time(i + 1) - rd.get_captured_timestamp_gpu_time(i)) / 1e6
+		if d > 0.15: t.append("%s=%.1f" % [rd.get_captured_timestamp_name(i), d])
+	say("  passes[%s] %s" % [title, " ; ".join(t)])
+func begin(name: String) -> void:
+	file = FileAccess.open("user://%s.tsv" % name, FileAccess.WRITE)
+	vp = get_tree().root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	host.block_touches(true)
+	say("# %s %s window %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(), get_tree().root.size])
+	say("step\tframe\tp95\tgpu\trender_cpu\tprocess\tphysics\tdraws\ttris\tn")
+func finish() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	host.block_touches(false); host.status.text = "Profile finished. You can play now."
+	say("DONE"); file.close()
+func quality(q: int) -> void:
+	var gs := get_node("/root/GameSettings"); gs.quality = q; gs.call("_apply_graphics")
+	var s := get_tree().current_scene.get_node_or_null("WorldSky")
+	if s: s.use_quality(q)
+func open_scene(path: String, wait := 9.0) -> Node:
+	host.status.text = "Profiling: opening " + path.get_file()
+	var t := Time.get_ticks_msec(); var err := get_tree().change_scene_to_file(path)
+	await get_tree().process_frame; await get_tree().process_frame
+	say("# open %s err %d took %d ms" % [path.get_file(), err, Time.get_ticks_msec() - t])
+	await get_tree().create_timer(wait).timeout
+	return get_tree().current_scene
+func run() -> void:
+	begin("b")
+	span = 1.8
+	var gym := await open_scene("res://levels/rooftop_gym/rooftop_parkour_gym.tscn", 10.0)
+	var root := get_tree().root; var player: Node3D = gym.get_node("Player")
+	quality(0); want_passes = true
+	await measure("Gym Low baseline")
+	want_passes = false
+	var at: Vector3 = root.get_camera_3d().global_position
+	# --- processor: 3D drawing off, so only game code and menus remain
+	root.disable_3d = true
+	await measure("cpu: no 3D")
+	var modes := {}
+	for path in ["Player", "AdaptiveSession", "PracticeHUD", "ClimbTower", "WindTunnel", "RaisedMeadow", "WorldSky", "TowerDropCourse"]:
+		var n := gym.get_node_or_null(path)
+		if n == null: continue
+		var pm := n.process_mode; n.process_mode = Node.PROCESS_MODE_DISABLED
+		await measure("cpu: pause " + path)
+		n.process_mode = pm
+	var canv := []
+	for l: CanvasLayer in root.find_children("*", "CanvasLayer", true, false):
+		if l.visible and l.name != "ProfilerOverlay":
+			l.visible = false; await measure("cpu: hide menu layer " + str(l.get_path()).right(48)); l.visible = true; canv.append(l)
+	for l in canv: l.visible = false
+	await measure("cpu: hide all menu layers")
+	for l in canv: l.visible = true
+	get_tree().paused = true
+	await measure("cpu: game paused")
+	get_tree().paused = false
+	PhysicsServer3D.set_active(false)
+	await measure("cpu: physics off")
+	PhysicsServer3D.set_active(true)
+	var tick := Engine.physics_ticks_per_second; Engine.physics_ticks_per_second = 30
+	await measure("cpu: 30 physics steps (was %d)" % tick)
+	Engine.physics_ticks_per_second = tick
+	root.disable_3d = false
+	# --- views
+	var cam := Camera3D.new(); cam.fov = 70; gym.add_child(cam); cam.global_position = at
+	cam.make_current()
+	for v in [["sky only", Vector3(75, 0, 0)], ["floor only", Vector3(-85, 0, 0)], ["ahead", Vector3(0, 0, 0)], ["left", Vector3(0, 90, 0)], ["behind", Vector3(0, 180, 0)], ["right", Vector3(0, -90, 0)]]:
+		cam.rotation_degrees = v[1]; cam.make_current()
+		await measure("view: " + v[0])
+	cam.global_position = at + Vector3(0, 25, 20); cam.rotation_degrees = Vector3(-35, 0, 0); cam.make_current()
+	await measure("view: whole gym from above")
+	cam.queue_free()
+	await get_tree().process_frame
+	# --- movement
+	span = 6.0
+	Input.action_press("move_forward"); await measure("walking"); Input.action_press("sprint"); await measure("sprinting")
+	Input.action_press("jump"); await measure("sprint and jump"); Input.action_release("jump"); Input.action_release("sprint"); Input.action_release("move_forward")
+	finish()

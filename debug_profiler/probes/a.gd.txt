@@ -1,0 +1,187 @@
+extends Node
+var host: Node
+var vp: RID
+var file: FileAccess
+var step := 0
+var settle := 0.6
+var span := 2.0
+var want_passes := false
+func say(t: String) -> void:
+	print("PF ", t); file.store_line(t); file.flush()
+func med(v: Array) -> float:
+	if v.is_empty(): return 0.0
+	var s := v.duplicate(); s.sort(); return s[s.size() / 2]
+func pct(v: Array, p: float) -> float:
+	var s := v.duplicate(); s.sort(); return s[mini(int(s.size() * p), s.size() - 1)]
+func measure(title: String) -> void:
+	step += 1
+	host.status.text = "Profiling %d: %s\nTouches are ignored until it finishes." % [step, title]
+	await get_tree().create_timer(settle).timeout
+	var f := []; var g := []; var c := []; var p := []; var ph := []
+	var last := Time.get_ticks_usec(); var end := last + int(span * 1e6)
+	while last < end or f.size() < 8:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec(); f.append((now - last) / 1000.0); last = now
+		g.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+		c.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu())
+		p.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+		ph.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	say("%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%d\t%d\t%d" % [title, med(f), pct(f, 0.95), med(g), med(c), med(p), med(ph), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), f.size()])
+	if want_passes: passes(title)
+func passes(title: String) -> void:
+	var rd := RenderingServer.get_rendering_device(); var n := rd.get_captured_timestamps_count()
+	var t: PackedStringArray = []
+	for i in n - 1:
+		var d := (rd.get_captured_timestamp_gpu_time(i + 1) - rd.get_captured_timestamp_gpu_time(i)) / 1e6
+		if d > 0.15: t.append("%s=%.1f" % [rd.get_captured_timestamp_name(i), d])
+	say("  passes[%s] %s" % [title, " ; ".join(t)])
+func begin(name: String) -> void:
+	file = FileAccess.open("user://%s.tsv" % name, FileAccess.WRITE)
+	vp = get_tree().root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	host.block_touches(true)
+	say("# %s %s window %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(), get_tree().root.size])
+	say("step\tframe\tp95\tgpu\trender_cpu\tprocess\tphysics\tdraws\ttris\tn")
+func finish() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	host.block_touches(false); host.status.text = "Profile finished. You can play now."
+	say("DONE"); file.close()
+func quality(q: int) -> void:
+	var gs := get_node("/root/GameSettings"); gs.quality = q; gs.call("_apply_graphics")
+	var s := get_tree().current_scene.get_node_or_null("WorldSky")
+	if s: s.use_quality(q)
+func open_scene(path: String, wait := 9.0) -> Node:
+	host.status.text = "Profiling: opening " + path.get_file()
+	var t := Time.get_ticks_msec(); var err := get_tree().change_scene_to_file(path)
+	await get_tree().process_frame; await get_tree().process_frame
+	say("# open %s err %d took %d ms" % [path.get_file(), err, Time.get_ticks_msec() - t])
+	await get_tree().create_timer(wait).timeout
+	return get_tree().current_scene
+func run() -> void:
+	begin("a")
+	var gym := await open_scene("res://levels/rooftop_gym/rooftop_parkour_gym.tscn", 10.0)
+	var root := get_tree().root
+	var clock := root.get_node("WorldClock"); clock.running = false; clock.time_of_day = 17.5
+	quality(0)
+	var env: Environment = gym.get_node("WorldEnvironment").environment
+	var sky: Node = gym.get_node("WorldSky"); var mat: ShaderMaterial = env.sky.sky_material
+	var sun: Light3D = gym.get_node("SunLight"); var fill: Light3D = gym.get_node("SkyFill"); var player: Node3D = gym.get_node("Player")
+	inventory(gym)
+	want_passes = true
+	await measure("Low baseline 1")
+	# sky lighting rebuild
+	var inc: ShaderInclude = load("res://features/sky/world_sky.gdshaderinc")
+	var live := mat.shader; var still := Shader.new()
+	still.code = live.code.replace("#include \"res://features/sky/world_sky.gdshaderinc\"", inc.code).replace("use_engine_time ? TIME : cloud_time", "cloud_time")
+	var mode := sky.process_mode
+	sky.process_mode = Node.PROCESS_MODE_DISABLED; mat.shader = still
+	await measure("sky light rebuild off")
+	var rs: int = env.sky.radiance_size; var pm: int = env.sky.process_mode
+	say("# radiance size %d process mode %d" % [rs, pm])
+	mat.shader = live; sky.process_mode = mode
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_64
+	await measure("sky light 64px")
+	env.sky.radiance_size = rs
+	env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	await measure("sky light incremental")
+	env.sky.process_mode = pm
+	env.background_mode = Environment.BG_COLOR
+	await measure("flat background, sky light kept")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	await measure("flat background, no sky light")
+	var kept_sky := env.sky; env.sky = null
+	await measure("no sky at all")
+	env.sky = kept_sky
+	env.background_mode = Environment.BG_SKY; env.ambient_light_source = 2; env.reflected_light_source = 1
+	want_passes = false
+	env.fog_enabled = false
+	await measure("fog off")
+	env.fog_enabled = true
+	var tm := env.tonemap_mode; env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	await measure("linear tonemap")
+	env.tonemap_mode = tm
+	fill.visible = false
+	await measure("fill light off")
+	sun.visible = false
+	await measure("both lights off")
+	fill.visible = true; sun.visible = true
+	await measure("Low baseline 2")
+	var canv := []
+	for l: CanvasLayer in root.find_children("*", "CanvasLayer", true, false):
+		if l.visible and l.name != "ProfilerOverlay": l.visible = false; canv.append(l)
+	await measure("menus and buttons hidden")
+	for l in canv: l.visible = true
+	root.disable_3d = true
+	await measure("no 3D")
+	root.disable_3d = false
+	root.debug_draw = Viewport.DEBUG_DRAW_UNSHADED
+	await measure("unshaded")
+	root.debug_draw = Viewport.DEBUG_DRAW_DISABLED
+	for s in [0.25, 0.35, 0.5, 0.6, 0.85, 1.0]:
+		root.scaling_3d_scale = s
+		await measure("scale %.2f" % s)
+	root.scaling_3d_scale = 0.7
+	root.msaa_3d = Viewport.MSAA_2X
+	await measure("MSAA 2x")
+	root.msaa_3d = Viewport.MSAA_DISABLED
+	var sh := sun.shadow_enabled; sun.shadow_enabled = true
+	await measure("sun shadow on")
+	sun.shadow_enabled = sh
+	await measure("Low baseline 3")
+	# whole-scene material swaps
+	var geo := root.find_children("*", "GeometryInstance3D", true, false)
+	var old := {}
+	for g: GeometryInstance3D in geo: old[g] = g.material_override
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.8, 0.75, 0.7)
+	for g: GeometryInstance3D in geo: g.material_override = m
+	await measure("all plain lit material")
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	await measure("all vertex-lit material")
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	await measure("all unshaded material")
+	for g: GeometryInstance3D in geo:
+		if is_instance_valid(g): g.material_override = old[g]
+	# deck shader only
+	var decks := []
+	for g in geo:
+		if g is MeshInstance3D and g.mesh:
+			for i in g.mesh.get_surface_count():
+				var am: Material = g.get_active_material(i)
+				if am is ShaderMaterial and am.shader and am.shader.resource_path.ends_with("gym_grid.gdshader"): decks.append(g); break
+	say("# deck shader meshes %d" % decks.size())
+	var plain := StandardMaterial3D.new(); plain.albedo_color = Color(0.9, 0.87, 0.83); plain.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	for g in decks: g.material_override = plain
+	await measure("deck shader replaced by plain")
+	for g in decks: g.material_override = old[g]
+	await measure("Low baseline 4")
+	# each part of the level
+	for c in gym.get_children():
+		if c is Node3D and not c is Light3D and not c is Label3D and c.visible:
+			c.visible = false
+			await measure("hide " + c.name)
+			c.visible = true
+	await measure("Low baseline 5")
+	finish()
+
+func inventory(gym: Node) -> void:
+	for c in gym.get_children():
+		if not c is Node3D: continue
+		var inst := 0; var surf := 0; var tris := 0; var bones := 0; var blends := 0; var mats := {}; var alpha := 0; var next := 0
+		var list := c.find_children("*", "GeometryInstance3D", true, false)
+		if c is GeometryInstance3D: list.append(c)
+		for g in list:
+			if not g.is_visible_in_tree(): continue
+			inst += 1
+			if g is MeshInstance3D and g.mesh:
+				if g.skeleton != NodePath() and g.skin: bones += 1
+				if g.mesh is ArrayMesh and g.mesh.get_blend_shape_count() > 0: blends += 1
+				for i in g.mesh.get_surface_count():
+					surf += 1; var am: Material = g.get_active_material(i)
+					if am:
+						var k := "%s" % am.get_rid().get_id(); mats[k] = true
+						if am.next_pass or g.material_overlay: next += 1
+						if am is BaseMaterial3D and am.transparency != 0: alpha += 1
+					if g.mesh is ArrayMesh:
+						var n: int = g.mesh.surface_get_array_index_len(i); tris += (n if n > 0 else g.mesh.surface_get_array_len(i)) / 3
+		if inst > 0: say("# part %s: objects %d surfaces %d tris %d materials %d skinned %d blendshape %d see-through %d extra-pass %d" % [c.name, inst, surf, tris, mats.size(), bones, blends, alpha, next])

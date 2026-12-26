@@ -1,0 +1,37 @@
+# STG-LX2 Adreno (TM) 610 window (2376, 1080)
+step	frame	p95	gpu	render_cpu	process	physics	draws	tris	n
+# open rooftop_parkour_gym.tscn err 0 took 3793 ms
+Gym Low baseline	97.3	103.7	93.5	3.1	70.3	12.3	833	237255	19
+  passes[Gym Low baseline] Cull 3D Scene=2.7 ; Setup Sky=8.3 ; Setup Sky Resolution Buffers=12.5 ; Render Opaque=65.9 ; Render Transparent=0.3 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+cpu: no 3D	22.2	29.5	3.5	1.1	69.9	10.5	67	6366	83
+cpu: pause Player	16.7	20.3	3.7	1.0	16.0	7.4	67	6394	108
+cpu: pause AdaptiveSession	16.6	20.7	3.6	1.0	17.4	9.6	67	6430	108
+cpu: pause PracticeHUD	16.5	19.1	3.6	1.0	14.1	7.2	67	6414	108
+cpu: pause ClimbTower	16.6	19.7	3.6	1.0	13.5	7.5	67	6410	108
+cpu: pause WindTunnel	16.6	21.2	3.6	1.0	17.8	8.6	67	6410	108
+cpu: pause RaisedMeadow	16.8	18.8	3.6	1.0	14.2	6.9	67	6418	109
+cpu: pause WorldSky	16.8	19.0	3.6	1.0	13.7	7.8	67	6402	108
+cpu: pause TowerDropCourse	16.7	19.0	3.6	1.0	13.4	7.1	67	6434	108
+cpu: hide menu layer ooftopParkourGym/TowerFallMeter/@CanvasLayer@153	16.8	18.8	3.7	1.0	13.2	10.0	67	6598	109
+cpu: hide menu layer /root/RooftopParkourGym/PracticeHUD	16.6	19.6	2.8	0.9	13.9	7.2	18	2476	109
+cpu: hide menu layer root/RooftopParkourGym/AdaptiveSession/PauseMenu	16.6	19.0	3.7	1.0	13.3	6.9	67	6598	109
+cpu: hide menu layer opParkourGym/AdaptiveSession/PracticeExpressions	16.9	18.6	3.6	1.0	13.8	7.4	65	6506	108
+cpu: hide menu layer /AdaptiveSession/PracticeExpressions/EmojiPicker	16.5	19.0	3.7	1.0	13.5	8.6	67	6598	109
+cpu: hide menu layer oot/RooftopParkourGym/AdaptiveSession/AdapterHUD	16.5	18.9	3.4	1.0	13.6	6.7	55	4594	109
+cpu: hide menu layer oftopParkourGym/AdaptiveSession/TouchControlsHUD	16.8	19.4	3.7	1.0	13.2	6.9	67	6598	108
+cpu: hide menu layer on/DeveloperBuild/BuildView/Pad/@CanvasLayer@252	16.7	18.8	3.7	1.0	13.2	6.5	67	6598	109
+cpu: hide all menu layers	16.8	19.3	2.3	0.8	13.0	7.7	4	256	108
+cpu: game paused	16.7	19.0	3.7	1.1	17.2	2.7	67	6394	108
+cpu: physics off	16.7	19.1	3.5	1.0	16.4	6.4	67	6390	108
+cpu: 30 physics steps (was 60)	13.5	26.3	3.6	1.1	21.6	9.3	67	6438	109
+view: sky only	61.3	74.1	60.8	1.2	117.7	11.0	68	6430	29
+view: floor only	50.8	67.4	41.0	1.3	73.6	14.1	68	6434	37
+view: ahead	96.3	106.7	93.3	3.2	74.7	10.4	837	235489	20
+view: left	70.2	77.2	68.2	1.4	55.4	11.8	129	78712	26
+view: behind	60.4	68.1	59.6	1.4	47.6	12.0	100	48104	30
+view: right	72.1	82.3	71.7	2.7	58.1	13.2	716	42022	25
+view: whole gym from above	83.8	95.1	82.4	3.5	63.5	10.1	942	294849	22
+walking	89.1	102.2	88.3	2.6	65.9	12.6	549	213117	67
+sprinting	89.8	101.0	88.0	2.6	65.7	11.7	549	213125	67
+sprint and jump	86.4	95.3	84.7	2.1	62.6	12.8	327	203445	69
+DONE

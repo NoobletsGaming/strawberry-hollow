@@ -1,0 +1,138 @@
+extends Node
+var host: Node
+var vp: RID
+var file: FileAccess
+var step := 0
+var settle := 0.6
+var span := 2.0
+var want_passes := false
+func say(t: String) -> void:
+	print("PF ", t); file.store_line(t); file.flush()
+func med(v: Array) -> float:
+	if v.is_empty(): return 0.0
+	var s := v.duplicate(); s.sort(); return s[s.size() / 2]
+func pct(v: Array, p: float) -> float:
+	var s := v.duplicate(); s.sort(); return s[mini(int(s.size() * p), s.size() - 1)]
+func measure(title: String) -> void:
+	step += 1
+	host.status.text = "Profiling %d: %s\nTouches are ignored until it finishes." % [step, title]
+	await get_tree().create_timer(settle).timeout
+	var f := []; var g := []; var c := []; var p := []; var ph := []
+	var last := Time.get_ticks_usec(); var end := last + int(span * 1e6)
+	while last < end or f.size() < 8:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec(); f.append((now - last) / 1000.0); last = now
+		g.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+		c.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu())
+		p.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+		ph.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	say("%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%d\t%d\t%d" % [title, med(f), pct(f, 0.95), med(g), med(c), med(p), med(ph), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), f.size()])
+	if want_passes: passes(title)
+func passes(title: String) -> void:
+	var rd := RenderingServer.get_rendering_device(); var n := rd.get_captured_timestamps_count()
+	var t: PackedStringArray = []
+	for i in n - 1:
+		var d := (rd.get_captured_timestamp_gpu_time(i + 1) - rd.get_captured_timestamp_gpu_time(i)) / 1e6
+		if d > 0.15: t.append("%s=%.1f" % [rd.get_captured_timestamp_name(i), d])
+	say("  passes[%s] %s" % [title, " ; ".join(t)])
+func begin(name: String) -> void:
+	file = FileAccess.open("user://%s.tsv" % name, FileAccess.WRITE)
+	vp = get_tree().root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	host.block_touches(true)
+	say("# %s %s window %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(), get_tree().root.size])
+	say("step\tframe\tp95\tgpu\trender_cpu\tprocess\tphysics\tdraws\ttris\tn")
+func finish() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	host.block_touches(false); host.status.text = "Profile finished. You can play now."
+	say("DONE"); file.close()
+func quality(q: int) -> void:
+	var gs := get_node("/root/GameSettings"); gs.quality = q; gs.call("_apply_graphics")
+	var s := get_tree().current_scene.get_node_or_null("WorldSky")
+	if s: s.use_quality(q)
+func open_scene(path: String, wait := 9.0) -> Node:
+	host.status.text = "Profiling: opening " + path.get_file()
+	var t := Time.get_ticks_msec(); var err := get_tree().change_scene_to_file(path)
+	await get_tree().process_frame; await get_tree().process_frame
+	say("# open %s err %d took %d ms" % [path.get_file(), err, Time.get_ticks_msec() - t])
+	await get_tree().create_timer(wait).timeout
+	return get_tree().current_scene
+func shot(n: String) -> void:
+	host.status.visible = false
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_tree().root.get_texture().get_image().save_png("user://shot_%s.png" % n)
+	host.status.visible = true
+func vertex_lit(on: bool, mats: Array, grids: Array) -> void:
+	for m: BaseMaterial3D in mats: m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX if on else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	for s in grids: s[0].shader = s[2] if on else s[1]
+func run() -> void:
+	begin("h")
+	span = 4.0
+	var gym := await open_scene("res://levels/rooftop_gym/rooftop_parkour_gym.tscn", 10.0)
+	var root := get_tree().root; quality(0)
+	var clock := root.get_node("WorldClock"); clock.running = false; clock.time_of_day = 17.5
+	var env: Environment = gym.get_node("WorldEnvironment").environment
+	var mat: ShaderMaterial = env.sky.sky_material
+	var sun: Light3D = gym.get_node("SunLight"); var fill: Light3D = gym.get_node("SkyFill")
+	var mats := {}; var grids := {}; var others := {}
+	for g in root.find_children("*", "GeometryInstance3D", true, false):
+		var list := [g.material_override, g.material_overlay]
+		if g is MeshInstance3D and g.mesh:
+			for i in g.mesh.get_surface_count(): list.append(g.get_active_material(i))
+		if g is MultiMeshInstance3D and g.multimesh and g.multimesh.mesh:
+			for i in g.multimesh.mesh.get_surface_count(): list.append(g.multimesh.mesh.surface_get_material(i))
+		for m in list:
+			if m is BaseMaterial3D and m.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL: mats[m] = true
+			elif m is ShaderMaterial and m.shader and m.shader.code.contains("shader_type spatial") and not m.shader.code.contains("vertex_lighting") and not m.shader.code.contains("unshaded"):
+				if m.shader.code.contains("render_mode "):
+					if not others.has(m.shader):
+						var v := Shader.new(); v.code = m.shader.code.replace("render_mode ", "render_mode vertex_lighting, "); others[m.shader] = v
+					grids[m] = [m, m.shader, others[m.shader]]
+	say("# materials %d shader materials %d" % [mats.size(), grids.size()])
+	for s in others: say("# shader " + s.resource_path)
+	var ml := mats.keys(); var gl := grids.values()
+	want_passes = true
+	await measure("now")
+	env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	vertex_lit(true, ml, gl)
+	await get_tree().create_timer(3.0).timeout
+	await measure("simple light + gentle sky, 70%"); await shot("h1_simple_70")
+	root.scaling_3d_scale = 0.6
+	await measure("simple light + gentle sky, 60%"); await shot("h2_simple_60")
+	root.scaling_3d_scale = 0.5
+	await measure("simple light + gentle sky, 50%"); await shot("h3_simple_50")
+	env.background_mode = Environment.BG_COLOR
+	await measure("same at 50%, no clouds drawn")
+	env.background_mode = Environment.BG_SKY
+	var tower: Node3D = gym.get_node("ClimbTower"); var player: Node3D = gym.get_node("Player")
+	tower.visible = false
+	await measure("same at 50%, no tower")
+	player.visible = false
+	await measure("same at 50%, no tower or character")
+	tower.visible = true; player.visible = true
+	root.scaling_3d_scale = 0.6
+	fill.visible = false
+	await measure("simple light, 60%, no fill light")
+	fill.visible = true
+	root.msaa_3d = Viewport.MSAA_2X
+	await measure("simple light, 60%, smooth edges"); await shot("h4_simple_60_msaa")
+	root.msaa_3d = Viewport.MSAA_DISABLED
+	sun.shadow_enabled = true
+	await measure("simple light, 60%, sun shadow"); await shot("h5_simple_60_shadow")
+	vertex_lit(false, ml, gl); fill.visible = false
+	await get_tree().create_timer(2.0).timeout
+	await measure("normal light, no fill, 60%, sun shadow"); await shot("h6_nofill_60_shadow")
+	sun.shadow_enabled = false
+	env.ambient_light_energy = 0.72
+	await measure("normal light, no fill, 60%, brighter ambient"); await shot("h7_nofill_60_ambient")
+	env.ambient_light_energy = 0.56; fill.visible = true
+	vertex_lit(true, ml, gl)
+	want_passes = false; span = 8.0
+	Input.action_press("move_forward"); Input.action_press("sprint")
+	await measure("simple light, 60%, sprinting")
+	Input.action_release("sprint"); Input.action_release("move_forward")
+	span = 10.0
+	for i in 3: await measure("simple light, 60%%, steady %d" % (i + 1))
+	finish()

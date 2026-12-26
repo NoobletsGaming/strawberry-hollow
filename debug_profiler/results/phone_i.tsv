@@ -1,0 +1,23 @@
+# STG-LX2 Adreno (TM) 610 window (2376, 1080)
+step	frame	p95	gpu	render_cpu	process	physics	draws	tris	n
+# open rooftop_parkour_gym.tscn err 0 took 3772 ms
+# materials 214 shader materials 17
+# shader res://levels/rooftop_gym/shaders/gym_grid.gdshader
+# shader res://features/water/shaders/water_surface.gdshader
+# shader res://features/water/shaders/water_caustic_receiver.gdshader
+# shader res://features/environment/woodland/shaders/boulder_moss_press.gdshader
+# shader res://assets/environment/woodland/foliage.gdshader
+# shader res://addons/sh_grass/grass.gdshader
+# shader res://ui/menu/journal/journal_gear_shadow.gdshader
+# shader res://features/runner/shaders/scarf_glider.gdshader
+light: baseline 1	44.6	60.8	35.8	3.3	44.0	11.3	833	237259	93
+light: 30 physics steps	44.8	55.7	35.9	3.4	43.0	13.3	833	237279	90
+light: character paused	44.4	58.3	32.9	3.2	44.9	10.1	833	237283	91
+light: game paused	44.2	55.5	32.8	3.3	50.6	6.5	833	237263	90
+light: all scripts off	44.6	58.8	35.4	3.7	49.7	9.4	833	237271	90
+light: all scripts and animation off	44.3	58.1	35.6	3.7	47.9	8.2	833	237319	91
+light: menus hidden	44.4	57.5	35.0	3.2	39.4	10.9	770	231101	90
+light: graphics timer off	44.7	59.2	34.6	3.1	40.8	11.6	833	237283	90
+light: capped at 30 fps	37.4	83.5	35.7	3.2	65.4	12.9	833	237275	94
+light: baseline 2	42.5	65.7	35.7	3.2	52.8	12.1	833	237263	99
+DONE

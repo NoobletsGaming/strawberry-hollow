@@ -1,0 +1,74 @@
+# STG-LX2 Adreno (TM) 610 window (2376, 1080)
+step	frame	p95	gpu	render_cpu	process	physics	draws	tris	n
+# open rooftop_parkour_gym.tscn err 0 took 4118 ms
+# part RooftopDeck: objects 24 surfaces 24 tris 736 materials 3 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part Zone1_FlowAndSlides: objects 23 surfaces 26 tris 57268 materials 9 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part Zone2_WallRunAndLedges: objects 16 surfaces 17 tris 552 materials 6 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part Zone4_AerialCircuit: objects 115 surfaces 115 tris 9844 materials 29 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part Zone5_SlopedSwimPool: objects 6 surfaces 6 tris 390 materials 5 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part TowerDropCourse: objects 55 surfaces 55 tris 114 materials 6 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part ClimbTower: objects 493 surfaces 493 tris 21692 materials 9 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part WindTunnel: objects 64 surfaces 64 tris 0 materials 5 skinned 0 blendshape 0 see-through 1 extra-pass 0
+# part WindLaunchPerch: objects 10 surfaces 9 tris 0 materials 3 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part RaisedMeadow: objects 32 surfaces 30 tris 77108 materials 15 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part FootplantCourse: objects 1 surfaces 1 tris 1318 materials 1 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part Sign_Zone1: objects 1 surfaces 0 tris 0 materials 0 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part Sign_Zone2: objects 1 surfaces 0 tris 0 materials 0 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part Sign_Zone4: objects 1 surfaces 0 tris 0 materials 0 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part Sign_Zone5: objects 1 surfaces 0 tris 0 materials 0 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part Sign_Climb: objects 1 surfaces 0 tris 0 materials 0 skinned 0 blendshape 0 see-through 0 extra-pass 0
+# part Player: objects 50 surfaces 55 tris 120927 materials 28 skinned 50 blendshape 6 see-through 0 extra-pass 0
+# part AdaptiveSession: objects 235 surfaces 240 tris 1100330 materials 77 skinned 151 blendshape 0 see-through 3 extra-pass 0
+Low baseline 1	96.8	106.3	93.5	3.2	75.9	14.1	833	237247	22
+  passes[Low baseline 1] Cull 3D Scene=2.7 ; Setup Sky=8.4 ; Setup Sky Resolution Buffers=13.7 ; Render Opaque=65.3 ; Render Transparent=0.3 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+sky light rebuild off	93.0	100.3	89.6	3.2	68.2	12.7	833	237267	22
+  passes[sky light rebuild off] Cull 3D Scene=2.7 ; Setup Sky Resolution Buffers=16.7 ; Render Opaque=65.5 ; Render Transparent=0.3 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+# radiance size 3 process mode 3
+sky light 64px	95.1	103.7	93.3	3.1	70.3	12.7	833	237247	22
+  passes[sky light 64px] Cull 3D Scene=2.7 ; Setup Sky=8.4 ; Setup Sky Resolution Buffers=13.1 ; Render Opaque=64.8 ; Render Transparent=0.3 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+sky light incremental	89.5	97.7	85.6	3.1	71.5	12.1	833	237275	23
+  passes[sky light incremental] Cull 3D Scene=2.7 ; Setup Sky Resolution Buffers=12.1 ; Render Opaque=64.9 ; Render Transparent=0.3 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+flat background, sky light kept	81.6	89.7	79.9	3.1	65.6	13.1	833	237303	25
+  passes[flat background, sky light kept] Cull 3D Scene=2.7 ; Setup Sky=8.3 ; Render Opaque=63.4 ; Render Transparent=0.3 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+flat background, no sky light	81.9	87.8	80.0	3.1	59.0	13.7	833	237295	25
+  passes[flat background, no sky light] Cull 3D Scene=2.7 ; Setup Sky=8.4 ; Render Opaque=64.6 ; Render Transparent=0.3 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+no sky at all	73.3	78.8	71.6	3.0	55.3	12.4	833	237239	28
+  passes[no sky at all] Cull 3D Scene=2.7 ; Render Opaque=64.1 ; Render Transparent=0.3 ; Tonemap=3.6 ; Render CanvasItems=0.2 ; Render CanvasItems=0.5
+fog off	88.3	97.3	86.4	3.1	69.6	12.7	833	237219	23
+linear tonemap	94.0	101.9	91.3	3.1	70.0	12.0	833	237251	22
+fill light off	59.1	70.2	57.9	3.2	47.5	11.9	833	237243	34
+both lights off	64.4	88.3	47.7	3.2	63.0	18.4	833	237251	38
+Low baseline 2	96.8	102.1	92.8	3.2	72.7	12.3	833	237251	22
+menus and buttons hidden	93.9	100.8	92.7	2.9	70.7	13.0	770	231121	22
+no 3D	48.1	64.0	2.5	1.0	42.3	13.3	67	6354	44
+unshaded	59.1	120.7	47.1	3.2	84.5	64.7	833	237235	36
+scale 0.25	42.3	57.9	34.8	3.3	44.4	12.0	833	237239	49
+scale 0.35	46.9	56.5	44.4	3.2	45.2	12.7	833	237239	44
+scale 0.50	65.9	75.9	63.7	3.2	50.1	13.4	833	237239	31
+scale 0.60	73.9	83.4	73.8	3.2	57.4	13.1	833	237239	27
+scale 0.85	122.4	134.8	121.5	3.1	93.7	11.1	833	237239	17
+scale 1.00	154.4	166.0	154.0	3.1	125.4	9.1	833	237239	13
+MSAA 2x	104.2	116.2	102.8	3.1	79.7	12.5	833	237227	20
+sun shadow on	133.9	141.7	129.8	4.5	235.8	10.8	1328	529230	16
+Low baseline 3	96.1	112.7	92.8	3.3	93.7	14.0	833	237251	22
+all plain lit material	94.8	102.3	91.8	2.9	69.5	12.3	833	237279	22
+all vertex-lit material	47.5	67.8	45.2	3.0	46.8	12.9	833	237287	43
+all unshaded material	46.5	71.6	35.9	3.0	51.6	12.8	833	237279	49
+# deck shader meshes 17
+deck shader replaced by plain	86.1	101.0	87.4	3.2	67.1	10.8	833	237303	23
+Low baseline 4	93.4	103.6	92.8	3.2	73.2	12.9	833	237251	22
+hide RooftopDeck	81.7	88.4	80.0	3.1	68.9	12.9	811	236615	25
+hide Zone1_FlowAndSlides	89.5	102.4	88.2	3.1	68.1	13.5	815	224937	23
+hide Zone2_WallRunAndLedges	93.6	102.0	92.5	3.1	71.9	13.1	826	237031	22
+hide Zone4_AerialCircuit	92.8	104.2	90.6	2.9	71.4	13.6	718	163535	22
+hide Zone5_SlopedSwimPool	95.9	102.8	93.0	3.2	71.2	12.7	827	236885	22
+hide TowerDropCourse	93.6	106.3	92.0	3.0	72.9	13.0	778	236541	22
+hide ClimbTower	85.3	92.7	83.7	2.2	64.8	11.3	341	215611	24
+hide WindTunnel	93.7	107.1	92.5	3.1	72.3	12.8	833	237259	22
+hide WindLaunchPerch	94.3	100.6	92.9	3.2	70.5	12.6	833	237279	22
+hide RaisedMeadow	95.7	103.6	92.5	3.1	74.8	13.0	833	237267	22
+hide FootplantCourse	95.0	103.1	92.7	3.2	72.2	13.9	833	237279	22
+hide Player	78.5	87.5	76.5	2.8	58.8	13.2	783	116316	26
+hide AdaptiveSession	95.2	106.0	92.8	3.2	69.9	13.1	833	237279	22
+Low baseline 5	96.1	100.8	93.0	3.2	71.7	12.1	833	237251	22
+DONE
