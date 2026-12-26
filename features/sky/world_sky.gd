@@ -12,6 +12,11 @@ signal lighting_changed
 ## Every WorldSky joins this group so lights can follow the sky in their view.
 const GROUP := &"world_sky"
 
+const FULL_SHADER := preload("res://features/sky/world_sky.gdshader")
+const LIGHT_SHADER := preload("res://features/sky/world_sky_light.gdshader")
+## Graphics qualities from here up draw the clouds at full resolution.
+const FULL_CLOUDS_QUALITY := 2
+
 const HOURS_PER_DAY := 24.0
 ## Fraction of night ambient, fill and sky light left under a new moon.
 const NEW_MOON_LIGHT := 0.45
@@ -54,6 +59,24 @@ var _camera_ctrl: Node
 func _ready() -> void:
 	add_to_group(GROUP)
 	_apply()
+	var settings := get_node_or_null(^"/root/GameSettings")
+	if Engine.is_editor_hint() or settings == null:
+		return
+	settings.connect(&"setting_changed", _on_setting_changed)
+	use_quality(int(settings.get(&"quality")))
+
+
+## Clouds cost more than anything else on a slow GPU, so lower graphics
+## qualities draw them small and stretch them over the full-size sky.
+func use_quality(quality: int) -> void:
+	var material := _sky_material()
+	if material != null and material.shader in [FULL_SHADER, LIGHT_SHADER]:
+		material.shader = FULL_SHADER if quality >= FULL_CLOUDS_QUALITY else LIGHT_SHADER
+
+
+func _on_setting_changed(key: StringName, value: Variant) -> void:
+	if key == &"quality":
+		use_quality(int(value))
 
 
 func _process(delta: float) -> void:

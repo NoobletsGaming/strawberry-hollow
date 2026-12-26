@@ -35,6 +35,12 @@ For visual review, use the normal Godot entry point and inspect the same route a
 
 When adding a gameplay interaction, send the same gameplay request from both layouts. For a future colony upgrade, preview, rotate, cancel, and confirm with both mouse and touch. Make invalid placement and missing materials legible while the preview is active. A valid confirmation places one upgrade and spends the same materials in either layout. [Colony building](colony-building.md#preview-and-confirmed-validation)
 
+## Graphics quality on phones
+
+Phones start on **Low**: 70% 3D resolution, no shadows and no MSAA. Computers start on High. A quality the player has chosen is kept on both.
+
+On Low and Medium, [`WorldSky`](../../features/sky/world_sky.gd) swaps the shared sky to `world_sky_light.gdshader`, which works out the cloud shapes at a quarter of the width and height. The gradient, cloud colours, sun, moon and stars stay at full resolution. Both shaders include `world_sky.gdshaderinc`, so change the look there. The Mobile renderer keeps no usable alpha in its small sky passes, so the shapes travel in `COLOR`.
+
 ## Export presets
 
 [The checked-in presets](../../export_presets.cfg) define Windows Desktop as x86_64 and export the executable plus its PCK to `builds/windows/Chibi.exe`. The Android preset exports a signed arm64 debug APK to `builds/android/Chibi.apk`. The macOS preset exports a universal (Intel and Apple silicon), ad-hoc signed app to `builds/macos/Chibi.app`. There is no Linux preset: Linux players build from source. The same Windows Desktop preset supports release and debug exports; `--export-debug` selects the debug template.
