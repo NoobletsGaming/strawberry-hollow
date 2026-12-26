@@ -34,7 +34,7 @@ var music_volume: float = 1.0
 var sfx_volume: float = 1.0
 var sensitivity: float = 1.0
 var invert_y: bool = false
-var quality: int = 2
+var quality: int = default_quality(OS.has_feature("mobile"))
 
 ## The saved master preference stays intact while development runs are temporarily muted.
 var _saved_master_volume: float = 1.0
@@ -139,6 +139,11 @@ func set_setting(key: StringName, value: Variant) -> bool:
 	_persist_settings()
 	setting_changed.emit(key, current)
 	return true
+
+
+## Phones start on Low. High is more than many phone GPUs can draw smoothly.
+static func default_quality(on_phone: bool) -> int:
+	return 0 if on_phone else 2
 
 
 func get_quality_label() -> String:
@@ -573,7 +578,7 @@ func _reset_settings_values() -> void:
 	sfx_volume = 1.0
 	sensitivity = 1.0
 	invert_y = false
-	quality = 2
+	quality = default_quality(OS.has_feature("mobile"))
 
 
 func _apply_all() -> void:
