@@ -43,15 +43,26 @@ func layout_slots(bounds: Rect2 = Rect2()) -> void:
 		return
 	if not bounds.has_area():
 		bounds = get_viewport_rect()
-	var scale_factor := clampf(minf(bounds.size.x / 760.0, bounds.size.y / 420.0), 0.82, 1.0)
+	var scale_factor := _scale_for(bounds)
 	var slot_size := Vector2(58.0, 58.0) * scale_factor
 	var gap := 7.0 * scale_factor
-	var width := PlayerHotbar.SLOT_COUNT * slot_size.x + (PlayerHotbar.SLOT_COUNT - 1) * gap
-	position = Vector2(bounds.get_center().x - width * 0.5, bounds.end.y - slot_size.y - 14.0 * scale_factor)
-	size = Vector2(width, slot_size.y)
+	var bar := bar_rect(bounds)
+	position = bar.position
+	size = bar.size
 	for slot in _buttons.size():
 		_buttons[slot].position = Vector2(slot * (slot_size.x + gap), 0.0)
 		_buttons[slot].size = slot_size
+
+
+## Where the whole bar sits inside `bounds`.
+static func bar_rect(bounds: Rect2) -> Rect2:
+	var scale_factor := _scale_for(bounds)
+	var width := (PlayerHotbar.SLOT_COUNT * 58.0 + (PlayerHotbar.SLOT_COUNT - 1) * 7.0) * scale_factor
+	return Rect2(bounds.get_center().x - width * 0.5, bounds.end.y - 72.0 * scale_factor, width, 58.0 * scale_factor)
+
+
+static func _scale_for(bounds: Rect2) -> float:
+	return clampf(minf(bounds.size.x / 760.0, bounds.size.y / 420.0), 0.82, 1.0)
 
 
 ## Return the visible shortcut button under a viewport-space touch point.

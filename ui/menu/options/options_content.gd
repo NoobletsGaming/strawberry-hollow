@@ -15,6 +15,7 @@ const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 const SettingsStore := preload("res://settings/game_settings.gd")
 const ControllerSetup := preload("res://settings/controller_setup.gd")
 const ControllerSetupDialog := preload("res://ui/menu/options/controller_setup_dialog.gd")
+const TouchSetupEditor := preload("res://ui/menu/options/touch_setup_editor.gd")
 const THUMB: Texture2D = preload("res://ui/menu/art/mobile_options/slider_thumb.png")
 const PREVIEW_SOUND := preload("res://assets/audio/SFX_Jump.wav")
 const DESKTOP_BOOK := preload("res://ui/menu/art/pause_journal/desktop_book.png")
@@ -73,6 +74,8 @@ var _outside_focus: Control
 var _guide: PaperDialog
 var _guide_descriptions: Array[Label] = []
 var _setup_controller: Button
+var _setup_touch: Button
+var _touch_editor: TouchSetupEditor
 var _setup: ControllerSetupDialog
 var _touch_toggle: Button
 var _touch_enabled := false
@@ -110,7 +113,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	for dialog: PaperDialog in [_guide, _setup]:
+	for dialog: Control in [_guide, _setup, _touch_editor]:
 		if is_instance_valid(dialog):
 			dialog.queue_free()
 
@@ -129,6 +132,10 @@ func set_compact_layout(enabled: bool) -> void:
 	compact = enabled
 	if is_node_ready():
 		_layout()
+		_wire_focus()
+		if is_instance_valid(_touch_editor):
+			_touch_editor.queue_free()
+			_touch_editor = null
 		if is_instance_valid(_guide):
 			_guide.queue_free()
 			_guide = null
@@ -156,6 +163,9 @@ func set_hud_state(touch_enabled: bool) -> void:
 func close_guide() -> bool:
 	if is_instance_valid(_setup) and _setup.visible:
 		_setup.cancel()
+		return true
+	if is_instance_valid(_touch_editor) and _touch_editor.visible:
+		_touch_editor.cancel()
 		return true
 	if not is_instance_valid(_guide) or not _guide.visible:
 		return false
@@ -216,6 +226,9 @@ func _build_pages() -> void:
 		_setup_controller.size_flags_horizontal = SIZE_EXPAND_FILL
 		_setup_controller.pressed.connect(_open_controller_setup)
 		_page_controls[Section.CONTROLS].append(_setup_controller)
+	if settings != null:
+		_setup_touch = _button(controls, "SetUpTouchButton", "Set Up Touch Controls", BUTTON_STYLE.Role.ACTION)
+		_setup_touch.pressed.connect(_open_touch_setup)
 
 	var graphics := _pages[Section.GRAPHICS]
 	_quality_label = _label(graphics, "", &"SectionHeading")
@@ -317,6 +330,11 @@ func _add_slider(page: Section, key: StringName, title: String, minimum: float, 
 
 
 func _layout() -> void:
+	if is_instance_valid(_setup_touch):
+		_setup_touch.visible = compact
+		_page_controls[Section.CONTROLS].erase(_setup_touch)
+		if compact:
+			_page_controls[Section.CONTROLS].append(_setup_touch)
 	_index.position = Vector2(164, 84) if compact else Vector2(217, 177)
 	_index.size = Vector2(250, 248) if compact else Vector2(290, 340)
 	# Developer mode adds a fifth section, which needs shorter tabs to stay on the page.
@@ -461,6 +479,15 @@ func _open_controller_setup() -> void:
 		(modal_host if is_instance_valid(modal_host) else self as Control).add_child(_setup)
 		_setup.closed.connect(func() -> void: _setup_controller.grab_focus.call_deferred())
 	_setup.open()
+
+
+func _open_touch_setup() -> void:
+	if not is_instance_valid(_touch_editor):
+		_touch_editor = TouchSetupEditor.new()
+		_touch_editor.settings = settings
+		(modal_host if is_instance_valid(modal_host) else self as Control).add_child(_touch_editor)
+		_touch_editor.closed.connect(func() -> void: _setup_touch.grab_focus.call_deferred())
+	_touch_editor.open()
 
 
 func _build_guide() -> void:

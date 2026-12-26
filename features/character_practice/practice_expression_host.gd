@@ -5,6 +5,8 @@ const Director := preload("res://features/runner/expressions/scripts/expression_
 const InputBridge := preload("res://features/character_adapters/chibi_hud_input.gd")
 const Picker := preload("res://ui/emoji_picker.gd")
 const SafeArea := preload("res://ui/layout/safe_area.gd")
+const Circle := preload("res://ui/hud/touch_control_circle.gd")
+const TouchPalette := preload("res://ui/hud/touch_hud_palette.gd")
 const SYSTEM_BACK_INTERVAL := 0.2
 
 var menu_open: bool:
@@ -14,6 +16,8 @@ var menu_open: bool:
 var _session: Node
 var _controls: CharacterPracticeTouchControls
 var _button: Button
+## Drawn in place of the text button once the player has moved it.
+var _circle: Circle
 var _picker: Picker
 var _picker_open := false
 var _blocked := false
@@ -50,13 +54,30 @@ func bind_session(session: Node, player: ChibiPlayer, controls: CharacterPractic
 	_button.text = "Expressions"
 	_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_button)
+	_circle = Circle.new()
+	_circle.symbol = "expressions"
+	_circle.accent = TouchPalette.PEACH
+	_circle.hit_padding = 0.0
+	_button.add_child(_circle)
+	_circle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_layout()
+	if is_instance_valid(_controls):
+		_controls.layout_changed.connect(_layout)
 	get_viewport().size_changed.connect(_layout)
 	SafeArea.watch(self, _layout)
 
 
 func _layout() -> void:
 	if not is_instance_valid(_button):
+		return
+	var moved := _controls.expressions_rect() if is_instance_valid(_controls) else Rect2()
+	_circle.visible = moved.has_area()
+	_button.flat = moved.has_area()
+	_button.text = "" if moved.has_area() else "Expressions"
+	_button.accessibility_name = "Expressions"
+	if moved.has_area():
+		_button.position = moved.position
+		_button.size = moved.size
 		return
 	var bounds := SafeArea.view_bounds(get_viewport())
 	var scale := clampf(minf(bounds.size.x / 520.0, bounds.size.y / 450.0), 0.55, 1.0)
@@ -76,14 +97,18 @@ func _input(event: InputEvent) -> void:
 	var touch := event as InputEventScreenTouch
 	if touch == null or touch.device == InputEvent.DEVICE_ID_EMULATION:
 		return
-	if touch.pressed and _button.get_global_rect().has_point(touch.position):
+	if touch.pressed and _button_has_point(touch.position):
 		_touch_index = touch.index
 		get_viewport().set_input_as_handled()
 	elif touch.index == _touch_index:
 		_touch_index = -1
-		if not touch.canceled and _button.get_global_rect().has_point(touch.position):
+		if not touch.canceled and _button_has_point(touch.position):
 			_picker.open_picker()
 		get_viewport().set_input_as_handled()
+
+
+func _button_has_point(point: Vector2) -> bool:
+	return _circle.contains_point(point) if _circle.visible else _button.get_global_rect().has_point(point)
 
 
 func is_picker_open() -> bool:

@@ -6,6 +6,7 @@ extends CanvasLayer
 const Circle := preload("res://ui/hud/touch_control_circle.gd")
 const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
+const TouchLayout := preload("res://settings/touch_layout.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const SYSTEM_BACK_INTERVAL := 0.2
 
@@ -15,6 +16,11 @@ const STICK_RANGE := 48.0
 const STICK_DEADZONE := 7.0
 const HOTBAR_ACTION_PREFIX := "hotbar_slot_"
 const ACTION_ROLES := [Role.JUMP, Role.SLIDE, Role.PICKUP, Role.GRIP]
+## The buttons a touch layout places, by their name in it.
+const LAYOUT_ROLES := {
+	"jump": Role.JUMP, "slide": Role.SLIDE, "grip": Role.GRIP, "pickup": Role.PICKUP,
+	"pause": Role.GEAR, "expressions": Role.EXPRESSIONS,
+}
 const Journal := preload("res://ui/menu/journal/pause_journal.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const LevelMapGeometry := preload("res://ui/menu/journal/level_map_geometry.gd")
@@ -101,6 +107,7 @@ var _world_modal_handles_system_back := false
 var _world_modal_prior_focus: Control
 var _colony_network_waiting := false
 var _presentation_clock: Node
+var _settings: Node
 var _colony_waiting_prior_input_menu_open := false
 var _colony_reconnect_dialog: Control
 var _colony_reconnect_destination_id: StringName = &""
@@ -166,6 +173,9 @@ func _ready() -> void:
 	_build_chunk_unavailable_alert()
 	get_viewport().size_changed.connect(_layout)
 	SAFE_AREA_SCRIPT.watch(self, _layout)
+	_settings = get_node_or_null(^"/root/GameSettings")
+	if _settings != null:
+		_settings.setting_changed.connect(_on_setting_changed)
 	_layout()
 	_root.move_child(_hotbar_hud, _root.get_child_count() - 1)
 	set_touch_visible(_mobile)
@@ -879,27 +889,34 @@ func _layout() -> void:
 		_reset_touches()
 		_bounds = layout_bounds
 
-	_layout_scale = clampf(minf(_bounds.size.x / 520.0, _bounds.size.y / 450.0), 0.55, 1.0)
+	_layout_scale = TouchLayout.unit(_bounds)
 	_hotbar_hud.layout_slots(_bounds)
 	if _pickup_feedback != null:
 		_pickup_feedback.set_safe_bounds(_bounds)
 	_position_chunk_unavailable_alert()
-	var corner := _bounds.end
-	_place_circle(_circles[Role.JUMP], corner + Vector2(-85, -85) * _layout_scale, 110.0)
-	_place_circle(_circles[Role.SLIDE], corner + Vector2(-214, -79) * _layout_scale, 92.0)
-	_place_circle(_circles[Role.GRIP], corner + Vector2(-326, -79) * _layout_scale, 86.0)
-	_circles[Role.PICKUP].hit_padding = 12.0
-	_place_circle(_circles[Role.PICKUP], corner + Vector2(-78, -206) * _layout_scale, 90.0)
+	var saved: Dictionary = _settings.get_touch_layout() if _settings != null else {}
+	var places := TouchLayout.resolve(saved, _bounds)
+	var standard := places.is_empty()
+	if standard:
+		places = TouchLayout.rects(TouchLayout.STANDARD, _bounds)
+	for control: String in LAYOUT_ROLES:
+		var circle := _circles[LAYOUT_ROLES[control]]
+		circle.position = places[control].position
+		circle.size = places[control].size
+		# Buttons the player moved can be close neighbours, so none reaches past half the gap.
+		if not standard:
+			circle.hit_padding = TouchLayout.GAP * 0.5 * _layout_scale
+	if standard:
+		_circles[Role.JUMP].hit_padding = 5.0
+		_circles[Role.SLIDE].hit_padding = 5.0
+		_circles[Role.GRIP].hit_padding = 5.0
+		_circles[Role.PICKUP].hit_padding = 12.0
+		_circles[Role.GEAR].hit_padding = 14.0 * _layout_scale
+		_circles[Role.EXPRESSIONS].hit_padding = 0.0
 	if _pickup_feedback != null:
 		_pickup_feedback.set_touch_action_rect(_circles[Role.PICKUP].get_global_rect().grow(
 			_circles[Role.PICKUP].hit_padding
 		))
-	var gear_center := Vector2(corner.x, _bounds.position.y) + Vector2(-56.0, 52.0) * _layout_scale
-	_circles[Role.GEAR].hit_padding = 14.0 * _layout_scale
-	_place_circle(_circles[Role.GEAR], gear_center, 72.0)
-	var expressions_diameter := 64.0
-	var expressions_center := gear_center + Vector2(0.0, 36.0 + 16.0 + expressions_diameter * 0.5) * _layout_scale
-	_place_circle(_circles[Role.EXPRESSIONS], expressions_center, expressions_diameter)
 	_position_chunk_unavailable_alert()
 	if _console_touch_button != null:
 		_console_touch_button.size = Vector2(128.0, 48.0) * _layout_scale
@@ -907,6 +924,15 @@ func _layout() -> void:
 			_bounds.get_center().x - _console_touch_button.size.x * 0.5,
 			_bounds.position.y + 16.0 * _layout_scale
 		)
+
+
+func _on_setting_changed(key: StringName, _value: Variant) -> void:
+	if key != &"touch_layout":
+		return
+	_reset_touches()
+	_layout()
+	if is_instance_valid(_expression_picker):
+		_expression_picker.refresh_trigger_layout()
 
 
 func _place_circle(circle: Circle, center: Vector2, diameter: float) -> void:
