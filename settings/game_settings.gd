@@ -21,7 +21,7 @@ const WARDROBE_CATALOG_PATH := "res://config/wardrobe.json"
 const STOCK_CHIBI_IDS := ["chibi", "jade", "shaun"]
 const MAX_CUSTOM_CHIBI_NAME_LENGTH := 32
 const QUALITY_LABELS := ["Low", "Medium", "High", "Ultra"]
-const QUALITY_VIEWPORT_SCALE := [0.70, 0.85, 1.0, 1.15]
+const QUALITY_VIEWPORT_SCALE := [0.60, 0.85, 1.0, 1.15]
 const QUALITY_MSAA := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
 const ULTRA_SHADOW_DISTANCE_MULTIPLIER := 1.5
 const DIRECTIONAL_SHADOW_FILTER_SETTING := "rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality"
@@ -39,6 +39,7 @@ var quality: int = default_quality(OS.has_feature("mobile"))
 ## The saved master preference stays intact while development runs are temporarily muted.
 var _saved_master_volume: float = 1.0
 var _temporary_master_mute_active := false
+var _simple_lighting: SimpleLighting
 
 ## Override only for isolated saves in automated tests; empty uses the player's normal settings file.
 var _settings_path_override := ""
@@ -93,6 +94,8 @@ var _positional_high_filter_quality: int = RenderingServer.SHADOW_QUALITY_SOFT_M
 
 
 func _ready() -> void:
+	_simple_lighting = SimpleLighting.new()
+	add_child(_simple_lighting)
 	_temporary_master_mute_active = _should_start_master_muted()
 	_register_record()
 	_load_settings()
@@ -627,6 +630,7 @@ func _apply_graphics() -> void:
 	if viewport != null:
 		viewport.scaling_3d_scale = QUALITY_VIEWPORT_SCALE[quality]
 		viewport.msaa_3d = QUALITY_MSAA[quality]
+	_simple_lighting.set_on(quality == 0)
 	RenderingServer.directional_soft_shadow_filter_set_quality(_shadow_filter_for_quality(_directional_high_filter_quality))
 	RenderingServer.positional_soft_shadow_filter_set_quality(_shadow_filter_for_quality(_positional_high_filter_quality))
 	if get_tree().current_scene != null:
