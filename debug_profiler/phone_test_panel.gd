@@ -5,7 +5,7 @@ extends CanvasLayer
 ## taps, because the game turns touch-to-mouse off, and it stays the last child
 ## of the root so it sees them before the game does.
 
-const TEST_BUILD := "test build 5"
+const TEST_BUILD := "test build 6"
 const SAVED := "user://phone_test_results.txt"
 const GYM := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 const HOME := "res://levels/intro_home/intro_home.tscn"
