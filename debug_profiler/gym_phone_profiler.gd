@@ -7,6 +7,7 @@ const PROBE := "user://probe.gd"
 
 var status: Label
 var blocker: Node
+var panel: CanvasLayer
 
 
 func _ready() -> void:
@@ -14,6 +15,9 @@ func _ready() -> void:
 		set_process(false)
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	panel = preload("res://debug_profiler/phone_test_panel.gd").new()
+	panel.name = "PhoneTestPanel"
+	add_child(panel)
 	var layer := CanvasLayer.new()
 	layer.name = "ProfilerOverlay"
 	layer.layer = 120
@@ -25,7 +29,6 @@ func _ready() -> void:
 	status.add_theme_constant_override("outline_size", 8)
 	layer.add_child(status)
 	DisplayServer.screen_set_keep_on(true)
-	status.text = "Profiler: waiting for a script."
 	_poll.call_deferred()
 
 
