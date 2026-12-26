@@ -664,16 +664,16 @@ func _update_labels() -> void:
 	if not holding():
 		_tag.visible = false
 		if hovered == 0:
-			_strip.text = "South picks things up  ·  North opens the catalogue" if pad \
+			_strip.text = _view.pad_text("South picks things up  ·  North opens the catalogue") if pad \
 					else "Click something to pick it up, or choose below"
 		else:
 			var pointed := _layout.def(_layout.item(hovered).def).display_name
-			_strip.text = ("%s  ·  South to pick up  ·  West to copy" if pad \
+			_strip.text = (_view.pad_text("%s  ·  South to pick up  ·  West to copy") if pad \
 					else "%s  ·  click to pick up  ·  E to copy") % pointed
 			if not _layout.inside and _has_shelf(hovered):
 				_strip.text += "  ·  View to look inside" if pad else "  ·  I to look inside"
 		if _view.browsing():
-			_strip.text = "South to choose  ·  shoulders change tab  ·  East to close"
+			_strip.text = _view.pad_text("South to choose  ·  shoulders change tab  ·  East to close")
 		_add_messages()
 		return
 	var where := ""
@@ -687,16 +687,16 @@ func _update_labels() -> void:
 	if not _hung():
 		parts.append("shoulders turn" if pad else ", . or drag to turn")
 	if def.finishes.size() > 1:
-		parts.append("North colour" if pad else "R colour")
+		parts.append(_view.pad_text("North colour") if pad else "R colour")
 	if not placement.is_empty() and placement.owner != BuildLayout.LEVEL and not _layout.inside \
 			and _has_shelf(placement.owner):
 		parts.append("View looks inside" if pad else "I look inside")
 	if pad:
-		parts.append("West removes")
-	parts.append("East to cancel" if pad else "right-click to cancel")
+		parts.append(_view.pad_text("West removes"))
+	parts.append(_view.pad_text("East to cancel") if pad else "right-click to cancel")
 	_strip.text = "  ·  ".join(parts)
 	_tag.visible = not _view.over_ui()
-	var place_hint := "South to place" if pad else "Click to place"
+	var place_hint := _view.pad_text("South to place") if pad else "Click to place"
 	_tag_label.text = place_hint if reason.is_empty() else reason
 	_show_tag(Vector2(22, 22))
 	_add_messages()

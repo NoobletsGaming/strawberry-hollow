@@ -213,6 +213,11 @@ func using_pad() -> bool:
 	return _hint.mode == HudInputHint.Mode.CONTROLLER
 
 
+## Gamepad hints, naming the buttons of the player's own controller setup.
+func pad_text(text: String) -> String:
+	return _hint.pad_text(text)
+
+
 func browsing() -> bool:
 	return _pad.browsing
 
@@ -730,7 +735,7 @@ func _fill_help() -> void:
 	for row: Array in rows:
 		for column in 2:
 			var label := Label.new()
-			label.text = row[column]
+			label.text = pad_text(row[column]) if using_pad() else row[column]
 			label.add_theme_font_override("font", FONT)
 			label.add_theme_font_size_override("font_size", 17)
 			label.add_theme_color_override("font_color", Color("a84e64") if column == 0 else Color("4a2f22"))

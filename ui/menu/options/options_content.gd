@@ -7,19 +7,21 @@ signal toggle_touch_requested
 signal active_index_changed(active_tab: Button)
 
 enum Host { TITLE, PAUSE }
-enum Section { AUDIO, CAMERA, GRAPHICS, DEVELOPER }
+enum Section { AUDIO, CAMERA, CONTROLS, GRAPHICS, DEVELOPER }
 
 const MENU_THEME: Theme = preload("res://ui/menu/berry_journal_theme.tres")
 const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
 const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 const SettingsStore := preload("res://settings/game_settings.gd")
+const ControllerSetup := preload("res://settings/controller_setup.gd")
+const ControllerSetupDialog := preload("res://ui/menu/options/controller_setup_dialog.gd")
 const THUMB: Texture2D = preload("res://ui/menu/art/mobile_options/slider_thumb.png")
 const PREVIEW_SOUND := preload("res://assets/audio/SFX_Jump.wav")
 const DESKTOP_BOOK := preload("res://ui/menu/art/pause_journal/desktop_book.png")
 const COMPACT_BOOK := preload("res://ui/menu/art/pause_journal/mobile_book.png")
 const DESKTOP_SIZE := Vector2(1280, 720)
 const COMPACT_SIZE := Vector2(923, 426)
-const SECTION_NAMES: Array[String] = ["Audio", "Camera", "Graphics"]
+const SECTION_NAMES: Array[String] = ["Audio", "Camera", "Controls", "Graphics"]
 const DESKTOP_BINDINGS := [
 	["Move", "WASD / Arrow Keys  ·  Left Stick"],
 	["Look", "Mouse  ·  Right Stick"],
@@ -57,7 +59,7 @@ var _index_heading: Label
 var _page_region: Control
 var _pages: Array[VBoxContainer] = []
 var _headings: Array[Label] = []
-var _page_controls: Array[Array] = [[], [], [], []]
+var _page_controls: Array[Array] = [[], [], [], [], []]
 var _tabs: Array[Button] = []
 var _sliders: Dictionary[StringName, HSlider] = {}
 var _slider_values: Dictionary[StringName, Label] = {}
@@ -69,6 +71,9 @@ var _view_controls: Button
 var _footer: Button
 var _outside_focus: Control
 var _guide: PaperDialog
+var _guide_descriptions: Array[Label] = []
+var _setup_controller: Button
+var _setup: ControllerSetupDialog
 var _touch_toggle: Button
 var _touch_enabled := false
 var _preview: AudioStreamPlayer
@@ -105,8 +110,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_guide):
-		_guide.queue_free()
+	for dialog: PaperDialog in [_guide, _setup]:
+		if is_instance_valid(dialog):
+			dialog.queue_free()
 
 
 func _notification(what: int) -> void:
@@ -126,6 +132,9 @@ func set_compact_layout(enabled: bool) -> void:
 		if is_instance_valid(_guide):
 			_guide.queue_free()
 			_guide = null
+		if is_instance_valid(_setup):
+			_setup.queue_free()
+			_setup = null
 
 
 func focus_index() -> void:
@@ -143,7 +152,11 @@ func set_hud_state(touch_enabled: bool) -> void:
 	_refresh_guide_actions()
 
 
+## Close whichever card is open over Options.
 func close_guide() -> bool:
+	if is_instance_valid(_setup) and _setup.visible:
+		_setup.cancel()
+		return true
 	if not is_instance_valid(_guide) or not _guide.visible:
 		return false
 	_guide.hide()
@@ -185,17 +198,24 @@ func _build_pages() -> void:
 	_add_slider(Section.AUDIO, &"music_volume", "Music", 0.0, 1.0)
 	_add_slider(Section.AUDIO, &"sfx_volume", "Sound Effects", 0.0, 1.0)
 	_add_slider(Section.CAMERA, &"sensitivity", "Sensitivity", 0.5, 2.0)
-	var camera := _pages[Section.CAMERA]
-	var invert_row := _row(camera)
+	var controls := _pages[Section.CONTROLS]
+	var invert_row := _row(controls)
 	_label(invert_row, "Invert Y").size_flags_horizontal = SIZE_EXPAND_FILL
 	_invert = _button(invert_row, "InvertYToggle", "Off", BUTTON_STYLE.Role.ACTION)
 	_invert.custom_minimum_size.x = 106.0
 	_invert.accessibility_name = "Invert Y"
 	_invert.toggle_mode = true
 	_invert.toggled.connect(_set_setting.bind(&"invert_y"))
-	_view_controls = _button(camera, "ViewControlsButton", "View Controls", BUTTON_STYLE.Role.ACTION)
-	_page_controls[Section.CAMERA].append_array([_invert, _view_controls])
+	var controls_row := _row(controls)
+	_view_controls = _button(controls_row, "ViewControlsButton", "View Controls", BUTTON_STYLE.Role.ACTION)
+	_view_controls.size_flags_horizontal = SIZE_EXPAND_FILL
+	_page_controls[Section.CONTROLS].append_array([_invert, _view_controls])
 	_view_controls.pressed.connect(_open_controls)
+	if settings != null and settings.can_set_up_controllers():
+		_setup_controller = _button(controls_row, "SetUpControllerButton", "Set Up Controller", BUTTON_STYLE.Role.ACTION)
+		_setup_controller.size_flags_horizontal = SIZE_EXPAND_FILL
+		_setup_controller.pressed.connect(_open_controller_setup)
+		_page_controls[Section.CONTROLS].append(_setup_controller)
 
 	var graphics := _pages[Section.GRAPHICS]
 	_quality_label = _label(graphics, "", &"SectionHeading")
@@ -299,14 +319,21 @@ func _add_slider(page: Section, key: StringName, title: String, minimum: float, 
 func _layout() -> void:
 	_index.position = Vector2(164, 84) if compact else Vector2(217, 177)
 	_index.size = Vector2(250, 248) if compact else Vector2(290, 340)
-	_index.add_theme_constant_override(&"separation", 10 if compact else 15)
+	# Developer mode adds a fifth section, which needs shorter tabs to stay on the page.
+	var crowded := _tabs.size() > 4
+	var gap := 10 if compact else 15
+	var tab_height := 47.0 if compact else 64.0
+	if crowded:
+		gap = 6 if compact else 12
+		tab_height = 39.0 if compact else 52.0
+	_index.add_theme_constant_override(&"separation", gap)
 	_index_heading.add_theme_font_size_override(&"font_size", 29 if compact else 38)
 	_page_region.position = Vector2(483, 82) if compact else Vector2(676, 175)
 	_page_region.size = Vector2(334, 232) if compact else Vector2(389, 353)
 	for title in _headings:
 		title.add_theme_font_size_override(&"font_size", 28 if compact else 37)
 	for tab in _tabs:
-		tab.custom_minimum_size.y = 47.0 if compact else 64.0
+		tab.custom_minimum_size.y = tab_height
 		tab.add_theme_font_size_override(&"font_size", 21 if compact else 27)
 	if host == Host.PAUSE:
 		_footer.add_theme_font_size_override(&"font_size", 17 if compact else 19)
@@ -421,12 +448,23 @@ func _setup_preview() -> void:
 func _open_controls() -> void:
 	if not is_instance_valid(_guide):
 		_build_guide()
+	_refresh_guide_descriptions()
 	_guide.show()
 	var back := _guide.find_child("CloseControlsGuideButton", true, false) as Button
 	back.grab_focus.call_deferred()
 
 
+func _open_controller_setup() -> void:
+	if not is_instance_valid(_setup):
+		_setup = ControllerSetupDialog.new()
+		_setup.settings = settings
+		(modal_host if is_instance_valid(modal_host) else self as Control).add_child(_setup)
+		_setup.closed.connect(func() -> void: _setup_controller.grab_focus.call_deferred())
+	_setup.open()
+
+
 func _build_guide() -> void:
+	_guide_descriptions.clear()
 	_guide = PaperDialog.new()
 	_guide.name = "ControlsGuide"
 	_guide.dialog_title = "View Controls"
@@ -440,6 +478,7 @@ func _build_guide() -> void:
 		var description := _label(row, binding[1], &"Caption")
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		description.size_flags_horizontal = SIZE_EXPAND_FILL
+		_guide_descriptions.append(description)
 	var focus: Array[Control] = []
 	if host == Host.PAUSE:
 		_touch_toggle = _guide.add_action("TouchControlsToggle", "")
@@ -450,6 +489,14 @@ func _build_guide() -> void:
 	focus.append(back)
 	_guide.trap_focus(focus)
 	_refresh_guide_actions()
+
+
+## Name the buttons of the player's own controller setup.
+func _refresh_guide_descriptions() -> void:
+	var bindings := TOUCH_BINDINGS if compact else DESKTOP_BINDINGS
+	var buttons := settings.current_controller_setup() if settings != null else {}
+	for index in _guide_descriptions.size():
+		_guide_descriptions[index].text = ControllerSetup.relabel(bindings[index][1], buttons)
 
 
 func _refresh_guide_actions() -> void:

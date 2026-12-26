@@ -460,10 +460,11 @@ func _verify_title_options(menu: Node, touch_input: bool) -> bool:
 		return false
 	var audio := options.find_child("AudioSectionButton", true, false) as Button
 	var camera := options.find_child("CameraSectionButton", true, false) as Button
+	var controls := options.find_child("ControlsSectionButton", true, false) as Button
 	var graphics := options.find_child("GraphicsSectionButton", true, false) as Button
 	if not _check(audio.has_focus() and audio.accessibility_description == "Current section"
-			and camera.is_visible_in_tree() and graphics.is_visible_in_tree(),
-			"Title Options should open on Audio and show Camera and Graphics in its index."):
+			and camera.is_visible_in_tree() and controls.is_visible_in_tree() and graphics.is_visible_in_tree(),
+			"Title Options should open on Audio and show Camera, Controls and Graphics in its index."):
 		return false
 	_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
 	var master := options.find_child("MasterVolumeSlider", true, false) as HSlider
@@ -493,9 +494,16 @@ func _verify_title_options(menu: Node, touch_input: bool) -> bool:
 	var sensitivity := options.find_child("SensitivitySlider", true, false) as HSlider
 	var invert := options.find_child("InvertYToggle", true, false) as Button
 	sensitivity.value = 1.25
+	if not _check(sensitivity.is_visible_in_tree() and not invert.is_visible_in_tree(),
+			"Camera should hold Sensitivity, and leave Invert Y to Controls."):
+		return false
+	if not await _capture_layout(profile, "camera"):
+		return false
+	_click(_center(controls), touch_input)
+	await process_frame
 	_click(_center(invert), touch_input)
 	var guide_button := options.find_child("ViewControlsButton", true, false) as Button
-	if not await _capture_layout(profile, "camera"):
+	if not await _capture_layout(profile, "controls"):
 		return false
 	_click(_center(guide_button), touch_input)
 	await process_frame
