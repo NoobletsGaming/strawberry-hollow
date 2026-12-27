@@ -10,4 +10,8 @@ This area preserves Chibi measurements with enough context to interpret their re
 - [Rooftop Gym facial mesh transitions on Fold5](initial-cases-2026-12.md#rooftop-gym-facial-mesh-transitions-on-fold5)
 - [Rooftop Gym eye-fade warmup on Windows](initial-cases-2026-12.md#rooftop-gym-eye-fade-warmup-on-windows)
 
+## Low graphics on phones
+
+[Low graphics on an entry-level phone · 26 December 2026](low-graphics-phone-2026-12.md)
+
 For repeatable profiling steps and desktop/touch verification, use the [desktop and mobile verification guide](../references/desktop-mobile-verification.md).

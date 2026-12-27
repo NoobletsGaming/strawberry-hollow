@@ -58,7 +58,7 @@ func run(tree: SceneTree, check: Callable) -> void:
 	check.call(is_equal_approx(float(material.get_shader_parameter(&"moon_phase")), 0.5)
 		and float(material.get_shader_parameter(&"sky_brightness")) > new_moon_brightness,
 		"The presentation moon override updates the brightness used by sky reflections")
-	var shader_source := FileAccess.get_file_as_string("res://features/sky/world_sky.gdshader")
+	var shader_source := FileAccess.get_file_as_string("res://features/sky/world_sky.gdshaderinc")
 	check.call(shader_source.contains("if (AT_CUBEMAP_PASS)")
 		and shader_source.contains("COLOR = mix(sky_gradient(ray), average_cloud, cover) * sky_brightness;"),
 		"Sky radiance and reflection cubemaps consume the presentation moon brightness")

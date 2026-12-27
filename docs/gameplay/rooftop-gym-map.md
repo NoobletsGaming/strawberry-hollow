@@ -1,6 +1,6 @@
 # Rooftop Gym map and waypoints
 
-Open the pause journal’s **Map** tab or press **M** to see a low-poly view of the Rooftop Gym from overhead across both pages. Clouds surround the roof in the opening view. Scroll around the cursor, pinch around two fingers, or use the vertical slider in the lower right to zoom up to 160%. Drag with the mouse or swipe with one finger to pan at closer scales.
+Open the pause journal’s **Map** tab or press **M** or gamepad **D-pad up** to see a low-poly view of the Rooftop Gym from overhead across both pages. Clouds surround the roof in the opening view. Scroll around the cursor, pinch around two fingers, or use the vertical slider in the lower right to zoom up to 160%. Drag with the mouse or swipe with one finger to pan at closer scales.
 
 Hover over a pink waypoint marker to see its practice area. Select or tap it to turn it into a pin and open its parchment card. Choose **Travel** on the card to close the journal and resume play at the waypoint. Choose **Resume** or press **Esc** to return to where you paused.
 

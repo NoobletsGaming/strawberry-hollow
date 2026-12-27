@@ -2,12 +2,13 @@ extends Node
 
 ## Persisted player settings applied to audio, input, and the active viewport.
 ## They are the app-scope `sh_save` record `settings`: preferences under
-## `game` and the wardrobe under `wardrobe`. Keys this build does not know are
-## kept as they are.
+## `game`, the wardrobe under `wardrobe` and controller setups under
+## `controllers`. Keys this build does not know are kept as they are.
 
 signal setting_changed(key: StringName, value: Variant)
 
 const SaveHubScript := preload("res://addons/sh_save/save_hub.gd")
+const ControllerSetup := preload("res://settings/controller_setup.gd")
 const SAVE_VERSION := 1
 const SETTINGS_SECTION := "game"
 const WARDROBE_SECTION := "wardrobe"
@@ -15,11 +16,12 @@ const CUSTOM_CHIBIS_KEY := "custom_chibis"
 const SELECTED_CHIBI_KEY := "selected_chibi"
 const DESIGNER_PLACEMENT_SECTION := "designer_placement"
 const DESIGNER_PLACEMENT_FAVORITES_KEY := "favorites"
+const CONTROLLERS_SECTION := "controllers"
 const WARDROBE_CATALOG_PATH := "res://config/wardrobe.json"
 const STOCK_CHIBI_IDS := ["chibi", "jade", "shaun"]
 const MAX_CUSTOM_CHIBI_NAME_LENGTH := 32
 const QUALITY_LABELS := ["Low", "Medium", "High", "Ultra"]
-const QUALITY_VIEWPORT_SCALE := [0.70, 0.85, 1.0, 1.15]
+const QUALITY_VIEWPORT_SCALE := [0.60, 0.85, 1.0, 1.15]
 const QUALITY_MSAA := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
 const ULTRA_SHADOW_DISTANCE_MULTIPLIER := 1.5
 const DIRECTIONAL_SHADOW_FILTER_SETTING := "rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality"
@@ -32,11 +34,12 @@ var music_volume: float = 1.0
 var sfx_volume: float = 1.0
 var sensitivity: float = 1.0
 var invert_y: bool = false
-var quality: int = 2
+var quality: int = default_quality(OS.has_feature("mobile"))
 
 ## The saved master preference stays intact while development runs are temporarily muted.
 var _saved_master_volume: float = 1.0
 var _temporary_master_mute_active := false
+var _simple_lighting: SimpleLighting
 
 ## Override only for isolated saves in automated tests; empty uses the player's normal settings file.
 var _settings_path_override := ""
@@ -52,6 +55,14 @@ var settings_path_override: String:
 			_load_settings()
 			_load_wardrobe_settings()
 			_apply_all()
+			_apply_controller_setups()
+
+## Override only for automated tests: device number to controller id, used in place of the connected ones.
+var controller_ids_override: Dictionary[int, String] = {}
+## Controllers whose buttons a setup has changed since launch.
+var _mapped_controllers: Dictionary[String, bool] = {}
+## The controller being set up. It keeps its own buttons until that ends.
+var _controller_in_setup := ""
 
 var _custom_chibis: Dictionary = {}
 var _selected_chibi := "chibi"
@@ -83,6 +94,8 @@ var _positional_high_filter_quality: int = RenderingServer.SHADOW_QUALITY_SOFT_M
 
 
 func _ready() -> void:
+	_simple_lighting = SimpleLighting.new()
+	add_child(_simple_lighting)
 	_temporary_master_mute_active = _should_start_master_muted()
 	_register_record()
 	_load_settings()
@@ -90,6 +103,8 @@ func _ready() -> void:
 	_directional_high_filter_quality = _get_project_shadow_filter_quality(DIRECTIONAL_SHADOW_FILTER_SETTING, _directional_high_filter_quality)
 	_positional_high_filter_quality = _get_project_shadow_filter_quality(POSITIONAL_SHADOW_FILTER_SETTING, _positional_high_filter_quality)
 	_apply_all()
+	_apply_controller_setups()
+	Input.joy_connection_changed.connect(_on_controller_connection_changed)
 	get_tree().scene_changed.connect(_on_scene_changed)
 
 
@@ -127,6 +142,11 @@ func set_setting(key: StringName, value: Variant) -> bool:
 	_persist_settings()
 	setting_changed.emit(key, current)
 	return true
+
+
+## Phones start on Low. High is more than many phone GPUs can draw smoothly.
+static func default_quality(on_phone: bool) -> int:
+	return 0 if on_phone else 2
 
 
 func get_quality_label() -> String:
@@ -184,6 +204,121 @@ func set_designer_placement_favorites(asset_ids: Array[String]) -> bool:
 		return false
 	setting_changed.emit(&"designer_placement_favorites", cleaned.duplicate())
 	return true
+
+
+## Android gives Godot unprocessed button numbers, so a setup made from what
+## Godot reports would not match them.
+func can_set_up_controllers() -> bool:
+	return not OS.has_feature("mobile")
+
+
+func connected_controllers() -> Array[int]:
+	if not controller_ids_override.is_empty():
+		var devices: Array[int] = []
+		devices.assign(controller_ids_override.keys())
+		return devices
+	return Input.get_connected_joypads()
+
+
+## The same for every controller of one model.
+func controller_id(device: int) -> String:
+	if not controller_ids_override.is_empty():
+		return controller_ids_override.get(device, "")
+	return Input.get_joy_guid(device) if device in Input.get_connected_joypads() else ""
+
+
+## The saved buttons for a controller, or nothing when it uses the standard ones.
+func get_controller_setup(id: String) -> Dictionary:
+	var saved: Variant = _read_value(_record, CONTROLLERS_SECTION, id, {})
+	return ControllerSetup.clean(saved.get("buttons")) if saved is Dictionary else {}
+
+
+## The saved buttons of the first connected controller, for on-screen names.
+func current_controller_setup() -> Dictionary:
+	var devices := connected_controllers()
+	return {} if devices.is_empty() else get_controller_setup(controller_id(devices[0]))
+
+
+## Let the player press the controller's own buttons while they set it up.
+func begin_controller_setup(id: String) -> void:
+	_controller_in_setup = id
+	_map_controller(id, {})
+
+
+## Use `buttons` without saving them, so the player can check them.
+func try_controller_setup(id: String, buttons: Dictionary) -> void:
+	_map_controller(id, ControllerSetup.clean(buttons))
+
+
+## Go back to the saved buttons, or the standard ones.
+func end_controller_setup() -> void:
+	var id := _controller_in_setup
+	_controller_in_setup = ""
+	if not id.is_empty():
+		_map_controller(id, get_controller_setup(id))
+
+
+## Save `buttons` for a controller and use them; empty returns it to the standard ones.
+func save_controller_setup(id: String, buttons: Dictionary) -> bool:
+	var cleaned := ControllerSetup.clean(buttons)
+	if id.is_empty() or (cleaned.is_empty() and not buttons.is_empty()):
+		return false
+	var config := _load_config_for_update()
+	if cleaned.is_empty():
+		if config.get(CONTROLLERS_SECTION) is Dictionary:
+			(config[CONTROLLERS_SECTION] as Dictionary).erase(id)
+	else:
+		_write_value(config, CONTROLLERS_SECTION, id, {"buttons": cleaned})
+	if not _save_config(config):
+		return false
+	_controller_in_setup = ""
+	_map_controller(id, cleaned)
+	setting_changed.emit(&"controller_setup", id)
+	return true
+
+
+func _on_controller_connection_changed(device: int, connected: bool) -> void:
+	# A controller forgets its mapping when it is unplugged.
+	if connected and controller_id(device) != _controller_in_setup:
+		_map_controller(controller_id(device), get_controller_setup(controller_id(device)))
+	setting_changed.emit(&"controller_setup", controller_id(device))
+
+
+func _apply_controller_setups() -> void:
+	for device in connected_controllers():
+		_map_controller(controller_id(device), get_controller_setup(controller_id(device)))
+
+
+func _map_controller(id: String, buttons: Dictionary) -> void:
+	if id.is_empty() or not can_set_up_controllers() or (buttons.is_empty() and not _mapped_controllers.has(id)):
+		return
+	var controller_name := ""
+	for device in connected_controllers():
+		if controller_id(device) == id:
+			controller_name = Input.get_joy_name(device)
+			_release_controller(device)
+	if _mapped_controllers.has(id):
+		Input.remove_joy_mapping(id)
+		_mapped_controllers.erase(id)
+	if not buttons.is_empty():
+		Input.add_joy_mapping(ControllerSetup.to_mapping(id, controller_name, buttons), true)
+		_mapped_controllers[id] = true
+
+
+## A button held while its meaning changes would never report its release.
+func _release_controller(device: int) -> void:
+	for button in JOY_BUTTON_SDL_MAX:
+		if Input.is_joy_button_pressed(device, button):
+			var released := InputEventJoypadButton.new()
+			released.device = device
+			released.button_index = button
+			Input.parse_input_event(released)
+	for axis in JOY_AXIS_SDL_MAX:
+		if not is_zero_approx(Input.get_joy_axis(device, axis)):
+			var centred := InputEventJoypadMotion.new()
+			centred.device = device
+			centred.axis = axis
+			Input.parse_input_event(centred)
 
 
 func save_custom_chibi(draft: Dictionary, select_after_save: bool = false) -> Dictionary:
@@ -446,7 +581,7 @@ func _reset_settings_values() -> void:
 	sfx_volume = 1.0
 	sensitivity = 1.0
 	invert_y = false
-	quality = 2
+	quality = default_quality(OS.has_feature("mobile"))
 
 
 func _apply_all() -> void:
@@ -495,6 +630,7 @@ func _apply_graphics() -> void:
 	if viewport != null:
 		viewport.scaling_3d_scale = QUALITY_VIEWPORT_SCALE[quality]
 		viewport.msaa_3d = QUALITY_MSAA[quality]
+	_simple_lighting.set_on(quality == 0)
 	RenderingServer.directional_soft_shadow_filter_set_quality(_shadow_filter_for_quality(_directional_high_filter_quality))
 	RenderingServer.positional_soft_shadow_filter_set_quality(_shadow_filter_for_quality(_positional_high_filter_quality))
 	if get_tree().current_scene != null:

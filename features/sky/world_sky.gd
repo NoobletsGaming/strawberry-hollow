@@ -12,6 +12,14 @@ signal lighting_changed
 ## Every WorldSky joins this group so lights can follow the sky in their view.
 const GROUP := &"world_sky"
 
+const FULL_SHADER := preload("res://features/sky/world_sky.gdshader")
+const LIGHT_SHADER := preload("res://features/sky/world_sky_light.gdshader")
+## Graphics qualities from here up draw the clouds at full resolution.
+const FULL_CLOUDS_QUALITY := 2
+## Marks a sky whose light refresh was slowed down. Levels share their Sky
+## between visits, so the mark lives on it.
+const SLOW_REFRESH := &"slow_refresh"
+
 const HOURS_PER_DAY := 24.0
 ## Fraction of night ambient, fill and sky light left under a new moon.
 const NEW_MOON_LIGHT := 0.45
@@ -54,6 +62,35 @@ var _camera_ctrl: Node
 func _ready() -> void:
 	add_to_group(GROUP)
 	_apply()
+	var settings := get_node_or_null(^"/root/GameSettings")
+	if Engine.is_editor_hint() or settings == null:
+		return
+	settings.connect(&"setting_changed", _on_setting_changed)
+	use_quality(int(settings.get(&"quality")))
+
+
+## Clouds cost a slow GPU a lot, so lower graphics qualities draw them small and
+## stretch them over the full-size sky. They also spread the refresh of the
+## light the sky gives over several frames instead of redoing it every frame.
+func use_quality(quality: int) -> void:
+	var material := _sky_material()
+	if material == null:
+		return
+	var full := quality >= FULL_CLOUDS_QUALITY
+	if material.shader in [FULL_SHADER, LIGHT_SHADER]:
+		material.shader = FULL_SHADER if full else LIGHT_SHADER
+	var sky := world_environment.environment.sky
+	if not full and sky.process_mode == Sky.PROCESS_MODE_REALTIME:
+		sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+		sky.set_meta(SLOW_REFRESH, true)
+	elif full and sky.has_meta(SLOW_REFRESH):
+		sky.process_mode = Sky.PROCESS_MODE_REALTIME
+		sky.remove_meta(SLOW_REFRESH)
+
+
+func _on_setting_changed(key: StringName, value: Variant) -> void:
+	if key == &"quality":
+		use_quality(int(value))
 
 
 func _process(delta: float) -> void:

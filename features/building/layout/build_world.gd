@@ -46,6 +46,7 @@ static func _paint_of(colour: Color) -> StandardMaterial3D:
 		var painted := StandardMaterial3D.new()
 		painted.albedo_color = colour
 		painted.roughness = 0.9
+		SimpleLighting.cover_material(painted)
 		_paints[colour] = painted
 	return _paints[colour]
 

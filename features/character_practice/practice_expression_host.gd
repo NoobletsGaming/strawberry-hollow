@@ -86,6 +86,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func is_picker_open() -> bool:
+	return _picker_open
+
+
 func set_expression_picker_open(open: bool) -> void:
 	_picker_open = open
 	if open and not _owns_quit_policy:

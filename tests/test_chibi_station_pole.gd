@@ -165,15 +165,20 @@ func _test_bare_hold_input_routing(interactor: InteractorScript) -> void:
 	interactor._input(lshift_down)
 	_check(not interactor.is_perch_hold_pressed(), "Releasing Left Shift clears perch hold")
 
-	# Gamepad Left Shoulder (LB) activates and deactivates perch hold
-	var lb_down := InputEventJoypadButton.new()
-	lb_down.button_index = JOY_BUTTON_LEFT_SHOULDER
-	lb_down.pressed = true
-	interactor._input(lb_down)
-	_check(interactor.is_perch_hold_pressed(), "Gamepad Left Shoulder (LB) activates perch hold")
-	lb_down.pressed = false
-	interactor._input(lb_down)
-	_check(not interactor.is_perch_hold_pressed(), "Releasing Gamepad LB clears perch hold")
+	# A gamepad right trigger pull activates and deactivates perch hold
+	var trigger := InputEventJoypadMotion.new()
+	trigger.axis = JOY_AXIS_TRIGGER_RIGHT
+	trigger.axis_value = 1.0
+	interactor._input(trigger)
+	_check(interactor.is_perch_hold_pressed(), "Gamepad right trigger activates perch hold")
+	trigger.axis_value = 0.1
+	interactor._input(trigger)
+	_check(not interactor.is_perch_hold_pressed(), "Releasing the right trigger clears perch hold")
+	var shoulder := InputEventJoypadButton.new()
+	shoulder.button_index = JOY_BUTTON_LEFT_SHOULDER
+	shoulder.pressed = true
+	interactor._input(shoulder)
+	_check(not interactor.is_perch_hold_pressed(), "The left shoulder no longer activates perch hold")
 
 	# Touch GRIP hold
 	interactor.set_touch_perch_hold(true)
