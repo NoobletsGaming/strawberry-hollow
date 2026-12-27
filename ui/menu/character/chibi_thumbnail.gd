@@ -2,12 +2,23 @@ extends RefCounted
 ## Renders the saved appearance once so scrolling the picker needs no live cameras.
 
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
-const MODEL := preload("res://assets/characters/chibi_runner.glb")
+const FITTING_MODEL := "res://assets/hollow/wardrobe/portrait_rig.glb"
 const REQUEST := &"wardrobe_thumbnail"
 const CACHE_LIMIT := 40
 enum View { STANDING, PORTRAIT, FACE_COMPARISON, EYEWEAR_COMPARISON, SCARF_COMPARISON }
 
 static var _cache: Dictionary = {}
+static var _rig: PackedScene
+
+
+## The map and debug HUD load this script even before a clean project's
+## first art import. Wait for a real portrait or fitting request.
+static func fitting_model() -> Node3D:
+	if _rig == null:
+		_rig = load(FITTING_MODEL) as PackedScene
+	if _rig == null:
+		return null
+	return _rig.instantiate() as Node3D
 
 
 static func load_into(target: TextureRect, record: Dictionary, face_only := false) -> void:
@@ -60,6 +71,9 @@ static func _load(target: TextureRect, record: Dictionary, view: View) -> void:
 		return
 	if target.has_meta(REQUEST) and target.get_meta(REQUEST) == key:
 		return
+	var model := fitting_model()
+	if model == null:
+		return
 	target.set_meta(REQUEST, key)
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(220, 270) if view == View.STANDING else Vector2i(192, 192)
@@ -67,7 +81,6 @@ static func _load(target: TextureRect, record: Dictionary, view: View) -> void:
 	viewport.transparent_bg = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	target.add_child(viewport)
-	var model := MODEL.instantiate() as Node3D
 	viewport.add_child(model)
 	var skeleton := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	var appearance := Wardrobe.apply(model, skeleton, record["base"], record.get("styles", {}), record.get("colors", {}))

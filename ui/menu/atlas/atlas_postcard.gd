@@ -21,6 +21,7 @@ class StitchOverlay extends Control:
 
 const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
 const TitleControls := preload("res://ui/menu/title/title_controls.gd")
+const Bedside := preload("res://features/hollow/morning/bedside_postcard.gd")
 const PicnicButtonStyle := preload("res://ui/menu/picnic_button_style.gd")
 const CharacterPicker := preload("res://ui/menu/atlas/atlas_character_picker.gd")
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
@@ -55,6 +56,8 @@ var _lan_is_supported := false
 var _launch_scene := ""
 var _side_layout_geometry: Dictionary = {}
 var _bottom_layout_active := false
+var _portrait_label := ""
+var story_portraits := false
 
 var current_destination: StringName:
 	get:
@@ -88,6 +91,9 @@ func _ready() -> void:
 	_launch_button.mouse_exited.connect(_set_launch_hovered.bind(false))
 	_add_stitch_overlay()
 	_add_launch_error_label()
+	# On a return from the journal the card can be ready before SaveHub
+	# commits the clock for this scene change. Read once after that save.
+	get_tree().scene_changed.connect(_after_return,CONNECT_ONE_SHOT)
 	_add_transfer_countdown_label()
 	_add_join_button()
 	var ink := Color("#95506c")
@@ -206,9 +212,47 @@ func refresh_character_portrait() -> void:
 		Thumbnail.load_into(_character_art, saved, true)
 	else:
 		_character_art.remove_meta(Thumbnail.REQUEST)
-	_character_button.accessibility_name = "%s, choose a Chibi" % label
-	_character_button.accessibility_description = "Choose a different Chibi to play as."
-	_character_button.tooltip_text = "Choose a Chibi"
+	_portrait_label = label
+	_refresh_bedside()
+
+
+func _after_return() -> void:
+	if is_inside_tree() and _current_destination == &"intro" and not _launch_button.disabled \
+			and not _launch_error_label.visible:
+		_refresh_bedside()
+
+
+# Keep the single launch button and the ordinary load path. Recheck on a
+# destination, owner or launch-state change, never on focus, hover or draw.
+func _refresh_bedside() -> void:
+	var intro: bool = _current_destination == &"intro" and _launch_scene == Bedside.INTRO \
+		and _record.get("solo") == true and not _record.has("world")
+	# The selected portrait owns a home, while this preview tells Chibi’s story.
+	# Also refresh when the player changes pins without changing portraits.
+	story_portraits = intro and ProjectSettings.get_setting("hollow/story_preview", false) == true \
+		and not _region_transfer_mode and not _has_guest_session and _join_connection_state == &"disconnected"
+	_character_button.accessibility_name = ("%s, choose a portrait" if story_portraits else "%s, choose a Chibi") % _portrait_label
+	_character_button.accessibility_description = "Choose a portrait and its adventure." if story_portraits else "Choose a different Chibi to play as."
+	_character_button.tooltip_text = "Choose a portrait and its adventure" if story_portraits else "Choose a Chibi"
+	var normal: bool = intro and _launch_is_available and not _launch_button.disabled and not _launch_error_label.visible
+	var returning: bool = normal and not _region_transfer_mode and not _has_guest_session \
+		and _join_connection_state == &"disconnected" and Bedside.available(self)
+	var curtain := get_node_or_null("HeroFrame/KnottedCurtain") as Control
+	if curtain:
+		curtain.visible = returning
+	# Preserve the 22 px text and the hit area. A little breathing room
+	# before the focus berry on the narrower horizontal postcard.
+	_focus_berry.set_anchor(SIDE_LEFT,0.83 if returning else 0.79,true)
+	_focus_berry.set_anchor(SIDE_RIGHT,0.96 if returning else 0.92,true)
+	if not intro:
+		return
+	_description_label.text = "Return to your cottage in Strawberry Hollow." if returning else str(_record.get("description",""))
+	if not normal:
+		return
+	_launch_label.text = "Continue" if returning else _launch_action_label()
+	_launch_button.accessibility_name = "%s %s" % [_launch_label.text, _title_label.text]
+	_launch_button.accessibility_description = _description_label.text if returning else _launch_action_description(_title_label.text)
+	_launch_button.tooltip_text = _launch_button.accessibility_description
 
 
 func present(record: Dictionary) -> void:
@@ -247,6 +291,7 @@ func present(record: Dictionary) -> void:
 	_update_join_button()
 	_update_launch_highlight()
 	_layout_launch_error_label()
+	_refresh_bedside()
 
 
 func set_join_connection_state(state: StringName, reason: StringName = &"", has_guest_session: bool = false) -> void:
@@ -254,6 +299,7 @@ func set_join_connection_state(state: StringName, reason: StringName = &"", has_
 	_join_connection_reason = reason
 	_has_guest_session = has_guest_session
 	_update_join_button()
+	_refresh_bedside()
 
 
 func set_region_transfer_mode(active: bool) -> void:
@@ -265,6 +311,7 @@ func set_region_transfer_mode(active: bool) -> void:
 		_launch_button.accessibility_name = "%s %s" % [_launch_label.text, _title_label.text]
 		_launch_button.accessibility_description = _launch_action_description(_title_label.text)
 		_launch_button.tooltip_text = _launch_button.accessibility_description
+	_refresh_bedside()
 
 
 func set_launch_pending(pending: bool) -> void:
@@ -280,6 +327,7 @@ func set_launch_pending(pending: bool) -> void:
 		_launch_button.accessibility_name = "Loading %s" % _title_label.text
 		_launch_button.accessibility_description = "Loading %s." % _title_label.text
 		_launch_button.tooltip_text = _launch_button.accessibility_description
+		# Keep the selected postcard while it loads. Refresh on retry or selection.
 		return
 	_launch_button.disabled = false
 	_update_launch_highlight()
@@ -292,6 +340,7 @@ func set_launch_pending(pending: bool) -> void:
 		else _launch_action_description(_title_label.text)
 	)
 	_launch_button.tooltip_text = _launch_button.accessibility_description
+	_refresh_bedside()
 
 
 func show_launch_error(message: String) -> void:
@@ -308,6 +357,7 @@ func show_launch_error(message: String) -> void:
 	_launch_button.accessibility_description = "%s Activate to try again." % message
 	_launch_button.tooltip_text = _launch_button.accessibility_description
 	_layout_launch_error_label()
+	_refresh_bedside()
 
 
 func show_region_transfer_countdown(seconds: int) -> void:

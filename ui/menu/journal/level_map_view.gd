@@ -713,7 +713,14 @@ func _refresh_local_marker() -> void:
 	_local_marker_button.set_meta("map_normalized_position", _local_marker_normalized_position)
 	_local_marker_button.show()
 	if appearance_changed:
-		Thumbnail.load_into(_local_marker_portrait, _local_marker_appearance, true)
+		# Supersede a pending wardrobe render if the provider changed.
+		_local_marker_portrait.remove_meta(Thumbnail.REQUEST)
+		var painted: Variant = _local_marker_appearance.get("portrait")
+		if painted is Texture2D:
+			_local_marker_portrait.texture = painted
+		else:
+			_local_marker_portrait.texture = null
+			Thumbnail.load_into(_local_marker_portrait, _local_marker_appearance, true)
 	if identity_changed:
 		_local_marker_tapped = false
 		if _local_marker_focused and _local_marker_button.has_focus():
@@ -1207,6 +1214,13 @@ func _layout_character_marker(
 	]
 	var selected_center := anchor_viewport
 	var found_clear := false
+	# Optional, normalised artwork bounds. Prefer a free spot over blank
+	# paper. Never lose a reachable button to a decorative constraint.
+	var ink: Array[Rect2] = []
+	if _geometry != null and _geometry.has_meta(&"marker_clearance"):
+		for box: Rect2 in _geometry.get_meta(&"marker_clearance"):
+			var centre := _map_rect.position + box.position * _map_rect.size
+			ink.append(Rect2(_world_map.position + centre * _map_zoom, box.size * _map_rect.size * _map_zoom))
 	for offset: Vector2 in offsets:
 		var candidate := anchor_viewport + offset
 		var candidate_rect := Rect2(candidate - half_size, button.size)
@@ -1226,9 +1240,17 @@ func _layout_character_marker(
 				break
 		if overlaps_marker:
 			continue
-		selected_center = candidate
-		found_clear = true
-		break
+		if not found_clear:
+			selected_center = candidate
+			found_clear = true
+		var on_drawing := false
+		for mark: Rect2 in ink:
+			if mark.intersects(candidate_rect):
+				on_drawing = true
+				break
+		if not on_drawing:
+			selected_center = candidate
+			break
 	if not found_clear:
 		button.hide()
 		button.focus_mode = Control.FOCUS_NONE

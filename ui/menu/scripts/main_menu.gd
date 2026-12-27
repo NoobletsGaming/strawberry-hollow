@@ -7,6 +7,8 @@ const OPTIONS_SCENE := preload("res://ui/menu/options/options.tscn")
 const OptionsBook := preload("res://ui/menu/options/options.gd")
 const SettingsStore := preload("res://settings/game_settings.gd")
 const CLOUD_TRANSITION_SCRIPT := preload("res://ui/menu/atlas/atlas_cloud_transition.gd")
+const IntroLoad := preload("res://features/hollow/intro_load.gd")
+const StoryEntry := preload("res://features/hollow/story_entry.gd")
 const SafeArea := preload("res://ui/layout/safe_area.gd")
 const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
 const RunnerAppearance := preload("res://features/runner/appearance/runner_appearance.gd")
@@ -28,6 +30,7 @@ class TransitionRevealOwner extends Node:
 	var target_scene_path := ""
 	var _cancelled := false
 	var _rooftop_controller: RooftopGymController
+	var _covered_intro: Node
 	var _eye_warmup_face: Node
 	var _drawn_frames := 0
 
@@ -50,6 +53,8 @@ class TransitionRevealOwner extends Node:
 			RenderingServer.frame_post_draw.disconnect(_on_frame_drawn)
 		else:
 			await RenderingServer.frame_post_draw
+			if target_scene_path == IntroLoad.INTRO and _cover_is_available() and not _cancelled:
+				await _prepare_intro(scene_tree)
 		_bind_rooftop(scene_tree)
 		if is_instance_valid(transition_layer):
 			if target_scene_path == ROOFTOP_SCENE_PATH:
@@ -67,6 +72,35 @@ class TransitionRevealOwner extends Node:
 	func _on_frame_drawn() -> void:
 		_drawn_frames += 1
 
+	# Wait for the actual Act I root, after the first cloud-covered draw.
+	# A saved game is already on the far bank and needs none of these steps.
+	func _prepare_intro(scene_tree: SceneTree) -> void:
+		var intro := scene_tree.current_scene
+		if not is_instance_valid(intro) or intro.scene_file_path != target_scene_path \
+				or not intro.has_method("prepare_covered_bank") or intro.get("phase") != &"ride":
+			return
+		var deadline := Time.get_ticks_msec() + FIRST_FRAME_TIMEOUT_MSEC
+		_covered_intro = intro
+		transition_layer.tree_exiting.connect(_finish_intro_preparation, CONNECT_ONE_SHOT)
+		RenderingServer.frame_post_draw.connect(_on_frame_drawn)
+		await scene_tree.process_frame
+		for part in 3:
+			if _cancelled or not is_instance_valid(_covered_intro) or scene_tree.current_scene != intro \
+					or not _cover_is_available() or Time.get_ticks_msec() >= deadline:
+				break
+			if not intro.call("prepare_covered_bank", part):
+				break
+			if not await _wait_for_draws(scene_tree, intro, 1, deadline):
+				break
+		_finish_intro_preparation()
+		if RenderingServer.frame_post_draw.is_connected(_on_frame_drawn):
+			RenderingServer.frame_post_draw.disconnect(_on_frame_drawn)
+
+	func _finish_intro_preparation() -> void:
+		if is_instance_valid(_covered_intro):
+			_covered_intro.call("finish_covered_bank")
+		_covered_intro = null
+
 	func _wait_for_rooftop(scene_tree: SceneTree) -> RooftopGymController:
 		var deadline := Time.get_ticks_msec() + FIRST_FRAME_TIMEOUT_MSEC
 		while Time.get_ticks_msec() < deadline and not _cancelled:
@@ -83,10 +117,10 @@ class TransitionRevealOwner extends Node:
 	func _cover_is_available() -> bool:
 		return is_instance_valid(transition_layer) and bool(transition_layer.call("is_covered"))
 
-	func _wait_for_draws(scene_tree: SceneTree, rooftop: RooftopGymController, count: int, deadline: int) -> bool:
+	func _wait_for_draws(scene_tree: SceneTree, target: Node, count: int, deadline: int) -> bool:
 		var start := _drawn_frames
 		while _drawn_frames - start < count:
-			if _cancelled or not is_instance_valid(rooftop) or scene_tree.current_scene != rooftop \
+			if _cancelled or not is_instance_valid(target) or scene_tree.current_scene != target \
 					or not _cover_is_available() or Time.get_ticks_msec() >= deadline:
 				return false
 			await scene_tree.process_frame
@@ -132,6 +166,7 @@ class TransitionRevealOwner extends Node:
 	func _exit_tree() -> void:
 		if RenderingServer.frame_post_draw.is_connected(_on_frame_drawn):
 			RenderingServer.frame_post_draw.disconnect(_on_frame_drawn)
+		_finish_intro_preparation()
 		_finish_rooftop_preparation()
 		_end_eye_warmup()
 
@@ -140,6 +175,8 @@ var _pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
 var _atlas_preview: Control
 var _pending_session_notice := ""
 var _transitioning := false
+var _intro_load := IntroLoad.new()
+var _intro_cloud: CanvasLayer
 var _lan_session: Node
 var _lan_connection_state: StringName = &"disconnected"
 var _lan_connection_reason: StringName = &""
@@ -153,6 +190,15 @@ var _my_worlds_requested_selection_id := ""
 @onready var title_art: Control = $ArtworkCanvas/TitleArt
 @onready var title_controls: Control = $ArtworkCanvas/TitleControls
 @onready var backdrop: TextureRect = $Backdrop
+
+
+func _exit_tree() -> void:
+	# A direct ResourceLoader.load cannot be cancelled. Discard its
+	# result before freeing the menu, including on a mid-load quit.
+	_intro_load.finish()
+	if is_instance_valid(_intro_cloud):
+		_intro_cloud.queue_free()
+	_intro_cloud = null
 
 
 func _ready() -> void:
@@ -300,6 +346,7 @@ func _open_atlas(destination_id: StringName = &"") -> void:
 	if not _pending_session_notice.is_empty():
 		_atlas_preview.call("show_session_notice", _pending_session_notice)
 		_pending_session_notice = ""
+	var offered_story := StoryEntry.offer(_atlas_preview, destination_id)
 	if not destination_id.is_empty() and not returning_to_local_world:
 		_atlas_preview.call("_set_selected_destination", destination_id)
 	_atlas_preview.call("set_interaction_enabled", false)
@@ -323,7 +370,7 @@ func _open_atlas(destination_id: StringName = &"") -> void:
 		var local_view := _my_worlds_view()
 		if is_instance_valid(local_view):
 			local_view.focus_stable_key("entry:%s:play" % String(destination_id))
-	else:
+	elif not offered_story or not StoryEntry.focus_postcard(_atlas_preview):
 		_atlas_preview.call("focus_back")
 
 
@@ -645,8 +692,32 @@ func _launch_scene(scene_path: String) -> void:
 	transition_layer.call("set_progress", 0.0)
 	var postcard_tween: Tween = preview.call("slide_postcard_right", TRANSITION_DURATION)
 
-	# Terrain3D loads can stall if the loader recursively spawns subthreads.
-	var request_result := ResourceLoader.load_threaded_request(scene_path, "PackedScene", false)
+	var target_scene: PackedScene
+	var request_result := OK
+	if scene_path == IntroLoad.INTRO:
+		_intro_cloud = transition_layer
+		var started := _intro_load.start()
+		if started == OK:
+			while _intro_load.running():
+				transition_layer.call("set_progress", _intro_load.progress())
+				await get_tree().process_frame
+				if not is_inside_tree() or _intro_cloud != transition_layer:
+					return
+				if not is_instance_valid(transition_layer):
+					break
+			target_scene = _intro_load.finish()
+		if target_scene == null or not is_instance_valid(transition_layer) or not is_instance_valid(preview):
+			var detail := "Intro load interrupted or unavailable" if started == OK else error_string(started)
+			await _restore_atlas_after_launch_failure(
+				preview if is_instance_valid(preview) else null, restore_focus_path, scene_path,
+				detail, transition_layer if is_instance_valid(transition_layer) else null
+			)
+			_intro_cloud = null
+			return
+		transition_layer.call("set_progress", 1.0)
+	else:
+		# Terrain3D loads can stall if the loader recursively spawns subthreads.
+		request_result = ResourceLoader.load_threaded_request(scene_path, "PackedScene", false)
 	if request_result != OK and request_result != ERR_BUSY:
 		await _restore_atlas_after_launch_failure(
 			preview,
@@ -657,7 +728,6 @@ func _launch_scene(scene_path: String) -> void:
 		)
 		return
 
-	var target_scene: PackedScene
 	while target_scene == null:
 		var load_progress: Array = []
 		var load_status := ResourceLoader.load_threaded_get_status(scene_path, load_progress)
@@ -689,15 +759,20 @@ func _launch_scene(scene_path: String) -> void:
 
 	while not bool(transition_layer.call("is_covered")) or not bool(transition_layer.call("is_progress_complete")):
 		await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(transition_layer):
+			return
 	if DisplayServer.get_name() == "headless":
 		await get_tree().process_frame
 	else:
 		await RenderingServer.frame_post_draw
 	if postcard_tween != null and postcard_tween.is_running():
 		await postcard_tween.finished
-	if not is_instance_valid(preview) or not is_instance_valid(transition_layer):
+	if not is_inside_tree() or not is_instance_valid(preview) or not is_instance_valid(transition_layer):
 		return
 	var scene_tree := get_tree()
+	# A successful scene change removes this menu synchronously. The
+	# reveal owner needs its root cloud to survive that exit.
+	_intro_cloud = null
 	var change_result: Error = scene_tree.change_scene_to_packed(target_scene)
 	if change_result != OK:
 		await _restore_atlas_after_launch_failure(

@@ -255,7 +255,7 @@ func earth():
 	var info=PackedVector2Array()
 	info.resize(vs.size())
 	for i in vs.size():
-		if wood.building and i % 1536 == 0:await wood.next_batch
+		if i % 384 == 0 and wood.batch_due():await wood.next_batch
 		# Extend the apron only at the garden end. Keep the grid under
 		# the pitch and the woodland join on its original survey marks.
 		var x=vs[i].x+44.
@@ -280,6 +280,7 @@ func earth():
 	var ground=MeshInstance3D.new()
 	ground.name="ParkLoop"
 	ground.mesh=ArrayMesh.new()
+	if wood.batch_due():await wood.next_batch
 	ground.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	ground.position=wood.BASE_PT
 	soil=wood.soil.duplicate()
@@ -299,7 +300,7 @@ func verges():
 	# Keep the field side low. Leave a worn gap in front of the ball.
 	for side in [-1.,1.]:
 		for i in 275:
-			if wood.building and i % 22 == 0:await wood.next_batch
+			if wood.batch_due():await wood.next_batch
 			var x=rng.randf_range(6.7,97.)
 			var inside=side<0. and x<74.
 			var r=rng.randf_range(.89,1.86 if inside else 2.7)
@@ -329,10 +330,10 @@ func verges():
 				if j%2==0:
 					var kind=0 if inside or i%4 else (1 if x<77. else 2)
 					flowers.append([point-Vector3.UP*.01,rng.randf_range(.69,1.19),kind,rng.randf()*TAU])
-			if not clover.is_empty():wood.clover_bed(clover)
+			if not clover.is_empty():await wood.clover_bed(clover)
 	# Cut the grass short directly under the fence and at the goal posts.
 	for i in 1520:
-		if wood.building and i % 128 == 0:await wood.next_batch
+		if i % 128 == 0 and wood.batch_due():await wood.next_batch
 		var x=rng.randf_range(11.,73.)
 		var z=3.+rng.randfn(0.,.24)
 		var size=.25+.17*sin(x*2.21)+.084*sin(x*5.2)
@@ -341,12 +342,15 @@ func verges():
 		var x=rng.randf_range(11.,73.)
 		if absf(x-42.)<1.3:continue
 		flowers.append([at(x,3.2+rng.randf_range(.0,.37)),rng.randf_range(.61,1.11),0,i*2.4])
-	perimeter_verge(grass,flowers)
+	if wood.batch_due():await wood.next_batch
+	await perimeter_verge(grass,flowers)
 	var blade=wood.live_material(true)
 	for j in 4:wood.foliage_batch(wood.grass_models[j],grass[j],blade)
+	if wood.batch_due():await wood.next_batch
 	load(wood.dir+"blooms.gd").new().build(wood,flowers)
 	# Sloping groups at the back of the borders and beyond both goals.
 	for i in 350:
+		if i % 16 == 0 and wood.batch_due():await wood.next_batch
 		var x=rng.randf_range(8.,91.)
 		var z=rng.randf_range(7.3,14.5)
 		if i%4==0:
@@ -394,6 +398,7 @@ func perimeter_verge(grass,flowers):
 		[Vector2(79.5,-35.6),Vector2(79.5,2.34),136],
 		[Vector2(76.43,-34.42),Vector2(76.43,1.4),77]]:
 		for i in stretch[2]:
+			if i % 32 == 0 and wood.batch_due():await wood.next_batch
 			var uv:Vector2=stretch[0].lerp(stretch[1],rng.randf())
 			var rich=.54+.28*sin(uv.x*1.12+uv.y*1.24)+.18*cos(uv.x*.66-uv.y*.74)
 			if rich<.29 and uv.x>6.:continue
@@ -416,7 +421,7 @@ func scatter():
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 5800:
-		if wood.building and i % 128 == 0:await wood.next_batch
+		if i % 32 == 0 and wood.batch_due():await wood.next_batch
 		var pink=i>=4200
 		var x=rng.randf_range(6.1,95.) if not pink else rng.randfn(68.15,2.82)
 		var z=5.+rng.randfn(0.,.25) + (-1. if i%2 else 1.)*rng.randf_range(.36,1.23)

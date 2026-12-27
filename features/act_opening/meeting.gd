@@ -113,7 +113,7 @@ func reset() -> void:
 	if is_instance_valid(_audio):
 		_audio.stop()
 
-func advance(delta: float) -> void:
+func advance(delta: float, continuation := false) -> void:
 	if phase not in [&"meeting", &"fade"] or delta <= 0:
 		return
 	time = minf(time + delta, END)
@@ -121,10 +121,17 @@ func advance(delta: float) -> void:
 		phase = &"fade"
 	_update_scene()
 	if time >= END:
-		phase = &"card"
 		finished = true
-		_overlay.visible = false
-		_card.show_card()
+		if continuation:
+			phase = &"clearing"
+			_line.hide()
+		else:
+			show_card()
+
+func show_card() -> void:
+	phase = &"card"
+	_overlay.visible = false
+	_card.show_card()
 
 func _update_scene() -> void:
 	var walk := smoothstep(0.0, 2.2, time)
@@ -188,7 +195,7 @@ func _update_scene() -> void:
 ## Blend the seated clip after the normal character pose, keeping the feet
 ## clear of the ground. The hand rests at the cheek until the smile settles.
 func apply_pose(rig: Skeleton3D) -> void:
-	if not is_instance_valid(rig) or phase not in [&"meeting", &"fade", &"card"]:
+	if not is_instance_valid(rig) or phase not in [&"meeting", &"fade", &"card", &"clearing"]:
 		return
 	var weight := smoothstep(2.1, 3.6, time)
 	if weight <= 0:
@@ -236,7 +243,9 @@ func apply_pose(rig: Skeleton3D) -> void:
 		var target: Vector3 = rig.global_transform * (rig.get_bone_global_pose(head).origin + Vector3(0.07, -0.03, 0.11))
 		_aim(rig, "hand_r", target, cheek)
 	if is_instance_valid(_tear):
-		_tear.visible = time >= 3.6
+		_tear.visible = time >= 3.6 and phase != &"clearing"
+	if phase == &"clearing" and is_instance_valid(opening.hollow):
+		opening.hollow.pose_chibi(rig)
 
 func _turn(rig: Skeleton3D, bone: String, axis: Vector3, angle: float) -> void:
 	var idx := rig.find_bone(bone)
@@ -302,6 +311,7 @@ func _build_props() -> void:
 	# The upright leaf is separate from the canopy.
 	var leaf := LEAF.instantiate() as Node3D
 	var leaf_holder := Node3D.new()
+	leaf_holder.name = "Shelter"
 	_props.add_child(leaf_holder)
 	leaf_holder.add_child(leaf)
 	var bounds := _bounds(leaf, Transform3D.IDENTITY)
@@ -322,6 +332,8 @@ func _build_props() -> void:
 	_ball(_dipper, Vector3(0.23, 0.05, 0), Vector3(0.05, 0.012, 0.045), Color("99cbd1"))
 	_rod(_props, Vector3(0.52, 0.085, 0.25), Vector3(1.94, 0.12, 0.25), 0.034, Color("87633e"))
 	_rod(_props, Vector3(1.55, 0.11, 0.25), Vector3(1.79, 0.17, 0.08), 0.018, Color("87633e"))
+	_props.get_child(-2).name = "LooseTwig"
+	_props.get_child(-1).name = "LooseFork"
 	_beetle = Node3D.new()
 	_beetle.name = "Beetle"
 	_props.add_child(_beetle)
