@@ -1,19 +1,26 @@
-# Chibi Compact for Android
+# Android APK builds
 
-This optional ARM64 debug build installs as `com.strawberryhollow.chibi.compact` with its own saves. It uses the regular Android preset in a temporary copy. Normal builds keep their existing assets and package name.
+The Android and All targets and release CI use compact packaging by default. The signed ARM64 debug APK at `builds/android/Chibi.apk` keeps the regular package ID `com.strawberryhollow.chibi` and the version from the Android preset. CI stamps that version before staging. Updates require the same signing certificate as the installed app.
 
 ## Build on Windows
 
-Use Git with LFS files checked out, Python 3.12, Godot 4.8 stable with matching export templates, JDK 17 and an Android SDK configured in Godot (platform 36, command-line tools and Build Tools 36.1.0). Use your existing Android debug keystore. From the project root in PowerShell, with the Godot console executable on PATH and ANDROID_HOME set, run
+Use Git with LFS files checked out, Python 3.12, Godot 4.8 stable with matching export templates, JDK 17 and the Android SDK with platform 36, command-line tools and Build Tools 36.1.0. Set `ANDROID_HOME` to your SDK and configure Godot to use the same SDK and Java installation.
+
+From the project root in PowerShell, install the Python dependency once and build with the Godot console executable on PATH.
 
 ```powershell
 python -m pip install zstandard==0.26.0
-python tools/compact/build.py --godot (Get-Command Godot_v4.8-stable_win64_console.exe).Source --build-tools "$env:ANDROID_HOME/build-tools/36.1.0" --keystore "$env:APPDATA/Godot/keystores/debug.keystore"
+$engine = (Get-Command Godot_v4.8-stable_win64_console.exe).Source
+.\tools\build.ps1 -Target Android -GodotPath $engine
 ```
 
-The signer uses the standard Android debug credentials. For custom debug credentials set `GODOT_ANDROID_KEYSTORE_DEBUG_USER` and `GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD` in your environment. Keep keys outside the checkout.
+The default local key is `%APPDATA%/Godot/keystores/debug.keystore`. To use a custom debug key, set `GODOT_ANDROID_KEYSTORE_DEBUG_PATH`, `GODOT_ANDROID_KEYSTORE_DEBUG_USER` and `GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD` in the environment. Keep keys outside the checkout.
 
-The builder copies current files listed by `git ls-files`, including local edits. Stage any new required files first. Allow several GB of scratch space. It replaces `builds/android-compact/Chibi-Compact.apk` only after checking signatures, alignment, ZIP checksums and the ARM64 engine. Check the printed size against the 300,000,000-byte trial target as content changes.
+The builder copies current files listed by `git ls-files`, including local edits. Stage new required files first. Allow several GB of scratch space. The build verifies signatures, alignment, packaged assets and the ARM64 engine before publication. Check the printed size against the 300,000,000-byte target as content changes. Direct Godot exports bypass these steps and default to `builds/android-raw/Chibi.apk`.
+
+## Separate trial app
+
+For an independent install with its own saves, run `python tools/compact/build.py --godot $engine --trial`. This produces `builds/android-compact/Chibi-Compact.apk` with the package ID `com.strawberryhollow.chibi.compact`.
 
 ## Maintain and verify
 
