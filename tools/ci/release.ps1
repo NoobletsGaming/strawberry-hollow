@@ -365,10 +365,10 @@ switch ($Mode) {
 
         $sdkRoot = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
         if (-not $sdkRoot) { throw 'Android SDK path was not configured by setup-android.' }
-        $buildTools = Join-Path $sdkRoot 'build-tools/36.0.0'
+        $buildTools = Join-Path $sdkRoot 'build-tools/36.1.0'
         $signer = Join-Path $buildTools 'apksigner.bat'
         if (-not (Test-Path -LiteralPath $signer -PathType Leaf)) {
-            throw 'Android build tools 36.0.0 apksigner is missing.'
+            throw 'Android build tools 36.1.0 apksigner is missing.'
         }
         $signatureOutput = @(& $signer verify --print-certs $apkSource)
         if ($LASTEXITCODE -ne 0) { throw 'Android APK signature verification failed.' }
@@ -390,7 +390,7 @@ switch ($Mode) {
 
         $aapt = Join-Path $buildTools 'aapt2.exe'
         if (-not (Test-Path -LiteralPath $aapt -PathType Leaf)) {
-            throw 'Android build tools 36.0.0 aapt2 is missing.'
+            throw 'Android build tools 36.1.0 aapt2 is missing.'
         }
         $apkMetadata = @(& $aapt dump badging $apkSource)
         if ($LASTEXITCODE -ne 0) { throw 'Could not read Android APK version metadata.' }

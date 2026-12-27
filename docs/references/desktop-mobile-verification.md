@@ -53,7 +53,7 @@ Phone measurements are in [Low graphics on an entry-level phone](../benchmarks/l
 
 ## Export presets
 
-[The checked-in presets](../../export_presets.cfg) define Windows Desktop as x86_64 and export the executable plus its PCK to `builds/windows/Chibi.exe`. The Android preset exports a signed arm64 debug APK to `builds/android/Chibi.apk`. The macOS preset exports a universal (Intel and Apple silicon), ad-hoc signed app to `builds/macos/Chibi.app`. There is no Linux preset: Linux players build from source. The same Windows Desktop preset supports release and debug exports; `--export-debug` selects the debug template.
+[The checked-in presets](../../export_presets.cfg) define Windows Desktop as x86_64 and export the executable plus its PCK to `builds/windows/Chibi.exe`. The Android and All build targets publish a signed, compact arm64 debug APK to `builds/android/Chibi.apk`. Release CI uses the same Android target. The macOS preset exports a universal (Intel and Apple silicon), ad-hoc signed app to `builds/macos/Chibi.app`. There is no Linux preset: Linux players build from source. The same Windows Desktop preset supports release and debug exports; `--export-debug` selects the debug template.
 
 The build script’s default `All` target exports Windows release and Android debug. `WindowsDebug` exports the Windows debug build. The build script does not cover macOS yet; export it directly (below). Cross-platform build tooling and CI exports are tracked in [#201](https://github.com/NoobletsGaming/strawberry-hollow/issues/201).
 
@@ -79,12 +79,13 @@ Save data and preferences stay in Godot's `user://` folder. The saved dialog sho
 
 On Windows, [`tools/build.ps1`](../../tools/build.ps1) stages complete exports and publishes them after a successful Godot export. Its lock serializes invocations of that script. Godot editor imports and exports use the same project cache and are not covered by that lock, so avoid running a separate import/export against this checkout at the same time.
 
+For Android, follow the [compact build setup](../../tools/compact/README.md) before running either target. Use the same signing key as the installed app to preserve update compatibility. Direct Godot exports skip compact packaging. The editor preset sends those diagnostic builds to `builds/android-raw/Chibi.apk`. Use the build script for distribution.
+
 For a direct export, create the output directory first and install export templates matching the Godot editor. A direct Windows debug export can use the same preset:
 
 ```sh
 godot --headless --path . --export-release "Windows Desktop" builds/windows/Chibi.exe
 godot --headless --path . --export-debug "Windows Desktop" builds/windows-debug/Chibi.exe
-godot --headless --path . --export-debug Android builds/android/Chibi.apk
 godot --headless --path . --export-release macOS builds/macos/Chibi.app
 ```
 

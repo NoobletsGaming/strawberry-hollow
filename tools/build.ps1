@@ -12,9 +12,9 @@ Build Chibi for Windows and Android using the project's Godot export presets.
 .\tools\build.ps1 -Target WindowsDebug -GodotPath 'C:\Tools\Godot\Godot_console.exe'
 
 .NOTES
-Install the export templates for your Godot version. For Android, configure Java SDK Path
-and Android SDK Path in Godot's Editor Settings, or provide JAVA_HOME and ANDROID_HOME
-if Godot has no configured overrides. The APK uses Godot's debug signer for sideloading.
+Install the export templates for your Godot version. Android also requires Python 3.12,
+zstandard==0.26.0, Java, the Android SDK, and a debug keystore. See tools/compact/README.md
+for SDK and signing environment variables.
 #>
 [CmdletBinding()]
 param(
@@ -179,9 +179,13 @@ try {
         $stagedFile = Join-Path $stagedFolder $export.File
 
         Write-Host "Exporting $($export.Target)..."
-        & $GodotPath --headless --path $projectRoot $($export.Mode) $($export.Preset) $stagedFile
+        if ($export.Target -eq 'Android') {
+            & python -B (Join-Path $projectRoot 'tools/compact/build.py') --godot $GodotPath --output $stagedFile
+        } else {
+            & $GodotPath --headless --path $projectRoot $($export.Mode) $($export.Preset) $stagedFile
+        }
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $stagedFile -PathType Leaf)) {
-            throw "$($export.Target) export failed. Check the Godot output, export templates, and platform SDK settings."
+            throw "$($export.Target) export failed. Check the build output, export templates, and platform settings."
         }
         if ($export.Target -eq 'Windows' -and
                 -not (Test-Path -LiteralPath (Join-Path $stagedFolder 'Chibi.pck') -PathType Leaf)) {

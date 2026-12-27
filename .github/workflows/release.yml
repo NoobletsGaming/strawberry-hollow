@@ -48,7 +48,22 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Verify Android API 36 and build tools 36.0.0
+      - name: Install Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned Android compression dependency
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check zstandard==0.26.0
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install zstandard.' }
+
+      - name: Test compact Android packaging
+        shell: pwsh
+        run: python -B -m unittest discover -s tools/compact
+
+      - name: Verify Android API 36 and build tools 36.1.0
         shell: pwsh
         run: |
           $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
@@ -57,7 +72,7 @@ jobs:
           }
           $packages = @{
             'platforms;android-36' = 'platforms/android-36/android.jar'
-            'build-tools;36.0.0' = 'build-tools/36.0.0/apksigner.bat'
+            'build-tools;36.1.0' = 'build-tools/36.1.0/apksigner.bat'
           }
           $missing = @($packages.Keys | Where-Object { -not (Test-Path -LiteralPath (Join-Path $sdk $packages[$_]) -PathType Leaf) })
           if ($missing.Count) {
@@ -67,7 +82,7 @@ jobs:
             & $sdkManager.FullName "--sdk_root=$sdk" --install @missing
             if ($LASTEXITCODE) { throw 'Could not install the pinned Android SDK packages.' }
           }
-          Write-Host "Using Android API 36 and build tools 36.0.0 from $sdk."
+          Write-Host "Using Android API 36 and build tools 36.1.0 from $sdk."
 
       - name: Install pinned Godot 4.8 and export templates
         id: godot

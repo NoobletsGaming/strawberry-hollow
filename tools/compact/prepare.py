@@ -49,7 +49,22 @@ def add_items(value, items):
     return ",".join(dict.fromkeys([*filter(None, value.split(",")), *items]))
 
 
-def prepare(stage):
+def load_exclusions():
+    exclusions = [
+        line.strip()
+        for line in Path(__file__).with_name("exclude.txt").read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    if len(exclusions) != 126 or len(set(exclusions)) != 126:
+        raise ValueError("Expected 126 distinct trial exclusions")
+    for relative in exclusions:
+        parts = PurePosixPath(relative)
+        if parts.is_absolute() or ".." in parts.parts or any(c in relative for c in "*?[],\\"):
+            raise ValueError(f"Invalid exclusion: {relative}")
+    return exclusions
+
+
+def prepare(stage, trial=False):
     if not stage.is_absolute():
         raise ValueError("The staged game path must be absolute")
     stage = stage.resolve(strict=True)
@@ -61,13 +76,7 @@ def prepare(stage):
     if not stage_file(stage, "project.godot").is_file():
         raise ValueError("Missing staged Godot project")
 
-    exclusions = [
-        line.strip()
-        for line in Path(__file__).with_name("exclude.txt").read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ]
-    if len(exclusions) != 126 or len(set(exclusions)) != 126:
-        raise ValueError("Expected 126 distinct trial exclusions")
+    exclusions = load_exclusions()
     for relative in [*exclusions, *REPLACED_PNGS]:
         parts = PurePosixPath(relative)
         if parts.is_absolute() or ".." in parts.parts or any(c in relative for c in "*?[],\\"):
@@ -105,14 +114,17 @@ def prepare(stage):
     section = set_setting(section, "include_filter", add_items(get_setting(section, "include_filter"), [f"{TEXTURE_ROOT}/*.webp"]), newline)
     section = set_setting(section, "exclude_filter", add_items(get_setting(section, "exclude_filter"), [*exclusions, *REPLACED_PNGS]), newline)
     sections[index] = section
-    index = options[0]
-    sections[index] = set_setting(sections[index], "package/unique_name", "com.strawberryhollow.chibi.compact", newline)
-    sections[index] = set_setting(sections[index], "package/name", "Chibi Compact", newline)
+    if trial:
+        index = options[0]
+        sections[index] = set_setting(sections[index], "package/unique_name", "com.strawberryhollow.chibi.compact", newline)
+        sections[index] = set_setting(sections[index], "package/name", "Chibi Compact", newline)
     config.write_bytes("".join(sections).encode("utf-8"))
-    print("Prepared the staged Android Compact preset")
+    print("Prepared the staged Android preset" + (" for the trial" if trial else ""))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("staged_game_path", type=Path)
-    prepare(parser.parse_args().staged_game_path)
+    parser.add_argument("--trial", action="store_true", help="Use the side-by-side trial package")
+    args = parser.parse_args()
+    prepare(args.staged_game_path, args.trial)
