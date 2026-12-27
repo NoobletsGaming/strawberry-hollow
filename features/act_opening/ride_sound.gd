@@ -52,6 +52,9 @@ func _make_stream(bird: bool) -> AudioStreamWAV:
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	stream.loop_begin = 0
 	stream.loop_end = count
+	# Leave samples past the loop end for the mixer to interpolate.
+	if OS.has_feature("compact"):
+		data.append_array(data.slice(0, 4096))
 	stream.data = data
 	return stream
 
