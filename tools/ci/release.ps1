@@ -372,7 +372,7 @@ switch ($Mode) {
         }
         $signatureOutput = @(& $signer verify --print-certs $apkSource)
         if ($LASTEXITCODE -ne 0) { throw 'Android APK signature verification failed.' }
-        $fingerprint = [regex]::Match(($signatureOutput -join "`n"), '(?im)^Signer #1 certificate SHA-256 digest:\s*(?<hash>[\da-f:]+)\s*$')
+        $fingerprint = [regex]::Match(($signatureOutput -join "`n"), '(?im)^(?:Signer #1|V\d+(?:\.\d+)? Signer:) certificate SHA-256 digest:\s*(?<hash>[\da-f:]+)\s*$')
         if (-not $fingerprint.Success) {
             throw "apksigner did not report the APK certificate fingerprint: $($signatureOutput -join ' ')"
         }

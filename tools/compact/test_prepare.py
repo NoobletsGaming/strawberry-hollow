@@ -1,11 +1,15 @@
 """Tests for Android compact preparation, discovery and APK checks."""
 
 import hashlib
+import io
+from contextlib import redirect_stdout
 from pathlib import Path, PurePosixPath
 import re
 import shutil
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import build
@@ -158,6 +162,30 @@ class AssetVerificationTests(unittest.TestCase):
             write_apk({**images, bark: b"bad"})
             with self.assertRaises(ValueError):
                 build.verify_compact_assets(apk)
+
+
+class SignerVerificationTests(unittest.TestCase):
+    def test_accepts_both_apksigner_digest_formats(self):
+        digest = "a1" * 32
+        env = {build.SIGNING_PREFIX + "CERT_SHA256": digest}
+        for label in ("V3.0 Signer: certificate SHA-256 digest",
+                      "Signer #1 certificate SHA-256 digest"):
+            with self.subTest(label=label):
+                result = SimpleNamespace(stdout=f"Verifies\n{label}: {digest}\n")
+                with patch.object(build, "run", return_value=result) as run, redirect_stdout(io.StringIO()):
+                    build.verify_signer("apksigner", "test.apk", env)
+                run.assert_called_once_with("apksigner", "verify", "--verbose", "--print-certs",
+                                            "test.apk", env=env, capture_output=True,
+                                            text=True, errors="replace")
+
+    def test_rejects_missing_or_mismatched_digest(self):
+        env = {build.SIGNING_PREFIX + "CERT_SHA256": "a1" * 32}
+        for output in ("Verifies\n", "Signer #1 certificate SHA-256 digest: " + "b2" * 32,
+                       "V3.0 Signer: certificate SHA-256 digest: " + "b2" * 32):
+            with self.subTest(output=output):
+                with patch.object(build, "run", return_value=SimpleNamespace(stdout=output)), \
+                        redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+                    build.verify_signer("apksigner", "test.apk", env)
 
 
 if __name__ == "__main__":
