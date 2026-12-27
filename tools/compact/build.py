@@ -134,7 +134,7 @@ def verify_signer(signer, apk, env):
     print(result.stdout, end="")
     expected = env.get(SIGNING_PREFIX + "CERT_SHA256")
     if expected:
-        match = re.search(r"(?im)^Signer #1 certificate SHA-256 digest:\s*([\da-f:]+)\s*$", result.stdout)
+        match = re.search(r"(?im)^(?:Signer #1|V\d+(?:\.\d+)? Signer:) certificate SHA-256 digest:\s*([\da-f:]+)\s*$", result.stdout)
         if not match or match.group(1).replace(":", "").lower() != expected.replace(":", "").lower():
             raise ValueError("APK signer does not match GODOT_ANDROID_KEYSTORE_DEBUG_CERT_SHA256")
 
