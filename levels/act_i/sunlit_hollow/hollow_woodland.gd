@@ -1619,7 +1619,9 @@ var _decoder := Thread.new()
 
 static func _decode_map(file: String) -> Image:
 	var image := Image.new()
-	if image.load_png_from_buffer(FileAccess.get_file_as_bytes(file)) != OK:
+	var data := FileAccess.get_file_as_bytes(file)
+	var result := image.load_webp_from_buffer(data) if file.ends_with(".webp") else image.load_png_from_buffer(data)
+	if result != OK:
 		push_error("Cannot decode woodland map " + file)
 		return null
 	image.generate_mipmaps()
@@ -1632,7 +1634,7 @@ func _exit_tree() -> void:
 # Only image decoding and mip generation run off the main thread. Publish
 # finished textures one at a time on the same thread as the scene tree.
 func _prepare_textures() -> void:
-	var files := [dir+"moss/Velvet.png"]
+	var files := [_compact_map_path(dir+"moss/Velvet.png")]
 	for id in ["bark","moss","trail","litter","stone"]:
 		for key in (["B","N"] if id=="stone" else ["B","N","ORM"]):
 			files.append(_map_path(id,key))
@@ -1647,7 +1649,18 @@ func _prepare_textures() -> void:
 		await next_batch
 
 func _map_path(id,key):
-	return dir+"surfaces/"+id+"_"+key+".png"
+	var path: String = dir+"surfaces/"+id+"_"+key+".png"
+	# The compact export retains the original PNG for this map.
+	if id == "bark" and key == "N":
+		return path
+	return _compact_map_path(path)
+
+func _compact_map_path(path: String) -> String:
+	if OS.has_feature("compact"):
+		var webp := path.get_basename() + ".webp"
+		if FileAccess.file_exists(webp):
+			return webp
+	return path
 
 func _texture(file):
 	if not maps.has(file):
@@ -3702,7 +3715,7 @@ void fragment(){
 const MOSS_STAGE=4
 var moss_shader:Shader
 func nap_atlas():
-	return _texture(dir+"moss/Velvet.png")
+	return _texture(_compact_map_path(dir+"moss/Velvet.png"))
 var moss_family={}
 func moss_material(kind):
 	if not moss_shader:

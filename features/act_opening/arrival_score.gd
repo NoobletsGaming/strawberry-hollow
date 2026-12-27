@@ -90,6 +90,9 @@ func _synth(kind: String, looped: bool) -> AudioStreamWAV:
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = rate
+	# Leave samples past the loop end for the mixer to interpolate.
+	if looped and OS.has_feature("compact"):
+		data.append_array(data.slice(0, 4096))
 	stream.data = data
 	if looped:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
