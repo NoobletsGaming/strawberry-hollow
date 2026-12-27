@@ -6,18 +6,42 @@ var rng:=RandomNumberGenerator.new()
 var bank
 var slope
 var wood
+var complete := false
+var _garden: Node3D
+var _part := 0
 
 func local_foot(x:float,z:float) -> Vector3:
 	return Vector3(x,bank._ground_height(x,z)-.032,z)
 
 func build(host):
+	# Direct entry or a very short route can interrupt the gradual build.
+	# Finish from the same random stream without duplicating earlier rows.
+	while not complete:
+		prepare_next(host)
+
+func prepare_next(host) -> void:
+	if complete:return
+	match _part:
+		0: _begin(host)
+		1: slope_grass(_garden)
+		2: _trees(_garden)
+		3,4,5,6,7,8: _foliage(_garden,(_part-3)>>1,_part%2==1)
+		9: _canopy(_garden)
+		10:
+			_lights(_garden)
+			complete=true
+	_part+=1
+
+func _begin(host):
 	wood=host
 	bank=wood.opening.bank
 	slope=bank._bank_ground
-	if slope.has_node("SlipGarden"):return
-	var garden:=Node3D.new()
-	garden.name="SlipGarden"
-	slope.add_child(garden)
+	if slope.has_node("SlipGarden"):
+		complete=true
+		return
+	_garden=Node3D.new()
+	_garden.name="SlipGarden"
+	slope.add_child(_garden)
 	rng.seed=781
 	for n in slope.get_children():
 		if not n is MeshInstance3D:continue
@@ -27,7 +51,8 @@ func build(host):
 			earth(n)
 		elif n.material_override is StandardMaterial3D and n.material_override.vertex_color_use_as_albedo:
 			n.hide()
-	slope_grass(garden)
+
+func _trees(garden):
 	# Low, mossy forks against the north side of the fall, clear of the lens.
 	var anchors:=[]
 	for child in wood.get_children():
@@ -35,7 +60,9 @@ func build(host):
 			var bounds: AABB=child.mesh.get_aabb()
 			if bounds.position.y<0. and bounds.size.y>3.1:
 				anchors.append(child.mesh)
-	if anchors.is_empty():return
+	if anchors.is_empty():
+		complete=true
+		return
 	for k in 48:
 		var row:=k/16
 		var x:float=-24.+2.34*(k%16)+rng.randf_range(-.83,.83)
@@ -47,13 +74,18 @@ func build(host):
 		tree.rotation.y=rng.randf()*TAU
 		tree.scale=Vector3.ONE*rng.randf_range(.93,1.74)
 		garden.add_child(tree)
-	for k in 3:
+
+func _foliage(garden,k:int,bush:bool):
+	if bush:
 		var b=wood.shrub_source.new()
 		b.tier=1
+		scatter(garden,b.grow(k),wood.shrub_shader_lod,94,true)
+	else:
 		var f=wood.fern_source.new()
 		f.tier=1
-		scatter(garden,b.grow(k),wood.shrub_shader_lod,94,true)
 		scatter(garden,f.fern(k),wood.fern_shader_lod,65,false)
+
+func _canopy(garden):
 	for node in wood.get_children():
 		if not node is MultiMeshInstance3D:continue
 		var label:=str(node.name)
@@ -67,6 +99,8 @@ func build(host):
 				var span:=rng.randf_range(.77,2.1) if label!="LowerCanopy2" else .68
 				poses.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*span),base))
 			batch(garden,node.multimesh.mesh,node.material_override,poses)
+
+func _lights(garden):
 	for spec in [[-5.4,-.32,1.74],[-1.6,-.39,1.37]]:
 		var glow:=OmniLight3D.new()
 		garden.add_child(glow)

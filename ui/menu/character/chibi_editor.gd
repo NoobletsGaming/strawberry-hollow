@@ -5,7 +5,6 @@ signal cancelled
 
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const Thumbnail := preload("res://ui/menu/character/chibi_thumbnail.gd")
-const CHIBI_MODEL: PackedScene = preload("res://assets/characters/chibi_runner.glb")
 const FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 const BUTTON_CLOTH: Texture2D = preload("res://ui/menu/art/buttons/journal_cloth.png")
@@ -545,7 +544,7 @@ func _create_preview_world() -> void:
 	_preview_camera.current = true
 	world_root.add_child(_preview_camera)
 
-	_preview_model = CHIBI_MODEL.instantiate() as Node3D
+	_preview_model = Thumbnail.fitting_model()
 	if _preview_model == null:
 		_preview_error.visible = true
 		return

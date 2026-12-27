@@ -87,11 +87,14 @@ var _equipment: PlayerEquipment
 
 
 var _level_map: LevelMap
+var _map_flyleaf: Control
+var _keyboard_pages := true
 var _companion_marker_provider := Callable()
 var _android_map_touch := preload("res://ui/hud/android_map_touch.gd").new()
 var _application_active := true
 
 var _journal_overlay: Control
+var _field_notes: Control
 var _journal_art: TextureRect
 var _journal_heading_label: Label
 var _journal_area_label: Label
@@ -151,6 +154,8 @@ func _exit_tree() -> void:
 ## Set the layout before first display, and refresh the data when reopening.
 func configure(mobile: bool) -> void:
 	_mobile = mobile
+	if _map_flyleaf:
+		_shortcuts()
 	if not is_node_ready():
 		return
 	_settings_control.set_compact_layout(_mobile)
@@ -169,10 +174,42 @@ func bind_level_progress_provider(provider: LevelProgressProvider) -> void:
 		return
 	_level_progress_provider = provider
 	if _journal_overlay != null:
+		_bind_field_notes()
 		_update_content()
+		_wire_navigation()
+
+
+## Optional illustration supplied by the level. It owns no map input.
+func set_map_flyleaf(sheet: Control) -> void:
+	if _map_flyleaf == sheet:
+		return
+	if _map_flyleaf != null:
+		_map_flyleaf.free()
+	_map_flyleaf = sheet
+	if sheet != null:
+		sheet.name = "MapFlyleaf"
+		sheet.hide()
+		_design_canvas.add_child(sheet)
+		sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _journal_overlay and _level_progress_provider == null:
+		_bind_field_notes()
+	_update_page_visibility()
 
 
 func bind_level_map(geometry: LevelMapGeometry, area_name: String, pins: Array[Dictionary], travel: Callable = Callable(), marker_provider: Callable = Callable(), use_clouds: bool = false, map_texture: Texture2D = null) -> void:
+	if geometry == null and _map_flyleaf != null:
+		# A replay can detach while a pin or the zoom slider still owns focus.
+		if _level_map != null:
+			var owner_control := get_viewport().gui_get_focus_owner()
+			if owner_control != null and _level_map.is_ancestor_of(owner_control):
+				_tab_buttons[Page.MAP].grab_focus()
+			_level_map.hide()
+			_level_map.reset_map_gestures()
+			_level_map.set_companion_marker_provider(Callable())
+			var empty: Array[Dictionary] = []
+			_level_map.bind_level_map(null, "", empty)
+		_update_page_visibility()
+		return
 	if _level_map == null:
 		_level_map = LevelMap.new()
 		_level_map.name = "LevelMapContent"
@@ -192,7 +229,7 @@ func bind_level_map(geometry: LevelMapGeometry, area_name: String, pins: Array[D
 
 func set_companion_marker_provider(provider: Callable) -> void:
 	_companion_marker_provider = provider
-	if is_instance_valid(_level_map):
+	if is_instance_valid(_level_map) and (_map_flyleaf == null or _level_map.get_map_geometry() != null):
 		_level_map.set_companion_marker_provider(provider)
 
 
@@ -409,6 +446,23 @@ func _build_journal_page() -> void:
 	_journal_area_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_pip_field_note_label = _new_label(_journal_overlay, "PipFieldNoteLabel", 27)
 	_pip_field_note_label.text = "Pip Field Note"
+	_bind_field_notes()
+
+
+## A level can lend the journal an illustrated entry in book coordinates.
+## Ordinary providers still supply only an area name.
+func _bind_field_notes() -> void:
+	if is_instance_valid(_field_notes):
+		_field_notes.free()
+		_field_notes = null
+	if _level_progress_provider != null and _level_progress_provider.has_method(&"make_field_notes"):
+		_field_notes = _level_progress_provider.call(&"make_field_notes") as Control
+	elif _level_progress_provider == null and _map_flyleaf and _map_flyleaf.has_method(&"make_inscription"):
+		_field_notes = _map_flyleaf.call(&"make_inscription") as Control
+	if _field_notes != null:
+		_journal_overlay.add_child(_field_notes)
+		_field_notes.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pip_field_note_label.visible = _field_notes == null
 
 
 func _build_session_page() -> void:
@@ -725,6 +779,10 @@ func _wire_navigation() -> void:
 	_resume_button.focus_neighbor_top = _resume_button.get_path_to(above_resume)
 	_wire_session_focus()
 	_wire_level_map_focus()
+	var journal_tab := _tab_buttons[Page.JOURNAL]
+	journal_tab.focus_neighbor_bottom = NodePath()
+	if _active_page == Page.JOURNAL and is_instance_valid(_field_notes) and _field_notes.has_method(&"wire_bookmarks"):
+		_field_notes.call(&"wire_bookmarks",journal_tab,_tab_buttons[Page.OPTIONS],_resume_button)
 
 
 func _wire_session_focus() -> void:
@@ -749,7 +807,7 @@ func _wire_level_map_focus() -> void:
 	if _level_map == null:
 		return
 	var map_tab := _tab_buttons[Page.MAP]
-	var entry := _level_map.get_entry_focus() if _active_page == Page.MAP else null
+	var entry := _level_map.get_entry_focus() if _active_page == Page.MAP and _level_map.visible else null
 	map_tab.focus_neighbor_bottom = map_tab.get_path_to(entry) if entry != null else NodePath()
 	map_tab.focus_next = map_tab.get_path_to(entry if entry != null else _tab_buttons[Page.JOURNAL])
 
@@ -796,13 +854,25 @@ func _new_button(button_name: String, parent: Control, accessible_name: String) 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
-	if event is InputEventJoypadButton \
-			and event.button_index == JOY_BUTTON_A and not event.is_action(&"ui_accept"):
-		var confirm := InputEventAction.new()
-		confirm.action = &"ui_accept"
-		confirm.pressed = event.pressed
-		get_viewport().set_input_as_handled()
-		get_viewport().push_input(confirm, true)
+	if _map_flyleaf:
+		var on_keys := _keyboard_pages
+		if event is InputEventJoypadButton or event is InputEventScreenTouch:
+			on_keys = false
+		elif event is InputEventKey or (event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION):
+			on_keys = true
+		if on_keys != _keyboard_pages:
+			_keyboard_pages = on_keys
+			_shortcuts()
+	# Match the title's local bindings. The east button belongs to
+	# gameplay again when the book closes. Keep custom mappings intact.
+	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_A,JOY_BUTTON_B]:
+		var action := &"ui_accept" if event.button_index == JOY_BUTTON_A else &"ui_cancel"
+		if not event.is_action(action):
+			var command := InputEventAction.new()
+			command.action = action
+			command.pressed = event.pressed
+			get_viewport().set_input_as_handled()
+			get_viewport().push_input(command, true)
 
 
 func _highlight_style(fill: Color, border: Color, width: int, radius: int) -> StyleBoxFlat:
@@ -975,8 +1045,11 @@ func _update_content() -> void:
 
 func _update_page_visibility() -> void:
 	_gear_overlay.visible = _active_page == Page.GEAR
+	var unbound := _map_flyleaf != null and (_level_map == null or _level_map.get_map_geometry() == null)
+	if _map_flyleaf != null:
+		_map_flyleaf.visible = _active_page == Page.MAP and unbound
 	if _level_map != null:
-		_level_map.visible = _active_page == Page.MAP
+		_level_map.visible = _active_page == Page.MAP and not unbound
 		_sync_level_map_interaction()
 		_wire_level_map_focus()
 	_journal_overlay.visible = _active_page == Page.JOURNAL
@@ -986,12 +1059,62 @@ func _update_page_visibility() -> void:
 		BUTTON_STYLE.apply(_tab_buttons[index], BUTTON_STYLE.Role.TAB, selected)
 		_tab_buttons[index].accessibility_description = "Current page" if selected else ""
 	_settings_control.visible = _active_page == Page.OPTIONS
+	# Story only. These small book tabs identify the player's bindings.
+	# They have no hit targets and never affect page order or focus.
+	_shortcuts()
+
+
+func _shortcuts() -> void:
+	if _tab_buttons.size()<=Page.JOURNAL:
+		return
+	for page: int in [Page.MAP,Page.JOURNAL]:
+		var tab := _tab_buttons[page]
+		var key := tab.get_node_or_null("BookmarkKey") as Label
+		var text := ""
+		if _map_flyleaf!=null and not _mobile and _keyboard_pages:
+			var action := &"open_map" if page==Page.MAP else &"open_journal"
+			for binding in InputMap.action_get_events(action):
+				if binding is InputEventKey and not binding.is_alt_pressed() and not binding.is_shift_pressed() \
+						and not binding.is_ctrl_pressed() and not binding.is_meta_pressed():
+					var glyph := OS.get_keycode_string(binding.keycode)
+					if glyph.length()==1:
+						text = glyph
+						break
+		if text.is_empty():
+			if key:
+				key.hide()
+			continue
+		if not key:
+			key = Label.new()
+			key.name = "BookmarkKey"
+			key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			key.focus_mode = Control.FOCUS_NONE
+			key.add_theme_font_override("font",JOURNAL_FONT)
+			key.add_theme_font_size_override("font_size",24)
+			key.add_theme_color_override("font_color",Color("fff9dc"))
+			var edge := StyleBoxFlat.new()
+			edge.bg_color = INK
+			edge.border_color = Color("ffdfb8")
+			edge.set_border_width_all(2)
+			edge.set_corner_radius_all(10)
+			key.add_theme_stylebox_override("normal",edge)
+			tab.add_child(key)
+		key.text = text
+		key.size = Vector2(43,34)
+		key.position = Vector2((148-key.size.x)/2.0,-key.size.y+7.0)
+		key.show()
 
 
 func _update_journal_content() -> void:
 	var area_name := LevelProgressProvider.EMPTY_AREA_NAME
 	if _level_progress_provider != null:
 		area_name = _level_progress_provider.get_area_name()
+		if _level_progress_provider.has_method(&"read_field_notes"):
+			_level_progress_provider.call(&"read_field_notes")
+	elif _map_flyleaf and is_instance_valid(_field_notes):
+		area_name = "This book belongs to"
 	_journal_area_label.text = area_name
 
 

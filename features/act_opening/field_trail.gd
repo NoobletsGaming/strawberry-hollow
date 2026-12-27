@@ -31,7 +31,9 @@ var butterfly: Node3D
 var invited := false
 var inviting := false
 var _invite_time := 0.0
-var _invite_origin := Vector3.ZERO
+var _guide_side := 0.0
+var _linger := 0.0
+var _backtrack := 0.0
 var _glint: MeshInstance3D
 var _ball: Node3D
 var _dew: MeshInstance3D
@@ -102,6 +104,9 @@ func reset() -> void:
 	_log_side = 0
 	_over_log = false
 	_guide_direction = 1.0
+	_guide_side = 0.0
+	_linger = 0.0
+	_backtrack = 0.0
 	log_count = 0
 	dirt = false
 	_time = 0
@@ -141,54 +146,19 @@ func advance(delta: float, pos: Vector3) -> void:
 			_gesture = &""
 	if not invited and not inviting and absf(pos.y) < 1.2 and _near_invitation(pos):
 		inviting = true
-		_invite_time = 0
-		_invite_origin = opening.runner.global_transform * Vector3(0.35, 1.25, -0.65)
-		# A player who cuts across the field can still meet the visitor on the trail.
-		# On the long way round the blossom is behind the camera. Bring
-		# the visitor in from beside the trail instead of through the lens.
-		if pos.x >= 80.0:
-			_fly_pos = pos + Vector3(3.65, 1.8, 1.1)
-	if inviting:
-		_invite_time += delta
-		var u := clampf(_invite_time / 3.2, 0, 1)
-		# The greeting moves with Chibi even if she keeps running.
-		# Leave a clear sliver of sky between the hindwing and her hair.
-		var orbit := Vector3(sin(u * TAU * 2.0) * 0.32, sin(u * TAU * 4.0) * 0.135, .24)
-		_invite_origin = _invite_origin.lerp(pos + Vector3(.55, 1.39, .36), 1. - exp(-delta * 11.))
-		# Ease ahead during the last wingbeat. Fading the pursuit instead
-		# leaves the butterfly behind a player who runs through the gesture.
-		var close := smoothstep(0.0, 0.45, u)
-		var away := smoothstep(.74, 1., u)
-		var ahead := _butterfly_target(pos) + Vector3.UP * (.12 * sin(_time * 3.2))
-		var hand := _invite_origin + orbit + Vector3.UP * .12
-		_fly_pos = _fly_pos.lerp(hand.lerp(ahead, away), minf(1, delta * 9.0) * close)
-		if u >= 1:
-			inviting = false
-			invited = true
-			invitation_count += 1
-			objective_visible = true
-	elif not invited:
-		_fly_pos = INVITE + Vector3.UP * (1.35 + sin(_time * 2.5) * 0.14)
+		_invite_time = 0.0
+		_guide_side = 0.0
+	if invited or inviting:
+		_guide(delta, pos)
 	else:
-		var target := _butterfly_target(pos)
-		target.y += sin(_time * 3.2) * 0.12
-		_fly_pos = _fly_pos.move_toward(target, delta * 10.0)
+		# Keep pace with a player skirting the field. The visitor can
+		# then join her from the side without jumping to a later mark.
+		var bud := INVITE + Vector3.UP * (1.35 + sin(_time * 2.5) * 0.14)
+		var beside := pos + Vector3(3.65, 1.8, 1.1)
+		var follow := smoothstep(INVITE.x, TRAIL[0].x - 4.0, pos.x)
+		_fly_pos = _fly_pos.move_toward(bud.lerp(beside, follow), delta * 9.0)
 	if is_instance_valid(butterfly):
-		var displayed := _fly_pos
-		# On a reversal the guide passes over the player. Leave headroom
-		# for the follow camera as it swings through the old flight line.
-		if (invited or inviting) and pos.x > 8.:
-			# Separate the guide from Chibi's hair on long straight paths.
-			var field := smoothstep(8.,14.,pos.x) * smoothstep(2.36,3.2,_invite_time)
-			var straight := field*smoothstep(5.4,9.8,pos.distance_to(SADDLE))
-			displayed.y += straight*.39
-			displayed += RIGHT*(straight*(.31*sin(_time*1.21)+.21*sin(_time*.47)))
-			var eye := get_viewport().get_camera_3d()
-			if eye:
-				var distance := eye.global_position.distance_to(displayed)
-				var lift := 1.86 * (1. - smoothstep(.48, 2.52, distance))
-				displayed.y += lift * (smoothstep(2.36, 3.2, _invite_time) if inviting else 1.)
-		butterfly.global_position = displayed
+		butterfly.global_position = _fly_pos
 		# The surveyed wings are separate paired meshes.
 		for wing in butterfly.get_children():
 			if wing is MeshInstance3D and str(wing.name) in ["Part002", "Part003", "Part004", "Part005"]:
@@ -196,6 +166,73 @@ func advance(delta: float, pos: Vector3) -> void:
 				(wing as Node3D).rotation.z = side * (0.36 + 0.22 * sin(_time * 13.0))
 	if is_instance_valid(_glint):
 		_glint.visible = sin(_time * 8.0) > 0.93
+
+func _guide(delta: float, pos: Vector3) -> void:
+	_invite_time += delta
+	if inviting and _invite_time >= 3.2:
+		inviting = false
+		invited = true
+		invitation_count += 1
+		objective_visible = true
+
+	var target := _butterfly_target(pos, delta)
+	var eye := get_viewport().get_camera_3d()
+	# A start on the far trail has no preceding flight. Enter from
+	# the path side on the first sample, even if looking back towards
+	# the original bud. Later turns always follow a continuous flight.
+	if _time <= delta and pos.x >= 80.0 and eye:
+		var right := eye.global_basis.x.slide(Vector3.UP).normalized()
+		_guide_side = -1.0 if right.dot(target - pos) < 0.0 else 1.0
+		_fly_pos = pos + right * (_guide_side * 3.6) + Vector3.UP * 1.55
+	var straight := smoothstep(8.0, 14.0, pos.x) * smoothstep(5.4, 9.8, pos.distance_to(SADDLE))
+	var velocity: Vector3 = opening.runner.velocity.slide(Vector3.UP)
+	# Stay for the first words of the invitation. A few beats after she
+	# stops, bank round and wait close again. This never retriggers the cue.
+	if invited and velocity.length_squared() < 0.09 and straight > 0.5:
+		_linger = minf(2.8, _linger + delta)
+	else:
+		_linger = maxf(0.0, _linger - 2.0 * delta)
+	var hello := 1.0 - smoothstep(3.85, 4.82, _invite_time)
+	var visit := maxf(hello, straight * smoothstep(1.48, 2.8, _linger))
+	target.y += 0.12 * sin(_time * 3.2) + straight * 0.39
+	target += RIGHT * (straight * (0.31 * sin(_time * 1.21) + 0.21 * sin(_time * 0.47)))
+	if eye and (straight > 0.0 or hello > 0.0):
+		target = _beckon(eye, pos, target, straight, visit)
+	if eye and pos.x > 8.0:
+		# Clear the lens as the camera comes round on a reversal at the log.
+		var gap := eye.global_position.distance_to(target)
+		target.y += 1.86 * (1.0 - smoothstep(0.48, 2.52, gap)) * (1.0 - maxf(visit, straight))
+	var ease := smoothstep(0.0, 0.86, _invite_time)
+	var blend := lerpf(1.0, 1.0 - exp(-delta * 10.5 * ease), maxf(straight, visit))
+	var arc := _fly_pos.lerp(target, blend)
+	_fly_pos = _fly_pos.move_toward(arc, delta * 10.0)
+
+
+func _beckon(eye: Camera3D, pos: Vector3, target: Vector3, field: float, visit: float) -> Vector3:
+	# A sideways view can lose the entire three-metre lead. Use the
+	# shoulder on the path side, shortening the flight across the lens
+	# while keeping its depth on a head-on approach.
+	var right := eye.global_basis.x.slide(Vector3.UP).normalized()
+	var ahead := Vector3.UP.cross(right)
+	var course := target - pos
+	var across := course.dot(right)
+	var depth := course.dot(ahead)
+	if _guide_side == 0.0 or (_invite_time > 3.85 and absf(across) > 1.75):
+		_guide_side = -1.0 if across < -0.1 else 1.0
+	var reach := lerpf(1.37, 2.9, smoothstep(0.0, 2.7, depth))
+	var flank := clampf(across, -reach, reach)
+	var behind := 1.0 - smoothstep(-1.65, 0.14, depth)
+	flank = lerpf(flank, _guide_side * 1.13, behind)
+	var way := pos + right * flank + ahead * clampf(depth, 0.26, 3.05)
+	way.y = lerpf(pos.y + 1.47 + 0.085 * sin(_time * 3.2), target.y, smoothstep(0.28, 2.4, depth))
+	var lead := target.lerp(way, field)
+	# Short slanting passes let the hindwings clear the chestnut hair.
+	# The dip and rise travel with the runner, including at a sprint.
+	var wing := _guide_side * (0.93 + 0.12 * sin(_time * 2.48))
+	var hover := pos + right * wing + ahead * (0.34 + 0.14 * cos(_time * 2.48))
+	hover.y += 1.44 + 0.095 * sin(_time * 4.67)
+	return lead.lerp(hover, visit)
+
 
 func _near_invitation(pos: Vector3) -> bool:
 	if Vector2(pos.x - INVITE.x, pos.z - INVITE.z).length() < 3.5:
@@ -212,7 +249,7 @@ func _near_invitation(pos: Vector3) -> bool:
 			return true
 	return false
 
-func _butterfly_target(pos: Vector3) -> Vector3:
+func _butterfly_target(pos: Vector3, delta := 0.0) -> Vector3:
 	if pos.x < 9 and pos.y > 2.0:
 		if _fly_pos.x > 7.5:
 			return Vector3(6.7, 2.3, 1.8)
@@ -236,9 +273,15 @@ func _butterfly_target(pos: Vector3) -> Vector3:
 			nearest = candidate
 			direction = line.normalized()
 	var here := pos - SADDLE
-	if pos.x>8.:
+	if pos.x > 8.0:
+		# A single backward step is often just a better look at the wings.
+		# Give her time to change her mind before escorting her home.
 		var pace: float = opening.runner.velocity.dot(direction)
-		if absf(pace)>.32:_guide_direction=signf(pace)
+		_backtrack = _backtrack + delta if pace < -0.32 else 0.0
+		if pace > 0.32:
+			_guide_direction = 1.0
+		elif _backtrack >= 0.75:
+			_guide_direction = -1.0
 	if here.length_squared() < 100.:
 		var motion: float = opening.runner.velocity.dot(LOG_FORWARD)
 		if climbing:

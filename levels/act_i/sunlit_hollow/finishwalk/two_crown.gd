@@ -29,7 +29,7 @@ func stem(p,q,r,w):
 		var a=start+j
 		var b=start+(j+1)%sides
 		link(a,a+sides,b+sides,b)
-func make(index,x,f,elbow,bend,tip,fork,end):
+func make(index,x,f,elbow,bend,tip,fork,end,slices=null):
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tree_id=index
 	style=index%3
@@ -44,6 +44,7 @@ func make(index,x,f,elbow,bend,tip,fork,end):
 		var hub=[top,outer,inner,bend+up*1.25-x*.23][h]
 		var reach=[1.68,1.25,.86,1.49][h]*spread
 		for k in [11,8,4,6][h]:
+			if slices and slices.batch_due():await slices.next_batch
 			var a=k*2.4+h*1.32+index*.57
 			var out=Vector3(sin(a),0,cos(a))
 			var bias=[-x*.24,x*.22,-f*.18,-x*.58][h]
@@ -70,6 +71,7 @@ func make(index,x,f,elbow,bend,tip,fork,end):
 				stem(joint,subtip,.025,.009)
 				bunch(subtip,.69,a+.41,h)
 	for i in 3:
+		if slices and slices.batch_due():await slices.next_batch
 		var start=top.lerp(bend+up*1.25-x*.23,.38+.184*i)
 		var ray=x.rotated(up,i*2.4+.32*index)
 		var knee=start+ray*.43+up*.36
@@ -80,6 +82,7 @@ func make(index,x,f,elbow,bend,tip,fork,end):
 	# Link the edges of neighbouring sprays, keeping open sky between separate boughs.
 	var joins=[]
 	for b in clumps:
+		if slices and slices.batch_due():await slices.next_batch
 		var closest=1.93
 		var target=null
 		for c in clumps:
@@ -102,7 +105,8 @@ func make(index,x,f,elbow,bend,tip,fork,end):
 		stem(foot,joint,.018,.011)
 		stem(joint,bud,.011,.005)
 		fringe(bud,clampf(closest*.396,.45,.72),b[2]+.82,b[3],true)
-	if index>=2:lower_limbs(index,elbow,bend,fork,x,f)
+	if index>=2:await lower_limbs(index,elbow,bend,fork,x,f,slices)
+	if slices and slices.batch_due():await slices.next_batch
 	return done()
 func done():
 	st.generate_normals()
@@ -158,7 +162,7 @@ func fringe(p,s,angle,h,small):
 						var b=count-cols-2
 						link(b,b+cols,b+cols+1,b+1)
 
-func lower_limbs(index,elbow,bend,fork,x,f):
+func lower_limbs(index,elbow,bend,fork,x,f,slices=null):
 	var side=Vector3(.908,0,.419)*(1. if index%2 else -1.)
 	for j in 4:
 		var base=elbow.lerp(bend,.18+.26*j)
@@ -170,6 +174,7 @@ func lower_limbs(index,elbow,bend,fork,x,f):
 		var tip=wrist+out*reach*.2+up*.24
 		sweep_limb([base,mid,wrist,tip],[.134,.084,.049,.014])
 		for k in 4:
+			if slices and slices.batch_due():await slices.next_batch
 			var a=2.4*k+index*.75+j
 			var anchor=mid if k==1 else (wrist if k%2 else tip)
 			var shoot=anchor+out.rotated(up,a)*(.42+.12*cos(j+a))+up*(.21+.27*sin(a))

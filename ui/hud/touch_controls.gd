@@ -16,6 +16,7 @@ const STICK_DEADZONE := 7.0
 const HOTBAR_ACTION_PREFIX := "hotbar_slot_"
 const ACTION_ROLES := [Role.JUMP, Role.SLIDE, Role.PICKUP, Role.GRIP]
 const Journal := preload("res://ui/menu/journal/pause_journal.gd")
+const Flyleaf := preload("res://features/hollow/journal/flyleaf.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const LevelMapGeometry := preload("res://ui/menu/journal/level_map_geometry.gd")
 const LevelMapRenderer := preload("res://ui/menu/journal/level_map_renderer.gd")
@@ -560,6 +561,8 @@ func _prepare_journal() -> void:
 		_journal.returns_to_atlas = not pause_atlas_return_destination.is_empty()
 		_menu_root.add_child(_journal)
 		_journal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		if pause_atlas_return_destination == &"intro":
+			_journal.set_map_flyleaf(Flyleaf.new())
 		_journal.resume_requested.connect(set_menu_open.bind(false))
 		_journal.quit_to_main_menu_requested.connect(_quit_to_main_menu, CONNECT_DEFERRED)
 		_journal.toggle_touch_requested.connect(func() -> void: set_touch_visible(not touch_visible))
@@ -610,6 +613,9 @@ func set_level_map_companion_marker_provider(provider: Callable) -> void:
 
 
 func _prepare_level_map_renderer(geometry: LevelMapGeometry) -> void:
+	if geometry == null and pause_atlas_return_destination == &"intro" and is_instance_valid(_level_map_renderer):
+		_level_map_renderer.queue_free()
+		_level_map_renderer = null
 	if geometry == null or geometry.mesh == null or not geometry.bounds_xz.has_area() or _root == null:
 		return
 	if _level_map_renderer == null:

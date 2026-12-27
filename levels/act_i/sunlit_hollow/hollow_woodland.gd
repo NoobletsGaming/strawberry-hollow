@@ -122,6 +122,20 @@ func ledge_mesh() -> ArrayMesh:
 signal next_batch
 var building := false
 
+# A single deadline serves the entire chain of builders. The owner still
+# emits one signal per visible process frame. Restart the slice before
+# resuming the suspended builder, including after a pause or replay.
+var _slice_end_usec := 0
+const MAX_SLICE_USEC := 24000
+
+func _begin_slice() -> void:
+	var rate := Engine.max_fps if Engine.max_fps > 0 else 60
+	var budget := clampi(roundi(320000.0/rate),1600,MAX_SLICE_USEC)
+	_slice_end_usec = Time.get_ticks_usec()+budget
+
+func batch_due() -> bool:
+	return building and Time.get_ticks_usec() >= _slice_end_usec
+
 func mount(host, preview := false, gradual := false):
 	# Own both nodes before the first yield, even on an early Atlas exit.
 	add_child(foliage)
@@ -130,6 +144,7 @@ func mount(host, preview := false, gradual := false):
 	if gradual:
 		hide()
 		process_mode = Node.PROCESS_MODE_DISABLED
+		next_batch.connect(_begin_slice)
 		await next_batch
 		await _prepare_textures()
 	opening=host
@@ -195,13 +210,13 @@ func mount(host, preview := false, gradual := false):
 	if building:await next_batch
 	await reach.floor_mesh()
 	if building:await next_batch
-	reach.undergrowth()
+	await reach.undergrowth()
 	if building:await next_batch
 	await park.plant(self)
 	if building:await next_batch
 	await plant_edges()
 	if building:await next_batch
-	weather(opening.adaptive_actor.rig)
+	await weather(opening.adaptive_actor.rig)
 	animate_air(0.)
 	if building:await next_batch
 	golden()
@@ -233,6 +248,8 @@ func mount(host, preview := false, gradual := false):
 		set_contacts(false)
 	else:
 		set_active(true)
+	if gradual:
+		next_batch.disconnect(_begin_slice)
 	building = false
 
 var backdrop=false
@@ -532,7 +549,7 @@ func woodland(trunk):
 		woodland_tree(pos,6.25,1.42,7.,trees_done)
 		crown(pos,6.25,1.42,7.,trees_done)
 	if building:await next_batch
-	grove()
+	await grove()
 	if building:await next_batch
 	await branchwork()
 	if building:await next_batch
@@ -564,7 +581,7 @@ func woodland(trunk):
 	noise.fractal_octaves=3
 	var line=[Vector2(-39.,7.),Vector2(-14.,7.),Vector2(-3.,1.5),Vector2(-.96,.47),Vector2(.0,.0),Vector2(.94,-1.54),Vector2(1.65,-3.4),Vector2(3.61,-6.15),Vector2(7.,-13.),Vector2(17.,-20.),Vector2(30.,-21.),Vector2(36.,-36.),Vector2(46.,-47.),Vector2(51.,-48.33)]
 	for i in vs.size():
-		if building and i % 1024 == 0:await next_batch
+		if i % 128 == 0 and batch_due():await next_batch
 		var q=Vector2(vs[i].x,vs[i].z)/30.
 		q=6.2*q+Vector2(pow(q.x,5.),pow(q.y,5.))*26.8
 		# Include the far bend before blending with the road to the bank.
@@ -624,7 +641,7 @@ func woodland(trunk):
 		info[i]=Vector2(edge,rise)
 	var stride=cells+1
 	for i in vs.size():
-		if building and i % 1024 == 0:await next_batch
+		if i % 512 == 0 and batch_due():await next_batch
 		var x=i%stride
 		var tx=(vs[i+int(x<cells)]-vs[i-int(x>0)]).normalized()
 		var tz=vs[mini(i+stride,vs.size()-1) if i<cells*stride else i]-vs[i-stride if i>=stride else i]
@@ -634,12 +651,14 @@ func woodland(trunk):
 		for k in 3:tangents[i*4+k]=tx[k]
 	floor_grid=vs
 	floor_size=stride
-	path_gravel(line)
+	if batch_due():await next_batch
+	await path_gravel(line)
 	arr[Mesh.ARRAY_VERTEX]=vs
 	arr[Mesh.ARRAY_NORMAL]=normals
 	arr[Mesh.ARRAY_TANGENT]=tangents
 	arr[Mesh.ARRAY_TEX_UV2]=info
 	ground.mesh=ArrayMesh.new()
+	if batch_due():await next_batch
 	ground.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	ground.position=Vector3(115,0,-2)
 	scene.add_child(ground)
@@ -648,7 +667,7 @@ func woodland(trunk):
 	var faces=PackedVector3Array()
 	var ix=arr[Mesh.ARRAY_INDEX]
 	for j in range(0,ix.size(),3):
-		if building and j % 12288 == 0:await next_batch
+		if j % 3072 == 0 and batch_due():await next_batch
 		var corner=vs[ix[j]]
 		if corner.length_squared()>110. and margins.clearance(corner+BASE_PT)>2.75:continue
 		for k in 3:
@@ -659,6 +678,7 @@ func woodland(trunk):
 			v.y=lerpf(v.y,-.015,return_to_field)
 			faces.append(v)
 	var shape=ConcavePolygonShape3D.new()
+	if batch_due():await next_batch
 	shape.set_faces(faces)
 	var body=StaticBody3D.new()
 	ground.add_child(body)
@@ -1188,6 +1208,7 @@ func weather(rig):
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var terrain=opening.get_node("Terrain").data
+	var fallen=[]
 	for j in 165:
 		var x=randf_range(-7,5)
 		var axis=Vector3(.5 if x<0 else 1.857,0,1).normalized()
@@ -1199,14 +1220,21 @@ func weather(rig):
 			var v=Vector3(cos(a),0,sin(a))*randf_range(.036,.093)
 			var side=v.cross(Vector3.UP)*randf_range(.32,.60)
 			var col=[Color("#bb6c2c"),Color("#d29638"),Color("#996337"),Color("#ac8938"),Color("#80502d")].pick_random()
-			autumn(st,p,v,side,col)
+			fallen.append([p,v,side,col])
+	# Resolve both sets of leaf placements under seed 931 before yielding.
+	var loose=litter_layout()
+	for leaf in fallen:
+		if batch_due():await next_batch
+		autumn(st,leaf[0],leaf[1],leaf[2],leaf[3])
+	if batch_due():await next_batch
 	st.generate_tangents()
 	var leaves=MeshInstance3D.new()
+	if batch_due():await next_batch
 	leaves.mesh=st.commit()
 	var lm=leaf_material()
 	leaves.material_override=lm
 	scene.add_child(leaves)
-	add_litter(lm)
+	await add_litter(lm,loose)
 	petal_drift()
 	var quad=QuadMesh.new()
 	quad.size=Vector2(2,2)
@@ -1306,6 +1334,7 @@ void fragment(){
 	var g=RandomNumberGenerator.new()
 	g.seed=224
 	for j in 470:
+		if j % 32 == 0 and batch_due():await next_batch
 		var m=MeshInstance3D.new()
 		m.mesh=mote
 		m.cast_shadow=0
@@ -1326,21 +1355,36 @@ func gust_at(p,t):
 	return .13+.68*gust+(.18+.14*gust)*sin(3.9*u+.43*q.z)+.095*sin(6.2*u+q.x*.6)
 var center_hit=Vector3.ZERO
 var landing_at=-99.
+var landing_pool := []
 func release_pollen():
-	for i in 32:
-		var particle=motes[i][0].duplicate()
-		scene.add_child(particle)
+	# Keep a single set in motes. Both arrays reference the same records.
+	if landing_pool.is_empty():
+		for i in 32:
+			var particle=motes[i][0].duplicate()
+			scene.add_child(particle)
+			var slot=[particle,Vector3.ZERO,i*.73,.036+.021*sin(i*9.),Vector3.ZERO,.035+.18*abs(cos(i*7.))]
+			landing_pool.append(slot)
+			motes.append(slot)
+	for i in landing_pool.size():
 		var radial=forward*cos(i*2.4)+across*sin(i*2.4)
 		var start=center_hit+radial*(.14+.22*abs(sin(i*17.)))+Vector3.UP*.105
-		particle.position=start
-		motes.append([particle,start,i*.73,.036+.021*sin(i*9.),radial*.42, .035+.18*abs(cos(i*7.))])
+		var entry=landing_pool[i]
+		entry[0].position=start
+		entry[0].scale=Vector3.ONE*entry[3]*.001
+		entry[0].visible=true
+		entry[1]=start
+		entry[4]=radial*.42
 func animate_air(t):
 	for sm in winds: sm.set_shader_parameter("phase",t)
 	rays.set_shader_parameter("phase",t)
 	var dt=clampf((t-last_air)*6./TAU,0.,.05)
 	last_air=t
+	var age_sec=t*6./TAU-landing_at
 	for el in motes:
 		var m=el[0]
+		if el.size()==6 and age_sec>=1.62:
+			if m.visible:m.hide()
+			continue
 		var a=t*(.28+el[3]*7.)+el[2]
 		if el.size()==4:
 			m.position=el[1]+Vector3(.24*sin(a),.12*cos(a*1.7+el[2]),.19*cos(a*.82))
@@ -1349,7 +1393,6 @@ func animate_air(t):
 		var eddy=sin(a*3.7+m.position.z)
 		var flow=drift*(.027+.34*w)+crosswind*(.072*cos(a*2.)+.065*w*eddy)
 		flow.y=.064*sin(a*2.+el[2])+.081*w*eddy-.012
-		var age_sec=t*6./TAU-landing_at
 		var delta_hit=m.position-center_hit
 		var wave=age_sec-.145*delta_hit.length()
 		if wave>0. and wave<.49:
@@ -1360,7 +1403,6 @@ func animate_air(t):
 		m.scale=Vector3.ONE*el[3]*(.86+.14*sin(a*3.))
 		if el.size()==6:
 			m.scale*=.001+.999*smoothstep(el[5],el[5]+.11,age_sec)*(1.-smoothstep(.57,1.34+.27*sin(a),age_sec))
-			m.visible=age_sec<1.62
 var forward=Vector3(2,0,-1).normalized()
 var across=Vector3(1,0,2).normalized()
 var lights=[]
@@ -1372,16 +1414,25 @@ func route(t):
 	var p=Vector3(115,0,-2)+forward*x-across*.62+Vector3(.53,0,-.848)*after*.352
 	p.y=opening.get_node("Terrain").data.get_height(p)+.03
 	return p
-func add_litter(lm):
+func litter_layout():
+	var layout=[]
 	for i in 92:
 		var p=route(randf_range(-.8,12.5))+across*randf_range(-.34,.34)
 		if i%3!=0:
 			var side=-1. if i%2==0 else 1.
 			p+=across*side*(.48+.14*sin(13.31*i))
 		p.y=soil_y(p)+randf_range(.001,.003)
+		var col=[Color("#d08725"),Color("#ae5223"),Color("#e5b03c"),Color("#a06922")].pick_random()
+		layout.append([p,col,randf()*TAU,randf_range(.61,1.1),randf_range(.25,.52),randf_range(.07,.25)])
+	return layout
+func add_litter(lm,layout=null):
+	if layout==null:layout=litter_layout()
+	for plan in layout:
+		if batch_due():await next_batch
+		var p=plan[0]
+		var col=plan[1]
 		var st=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var col=[Color("#d08725"),Color("#ae5223"),Color("#e5b03c"),Color("#a06922")].pick_random()
 		autumn(st,Vector3.ZERO,Vector3(0,0,.077),Vector3(.036,0,0),col)
 		st.generate_tangents()
 		var m=MeshInstance3D.new()
@@ -1389,9 +1440,9 @@ func add_litter(lm):
 		m.material_override=lm
 		scene.add_child(m)
 		m.position=p
-		m.rotation.y=randf()*TAU
-		m.scale=Vector3.ONE*randf_range(.61,1.1)
-		litter.append([m,p,-1.,Vector3.ZERO,randf_range(.25,.52),randf_range(.07,.25),m.rotation.y])
+		m.rotation.y=plan[2]
+		m.scale=Vector3.ONE*plan[3]
+		litter.append([m,p,-1.,Vector3.ZERO,plan[4],plan[5],m.rotation.y])
 	# Dry leaves caught in the grass at the trail edge.
 	for j in 9:
 		var leaf=litter[j][0].duplicate()
@@ -1764,6 +1815,7 @@ void fragment(){
 	grove_rng.seed=127
 	var up=Vector3.UP
 	for entry in [[2.96,1.,.41,-1.],[-2.98,2.6,.29,1.],[3.54,5.35,.23,-1.],[-2.12,6.6,.44,1.],[2.65,9.6,.2,-1.],[-1.96,11.3,.16,1.],[3.4,13.1,.34,-1.]]:
+		if batch_due():await next_batch
 		var p=grove_pt(entry[0],entry[1])
 		p.y+=bank_height(p)*.53
 		var r=entry[2]
@@ -1784,7 +1836,7 @@ void fragment(){
 		carve([fork,fork+x*.49+up*.72,fork+x*.48+up*1.53],[r*.41,r*.24,.019])
 		for j in 12:
 			var q=end+Vector3(grove_rng.randf_range(-1.,1.),grove_rng.randf_range(-.28,.75),grove_rng.randf_range(-.72,.72))
-		grow_crown(tree_index,p,x,f,elbow,bend,tip,fork,end)
+		await grow_crown(tree_index,p,x,f,elbow,bend,tip,fork,end)
 		for j in 8:
 			var dirx=x.rotated(up,j*TAU/8.+.17)
 			var reach=dirx*grove_rng.randf_range(.98,1.69)*minf(1.,r*3.4)
@@ -1808,11 +1860,15 @@ void fragment(){
 				var dip=on_earth(mid+ray*.47+turn*1.24,-.064)
 				carve([mid,branch,dip],[thick*.31,thick*.17,.009])
 
+		if batch_due():await next_batch
 		growth.generate_normals()
+		if batch_due():await next_batch
 		growth.generate_tangents()
-		var tree_obj=install(organic_mesh(tree_index),tree_finish)
+		var timber=await organic_mesh(tree_index)
+		var tree_obj=install(timber,tree_finish)
 		tree_obj.position=p
 		tree_obj.name="Timber"+str(tree_index)
+		if batch_due():await next_batch
 		dress(tree_obj,tree_index)
 		tree_index+=1
 	for e in [[-1.79,-.98,.81],[1.52,-1.07,.92],[2.12,-.46,.53],[-2.,.38,.58],[1.92,1.9,.65],[-2.28,2.73,.43],[2.1,3.9,.95],[-2.47,5.,.58],[1.8,6.4,.83]]:
@@ -1847,6 +1903,8 @@ func autumn(st,p,v,w,col):
 	var seedval=col.r*27.+p.x*.24
 	var span=v.length()
 	var side=w.normalized()*maxf(w.length(),span*(.43+.10*cos(seedval)))
+	var over_ground=p.length()>2.
+	var ground_y=soil_y(p) if over_ground else 0.
 	for i in 17:
 		var t=i/16.
 		var row=[]
@@ -1855,7 +1913,7 @@ func autumn(st,p,v,w,col):
 			var curve=pow(maxf(.0001,sin(PI*t)),.67)*(1.14-.33*t+.064*sin(5.*PI*t+seedval)+.06*sin(22.*t+a)*sin(seedval)+.027*cos(41.*t))
 			var lift=.24*a*a*curve+.26*pow(t*2.-1.,2.)+.14*sin(t*4.+seedval)*a*curve
 			var pt=p+v*(2.*t-1.)+side*(a*curve+.19*sin(PI*t)*sin(seedval))+Vector3.UP*lift*span
-			if p.length()>2.:pt.y+=soil_y(pt)-soil_y(p)
+			if over_ground:pt.y+=soil_y(pt)-ground_y
 			var normal=(Vector3.UP-side.normalized()*(a*.57+.16*sin(t*4.+seedval))-v.normalized()*(t-.5)*.86).normalized()
 			row.append([pt,Vector2(a,t),normal])
 			if i and j:
@@ -1945,11 +2003,13 @@ func floor_detail():
 	if building:await next_batch
 	load_bed("Soil")
 	for e in [[.87,-1.24,.165],[1.18,.62,.208],[1.57,1.2,.168],[-.86,.08,.137],[-1.21,1.78,.197],[.85,2.56,.142],[-.87,4.13,.19]]:
+		if batch_due():await next_batch
 		for off in [[0.,0.,1.],[-.134,.044,.65],[.12,-.06,.74],[-.053,-.109,.43]]:
 			fungus(grove_pt(e[0]+off[0],e[1]+off[1])+Vector3.UP*.044,e[2]*off[2])
 	var curled=SurfaceTool.new()
 	curled.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in 115:
+		if batch_due():await next_batch
 		var x=rr(-1.24,1.35)
 		var z=rr(-1.75,4.75)
 		var p=grove_pt(x,z)+Vector3.UP*.027
@@ -1962,12 +2022,14 @@ func floor_detail():
 		for u in 5:ground_shade(p+d*(.82+.21*u),d.length()*.5,.37)
 		autumn(curled,p+d*1.21,d*.76,w,gold)
 	bed_map=ImageTexture.create_from_image(bed_img)
+	if batch_due():await next_batch
 	curled.generate_tangents()
 	var fallen=MeshInstance3D.new()
 	fallen.mesh=curled.commit()
 	fallen.material_override=leaf_material()
 	scene.add_child(fallen)
 	for j in 28:
+		if batch_due():await next_batch
 		var p=grove_pt(rr(-1.2,1.35),rr(-1.55,4.45))+Vector3.UP*.036
 		p.y=soil_y(p)+.002
 		if j==0: p=grove_pt(.12,-1.14)+Vector3.UP*.036
@@ -1977,6 +2039,7 @@ func floor_detail():
 		if (p-grove_pt(0.,0.)).dot(view_axis)<1.45:make_stick(p,d,bend,j)
 	if building:await next_batch
 	load(dir+"heartwood/windfall.gd").new().build(self)
+	if batch_due():await next_batch
 	finish_debris()
 	shadow_img.generate_mipmaps()
 	soil.set_shader_parameter("contact_tex",ImageTexture.create_from_image(shadow_img))
@@ -2092,8 +2155,8 @@ func branchwork():
 					var shade=gen.randf_range(.67,1.06)*(.52+u*.63)+.09*cos(angle*2.8+z)
 					leafset.append([stem,direction,size*1.34,size*[.65,.555,.62][habit],Color("#164532").lerp(Color("#b8cf49"),clampf(shade-.245,0.,1.)),atan2(wide.z,wide.x)+z])
 				if k==3 or (k==1 and j%4==0):gen.randf()
-		if building:await next_batch
-		bush_patch(leafset,p,canes)
+		if batch_due():await next_batch
+		await bush_patch(leafset,p,canes)
 	finish_fruit()
 
 const LEAF_WIND = """shader_type spatial;
@@ -2391,8 +2454,8 @@ func spring_garden():
 			var r=.104*sqrt(j)*(.91+.31*sin(a*2.))
 			var pt=grove_pt(x+cos(a)*r,z+sin(a)*r)+up*.012
 			add_trail_clover(records,pt,g.randf_range(.078,.194)*(1.19 if j==0 else 1.),a+.7,g)
-		if building:await next_batch
-		clover_bed(records)
+		if batch_due():await next_batch
+		await clover_bed(records)
 		var flowers=[]
 		for j in 6:
 			var pt=grove_pt(x+.088*sqrt(j)*cos(j*2.4),z+.091*sqrt(j)*sin(j*2.4))+up*.015
@@ -2756,6 +2819,7 @@ func botany(rock):
 		var r=brng.randf_range(.003,.019)
 		herbs.ball(p,Vector3(1.,.58,.81)*r,Color("#6a4731").lerp(Color("#cba67e"),brng.randf()),6)
 	for entry in [[.128,-.397,.235,1.4],[-.058,-.321,.108,2.6],[.235,-.297,.116,.58],[.328,-.04,.388,.3],[.524,.085,.36,1.37],[-.507,-.292,.224,4.15],[.198,-.412,.096,2.16],[.022,-.335,.093,.45],[.46,-.035,.267,2.05]]:
+		if batch_due():await next_batch
 		herbs.rosette(local_pt(entry[0],entry[1],-.006),entry[2],entry[3])
 
 	brng.seed=191
@@ -2784,9 +2848,10 @@ func botany(rock):
 				dew.ball(seat+up_*radius*.53,Vector3(radius,radius*.84,radius),Color.WHITE)
 
 	if building:await next_batch
-	clover_bed(garden)
+	await clover_bed(garden)
 	for j in 6:
 		var a=j*2.4
+		if batch_due():await next_batch
 		var x=[.26,.39,.47,.319,-.47,-.56][j]
 		var z=.098+.118*cos(a)
 		var foot=local_pt(x,z)
@@ -2812,6 +2877,7 @@ func botany(rock):
 	harvest.name="StrawberryBank"
 	harvest.transform=Transform3D(fr_axes.rotated(Vector3.UP,.49).scaled(Vector3.ONE*1.17),grove_pt(1.32,2.81)+up_*.225)
 	petal_material=sprout_shader()
+	if batch_due():await next_batch
 	install(herbs.finish(),petal_material)
 	var daisy_mat=ShaderMaterial.new()
 	daisy_mat.shader=Shader.new()
@@ -3006,14 +3072,19 @@ func organic_mesh(id):
 	var builder=SurfaceTool.new()
 	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in n:
+		if i % 512 == 0 and batch_due():await next_batch
 		var p=Vector3(raw[i*3],raw[i*3+1],raw[i*3+2])
 		if id>=2:p=lean_tree(id,p)
 		var root=(1.-smoothstep(.36,.92,p.y))*smoothstep(.36,.81,Vector2(p.x,p.z).length())
 		builder.set_color(Color(.53,.8,root))
 		builder.set_uv(Vector2(p.x*.51+p.z*.33,p.y*.55))
 		builder.add_vertex(p)
-	for index in indices:builder.add_index(index)
+	for i in indices.size():
+		if i % 12288 == 0 and batch_due():await next_batch
+		builder.add_index(indices[i])
+	if batch_due():await next_batch
 	builder.generate_normals()
+	if batch_due():await next_batch
 	return builder.commit()
 
 func dress(obj,id):
@@ -3029,7 +3100,8 @@ func grow_crown(index,p,x,f,elbow,bend,tip,fork,end):
 	mat.shader=Shader.new()
 	mat.shader.code=load(dir+"finishwalk/two_spring.gdshader").code
 	crown_materials.append(mat)
-	var tree=install(g.make(index,x,f,elbow-p,bend-p,tip-p,fork-p,end-p),mat)
+	var top=await g.make(index,x,f,elbow-p,bend-p,tip-p,fork-p,end-p,self)
+	var tree=install(top,mat)
 	tree.position=p
 	tree.name="Canopy"+str(index)
 	# Keep the two trees framing the crossing continuous during a
@@ -3042,7 +3114,7 @@ func grow_crown(index,p,x,f,elbow,bend,tip,fork,end):
 	for tier in [1,2]:
 		var lower=load(dir+"finishwalk/two_crown.gd").new()
 		lower.lod=tier
-		var variant=lower.make(index,x,f,elbow-p,bend-p,tip-p,fork-p,end-p)
+		var variant=await lower.make(index,x,f,elbow-p,bend-p,tip-p,fork-p,end-p,self)
 		controller.tiers.append(variant)
 		amounts.append(variant.surface_get_array_index_len(0)/3)
 	tree.add_child(controller)
@@ -3223,6 +3295,7 @@ func path_gravel(line):
 		var tangent=span.normalized()
 		var lateral=Vector2(tangent.y,-tangent.x)
 		for i in int(12.*span.length()):
+			if i % 8 == 0 and batch_due():await next_batch
 			var patch=line[segment]+span*random.randf()
 			var side=1 if random.randf()>.5 else -1
 			var centre=patch+lateral*side*random.randf_range(.23,.69)
@@ -3868,16 +3941,21 @@ func prepare_leaf_lods():
 		mesh.radial_segments=[12,8,5][tier]
 		mesh.rings=[7,4,2][tier]
 		fruit_meshes.append(mesh)
+const CloverSurface := preload("res://features/hollow/woodland/clover_surface.gd")
+var _clover_tiers := []
+
 func clover_bed(records):
 	var meshes=[]
 	for tier in 3:
-		var gen=clover_source.new()
-		gen.tier=tier
+		if tier == _clover_tiers.size():
+			_clover_tiers.append(CloverSurface.Tier.new(tier))
+		var gen := CloverSurface.new(_clover_tiers[tier],records.size())
 		for entry in records:
-			gen.stalk(entry[0],entry[1],entry[2],entry[3])
-			for leaf in entry[4]:
-				gen.heart(entry[1],leaf[0],leaf[1],leaf[2])
+			if batch_due():await next_batch
+			gen.add(entry)
+		if batch_due():await next_batch
 		meshes.append(gen.finish())
+	if batch_due():await next_batch
 	foliage.add_set(0,meshes,clover_mat,[Transform3D.IDENTITY],.165,records.size())
 func add_trail_clover(records,base,h,a,g):
 	var axis=Vector3(cos(a),0,sin(a))
@@ -3898,6 +3976,7 @@ func bush_patch(records,centre,canes):
 		# The woody stems, tender shoots and fruit trusses now ride the same
 		# gust and contact displacement as the leaves attached to them.
 		for cane in canes:
+			if batch_due():await next_batch
 			var points=[]
 			var hues=[]
 			for j in cane[0].size():
@@ -3906,11 +3985,13 @@ func bush_patch(records,centre,canes):
 			var tangent=(points[1]-points[0]).normalized()
 			gen.tube(points,cane[1],hues,tangent.cross(Vector3(.1,.17,.87)).normalized())
 		for leaf in records:
+			if batch_due():await next_batch
 			var scale_leaf=.96+.21*sin(leaf[5]*2.45+leaf[0].y*4.)
 			gen.blade(leaf[0]-centre,leaf[1],leaf[2]*1.05*scale_leaf,leaf[3]*[1.08,1.12,1.17][tier]*scale_leaf,leaf[4],leaf[5])
 			if int(leaf[5]*31.)%5==0:
 				var fill=(leaf[1].rotated(Vector3.UP,1.92)-Vector3.UP*.39).normalized()
 				gen.blade(leaf[0]-centre,fill,leaf[2]*.865,leaf[3]*.84,leaf[4].darkened(.235),leaf[5]+1.34)
+		if batch_due():await next_batch
 		meshes.append(gen.finish())
 	foliage.add_set(3,meshes,shrub_shader_lod,[Transform3D(Basis.IDENTITY,centre)],.247)
 # Grow out of the sheltered edge of a bank. Short pinnae, pale new
@@ -3926,8 +4007,8 @@ func woodland_colonies():
 			var pt=grove_pt(cluster[0]+r*cos(angle),cluster[1]+.75*r*sin(angle))
 			var height=cluster[2]*(1.17 if j==0 else .72+.25*cos(j*2.6))
 			add_trail_clover(records,pt,height,angle,g)
-		if building:await next_batch
-		clover_bed(records)
+		if batch_due():await next_batch
+		await clover_bed(records)
 	# Two finger-height fronds enter the walk line, the other clusters sit
 	# against roots and fallen timber. Keep Chibi's forward sightline open.
 	for e in [[-1.72,-1.16,2,.80,.97],[-1.29,-.42,1,.88,.78],[-.66,.36,2,.68,.61],[1.19,.72,1,.81,.92],[.039,1.41,1,1.106,1.41],[.07,1.72,2,.70,.64],[1.013,2.07,0,1.12,1.36],[1.40,2.61,2,.57,.65],[1.74,3.04,0,1.19,.97],[1.94,3.23,2,.94,.67],[1.68,3.52,1,.87,.80],[-.37,3.43,1,1.17,.98]]:
@@ -3987,9 +4068,11 @@ func plant_edges():
 			var f=fern_source.new()
 			f.tier=tier
 			fronds.append(f.fern(style))
+			if batch_due():await next_batch
 			var b=shrub_source.new()
 			b.tier=tier
 			shrubs.append(b.grow(style))
+		if batch_due():await next_batch
 		foliage.add_set(1,fronds,fern_shader_lod,fern_sets[style],.157)
 		# Near the outside bends, keep the lower banks below face height
 		# when the player runs through them. Tall canes stay farther back.

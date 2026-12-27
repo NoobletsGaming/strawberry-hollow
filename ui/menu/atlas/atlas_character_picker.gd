@@ -24,6 +24,7 @@ var _card_strip: HBoxContainer
 var _new_chibi_card: Button
 var _close: Button
 var _error_label: Label
+var _story_hint: Label
 
 
 static func portrait(id: String) -> Texture2D:
@@ -86,7 +87,16 @@ func _ready() -> void:
 	paper.shadow_size = 13
 	paper.shadow_offset = Vector2(0, 6)
 	panel.add_theme_stylebox_override("panel", paper)
-	_label(panel, "Choose a Chibi", Rect2(30, 21, 882, 52), 36)
+	# WardrobeFlow and Postcard share the Atlas canvas. A standalone picker
+	# or a different destination keeps the ordinary character selection.
+	var postcard := get_node_or_null(^"../../Postcard")
+	if postcard and postcard.get("story_portraits") == true:
+		_label(panel, "Choose a portrait", Rect2(30, 8, 882, 52), 36)
+		_story_hint = _label(panel, "Each portrait has its own adventure. In Hollow, you play as Chibi.",
+			Rect2(30, 59, 882, 36), 25)
+		_story_hint.name = "StoryHint"
+	else:
+		_label(panel, "Choose a Chibi", Rect2(30, 21, 882, 52), 36)
 
 	_error_label = Label.new()
 	_error_label.name = "PickerMessage"
@@ -167,6 +177,8 @@ func show_error(message: String) -> void:
 	_error_label.text = message
 	_error_label.accessibility_description = message
 	_error_label.visible = not message.strip_edges().is_empty()
+	if _story_hint:
+		_story_hint.visible = not _error_label.visible
 
 
 func get_character_select_button(id: String) -> Button:
@@ -213,9 +225,12 @@ func _make_character_card(id: String, caption: String, selected: bool, is_custom
 	card.name = ("CustomSelect_" if is_custom else "PresetSelect_") + _node_token(id)
 	card.set_meta("character_id", id)
 	card.accessibility_name = caption
-	card.accessibility_description = "Select %s for play." % caption
-	if selected:
-		card.accessibility_description = "Currently selected. Select %s for play." % caption
+	if _story_hint:
+		card.accessibility_description = ("Current adventure. " if selected else "Open this adventure. ") + "You play as Chibi."
+	else:
+		card.accessibility_description = "Select %s for play." % caption
+		if selected:
+			card.accessibility_description = "Currently selected. Select %s for play." % caption
 	card.custom_minimum_size = CARD_SIZE
 	card.size = CARD_SIZE
 	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -246,7 +261,7 @@ func _make_edit_button(id: String, caption: String) -> Button:
 	edit.icon = EDIT_CRAYON
 	edit.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	edit.accessibility_name = "Edit %s" % caption
-	edit.accessibility_description = "Edit this saved Chibi."
+	edit.accessibility_description = "Edit this portrait and keep its adventure." if _story_hint else "Edit this saved Chibi."
 	edit.tooltip_text = edit.accessibility_name
 	edit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var name_rect := _custom_name_rect(caption)
@@ -288,7 +303,7 @@ func _add_new_chibi_card() -> void:
 	card.name = "NewChibi"
 	card.set_meta("is_new_chibi", true)
 	card.accessibility_name = "New Chibi"
-	card.accessibility_description = "Create a new saved Chibi character."
+	card.accessibility_description = "Create a portrait for a new adventure." if _story_hint else "Create a new saved Chibi character."
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.custom_minimum_size = CARD_SIZE
 	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN

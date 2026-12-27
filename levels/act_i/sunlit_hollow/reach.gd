@@ -94,7 +94,7 @@ func floor_mesh():
 	var vertices:=PackedVector3Array()
 	var stride:=2*HALF+1
 	for i in 872:
-		if wood.building and i % 8 == 0:await wood.next_batch
+		if i % 2 == 0 and wood.batch_due():await wood.next_batch
 		var s:=i*STEP
 		var centre:=station(s,0.)
 		var slope:=(lane(s+.28)-lane(s-.28))/.56
@@ -114,8 +114,11 @@ func floor_mesh():
 				st.add_index(j)
 				if absf(cross_distance)<4.5 and s>1. and s<111.:
 					faces.append(vertices[j])
+	if wood.batch_due():await wood.next_batch
 	st.generate_normals()
+	if wood.batch_due():await wood.next_batch
 	st.generate_tangents()
+	if wood.batch_due():await wood.next_batch
 	var path=wood.install(st.commit(),wood.soil)
 	path.name="DewWalk"
 	path.position=wood.BASE_PT
@@ -124,6 +127,7 @@ func floor_mesh():
 	wood.add_child(body)
 	var shape:=ConcavePolygonShape3D.new()
 	shape.backface_collision=true
+	if wood.batch_due():await wood.next_batch
 	shape.set_faces(faces)
 	ground_shape=CollisionShape3D.new()
 	ground_shape.disabled=true
@@ -201,6 +205,7 @@ func bank_view():
 func undergrowth():
 	bank_view()
 	for i in 400:
+		if i % 16 == 0 and wood.batch_due():await wood.next_batch
 		var s:=rng.randf_range(4.,114.)
 		var side:=1. if i%2 else -1.
 		var edge:=rng.randf_range(1.12,2.54) if i%3 else rng.randf_range(2.68,5.9)
@@ -225,7 +230,7 @@ func undergrowth():
 		for j in 6:
 			var p:=plant_at(station(s+rng.randfn(0.,.19),r+rng.randfn(0.,.11)))
 			wood.add_trail_clover(clover,p,rng.randf_range(.09,.23),j*2.4+s,rng)
-		wood.clover_bed(clover)
+		await wood.clover_bed(clover)
 		for j in rng.randi_range(1,3):
 			var p:=plant_at(station(s+.24*j,r+rng.randf_range(-.14,.31)))
 			beds.append([p-Vector3.UP*.01,rng.randf_range(.73,1.27),i%3 if i%4==0 else 0,rng.randf()*TAU])

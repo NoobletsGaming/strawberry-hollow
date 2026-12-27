@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://ui/menu/atlas/atlas_postcard.gd" id="1_script"]
 [ext_resource type="Font" path="res://ui/menu/berry_journal_font.tres" id="2_font"]
@@ -6,6 +6,7 @@
 [ext_resource type="Texture2D" path="res://ui/menu/art/shared/title_berry.png" id="7_focus_berry"]
 [ext_resource type="Script" path="res://ui/menu/atlas/postcard_stamp.gd" id="6_stamp"]
 [ext_resource type="FontFile" path="res://assets/fonts/lora/Lora.ttf" id="5_lora_regular"]
+[ext_resource type="Script" path="res://ui/menu/atlas/knotted_curtain.gd" id="8_curtain"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxCardRim"]
 bg_color = Color(0.701961, 0.278431, 0.423529, 1)
@@ -125,6 +126,18 @@ mouse_filter = 2
 texture_filter = 2
 expand_mode = 1
 stretch_mode = 6
+
+[node name="KnottedCurtain" type="Control" parent="HeroFrame"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 11.0
+offset_top = 11.0
+offset_right = -11.0
+offset_bottom = -11.0
+focus_mode = 0
+mouse_filter = 2
+script = ExtResource("8_curtain")
 
 [node name="StoryDivider" type="ColorRect" parent="."]
 offset_left = 37.0

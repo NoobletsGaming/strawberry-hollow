@@ -106,6 +106,7 @@ const DEPARTURE := preload("res://features/act_opening/departure.gd")
 const FIELD_TRAIL := preload("res://features/act_opening/field_trail.gd")
 const BANK_RECOVERY := preload("res://features/act_opening/bank_recovery.gd")
 const MEETING := preload("res://features/act_opening/meeting.gd")
+const HOLLOW := preload("res://features/hollow/adventure.gd")
 const LUNCH := preload("res://features/act_opening/lunch.gd")
 const DOOR_SQUEAK := preload("res://features/act_opening/bedroom_door_squeak.gd")
 const WAIT_SECONDS := 38.0
@@ -150,6 +151,14 @@ var departure
 var trail
 var bank
 var meeting
+var hollow
+const TRIP := preload("res://features/hollow/morning/checkpoint.gd")
+const RESUME := preload("res://features/hollow/morning/return.gd")
+var world_session: WorldSession
+var rounds
+var trip = TRIP.new()
+var _read_problem := false
+var continue_story := not OS.get_cmdline_user_args().has("--hollow-demo")
 var _mini_world := false
 var map_taken := false
 var map_pickup_count := 0
@@ -175,17 +184,33 @@ var _leaving := false
 
 func _ready() -> void:
 	process_priority = 100
+	# On return from the Atlas, the mobile renderer requests a second
+	# mip that the 2 px terrain picking pass cannot provide.
+	# Leave the camera, projection, native update schedule and terrain alone.
+	if RenderingServer.get_current_rendering_method() == "mobile":
+		var pick := get_node_or_null("Terrain/MouseViewport") as SubViewport
+		if pick and pick.size == Vector2i(2,2):
+			pick.size = Vector2i(4,4)
 	var clock := get_node_or_null("/root/WorldClock")
+	# The Atlas already chose the owner. Do not acquire a practice, guest,
+	# unselected or demo save. Bind time before SimService takes its epoch.
+	if continue_story and trip.can_open(self):
+		var identity := get_node("/root/AdventureIdentity")
+		clock.bind_adventure(identity.adventure_id())
+		rounds = preload("res://features/hollow/rounds/rounds.gd").new()
+		world_session = LivingWorld.open(self, &"act_i", null, true, [rounds])
+		_read_problem = not trip.mount(world_session)
+	elif not trip.problem.is_empty():
+		_read_problem = true
 	if clock:
 		clock.set_presentation_time(10.5)
 	_build_overlay()
 	_build_cameras()
 	_build_stage()
-	if DisplayServer.get_name() != "headless":
-		var garden = preload("res://levels/act_i/sunlit_hollow/homestead.gd").new()
-		garden.name = "Homestead"
-		$Survey.add_child(garden)
-		garden.build(self)
+	# A settled return hides the survey before the first draw. Keep the
+	# ordinary entry order for a new ride, a demo or an unreadable save.
+	if _read_problem or not trip.enabled or trip.read().is_empty():
+		_ensure_homestead()
 	_build_runner()
 	home = HOME.new()
 	home.name = "Home"
@@ -218,7 +243,26 @@ func _ready() -> void:
 	meeting.name = "Meeting"
 	add_child(meeting)
 	meeting.setup(self, trail)
-	_start_ride()
+	hollow = HOLLOW.new()
+	hollow.name = "Hollow"
+	add_child(hollow)
+	hollow.setup(self, meeting)
+	var record: Dictionary = trip.read() if trip.enabled else {}
+	if _read_problem:
+		# Do not turn an unreadable or newer record into a new adventure.
+		_change_phase(&"shelved")
+		sequence_camera.make_current()
+		_caption.text = "This journey couldn't be opened safely.\nReturn to the Atlas to try again."
+		_caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		_caption.offset_left = -319.0
+		_caption.offset_right = 319.0
+		_caption.offset_top = -42.0
+		_caption.offset_bottom = 48.0
+		_caption.show()
+	elif not record.is_empty():
+		RESUME.resume(self, record)
+	else:
+		_start_ride()
 	# The overlay receives input before the runner's HUD in reverse tree order.
 	move_child(_overlay, -1)
 
@@ -259,6 +303,14 @@ func _build_stage() -> void:
 			if collision:
 				collision.set_deferred("disabled", true)
 
+func _ensure_homestead() -> void:
+	if DisplayServer.get_name() == "headless" or $Survey.has_node("Homestead"):
+		return
+	var garden = preload("res://levels/act_i/sunlit_hollow/homestead.gd").new()
+	garden.name = "Homestead"
+	$Survey.add_child(garden)
+	garden.build(self)
+
 func _build_runner() -> void:
 	adaptive_actor = ADAPTIVE_ACTOR.new()
 	adaptive_actor.name = "AdaptiveActor"
@@ -277,6 +329,8 @@ func _build_runner() -> void:
 	runner.visible = false
 
 func _start_ride() -> void:
+	# Replay can be the first time the player needs the family house.
+	_ensure_homestead()
 	_request.hide()
 	_alternate_button.hide()
 	_restart.hide()
@@ -350,7 +404,7 @@ func _change_phase(next: StringName) -> void:
 
 ## Advance the story clock; automatic=false permits repeatable review drives.
 func advance(seconds: float) -> void:
-	if _is_paused() or seconds <= 0:
+	if _preparing_bank or _read_problem or _is_paused() or seconds <= 0:
 		return
 	var remaining := seconds
 	while remaining > 0.00001:
@@ -382,9 +436,15 @@ func advance(seconds: float) -> void:
 				_overlay.hide()
 				meeting.begin()
 			continue
+		if phase == &"hollow":
+			hollow.advance(step)
+			continue
 		if phase in [&"meeting", &"card"]:
-			meeting.advance(step)
-			if meeting.finished and phase != &"card":
+			meeting.advance(step, continue_story)
+			if meeting.finished and phase == &"meeting" and meeting.phase == &"clearing":
+				_change_phase(&"hollow")
+				hollow.begin()
+			elif meeting.finished and phase != &"card":
 				_change_phase(&"card")
 			continue
 		if phase == &"ride":
@@ -450,8 +510,50 @@ func advance(seconds: float) -> void:
 			_refresh_context()
 			_update_focus(step, pos, moving)
 
+# Atlas owns the opaque clouds and the draw count. Hold the ride at its
+# current pose while a temporary lens submits the first-clover meshes.
+var _preparing_bank := false
+var _bank_eye: Camera3D
+
+func prepare_covered_bank(part: int) -> bool:
+	if _leaving or _read_problem or not is_inside_tree() or _is_paused() \
+			or phase != &"ride" or not is_instance_valid(ride) or bank.is_miniature:
+		return false
+	if part != 0 and not _preparing_bank:
+		return false
+	match part:
+		0:
+			_preparing_bank = true
+			bank.prepare_study()
+		1:
+			bank.prepare_slope()
+		2:
+			if not is_instance_valid(bank.study) or is_instance_valid(_bank_eye):
+				return false
+			_bank_eye = Camera3D.new()
+			_bank_eye.name = "CoveredBankEye"
+			_bank_eye.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			add_child(_bank_eye)
+			bank.draw_covered_study(_bank_eye)
+		_:
+			return false
+	return true
+
+func finish_covered_bank() -> void:
+	if not _preparing_bank:
+		return
+	_preparing_bank = false
+	if is_instance_valid(bank) and not bank.is_miniature and is_instance_valid(bank.study):
+		bank.study.hide()
+	if is_instance_valid(_bank_eye):
+		if is_inside_tree() and not _leaving:
+			_ensure_phase_camera()
+		_bank_eye.free()
+		_bank_eye = null
+
 # Keep the woodland local to the trail and share the opening actor.
 var _woodland
+var _slip := preload("res://levels/act_i/sunlit_hollow/slip.gd").new()
 var _slope_light: Environment
 var _before_slope: Environment
 
@@ -493,6 +595,9 @@ func _update_woodland(delta: float) -> void:
 	elif _woodland and _woodland.building:
 		_woodland.next_batch.emit()
 	if _woodland and not _woodland.building:
+		if not _leaving and not _is_paused() and not bank.is_miniature \
+				and is_instance_valid(bank._bank_ground) and not _slip.complete:
+			_slip.prepare_next(_woodland)
 		_woodland.set_backdrop(in_trail or home_view, in_trail)
 		if phase == &"porch":
 			_woodland.park.approach_door(phase_time)
@@ -512,6 +617,8 @@ func _update_woodland(delta: float) -> void:
 			_woodland.park.advance(delta)
 
 func _process(delta: float) -> void:
+	if _preparing_bank:
+		return
 	if (OS.has_feature("mobile") or "--mobile-menu" in OS.get_cmdline_user_args()):
 		if phase == &"wait":
 			_request.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -547,7 +654,7 @@ func _ensure_phase_camera() -> void:
 			expected = sequence_camera
 		&"small":
 			expected = gameplay_camera
-		&"meeting", &"card":
+		&"meeting", &"card", &"hollow":
 			return
 		&"photo":
 			expected = photo_camera
@@ -826,7 +933,7 @@ func _start_bank() -> void:
 	_set_mini_world(true)
 	bank.begin()
 	if _woodland and not _woodland.building:
-		load(_woodland.dir+"slip.gd").new().build(_woodland)
+		_slip.build(_woodland)
 	bank.update_camera(sequence_camera)
 	sequence_camera.make_current()
 
@@ -914,6 +1021,16 @@ func set_player_position(pos: Vector3) -> void:
 		adaptive_actor.player.refresh_camera_target()
 
 func replay() -> void:
+	if _read_problem:
+		return
+	finish_covered_bank()
+	if is_in_group(&"world_time_level"):
+		remove_from_group(&"world_time_level")
+	trip.disable()
+	hollow.reset()
+	var clock := get_node_or_null("/root/WorldClock")
+	if clock:
+		clock.set_presentation_time(10.5)
 	_overlay.show()
 	_set_mini_world(false)
 	bank.reset()
@@ -971,7 +1088,7 @@ func _update_stage() -> void:
 		cam.look_at(p + Vector3.UP * 0.8)
 		cam.make_current()
 		return
-	if phase in [&"ride", &"home_complete", &"porch", &"departed", &"log_climb", &"bank", &"small", &"meeting", &"card"]:
+	if phase in [&"ride", &"home_complete", &"porch", &"departed", &"log_climb", &"bank", &"small", &"meeting", &"card", &"hollow"]:
 		return
 	stage.animate(elapsed, phase, request_count, phase_time, elapsed - _last_request)
 	score.update_stage(phase, phase_time, stage.truck.position, stage.trolley.position)
