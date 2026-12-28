@@ -2,13 +2,12 @@ extends Node3D
 ## A continuation of the clearing. All marks are in ClearingPerformers space.
 ## The meeting owns the actors and the clock. No second animation player or timers.
 
-const SEAT := Vector3(2.4, -0.12, 0.0)
 const PICKUP := Vector3(2.396, -0.025, -0.347)
 const OFFER := Vector3(0.79, 0.014, -0.11)
 const WATCH := Vector3(2.67, 0.079, -0.57)
 const WEB := Vector3(1.72, 0.585, -0.48)
 const FRIEND := Vector3(0.08, 0.589, 0.15)
-const HOLD := Vector3(0.15, 0.014, 0.0)
+const LUG := Vector3(0.313, 0.016, 0.0)
 const CUP := Vector3(0.23, 0.025, 0.0)
 const REED_LINKS := 7
 
@@ -20,14 +19,13 @@ var _dipper: Node3D
 var _water: Node3D
 var _sprout: Node3D
 var _carving: Node3D
-var _lining: Node3D
 var _gleam: Node3D
 var _reed: Node3D
 var _links: Array[Node3D] = []
 var _pip_start: Transform3D
 var _tool_start: Transform3D
 var _water_start: Transform3D
-var _mouth_start: Vector3
+var _pip_face_start: Dictionary
 var _bone_start: Array[Transform3D] = []
 var _tear_visible := false
 var _expression := ""
@@ -59,9 +57,6 @@ func setup(meeting: Node) -> void:
 	_carving = Node3D.new()
 	add_child(_carving)
 	_carve_cup()
-	_lining = Node3D.new()
-	add_child(_lining)
-	_meeting._ball(_lining, Vector3(0, 16.2, 0), Vector3(25.6, 17.8, 25.6), Color("d69235"))
 	_reed = Node3D.new()
 	add_child(_reed)
 	for i in REED_LINKS:
@@ -145,8 +140,7 @@ func _remember() -> void:
 	_expression = _meeting._expression
 	if is_instance_valid(_meeting._tear):
 		_tear_visible = _meeting._tear.visible
-	if is_instance_valid(_meeting._pip_mouth):
-		_mouth_start = _meeting._pip_mouth.scale
+	_pip_face_start = _meeting._pip_controls.face_weights()
 	if _rig:
 		for i in _rig.get_bone_count():
 			_bone_start.append(_rig.get_bone_pose(i))
@@ -161,8 +155,7 @@ func reset() -> void:
 	_pip.transform = _pip_start
 	_dipper.transform = _tool_start
 	_water.transform = _water_start
-	if is_instance_valid(_meeting._pip_mouth):
-		_meeting._pip_mouth.scale = _mouth_start
+	_meeting._pip_controls.face(_pip_face_start if _meeting.phase != &"idle" else {})
 	if is_instance_valid(_meeting._tear):
 		_meeting._tear.visible = _tear_visible and _meeting.phase != &"idle"
 	for i in _bone_start.size():
@@ -239,7 +232,7 @@ func advance(delta: float, phase: StringName, phase_time: float, aim: Vector3,
 	var bob := (0.012 * sin(_clock * 3.7) + 0.005 * sin(_clock * 5.3)) * lift
 	var flutter := sin(_clock * 32.0 + 0.7 * sin(_clock * 2.4))
 	var prompting := _beat(fposmod(_clock, 8.9), 5.9, 6.7, 7.8) * crossing * (1.0 - fly)
-	var pose := SEAT.lerp(PICKUP, pickup)
+	var pose: Vector3 = _meeting.PIP_SEAT.lerp(PICKUP, pickup)
 	pose += Vector3(0.0, 0.194, -0.016) * lift
 	pose.y -= 0.035 * touch
 	pose = pose.lerp(OFFER, crossing).lerp(WATCH, fly)
@@ -256,34 +249,35 @@ func advance(delta: float, phase: StringName, phase_time: float, aim: Vector3,
 		_beat(tending, 0.0, 0.49, 1.99) * (1.0 - question))
 	look_at_point = look_at_point.lerp(target.lerp(FRIEND, glance), fly)
 	var smile := crossing * (0.82 + 0.18 * settle) + 0.18 * bow + 0.24 * pleased
-	var holding := smoothstep(0.66, 0.77, tending)
-	var arm := Vector3(-0.091, -0.040, -0.117).lerp(Vector3(-0.112, -0.029, -0.105), lift)
-	arm = arm.lerp(Vector3(-0.106, -0.014, 0.111), present)
+	var transfer := smoothstep(0.39, 0.46, t) if phase == &"take" else _grip
+	if phase == &"return":
+		transfer = 1.0 - smoothstep(0.98, 1.05, t)
+	# Start with the same grasp and palm direction as the seated meeting.
+	var arm: Vector3 = _pip.basis * _meeting.SEATED_ARM
+	arm = arm.lerp(Vector3(-0.091, -0.040, -0.117), pickup)
+	arm = arm.lerp(Vector3(-0.112, -0.029, -0.105), lift)
+	arm = arm.lerp(Vector3(-0.108, -0.157, 0.150), present)
 	arm = arm.lerp(Vector3(-0.029, -0.107, 0.116), settle)
 	var hand := Vector3(0.745, 0.414, 0.099)
-	_lining.visible = _rig != null
 	if _rig:
 		_rig.reset_bone_poses()
+		_meeting._pip_sit(1.0 - air)
 		# The head leads the turn. The petals bank and the feet stream behind
 		# her, then swing forward a little as she brakes by Chibi's knees.
 		var body := 0.075 * present + 0.31 * glide + 0.085 * touch + 0.12 * bow - 0.11 * pleased
 		_meeting._pip_turn("body", Vector3.RIGHT, body)
 		_meeting._pip_turn("body", Vector3.BACK, -0.14 * glide + 0.05 * prompting)
-		var waist := _rig.find_bone("body")
-		_lining.transform = _props.global_transform.affine_inverse() * _rig.global_transform \
-			* _rig.get_bone_global_pose(waist) * _rig.get_bone_global_rest(waist).affine_inverse()
 		for side in ["_l", "_r"]:
 			var sign_side := 1.0 if side == "_l" else -1.0
 			var trail := 0.30 + 0.30 * sign_side + 0.23 * sin(_clock * 3.3 + sign_side)
 			trail += 0.66 * glide - 0.49 * _beat(tending, 2.81, 3.13, 3.37)
-			_meeting._pip_turn("leg" + side, Vector3.RIGHT, -1.3 * (1.0 - air)
-				+ air * trail)
+			_meeting._pip_turn("leg" + side, Vector3.RIGHT, air * trail)
 			_meeting._pip_turn("leg" + side, Vector3.BACK, sign_side * air * (0.11 + 0.16 * absf(glide)))
 			var beat := 0.34 + (0.32 + 0.12 * absf(glide)) * flutter
 			_meeting._pip_turn("wing" + side, Vector3.UP, sign_side * lerpf(
 				sin(_meeting.time * 3.0) * 0.05, beat + 0.05 * sign_side * glide, air))
 			_meeting._pip_turn("wing" + side, Vector3.BACK, sign_side * air * (0.20 + 0.22 * pleased))
-		var eye := pose + Vector3.UP * 0.64
+		var eye: Vector3 = pose + Vector3.UP * 0.64 * _meeting.CHIBI_CROWN
 		var direction := Basis(Vector3.UP, -_pip.rotation.y) * (look_at_point - eye)
 		var turn := atan2(-direction.x, -direction.z)
 		var tilt := atan2(-direction.y, Vector2(direction.x, direction.z).length())
@@ -298,33 +292,46 @@ func advance(delta: float, phase: StringName, phase_time: float, aim: Vector3,
 		_meeting._pip_turn("head", Vector3.BACK, -0.16 * (question + prompting) + 0.12 * glance)
 		var celebrate := pleased * (1.0 if satisfied else 0.54)
 		var welcome := maxf(maxf(celebrate, bow), maxf(question, 0.5 * prompting))
-		_hand("arm_r", Vector3(-0.122 + 0.21 * glide, -0.087, 0.018).lerp(
-			Vector3(-0.13, 0.037, 0.107), welcome), air)
-		hand = _hand("arm_l", arm.lerp(Vector3(0.049, -0.077 + 0.217 * celebrate, 0.124),
-			smoothstep(0.0, 0.17, fly)), smoothstep(0.23, 0.75, tending))
-	if is_instance_valid(_meeting._pip_mouth):
-		_meeting._pip_mouth.scale.x = lerpf(1.2, 0.79 + 0.42 * smile, pickup)
+		var free_arm := Vector3(-0.122 + 0.21 * glide, -0.087, 0.018).lerp(
+			Vector3(-0.13, 0.037, 0.107), welcome)
+		var free_direction: Vector3 = _props.global_basis * free_arm
+		_meeting._pip_controls.aim_arm("_r", free_direction, air)
+		arm = arm.lerp(Vector3(0.049, -0.077 + 0.217 * celebrate, 0.124),
+			smoothstep(0.0, 0.17, fly))
+		var palm: Vector3 = _meeting._pip_controls.aim_arm("_l", _props.global_basis * arm,
+			1.0, 0.84 * (1.0 - transfer))
+		hand = _props.to_local(palm)
+		var gaze := turn - turn_to * notice
+		var blink: float = _meeting._pip_controls.blink(_clock)
+		_meeting._pip_controls.face({
+			"Expr_Happy": 0.82 * clampf(smile, 0.0, 1.0) * (1.0 - question),
+			"Mouth_Smile": 0.18 * (1.0 - clampf(smile, 0.0, 1.0)) * (1.0 - question),
+			"Mouth_Pucker": 0.48 * question,
+			"Brow_Raise_R": 0.72 * question + 0.23 * prompting,
+			"Look_Left": minf(0.60 * maxf(gaze, 0.0), 1.0),
+			"Look_Right": minf(0.60 * maxf(-gaze, 0.0), 1.0),
+			"Look_Up": 0.42 * maxf(-tilt, 0.0),
+			"Look_Down": 0.42 * maxf(tilt, 0.0),
+			"Blink_L": blink, "Blink_R": blink,
+		})
 	var basis := Basis(Vector3.UP, lerpf(1.21 * lift, 0.23, present))
 	# Keep the full cup level as Pip inclines her head. The stem pivots
 	# around her palm and stays clear of the toe of Chibi's shoe.
 	var steady := 0.113 * bow if phase == &"decline" else 0.0
 	basis *= Basis(Vector3.BACK, -0.30 * touch + 0.10 * present + 0.14 * settle - steady)
 	basis *= Basis(Vector3.RIGHT, 0.43 * present)
-	var lug := HOLD.lerp(Vector3(0.313, 0.016, 0.0), present)
+	var lug: Vector3 = _meeting.DIPPER_HOLD.lerp(LUG, present)
 	lug.y -= 0.044 * sin(PI * present)
-	var tool := _tool_start.interpolate_with(Transform3D(basis, hand - basis * lug), holding)
+	var tool := Transform3D(basis, hand - basis * lug)
 	# Both palms overlap the shaft for a beat. Release before the first wing stroke.
 	var hold := Vector3(0.433, 0.368 + bob, 0.161)
-	var transfer := smoothstep(0.39, 0.46, t) if phase == &"take" else _grip
-	if phase == &"return":
-		transfer = 1.0 - smoothstep(0.98, 1.05, t)
 	tool = tool.interpolate_with(Transform3D(basis, hold), transfer)
 	_wrist = tool * Vector3(-0.190, -0.014, 0.0)
 	var grip_point := Vector3(0.30, 0.36 + (target.y - WEB.y) * 0.11 - pour * 0.012, 0.20)
 	_wrist = _wrist.lerp(grip_point, reach)
 	_extend(tool, target, reach, pour, present)
 	_look = smoothstep(0.04, 0.55, tending)
-	_attention = pose + Vector3.UP * 0.63
+	_attention = pose + Vector3.UP * 0.63 * _meeting.CHIBI_CROWN
 	var examine := _beat(tending, 2.42, 2.93, 3.39) + 0.23 * prompting
 	_attention = _attention.lerp(_dipper.transform * CUP, 0.63 * examine + 0.82 * _grip)
 	_lean = 0.08 * crossing * (1.0 - settle) + 0.16 * _grip
@@ -355,19 +362,6 @@ func _emote(expression: String) -> void:
 		_meeting._expression = expression
 		_meeting._face.set_expression(expression)
 
-
-## Pip has a single bone per arm. The mitten centre comes from the existing mesh,
-## in the same authoring units as the smile. Carry from the palm, never the root.
-func _hand(bone: String, direction: Vector3, weight: float) -> Vector3:
-	var index := _rig.find_bone(bone)
-	var mitten := Vector3(18.0 if bone == "arm_l" else -18.0, 29.5, 3.5)
-	var local := _rig.get_bone_global_rest(index).affine_inverse() * mitten
-	var pose := _rig.get_bone_global_pose(index)
-	var desired := _rig.global_basis.inverse() * _props.global_basis * direction
-	var swing := ShTwoBoneIK.quaternion_from_to(local, pose.basis.inverse() * desired)
-	_rig.set_bone_pose_rotation(index, _rig.get_bone_pose_rotation(index)
-		* Quaternion.IDENTITY.slerp(swing, weight))
-	return _props.to_local(_rig.to_global(_rig.get_bone_global_pose(index) * local))
 
 
 ## A flexible length of stem unfurls between the little handle and the cup.

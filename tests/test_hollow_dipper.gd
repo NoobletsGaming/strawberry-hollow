@@ -85,6 +85,11 @@ func _run() -> void:
 		"Continuation replaces only the development card")
 	scene.advance(3.8)
 	_check(story.phase == &"offer" and not story.armed, "Held input never volunteers Chibi")
+	var palm: Vector3 = scene.meeting._pip_controls.palm_world("_l")
+	var lug: Vector3 = scene.meeting._dipper.to_global(story.pip.LUG)
+	_check(palm.distance_to(lug) < 0.001, "Pip presents the dipper by the lug in her left palm")
+	_check(scene.meeting._pip_controls.face_weights().get("Expr_Happy", 0.0) > 0.5,
+		"Pip welcomes Chibi with her own smile")
 	_key(KEY_E, false)
 	scene.advance(0.3)
 	_check(not story.armed, "The gamepad must also be released")

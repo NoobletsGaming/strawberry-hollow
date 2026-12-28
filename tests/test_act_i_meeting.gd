@@ -30,13 +30,28 @@ func _run() -> void:
 	_check(meeting.phase == &"meeting" and not meeting.finished, "Meeting begins without input")
 	var props: Node3D = meeting.get("_props")
 	_check(props.visible and (meeting.get("_pip") as Node3D).visible, "Pip and the clearing props are visible")
+	var pip = meeting._pip_controls
+	_check(is_equal_approx(pip.skeleton.global_basis.get_scale().y * 60.0, 1.230315 * 0.8),
+		"Pip stands four fifths of playable Chibi's crown height")
 	meeting.advance(4.8)
+	var peek: Dictionary = pip.face_weights()
+	_check(peek.get("Expr_Sad", 0.0) > 0.5 and peek.get("Look_Right", 0.0) > 0.5,
+		"Pip notices Chibi with a worried look")
+	_check_grip(meeting, "peeking")
 	_check((scene.get("runner") as Node3D).global_position.distance_to(trail.mini_point(220, 55, 0)) < 0.01,
 		"Chibi reaches the seated mark")
-	meeting.advance(5.7)
+	meeting.advance(4.55)
+	_check(pip.face_weights().get("Expr_Surprised", 0.0) > 0.9, "The beetle surprises Pip")
+	meeting.advance(1.15)
+	var laugh: Dictionary = pip.face_weights()
+	_check(laugh.get("Expr_Happy", 0.0) > 0.9 and laugh.get("Blink_L", 0.0) > 0.9
+		and laugh.get("Blink_R", 0.0) > 0.9 and not laugh.has("Expr_Sad"), "Pip laughs with eyes shut")
+	_check_grip(meeting, "seated and laughing")
 	_check(not meeting.finished and not (meeting.get("_card").get("_root") as Control).visible,
 		"Card stays hidden through the laugh")
 	meeting.advance(4.0)
+	_check(pip.face_weights().get("Mouth_Smile", 0.0) > 0.8 and not pip.face_weights().has("Expr_Happy"),
+		"Pip's laugh settles into a smile")
 	var line: Label = meeting.get("_line")
 	_check(line.visible and line.text == "...but we don't have to face it alone.", "Closing line is shown exactly")
 	meeting.advance(4.5)
@@ -92,6 +107,7 @@ func _run() -> void:
 	root.push_input(touch_up, true)
 	_check(activations.size() == 1, "A fresh raw touch returns to Atlas once")
 	meeting.reset()
+	_check(pip.face_weights().is_empty(), "Replay clears Pip's expression")
 	_check(meeting.phase == &"idle" and not meeting.finished and not (card.get("_root") as Control).visible,
 		"Replay clears the card and meeting")
 	_check(not props.visible, "Replay hides the meeting performers")
@@ -103,3 +119,8 @@ func _run() -> void:
 		await process_frame
 	print("ACT_I_MEETING ", "PASS" if failures == 0 else "FAIL", " failures=", failures)
 	quit(0 if failures == 0 else 1)
+
+func _check_grip(meeting: Node, beat: String) -> void:
+	var grip: Vector3 = meeting._dipper.to_global(meeting.DIPPER_HOLD)
+	_check(grip.distance_to(meeting._pip_controls.palm_world("_l")) < 0.001,
+		"Pip holds the shaft in her posed palm while " + beat)
