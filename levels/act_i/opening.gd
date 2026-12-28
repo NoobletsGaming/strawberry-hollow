@@ -101,6 +101,7 @@ const STAGE := preload("res://features/act_opening/arrival_stage.gd")
 const ADAPTIVE_ACTOR := preload("res://features/act_opening/adaptive_actor.gd")
 const HOME := preload("res://features/act_opening/home_discovery.gd")
 const GEAR := preload("res://features/act_opening/gear.gd")
+const OUTFIT := preload("res://features/act_opening/chibi_outfit.gd")
 const QUIET := preload("res://features/act_opening/quiet_house.gd")
 const DEPARTURE := preload("res://features/act_opening/departure.gd")
 const FIELD_TRAIL := preload("res://features/act_opening/field_trail.gd")
@@ -1327,16 +1328,14 @@ func player_skeleton() -> Skeleton3D:
 	return skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
 
 func _configure_adaptive_appearance() -> void:
-	for part in runner.find_children("*", "MeshInstance3D", true, false):
-		var label := str(part.name).to_lower()
-		if ("eyewear" in label or "goggle" in label or "scarf" in label
-				or "sneaker" in label or "everyday soles" in label
-				or "everyday laces" in label
-				or "crossed lace" in label):
-			# The Adaptive dive gear can change wardrobe visibility on motion updates.
-			# Remove these meshes from rendering for the opening's entire visit.
-			part.layers = 0
-			part.hide()
+	var presenter := runner.get_node_or_null("AnimationPresenter") as ChibiAnimationPresenter
+	if presenter and presenter.dive_gear:
+		# Act I owns the native wardrobe visibility and never uses the dive set.
+		var eyewear: Array[Node] = []
+		presenter.dive_gear.use_wardrobe_eyewear(eyewear)
+		presenter.dive_gear.hide()
+	OUTFIT.hide_adventure_gear(runner)
+
 	_add_adaptive_slip_ons()
 
 func _add_adaptive_slip_ons() -> void:

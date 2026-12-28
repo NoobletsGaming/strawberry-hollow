@@ -41,6 +41,18 @@ var _wardrobe_eyewear: Array[Node] = []
 var _uses_wardrobe := false
 
 
+## The Rooftop model has a separate elastic band outside the eyewear group.
+## Stow it with the frames so it never overlaps the moving dive strap.
+func fit_to_chibi(model: Node3D) -> void:
+	fit_current_rig = true
+	var parts := model.find_children("eyewear | *", "MeshInstance3D", true, false)
+	var band := model.find_child("Soft lilac goggle band", true, false)
+	if band:
+		parts.append(band)
+	if not parts.is_empty():
+		use_wardrobe_eyewear(parts)
+
+
 func use_wardrobe_eyewear(parts: Array[Node]) -> void:
 	_uses_wardrobe = true
 	_wardrobe_eyewear = parts

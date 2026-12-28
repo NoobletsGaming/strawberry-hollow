@@ -10,6 +10,7 @@ var _pivot: Node3D
 var _rest: Transform3D
 var _start: Transform3D
 var _walking := false
+var _goggles_removed := false
 var _attachments: Array[Node3D] = []
 
 func begin(day: Node) -> void:
@@ -21,11 +22,14 @@ func begin(day: Node) -> void:
 	_start = _room.global_transform.affine_inverse() * _pivot.global_transform
 	_opening._disable_runner()
 	_walking = true
-	# The goggles stay on the hook until she is ready to go out.
-	for item in [_opening.gear._goggles, _opening.bank._carried_map]:
-		if is_instance_valid(item) and item.visible:
-			_attachments.append(item)
-			item.hide()
+	# Remove the native goggles while sleeping and return them on waking.
+	_goggles_removed = _opening.gear.goggles_worn
+	if _goggles_removed:
+		_opening.gear.set_goggles_visible(false)
+	var map: Node3D = _opening.bank._carried_map
+	if is_instance_valid(map) and map.visible:
+		_attachments.append(map)
+		map.hide()
 
 func act(dt: float, beat: StringName, t: float) -> void:
 	if not _walking:
@@ -76,6 +80,9 @@ func release(route: Node, wake: bool) -> void:
 		if is_instance_valid(item):
 			item.show()
 	_attachments.clear()
+	if _goggles_removed:
+		_opening.gear.set_goggles_visible(true)
+	_goggles_removed = false
 	_face.clear_control("Blink")
 	_face.clear_control("Happy")
 	_pivot.transform = _rest

@@ -6,7 +6,8 @@ const DURATION := 50.0
 const S := preload("res://features/act_opening/ride_shapes.gd")
 const R := preload("res://features/act_opening/ride_path.gd")
 const Sound := preload("res://features/act_opening/ride_sound.gd")
-const CHIBI := preload("res://assets/characters/chibi_runner.glb")
+const CHIBI := preload("res://features/character/chibi_visual.tscn")
+const SeatedChibi := preload("res://features/act_opening/seated_chibi.gd")
 const MUM := preload("res://assets/characters/wardrobe/jade.glb")
 const SIT := preload("res://assets/characters/animations/clips/Sitting_Idle.res")
 const DAD := preload("res://assets/characters/wardrobe/shaun.glb")
@@ -27,6 +28,7 @@ var _cab: Node3D
 var _boat: Node3D
 var _camera: Camera3D
 var _chibi: Node3D
+var _seated_chibi := SeatedChibi.new()
 var _mum: Node3D
 var _dad: Node3D
 var _sound: Node
@@ -112,33 +114,15 @@ func _actor(actor_name: String, scene: PackedScene, pos: Vector3, yaw: float, fa
 	var model := scene.instantiate() as Node3D
 	actor.add_child(model)
 	model.scale = Vector3.ONE * factor
-	if child:
-		for part in model.find_children("*", "MeshInstance3D", true, false):
-			var lower := str(part.name).to_lower()
-			if "sneaker" in lower or "crossed lace" in lower or "scarf" in lower or "eyewear" in lower:
-				part.hide()
 	var skeleton := model.find_children("*", "Skeleton3D", true, false)
+	var rig: Skeleton3D
 	if not skeleton.is_empty():
-		var rig := skeleton[0] as Skeleton3D
+		rig = skeleton[0] as Skeleton3D
 		_sit(rig)
-		if child:
-			_sock_feet(rig)
-
 		actor.set_meta("rig", rig)
+	if child:
+		_seated_chibi.setup(actor, model, rig)
 	return actor
-
-func _sock_feet(rig: Skeleton3D) -> void:
-	for side in ["_l", "_r"]:
-		var idx := rig.find_bone("foot" + side)
-		if idx < 0:
-			continue
-		var attachment := BoneAttachment3D.new()
-		rig.add_child(attachment)
-		attachment.bone_name = "foot" + side
-		var rest := rig.get_bone_global_rest(idx)
-		var sock := S.oval(attachment, Vector3.ZERO, Vector3(0.105, 0.078, 0.185), Color("#e8dfc9"))
-		sock.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + Vector3(0, -0.018, 0.038))
-		sock.scale = Vector3(0.105, 0.078, 0.185)
 
 func _sit(rig: Skeleton3D) -> void:
 	for track in SIT.get_track_count():
@@ -227,6 +211,8 @@ func _update_gesture() -> void:
 		strength = smoothstep(23.0, 25.0, elapsed) * (1.0 - smoothstep(30.0, 32.0, elapsed))
 	active_gesture = desired
 	gesture_strength = strength
+	var worry := smoothstep(6.5, 8.0, elapsed) * (1.0 - smoothstep(11.0, 13.0, elapsed))
+	_seated_chibi.update_face(strength * 0.72, worry * 0.55, elapsed)
 	var rig: Skeleton3D = _chibi.get_meta("rig", null)
 	if rig != null:
 		_sit(rig)
@@ -238,6 +224,7 @@ func _update_gesture() -> void:
 		_sit(mum_rig)
 		var turn := smoothstep(33.0, 35.0, elapsed) * (1.0 - smoothstep(38.0, 40.0, elapsed))
 		_pose(mum_rig, "head", Vector3.UP, turn * 0.9)
+
 
 func look_by(delta: Vector2) -> void:
 	_yaw = clampf(_yaw + delta.x, -PI, PI)

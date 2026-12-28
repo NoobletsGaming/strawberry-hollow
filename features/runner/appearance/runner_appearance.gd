@@ -2,6 +2,8 @@ extends RefCounted
 ## Builds the same visual parts for a preview or the production runner skeleton.
 
 const CATALOG_PATH := "res://config/wardrobe.json"
+## Custom wardrobe parts are bound to this fitting skeleton, not the playable rig.
+const FITTING_MODEL := "res://assets/hollow/wardrobe/portrait_rig.glb"
 const SLOTS := ["face", "hair", "top", "bottoms", "shoes", "eyewear", "scarf"]
 
 static var session_preset := ""

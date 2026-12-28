@@ -3,7 +3,8 @@ extends Node3D
 
 const S := preload("res://features/act_opening/ride_shapes.gd")
 const SOUND := preload("res://features/act_opening/lunch_sound.gd")
-const CHIBI := preload("res://assets/characters/chibi_runner.glb")
+const CHIBI := preload("res://features/character/chibi_visual.tscn")
+const SeatedChibi := preload("res://features/act_opening/seated_chibi.gd")
 const MUM := preload("res://assets/characters/wardrobe/jade.glb")
 const DAD := preload("res://assets/characters/wardrobe/shaun.glb")
 const SIT := preload("res://assets/characters/animations/clips/Sitting_Idle.res")
@@ -39,6 +40,7 @@ var attempt_count := 0
 var note_on_door := false
 var _opening: Node
 var _child: Node3D
+var _seated_chibi := SeatedChibi.new()
 var _mum: Node3D
 var _dad: Node3D
 var _rigs: Dictionary = {}
@@ -86,27 +88,13 @@ func _actor(label: String, scene: PackedScene, factor: float, child: bool) -> No
 	actor.add_child(model)
 	model.rotation.y = PI
 	model.scale = Vector3.ONE * factor
-	if child:
-		for part in model.find_children("*", "MeshInstance3D", true, false):
-			var label_lower := str(part.name).to_lower()
-			if "sneaker" in label_lower or "crossed lace" in label_lower or "scarf" in label_lower or "eyewear" in label_lower:
-				part.hide()
 	var rigs := model.find_children("*", "Skeleton3D", true, false)
+	var rig: Skeleton3D
 	if not rigs.is_empty():
-		var rig := rigs[0] as Skeleton3D
+		rig = rigs[0] as Skeleton3D
 		_rigs[actor] = rig
-		if child:
-			for side in ["_l", "_r"]:
-				var idx := rig.find_bone("foot" + side)
-				if idx < 0:
-					continue
-				var socket := BoneAttachment3D.new()
-				rig.add_child(socket)
-				socket.bone_name = "foot" + side
-				var sock := S.oval(socket, Vector3.ZERO, Vector3.ONE, Color("e8dfc9"))
-				var rest := rig.get_bone_global_rest(idx)
-				sock.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + Vector3(0, -0.018, 0.038))
-				sock.scale = Vector3(0.105, 0.078, 0.185)
+	if child:
+		_seated_chibi.setup(actor, model, rig)
 	return actor
 
 func _detail(parent: Node3D, kind: String, pos: Vector3) -> Node3D:
@@ -288,11 +276,13 @@ func _update() -> void:
 	_wrapper_fold.rotation.x = -0.95 * smoothstep(18.8, 20.5, t)
 	# Brief affectionate goodbye, with the child remaining in the hall.
 	var goodbye := smoothstep(29.4, 30.1, t) * (1.0 - smoothstep(30.7, 31.4, t))
+	_seated_chibi.update_face(maxf(joke * 0.85, goodbye * 0.55), attempt * 0.60, t)
 	_turn(_mum, "head", Vector3.RIGHT, -0.32 * goodbye)
 	_turn(_mum, "spine_02", Vector3.RIGHT, -0.22 * goodbye)
 	_aim(_mum, "hand_r", child_pos + Vector3(-0.1, 1.25, 0), goodbye * 0.55)
 	_aim(_dad, "hand_r", child_pos + Vector3(0, 1.25, 0), goodbye * 0.9)
 	_camera(t)
+
 
 func _path(points: Array, u: float) -> Vector3:
 	var total := 0.0
