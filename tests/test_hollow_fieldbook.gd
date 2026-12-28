@@ -3,7 +3,6 @@ extends "res://tests/sandboxed_test.gd"
 const CHART := preload("res://features/hollow/journal/path_home.gd")
 const VIEW := preload("res://ui/menu/journal/level_map_view.gd")
 const THUMB := preload("res://ui/menu/character/chibi_thumbnail.gd")
-const PICKER := preload("res://ui/menu/atlas/atlas_character_picker.gd")
 var faults := 0
 var record := {}
 
@@ -37,9 +36,12 @@ func _run() -> void:
 			record = CHART.appearance(who,{})
 			face.set_meta(THUMB.REQUEST,"obsolete")
 			view.set_local_marker_provider(_person)
-			var expected := PICKER.portrait(base)
-			_expect(expected != null and face.texture == expected and expected.get_width() > 0 \
-				and not face.has_meta(THUMB.REQUEST), "Missing or stale portrait " + base)
+			_expect(not record.look.has("portrait") and record.look.base == base
+				and face.get_meta(THUMB.REQUEST, "") == str([THUMB.VISUAL_SCENE.resource_path, THUMB.View.PORTRAIT]),
+				"Map marker did not request the shared Chibi portrait for " + who)
+			if DisplayServer.get_name() != "headless":
+				await RenderingServer.frame_post_draw
+				_expect(face.texture != null and face.texture.get_width() > 0, "Missing portrait for " + who)
 			_expect(view._local_marker_button.accessibility_name == base.capitalize(), "Incorrect name")
 			_expect(view.get_local_marker_map_position(&"local_player").is_equal_approx(Vector2(0.4,0.8)),
 				"Moving a portrait moved the feet")

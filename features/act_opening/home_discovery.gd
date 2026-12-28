@@ -6,8 +6,8 @@ const BOX := Vector3(0.81, 3.0, -1.68)
 const WINDOW := Vector3(4.2, 3.0, -2.0)
 const RETURN := Vector3(3.0, 0.0, -1.0)
 const BOX_SECONDS := 5.2
-const MUM := preload("res://assets/characters/wardrobe/jade.glb")
-const DAD := preload("res://assets/characters/wardrobe/shaun.glb")
+const MUM := preload("res://features/act_opening/family/mum.gd")
+const DAD := preload("res://features/act_opening/family/dad.gd")
 var revealed := false
 var window_seen := false
 var window_view := false
@@ -29,6 +29,8 @@ var box_scarf: Node3D
 var parents: Node3D
 var mum: Node3D
 var dad: Node3D
+var mother := MUM.new()
+var father := DAD.new()
 var _rigs: Dictionary = {}
 var _socks: Array[Node3D] = []
 var _sounds: Dictionary = {}
@@ -209,16 +211,37 @@ func _place_parents() -> void:
 	var t := maxf(entry_time, 0.0)
 	var a := smoothstep(0.0, 1.2, t)
 	var b := smoothstep(2.3, 5.0, t)
-	var pos := Vector3(3.4, 0, -2.5).lerp(Vector3(3.85, 0, -0.75), a)
-	pos = pos.lerp(Vector3(3.7, 0, -4.15), b)
-	_place_parent(mum, pos, Vector3(3.85, 0, -0.65) if b < 0.1 else Vector3(2.55, 0, -4.95))
-	_place_parent(dad, Vector3(3.4, 0, -2.5).lerp(Vector3(3.7, 0, -5.6), b),
-		Vector3(2.55, 0, -4.95))
-	var bend := smoothstep(0.9, 1.4, t) * (1.0 - smoothstep(2.1, 2.6, t))
-	_turn(mum, "spine_01", Vector3.RIGHT, 0.65 * bend)
-	_turn(mum, "head", Vector3.RIGHT, 0.35 * bend)
-	_aim(mum, "hand_r", loose_shoe.global_position + Vector3.UP * 0.08, bend)
+	var bend := smoothstep(0.8, 1.25, t) * (1.0 - smoothstep(2.1, 2.6, t))
 	loose_shoe.rotation.y = lerpf(0.85, 0.0, smoothstep(1.25, 2.1, t))
+	# Stop in front of the rack with the loose shoe under her right hand.
+	var start := Vector3(3.4, 0, -2.5)
+	var shoe_stop := Vector3(3.73, 0, -1.02)
+	var finish := Vector3(3.7, 0, -4.15)
+	var pos := start.lerp(shoe_stop, a).lerp(finish, b)
+	# The studio grip sits above the fingertips. Follow the turning instep.
+	var shoe_point := loose_shoe.to_global(Vector3(0, 0.17, -0.03))
+	var family_point := Vector3(2.55, 1.25, -4.95)
+	var turn := smoothstep(2.25, 2.95, t)
+	var yaw := lerp_angle(_yaw_toward(pos, loose_shoe.position + Vector3.RIGHT * 0.13),
+		_yaw_toward(pos, family_point), turn)
+	var travel := start.distance_to(shoe_stop) * a + shoe_stop.distance_to(finish) * b
+	var motion := clampf(4.0 * (a * (1.0 - a) + b * (1.0 - b)), 0.0, 1.0)
+	mother.place(pos, yaw, travel, motion, t, 0.0, bend)
+	mother.look(shoe_point.lerp(to_global(family_point), turn), 0.45)
+	# In a squat her elbow must pass in front of the raised knee.
+	mother.reach("r", shoe_point, bend, Vector3(-0.35, 0, 1.0))
+	var dad_start := Vector3(3.05, 0, -2.75)
+	var dad_finish := Vector3(3.7, 0, -5.6)
+	var dad_pos := dad_start.lerp(dad_finish, b)
+	var dad_yaw := lerp_angle(_yaw_toward(dad_start, loose_shoe.position),
+		_yaw_toward(dad_pos, family_point), smoothstep(2.0, 2.85, t))
+	father.place(dad_pos, dad_yaw, dad_start.distance_to(dad_finish) * b,
+		4.0 * b * (1.0 - b), t)
+	father.look(shoe_point.lerp(to_global(family_point), turn), 0.42)
+
+func _yaw_toward(pos: Vector3, target: Vector3) -> float:
+	var direction := target - pos
+	return atan2(direction.x, direction.z)
 
 func leave_for_lunch() -> void:
 	parents.visible = false
@@ -227,29 +250,8 @@ func _build_parents() -> void:
 	parents = Node3D.new()
 	parents.name = "FamilyAtHome"
 	add_child(parents)
-	mum = _parent_model(MUM, "Mum")
-	dad = _parent_model(DAD, "Dad")
-
-func _parent_model(scene: PackedScene, label: String) -> Node3D:
-	var actor := Node3D.new()
-	actor.name = label
-	parents.add_child(actor)
-	var model := scene.instantiate() as Node3D
-	actor.add_child(model)
-	model.rotation.y = PI
-	model.scale = Vector3.ONE * 2.0
-	var skeletons := model.find_children("*", "Skeleton3D", true, false)
-	if not skeletons.is_empty():
-		_rigs[actor] = skeletons[0]
-	return actor
-
-func _place_parent(actor: Node3D, pos: Vector3, target: Vector3) -> void:
-	actor.position = pos
-	var d := target - pos
-	actor.rotation.y = atan2(-d.x, -d.z)
-	var rig: Skeleton3D = _rigs.get(actor)
-	if rig:
-		rig.reset_bone_poses()
+	mum = mother.mount(parents)
+	dad = father.mount(parents)
 
 func _turn(actor: Node3D, bone: String, axis: Vector3, angle: float) -> void:
 	var rig: Skeleton3D = _rigs.get(actor)
@@ -299,7 +301,7 @@ func _build_shoes() -> void:
 	for i in 2:
 		var shoe := Node3D.new()
 		shoes.add_child(shoe)
-		shoe.position = Vector3(3.78 + i * 0.18, 0, -0.63)
+		shoe.position = Vector3(3.40 + i * 0.20, 0, -0.68)
 		_ball(shoe, Vector3(0, 0.028, 0), Vector3(0.16, 0.055, 0.30), Color("665343"))
 		_ball(shoe, Vector3(0, 0.069, -0.025), Vector3(0.15, 0.11, 0.25), Color("a77a58"))
 		_ball(shoe, Vector3(0, 0.087, 0.085), Vector3(0.095, 0.018, 0.095), Color("685343"))

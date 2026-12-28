@@ -18,6 +18,8 @@ const DESIGNER_PLACEMENT_SECTION := "designer_placement"
 const DESIGNER_PLACEMENT_FAVORITES_KEY := "favorites"
 const CONTROLLERS_SECTION := "controllers"
 const WARDROBE_CATALOG_PATH := "res://config/wardrobe.json"
+## Keep these selectors valid for existing saves and their adventure links.
+## New profiles use the shared Chibi regardless of their historical choices.
 const STOCK_CHIBI_IDS := ["chibi", "jade", "shaun"]
 const MAX_CUSTOM_CHIBI_NAME_LENGTH := 32
 const QUALITY_LABELS := ["Low", "Medium", "High", "Ultra"]

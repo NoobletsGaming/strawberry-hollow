@@ -207,11 +207,7 @@ func refresh_character_portrait() -> void:
 	var saved := Wardrobe.saved_character(id)
 	var base: String = saved.get("base", id if presets.has(id) else "chibi")
 	var label: String = saved.get("name", presets.get(base, {}).get("label", "Chibi"))
-	_character_art.texture = CharacterPicker.portrait(base)
-	if not saved.is_empty():
-		Thumbnail.load_into(_character_art, saved, true)
-	else:
-		_character_art.remove_meta(Thumbnail.REQUEST)
+	Thumbnail.load_into(_character_art, saved, true)
 	_portrait_label = label
 	_refresh_bedside()
 

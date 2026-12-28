@@ -150,7 +150,9 @@ func setup(player: Node3D) -> void:
 	if _original_mesh == null:
 		push_error("ChibiExpressionFace requires the original ArrayMesh face.")
 		return
-	_shared_bake_compatible = _is_shared_bake_compatible(rig_binder)
+	# The old baked overlays were made for the retired wardrobe meshes.
+	# The shared Chibi uses its native facial shapes through HeroFace.
+	_shared_bake_compatible = false
 	MeshBuilder.cache_surface_data_from_render_server(_original_mesh)
 	_original_surface_overrides.clear()
 	for surface_index in range(_original_mesh.get_surface_count()):
@@ -190,18 +192,6 @@ func setup(player: Node3D) -> void:
 
 func is_setup_complete() -> bool:
 	return _setup_complete
-
-
-func _is_shared_bake_compatible(rig_binder: ChibiRigBinder) -> bool:
-	if _original_mesh == null:
-		return false
-	var source_path := _original_mesh.resource_path
-	if _mouth_only_mode:
-		return source_path.begins_with("res://assets/characters/wardrobe/jade.glb::") \
-			or source_path.begins_with("res://assets/characters/wardrobe/shaun.glb::")
-	if rig_binder == null or rig_binder.appearance != null:
-		return false
-	return source_path.begins_with("res://assets/characters/chibi_runner.glb::")
 
 
 func show_pose(index: int) -> void:

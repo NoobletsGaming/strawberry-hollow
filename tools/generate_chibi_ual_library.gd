@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Retargets the selected UAL source clips onto Chibi's checked-in GLB skeleton.
+## Retargets selected UAL source clips onto the shared Rooftop Chibi skeleton.
 ## The source packs remain external. Run with --source-root <animations-folder>.
 
 const SELECTION_PATH := "res://assets/characters/animations/ual_selection.json"
@@ -8,11 +8,11 @@ const MANIFEST_PATH := "res://assets/characters/animations/ual_import_manifest.j
 const OUTPUT_DIR := "res://assets/characters/animations"
 const CLIP_DIR := "res://assets/characters/animations/clips"
 const LIBRARY_PATH := "res://assets/characters/animations/chibi_ual_library.tres"
-const TARGET_SCENE := "res://assets/characters/chibi_runner.glb"
+const TARGET_SCENE := "res://features/character/chibi_visual.tscn"
 const TARGET_SKELETON_PATH := "Armature/Skeleton3D"
 const TARGET_ANIMATION_ROOT := ".."
 const EXPECTED_CLIPS := 115
-const GENERATOR_VERSION := 1
+const GENERATOR_VERSION := 2
 const SOURCE_LICENSE := "CC0-1.0"
 const SOURCE_PUBLISHER := "Quaternius"
 
@@ -312,6 +312,9 @@ func _preserve_animation_library_resource_ids(library_path: String, existing_tex
 
 
 func _load_target_rig(selection: Dictionary) -> bool:
+	if String(selection.get("target_scene", "")) != TARGET_SCENE:
+		_fail("Selection target does not match the shared Chibi visual.")
+		return false
 	var packed := ResourceLoader.load(TARGET_SCENE) as PackedScene
 	if packed == null:
 		_fail("Could not load target scene: " + TARGET_SCENE)

@@ -551,8 +551,8 @@ func _verify_companion_map(map: LevelMapView, friend_name: String, spawn_pin: St
 	if DisplayServer.get_name() != "headless":
 		var local_face := local.get_node_or_null("Portrait") as TextureRect
 		var friend_face := friend.get_node_or_null("Portrait") as TextureRect
-		var portraits_ready := func() -> bool: return _distinct_portraits(local_face, friend_face)
-		_check(await _until(portraits_ready, 6000), "Both actual customized face textures render and are distinct")
+		var portraits_ready := func() -> bool: return _portraits_ready(local_face, friend_face)
+		_check(await _until(portraits_ready, 6000), "Both Chibi portraits render for the separate players")
 	var tooltip := map.find_child("MapWaypointTooltipLabel", true, false) as Label
 	if _mobile:
 		_press_gui(map, str(friend.name))
@@ -595,9 +595,9 @@ func _verify_companion_map(map: LevelMapView, friend_name: String, spawn_pin: St
 	return true
 
 
-func _distinct_portraits(local_face: TextureRect, friend_face: TextureRect) -> bool:
+func _portraits_ready(local_face: TextureRect, friend_face: TextureRect) -> bool:
 	return (is_instance_valid(local_face) and is_instance_valid(friend_face) and local_face.texture != null
-		and friend_face.texture != null and local_face.texture != friend_face.texture)
+		and friend_face.texture != null)
 
 
 func _companion_marker(map: LevelMapView) -> Button:

@@ -296,13 +296,15 @@ func goodbye(amount: float) -> void:
 	_rotate("handl", palm * Quaternion(Vector3.RIGHT, deg_to_rad(30.0)), weight)
 
 
-func reach(side: String, point: Vector3, amount: float) -> void:
+func reach(side: String, point: Vector3, amount: float, elbow_pole := Vector3.ZERO) -> void:
 	if amount <= 0.0:
 		return
 	var s := 1.0 if side == "l" else -1.0
 	var palm := _rest("hand"+side) * GRIP
+	if elbow_pole == Vector3.ZERO:
+		elbow_pole = Vector3(s * 0.64, -0.80, -0.45)
 	_solve("upperarm"+side, "forearm"+side, palm, skeleton.to_local(point),
-		Vector3(s * 0.64, -0.80, -0.45), clampf(amount, 0.0, 1.0), side)
+		elbow_pole, clampf(amount, 0.0, 1.0), side)
 
 
 # The left hand is fitted to the studio pen in two poses. The barrel

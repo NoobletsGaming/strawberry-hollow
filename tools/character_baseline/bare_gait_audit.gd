@@ -3,7 +3,7 @@ extends SceneTree
 
 const PRESENTER := preload("res://features/character/chibi_animation_presenter.gd")
 const SkinClearance := preload("res://tools/character_baseline/bare_skin_clearance.gd")
-const MODEL := preload("res://assets/characters/chibi_runner.glb")
+const MODEL := preload("res://features/character/chibi_visual.tscn")
 const UAL := preload("res://assets/characters/animations/chibi_ual_library.tres")
 const SAMPLES := 120
 const DIRECTIONS := ["Fwd", "Back", "Left", "Right", "FL", "FR", "BL", "BR"]

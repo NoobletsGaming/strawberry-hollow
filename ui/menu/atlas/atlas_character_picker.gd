@@ -10,7 +10,6 @@ const Thumbnail := preload("res://ui/menu/character/chibi_thumbnail.gd")
 const FONT := preload("res://ui/menu/berry_journal_font.tres")
 const EDIT_CRAYON := preload("res://ui/menu/art/atlas/edit-crayon.svg")
 const INK := Color("#62304b")
-const ART_DIRECTORY := "res://ui/menu/art/atlas/characters/"
 const PAPER := Color("#fff2df")
 const CARD_SIZE := Vector2(210, 305)
 
@@ -25,10 +24,6 @@ var _new_chibi_card: Button
 var _close: Button
 var _error_label: Label
 var _story_hint: Label
-
-
-static func portrait(id: String) -> Texture2D:
-	return load(ART_DIRECTORY + id + "-portrait.png") as Texture2D
 
 
 static func style(fill: Color, border: Color, radius: int, thickness: int) -> StyleBoxFlat:
@@ -91,8 +86,8 @@ func _ready() -> void:
 	# or a different destination keeps the ordinary character selection.
 	var postcard := get_node_or_null(^"../../Postcard")
 	if postcard and postcard.get("story_portraits") == true:
-		_label(panel, "Choose a portrait", Rect2(30, 8, 882, 52), 36)
-		_story_hint = _label(panel, "Each portrait has its own adventure. In Hollow, you play as Chibi.",
+		_label(panel, "Choose a Chibi", Rect2(30, 8, 882, 52), 36)
+		_story_hint = _label(panel, "Each Chibi keeps a separate adventure. In Hollow, you play as Chibi.",
 			Rect2(30, 59, 882, 36), 25)
 		_story_hint.name = "StoryHint"
 	else:
@@ -141,7 +136,8 @@ func _ready() -> void:
 	panel.add_child(_card_scroll)
 	_card_strip = HBoxContainer.new()
 	_card_strip.name = "CharacterCards"
-	_card_strip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_card_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card_strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	_card_strip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_card_strip.add_theme_constant_override("separation", 14)
 	_card_scroll.add_child(_card_strip)
@@ -149,8 +145,13 @@ func _ready() -> void:
 	_card_scroll.get_h_scroll_bar().value_changed.connect(_on_card_scroll_value_changed)
 
 	var presets: Dictionary = Wardrobe.load_catalog().get("presets", {})
+	var identity := get_node_or_null("/root/AdventureIdentity")
+	var selected := Wardrobe.selected_preset()
 	for id: String in presets:
-		_add_preset_card(id, presets[id].get("label", id.capitalize()))
+		# Keep existing adventures available without offering old presets to new players.
+		var existing: bool = identity != null and identity.has_method("has_character") and identity.call("has_character", id)
+		if id == "chibi" or id == selected or existing:
+			_add_preset_card(id, presets[id].get("label", id.capitalize()))
 	for record in _custom_records:
 		_add_custom_card(record)
 	_add_new_chibi_card()
@@ -192,8 +193,8 @@ func get_character_edit_button(id: String) -> Button:
 func _add_preset_card(id: String, caption: String) -> void:
 	var card := _make_character_card(id, caption, Wardrobe.selected_preset() == id, false)
 	var art := _add_card_art(card)
-	art.texture = load(ART_DIRECTORY + id + "-standing.png") as Texture2D
 	_card_strip.add_child(card)
+	Thumbnail.load_into(art, {}, false)
 	_register_card(card, id, false)
 
 
@@ -210,7 +211,6 @@ func _add_custom_card(record: Dictionary) -> void:
 	var card := _make_character_card(id, caption, Wardrobe.selected_preset() == id, true)
 	card_root.add_child(card)
 	var art := _add_card_art(card)
-	art.texture = load(ART_DIRECTORY + str(record["base"]) + "-standing.png") as Texture2D
 	var edit := _make_edit_button(id, caption)
 	card_root.add_child(edit)
 	_card_strip.add_child(card_root)

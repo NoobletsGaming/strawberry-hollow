@@ -37,6 +37,8 @@ func _run() -> void:
 	check(identity.select_character("rosie"), "Create Rosie")
 	var rosie := identity.chibi_id()
 	var home := identity.home_adventure_id()
+	check(identity.has_character("rosie") and not identity.has_character("jade")
+		and identity.is_selected("rosie"), "Listing characters leaves selection and homes intact")
 	check(WorldFormat.is_canonical_uuid(rosie) and WorldFormat.is_canonical_uuid(home) and rosie != home,
 		"Chibi and home IDs are distinct UUIDs")
 	check(identity.select_character("clover"), "Create Clover")
@@ -55,6 +57,8 @@ func _run() -> void:
 	identity = Identity.new()
 	scope = SaveScope.new(ROOT)
 	scope.register(identity._participant)
+	check(identity.has_character("clover") and identity.has_character("rosie")
+		and not identity.has_character("jade"), "Only existing homes are offered on restart")
 	check(identity.select_character("rosie") and identity.chibi_id() == rosie and identity.adventure_id() == home,
 		"Identity survives reopening")
 	var worlds := SaveHubScriptFixture.new()

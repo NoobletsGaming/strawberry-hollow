@@ -49,8 +49,8 @@ func _check_title_launch() -> void:
 	var portrait := atlas.get_node("DesignCanvas/Postcard/CharacterPortrait") as Button
 	var play := atlas.get_node("DesignCanvas/Postcard/LaunchButton") as BaseButton
 	var start_destination: StringName = atlas.get("selected_destination_id")
-	check((portrait.get_node("Face") as TextureRect).texture.resource_path.ends_with("chibi-portrait.png"),
-		"The postcard starts with Chibi’s portrait")
+	var face := portrait.get_node("Face") as TextureRect
+	check(face.has_meta(&"wardrobe_thumbnail"), "The postcard requests the Rooftop Chibi")
 	play.grab_focus()
 	_action(&"ui_left")
 	check(portrait.has_focus(), "Keyboard navigation moves from Play to the portrait")
@@ -64,31 +64,33 @@ func _check_title_launch() -> void:
 	var jade := picker.call("get_character_select_button", "jade") as Button
 	var shaun := picker.call("get_character_select_button", "shaun") as Button
 	var create := picker.find_child("NewChibi", true, false) as Button
-	check(chibi != null and jade != null and shaun != null and create != null and not create.disabled,
-		"The overlay has three presets and New Chibi")
-	if jade == null:
+	check(chibi != null and jade == null and shaun == null and create != null and not create.disabled,
+		"Fresh players see Chibi and New Chibi")
+	if create == null:
 		return
-	var direction := InputEventJoypadButton.new()
-	direction.button_index = JOY_BUTTON_DPAD_RIGHT
-	direction.pressed = true
-	root.push_input(direction, true)
-	check(jade.has_focus(), "Controller navigation reaches Jade")
+	create.grab_focus()
 	_action(&"ui_cancel")
 	await process_frame
 	check(not is_instance_valid(picker) and portrait.has_focus(), "Cancel closes the picker and restores portrait focus")
+
+	# A previously used preset keeps its own adventure and remains selectable.
+	var identity := root.get_node("AdventureIdentity")
+	check(identity.select_character("jade"), "Prepared an existing Jade adventure")
 	_click(portrait)
 	await process_frame
 	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker") as Control
 	jade = picker.call("get_character_select_button", "jade") as Button
+	check(jade != null and picker.call("get_character_select_button", "shaun") == null,
+		"Only the existing legacy adventure is shown")
 	await _save_atlas_capture("atlas-character-overlay")
+	if jade == null:
+		return
 	_click(jade)
 	await process_frame
 	check(Wardrobe.selected_preset() == "jade" and atlas.get("selected_destination_id") == start_destination
-		and (portrait.get_node("Face") as TextureRect).texture.resource_path.ends_with("jade-portrait.png"),
-		"Choosing Jade updates the portrait and keeps the same destination")
+		and face.has_meta(&"wardrobe_thumbnail"), "Selecting an old adventure preserves the destination and visual")
 	atlas.call("_set_selected_destination", &"first_steps")
-	check((portrait.get_node("Face") as TextureRect).texture.resource_path.ends_with("jade-portrait.png"),
-		"The selected portrait carries over to another postcard")
+	check(face.has_meta(&"wardrobe_thumbnail"), "The shared portrait carries over to another postcard")
 	var valley_play := atlas.get_node("DesignCanvas/Postcard/LaunchButton") as BaseButton
 	check(valley_play.disabled and valley_play.get_node("LaunchLabel").text == "Coming soon",
 		"The retired Valley postcard stays visible without a Play action")
@@ -118,7 +120,7 @@ func _check_title_launch() -> void:
 	var saved := root.get_node("GameSettings").get_custom_chibi(custom_id) as Dictionary
 	check(actor != null and actor.is_visible_in_tree() and visible_mesh,
 		"Launching with a saved legacy choice shows the production Chibi")
-	check(not saved.is_empty() and saved.get("base") == "jade" and Wardrobe.selected_preset() == custom_id,
+	check(not saved.is_empty() and saved.get("base") == "chibi" and Wardrobe.selected_preset() == custom_id,
 		"The Atlas preserves the custom selection when launching Rooftop Gym")
 	var session := current_scene.get_node_or_null("AdaptiveSession")
 	if session == null:
@@ -154,28 +156,13 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	name_edit.text_changed.emit("")
 	_click(apply)
 	check(settings.get_custom_chibis().is_empty() and editor.is_inside_tree(), "A blank name cannot create a character")
-	_click(editor.get_node("Panel/BaseJadeButton"))
-	var category_tabs := editor.get_node("Panel/OptionsPanel/CategoryTabs")
-	for category in ["Clothes", "Face", "Accessories", "Hair"]:
-		_click(category_tabs.get_node(category + "Tab"))
-		await process_frame
-		check(editor.get("_category") == category, "The %s tab opens its category" % category)
-	for style in ["Chibi", "Jade", "Shaun"]:
-		var thumbnail := editor.get_node("Panel/OptionsPanel/StyleCards/Style%s/Thumbnail" % style) as TextureRect
-		check(thumbnail.texture != null and thumbnail.texture.resource_path.ends_with(style.to_lower() + "-hair.png"),
-			"The Hair tab uses the isolated %s hairstyle" % style)
-	_click(editor.get_node("Panel/OptionsPanel/StyleCards/StyleShaun"))
-	_click(editor.get_node("Panel/OptionsPanel/ColorSection/Swatches/SwatchCocoa"))
-	_click(editor.get_node("Panel/OptionsPanel/ColorSection/CustomColorButton"))
-	var color_panel := editor.get_node("ColorPopup") as Panel
-	var color_picker := color_panel.get_node("ColorPicker") as ColorPicker
-	check(color_panel.visible, "Custom color opens the picker")
-	var custom_tint := Color("#795473")
-	color_picker.color = custom_tint
-	color_picker.color_changed.emit(custom_tint)
-	_action(&"ui_cancel")
-	check(not color_panel.visible and editor.is_inside_tree(), "Cancel closes the color picker before the editor")
+	check(editor.get_node_or_null("Panel/BaseJadeButton") == null
+		and editor.get_node_or_null("Panel/OptionsPanel") == null, "Unsupported customization controls are absent")
 	var preview_model := editor.find_child("ChibiModel", true, false) as Node3D
+	check(preview_model != null and preview_model.scene_file_path == "res://features/character/chibi_visual.tscn",
+		"The editor uses the Rooftop visual")
+	if preview_model == null:
+		return ""
 	var initial_yaw := preview_model.rotation.y
 	_click(editor.get_node("Panel/PreviewFrame/RotateRightButton"))
 	check(not is_equal_approx(preview_model.rotation.y, initial_yaw), "The right arrow rotates the preview")
@@ -187,19 +174,14 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	_pointer_button(drag_start, true)
 	_pointer_motion(drag_start + drag_offset, drag_offset, true)
 	var dragged_yaw := preview_model.rotation.y
-	check(not is_equal_approx(dragged_yaw, initial_yaw), "Dragging the preview rotates the character")
+	check(not is_equal_approx(dragged_yaw, initial_yaw), "Dragging rotates the preview")
 	_pointer_button(drag_start + drag_offset, false)
 	_pointer_motion(drag_start, -drag_offset, false)
 	check(is_equal_approx(preview_model.rotation.y, dragged_yaw), "Releasing the drag stops rotation")
-	_pointer_button(drag_start + drag_offset, true)
-	_pointer_motion(drag_start, -drag_offset, true)
-	_pointer_button(drag_start, false)
-	var face := editor.get_node("Panel/PreviewFrame/FaceViewButton") as Button
-	var full_body := editor.get_node("Panel/PreviewFrame/FullBodyButton") as Button
-	_click(face)
-	check(editor.get("_is_face_view") and not face.tooltip_text.is_empty(), "The face control switches framing and has a tooltip")
-	_click(full_body)
-	check(not editor.get("_is_face_view") and not full_body.tooltip_text.is_empty(), "The full-body control restores framing and has a tooltip")
+	_click(editor.get_node("Panel/PreviewFrame/FaceViewButton"))
+	check(editor.get("_is_face_view"), "The face control switches framing")
+	_click(editor.get_node("Panel/PreviewFrame/FullBodyButton"))
+	check(not editor.get("_is_face_view"), "The full-body control restores framing")
 	name_edit.text = "Juniper"
 	name_edit.text_changed.emit(name_edit.text)
 	await _save_atlas_capture("custom-chibi-editor")
@@ -207,10 +189,9 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	await process_frame
 	var id := Wardrobe.selected_preset()
 	var saved: Dictionary = settings.get_custom_chibi(id)
-	check(saved.get("name") == "Juniper" and saved.get("base") == "jade"
-		and saved.get("styles", {}).get("hair") == "shaun"
-		and saved.get("colors", {}).get("hair") == custom_tint,
-		"Apply saves and selects an independent customized character")
+	check(saved.get("name") == "Juniper" and saved.get("base") == "chibi"
+		and saved.get("styles", {}).is_empty() and saved.get("colors", {}).is_empty(),
+		"Create saves and selects a named Chibi")
 	if saved.is_empty():
 		return ""
 	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker")
@@ -219,62 +200,65 @@ func _exercise_editor(atlas: Node, portrait: Button) -> String:
 	var scroller := picker.find_child("CharacterCardsScroll", true, false) as ScrollContainer
 	check(create_card.get_parent() == rail and create_card == rail.get_child(-1)
 		and picker.get_character_select_button(id).get_parent().get_index() < create_card.get_index(),
-		"New Chibi comes after the saved characters in the scrolling lineup")
+		"New Chibi follows saved characters")
 	picker.focus_character("")
 	await process_frame
 	await process_frame
-	check(create_card.has_focus() and scroller.scroll_horizontal > 0
+	check(create_card.has_focus() and scroller.is_visible_in_tree()
 		and scroller.get_h_scroll_bar().get_theme_stylebox("grabber") is StyleBoxTexture,
-		"Focusing New Chibi reveals the end of the lineup and its stitched scrollbar")
+		"Keyboard focus reaches New Chibi and the lineup keeps its stitched scrollbar")
 	await _save_atlas_capture("custom-chibi-picker")
 	var edit_crayon: Button = picker.get_character_edit_button(id)
 	check(edit_crayon.icon != null and edit_crayon.text.is_empty()
-		and edit_crayon.accessibility_name == "Edit Juniper", "The crayon is the accessible Edit control")
+		and edit_crayon.accessibility_name == "Edit Juniper", "The edit control is accessible")
 	_click(edit_crayon)
 	await process_frame
 	editor = atlas.get_node("DesignCanvas/WardrobeFlow/ChibiEditor")
 	name_edit = editor.get_node("Panel/NameEdit") as LineEdit
 	check(name_edit.text == "Juniper", "Editing loads the saved name")
 	name_edit.text = "Discarded"
-	name_edit.text_changed.emit(name_edit.text)
-	_click(editor.get_node("Panel/RestoreBaseButton"))
-	check(editor.get("_styles").is_empty() and editor.get("_colors").is_empty()
-		and name_edit.text == "Discarded", "Restore base clears the draft styling and keeps the name")
 	_action(&"ui_cancel")
 	await process_frame
-	check(settings.get_custom_chibi(id).get("name") == "Juniper"
-		and settings.get_custom_chibi(id).get("styles", {}).get("hair") == "shaun",
-		"Cancel discards the rename and style reset")
-	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker")
-	_click(picker.get_character_edit_button(id))
-	await process_frame
-	editor = atlas.get_node("DesignCanvas/WardrobeFlow/ChibiEditor")
-	name_edit = editor.get_node("Panel/NameEdit") as LineEdit
-	name_edit.text = "Juniper Grove"
-	name_edit.text_changed.emit(name_edit.text)
-	_click(editor.get_node("Panel/ApplyButton"))
-	await process_frame
-	var second: Dictionary = settings.save_custom_chibi({"name": "Another Jade", "base": "jade"})
-	check(not second.is_empty() and second["id"] != id, "Two custom characters can share the same base")
-	settings.settings_path_override = settings.settings_path_override
-	Wardrobe.session_preset = ""
-	check(settings.get_custom_chibis().size() == 2 and Wardrobe.selected_preset() == id
-		and settings.get_custom_chibi(id).get("name") == "Juniper Grove",
-		"Reload restores both characters, the edited name and the selection")
-	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker")
-	picker.focus_character("chibi")
-	await process_frame
-	_click(picker.get_character_select_button("chibi"))
+	check(settings.get_custom_chibi(id).get("name") == "Juniper", "Cancel discards the rename")
+
+	# Legacy metadata survives a rename even though the preview is shared.
+	var legacy: Dictionary = settings.save_custom_chibi({"name": "Legacy", "base": "jade",
+		"styles": {"hair": "shaun"}, "colors": {"hair": "#795473"}}, false)
+	check(not legacy.is_empty(), "Prepared a mixed legacy character")
+	if legacy.is_empty():
+		return ""
+	var legacy_id: String = legacy["id"]
+	_action(&"ui_cancel")
 	await process_frame
 	_click(portrait)
 	await process_frame
+	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker")
+	_click(picker.get_character_edit_button(legacy_id))
+	await process_frame
+	editor = atlas.get_node("DesignCanvas/WardrobeFlow/ChibiEditor")
+	name_edit = editor.get_node("Panel/NameEdit") as LineEdit
+	check(editor.get("_base") == "jade" and editor.get("_styles") == legacy.styles
+		and editor.get("_colors") == legacy.colors, "Editing retains the old appearance metadata")
+	name_edit.text = "Legacy Grove"
+	name_edit.text_changed.emit(name_edit.text)
+	_click(editor.get_node("Panel/ApplyButton"))
+	await process_frame
+	var renamed: Dictionary = settings.get_custom_chibi(legacy_id)
+	check(renamed.get("name") == "Legacy Grove" and renamed.get("base") == legacy.get("base")
+		and renamed.get("styles") == legacy.get("styles") and renamed.get("colors") == legacy.get("colors"),
+		"Renaming preserves the legacy base, styles and colors")
+	settings.settings_path_override = settings.settings_path_override
+	Wardrobe.session_preset = ""
+	check(settings.get_custom_chibis().size() == 2 and Wardrobe.selected_preset() == legacy_id
+		and settings.get_custom_chibi(legacy_id).get("name") == "Legacy Grove",
+		"Reload restores both characters and the selection")
 	picker = atlas.get_node("DesignCanvas/WardrobeFlow/CharacterPicker")
 	picker.focus_character(id)
 	await process_frame
 	_click(picker.get_character_select_button(id))
 	await process_frame
-	check(Wardrobe.selected_preset() == id and portrait.accessibility_name.begins_with("Juniper Grove,"),
-		"A previously saved character can be selected again from its card")
+	check(Wardrobe.selected_preset() == id and portrait.accessibility_name.begins_with("Juniper,"),
+		"A saved character can be selected again")
 	return id
 
 

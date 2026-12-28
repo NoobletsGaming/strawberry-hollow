@@ -1,9 +1,4 @@
 {
-  "bundles": {
-	"chibi": "res://assets/characters/wardrobe/chibi.glb",
-	"jade": "res://assets/characters/wardrobe/jade.glb",
-	"shaun": "res://assets/characters/wardrobe/shaun.glb"
-  },
   "presets": {
 	"chibi": {"label": "Chibi", "face": "chibi", "hair": "chibi", "top": "chibi", "bottoms": "chibi", "shoes": "chibi", "eyewear": "chibi", "scarf": "chibi"},
 	"jade": {"label": "Jade", "face": "jade", "hair": "jade", "top": "jade", "bottoms": "jade", "shoes": "jade", "eyewear": "jade", "scarf": "hidden"},

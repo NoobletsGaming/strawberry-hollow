@@ -1,4 +1,4 @@
-"""Export wardrobe parts in metres on the original Chibi skeleton.
+"""Historical offline export of wardrobe parts on the original Chibi skeleton.
 
 Open ChibiRunner.blend in background and run this script with -- --chibi,
 -- --jade or -- --shaun. Runtime animations come from the production runner.
@@ -12,6 +12,8 @@ import bpy
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from export_output_guard import checked_output_path, checked_output_root
 from build_fit import (
     DEFAULT_SOURCE_ROOT, PROJECT_ROOT, _apply_game_unit_scale, _compact_material_slots,
     _copy_mesh_object, _fit_native_mouth, _make_role_faces,
@@ -117,6 +119,11 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
     character = args.character
+    try:
+        destination = checked_output_root(args.output_dir, PROJECT_ROOT)
+        output_file = checked_output_path(destination / (character + ".glb"), destination, PROJECT_ROOT)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     source_root = resolve_source_root(args.source_root)
     rig = bpy.data.objects["Armature"]
     if character == "chibi":
@@ -142,10 +149,9 @@ def main():
     for obj in parts + [rig]:
         obj.select_set(True)
     bpy.context.view_layer.objects.active = rig
-    destination = args.output_dir.resolve()
     destination.mkdir(parents=True, exist_ok=True)
     result = bpy.ops.export_scene.gltf(
-        filepath=str(destination / (character + ".glb")), export_format="GLB",
+        filepath=str(output_file), export_format="GLB",
         use_selection=True, export_animations=False, export_skins=True,
         export_morph=True, export_morph_normal=False,
     )
