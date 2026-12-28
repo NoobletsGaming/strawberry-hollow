@@ -4,7 +4,9 @@
 
 From the gameplay camera, a creature should be easy to distinguish by its body silhouette, face, and pose. Use motion to distinguish hovering, walking, and resting. At close range, use material marks and soft surface detail to reinforce its shape. Preserve that order of attention at landscape-touch size.
 
-Pip is the fairy and rigging anchor for the First Steps pilot. Use [Pip’s editable source](https://github.com/NoobletsGaming/source-art/blob/main/resources/characters/pip/PipFairy.blend) to review the fairy proportions, face, dress, and wings beside the [playable Chibi](../../features/character/chibi_player.tscn). Develop insect silhouettes against species-specific references. For the proposed Bug Groomer encounter, judge the bee’s silhouette and fuzz with a working model at the close interaction distance.
+Pip K1 is the approved template for every new fairy. Start from a copy of [Pip’s editable source](https://github.com/NoobletsGaming/source-art/blob/main/resources/characters/pip/PipFairy.blend) in the new character’s own folder. Give the copy its own asset ID and export path. Keep Pip’s files intact. Develop insect silhouettes against species-specific references.
+
+Base each fairy visual on [FairyVisual](../../features/fairies/fairy_visual.tscn). Use a separate model for character-specific geometry and the per-instance palette for colour variants. Preserve the named skeleton, hand landmarks, expression keys, action names, origin and unit conversion described below. Add character-specific controls without renaming shared ones. Compare the new fairy beside [playable Chibi](../../features/character/chibi_player.tscn) and Pip, then verify blinking, smiling, both grips, hover and celebration in Godot.
 
 ## Silhouette and material
 
@@ -15,13 +17,17 @@ Pip is the fairy and rigging anchor for the First Steps pilot. Use [Pip’s edit
 
 ## Blender and rig conventions
 
-Verify the source dimensions, origin, forward axis, armature, and action ranges. The legacy Pip source uses `scale_length = 0.01` and a ground-level origin. Its existing Godot visual child applies `0.01` to the mesh and rig together. Check the imported +Z front and the actor’s −Z front before applying the legacy 180° yaw.
+Verify the source dimensions, origin, forward axis, armature, and action ranges. Pip uses `scale_length = 0.01` and a ground-level origin. [FairyVisual](../../features/fairies/fairy_visual.tscn) applies `0.01` to the mesh and rig together and turns the imported +Z front to the actor’s −Z front.
 
 For Act I, Chibi stands 5 cm and Pip 4 cm. Measure neutral soles to crown on a common plane, excluding ornaments and wings. Record the raw landmark length and the unit conversion, then calculate the remaining fit factor for 0.04 m. Apply the fit consistently to mesh, rig, attachments and movement. A posed bounding box includes wings and hair and cannot establish standing height. Verify contacts and eyelines in the actual scene.
 
 Use the approved K1 appearance with plum curls, a left blossom, yellow petals and four leaf wings. Spider B has two eyes and eight short rounded paws. Reserve C for a future optional appearance. Check motion and web imagery with sensitive players before claiming an accessibility benefit.
 
-Pip’s nine-bone rig uses `root`, `body`, `head`, `arm_l`, `arm_r`, `wing_l`, `wing_r`, `leg_l`, and `leg_r`. Export both named actions, `Anim_Pip_HoverWave` (frames 1–61 at 24 fps) and `Anim_Pip_Celebrate` (frames 1–49). The eight source material slots use color factors and export without image textures. Recheck linked images and packed resources when the source changes.
+K1 measures 60 source units, or 0.60 m after the visual conversion. The story scale factor is 1/15. In the enlarged Act I clearing, the playable Chibi measures 1.230315 units from the everyday soles to the chestnut crown, excluding the sprout. The [meeting](../../features/act_opening/meeting.gd) fits Pip to four fifths of that height. Use the same visual scale for the continuation.
+
+Pip’s 92 bones retain the nine original controls and add articulated limbs, fingers, wings, and dress petals. Preserve both named actions, `Anim_Pip_HoverWave` (frames 1–61 at 24 fps) and `Anim_Pip_Celebrate` (frames 1–49). Keep the 15 materials and embedded primrose texture with the model. Godot extracts `pip_primrose.png` on import.
+
+Use one [PipRig](../../features/fairies/pip_rig.gd) per performer. For a scripted pose, stop clip playback, reset the skeleton, pose the body, then call `aim_arm` once per side with a world direction and grip. Anchor held props to `palm_world` after posing. The scene supplies the current weights for the 20 facial shapes through `face`. Omitted shapes return to zero. Check independent faces, hands and clips with [test_fairy_visual](../../tests/test_fairy_visual.gd).
 
 ## Review in Chibi
 

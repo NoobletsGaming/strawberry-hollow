@@ -38,7 +38,7 @@ var _sorrel_pose: Transform3D
 var _tool_pose: Transform3D
 var _pip_mode := Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 var _tool_mode := Node.PHYSICS_INTERPOLATION_MODE_INHERIT
-var _mouth: Vector3
+var _pip_face_start: Dictionary
 var _old_water: Node3D
 var _wet := true
 var _gold_origin: Vector3
@@ -52,8 +52,6 @@ var _arm := 0.0
 var _first := true
 var _arriving := false
 var _pivot: Node3D
-var _hand := -1
-var _palm := Vector3.ZERO
 var _pip_grip := Vector3.ZERO
 var _berry_grip := Vector3.ZERO
 var _pip_aim := Vector3.RIGHT
@@ -111,7 +109,7 @@ func setup(route: Node, restored := false) -> void:
 	_tool_mode = dipper.physics_interpolation_mode
 	pip.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	dipper.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_mouth = route.meeting._pip_mouth.scale
+	_pip_face_start = route.meeting._pip_controls.face_weights()
 	_gold_origin = route.guide._gold.position
 	_gold_energy = route.guide._gold.light_energy
 	_old_water = dipper.get_child(2) as Node3D
@@ -122,8 +120,6 @@ func setup(route: Node, restored := false) -> void:
 			_contact = part
 			_shadow = part.visible
 			break
-	_hand = _rig.find_bone("arm_r")
-	_palm = _rig.get_bone_global_rest(_hand).affine_inverse() * Vector3(-18.0,29.5,3.5)
 	_kit = VESSELS.new()
 	add_child(_kit)
 	_kit.build()
@@ -500,10 +496,21 @@ func _wings(dt: float) -> void:
 		meeting._pip_turn("wing"+side,Vector3.UP,flutter*sign_x)
 		meeting._pip_turn("wing"+side,Vector3.BACK,(0.24+0.13*speed)*sign_x)
 		meeting._pip_turn("leg"+side,Vector3.RIGHT,0.17+speed*0.55+sign_x*(0.13*sin(_clock*4.5)+0.37*_nod))
-	_route.guide._arm("arm_l",Vector3(-0.09,-0.122+0.14*_nod,0.035-0.14*_nod))
-	_route.guide._arm("arm_r",Vector3(0.084-0.06*_raise,-0.142+0.156*_raise,-0.098-0.084*_raise))
-	_pip_grip = to_local(_rig.to_global(_rig.get_bone_global_pose(_hand)*_palm))
-	meeting._pip_mouth.scale = Vector3(0.88+0.38*_smile,0.78+0.42*_smile+0.23*_nod,1.0)
+	meeting._pip_controls.aim_arm("_l",pip.global_basis*Vector3(-0.09,-0.122+0.14*_nod,0.035-0.14*_nod))
+	var palm: Vector3 = meeting._pip_controls.aim_arm("_r",
+		pip.global_basis*Vector3(0.084-0.06*_raise,-0.142+0.156*_raise,-0.098-0.084*_raise),1.0,0.84)
+	_pip_grip = to_local(palm)
+	var blink: float = meeting._pip_controls.blink(_clock)
+	var surprise := 0.48*(1.0-smoothstep(0.15,0.78,_p)) if _phase == "notice" else 0.0
+	meeting._pip_controls.face({
+		"Expr_Happy": 0.78*clampf(_smile,0.0,1.0)*(1.0-surprise),
+		"Expr_Surprised": surprise,
+		"Look_Left": 0.48*maxf(yaw,0.0), "Look_Right": 0.48*maxf(-yaw,0.0),
+		"Look_Up": minf(0.48*maxf(-pitch,0.0),1.0),
+		"Look_Down": minf(0.48*maxf(pitch,0.0),1.0),
+		"Brow_Raise_R": 0.21*_nod*(1.0-surprise),
+		"Blink_L": blink, "Blink_R": blink,
+	})
 	_route.guide._gold.position = pip.position+Vector3.UP*0.44
 	_route.guide._gold.light_energy = 0.37+0.11*_smile
 
@@ -612,7 +619,7 @@ func reset() -> void:
 		pip.physics_interpolation_mode = _pip_mode
 		pip.reset_physics_interpolation()
 		_rig.reset_bone_poses()
-		_route.meeting._pip_mouth.scale = _mouth
+		_route.meeting._pip_controls.face(_pip_face_start)
 		_route.guide._gold.position = _gold_origin
 		_route.guide._gold.light_energy = _gold_energy
 	if is_instance_valid(sorrel):

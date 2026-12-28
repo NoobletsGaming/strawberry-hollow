@@ -2,6 +2,14 @@ extends Node3D
 ## The clearing performance runs without player input. Coordinates are metres
 ## in the miniature study's enlarged frame, with one Chibi height per unit.
 
+const PipRig := preload("res://features/fairies/pip_rig.gd")
+# The playable model's neutral soles to chestnut crown, excluding the sprout.
+# FairyVisual converts Pip's 60 cm master into metres before this stage fit.
+const CHIBI_CROWN := 1.230315
+const PIP_SCALE := CHIBI_CROWN * (4.0 / 5.0) / 0.60
+const PIP_SEAT := Vector3(2.4, -0.12 * CHIBI_CROWN, 0.0)
+const DIPPER_HOLD := Vector3(0.15, 0.014, 0.0)
+const SEATED_ARM := Vector3(0.045, -0.12, -0.13)
 const PIP := preload("res://features/fairies/fairy_visual.tscn")
 const SPIDER := preload("res://features/fairies/grove/dew_spider.glb")
 const WEB := preload("res://assets/environment/grove_props/dew_web.glb")
@@ -31,7 +39,7 @@ var _props: Node3D
 var _static_props: Node3D
 var _pip: Node3D
 var _pip_rig: Skeleton3D
-var _pip_mouth: Node3D
+var _pip_controls: PipRig
 var _spider: Node3D
 var _beetle: Node3D
 var _legs: Array[Node3D] = []
@@ -98,6 +106,8 @@ func reset() -> void:
 	finished = false
 	_played.clear()
 	_expression = ""
+	_pip_controls.face({})
+	_pip_rig.reset_bone_poses()
 	if is_instance_valid(_face):
 		_face.clear_expression_override()
 	if is_instance_valid(_static_props):
@@ -147,9 +157,9 @@ func _update_scene() -> void:
 	var seated := smoothstep(2.1, 3.6, time)
 	var peek := smoothstep(3.5, 4.8, time) * (1.0 - smoothstep(5.0, 6.0, time))
 	var sit_pip := smoothstep(6.0, 7.3, time)
-	var pip_pos := Vector3(2.4, 0, 0)
-	pip_pos.x += (1.0 - sit_pip) * (0.55 - 0.75 * peek)
-	pip_pos.y = -0.12 * sit_pip
+	var pip_pos := PIP_SEAT
+	pip_pos.x += (1.0 - sit_pip) * (0.20 - 0.40 * peek)
+	pip_pos.y *= sit_pip
 	_pip.position = pip_pos
 	_pip.rotation.y = lerp(2.55, 2.05, sit_pip)
 	_pose_pip(peek, sit_pip)
@@ -157,8 +167,8 @@ func _update_scene() -> void:
 	var nudge := smoothstep(0.6, 1.8, time)
 	_spider.position = Vector3(1.90 - 0.14 * nudge + 0.10 * smoothstep(3.0, 4.0, time), 0.53, -0.49)
 	_drop.position = Vector3(1.90 - 0.14 * nudge, 0.63, -0.48)
-	_dipper.position = Vector3(2.08, 0.34, -0.38).lerp(
-		_pip.position + Vector3(0.13, 0.41, -0.02), 1.0 - smoothstep(1.8, 3.4, time))
+	# Follow the posed palm, keeping the bowl level as Pip sits.
+	_dipper.position = _props.to_local(_pip_controls.palm_world("_l")) - _dipper.basis * DIPPER_HOLD
 	var crawl := smoothstep(6.0, 9.1, time)
 	var tip := smoothstep(8.8, 9.35, time) * (1.0 - smoothstep(10.3, 11.3, time))
 	_beetle.position = Vector3(1.22, 0.11 + sin(crawl * PI) * 0.10,
@@ -170,8 +180,10 @@ func _update_scene() -> void:
 	# Keep both faces in a close, low view. The web sits just behind Pip's
 	# working hand, between the seats, and the upright leaf stays in front.
 	var reveal := 1.0 - smoothstep(4.5, 7.0, time)
-	var cam_pos := _seat + Vector3(1.20 + 0.12 * reveal, 0.70, 2.95)
-	var aim := _seat + Vector3(1.18 + 0.14 * reveal, 0.43, -0.05 - 0.16 * reveal)
+	var viewport := cam.get_viewport().get_visible_rect().size
+	var distance := 3.0 * maxf(1.0, (16.0 / 9.0) / viewport.aspect())
+	var cam_pos := _seat + Vector3(1.20, 0.70, distance + 0.10 * reveal)
+	var aim := _seat + Vector3(1.16 + 0.03 * reveal, 0.46, -0.05 - 0.16 * reveal)
 	var target_cam := Transform3D(Basis.IDENTITY.looking_at(aim - cam_pos, Vector3.UP), cam_pos)
 	cam.global_transform = _start_camera.interpolate_with(target_cam, smoothstep(0.0, 3.0, time))
 	cam.fov = lerpf(59.0, 38.0, smoothstep(0.0, 3.0, time))
@@ -243,7 +255,7 @@ func apply_pose(rig: Skeleton3D) -> void:
 		var target: Vector3 = rig.global_transform * (rig.get_bone_global_pose(head).origin + Vector3(0.07, -0.03, 0.11))
 		_aim(rig, "hand_r", target, cheek)
 	if is_instance_valid(_tear):
-		_tear.visible = time >= 3.6 and phase != &"clearing"
+		_tear.visible = time >= 3.6 and time < 9.8
 	if phase == &"clearing" and is_instance_valid(opening.hollow):
 		opening.hollow.pose_chibi(rig)
 
@@ -281,16 +293,13 @@ func _build_props() -> void:
 	_props.add_child(_pip)
 	var visual := PIP.instantiate() as Node3D
 	_pip.add_child(visual)
-	visual.scale = Vector3.ONE * 1.44
-	_color_pip(visual)
-	var rigs := visual.find_children("*", "Skeleton3D", true, false)
-	if not rigs.is_empty():
-		_pip_rig = rigs[0] as Skeleton3D
+	visual.scale = Vector3.ONE * PIP_SCALE
+	# The meeting owns the pose until the handoff to the next scene.
 	for player in visual.find_children("*", "AnimationPlayer", true, false):
 		(player as AnimationPlayer).stop()
-	if _pip_rig:
-		_pip_rig.reset_bone_poses()
-		_build_pip_face()
+	_pip_controls = PipRig.new(visual)
+	_pip_rig = _pip_controls.skeleton
+	_pip_rig.reset_bone_poses()
 	var web := WEB.instantiate() as Node3D
 	_props.add_child(web)
 	web.name = "DewWeb"
@@ -318,9 +327,9 @@ func _build_props() -> void:
 	if bounds.size.length_squared() > 0:
 		var fit := 1.25 / maxf(bounds.size.x, bounds.size.y)
 		leaf_holder.scale = Vector3.ONE * fit
-		leaf_holder.rotation.z = -0.95
+		leaf_holder.rotation.z = -0.72
 		leaf.position -= Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z)
-	leaf_holder.position = Vector3(2.78, 0, 0.13)
+	leaf_holder.position = Vector3(3.37, 0, 0.13)
 	_drop = Node3D.new()
 	_props.add_child(_drop)
 	_ball(_drop, Vector3.ZERO, Vector3(0.043, 0.055, 0.043), Color("a6d5e1"))
@@ -349,58 +358,6 @@ func _build_props() -> void:
 				Vector3(side * 0.065, -0.045, (i - 1) * 0.033), 0.007, Color("393e50"))
 			_legs.append(leg)
 
-## The shared fairy mesh has neutral study colours. Keep its geometry and
-## use private materials for Pip's plum hair, petal dress and green wings.
-func _color_pip(visual: Node3D) -> void:
-	for part in visual.find_children("*", "MeshInstance3D", true, false):
-		var mesh := part as MeshInstance3D
-		if mesh.mesh == null:
-			continue
-		for surface in mesh.mesh.get_surface_count():
-			var original := mesh.get_active_material(surface) as BaseMaterial3D
-			if original == null:
-				continue
-			var material_name := original.resource_name.to_lower()
-			var tint := Color.TRANSPARENT
-			if "hair" in material_name:
-				tint = Color("754264")
-			elif "dress" in material_name:
-				tint = Color("e8bd52")
-			elif "wing" in material_name:
-				tint = Color("75a65c")
-			elif "skin" in material_name:
-				tint = Color("edbd96")
-			if tint.a == 0:
-				continue
-			var material := original.duplicate() as BaseMaterial3D
-			material.albedo_color = tint
-			if "wing" in material_name:
-				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				material.albedo_color.a = 0.84
-			mesh.set_surface_override_material(surface, material)
-
-## The shared Pip mesh has no mouth or eye highlights. Attach these small
-## details to the head bone so they follow each turn.
-func _build_pip_face() -> void:
-	var head := _pip_rig.find_bone("head")
-	if head < 0:
-		return
-	var socket := BoneAttachment3D.new()
-	socket.bone_name = &"head"
-	_pip_rig.add_child(socket)
-	_pip_mouth = Node3D.new()
-	socket.add_child(_pip_mouth)
-	var rest := _pip_rig.get_bone_global_rest(head)
-	_pip_mouth.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(0, 37.7, 12.6))
-	var ink := Color("8b4255")
-	_rod(_pip_mouth, Vector3(-2.0, 0.5, 0), Vector3(0, -0.25, 0.15), 0.38, ink)
-	_rod(_pip_mouth, Vector3(0, -0.25, 0.15), Vector3(2.0, 0.5, 0), 0.38, ink)
-	var glints := Node3D.new()
-	socket.add_child(glints)
-	glints.transform = rest.affine_inverse()
-	for x in [-5.4, 5.4]:
-		_ball(glints, Vector3(x, 45.1, 14.35), Vector3(1.1, 1.1, 0.5), Color("fff0cf"))
-
 func _bounds(node: Node, parent: Transform3D) -> AABB:
 	var frame := parent
 	if node is Node3D:
@@ -415,18 +372,53 @@ func _bounds(node: Node, parent: Transform3D) -> AABB:
 	return result
 
 func _pose_pip(peek: float, seated: float) -> void:
-	if not is_instance_valid(_pip_rig):
-		return
 	_pip_rig.reset_bone_poses()
-	if is_instance_valid(_pip_mouth):
-		_pip_mouth.scale.x = lerpf(0.55, 1.2, smoothstep(9.7, 11.8, time))
+	var watching := smoothstep(6.4, 7.9, time) * (1.0 - smoothstep(10.7, 12.1, time))
+	var startle := smoothstep(8.8, 9.4, time) * (1.0 - smoothstep(9.5, 9.93, time))
+	var laugh := smoothstep(9.68, 10.08, time) * (1.0 - smoothstep(11.1, 11.93, time))
+	var warmth := smoothstep(11.1, 12.3, time)
+	var breath := sin(time * 3.8)
+	var bob := sin(time * 17.5) * laugh
+	_pip_turn("spine_02", Vector3.RIGHT, 0.02 * breath + 0.065 * bob - 0.08 * startle)
+	_pip_sit(seated)
 	for side in ["_l", "_r"]:
-		_pip_turn("leg" + side, Vector3.RIGHT, -1.30 * seated)
-		_pip_turn("wing" + side, Vector3.UP, (0.05 if side == "_l" else -0.05) * sin(time * 3.0))
-	_pip_turn("head", Vector3.RIGHT, 0.22 * smoothstep(6.5, 8.0, time) * (1.0 - smoothstep(11.5, 13.0, time)))
-	_pip_turn("head", Vector3.UP, -0.30 * peek)
-	_pip_turn("arm_r", Vector3.RIGHT, -0.65 * (1.0 - smoothstep(2.5, 3.5, time)))
-	_pip_turn("arm_l", Vector3.RIGHT, -0.9 * smoothstep(9.5, 9.9, time) * (1.0 - smoothstep(11.0, 12.2, time)))
+		var sign_side := 1.0 if side == "_l" else -1.0
+		_pip_turn("wing" + side, Vector3.UP, sign_side * (0.045 * breath + 0.09 * laugh))
+		_pip_turn("wing_upper" + side, Vector3.BACK, sign_side * (0.09 * startle + 0.05 * bob))
+	_pip_turn("head", Vector3.RIGHT, 0.24 * watching - 0.09 * laugh - 0.09 * warmth)
+	_pip_turn("head", Vector3.UP, -0.28 * peek + 0.25 * seated - 0.16 * warmth)
+	_pip_turn("head", Vector3.BACK, 0.14 * peek - 0.11 * warmth + 0.05 * bob)
+	# Bring her free hand up as she catches herself laughing.
+	_pip_turn("upperarm_r", Vector3.RIGHT, -0.30 * peek - 0.51 * laugh)
+	_pip_turn("lowerarm_r", Vector3.RIGHT, -0.29 * peek - 1.26 * laugh)
+	var working := Vector3(-0.05, -0.02, -0.14)
+	_pip_controls.aim_arm("_l", _pip.global_basis * working.lerp(SEATED_ARM, seated), 1.0, 0.84)
+	# The look goes to the beetle before the shared laugh, then back to Chibi.
+	var blink := maxf(_pip_controls.blink(time), laugh)
+	_pip_controls.face({
+		"Expr_Sad": 0.58 * peek,
+		"Expr_Surprised": startle,
+		"Expr_Happy": laugh,
+		"Mouth_Smile": 0.84 * warmth,
+		"Brow_Raise_R": 0.48 * watching * (1.0 - startle),
+		"Look_Down": 0.70 * watching * (1.0 - laugh),
+		"Look_Right": 0.62 * (peek + warmth),
+		"Blink_L": blink,
+		"Blink_R": blink,
+	})
+
+
+func _pip_sit(weight: float) -> void:
+	if weight <= 0.0:
+		return
+	for side in ["_l", "_r"]:
+		_pip_turn("leg" + side, Vector3.RIGHT, -1.30 * weight)
+		_pip_turn("calf" + side, Vector3.RIGHT, 0.25 * weight)
+		_pip_turn("foot" + side, Vector3.RIGHT, 0.16 * weight)
+	# Raise the front of both petal tiers with the knees. The rear stays down.
+	for petal in ["hem_01", "hem_13", "top_01", "top_02", "top_11"]:
+		_pip_turn("petal_" + petal, Vector3.RIGHT, -0.47 * weight)
+
 
 func _pip_turn(bone: String, axis: Vector3, angle: float) -> void:
 	var idx := _pip_rig.find_bone(bone)
@@ -445,7 +437,7 @@ func _build_tear(rig: Skeleton3D) -> void:
 	_tear = Node3D.new()
 	socket.add_child(_tear)
 	var rest := rig.get_bone_global_rest(head)
-	_tear.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + Vector3(0.075, -0.02, 0.12))
+	_tear.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin + Vector3(0.087, 0.082, 0.147))
 	_ball(_tear, Vector3.ZERO, Vector3(0.019, 0.038, 0.014), Color("91c8d5"))
 
 func _build_overlay() -> void:

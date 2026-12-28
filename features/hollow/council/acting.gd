@@ -15,7 +15,7 @@ var _presenter: ChibiAnimationPresenter
 var _face: Node
 var _standing: STANDING
 var _start: Transform3D
-var _mouth_start: Vector3
+var _pip_face_start: Dictionary
 var _clock := 0.0
 var _active := false
 var _free := false
@@ -52,7 +52,7 @@ func begin() -> void:
 	_active = true
 	_start = _pip.transform
 	_travel = _start.origin
-	_mouth_start = _meeting._pip_mouth.scale
+	_pip_face_start = _meeting._pip_controls.face_weights()
 	_clock = 0.0
 	_turn_time = -1.0
 	_facing = false
@@ -314,18 +314,30 @@ func _pip_pose(delta: float, feet: Vector3) -> void:
 			(0.17 + 0.62 * speed + sign_side * sin(4.56 * _clock) * 0.16) * (1.0 - _perch) - lean)
 		var hand := Vector3(-0.109 * sign_side, -0.124, 0.019 + 0.146 * speed)
 		hand = hand.lerp(Vector3(0.058 * sign_side, -0.085, -0.126), _droop)
+		var hand_direction: Vector3 = _pip.global_basis * hand
 		if side == "_l":
 			hand = hand.lerp(Vector3(-0.11, 0.021 + 0.04 * reply, -0.13), _gesture)
+			hand_direction = _pip.global_basis * hand
 		else:
-			var shoulder: Vector3 = _rig.to_global(_rig.get_bone_global_pose(_rig.find_bone("arm_r")).origin)
-			var aim := to_global(feet + Vector3(-0.279, 0.453, -0.111))
-			hand = hand.lerp(_pip.global_basis.inverse() * (aim - shoulder), _reach)
-		_guide._arm("arm" + side, hand)
-	var arm := _rig.find_bone("arm_r")
-	var mitten := _rig.get_bone_global_rest(arm).affine_inverse() * Vector3(-18.0, 29.5, 3.5)
-	_standing.mitten = _rig.to_global(_rig.get_bone_global_pose(arm) * mitten)
-	_meeting._pip_mouth.scale = Vector3(0.86 + _trust * 0.32 - _droop * 0.29 - reply * 0.25,
-		0.82 + _trust * 0.38 - _droop * 0.53 + 0.79 * reply, 1.0)
+			var arm := _rig.find_bone("upperarm_r")
+			if arm >= 0:
+				var shoulder := _rig.to_global(_rig.get_bone_global_pose(arm).origin)
+				var aim := to_global(feet + Vector3(-0.279, 0.453, -0.111))
+				hand_direction = hand_direction.lerp(aim - shoulder, _reach)
+		_meeting._pip_controls.aim_arm(side, hand_direction, 1.0, 0.08 * _droop)
+	_standing.mitten = _meeting._pip_controls.palm_world("_r")
+	var blink: float = _meeting._pip_controls.blink(_clock)
+	_meeting._pip_controls.face({
+		"Expr_Sad": 0.83 * _droop * (1.0 - 0.35 * reply),
+		"Expr_Happy": 0.76 * _trust * (1.0 - _droop) * (1.0 - 0.35 * reply),
+		"Mouth_Open": 0.74 * reply,
+		"Look_Left": 0.50 * maxf(glance, 0.0),
+		"Look_Right": 0.50 * maxf(-glance, 0.0),
+		"Look_Up": 0.32 * maxf(-head, 0.0) * (1.0 - _droop),
+		"Look_Down": 0.58 * _droop,
+		"Brow_Raise_R": 0.27 * _gesture * (1.0 - _droop),
+		"Blink_L": blink, "Blink_R": blink,
+	})
 	_guide._gold.position = _pip.position + Vector3.UP * 0.42
 	_guide._gold.light_energy = 0.38 + _trust * 0.12 + reply * 0.07
 
@@ -346,5 +358,5 @@ func reset() -> void:
 		_standing.queue_free()
 	_standing = null
 	_pip.transform = _start
-	_meeting._pip_mouth.scale = _mouth_start
+	_meeting._pip_controls.face(_pip_face_start)
 	_rig.reset_bone_poses()

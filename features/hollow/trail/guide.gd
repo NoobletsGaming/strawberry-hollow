@@ -24,7 +24,6 @@ var _concern := 0.0
 var _beckon := 0.0
 var _pull := 0.0
 var _root_transform: Transform3D
-var _mouth_scale := Vector3.ONE
 var _gold: OmniLight3D
 var _at_tree := false
 var _miss_time := 6.0
@@ -37,8 +36,6 @@ func setup(owner_route: Node) -> void:
 	rig = meeting._pip_rig
 	path = route.traversal
 	_root_transform = pip.transform
-	if is_instance_valid(meeting._pip_mouth):
-		_mouth_scale = meeting._pip_mouth.scale
 	_gold = OmniLight3D.new()
 	_gold.name = "ReflectedPollen"
 	_gold.light_color = Color("ffe6a5")
@@ -227,27 +224,28 @@ func _pose(head: float, bank: float, bend: float) -> void:
 		hand = hand.lerp(Vector3(-0.13 * sign_side, 0.15, -0.021), happy)
 		if side == "_r":
 			hand = hand.lerp(Vector3(0.12, 0.03 + 0.064 * sin(_time * 12.0), -0.11), _beckon)
-		_arm("arm" + side, hand)
-	if is_instance_valid(meeting._pip_mouth):
-		meeting._pip_mouth.scale.x = 1.08 + happy * 0.19 - _concern * 0.45
-
-func _arm(bone: String, local: Vector3) -> void:
-	var index := rig.find_bone(bone)
-	if index < 0:
-		return
-	var palm := Vector3(18.0 if bone == "arm_l" else -18.0, 29.5, 3.5)
-	var rest := rig.get_bone_global_rest(index).affine_inverse() * palm
-	var pose := rig.get_bone_global_pose(index)
-	var goal := rig.global_basis.inverse() * pip.global_basis * local
-	if _pull > 0:
-		var to_knot: Vector3 = rig.to_local(path.vine_grip()) - pose.origin
-		goal = goal.lerp(to_knot.normalized() * goal.length(), _pull)
-	var rot := ShTwoBoneIK.quaternion_from_to(rest, pose.basis.inverse() * goal)
-	rig.set_bone_pose_rotation(index, rig.get_bone_pose_rotation(index) * rot)
+		var direction: Vector3 = pip.global_basis * hand
+		if _pull > 0.0:
+			var shoulder := rig.to_global(rig.get_bone_global_pose(rig.find_bone("upperarm" + side)).origin)
+			var to_knot: Vector3 = path.vine_grip() - shoulder
+			direction = direction.lerp(to_knot.normalized() * direction.length(), _pull)
+		meeting._pip_controls.aim_arm(side, direction, 1.0, _pull)
+	var blink: float = meeting._pip_controls.blink(_time)
+	meeting._pip_controls.face({
+		"Expr_Happy": 0.92 * happy * (1.0 - _concern),
+		"Expr_Sad": 0.70 * _concern,
+		"Mouth_Smile": 0.12 * (1.0 - happy) * (1.0 - _concern),
+		"Look_Left": 0.55 * maxf(_turn, 0.0),
+		"Look_Right": 0.55 * maxf(-_turn, 0.0),
+		"Look_Up": 0.40 * maxf(-head, 0.0),
+		"Look_Down": 0.40 * maxf(head, 0.0),
+		"Brow_Raise_R": 0.36 * _beckon + 0.22 * _concern,
+		"Blink_L": blink, "Blink_R": blink,
+	})
 
 func reset() -> void:
 	pip.transform = _root_transform
 	if is_instance_valid(rig):
 		rig.reset_bone_poses()
-	if is_instance_valid(meeting._pip_mouth):
-		meeting._pip_mouth.scale = _mouth_scale
+	if is_instance_valid(meeting):
+		meeting._pip_controls.face({})
