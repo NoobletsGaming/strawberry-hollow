@@ -6,6 +6,14 @@ its `ShCharacter3D` motor own movement; the wrapper samples controls and
 presents the camera. The bare `chibi.tscn` stays usable by callers that provide
 movement intent.
 
+For a display-only Chibi, instance `features/character/chibi_visual.tscn`.
+This shared scene inherits the Rooftop model at `assets/characters/chibi_personality.scn`
+without adding a motor or camera. The player, opening scenes, journal gear preview
+and default LAN avatar all use this visual. The opening controls when the native
+outfit is visible. Explicitly customised LAN appearances use the fitting-room
+skeleton required by their wardrobe parts. Keep the original runner GLB for
+authoring and animation tools.
+
 ## Install and run
 
 Use Godot 4.8 with the Mobile renderer, `sh_character` 0.6.0, and `sh_fsm` at

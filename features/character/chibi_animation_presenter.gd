@@ -526,10 +526,7 @@ func _ready() -> void:
 		_ground_foot_sensor.mode = ground_foot_mode as ShGroundFootSensor.Mode
 		_ground_foot_sensor.collision_mask = character.collision_mask
 		var gear := ChibiDiveGear.new()
-		gear.fit_current_rig = true
-		var eyewear := model.find_children("eyewear | *", "MeshInstance3D", true, false)
-		if not eyewear.is_empty():
-			gear.use_wardrobe_eyewear(eyewear)
+		gear.fit_to_chibi(model)
 		if gear.attach_to(_skeleton):
 			dive_gear = gear
 		else:

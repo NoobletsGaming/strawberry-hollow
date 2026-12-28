@@ -2,7 +2,7 @@ extends RefCounted
 ## Renders the saved appearance once so scrolling the picker needs no live cameras.
 
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
-const FITTING_MODEL := "res://assets/hollow/wardrobe/portrait_rig.glb"
+const FITTING_MODEL := Wardrobe.FITTING_MODEL
 const REQUEST := &"wardrobe_thumbnail"
 const CACHE_LIMIT := 40
 enum View { STANDING, PORTRAIT, FACE_COMPARISON, EYEWEAR_COMPARISON, SCARF_COMPARISON }

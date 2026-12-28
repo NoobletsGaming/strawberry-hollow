@@ -4,7 +4,7 @@ extends Control
 ## Renders the in-game Chibi model as a transparent journal portrait. The peach
 ## scarf is the actual M_Chibi_ScarfPeach surface on the skinned runner mesh.
 
-const CHIBI_MODEL: PackedScene = preload("res://assets/characters/chibi_runner.glb")
+const CHIBI_MODEL: PackedScene = preload("res://features/character/chibi_visual.tscn")
 const IDLE_ANIMATION: StringName = &"Anim_Chibi_Idle"
 const SWIM_ANIMATION: StringName = &"Anim_Chibi_Swim"
 const DIVE_GEAR_SCRIPT: Script = preload("res://features/character/chibi_dive_gear.gd")
@@ -158,8 +158,7 @@ func _create_chibi() -> void:
 	_chibi_model.rotation_degrees.y = MODEL_YAW_DEGREES
 	_preview_viewport.get_node("PreviewWorld").add_child(_chibi_model)
 
-	var mesh := _find_mesh(_chibi_model)
-	var scarf_mesh := ChibiScarfGlider.find_body_scarf_mesh(_chibi_model, mesh)
+	var scarf_mesh := ChibiScarfGlider.find_body_scarf_mesh(_chibi_model)
 	var bounds := AABB()
 	var model_from_world := _chibi_model.global_transform.affine_inverse()
 	for part: MeshInstance3D in _chibi_model.find_children("*", "MeshInstance3D", true, false):
@@ -178,9 +177,7 @@ func _create_chibi() -> void:
 	if skeleton != null:
 		var dive_gear := DIVE_GEAR_SCRIPT.new() as ChibiDiveGear
 		if dive_gear != null:
-			var embedded_eyewear := _chibi_model.find_children("eyewear | *", "MeshInstance3D", true, false)
-			if not embedded_eyewear.is_empty():
-				dive_gear.use_wardrobe_eyewear(embedded_eyewear)
+			dive_gear.fit_to_chibi(_chibi_model)
 		if dive_gear != null and bool(dive_gear.call("attach_to", skeleton)):
 			_dive_gear = dive_gear
 		else:
@@ -402,16 +399,6 @@ func _gui_input(event: InputEvent) -> void:
 func _rotate_preview(horizontal_delta: float) -> void:
 	if _chibi_model != null:
 		_chibi_model.rotation_degrees.y = wrapf(_chibi_model.rotation_degrees.y + horizontal_delta * 0.65, -180.0, 180.0)
-
-
-func _find_mesh(node: Node) -> MeshInstance3D:
-	if node is MeshInstance3D:
-		return node as MeshInstance3D
-	for child in node.get_children():
-		var found := _find_mesh(child)
-		if found != null:
-			return found
-	return null
 
 
 func _find_animation_player(node: Node) -> AnimationPlayer:

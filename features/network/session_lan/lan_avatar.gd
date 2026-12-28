@@ -4,7 +4,7 @@ extends Node3D
 ## A smoothed Chibi display for another LAN peer. It owns no input, physics, or
 ## gameplay authority; the host pose and carried item are presentation data.
 
-const RUNNER_MODEL: PackedScene = preload("res://assets/characters/chibi_runner.glb")
+const RUNNER_MODEL: PackedScene = preload("res://features/character/chibi_visual.tscn")
 const RunnerAppearance := preload("res://features/runner/appearance/runner_appearance.gd")
 const RUN_SPEED_THRESHOLD := 0.6
 const INTERPOLATION_RATE := 13.0
@@ -36,22 +36,27 @@ func configure(remote_peer_id: int, profile: Dictionary = {}) -> bool:
 		return false
 	peer_id = remote_peer_id
 	if not is_instance_valid(_model):
-		_model = RUNNER_MODEL.instantiate() as Node3D
-		if _model == null:
-			return false
-		_model.name = "ChibiVisual"
-		# The playable runner turns this imported model around inside its VisualPivot.
-		_model.rotation.y = PI
-		add_child(_model)
-		_animation_player = _find_animation_player(_model)
-		_play_locomotion(false)
 		visible = false
 	set_profile(profile)
-	return true
+	return is_instance_valid(_model)
+
+
+func _use_model(scene: PackedScene) -> void:
+	if is_instance_valid(_model) and _model.scene_file_path == scene.resource_path:
+		return
+	if is_instance_valid(_model):
+		remove_child(_model)
+		_model.queue_free()
+	_model = scene.instantiate() as Node3D
+	_model.name = "ChibiVisual"
+	_model.rotation.y = PI
+	add_child(_model)
+	_animation_player = _find_animation_player(_model)
+	_play_locomotion(_is_running)
 
 
 func set_profile(profile: Dictionary) -> void:
-	if not is_instance_valid(_model):
+	if peer_id <= 0:
 		return
 	var normalized := profile.duplicate(true)
 	if normalized.has("profile") and normalized.profile is Dictionary:
@@ -68,10 +73,24 @@ func set_profile(profile: Dictionary) -> void:
 		colors = {}
 	var appearance_data := {"base": base, "styles": styles, "colors": colors}
 	var next_profile := {"name": str(normalized.get("name", "Chibi")), "appearance": appearance_data}
-	if _profile_applied and next_profile == _appearance_profile:
+	if is_instance_valid(_model) and _profile_applied and next_profile == _appearance_profile:
 		return
 	_appearance_profile = next_profile.duplicate(true)
 	_profile_applied = true
+	var native: bool = base == "chibi" and colors.is_empty()
+	for style in styles.values():
+		if style != "chibi":
+			native = false
+			break
+	if native:
+		_use_model(RUNNER_MODEL)
+		return
+	# Custom profiles use the same compatible skeleton as the fitting room.
+	var fitting := load(RunnerAppearance.FITTING_MODEL) as PackedScene
+	if fitting == null:
+		_use_model(RUNNER_MODEL)
+		return
+	_use_model(fitting)
 	var skeletons := _model.find_children("*", "Skeleton3D", true, false)
 	if skeletons.size() > 0:
 		RunnerAppearance.apply(_model, skeletons[0] as Skeleton3D, base, styles, colors)

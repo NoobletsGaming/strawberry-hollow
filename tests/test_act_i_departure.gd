@@ -86,6 +86,43 @@ func _check_footwear(scene: Node, dressed: bool, in_house: bool) -> void:
 	for sock: MeshInstance3D in socks:
 		_check(sock.visible and sock.layers != 0, "Socks remain available during dressing: " + str(sock.name))
 
+# Compare the actual imported materials by identity through each dressing pass.
+func _capture_materials(parts: Array) -> Dictionary:
+	var result: Dictionary = {}
+	for part: MeshInstance3D in parts:
+		var surfaces: Array = []
+		for surface in part.mesh.get_surface_count():
+			surfaces.append(part.get_active_material(surface))
+		result[part] = surfaces
+	return result
+
+func _check_native_parts(parts: Array, shown: bool, materials: Dictionary, label: String) -> void:
+	_check(not parts.is_empty(), label + " native meshes exist")
+	for part: MeshInstance3D in parts:
+		_check(part.visible == shown and part.layers == (1 if shown else 0),
+			label + " visibility and layers: " + str(part.name))
+		_check(part.skin != null and part.get_node_or_null(part.skeleton) is Skeleton3D,
+			label + " follows the native skeleton: " + str(part.name))
+		var originals: Array = materials[part]
+		_check(part.material_override == null, label + " has no replacement material: " + str(part.name))
+		for surface in part.mesh.get_surface_count():
+			_check(part.get_active_material(surface) == originals[surface],
+				label + " keeps its original surface material: " + str(part.name))
+
+func _check_scarf_detail(runner: Node3D) -> void:
+	var collar := runner.find_child("Scarf collar", true, false) as MeshInstance3D
+	var scarf := runner.find_child("scarf | Outfit", true, false) as MeshInstance3D
+	_check(collar != null and scarf != null, "Native scarf and collar exist")
+	if scarf == null:
+		return
+	_check(scarf.mesh.get_surface_count() >= 3, "Scarf retains cloth and embroidery surfaces")
+	var embroidery := 0
+	for surface in scarf.mesh.get_surface_count():
+		var material := scarf.get_active_material(surface)
+		if material and "embroider" in material.resource_name.to_lower():
+			embroidery += 1
+	_check(embroidery >= 2, "Scarf retains both embroidered materials")
+
 func _step(scene: Node, seconds: float) -> void:
 	var remaining := seconds
 	while remaining > 0.00001:
@@ -120,17 +157,28 @@ func _run() -> void:
 	scene.set("automatic", false)
 	root.add_child(scene)
 	current_scene = scene
+	var gear: Node = scene.get("gear")
+	var home: Node = scene.get("home")
+	var runner: Node3D = scene.get("runner")
+	var trainers: Array = gear.get("_trainer_parts")
+	var scarves: Array = gear.get("_scarf_parts")
+	var goggles: Array = gear.get("_goggle_parts")
+	var materials := _capture_materials(trainers + scarves + goggles)
+	_check(trainers.size() == 6, "All native trainer meshes are collected")
+	_check(scarves.size() == 2, "Both native scarf meshes are collected")
+	_check(goggles.size() >= 14, "Native goggles and strap are collected")
+	_check_scarf_detail(runner)
+	_check_native_parts(trainers, false, materials, "Trainers")
+	_check_native_parts(scarves, false, materials, "Scarf")
+	_check_native_parts(goggles, false, materials, "Goggles")
+	var presenter := runner.get_node("AnimationPresenter") as ChibiAnimationPresenter
+	_check(presenter.dive_gear == null or not presenter.dive_gear.visible,
+		"Adaptive dive gear is hidden")
 	_check_footwear(scene, false, false)
 	_reach_home_complete(scene)
 	_check_footwear(scene, false, true)
-	var gear: Node = scene.get("gear")
-	var home: Node = scene.get("home")
 	_check(gear.call("door_state") == &"neither", "Door starts with both items missing")
 	_check(not gear.call("ready_to_leave"), "Door cannot open without gear")
-	var trainers: Array = gear.get("_trainer_parts")
-	_check(trainers.size() >= 4, "Original sneaker, tongue, sole and lace meshes are present")
-	for part: MeshInstance3D in trainers:
-		_check(not part.visible and part.layers == 0, "Original trainer part starts hidden: " + str(part.name))
 	_check(not gear.call("can_pick", &"trainers", Vector3(3, 0, -1)), "Gear cannot be picked up downstairs")
 	_check(gear.call("can_pick", &"trainers", Vector3(0.81, 3, -1.68)), "Trainers can be selected at the box")
 	_check(not _at_request(scene, Vector3(3, 0.1, -1), &"door"), "Door stays shut with neither item")
@@ -139,22 +187,27 @@ func _run() -> void:
 	_check(_at_request(scene, Vector3(1.65, 3.1, -1.68), &"trainers"), "Trainers can be taken first")
 	_check_footwear(scene, true, true)
 	_check(gear.call("door_state") == &"trainers", "Scarf is still missing")
-	for part: MeshInstance3D in trainers:
-		_check(part.is_visible_in_tree() and part.layers != 0 and part.material_override == null,
-			"Original trainer part is visible with its material: " + str(part.name))
+	_check_native_parts(trainers, true, materials, "Worn trainers")
+	_check_native_parts(scarves, false, materials, "Unselected scarf")
+	_check_native_parts(goggles, false, materials, "Unworn goggles")
 	_check(not gear.call("pick", &"trainers"), "An item cannot be taken twice")
 	_check(not (home.get("box_trainers") as Node3D).visible and (home.get("box_scarf") as Node3D).visible,
 		"Only the selected item leaves the box")
 	_check(not _at_request(scene, Vector3(3, 0.1, -1), &"door"), "Door stays shut with trainers only")
 	_check(scene.get("departure").get("feedback") == &"trainers", "Door cues missing warmth")
 	_check(_at_request(scene, Vector3(1.65, 3.1, -1.68), &"scarf"), "Scarf can follow trainers")
+	var box_goggles: Node3D = home.get("goggles")
+	_check(box_goggles == gear.get("_goggles") and box_goggles.visible,
+		"The box prop moves during the two-handed gesture")
+	_check_native_parts(scarves, true, materials, "Worn scarf")
+	_check_native_parts(goggles, false, materials, "Goggles before handoff")
 	_step(scene, 2)
 	_check(gear.call("door_state") == &"ready" and gear.call("ready_to_leave"), "Both items and goggles permit departure")
 	_check(int(gear.get("don_count")) == 1, "Goggles are donned once")
-	var goggles: Node3D = gear.get("_goggles")
-	var head_target: Node3D = gear.get("_head_target")
-	_check(goggles.get_parent() == head_target and goggles.transform.is_equal_approx(Transform3D.IDENTITY),
-		"Goggles remain bound to the head after dressing")
+	_check(not box_goggles.visible, "The moving box prop is hidden after handoff")
+	_check_native_parts(goggles, true, materials, "Worn goggles and band")
+	_check_native_parts(trainers, true, materials, "Worn trainers")
+	_check_native_parts(scarves, true, materials, "Worn scarf")
 	_check(not gear.call("pick", &"scarf") and int(gear.get("don_count")) == 1, "Repeated selection cannot redon goggles")
 	# First pass will exercise the door and the late brochure.
 	_check(not bool(scene.get("map_taken")), "Brochure remains on the door until departure")
@@ -163,21 +216,35 @@ func _run() -> void:
 	_check_footwear(scene, false, false)
 	_check(scene.get("phase") == &"ride" and gear.call("door_state") == &"neither", "Replay clears dressing")
 	_check(int(gear.get("don_count")) == 0 and not bool(scene.get("map_taken")), "Replay clears goggles and map")
-	_check(goggles.get_parent() == gear and not goggles.visible, "Replay unbinds and hides goggles")
-	for part: MeshInstance3D in trainers:
-		_check(not part.visible and part.layers == 0, "Replay hides original trainer part: " + str(part.name))
+	_check(box_goggles.visible and box_goggles.position.is_equal_approx(Vector3(0.81, 3.32, -1.68)),
+		"Replay restores the box prop")
+	_check_native_parts(trainers, false, materials, "Replay trainers")
+	_check_native_parts(scarves, false, materials, "Replay scarf")
+	_check_native_parts(goggles, false, materials, "Replay goggles")
+	var maps := runner.find_children("FoldedMap", "Node3D", true, false)
+	_check(maps.size() == 1 and not (maps[0] as Node3D).visible, "Replay hides the single carried map")
 	_reach_home_complete(scene)
 	_check(_at_request(scene, Vector3(3, 0.1, -1), &"map"), "Brochure can be collected early")
 	_check(not _at_request(scene, Vector3(3, 0.1, -1), &"map"), "Early brochure cannot be collected twice")
 	_check(int(scene.get("map_pickup_count")) == 1, "Early map is recorded once")
+	_check(maps.size() == 1 and runner.find_children("FoldedMap", "Node3D", true, false).size() == 1
+		and (maps[0] as Node3D).visible, "Replay reuses the carried map")
 	_check(_at_request(scene, Vector3(1.65, 3.1, -1.68), &"scarf"), "Scarf can be taken first on replay")
 	_check(gear.call("door_state") == &"scarf", "Trainers are still missing")
+	_check_native_parts(scarves, true, materials, "Scarf selected first")
+	_check_native_parts(trainers, false, materials, "Trainers still missing")
 	_check(not _at_request(scene, Vector3(3, 0.1, -1), &"door"), "Door stays shut with scarf only")
 	_check(scene.get("departure").get("feedback") == &"scarf", "Door cues missing footwear")
 	_check(_at_request(scene, Vector3(1.65, 3.1, -1.68), &"trainers"), "Trainers can follow scarf")
 	_check_footwear(scene, true, true)
-	_step(scene, 2)
+	# Moving during the flourish completes the handoff immediately.
+	scene.call("set_player_position", Vector3(1.9, 3.1, -1.68))
+	_step(scene, 0.1)
 	_check(gear.call("ready_to_leave") and int(gear.get("don_count")) == 1, "Reverse order dons goggles once")
+	_check(not box_goggles.visible, "Moving ends the box prop gesture")
+	_check_native_parts(goggles, true, materials, "Replayed worn goggles")
+	_check_native_parts(trainers, true, materials, "Replayed worn trainers")
+	_check_native_parts(scarves, true, materials, "Replayed worn scarf")
 	_check(_at_request(scene, Vector3(3, 0.1, -1), &"door"), "Door opens with the early map already collected")
 	_check(int(scene.get("map_pickup_count")) == 1, "Door does not duplicate the early map")
 	scene.queue_free()
