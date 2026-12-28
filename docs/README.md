@@ -26,6 +26,8 @@ Change the owning page when a mechanic changes. Cross-link related rules and upd
 
 [Controller setup](gameplay/controller-setup.md) describes teaching the game a controller whose buttons are in different places.
 
+[Touch setup](gameplay/touch-setup.md) describes moving and resizing the on-screen buttons.
+
 [Adaptive movement review](references/adaptive-movement-review.md) gives shared criteria for reviewing weight, contact and recovery across destinations.
 
 [Climbing and ledge jumps](gameplay/climbing.md) describes shifting between grips, pulling back, and jumping to the next ledge.

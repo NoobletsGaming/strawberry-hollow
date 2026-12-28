@@ -639,6 +639,9 @@ func _layout() -> void:
 	var popup_width := minf(356.0, bounds.size.x - 24.0)
 	popup_width = maxf(250.0, popup_width)
 	var available_height := bounds.end.y - _trigger.position.y - _trigger.size.y - 20.0
+	if _trigger.get_rect().get_center().y > bounds.get_center().y:
+		# The player can move the touch button low, where nothing fits below it.
+		available_height = bounds.size.y - 20.0
 	var popup_height := minf(420.0, maxf(190.0, available_height))
 	_popup.size = Vector2(popup_width, popup_height)
 	var panel_x := clampf(
