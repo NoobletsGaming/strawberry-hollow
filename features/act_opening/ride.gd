@@ -8,9 +8,8 @@ const R := preload("res://features/act_opening/ride_path.gd")
 const Sound := preload("res://features/act_opening/ride_sound.gd")
 const CHIBI := preload("res://features/character/chibi_visual.tscn")
 const SeatedChibi := preload("res://features/act_opening/seated_chibi.gd")
-const MUM := preload("res://assets/characters/wardrobe/jade.glb")
-const SIT := preload("res://assets/characters/animations/clips/Sitting_Idle.res")
-const DAD := preload("res://assets/characters/wardrobe/shaun.glb")
+const MUM := preload("res://features/act_opening/family/mum.gd")
+const DAD := preload("res://features/act_opening/family/dad.gd")
 const TRIM := Color("#665c50")
 const SEAT := Color("#a87962")
 const PAD := Color("#bf9476")
@@ -32,6 +31,9 @@ var _chibi: Node3D
 var _seated_chibi := SeatedChibi.new()
 var _mum: Node3D
 var _dad: Node3D
+var _rim: Node3D
+var mother := MUM.new()
+var father := DAD.new()
 var _sound: Node
 var _title: CanvasLayer
 var _yaw := 0.0
@@ -101,49 +103,27 @@ func _build_cabin() -> void:
 	wheel.outer_radius = 0.18
 	var rim := S.mesh(cabin, wheel, Vector3(-0.49, 0.98, -1.48), DARK)
 	rim.rotation.x = PI / 2.7
-	# At the front of the curved cushion the seat is about 0.52 m high.
-	_chibi = _actor("Chibi", CHIBI, Vector3(0.48, 0.27, -0.025), PI + 0.48, 1.0, true)
-	_mum = _actor("Mum", MUM, Vector3(0.49, -0.04, -1.38), PI, 2.0, false)
-	_dad = _actor("Dad", DAD, Vector3(-0.49, -0.04, -1.38), PI, 2.0, false)
+	_rim = rim
+	# The curved rear cushion supports Chibi at her native scale.
+	_chibi = _make_chibi(Vector3(0.48, 0.27, -0.025), PI + 0.48)
+	_mum = mother.mount(_cab)
+	_dad = father.mount(_cab)
 
-func _actor(actor_name: String, scene: PackedScene, pos: Vector3, yaw: float, factor: float, child: bool) -> Node3D:
+func _make_chibi(pos: Vector3, yaw: float) -> Node3D:
 	var actor := Node3D.new()
-	actor.name = actor_name
+	actor.name = "Chibi"
 	_cab.add_child(actor)
 	actor.position = pos
 	actor.rotation.y = yaw
-	var model := scene.instantiate() as Node3D
+	var model := CHIBI.instantiate() as Node3D
 	actor.add_child(model)
-	model.scale = Vector3.ONE * factor
 	var skeleton := model.find_children("*", "Skeleton3D", true, false)
 	var rig: Skeleton3D
 	if not skeleton.is_empty():
 		rig = skeleton[0] as Skeleton3D
-		if not child:
-			_sit(rig)
 		actor.set_meta("rig", rig)
-	if child:
-		_seated_chibi.setup(actor, model, rig)
+	_seated_chibi.setup(actor, model, rig)
 	return actor
-
-func _sit(rig: Skeleton3D) -> void:
-	for track in SIT.get_track_count():
-		if SIT.track_get_type(track) != Animation.TYPE_ROTATION_3D:
-			continue
-		var path := str(SIT.track_get_path(track))
-		var bone := path.get_slice(":", 1)
-		var idx := rig.find_bone(bone)
-		if idx >= 0:
-			rig.set_bone_pose_rotation(idx, SIT.rotation_track_interpolate(track, 0.0))
-
-func _pose(rig: Skeleton3D, bone: String, axis: Vector3, angle: float) -> void:
-	var idx := rig.find_bone(bone)
-	if idx < 0:
-		return
-	var base := rig.get_bone_pose_rotation(idx)
-	var global_rest := rig.get_bone_global_rest(idx).basis.get_rotation_quaternion()
-	var local_axis := global_rest.inverse() * axis
-	rig.set_bone_pose_rotation(idx, base * Quaternion(local_axis.normalized(), angle))
 
 func _make_boat() -> Node3D:
 	var boat := Node3D.new()
@@ -181,8 +161,11 @@ func advance(seconds: float) -> void:
 	if _curve == null or _done:
 		return
 	elapsed = minf(DURATION, elapsed + maxf(0.0, seconds))
-	var distance := R.distance_at(elapsed, _curve.get_baked_length())
+	var length := _curve.get_baked_length()
+	var distance := R.distance_at(elapsed, length)
 	car_frame = R.frame_at(_curve, distance)
+	# Lift the cabin onto the driveway before its front reaches the paving.
+	car_frame.origin.y += 0.04 * smoothstep(length - 20.0, length - 12.0, distance)
 	_cab.transform = car_frame
 	if _boat != null:
 		_boat.rotation.z = sin(elapsed * 2.2) * 0.065
@@ -214,24 +197,29 @@ func _update_gesture() -> void:
 	active_gesture = desired
 	gesture_strength = strength
 	var worry := smoothstep(6.5, 8.0, elapsed) * (1.0 - smoothstep(11.0, 13.0, elapsed))
+	var turn := smoothstep(33.0, 35.0, elapsed) * (1.0 - smoothstep(38.0, 40.0, elapsed))
+	var answer := smoothstep(33.34, 35.05, elapsed) * (1.0 - smoothstep(37.98, 40.2, elapsed))
+	# Place the parents at floor level. Their studio rigs solve the seated hips,
+	# lap and wheel contacts in metres and keep the driver facing the road.
+	mother.place(Vector3(0.49 - turn * 0.108, 0.175, -1.289), PI + turn * 0.70, 0, 0, elapsed, 1)
+	mother.back_seat(turn, _cab.to_global(_chibi.position + Vector3.UP * 0.848), elapsed)
+	father.place(Vector3(-0.49, 0.175, -1.255), PI, 0, 0, elapsed, 1)
+	father.look(_cab.to_global(Vector3(-0.49, 1.35, -6)), 0.7)
+	father.drive(_rim.to_global(Vector3(-0.143, 0, -0.0825)), _rim.to_global(Vector3(0.143, 0, -0.0825)))
 	_seated_chibi.update_face(strength * 0.72, worry * 0.55, elapsed)
 	var rig: Skeleton3D = _chibi.get_meta("rig", null)
 	if rig != null:
 		_seated_chibi.pose(rig, 1.0, strength)
-		# Turn to the passing detail, then look back towards the front seat
-		# while the hand is still up. All targets travel with the car.
+		# Follow the passing detail, then Mum's glance, while the hand stays up.
 		var showing := desired == &"show_boat"
 		var point := Vector3(0.66, 1.04, -0.64) if showing else Vector3(0.42, 1.01, -0.61)
 		var glance := smoothstep(27.0, 28.4, elapsed) if showing else 0.0
-		var detail := point.lerp(_mum.position + Vector3.UP * 1.15, glance)
+		var mum_eyes := _cab.to_local(mother.eyes())
+		var detail := point.lerp(mum_eyes, glance)
 		var focus := Vector3(-0.56, 1.04 - 0.24 * worry, -0.18).lerp(detail, strength)
+		focus = focus.lerp(mum_eyes, answer)
 		_seated_chibi.look_at(rig, _cab.to_global(focus))
 		_seated_chibi.reach(rig, "hand_r", _cab.to_global(point), strength)
-	var mum_rig: Skeleton3D = _mum.get_meta("rig", null)
-	if mum_rig != null:
-		_sit(mum_rig)
-		var turn := smoothstep(33.0, 35.0, elapsed) * (1.0 - smoothstep(38.0, 40.0, elapsed))
-		_pose(mum_rig, "head", Vector3.UP, turn * 0.9)
 
 
 func look_by(delta: Vector2) -> void:

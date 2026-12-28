@@ -8,6 +8,8 @@ const ROUTE := preload("res://levels/act_i/ride_route.gd")
 const LUNCH := preload("res://features/act_opening/lunch.gd")
 const JOURNAL := preload("res://ui/menu/journal/journal_scarf_preview.gd")
 const AVATAR := preload("res://features/network/session_lan/lan_avatar.gd")
+const MUM_MODEL := "res://assets/characters/family/Mum.glb"
+const DAD_MODEL := "res://assets/characters/family/Dad.glb"
 
 var failures := 0
 
@@ -223,6 +225,78 @@ func _check_seated(model: Node3D, reference_span: float, frame: Node3D, seat_top
 		_check(maxf(crown, tuft) < roof_bottom - 0.06, label + " clears the roof with hair and tuft")
 
 
+func _key(name: String) -> String:
+	return name.to_lower().replace(".", "").replace("_", "").replace(" ", "")
+
+
+func _parent_point(rig: Skeleton3D, name: String) -> Vector3:
+	for i in rig.get_bone_count():
+		if _key(str(rig.get_bone_name(i))) == name:
+			return rig.to_global(rig.get_bone_global_pose(i).origin)
+	_check(false, "Missing parent bone " + name)
+	return Vector3.INF
+
+
+func _check_parent(actor: Node3D, path: String, bones: int, frame: Node3D,
+		seat: Vector3, label: String) -> Skeleton3D:
+	if actor == null:
+		_check(false, label + " is present")
+		return null
+	_check(actor.scene_file_path == path, label + " uses the studio model")
+	_check(actor.global_basis.get_scale().is_equal_approx(Vector3.ONE), label + " stays at studio scale")
+	var rigs := actor.find_children("*", "Skeleton3D", true, false)
+	if rigs.size() != 1:
+		_check(false, label + " has one rig")
+		return null
+	var rig := rigs[0] as Skeleton3D
+	_check(rig.get_bone_count() == bones, label + " has the studio bones")
+	var hip := _parent_point(rig, "hips")
+	var foot := _parent_point(rig, "footl")
+	var head := _parent_point(rig, "head")
+	var hip_in_frame := frame.to_local(hip)
+	_check(Vector2(hip_in_frame.x - seat.x, hip_in_frame.z - seat.z).length() < 0.45
+		and absf(hip_in_frame.y - seat.y) < 0.18, label + " sits over the seat")
+	_check(head.y > hip.y + 0.35 and foot.y < hip.y - 0.14
+		and (foot - hip).dot(actor.global_basis.orthonormalized().z) > 0.15,
+		label + " has an upright seated pose")
+	return rig
+
+
+func _parent_blinks(actor: Node3D) -> Vector2:
+	var result := Vector2(-1, -1)
+	if actor == null:
+		return result
+	for part: MeshInstance3D in actor.find_children("*", "MeshInstance3D", true, false):
+		if part.mesh == null or not part.is_visible_in_tree():
+			continue
+		for i in part.mesh.get_blend_shape_count():
+			var key := _key(str(part.mesh.get_blend_shape_name(i)))
+			var weight := part.get_blend_shape_value(i)
+			if key == "blink" or key == "blinkl":
+				result.x = maxf(result.x, weight)
+			if key == "blink" or key == "blinkr":
+				result.y = maxf(result.y, weight)
+	return result
+
+
+## Sample longer than either blink cycle so the check tolerates timing changes.
+func _check_parent_blinks(scene: Node, mum: Node3D, dad: Node3D, label: String) -> void:
+	var low := [Vector2.ONE, Vector2.ONE]
+	var high := [Vector2.ZERO, Vector2.ZERO]
+	for _step in 72:
+		scene.call("advance", 0.08)
+		for i in 2:
+			var blink := _parent_blinks(mum if i == 0 else dad)
+			low[i] = (low[i] as Vector2).min(blink)
+			high[i] = (high[i] as Vector2).max(blink)
+	for i in 2:
+		var least: Vector2 = low[i]
+		var most: Vector2 = high[i]
+		_check(least.x >= 0.0 and least.y >= 0.0 and least.x < 0.2 and least.y < 0.2
+			and most.x > 0.65 and most.y > 0.65,
+			label + (" Mum" if i == 0 else " Dad") + " blinks and opens both eyes")
+
+
 func _run() -> void:
 	var gym := ROOFTOP.instantiate()
 	root.add_child(gym)
@@ -263,6 +337,10 @@ func _run() -> void:
 	_check_undressed(ride_model, "Ride during gesture")
 	# Seat and roof dimensions are measured in the vehicle's own frame.
 	_check_seated(ride_model, reference_span, ride._cab, 0.52, "hand_r", "Ride reach", 1.85)
+	var ride_mum := _check_parent(ride._mum, MUM_MODEL, 43, ride._cab, Vector3(0.49, 0.59, -1.38), "Ride Mum")
+	var ride_dad := _check_parent(ride._dad, DAD_MODEL, 40, ride._cab, Vector3(-0.49, 0.59, -1.38), "Ride Dad")
+	_check(ride_mum != null and ride_dad != null and ride_mum != ride_dad, "Ride parents have distinct rigs")
+	_check_parent_blinks(ride, ride._mum, ride._dad, "Ride")
 	ride.queue_free()
 
 	var opening := OpeningFixture.new()
@@ -280,6 +358,11 @@ func _run() -> void:
 	lunch.advance(3.15)
 	# The dining chair's seat is approximately 0.477 m above the floor.
 	_check_seated(lunch_model, reference_span, lunch, 0.477, "hand_r", "Lunch reach")
+	var lunch_mum := _check_parent(lunch._mum, MUM_MODEL, 43, lunch, Vector3(2.05, 0.477, -5.78), "Lunch Mum")
+	var lunch_dad := _check_parent(lunch._dad, DAD_MODEL, 40, lunch, Vector3(3.05, 0.477, -5.78), "Lunch Dad")
+	_check(lunch_mum != null and lunch_dad != null and lunch_mum != lunch_dad
+		and lunch_mum != ride_mum and lunch_dad != ride_dad, "Lunch parents have independent rigs")
+	_check_parent_blinks(lunch, lunch._mum, lunch._dad, "Lunch")
 	lunch.queue_free()
 	opening.queue_free()
 
