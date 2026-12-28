@@ -138,6 +138,91 @@ func _check_undressed(model: Node3D, label: String) -> void:
 	_check(trims >= 2, label + " includes shirt and cuff trims")
 
 
+func _rig(model: Node3D) -> Skeleton3D:
+	if model == null:
+		return null
+	var rigs := model.find_children("*", "Skeleton3D", true, false)
+	return rigs[0] as Skeleton3D if not rigs.is_empty() else null
+
+
+func _rest_span(model: Node3D) -> float:
+	var rig := _rig(model)
+	if rig == null:
+		return -1.0
+	var head := rig.find_bone("head")
+	var foot := rig.find_bone("foot_l")
+	if head < 0 or foot < 0:
+		return -1.0
+	return rig.to_global(rig.get_bone_global_rest(head).origin).distance_to(
+		rig.to_global(rig.get_bone_global_rest(foot).origin))
+
+
+func _bone_point(rig: Skeleton3D, bone: String) -> Vector3:
+	var index := rig.find_bone(bone)
+	if index < 0:
+		_check(false, "Missing bone " + bone)
+		return Vector3.INF
+	return rig.to_global(rig.get_bone_global_pose(index).origin)
+
+
+## Follow the top of the authored hair bounds with its nearest pose joint.
+## This is a conservative clearance proxy for the skinned hair and tuft.
+func _hair_top(model: Node3D, rig: Skeleton3D, frame: Node3D, mesh_name: String, bones: Array) -> float:
+	var mesh := model.find_child(mesh_name, true, false) as MeshInstance3D
+	if mesh == null:
+		_check(false, "Missing hair mesh " + mesh_name)
+		return INF
+	var mesh_to_rig := rig.global_transform.affine_inverse() * mesh.global_transform
+	var bounds: AABB = mesh_to_rig * mesh.get_aabb()
+	var top := Vector3(bounds.get_center().x, bounds.end.y, bounds.get_center().z)
+	var nearest := -1
+	var distance := INF
+	for bone: String in bones:
+		var index := rig.find_bone(bone)
+		if index < 0:
+			continue
+		var d := rig.get_bone_global_rest(index).origin.distance_squared_to(top)
+		if d < distance:
+			nearest = index
+			distance = d
+	if nearest < 0:
+		_check(false, "Missing hair joint for " + mesh_name)
+		return INF
+	var posed_top := rig.get_bone_global_pose(nearest) * rig.get_bone_global_rest(nearest).affine_inverse() * top
+	return frame.to_local(rig.to_global(posed_top)).y
+
+
+func _check_seated(model: Node3D, reference_span: float, frame: Node3D, seat_top: float,
+		reaching_hand: String, label: String, roof_bottom := INF) -> void:
+	var rig := _rig(model)
+	if rig == null:
+		_check(false, label + " has a seated rig")
+		return
+	var span := _rest_span(model)
+	_check(reference_span > 0.0 and absf(span - reference_span) < 0.025,
+		label + " keeps the playable Chibi's body size")
+	var pelvis := _bone_point(rig, "pelvis")
+	var head := _bone_point(rig, "head")
+	var foot := _bone_point(rig, "foot_l")
+	var chest := _bone_point(rig, "spine_02")
+	var forward := rig.global_basis.orthonormalized().z
+	var pelvis_height := frame.to_local(pelvis).y
+	_check(pelvis_height >= seat_top - 0.06 and pelvis_height <= seat_top + 0.15,
+		label + " sits at the seat height")
+	_check(head.y > pelvis.y + 0.25 and foot.y < pelvis.y - 0.07
+		and (foot - pelvis).dot(forward) > 0.06, label + " has an upright seated pose")
+	for hand: String in ["hand_l", "hand_r"]:
+		var wrist := _bone_point(rig, hand)
+		_check((wrist - chest).dot(forward) > 0.05, label + " keeps " + hand + " in front of the torso")
+		if hand == reaching_hand:
+			_check(wrist.y > chest.y, label + " lifts the reaching hand off her lap")
+	if is_finite(roof_bottom):
+		var crown := _hair_top(model, rig, frame, "Group Hero Chestnut", ["head"])
+		var tuft_bones := ["ahoge_01", "ahoge_02", "ahoge_03", "ahoge_04", "ahoge_05", "ahoge_06", "ahoge_07"]
+		var tuft := _hair_top(model, rig, frame, "Sprout", tuft_bones)
+		_check(maxf(crown, tuft) < roof_bottom - 0.06, label + " clears the roof with hair and tuft")
+
+
 func _run() -> void:
 	var gym := ROOFTOP.instantiate()
 	root.add_child(gym)
@@ -145,6 +230,8 @@ func _run() -> void:
 	var actor := gym.get_node_or_null("Player/Chibi")
 	var player_model := _model(actor)
 	_check_model(player_model, "Rooftop player")
+	var reference_span := _rest_span(player_model)
+	_check(reference_span > 0.0, "Measure the playable Chibi's body size")
 	if actor != null and player_model != null:
 		var face = actor.get_node_or_null("HeroFace")
 		_check(face != null, "Rooftop has a face controller")
@@ -174,6 +261,8 @@ func _run() -> void:
 	ride.advance(13.3)
 	_check(_shape_weight(ride_model, "Blink") < 0.05, "Ride blink releases")
 	_check_undressed(ride_model, "Ride during gesture")
+	# Seat and roof dimensions are measured in the vehicle's own frame.
+	_check_seated(ride_model, reference_span, ride._cab, 0.52, "hand_r", "Ride reach", 1.85)
 	ride.queue_free()
 
 	var opening := OpeningFixture.new()
@@ -188,6 +277,9 @@ func _run() -> void:
 	_check_undressed(lunch_model, "Lunch during walk")
 	lunch.advance(5.0)
 	_check(_shape_weight(lunch_model, "Happy") > 0.5, "Chibi joins the family joke")
+	lunch.advance(3.15)
+	# The dining chair's seat is approximately 0.477 m above the floor.
+	_check_seated(lunch_model, reference_span, lunch, 0.477, "hand_r", "Lunch reach")
 	lunch.queue_free()
 	opening.queue_free()
 

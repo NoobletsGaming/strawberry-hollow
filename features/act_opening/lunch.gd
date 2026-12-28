@@ -26,7 +26,8 @@ const DETAILS := {
 }
 const DURATION := 32.0
 const TABLE := Vector3(2.55, 0.74, -4.95)
-const CHILD_SEAT := Vector3(3.05, 0, -4.12)
+const CHILD_SEAT := Vector3(3.05, 0, -4.27)
+const BESIDE_CHAIR := Vector3(3.56, 0, -4.23)
 const MUM_SEAT := Vector3(2.05, 0, -5.78)
 const DAD_SEAT := Vector3(3.05, 0, -5.78)
 const HALL := Vector3(3, 0, -1)
@@ -72,7 +73,7 @@ func start(opening: Node) -> void:
 	if is_instance_valid(_opening.stage):
 		_opening.stage.mother.visible = false
 		_opening.stage.father.visible = false
-	_child = _actor("Chibi", CHIBI, 1.70, true)
+	_child = _actor("Chibi", CHIBI, 1.0, true)
 	_mum = _actor("Mum", MUM, 2.0, false)
 	_dad = _actor("Dad", DAD, 2.0, false)
 	_props()
@@ -145,7 +146,7 @@ func _props() -> void:
 	_wrapper_fold = Node3D.new()
 	_wrapper_fold.name = "FoldableWaxCorner"
 	add_child(_wrapper_fold)
-	_wrapper_fold.position = Vector3(3.35, 0.746, -4.80)
+	_wrapper_fold.position = Vector3(3.24, 0.746, -4.49)
 	_detail(_wrapper_fold, "wrapper", Vector3(-0.035, 0, 0))
 
 func _line(parent: Node3D, a: Vector2, b: Vector2, width: float, color: Color) -> MeshInstance3D:
@@ -173,18 +174,21 @@ func advance(delta: float) -> void:
 
 func _update() -> void:
 	var t := elapsed
-	var approach := smoothstep(0.0, 5.0, t)
-	var leave := smoothstep(24.7, 30.0, t)
-	var child_pos := _path([HALL, Vector3(3.85, 0, -3.35), CHILD_SEAT], approach)
+	var approach := smoothstep(0.0, 3.85, t)
+	var leave := smoothstep(25.5, 30.0, t)
+	var child_pos := _path([HALL, Vector3(3.85, 0, -3.35), BESIDE_CHAIR], approach)
 	if t >= 24.7:
-		child_pos = _path([CHILD_SEAT, Vector3(3.85, 0, -3.35), Vector3(2.9, 0, -1.7)], leave)
+		child_pos = _path([BESIDE_CHAIR, Vector3(3.85, 0, -3.35), Vector3(2.9, 0, -1.7)], leave)
 		child_pos = child_pos.lerp(HALL, smoothstep(31.5, 32.0, t))
 	var sit_child := smoothstep(3.8, 5.0, t) * (1.0 - smoothstep(24.7, 25.5, t))
+	# Climb onto the front edge from the side. The chair is 0.477 m
+	# high and Chibi's seated shorts are 0.25 m above her root.
+	child_pos = child_pos.lerp(CHILD_SEAT, sit_child)
+	child_pos.y = 0.227 * sit_child + 0.12 * sin(PI * sit_child)
 	var child_yaw := lerpf(-0.55, 0.0, smoothstep(2.5, 4.7, t))
 	child_yaw = lerpf(child_yaw, PI, smoothstep(24.7, 26.0, t))
 	var child_walk := smoothstep(0.0, 0.5, t) * (1.0 - smoothstep(3.7, 4.6, t))
 	child_walk += smoothstep(25.2, 25.7, t) * (1.0 - smoothstep(29.0, 30.0, t))
-	_place(_child, child_pos, child_yaw, sit_child, child_walk, t)
 	var adults_leave := smoothstep(25.0, 29.7, t)
 	var mum_pos := _path([MUM_SEAT, Vector3(1.35, 0, -5.6), Vector3(1.35, 0, -2.5), Vector3(2.30, 0, -0.85)], adults_leave)
 	var dad_pos := _path([DAD_SEAT, Vector3(3.95, 0, -5.7), Vector3(4.12, 0, -2.5), Vector3(3.60, 0, -0.85)], adults_leave)
@@ -206,19 +210,26 @@ func _update() -> void:
 			attempt_count = i + 1
 		attempt += (1.0 - i * 0.25) * smoothstep(at, at + 0.7, t) * (1.0 - smoothstep(at + 1.7, at + 2.5, t))
 	var joke := smoothstep(5.1, 5.8, t) * (1.0 - smoothstep(7.1, 7.7, t))
-	var point := Vector3(2.68, 0.79, -4.91)
+	var fold_reach := smoothstep(18.0, 18.8, t) * (1.0 - smoothstep(20.3, 21.0, t))
+	_place(_child, child_pos, child_yaw, sit_child, child_walk, t, maxf(attempt, fold_reach))
+	# Suggest the window with a glance to the side, keeping the reaching
+	# hand in front of her shoulder.
+	var to_window := smoothstep(8.8, 9.4, t) * (1.0 - smoothstep(9.9, 10.5, t))
+	var point := Vector3(2.68, 0.81, -4.91)
 	if t < 10.5:
-		var to_window := smoothstep(8.8, 9.4, t) * (1.0 - smoothstep(9.9, 10.5, t))
-		point = point.lerp(Vector3(4.2, 1.3, -2.0), to_window)
+		point = Vector3(3.18, 0.92, -4.78).lerp(Vector3(3.51, 1.00, -4.57), to_window)
 	elif t < 15.5:
 		point.x += 0.025 * sin((t - 11.7) * 15.0)
 	else:
-		point = _child.position + Vector3(0.17, 1.35, -0.15)
-	_aim(_child, "hand_r", point, attempt * 0.92)
-	_aim(_child, "hand_l", Vector3(3.30, 0.82, -4.64), joke)
-	var fold_reach := smoothstep(18.0, 18.8, t) * (1.0 - smoothstep(20.3, 21.0, t))
-	_aim(_child, "hand_l", Vector3(3.32, 0.76 + 0.04 * smoothstep(18.8, 20.5, t), -4.80), fold_reach)
-	_turn(_child, "head", Vector3.UP, -0.45 * attempt + 0.15 * sin(t * 2.0) * joke)
+		point = Vector3(2.92, 0.94, -4.55)
+	_aim(_child, "hand_r" if t < 10.5 else "hand_l", point, attempt)
+	_aim(_child, "hand_r", Vector3(3.30, 0.82, -4.64), joke)
+	var corner := _wrapper_fold.global_position + Vector3.UP * (0.02 + 0.04 * smoothstep(18.8, 20.5, t))
+	_aim(_child, "hand_r", corner, fold_reach)
+	var focus := Vector3(2.58, 1.10, -5.68).lerp(Vector3(3.06, 1.18, -5.68), joke)
+	focus = focus.lerp(Vector3(4.2, 1.16, -4.90), to_window)
+	focus = focus.lerp(corner, 0.80 * smoothstep(17.55, 18.8, t))
+	_seated_chibi.look_at(_rigs[_child], focus, sit_child)
 	var play := smoothstep(6.8, 8.2, t) * (1.0 - smoothstep(19.0, 21.0, t))
 	var stroke := sin(t * 2.0) * play
 	_aim(_mum, "hand_r", TABLE + Vector3(-0.22 + stroke * 0.28, 0.04 + absf(stroke) * 0.34, -0.05), 0.7 * (1.0 - adults_leave))
@@ -276,11 +287,11 @@ func _update() -> void:
 	_wrapper_fold.rotation.x = -0.95 * smoothstep(18.8, 20.5, t)
 	# Brief affectionate goodbye, with the child remaining in the hall.
 	var goodbye := smoothstep(29.4, 30.1, t) * (1.0 - smoothstep(30.7, 31.4, t))
-	_seated_chibi.update_face(maxf(joke * 0.85, goodbye * 0.55), attempt * 0.60, t)
+	_seated_chibi.update_face(maxf(joke * 0.85, goodbye * 0.55), maxf(attempt * 0.60, fold_reach * 0.45), t)
 	_turn(_mum, "head", Vector3.RIGHT, -0.32 * goodbye)
 	_turn(_mum, "spine_02", Vector3.RIGHT, -0.22 * goodbye)
-	_aim(_mum, "hand_r", child_pos + Vector3(-0.1, 1.25, 0), goodbye * 0.55)
-	_aim(_dad, "hand_r", child_pos + Vector3(0, 1.25, 0), goodbye * 0.9)
+	_aim(_mum, "hand_r", child_pos + Vector3(-0.1, 0.81, 0), goodbye * 0.55)
+	_aim(_dad, "hand_r", child_pos + Vector3(0, 0.81, 0), goodbye * 0.9)
 	_camera(t)
 
 
@@ -298,7 +309,8 @@ func _path(points: Array, u: float) -> Vector3:
 		d -= length
 	return points[-1]
 
-func _place(actor: Node3D, pos: Vector3, yaw: float, seated: float, walk: float, t: float) -> void:
+func _place(actor: Node3D, pos: Vector3, yaw: float, seated: float, walk: float, t: float,
+		lean: float = 0.0) -> void:
 	actor.position = pos
 	actor.rotation.y = yaw
 	var rig: Skeleton3D = _rigs.get(actor)
@@ -313,6 +325,9 @@ func _place(actor: Node3D, pos: Vector3, yaw: float, seated: float, walk: float,
 			var idx := rig.find_bone(str(WALK.track_get_path(track)).get_slice(":", 1))
 			if idx >= 0:
 				rig.set_bone_pose_rotation(idx, rig.get_bone_pose_rotation(idx).slerp(WALK.rotation_track_interpolate(track, sample), walk))
+	if actor == _child:
+		_seated_chibi.pose(rig, seated, lean)
+		return
 	for track in SIT.get_track_count():
 		if SIT.track_get_type(track) != Animation.TYPE_ROTATION_3D:
 			continue
@@ -335,6 +350,9 @@ func _turn(actor: Node3D, bone: String, axis: Vector3, angle: float) -> void:
 func _aim(actor: Node3D, hand: String, target: Vector3, weight: float) -> void:
 	var rig: Skeleton3D = _rigs.get(actor)
 	if rig == null or weight <= 0:
+		return
+	if actor == _child:
+		_seated_chibi.reach(rig, hand, target, weight)
 		return
 	var side := "_r" if hand.ends_with("_r") else "_l"
 	var end := rig.find_bone(hand)
@@ -362,17 +380,25 @@ func _camera(t: float) -> void:
 	var cam: Camera3D = _opening.sequence_camera
 	var pos := Vector3(4.55, 1.25, -3.12)
 	var focus := Vector3(2.55, 1.03, -4.95)
+	cam.fov = 68.0
 	if t < 5:
 		pos = Vector3(4.55, 1.15, -1.65).lerp(pos, smoothstep(0, 5, t))
 	elif t < 8:
-		pos = Vector3(4.55, 1.18, -3.12)
-		focus = Vector3(3.0, 1.04, -4.25)
+		pos = Vector3(2.50, 1.10, -5.21)
+		focus = Vector3(3.04, 1.02, -4.30)
+		cam.fov = 56.0
+	elif t >= 10.5 and t < 15.5:
+		# On the second attempt show where her parents' attention went.
+		pos = Vector3(0.48, 1.21, -3.76)
+		focus = Vector3(2.55, 1.03, -4.95)
 	elif t < 20:
-		pos = Vector3(0.45, 1.30, -3.75)
-		focus = Vector3(2.55, 1.02, -4.95)
+		pos = Vector3(3.71, 1.13, -5.22)
+		focus = Vector3(3.06, 1.015, -4.30)
+		cam.fov = 58.0
 	elif t < 24.7:
 		pos = Vector3(2.55, 1.28, -4.52)
 		focus = TABLE
+		cam.fov = 22.0
 	elif t < 29.4:
 		pos = Vector3(0.65, 1.35, -2.55)
 		focus = _mum.position + Vector3.UP * 1.0
@@ -382,7 +408,6 @@ func _camera(t: float) -> void:
 	cam.global_position = pos
 	cam.look_at(focus, Vector3.UP)
 	cam.near = 0.045
-	cam.fov = 68 if t < 20 or t >= 24.7 else 22
 	cam.make_current()
 
 ## Keep the very same folded sheet on the moving door after the goodbye.

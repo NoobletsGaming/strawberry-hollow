@@ -15,6 +15,7 @@ const TRIM := Color("#665c50")
 const SEAT := Color("#a87962")
 const PAD := Color("#bf9476")
 const DARK := Color("#414c49")
+const BACK_SEAT_EYE := Vector3(-0.68, 1.18, 0.065)
 
 var route_curve: Curve3D
 var automatic := true
@@ -56,10 +57,9 @@ func _ready() -> void:
 	_camera = Camera3D.new()
 	_camera.name = "Camera"
 	_cab.add_child(_camera)
-	_camera.position = Vector3(-0.88, 1.18, 0.40)
-	_camera.fov = 88.0
+	_camera.position = BACK_SEAT_EYE
 	_camera.near = 0.045
-	_base_basis = Basis.looking_at(Vector3(0.36, 0.99, -0.15) - _camera.position, Vector3.UP)
+	_base_basis = Basis.looking_at(Vector3(0.42, 0.97, -0.09) - BACK_SEAT_EYE, Vector3.UP)
 	_camera.make_current()
 	_build_title()
 	_sound = Sound.new()
@@ -101,7 +101,8 @@ func _build_cabin() -> void:
 	wheel.outer_radius = 0.18
 	var rim := S.mesh(cabin, wheel, Vector3(-0.49, 0.98, -1.48), DARK)
 	rim.rotation.x = PI / 2.7
-	_chibi = _actor("Chibi", CHIBI, Vector3(0.53, 0.06, -0.10), 3.65, 1.70, true)
+	# At the front of the curved cushion the seat is about 0.52 m high.
+	_chibi = _actor("Chibi", CHIBI, Vector3(0.48, 0.27, -0.025), PI + 0.48, 1.0, true)
 	_mum = _actor("Mum", MUM, Vector3(0.49, -0.04, -1.38), PI, 2.0, false)
 	_dad = _actor("Dad", DAD, Vector3(-0.49, -0.04, -1.38), PI, 2.0, false)
 
@@ -118,7 +119,8 @@ func _actor(actor_name: String, scene: PackedScene, pos: Vector3, yaw: float, fa
 	var rig: Skeleton3D
 	if not skeleton.is_empty():
 		rig = skeleton[0] as Skeleton3D
-		_sit(rig)
+		if not child:
+			_sit(rig)
 		actor.set_meta("rig", rig)
 	if child:
 		_seated_chibi.setup(actor, model, rig)
@@ -198,7 +200,7 @@ func advance(seconds: float) -> void:
 		finished.emit()
 
 func _update_gesture() -> void:
-	var towards := (_chibi.position + Vector3.UP * 1.05 - _camera.position).normalized()
+	var towards := (_chibi.position + Vector3.UP * 0.70 - _camera.position).normalized()
 	var forward := -_camera.basis.z
 	var near_child := forward.dot(towards) > 0.65
 	var desired: StringName = &""
@@ -215,10 +217,16 @@ func _update_gesture() -> void:
 	_seated_chibi.update_face(strength * 0.72, worry * 0.55, elapsed)
 	var rig: Skeleton3D = _chibi.get_meta("rig", null)
 	if rig != null:
-		_sit(rig)
-		_pose(rig, "upperarm_l", Vector3.RIGHT, -strength * 0.7)
-		_pose(rig, "head", Vector3.UP, lerpf(1.12, -0.85, strength))
-		_pose(rig, "upperarm_r", Vector3.BACK, -strength * 0.70)
+		_seated_chibi.pose(rig, 1.0, strength)
+		# Turn to the passing detail, then look back towards the front seat
+		# while the hand is still up. All targets travel with the car.
+		var showing := desired == &"show_boat"
+		var point := Vector3(0.66, 1.04, -0.64) if showing else Vector3(0.42, 1.01, -0.61)
+		var glance := smoothstep(27.0, 28.4, elapsed) if showing else 0.0
+		var detail := point.lerp(_mum.position + Vector3.UP * 1.15, glance)
+		var focus := Vector3(-0.56, 1.04 - 0.24 * worry, -0.18).lerp(detail, strength)
+		_seated_chibi.look_at(rig, _cab.to_global(focus))
+		_seated_chibi.reach(rig, "hand_r", _cab.to_global(point), strength)
 	var mum_rig: Skeleton3D = _mum.get_meta("rig", null)
 	if mum_rig != null:
 		_sit(mum_rig)
@@ -236,11 +244,12 @@ func look_by(delta: Vector2) -> void:
 func _apply_camera() -> void:
 	# Lean toward the side glass as the viewer looks past the child.
 	var lean := smoothstep(0.20, 0.58, _yaw)
-	_camera.position = Vector3(-0.88, 1.18, 0.40).lerp(Vector3(0.86, 1.45, -0.74), lean)
+	_camera.position = BACK_SEAT_EYE.lerp(Vector3(0.86, 1.45, -0.74), lean)
 	_camera.position.y += sin(PI * lean) * 0.50
 	var down := smoothstep(0.15, 0.55, -_pitch)
-	_camera.position = _camera.position.lerp(Vector3(-0.20, 1.18, -0.05), down)
+	_camera.position = _camera.position.lerp(Vector3(-0.19, 1.09, -0.24), down)
 	var front := smoothstep(0.55, 1.15, -_yaw)
+	_camera.fov = lerpf(64.0, 88.0, maxf(lean, maxf(down, front)))
 	_camera.position = _camera.position.lerp(Vector3(0.0, 1.42, -1.88), front)
 	_camera.position.y += sin(PI * front) * 0.48
 	# Once the lens passes the front occupants, their meshes are behind it.

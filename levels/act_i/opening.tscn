@@ -10,8 +10,10 @@
 background_mode = 1
 background_color = Color(0.72, 0.80, 0.73, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.88, 0.92, 0.82, 1)
-ambient_light_energy = 0.85
+ambient_light_color = Color(0.913725, 0.866667, 0.94902, 1)
+ambient_light_energy = 0.56
+tonemap_mode = 3
+tonemap_exposure = 0.87
 fog_enabled = true
 fog_light_color = Color(0.66, 0.77, 0.76, 1)
 fog_density = 0.0035
