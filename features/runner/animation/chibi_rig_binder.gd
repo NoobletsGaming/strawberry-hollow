@@ -21,14 +21,13 @@ const EXPRESSION_SHAPES: Array[StringName] = [
 	&"Expr_Effort",
 	&"Expr_Surprised",
 ]
-## Appearance binding for wardrobe and expression tools.
+## The shared visual is bound to animation and expression tools.
 @export var visual_pivot: Node3D
 @export var appearance_preset := ""
 
 ## Set before adding a runner to the scene tree.
 var appearance_styles: Dictionary = {}
 var appearance_colors: Dictionary = {}
-var appearance: Node3D
 ## Snapshot of the exact wardrobe inputs resolved for this in-level runner.
 ## Presentation such as the Rooftop map can reuse the same saved look without
 ## inferring it from the currently selected title-screen character.
@@ -48,7 +47,6 @@ func _ready() -> void:
 	if visual_pivot == null:
 		return
 	skeleton = _find_type(visual_pivot, "Skeleton3D") as Skeleton3D
-	var model_root := visual_pivot.get_node_or_null("ChibiModel") as Node3D
 	var selected := Wardrobe.selected_preset() if appearance_preset.is_empty() else appearance_preset
 	var saved_character := Wardrobe.saved_character(selected)
 	var base_preset: String = saved_character.get("base", selected)
@@ -64,14 +62,9 @@ func _ready() -> void:
 	var presets: Dictionary = Wardrobe.load_catalog().get("presets", {})
 	var base_definition: Dictionary = presets.get(base_preset, presets.get("chibi", {}))
 	character_display_name = str(saved_character.get("name", base_definition.get("label", "Chibi")))
-	if model_root != null and skeleton != null and (
-		selected != "chibi" or not resolved_styles.is_empty() or not resolved_colors.is_empty()
-	):
-		appearance = Wardrobe.apply(model_root, skeleton, base_preset, resolved_styles, resolved_colors)
-	var visual := appearance if appearance != null else visual_pivot
-	mesh_inst = _find_type(visual, "MeshInstance3D") as MeshInstance3D
-	expression_mesh = _find_expression_mesh(visual)
-	hair_mesh = _find_hair(visual)
+	mesh_inst = _find_type(visual_pivot, "MeshInstance3D") as MeshInstance3D
+	expression_mesh = _find_expression_mesh(visual_pivot)
+	hair_mesh = _find_hair(visual_pivot)
 	_cache_hair_shapes()
 	anim_player = _find_type(visual_pivot, "AnimationPlayer") as AnimationPlayer
 

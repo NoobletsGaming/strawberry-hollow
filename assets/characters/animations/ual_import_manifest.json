@@ -8845,7 +8845,8 @@
     "upperarm_r"
   ],
   "target_pelvis_rest_height_m": 0.258,
-  "target_scene": "res://assets/characters/chibi_runner.glb",
+  "measurement_provenance": "Measurements and generated clips predate the Rooftop migration. Regenerate in isolation to measure the current target.",
+  "target_scene": "res://features/character/chibi_visual.tscn",
   "target_skeleton_path": "Armature/Skeleton3D",
   "target_toe_direction_skeleton_space": [
     0.0,

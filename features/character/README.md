@@ -9,10 +9,9 @@ movement intent.
 For a display-only Chibi, instance `features/character/chibi_visual.tscn`.
 This shared scene inherits the Rooftop model at `assets/characters/chibi_personality.scn`
 without adding a motor or camera. The player, opening scenes, journal gear preview
-and default LAN avatar all use this visual. The opening controls when the native
-outfit is visible. Explicitly customised LAN appearances use the fitting-room
-skeleton required by their wardrobe parts. Keep the original runner GLB for
-authoring and animation tools.
+and LAN avatars all use this visual. The opening controls when native equipment
+is visible. Historical custom appearance choices are retained in saves and
+network records while every profile displays the shared visual.
 
 ## Install and run
 
@@ -34,7 +33,8 @@ The repository proves the clean install, controls, animation setup, reset,
 missing dependency diagnostic, and exported pack with:
 
 ```sh
-godot --headless --path . --script res://tests/run_all.gd -- --only test_chibi_player_portability.gd
+godot --headless --path . --script res://tools/launch.gd -- \
+  -- --headless --script res://tests/run_all.gd -- --only test_chibi_player_portability.gd
 ```
 
 ## Use the wrapper
@@ -133,8 +133,9 @@ collision. Use the [traversal capture](../../tools/station_pose_audit/README.md)
 to review loaded contacts and sampled skin clearance together.
 
 The `CONTACT_PROBES` in `chibi_action_grounding.gd` are Revision 21 rig-local
-samples. To rebuild them after a rig change, import `chibi_runner.glb` and bind
-the visible skinned mesh vertices to the skeleton using each skin's bind pose.
+samples. To rebuild them after a rig change, instantiate
+`features/character/chibi_visual.tscn` and bind the visible skinned mesh
+vertices to the skeleton using each skin's bind pose.
 Classify vertices by their largest skin weight with the regions in
 `tools/character_baseline/chibi_skin_contact_probe.gd`. For each region, keep
 the vertex with the greatest dot product in each of the six axis directions
@@ -217,7 +218,28 @@ and fringe follow the head.
 
 The editable Revision 21 master, original action rig and Practice studies
 are in `resources/characters/chibi/character-practice/` in source-art.
-Keep the original game GLB unchanged when iterating on the movement set.
+Keep the packed Rooftop scene and checked-in clips unchanged when iterating on the movement set.
+
+## Shared visual tools
+
+The UAL generator, gait audit and equipment check use the shared Rooftop
+visual. The checked-in UAL clips are unchanged by the migration. The import
+manifest retains measurements from the earlier retarget, so regenerate and
+compare in an isolated checkout before relying on new rest-pose measurements.
+
+Verify the equipment and existing UAL tracks through the isolated launcher.
+
+```sh
+godot --headless --path . --script res://tools/launch.gd -- \
+  -- --headless --script res://tools/wardrobe/verify_fit.gd
+godot --headless --path . --script res://tools/launch.gd -- \
+  -- --headless --script res://tools/generate_chibi_ual_library.gd -- --verify
+```
+
+The old face-geometry baker and outfit fitting tools are historical. The
+native face is driven by HeroFace. The offline Blender exporters require
+explicit output locations outside game checkouts. The portrait tool writes
+review images to an explicitly supplied external folder.
 
 ## Rig handoff
 
@@ -273,7 +295,7 @@ The runtime writes no files. Its public surface is `ChibiPlayer.chibi`,
 The shared Chibi actor owns HeroFace and AnimationPresenter. The packed model
 keeps the original animation tracks on ahoge_driver and adds seven controls
 named ahoge_01 through ahoge_07. Keep tuft_poses.json beside chibi_tuft.gd.
-The legacy runner uses its original GLB.
+The player, previews and network actors use the same packed Rooftop visual.
 
 ```gdscript
 var actor = $Player/Chibi

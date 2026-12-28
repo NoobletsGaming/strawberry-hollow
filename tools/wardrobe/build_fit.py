@@ -1,4 +1,4 @@
-"""Build a local wardrobe fit proof from ../source-art/resources.
+"""Historical wardrobe fit proof for offline source-art review only.
 
 --source-root accepts either the source-art checkout or its resources directory.
 """
@@ -8,10 +8,8 @@ from __future__ import annotations
 import argparse
 import bmesh
 import json
-import os
 import struct
 import sys
-import tempfile
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
@@ -20,6 +18,7 @@ if str(TOOLS_DIR) not in sys.path:
 sys.dont_write_bytecode = True
 from blender_common import iter_action_fcurves as _iter_action_fcurves
 from blender_common import resolve_source_root as _resolve_source_root
+from export_output_guard import checked_output_path, checked_output_root
 
 import bpy
 from mathutils import Matrix, Vector
@@ -27,7 +26,6 @@ from mathutils import Matrix, Vector
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SOURCE_ROOT = PROJECT_ROOT.parent / "source-art" / "resources"
-DEFAULT_REVIEW_DIR = Path(os.environ.get("CHIBI_WARDROBE_REVIEW_DIR", Path(tempfile.gettempdir()) / "chibi_wardrobe"))
 
 
 def resolve_source_root(path):
@@ -512,14 +510,20 @@ def main():
         "--source-root", type=Path, default=DEFAULT_SOURCE_ROOT,
         help="Source-art checkout or its resources directory (default: sibling resources/).",
     )
-    parser.add_argument("--output-dir", type=Path, default=DEFAULT_REVIEW_DIR)
+    parser.add_argument("--output-dir", type=Path, required=True, help="Separate offline review directory.")
     parser.add_argument("--shaun", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
     source_root = resolve_source_root(args.source_root)
-    output_dir = args.output_dir.resolve()
+    try:
+        output_dir = checked_output_root(args.output_dir, PROJECT_ROOT)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     name = "Shaun fit" if args.shaun else "Mixed fit"
-    proof_blend = output_dir / (name + ".blend")
-    glb_path = output_dir / (name + ".glb")
+    try:
+        proof_blend = checked_output_path(output_dir / (name + ".blend"), output_dir, PROJECT_ROOT)
+        glb_path = checked_output_path(output_dir / (name + ".glb"), output_dir, PROJECT_ROOT)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     expected = source_root / "characters/chibi/ChibiRunner.blend"
     if not bpy.data.filepath or Path(bpy.data.filepath).resolve() != expected:
         bpy.ops.wm.open_mainfile(filepath=str(expected))

@@ -2,6 +2,8 @@
 
 Choose **Play** from the title screen to open the Roaming Atlas. Select the Chibi portrait to choose, create, or edit a Chibi. Each Chibi resumes their own home adventure. See [adventures and belongings](adventure-inventory.md). Rooftop Gym is selected by default. First Steps Valley and Lake show **Coming soon** and still let you read their postcards. Select a pin to read its postcard, then choose **Play** on an available destination to visit it.
 
+Choose **New Chibi** to name a new character or edit a saved character to rename them. The portraits and previews all show Rooftop Chibi. Jade and Shaun remain available when already selected or linked to an existing adventure. Older outfit choices stay in the save. Use **Gear** in the journal for equipment.
+
 **Character Practice** is an optional solo destination for trying Chibi's basic movement and animations. It opens on the same Atlas route and returns to its postcard when you leave.
 
 Choose **My Worlds** in the Atlas to browse the worlds saved on this device, including while offline. Create an independent Woodland world from a **Small** 64 × 64 m or **Standard** 128 × 128 m starter, then open it from the list. Rename a world from its entry; the rename keeps it as the same world. Unavailable entries stay listed with a reason so other worlds remain accessible. Create and rename while playing solo; those changes are unavailable while visiting a host or while a guest is connected to your hosted session. The game stores these worlds under `user://authored_worlds/local/`.
@@ -33,4 +35,4 @@ While you host:
 - **Close LAN** in **Session access** stops hosting and keeps you playing solo in the same region. If a friend is connected, the game asks you to confirm first. Your friend then returns to their Atlas.
 - Returning to the title ends hosting. The next level you launch starts solo again, as does the game after a restart.
 
-Rooftop Gym can be opened to LAN. The Act I intro is solo. A visiting Chibi keeps their look and resumes the belongings held by the host’s adventure.
+Rooftop Gym can be opened to LAN. The Act I intro is solo. A visiting Chibi uses the same Rooftop model and resumes the belongings held by the host’s adventure.

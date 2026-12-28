@@ -715,12 +715,8 @@ func _refresh_local_marker() -> void:
 	if appearance_changed:
 		# Supersede a pending wardrobe render if the provider changed.
 		_local_marker_portrait.remove_meta(Thumbnail.REQUEST)
-		var painted: Variant = _local_marker_appearance.get("portrait")
-		if painted is Texture2D:
-			_local_marker_portrait.texture = painted
-		else:
-			_local_marker_portrait.texture = null
-			Thumbnail.load_into(_local_marker_portrait, _local_marker_appearance, true)
+		_local_marker_portrait.texture = null
+		Thumbnail.load_into(_local_marker_portrait, _local_marker_appearance, true)
 	if identity_changed:
 		_local_marker_tapped = false
 		if _local_marker_focused and _local_marker_button.has_focus():

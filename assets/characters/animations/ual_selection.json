@@ -10,7 +10,7 @@
   },
   "runtime_library_path": "res://assets/characters/animations/chibi_ual_library.tres",
   "runtime_library_id": "ual",
-  "target_scene": "res://assets/characters/chibi_runner.glb",
+  "target_scene": "res://features/character/chibi_visual.tscn",
   "target_skeleton_path": "Armature/Skeleton3D",
   "target_animation_root": "..",
   "clips": [

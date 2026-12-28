@@ -4,7 +4,6 @@ extends RefCounted
 const ART := preload("res://features/hollow/journal/waymarks.gd")
 const BANK := preload("res://features/hollow/creek/bank.gd")
 const WARDROBE := preload("res://features/runner/appearance/runner_appearance.gd")
-const PICKER := preload("res://ui/menu/atlas/atlas_character_picker.gd")
 const MAP := preload("res://ui/menu/journal/level_map_geometry.gd")
 const PAGE := Rect2(0,0,1024,400)
 const NAME := "Strawberry Hollow"
@@ -129,16 +128,13 @@ func open(day: Node) -> void:
 	refresh()
 
 
-# Reuse the painted Atlas portrait for its three presets. A customised
-# character still uses the wardrobe from their own save, without a new render
-# request for a default outfit each time the journal opens.
+# The same Rooftop Chibi is shown for every saved look. Preserve the
+# metadata and name for the selected adventure.
 static func appearance(who: String, saved: Dictionary) -> Dictionary:
 	var base := str(saved.get("base",who))
 	if base not in ["chibi", "jade", "shaun"]:
 		base = "chibi"
 	var look := {"base":base,"styles":saved.get("styles",{}),"colors":saved.get("colors",{})}
-	if saved.is_empty():
-		look["portrait"] = PICKER.portrait(base)
 	return {"name":saved.get("name",base.capitalize()),"look":look}
 
 

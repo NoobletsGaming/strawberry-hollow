@@ -5,7 +5,6 @@ extends Node3D
 ## gameplay authority; the host pose and carried item are presentation data.
 
 const RUNNER_MODEL: PackedScene = preload("res://features/character/chibi_visual.tscn")
-const RunnerAppearance := preload("res://features/runner/appearance/runner_appearance.gd")
 const RUN_SPEED_THRESHOLD := 0.6
 const INTERPOLATION_RATE := 13.0
 const CARRY_HEIGHT := 1.22
@@ -77,23 +76,9 @@ func set_profile(profile: Dictionary) -> void:
 		return
 	_appearance_profile = next_profile.duplicate(true)
 	_profile_applied = true
-	var native: bool = base == "chibi" and colors.is_empty()
-	for style in styles.values():
-		if style != "chibi":
-			native = false
-			break
-	if native:
-		_use_model(RUNNER_MODEL)
-		return
-	# Custom profiles use the same compatible skeleton as the fitting room.
-	var fitting := load(RunnerAppearance.FITTING_MODEL) as PackedScene
-	if fitting == null:
-		_use_model(RUNNER_MODEL)
-		return
-	_use_model(fitting)
-	var skeletons := _model.find_children("*", "Skeleton3D", true, false)
-	if skeletons.size() > 0:
-		RunnerAppearance.apply(_model, skeletons[0] as Skeleton3D, base, styles, colors)
+	# Keep the original profile for names and adventure identity. All profiles
+	# share the same rig and visual, including historical customized looks.
+	_use_model(RUNNER_MODEL)
 
 
 ## Accepts the host-sanitized transform. Scale is stripped again locally so

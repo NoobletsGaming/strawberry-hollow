@@ -88,6 +88,11 @@ func select_character(selector: String) -> bool:
 	return true
 
 
+## The Atlas can offer an existing home without selecting or creating one.
+func has_character(selector: String) -> bool:
+	return _characters.has(selector)
+
+
 func is_selected(selector: String) -> bool:
 	return _selector == selector and not chibi_id().is_empty()
 

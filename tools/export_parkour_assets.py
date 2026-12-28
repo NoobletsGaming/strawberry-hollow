@@ -1,13 +1,12 @@
 """Export ChibiRunner and audio from the editable source art into Godot.
 
 Usage:
-    blender --background --python tools/export_parkour_assets.py
     blender --background --python tools/export_parkour_assets.py -- --source-root PATH --output-root PATH
 
 The default source is ../source-art/resources. --source-root accepts either
 the source-art checkout or its resources directory. Existing flat source_art
-and Parkour-Art-Archive/SourceArt layouts also work. Blender writes under the
-Godot project's assets directory unless given another output root.
+and Parkour-Art-Archive/SourceArt layouts also work. This historical exporter
+requires a separate output root outside every game checkout.
 """
 
 import argparse
@@ -22,6 +21,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 sys.dont_write_bytecode = True
 from blender_common import iter_action_fcurves, resolve_source_root as _resolve_source_root
+from export_output_guard import checked_output_path, checked_output_root
 
 import bpy
 from mathutils import Euler, Matrix
@@ -53,12 +53,12 @@ def animation_source(relative_path):
         return PARKOUR_SRC / relative_path
     return master.parent / "animation" / Path(relative_path).name
 
-OUTPUT_ROOT = GODOT_ROOT
-ASSETS_DIR = OUTPUT_ROOT / "assets"
+OUTPUT_ROOT: Path | None = None
+ASSETS_DIR: Path | None = None
 
 
 def configure_paths():
-    """Read optional source/output roots passed after Blender's `--` separator."""
+    """Read source and required output roots passed after Blender's `--` separator."""
     global PARKOUR_SRC, OUTPUT_ROOT, ASSETS_DIR
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -71,15 +71,21 @@ def configure_paths():
     parser.add_argument(
         "--output-root",
         type=Path,
-        default=GODOT_ROOT,
-        help="Godot project or temporary output root; assets are written beneath its assets/ directory.",
+        required=True,
+        help="Separate output root outside game checkouts; writes assets/ beneath it.",
     )
     blender_args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     args = parser.parse_args(blender_args)
 
     PARKOUR_SRC = resolve_source_root(args.source_root)
-    OUTPUT_ROOT = args.output_root.expanduser().resolve()
-    ASSETS_DIR = OUTPUT_ROOT / "assets"
+    try:
+        OUTPUT_ROOT = checked_output_root(args.output_root, GODOT_ROOT)
+        ASSETS_DIR = checked_output_path(OUTPUT_ROOT / "assets", OUTPUT_ROOT, GODOT_ROOT)
+        runner = ASSETS_DIR / "characters" / "chibi_runner.glb"
+        for destination in (runner, runner.with_suffix(".glb.tmp"), ASSETS_DIR / "audio"):
+            checked_output_path(destination, OUTPUT_ROOT, GODOT_ROOT)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
 
     if not PARKOUR_SRC.is_dir():
         parser.error(f"Source root does not exist or is not a directory: {PARKOUR_SRC}")
@@ -531,7 +537,10 @@ def copy_audio():
     dst_audio = ASSETS_DIR / "audio"
     dst_audio.mkdir(parents=True, exist_ok=True)
     for wav in sorted(src_audio.glob("*.wav")):
-        shutil.copy2(wav, dst_audio / wav.name)
+        destination = checked_output_path(dst_audio / wav.name, OUTPUT_ROOT, GODOT_ROOT)
+        if destination.is_dir():
+            raise ValueError(f"Audio destination is a directory: {destination}")
+        shutil.copy2(wav, destination)
 
 
 if __name__ == "__main__":

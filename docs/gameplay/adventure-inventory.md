@@ -6,9 +6,10 @@ Developer after pressing the title strawberry three times. The setting resets
 when the game restarts. See [Roaming Atlas](roaming-atlas.md#play-with-one-friend).
 
 Choose a Chibi from the Atlas to resume that Chibi's home adventure. Creating a
-Chibi starts a fresh adventure, even when the name or appearance matches another
-Chibi. Renaming or changing a look keeps the same adventure. Cosmetics travel
-with the Chibi and confer no abilities.
+Chibi starts a fresh adventure, even when the name matches another Chibi.
+Renaming keeps the same adventure. All profiles use the Rooftop Chibi model.
+Old style and colour choices stay in the save. They have no effect on
+appearance or abilities. Gear still uses each adventure's loadout.
 
 Regions belong to an adventure. Travelling between them keeps the same
 backpack, six shortcuts and equipped gear. Story progress and world unlocks

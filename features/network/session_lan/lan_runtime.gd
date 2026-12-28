@@ -1628,7 +1628,7 @@ func _sanitize_profile(profile: Dictionary) -> Dictionary:
 			if not colors_in.has(channel):
 				continue
 			var color_value: Variant = colors_in[channel]
-			var color_text: String = color_value.to_html() if color_value is Color \
+			var color_text: String = "#" + color_value.to_html(true) if color_value is Color \
 				else str(color_value).strip_edges()
 			if _is_hex_color(color_text):
 				clean_colors[str(channel)] = color_text.to_lower()
