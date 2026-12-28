@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sh_perf_recorder report, version 1",
+  "description": "A caller's JSON wrapper around summary() and captures(). All times ending in _us are microseconds relative to the session origin unless the field describes a duration or age.",
+  "type": "object",
+  "required": ["summary", "captures"],
+  "properties": {
+    "summary": { "$ref": "#/$defs/summary" },
+    "captures": {
+      "type": "array",
+      "maxItems": 5,
+      "items": { "$ref": "#/$defs/capture" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "milliseconds": { "type": "number", "minimum": 0 },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,48}$"
+    },
+    "identifier_or_empty": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{0,48}$"
+    },
+    "vector3_or_null": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "number" }
+        }
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "build", "revision", "godot_version", "device_class", "os", "gpu",
+          "renderer", "driver", "viewport", "display_resolution", "scale",
+          "preset", "effective_fps", "refresh_hz", "vsync"
+        ]
+      },
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "boolean" },
+          { "type": "number" },
+          { "type": "string", "pattern": "^[A-Za-z0-9 (),.+_-]{0,80}$" },
+          {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "number" }
+          }
+        ]
+      }
+    },
+    "metric": {
+      "type": "object",
+      "required": ["value", "source", "age_us"],
+      "properties": {
+        "value": { "type": ["number", "null"] },
+        "source": { "$ref": "#/$defs/identifier_or_empty" },
+        "age_us": { "type": ["integer", "null"], "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "sample": {
+      "type": "object",
+      "required": [
+        "frame", "time_us", "elapsed_us", "level", "player_position",
+        "camera_direction", "metrics"
+      ],
+      "properties": {
+        "frame": { "$ref": "#/$defs/count" },
+        "time_us": { "$ref": "#/$defs/count" },
+        "elapsed_us": { "$ref": "#/$defs/count" },
+        "level": { "$ref": "#/$defs/identifier_or_empty" },
+        "player_position": { "$ref": "#/$defs/vector3_or_null" },
+        "camera_direction": { "$ref": "#/$defs/vector3_or_null" },
+        "metrics": {
+          "type": "object",
+          "maxProperties": 12,
+          "propertyNames": { "$ref": "#/$defs/identifier" },
+          "additionalProperties": { "$ref": "#/$defs/metric" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "required": ["id", "start_us", "end_us", "relation"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "start_us": { "$ref": "#/$defs/count" },
+        "end_us": { "$ref": "#/$defs/count" },
+        "relation": { "enum": ["overlap", "nearby"] }
+      },
+      "additionalProperties": false
+    },
+    "trigger": {
+      "type": "object",
+      "required": ["type", "time_us", "frame"],
+      "properties": {
+        "type": { "enum": ["hitch", "sustained", "manual"] },
+        "time_us": { "$ref": "#/$defs/count" },
+        "frame": { "$ref": "#/$defs/count" }
+      },
+      "additionalProperties": false
+    },
+    "capture": {
+      "type": "object",
+      "required": [
+        "schema_version", "trigger", "trigger_us", "start_us", "end_us",
+        "trigger_count", "triggers", "triggers_truncated", "worst_ms",
+        "worst_start_us", "worst_end_us", "interrupted", "samples_truncated",
+        "events_truncated", "samples", "events"
+      ],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "trigger": { "enum": ["hitch", "sustained", "manual"] },
+        "trigger_us": { "$ref": "#/$defs/count" },
+        "start_us": { "$ref": "#/$defs/count" },
+        "end_us": { "$ref": "#/$defs/count" },
+        "trigger_count": { "type": "integer", "minimum": 1 },
+        "triggers": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/trigger" }
+        },
+        "triggers_truncated": { "type": "boolean" },
+        "worst_ms": { "$ref": "#/$defs/milliseconds" },
+        "worst_start_us": { "type": ["integer", "null"], "minimum": 0 },
+        "worst_end_us": { "type": ["integer", "null"], "minimum": 0 },
+        "interrupted": { "type": "boolean" },
+        "samples_truncated": { "type": "boolean" },
+        "events_truncated": { "type": "boolean" },
+        "samples": {
+          "type": "array",
+          "maxItems": 2048,
+          "items": { "$ref": "#/$defs/sample" }
+        },
+        "events": {
+          "type": "array",
+          "maxItems": 512,
+          "items": { "$ref": "#/$defs/event" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "schema_version", "active", "target_fps", "budget_ms", "duration_us",
+        "frame_count", "median_ms", "p95_ms", "p99_ms", "worst_ms",
+        "over_budget_count", "capture_count", "evicted_capture_count",
+        "suppressed_capture_count", "gap_count", "quantiles_approximate",
+        "metadata"
+      ],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "active": { "type": "boolean" },
+        "target_fps": { "enum": [30, 60] },
+        "budget_ms": { "$ref": "#/$defs/milliseconds" },
+        "duration_us": { "$ref": "#/$defs/count" },
+        "frame_count": { "$ref": "#/$defs/count" },
+        "median_ms": { "$ref": "#/$defs/milliseconds" },
+        "p95_ms": { "$ref": "#/$defs/milliseconds" },
+        "p99_ms": { "$ref": "#/$defs/milliseconds" },
+        "worst_ms": { "$ref": "#/$defs/milliseconds" },
+        "over_budget_count": { "$ref": "#/$defs/count" },
+        "capture_count": { "type": "integer", "minimum": 0, "maximum": 5 },
+        "evicted_capture_count": { "$ref": "#/$defs/count" },
+        "suppressed_capture_count": { "$ref": "#/$defs/count" },
+        "gap_count": { "$ref": "#/$defs/count" },
+        "quantiles_approximate": { "type": "boolean" },
+        "metadata": { "$ref": "#/$defs/metadata" }
+      },
+      "additionalProperties": false
+    }
+  }
+}
