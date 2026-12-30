@@ -4,6 +4,7 @@ extends Node3D
 ## the caller. There is no collision, input or processing in this scene.
 
 const SCULPT := preload("res://features/hollow/glen/land/sculpt.gd")
+const PROFILE := preload("res://features/hollow/glen/rain/shape.gd")
 const BARK := preload("res://features/hollow/glen/rain/runnels_bark.gdshader")
 const STONE := preload("res://features/hollow/glen/rain/runnels_stone.gdshader")
 const WATER := preload("res://features/hollow/glen/rain/runnels_water.gdshader")
@@ -16,6 +17,8 @@ const WICK_BASIN := Vector3(-0.57, 0.45, -1.98)
 const POOL_X := 1.13
 const POOL_Z := -5.75
 const POOL_RADIUS := Vector2(0.83, 1.12)
+const POOL_CREST := 1.015
+const POOL_WATER_EDGE := 0.995
 const LEVEL_LOW := 0.13
 const LEVEL_HIGH := 0.28
 const OUTSIDE := -0.05
@@ -29,6 +32,8 @@ var _stone: MeshInstance3D
 var _source: MeshInstance3D
 var _channels: Array[MeshInstance3D] = []
 var _pools: Array[MeshInstance3D] = []
+var _sun_at := Vector3(-1,-1,-1)
+var _tide := Vector2(-1,-1)
 var _water_mats: Array[ShaderMaterial] = []
 var _pool_mats: Array[ShaderMaterial] = []
 var _bark_mat: ShaderMaterial
@@ -201,19 +206,75 @@ static func _channel_bank(hit: Vector4, p: Vector2, source: bool) -> float:
 		h = lerpf(h, minf(h, 0.073), into_pool)
 	return h
 
+static func _pool_wobble(a: float, side: int) -> float:
+	return 1.0 + 0.035*sin(3.0*a+float(side)) + 0.022*cos(5.0*a)
+
 static func _pool_bank(p: Vector2, side: int) -> float:
 	var c := Vector2(_side(side) * POOL_X, POOL_Z)
 	var q := (p - c) / POOL_RADIUS
 	var a := atan2(q.y, q.x)
-	var r := q.length() / (1.0 + 0.035 * sin(3.0 * a + float(side)) + 0.022 * cos(5.0 * a))
-	var rim := 0.365 + 0.012 * sin(a * 4.0 + float(side) * 1.7)
-	var h := lerpf(0.062, rim, smoothstep(0.72, 0.99, r))
-	h = lerpf(h, OUTSIDE, smoothstep(1.035, 1.25, r))
+	var r := q.length() / _pool_wobble(a, side)
+	# A broad, shallow shelf rises toward a low irregular crest. Keeping the
+	# inner edge above the 60 cm landing disk preserves the boat clearance.
+	var inner := 0.680 + 0.005*sin(3.0*a-0.7*float(side))
+	var rim := 0.331 + 0.008*sin(4.0*a+float(side)*1.7) + 0.003*cos(7.0*a)
+	var h := lerpf(0.040, rim, smoothstep(inner, POOL_CREST, r))
+	# On the outside, the skirt ends below the floor before the ground mesh
+	# boundary. Limit the outward span only where it meets the outer x edge.
+	var outward_x := maxf(0.0, cos(a)*_side(side))
+	var limit := (2.15-POOL_X) / maxf(0.001, POOL_RADIUS.x*outward_x*_pool_wobble(a, side))
+	var skirt := maxf(POOL_CREST+0.03, minf(1.25, limit-0.02))
+	h = lerpf(h, OUTSIDE, smoothstep(POOL_CREST, skirt, r))
 	# The inlet cuts through the rim so the channel reaches the pool at every
 	# level. It is broad at the water and softly rounded at its edges.
 	var notch := (1.0 - smoothstep(0.19, 0.36, absf(p.x - c.x)))
 	notch *= smoothstep(-5.65, -5.30, p.y) * (1.0 - smoothstep(-4.42, -4.14, p.y))
 	return lerpf(h, minf(h, 0.075), notch)
+
+## The outside of the pool rolls down onto the turf. This is a visual skirt
+## only. The water, channel bed, support queries and walking profile stay fixed.
+static func _soil_roll(t: float) -> float:
+	var x := clampf(t, 0.0, 1.0)
+	const EASE := 0.20
+	if x < EASE:
+		return x*x/(2.0*EASE*(1.0-EASE))
+	if x > 1.0-EASE:
+		return 1.0-(1.0-x)*(1.0-x)/(2.0*EASE*(1.0-EASE))
+	return (x-EASE*0.5)/(1.0-EASE)
+
+## Height of the loose outer soil, or OUTSIDE where it is buried. The old
+## crest is retained. The notch and the landing side stay open. The skirt
+## stops short of the walker's minimum distance from the pool profile.
+static func _pool_soil(p: Vector2, side: int) -> float:
+	var c := Vector2(_side(side)*POOL_X, POOL_Z)
+	var q := (p-c)/POOL_RADIUS
+	var a := atan2(q.y, q.x)
+	var wobble := _pool_wobble(a, side)
+	var r := q.length()/wobble
+	if r <= POOL_CREST or r >= 1.45:
+		return OUTSIDE
+	var safe := smoothstep(-6.25, -6.00, p.y)*(1.0-smoothstep(-5.04, -4.74, p.y))
+	if safe <= 0.0:
+		return OUTSIDE
+	var gap := PROFILE.gap(PROFILE.PLACE+p)
+	if gap >= 0.30:
+		return OUTSIDE
+	safe *= 1.0-smoothstep(0.0, 0.30, gap)
+	var dir := Vector2(cos(a),sin(a))*POOL_RADIUS*wobble
+	var limit := INF
+	if absf(dir.x) > 0.0001:
+		limit = minf(limit, ((2.38 if dir.x > 0.0 else -2.38)-c.x)/dir.x-0.012)
+	if dir.y < -0.0001:
+		limit = minf(limit, (-7.49-c.y)/dir.y-0.012)
+	var skirt := minf(1.37+0.035*sin(3.0*a+float(side)*1.7)+0.018*cos(5.0*a-0.9*float(side)), limit)
+	if skirt <= POOL_CREST or r >= skirt:
+		return OUTSIDE
+	var rim := 0.331+0.008*sin(4.0*a+float(side)*1.7)+0.003*cos(7.0*a)
+	var h := lerpf(rim, OUTSIDE, _soil_roll((r-POOL_CREST)/(skirt-POOL_CREST)))
+	var notch := 1.0-smoothstep(0.19,0.36,absf(p.x-c.x))
+	notch *= smoothstep(-5.65,-5.30,p.y)*(1.0-smoothstep(-4.42,-4.14,p.y))
+	h = lerpf(h,minf(h,0.075),notch)
+	return lerpf(OUTSIDE,h,safe)
 
 ## The same height field seats the bark, stones and moss. Outside the sculpt
 ## it sinks below the floor, so no rectangular boundary is exposed.
@@ -304,12 +365,64 @@ static func _shore_detail(p: Vector2) -> bool:
 				return true
 	return false
 
-func _ground_vertex(s, p: Vector2) -> int:
-	var h := surface_height(p)
+static func _ground_tint(p: Vector2, h: float) -> Color:
 	var moss := (1.0-smoothstep(0.16, 0.44, h))*0.34
 	moss += 0.30*smoothstep(0.10, 0.30, h)*(0.5+0.5*sin(p.y*4.7+p.x*6.1))
 	var wet := smoothstep(0.10, 0.27, h)*(1.0-smoothstep(0.34, 0.52, h))
-	return s.vertex(Vector3(p.x, h, p.y), p, Color(clampf(moss, 0.0, 1.0), wet, 0.0, 1.0))
+	return Color(clampf(moss, 0.0, 1.0), wet, 0.0, 1.0)
+
+## The soil material fades in only after the skirt rises clear of the old
+## bank. The blue vertex channel identifies this surface, and alpha carries
+## the blend. The shader stays opaque and the original bank keeps its material.
+static func _soil_material_weight(soil: float, old: float, h: float) -> float:
+	return smoothstep(0.018, 0.090, soil-old)*smoothstep(0.005, 0.065, h)
+
+## The soil field is buried below this line. Do not retain its hidden faces
+## beside the beetles' approach, where interpolating a steep original bank can
+## otherwise put a buried triangle above the surface used by helper_floor().
+const SOIL_MESH_MIN_Z := -6.30
+
+func _ground_vertex(s, p: Vector2) -> int:
+	var h := surface_height(p)
+	return s.vertex(Vector3(p.x, h, p.y), p, _ground_tint(p,h))
+
+## A thin, continuous soil surface joins the steep old bank to the turf. Its
+## inner and outer edges are buried in the existing surface. Keeping this
+## separate preserves the original sampled bed and every public height query.
+func _soil_mesh() -> ArrayMesh:
+	const RINGS := 18
+	const SIDES := 96
+	var s := SCULPT.Surface.new()
+	for side: int in [LEFT, RIGHT]:
+		var c := Vector2(_side(side)*POOL_X, POOL_Z)
+		var first := s.count
+		var previous := PackedVector2Array()
+		for i in RINGS+1:
+			var r := lerpf(1.0, 1.46, float(i)/float(RINGS))
+			var row := PackedVector2Array()
+			for j in SIDES:
+				var a := TAU*float(j)/float(SIDES)
+				var p := c+Vector2(cos(a),sin(a))*POOL_RADIUS*_pool_wobble(a,side)*r
+				row.append(p)
+				var old := surface_height(p)
+				var soil := _pool_soil(p,side)
+				var blend := smoothstep(-0.010, 0.060, soil-old)
+				var h := lerpf(old-0.040, soil, blend)
+				var tint := _ground_tint(p,h)
+				tint.b = 1.0
+				tint.a = _soil_material_weight(soil,old,h)
+				s.vertex(Vector3(p.x,h,p.y), p, tint)
+			if i > 0:
+				for j in SIDES:
+					var prev := first+(i-1)*SIDES
+					var next := (j+1)%SIDES
+					var high_z := maxf(maxf(previous[j].y,previous[next].y),maxf(row[j].y,row[next].y))
+					if high_z < SOIL_MESH_MIN_Z:
+						continue
+					s.quad(prev+j, prev+next, prev+SIDES+next, prev+SIDES+j)
+			previous = row
+	s.tool.generate_normals()
+	return s.tool.commit()
 
 ## Shared edge vertices stitch the fine shore to the coarser dry ground.
 ## No overlapping surfaces or T-junctions are needed at the transition.
@@ -417,7 +530,9 @@ func _pool_mesh(side: int) -> ArrayMesh:
 		var r := maxf(0.0001, float(i) / RINGS)
 		for j in SIDES:
 			var a := TAU * float(j) / SIDES
-			var p := centre + Vector2(cos(a), sin(a)) * POOL_RADIUS * r * 1.09
+			# Stop inside the raised crest. A larger flat disk can reappear
+			# outside the falling bank as a thin, disconnected water stripe.
+			var p := centre + Vector2(cos(a), sin(a)) * POOL_RADIUS * r * POOL_WATER_EDGE * _pool_wobble(a, side)
 			s.set_uv(Vector2(r, a / TAU))
 			s.add_vertex(Vector3(p.x, 0.0, p.y))
 	for i in RINGS:
@@ -573,6 +688,7 @@ func setup() -> void:
 	_bark_mat = _material(BARK)
 	_stone_mat = _material(STONE)
 	_mesh(_ground_mesh(), _bark_mat, "HollowBark")
+	_mesh(_soil_mesh(), _bark_mat, "PoolSoil", false)
 	_stone = _mesh(_stone_mesh(), _stone_mat, "TurningStone")
 	_stone.position = STONE_CENTRE
 	var source_mat := _material(WATER)
@@ -595,6 +711,42 @@ func setup() -> void:
 	set_season(_season)
 	present(0.0, 0.0, 0.0, 0.0, 0.0)
 
+func shoreline(texture: Texture2D) -> void:
+	if _bark_mat != null:
+		_bark_mat.set_shader_parameter(&"grounding",texture)
+	for mat: ShaderMaterial in _water_mats+_pool_mats:
+		mat.set_shader_parameter(&"grounding",texture)
+
+## Light belongs to the same day as the rest of the Hollow. No stored
+## weather or effect on the volume of water supplied by the player.
+func sky(minute: int,day: Node) -> void:
+	if not _built:
+		return
+	var hour := float(posmod(minute,1440))/60.
+	# Match the host's woodland horizon (morning/lamplight.gd).
+	var height := sin((hour-5.80)*PI/12.65)
+	var sun := smoothstep(-.15,.47,height)
+	var low := smoothstep(-.42,-.03,height)*(1.0-smoothstep(.04,.54,height))
+	var breeze := .36
+	if is_instance_valid(day) and day.has_method("weather"):
+		var sky_now: Dictionary = day.weather()
+		if sky_now.get("sky_exposed",true):
+			breeze = _unit(float(sky_now.get("breeze",breeze)))
+			var shaft := (1.-.53*_unit(float(sky_now.get("cloud",.0))))*(1.-.77*_unit(float(sky_now.get("drizzle",.0))))
+			sun *= shaft
+			low *= shaft
+	# Switching between indoor and outdoor light can happen inside a
+	# single minute. Cache the resolved values, never the clock alone.
+	var light := Vector3(sun,breeze,low)
+	if _sun_at.is_equal_approx(light):
+		return
+	_bark_mat.set_shader_parameter(&"sunshine",sun)
+	for mat: ShaderMaterial in _water_mats+_pool_mats:
+		mat.set_shader_parameter(&"sunshine",sun)
+		mat.set_shader_parameter(&"air",breeze)
+		mat.set_shader_parameter(&"low_sun",low)
+	_sun_at = light
+
 func set_season(i: int) -> void:
 	_season = clampi(i, 0, 3)
 	if _bark_mat == null:
@@ -614,6 +766,10 @@ func present(angle: float, left_flow: float, right_flow: float, left_level: floa
 	var flows := [_unit(left_flow), _unit(right_flow)]
 	var levels := [_unit(left_level), _unit(right_level)]
 	var total := maxf(float(flows[0]), float(flows[1]))
+	var tide := Vector2(lerpf(LEVEL_LOW,LEVEL_HIGH,levels[0]),lerpf(LEVEL_LOW,LEVEL_HIGH,levels[1]))
+	if not _tide.is_equal_approx(tide):
+		_bark_mat.set_shader_parameter(&"tide",tide)
+		_tide = tide
 	_water_mats[0].set_shader_parameter(&"flow", total)
 	_source.visible = total > 0.001
 	for i in 2:
@@ -622,6 +778,7 @@ func present(angle: float, left_flow: float, right_flow: float, left_level: floa
 		_water_mats[i + 1].set_shader_parameter(&"level_y", water_y)
 		_channels[i].visible = float(flows[i]) > 0.001
 		_pools[i].position.y = water_y
+		_pool_mats[i].set_shader_parameter(&"level_y",water_y)
 		_pool_mats[i].set_shader_parameter(&"flow", flows[i])
 
 ## Frame at the centre of the movable stone. Its local +Z points upstream.

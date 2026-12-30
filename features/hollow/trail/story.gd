@@ -113,6 +113,7 @@ func advance(delta: float) -> void:
 			council.advance(delta)
 			moss.advance(delta)
 			day.advance(delta)
+			traversal.listening_at_nest = day.briar_nest != null and day.briar_nest.busy()
 			sounds.advance(delta, traversal.distance_along, traversal.local_feet.x)
 			_clear_walking_hud()
 	hints.advance(delta, self)

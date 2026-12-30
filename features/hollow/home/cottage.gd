@@ -21,6 +21,7 @@ var bedside: Marker3D
 var pillow: Marker3D
 var bed: Node3D
 var walls: StaticBody3D
+var porch_trim: StaticBody3D
 var _room: Node3D
 var _front: Node3D
 var _cap: MeshInstance3D
@@ -167,13 +168,13 @@ func _lights() -> void:
 		_bounce = _light(Vector3(-1.72,1.97,-2.77),"ffdab4",3.35)
 		_reading = _light(Vector3(1.43,1.62,-3.39),"ffba68",2.20)
 
-func _box(at: Vector3, size: Vector3) -> void:
+func _box(at: Vector3, size: Vector3, parent_body: StaticBody3D = null) -> void:
 	var solid := BoxShape3D.new()
 	solid.size = size
 	var part := CollisionShape3D.new()
 	part.position = at
 	part.shape = solid
-	walls.add_child(part)
+	(parent_body if parent_body else walls).add_child(part)
 
 func _obstacles() -> void:
 	walls = StaticBody3D.new()
@@ -190,6 +191,17 @@ func _obstacles() -> void:
 	_box(TABLE,Vector3(0.71,0.80,1.84))
 	_box(STOOL,Vector3(0.64,0.50,0.61))
 	_box(Vector3(1.89,0.18,-1.04),Vector3(0.34,0.36,0.33))
+	# The woven jambs, portlight and curtain loops stand proud of the
+	# structural wall. Let the outside camera slide in front of that trim.
+	# The walking body and the full width of the threshold stay unchanged.
+	porch_trim = StaticBody3D.new()
+	porch_trim.name = "PorchCameraTrim"
+	porch_trim.collision_layer = 0
+	porch_trim.collision_mask = 0
+	_room.add_child(porch_trim)
+	for side: float in [-1.0, 1.0]:
+		_box(Vector3(1.705 * side, 1.20, 0.195), Vector3(1.73, 2.36, 0.43), porch_trim)
+	_box(Vector3(0, 2.19, 0.15), Vector3(1.68, 0.46, 0.36), porch_trim)
 
 func tuck(weight: float) -> void:
 	if _cover:
@@ -234,6 +246,7 @@ func reset() -> void:
 		_room.free()
 	_room = null
 	walls = null
+	porch_trim = null
 	threshold = null
 	bedside = null
 	pillow = null

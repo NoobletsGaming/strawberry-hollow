@@ -609,6 +609,10 @@ func _apply_audio() -> void:
 
 
 func _should_start_master_muted() -> bool:
+	# A private play edition runs on a debug executable. Its own saved
+	# volume, including silence, should behave exactly as in an export.
+	if ProjectSettings.get_setting("hollow/preview_audio", false) == true and not Engine.is_editor_hint():
+		return false
 	return OS.is_debug_build() or OS.has_feature("editor")
 
 

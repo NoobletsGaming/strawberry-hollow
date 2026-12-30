@@ -17,35 +17,59 @@ static func _blade(m:FORM,base:Vector3,a:float,l:float,h:float,w:float,colour:Co
 	var d:=Vector3(cos(a),0.,sin(a))
 	var side:=d.cross(UP)
 	var mid:=colour.srgb_to_linear()
-	var shade:=mid*Color(.24,.35,.37)
-	var lemon:=mid.lerp(Color("f8dc76").srgb_to_linear(),.26)
+	var shade:=mid*Color(.29,.36,.31)
+	var tip:=mid.lerp(Color("c9bc70").srgb_to_linear(),.23)
+	# A slight sideways bow keeps the outline from forming identical stars.
+	var curl:=sin(a*2.7+base.x*21.+base.z*17.)*.23
 	for k in segments+1:
 		var t:=float(k)/segments
-		var span:=w*(.06+.96*pow(maxf(0.,sin(PI*t)),.68))
-		var ht:=h*(1.9*t-1.16*t*t)
-		var length:=l*t*(.19+.81*t)
-		var pivot:=base+UP*ht+d*length
-		var face:=(UP*l*(.19+1.62*t)-d*h*(1.9-2.32*t)).normalized()
-		var pigment:=shade.lerp(mid,smoothstep(.0,.58,t)).lerp(lemon,t*t)
+		var span:=w*(.025+.975*pow(maxf(0.,sin(PI*pow(t,.84))),.72))
+		var ht:=h*(2.05*t-1.34*t*t)
+		var reach:=l*t*(.19+.81*t)
+		var pivot:=base+UP*ht+d*reach+side*(curl*l*t*t)
+		var face:=(UP*l*(.19+1.62*t)-d*h*(2.05-2.68*t)).normalized()
+		var pigment:=shade.lerp(mid,smoothstep(.0,.63,t)).lerp(tip,t*t)
 		for j in 3:
 			var u:=j-1.
-			var p:=pivot+side*u*span+UP*(span*absf(u)*.38)
-			var n:=(face-side*u*.39).normalized()
-			m.put(p,n,pigment.lightened(.05 if j==1 else .0),Vector2(.5*j,t))
+			var p:=pivot+side*u*span*(1.+u*curl)+UP*(span*absf(u)*.30)
+			var n:=(face-side*u*.32).normalized()
+			m.put(p,n,pigment.lightened(.025 if j==1 else .0),Vector2(.5*j,t))
 		if k:m.connect_strip(m.vertices.size()-6,2,true)
+
+static func _feather(m:FORM,base:Vector3,a:float,reach:float,height:float,tone:Color)->void:
+	# Tiny alternating leaves follow the bend of each moss shoot. Their bases
+	# meet its stem, so the close view reads as a plant rather than loose flecks.
+	var d:=Vector3(cos(a),0.,sin(a))
+	_blade(m,base,a,reach,height,.0032,tone,3)
+	for j in 3:
+		var t:=.33+j*.21
+		var curl:=sin(a*2.7+base.x*21.+base.z*17.)*.23
+		var at:=base+d*(reach*t*(.19+.81*t))+d.cross(UP)*(curl*reach*t*t)+UP*(height*(2.05*t-1.34*t*t))
+		_blade(m,at,a+(-1. if j%2==0 else 1.)*(.86+.13*j),
+			reach*(.47-.035*j),height*(.37-.025*j),.0055,tone,3)
 
 static func _model(kind:int)->ArrayMesh:
 	var m:=FORM.new()
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=4969+kind*193
-	var greens:=[Color("afbe3b"),Color("93ae37"),Color("7a9b33"),Color("749e47"),Color("81ad54"),Color("809f34")]
+	var greens:=[Color("859848"),Color("829c51"),Color("708b48"),Color("769756"),Color("83a35e"),Color("899b50")]
 	var open:=kind in [3,4]
-	for i in (5 if open else 8):
+	if kind in [0,2]:
+		# Old, flattened leaves disappear into the soil around a live shoot.
+		for i in 3:
+			var a:=i*2.3999+.7
+			_blade(m,Vector3(0.,-.012,0.),a,rng.randf_range(.031,.051),.022,.009,Color("66703b"),3)
+	if kind==2:
+		for i in 4:
+			var a:=i*2.3999+rng.randf_range(-.31,.31)
+			var base:=Vector3(cos(a),0.,sin(a))*.014-UP*.009
+			_feather(m,base,a,rng.randf_range(.033,.060),rng.randf_range(.047,.078),greens[kind])
+	for i in (0 if kind==2 else 5 if open else 7):
 		var t:=i*2.3999
-		var low:=Vector3(cos(t),0.,sin(t))*(.017 if open else .034)
-		var h:=rng.randf_range(.044,.109)*(.54 if kind==0 else 1.)
-		var length:=rng.randf_range(.035,.071) if not open else rng.randf_range(.070,.12)
-		_blade(m,low-UP*.009,t,length,h,.029 if open else .013,greens[kind],4 if open else 3)
+		var low:=Vector3(cos(t),0.,sin(t))*(.017 if open else rng.randf_range(.012,.030))
+		var h:=rng.randf_range(.043,.093)*(.57 if kind==0 else 1.)
+		var length:=rng.randf_range(.027,.066) if not open else rng.randf_range(.070,.12)
+		_blade(m,low-UP*.009,t,length,h,.026 if open else rng.randf_range(.008,.013),greens[kind],4 if open else 3)
 	if kind==4 or kind==5:
 		# A leaning stem with a butter-yellow centre and a single row of
 		# petals. Keep its small open face tilted into the gap in the roof.
@@ -81,16 +105,18 @@ func _plot(x:float,z:float)->void:
 	for p:Vector3 in CLEAR:
 		if (x-p.x)*(x-p.x)+(z-p.y)*(z-p.y)<p.z*p.z:return
 	var lane:=_lane(x,z)
-	var roll:=sin(x*4.41+z*2.37)+cos(x*1.89-z*4.8)*.93+sin(z*11.7+.53*x)*.43
+	# Broad damp pockets collect the feathery moss. Smaller breaks leave
+	# the worn earth visible between them, without outlining the path in rows.
+	var roll:=sin(x*2.31+z*1.23+.37*sin(z*2.8))+cos(x*1.89-z*3.2)*.78+sin(z*8.1+.53*x)*.30
 	var width:=smoothstep(.28,.96,lane+.073*roll)
 	var meadow:=smoothstep(-1.63,1.29,roll)
-	var chance:=lerpf(.036,.34+.44*meadow,width)
+	var chance:=lerpf(.026,.29+.43*meadow,width)
 	if _seeds.randf()>chance:return
 	var kind:=0
 	if width>.72 and meadow>.68 and _seeds.randf()<.10:
 		kind=_seeds.randi_range(4,5)
 	elif width>.33:
-		kind=_seeds.randi_range(1,3)
+		kind=2 if meadow>.69 and _seeds.randf()<.55 else _seeds.randi_range(0,3)
 	var zoom:=_seeds.randf_range(.65,1.17)*lerpf(.46,1.17,width)*(.78+.38*meadow)
 	_plant(x,z,kind,zoom)
 

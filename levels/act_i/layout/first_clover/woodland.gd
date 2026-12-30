@@ -4,12 +4,15 @@ extends Node3D
 const GREEN := preload("res://levels/act_i/layout/first_clover/green.gdshader")
 const LOAM := preload("res://levels/act_i/layout/first_clover/loam.gdshader")
 const DEW := preload("res://levels/act_i/layout/first_clover/dew.gdshader")
+const CLOVER_LOD := preload("res://levels/act_i/layout/first_clover/clover_lod.gd")
 const Y := Vector3.UP
 var rng := RandomNumberGenerator.new()
 var pigment := ShaderMaterial.new()
 var earth := ShaderMaterial.new()
 var st := SurfaceTool.new()
 var count := 0
+var _index_cursor := 0
+var _clover_parts: Array = []
 var kind := 0.0
 var give := 1.0
 var bloom_root := Vector2.ZERO
@@ -46,6 +49,8 @@ func _start(species: float, flex := 1.0) -> void:
 	st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	count = 0
+	_index_cursor = 0
+	_clover_parts = []
 	kind = species
 	give = flex
 
@@ -59,6 +64,7 @@ func _v(p: Vector3, color: Color, uv := Vector2.ZERO) -> void:
 func _tri(a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
 	for ix in range(count, count + 3):
 		st.add_index(ix)
+	_index_cursor += 3
 	_v(a, ca)
 	_v(b, cb)
 	_v(c, cc)
@@ -72,10 +78,19 @@ func _row(sides: int, closed := true, reverse := false) -> void:
 		var d := b + sides
 		for ix: int in ([a,b,c,b,d,c] if reverse else [a,c,b,b,c,d]):
 			st.add_index(ix)
+	_index_cursor += 6 * (sides if closed else sides - 1)
+
+func _commit_mesh() -> ArrayMesh:
+	# Also used by the batched planter after its normals task has joined.
+	if not _clover_parts.is_empty():
+		var mesh := CLOVER_LOD.make(st.commit_to_arrays(), _clover_parts, count)
+		if mesh:
+			return mesh
+	return st.commit()
 
 func _mesh() -> ArrayMesh:
 	st.generate_normals()
-	return st.commit()
+	return _commit_mesh()
 
 func _plant(label: String) -> MeshInstance3D:
 	var item := MeshInstance3D.new()
@@ -187,6 +202,8 @@ func _heart(hub: Vector3, d: Vector3, span: float, lift: float, color: Color, de
 	kind = 2.0
 	var rows := 38 if detail else 15
 	var sides := 60 if detail else 22
+	var first_vertex := count
+	var first_index := _index_cursor
 	for i in rows+1:
 		var t := float(i)/rows
 		for j in sides:
@@ -195,6 +212,8 @@ func _heart(hub: Vector3, d: Vector3, span: float, lift: float, color: Color, de
 			_v(p,color,Vector2(cos(a),t))
 		if i:
 			_row(sides)
+	_clover_parts.append(CLOVER_LOD.block(first_index, first_vertex, rows, sides,
+		2, 2, 4 if detail else 3, 3 if detail else 2))
 	if not detail:
 		return
 	kind = 3.0
@@ -218,7 +237,13 @@ func _rib(hub: Vector3, d: Vector3, span: float, lift: float, face: float,
 		var r := span * width * (1.0 - 0.86*k) * (1.0 if face < 0 else 0.62)
 		path.append(_skin(hub,d,span,lift,t,s,y) - Y*face*r*0.12)
 		radii.append(r)
+	var first_vertex := count
+	var first_index := _index_cursor
 	_twig(path,radii,Color("b4ca56"),Color("cadb71"),7)
+	# The mid level retains all branching ribs. At the far level only the
+	# raised midrib remains; the shader still draws the branching veins.
+	_clover_parts.append(CLOVER_LOD.block(first_index, first_vertex, steps, 7,
+		2 if side == 0.0 else 3, 1, 4 if side == 0.0 else 0, 2))
 
 func _clover(base: Vector3, hub: Vector3, span: float, heading: float, detail := false, hero := false) -> void:
 	var path := []
@@ -229,7 +254,10 @@ func _clover(base: Vector3, hub: Vector3, span: float, heading: float, detail :=
 		var t := i/16.0
 		path.append(base.lerp(hub,t) + curl*sin(t*PI))
 		radii.append(span*(0.063 - 0.03*t + 0.024*exp(-12.0*t) + 0.013*pow(t,10)))
+	var first_vertex := count
+	var first_index := _index_cursor
 	_twig(path,radii,Color("455926"),Color("a9c739"),14)
+	_clover_parts.append(CLOVER_LOD.block(first_index, first_vertex, 16, 14, 4, 2, 8, 2))
 	_seed(hub,Vector3(0.047,0.042,0.047)*span,Color("74952b"),Color("b6d054"))
 	for k in 3:
 		var angle := heading + k*TAU/3.0
@@ -506,7 +534,10 @@ func _bell(p: Vector3, a: float, height: float) -> void:
 	# pushes vertices down near the camera and can flatten a tall bell.
 	kind = 5.5
 	bloom_root = Vector2(p.x, p.z)
-	give = 0.62
+	# Rooted flowers don't use the ordinary flex coefficient. Store their
+	# span instead so petals, anthers, leaves and stem share one silhouette.
+	var prior := give
+	give = -height
 	for i in 17:
 		var t := i/16.0
 		path.append(p+height*(d*(0.51*t*t*t-0.18*t)+Y*(1.52*t-0.63*pow(t,4.0))))
@@ -537,6 +568,7 @@ func _bell(p: Vector3, a: float, height: float) -> void:
 		_twig([hub,end],[0.022*w,0.015*w],Color("eed298"),Color("ffe697"),5)
 		_seed(end,Vector3(.047,.072,.047)*w,Color("e88d3b"),Color("ffdf6c"))
 		_blade(p,a+a0,height*0.52,height*0.058,0.69,0.33,Color("778f38"))
+	give = prior
 
 func _accents() -> void:
 	_start(5)
@@ -554,21 +586,7 @@ func _accents() -> void:
 	_plant("HoneyCaps")
 	# The slope crosses the top of the flat floor at x = -3.9 cm.
 	# Tuck cushions into the grade without moving either collision body.
-	_start(8,0)
-	for i in 165:
-		var x := rng.randf_range(-8.8,-2.0)
-		var n := rng.randf_range(-46,51)
-		var p := Vector3(x,maxf(0.07,-x/3.0-1.20),-n)
-		var size := rng.randf_range(0.37,1.73)*(0.42+0.58*smoothstep(0.,9.,absf(n)))
-		_seed(p-Y*size*0.19,Vector3(1.34,0.77,1.85)*size,Color("293b16"),Color("97ad39"))
-		kind = 7.0
-		give = 0.7
-		for j in 7:
-			var a := TAU*j/7
-			_blade(p+(_dir(a)*0.67+Y*0.36)*size,a,size*rng.randf_range(0.43,0.87),size*0.097,0.56,0.15,Color("aec244"))
-		kind = 8.0
-		give = 0.0
-	_plant("BankToe")
+	preload("res://levels/act_i/layout/first_clover/tufted_moss.gd").grow(self)
 	_start(5)
 	for i in [-16,-9,10,14,23]:
 		_posy(Vector3(-4,0.09,-i),rng.randf_range(0.66,1.13),i%2==0)

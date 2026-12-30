@@ -19,6 +19,11 @@ var _fit_pivot: Node3D
 static func door_open(t: float) -> float:
 	return smoothstep(0.12, 1.18, t) * (1.0 - smoothstep(2.55, 3.08, t))
 
+## Push just clear of the cushion. Her knees fold over the sill while her
+## shoulders pass under the low, curved rear edge of the open door.
+static func push_off(t: float) -> float:
+	return smoothstep(1.57, 1.87, t) * (1.0 - smoothstep(1.90, 2.26, t))
+
 static func cover(t: float) -> float:
 	return maxf(1.0 - smoothstep(0.0, 0.28, t),
 		smoothstep(2.82, 3.08, t) * (1.0 - smoothstep(3.08, 3.36, t)))
@@ -44,8 +49,7 @@ func sample(car: Node3D, t: float) -> Dictionary:
 	var local := SEAT.lerp(Vector3(0.76, 0.59, 1.00), slide)
 	local.x = lerpf(local.x, OUT.x, hop)
 	local.z = lerpf(local.z, OUT.z, hop)
-	var lift := smoothstep(1.57, 1.87, t) * (1.0 - smoothstep(1.90, 2.26, t))
-	local.y = lerpf(0.59, OUT.y, smoothstep(1.93, 2.35, t)) + 0.18 * lift
+	local.y = lerpf(0.59, OUT.y, smoothstep(1.93, 2.35, t)) + 0.060 * push_off(t)
 	var pos := car.to_global(local)
 	var seated := 1.0 - smoothstep(1.94, 2.32, t)
 	# The runner faces -Z, while the native seated model faces +Z.
@@ -101,10 +105,13 @@ func pose_dad(stage: Node3D, t: float) -> void:
 	var grip_weight: float = child.hand
 	var handle_weight := (1.0 - smoothstep(1.12, 1.45, t)) \
 		+ smoothstep(2.45, 2.62, t) * (1.0 - smoothstep(3.02, 3.20, t))
+	# Let the shoulder come forward with the helping hand. Solve the
+	# handle last so its target stays fixed while the torso leans in.
+	if grip_weight > 0:
+		var lean := smoothstep(1.18, 1.62, t) * (1.0 - smoothstep(1.85, 2.18, t))
+		rig.reach("r", child.grip, grip_weight, lean)
 	if handle_weight > 0:
 		rig.reach("l", handle, minf(handle_weight, 1.0))
-	if grip_weight > 0:
-		rig.reach("r", child.grip, grip_weight)
 
 func _ensure_veil(opening: Node) -> void:
 	if is_instance_valid(_veil):
@@ -142,9 +149,10 @@ func place(opening: Node, stage: Node3D, t: float) -> void:
 	opening.call("_place_scripted_runner", pos, target, 0.05)
 	runner.rotation.y = yaw
 	if rig and float(child.seated) > 0:
-		_seat.pose(rig, child.seated)
+		var duck := smoothstep(1.21, 1.67, t) * (1.0 - smoothstep(1.88, 2.14, t))
+		_seat.pose(rig, child.seated, duck)
 		var tuck := smoothstep(0.70, 1.42, t) * (1.0 - smoothstep(1.90, 2.14, t))
-		_seat.lift_feet(rig, 0.16 * tuck)
+		_seat.lift_feet(rig, 0.16 * tuck + 0.089 * push_off(t))
 		var gaze: Vector3 = (stage.get("father_rig")).eyes()
 		if t < 0.55:
 			gaze = car.to_global(Vector3(0.87, 1.32, 0.78))
@@ -155,8 +163,11 @@ func place(opening: Node, stage: Node3D, t: float) -> void:
 	if t < 3.08:
 		var move := smoothstep(0.0, 2.8, t)
 		var drop := smoothstep(1.58, 2.35, t)
-		# Stay on the car side of the cherry's planting pocket.
-		cam.global_position = car.to_global(Vector3(2.85, 1.48, 2.45).lerp(Vector3(2.45, 1.58, 2.50), move))
+		# Stay on the car side of the cherry's planting pocket. Ease around
+		# Dad's shoulder during the hop so the child's face and shoes read.
+		var eye := Vector3(2.85, 1.48, 2.45).lerp(Vector3(2.45, 1.58, 2.50), move)
+		eye += Vector3(-1.04, -0.05, 0.57) * smoothstep(1.13, 2.33, t)
+		cam.global_position = car.to_global(eye)
 		cam.fov = lerpf(58.0, 64.0, drop)
 		cam.look_at(car.to_global(Vector3(0.98, 1.08, 0.72).lerp(Vector3(1.47, 0.76, 0.78), drop)))
 	else:

@@ -4,7 +4,9 @@ extends RefCounted
 ## records the player's intent in a single durable file before changing any
 ## world record. Startup finishes an interrupted load exactly once.
 const GLEN := preload("res://features/hollow/glen/record.gd")
+const SILL := GLEN.GARDEN.RAIN.SILL
 const AT := preload("res://features/hollow/album/place.gd")
+const JOURNEY := preload("res://features/hollow/morning/journey_record.gd")
 const COUNT := 4
 const VERSION := 1
 const KEYS := ["world_clock","sim","hollow_journey","hollow_glen","hollow_album"]
@@ -38,8 +40,11 @@ func detach() -> void:
 func _participants() -> Array[SaveParticipant]:
 	return [_trip._clock._participant, _legacy, _trip, _seed, _album.get_ref()]
 
-func _ready() -> bool:
-	return _album != null and is_instance_valid(_album.get_ref()) and _album.get_ref().owns() and not _loading
+func _ready(read_only := false) -> bool:
+	if _loading or _album == null:
+		return false
+	var owner = _album.get_ref()
+	return is_instance_valid(owner) and (owner.owns() or (read_only and owner.can_restore()))
 
 func path(index: int) -> String:
 	return _dir.path_join("continue.json" if index==0 else "page_%02d.json" % index)
@@ -58,6 +63,35 @@ func _available(p: SaveParticipant) -> bool:
 	var file := _record_path(p)
 	var result := SaveFile.read(file,_scope._checker(p))
 	return result[0]!=SaveFile.Result.UNREADABLE and (result[0]!=SaveFile.Result.BACKUP or not AT.FORM.newer(file,p))
+
+# Only a confirmed, validated whole page or its unfinished intent may repair
+# damaged garden data. SaveFile moves a bad primary aside on the actual write.
+# Never bypass a version barrier or change another adventure's records.
+func _can_replace(p: SaveParticipant) -> bool:
+	if p != _seed:
+		return _available(p)
+	var path_name := _record_path(p)
+	for suffix in ["", SaveFile.BACKUP]:
+		var file: String = path_name + suffix
+		if not FileAccess.file_exists(file):
+			continue
+		var stream := FileAccess.open(file, FileAccess.READ)
+		if stream == null:
+			return false
+		var length := stream.get_length()
+		stream.close()
+		if length > LIMIT or AT.FORM.newer(file,p):
+			return false
+		var doc: Variant = SaveFile.parse(file)
+		if doc == null:
+			continue
+		if doc.get("key", String(p.key)) != String(p.key):
+			return false
+		var data: Variant = doc.get("data")
+		if data is Dictionary and (data.get("chibi_id", _trip._chibi) != _trip._chibi \
+				or data.get("home_adventure_id", _trip._home) != _trip._home):
+			return false
+	return true
 
 func _parts() -> Dictionary:
 	var album: SaveParticipant = _album.get_ref()
@@ -90,6 +124,85 @@ func _explored(garden: Dictionary) -> bool:
 	# player has stepped into the glen.
 	return garden.seen or (garden.has("outing") and GLEN.normalize(garden.outing) != GLEN.GARDEN.WALK.fresh())
 
+## Printed petals are permanent. A new planting changes the bed but leaves
+## the first pair on the page, including the day and minute of each print.
+static func rain_pair(garden: Dictionary) -> Array:
+	var pair := []
+	if SILL.both(garden):
+		for side in 2:
+			var print_info := SILL.print_at(garden,side)
+			pair.append([print_info.line, int(print_info.at)])
+	return pair
+
+static func valid_pair(pair: Variant, minute: float) -> bool:
+	if not pair is Array or pair.size() != 2:
+		return false
+	for stamp in pair:
+		if not stamp is Array or stamp.size() != 2 or not SILL.B.valid(stamp[0]) \
+				or not AT.number(stamp[1],0.,minute) or floorf(stamp[1]) != stamp[1]:
+			return false
+	return true
+
+## Only require irreversible discoveries already recorded in the album.
+## The garden can be ahead of a photograph taken before the latest action.
+## An early cottage, including a first walk up to the gate, needs no file.
+static func garden_matches(album: Dictionary, garden: Dictionary) -> bool:
+	if album.is_empty():
+		return true
+	var place: Dictionary = album.place
+	var memories: Array = album.notes.memories
+	if "breakfast" in memories and garden.get("outing", {}).get("meal",-1) < 0:
+		return false
+	var east: bool = place.part == "hollow" and place.get("scene") == "route" \
+		and place.progress == "morning" and float(place.feet[0]) >= 33.4
+	if east or "glen" in memories or "glen_cross" in memories:
+		if not garden.get("seen", false):
+			return false
+	if "glen_daisy" in memories and garden.get("tickled", -1) < 0:
+		return false
+	if "glen_pool" in memories and garden.get("restoration", 0) < 3:
+		return false
+	for key: String in GLEN.GARDEN.KEPT.KEYS:
+		if "glen_kept_" + key in memories and not garden.get("memories",{}).has(key):
+			return false
+	var river: Dictionary = garden.get("river",{})
+	if "glen_kept_cress" in memories and river.get("met",-1) < 0:
+		return false
+	for bridge in ["timber","living"]:
+		if "glen_kept_" + bridge in memories and river.get(bridge,-1) < 0:
+			return false
+	if "glen_kept_ferry" in memories and garden.get("ferry",{}).get("flight",-1) < 0:
+		return false
+	if "glen_kept_oak" in memories and garden.get("hazel",{}).get("opened",-1) < 0:
+		return false
+	if "glen_kept_swatch" in memories and GLEN.GARDEN.DYES.learned(garden).is_empty():
+		return false
+	if "glen_kept_rain" in memories or "glen_kept_rain_garden" in memories:
+		if garden.get("rain", {}).get("sketch", []).is_empty():
+			return false
+		if "glen_kept_rain_garden" in memories and not SILL.both(garden):
+			return false
+	if album.has("rain_pair"):
+		# FileAccess round-trips whole minutes as floats. Nested arrays
+		# compare element types as well as values in Godot.
+		if not SILL.both(garden) or not valid_pair(album.rain_pair, float(album.get("minute",1.e12))):
+			return false
+		for side in 2:
+			var stamp := SILL.print_at(garden,side)
+			if stamp.line != album.rain_pair[side][0] or int(stamp.at) != int(album.rain_pair[side][1]):
+				return false
+	return true
+
+func garden_available(album: Dictionary) -> bool:
+	var file := _record_path(_seed)
+	var read := SaveFile.read(file, _scope._checker(_seed))
+	if read[0] == SaveFile.Result.NOTHING:
+		return garden_matches(album, {})
+	if read[1] == null or (read[0] == SaveFile.Result.BACKUP and AT.FORM.newer(file, _seed)):
+		return false
+	var garden: Dictionary = read[1].data.garden
+	return garden.minute <= floori(_trip._clock.world_minutes) and garden_matches(album, garden)
+
 func _validate_parts(records: Variant) -> String:
 	if not records is Dictionary or records.size()!=KEYS.size() or not records.has_all(KEYS):
 		return "Incomplete bookmark"
@@ -115,8 +228,12 @@ func _validate_parts(records: Variant) -> String:
 		return "This page comes from a different day"
 	if _explored(records.hollow_glen.data.garden) and journal.get("stage","")!="morning":
 		return "The glen has not opened yet"
+	if not garden_matches(album, records.hollow_glen.data.garden):
+		return "The garden is missing part of this page"
 	if journal.has("journal") and journal.journal.observed_minute>floori(clock):
 		return "The sketch is from a later day"
+	if journal.has("briar_nest") and journal.briar_nest.last_day > floori(clock / JOURNEY.DAY):
+		return "The conversation with Briar belongs to a later day"
 	return ""
 
 func _check(d: Dictionary) -> String:
@@ -154,7 +271,7 @@ func _protected(file: String) -> bool:
 	return false
 
 func info(index: int) -> Dictionary:
-	if index<0 or index>COUNT or not _ready():
+	if index<0 or index>COUNT or not _ready(true):
 		return {}
 	var read := _page(index)
 	if read[0]==SaveFile.Result.NOTHING:
@@ -211,7 +328,7 @@ func _apply(parts: Dictionary) -> bool:
 		return false
 	var all := _participants()
 	for item in all:
-		if not _available(item):
+		if not _can_replace(item):
 			return false
 	# Enable idempotent recovery. Never rotate the only usable previous
 	# record away just because the same intent is being completed again.
@@ -244,16 +361,16 @@ func recover() -> bool:
 	return true
 
 func activate(index: int) -> bool:
-	if not _ready() or index<0 or index>COUNT:
+	if not _ready(true) or index<0 or index>COUNT:
 		return _fail("That story isn’t available.")
 	var saved := _page(index)
 	if saved[1]==null or (saved[0]==SaveFile.Result.BACKUP and _protected(path(index))):
 		return _fail("I couldn’t open that page safely.")
 	var pending: Dictionary = saved[1].duplicate(true)
 	for item in _participants():
-		if not _available(item):
-			return _fail("A newer adventure is already here.")
-	if not _ready() or not SaveFile.write(_pending(),pending,_intent,""):
+		if not _can_replace(item):
+			return _fail("This adventure contains protected progress. Your saved page is still safe.")
+	if not _ready(true) or not SaveFile.write(_pending(),pending,_intent,""):
 		return _fail("I couldn’t put the old page away.")
 	_loading = true
 	# Do not let the outgoing scope write yesterday over tomorrow or vice

@@ -2,6 +2,7 @@ extends RefCounted
 ## Watercolour of the marked skiff and its small visitors. Draw only in
 ## Control._draw(). The page, timing and saved memory belong to the caller.
 
+const PRESS := preload("res://features/hollow/glen/rain/print_ink.gd")
 const BOOK := preload("res://features/hollow/glen/seed_book.gd")
 const DYES := {"none": Color("b88653"), "bilberry": Color("485a9e"),
 	"marigold": Color("cb702f"), "lilac": Color("ab88c4")}
@@ -23,6 +24,9 @@ static func square(box: Rect2) -> Rect2:
 	return Rect2(box.get_center() - Vector2.ONE * side * 0.5, Vector2.ONE * side)
 
 static func draw_keepsake(paper: Control, code: String, box: Rect2) -> void:
+	if code.begins_with("rain:garden:"):
+		PRESS.draw_keepsake(paper,code,box)
+		return
 	var info := parse(code)
 	var area := square(box)
 	if paper == null or info.is_empty() or area.size.x <= 0.0:

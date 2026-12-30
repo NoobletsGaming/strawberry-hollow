@@ -48,6 +48,10 @@ const RAIN_NORTH := [Vector2(97.1, -33.4), Vector2(99.4, -33.0),
 	Vector2(102.8, -33.1), Vector2(105.6, -34.0)]
 const RAIN_SOUTH := [Vector2(97.1, -41.4), Vector2(100.0, -41.6),
 	Vector2(103.0, -41.4), Vector2(105.46, -40.2)]
+# The small bend is worn into the existing eastern floor. It does not
+# move a tree or affect either edge of the walkable region.
+const MAPLE_SPUR := [Vector2(97.1,-41.4),Vector2(96.71,-40.53),
+	Vector2(96.14,-39.34),Vector2(96.0,-38.50)]
 const RAIN_BYPASS := [Vector2(102.8, -33.1), Vector2(106.1, -30.4),
 	Vector2(111.15, -30.4), Vector2(111.15, -43.2),
 	Vector2(106.1, -43.2), Vector2(103.0, -41.4)]
@@ -119,6 +123,8 @@ static func trail_distance(p: Vector2) -> float:
 	var d := INF
 	for path: Array in [WEST, NORTH, EAST_N, EAST_0, EAST_S, VIEW_W, VIEW_E]:
 		d = minf(d, p.distance_to(nearest(p, path)))
+	if p.x>94.45 and p.x<98.79 and p.y>-43.06 and p.y< -36.75:
+		d = minf(d,.18+.99*p.distance_to(nearest(p,MAPLE_SPUR)))
 	if p.x >= 96.0 and p.y >= RAIN_Z_MIN - 2.0 and p.y <= RAIN_Z_MAX + 2.0:
 		for path: Array in [RAIN_NORTH, RAIN_SOUTH, RAIN_BYPASS]:
 			d = minf(d, p.distance_to(nearest(p, path)))

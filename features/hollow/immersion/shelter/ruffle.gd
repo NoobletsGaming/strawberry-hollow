@@ -38,12 +38,16 @@ func pose(bird: WREN, side: int, cover: float, shake: float) -> Vector3:
 	var flick := clampf(shake, -1.0, 1.0) * amount
 	if amount > 0.0001:
 		_base = wing.basis
-		# Roll out from the shoulder, lift the trailing feathers, then turn a
-		# little outward. The flick is restrained and vanishes with the cover.
-		var roll := Basis(Vector3.BACK, float(side) * (0.72 * amount + 0.08 * flick))
-		var lift := Basis(Vector3.RIGHT, -0.34 * amount - 0.072 * flick)
-		var flare := Basis(Vector3.UP, float(side) * (0.92 * amount + 0.085 * flick))
-		wing.basis = _base * flare * lift * roll
+		# Open the vane out to the side, then let its tip fall just below
+		# the bill. The outer feather remains attached at the same shoulder.
+		var roll := Basis(Vector3.BACK, float(side) * (1.40 * amount + 0.08 * flick))
+		var lift := Basis(Vector3.RIGHT, 0.10 * amount - 0.052 * flick)
+		var flare := Basis(Vector3.UP, float(side) * (1.50 * amount + 0.065 * flick))
+		# Turn the vane slightly around its own shoulder-to-tip axis. This
+		# presents the feather edges without shifting the primary's drip point.
+		var axis := Vector3(float(side) * 0.004, -0.105, 0.790).normalized()
+		var vane := Basis(axis, float(side) * (-0.38 * amount - 0.045 * flick))
+		wing.basis = _base * flare * lift * roll * vane
 		_wing = wing
 		_applied = wing.basis
 	# This point is the tip of the first long primary in the wren's mesh.

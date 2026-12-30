@@ -14,6 +14,7 @@ var _move_head := false
 var _owns_face := false
 var _mode := &"off"
 var _watching := false
+var _by_nest := false
 var _notice := Vector3.INF
 var _turn := 0.
 var _glance_left := 0.
@@ -29,6 +30,7 @@ func bind(story:Node, rig:Skeleton3D) -> void:
 
 
 func _release() -> void:
+	_by_nest=false
 	if _owns_face:
 		ACT.release_face(_face)
 		_owns_face=false
@@ -83,6 +85,27 @@ func _listen(talk:Node, free:bool) -> void:
 	ACT.apply_face(_face,ACT.face_weights(_pose))
 
 
+func _notification(what:int) -> void:
+	if _by_nest and what in [NOTIFICATION_PAUSED,NOTIFICATION_APPLICATION_PAUSED,
+			NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_WM_GO_BACK_REQUEST]:
+		reset()
+
+
+func _listen_by_nest(cue:Dictionary) -> void:
+	_look_away()
+	if _mode!=cue.mode:_release()
+	_by_nest=true
+	_mode=cue.mode
+	_rest=0.
+	_move_head=true
+	_focus=cue.focus
+	_pose=ACT.sample(_mode,cue.elapsed,cue.tone,cue.age)
+	for key in ["weight","pitch","roll","gaze"]:_pose[key]*=cue.weight
+	active=true
+	_owns_face=true
+	ACT.apply_face(_face,ACT.face_weights(_pose))
+
+
 func advance(dt:float) -> void:
 	var route=_story.route
 	var talk=_story.talk
@@ -109,6 +132,13 @@ func advance(dt:float) -> void:
 	if speaking and on_trail:
 		_listen(talk,true)
 		return
+	if not on_trail and not speaking and stationary:
+		var nest=day.get("briar_nest")
+		if is_instance_valid(nest) and nest.busy():
+			var cue:Dictionary=nest.attention()
+			if not cue.is_empty():
+				_listen_by_nest(cue)
+				return
 	_release()
 	_rest=_rest+dt if stationary and not _story.opening._is_moving() else 0.
 	if _rest<=2.8:

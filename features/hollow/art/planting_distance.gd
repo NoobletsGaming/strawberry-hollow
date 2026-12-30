@@ -81,7 +81,7 @@ static func woodland(wood: Node3D) -> void:
 
 static func floor_plants(wood: Node3D) -> void:
 	# This study uses real metres under a twenty-fold parent. Every cell is
-	# an ordinary MultiMesh sibling, including those behind the cottage.
+	# a sibling so trail and Glen clearance still see the planted transforms.
 	var unit := wood.global_basis.x.length()
 	for child in wood.get_children():
 		var patch := child as MultiMeshInstance3D
@@ -90,3 +90,17 @@ static func floor_plants(wood: Node3D) -> void:
 		var label := str(child.name)
 		if label.begins_with("Pincushion") or label.begins_with("Sedge"):
 			beds(patch,.45,unit*.82,false)
+		elif label.begins_with("Sprigs") or label.begins_with("Grit"):
+			# Seedlings and grit form a ribbon beneath the landing. In the
+			# old batch a view across the whole valley drew every tiny blade.
+			beds(patch,.5,unit*.95,false)
+		elif label.begins_with("Riverstone"):
+			beds(patch,.64,unit*1.34)
+		elif label.begins_with("WoodSorrel"):
+			beds(patch,.66,unit*1.78)
+		elif label.begins_with("Fern"):
+			beds(patch,1.0,unit*2.64)
+		elif label.begins_with("OuterClover") or label.begins_with("Woodrush"):
+			# The tall clover and reeds belong on the skyline even from
+			# far away. Give the renderer local bounds with no range cut.
+			beds(patch,1.05,0.0)

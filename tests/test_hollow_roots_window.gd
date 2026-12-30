@@ -148,6 +148,26 @@ func _run() -> void:
 			_check(not view.active, "Mouse camera movement ends the gentle aim")
 	_check(day.beat == &"home" and route.council.returned and route.moss.completed,
 		"Looking leaves the story and the finished shelter intact")
+	# Orbit from just outside the breakfast invitation. The original wall
+	# stopped the eye inside the woven doorpost at z = -39.89.
+	var porch := Vector3(26.82, 2.24, -38.15)
+	var walker = scene.adaptive_actor.player
+	var shield: StaticBody3D = day.house.porch_trim
+	var solid_layer: int = day.house.walls.collision_layer
+	route.traversal.at_mark(porch, atan2(porch.x - 19.62, porch.z + 28.13))
+	walker._camera_pitch = -0.16
+	await _ticks(48)
+	var eye: Vector3 = route.traversal.to_local(scene.gameplay_camera.get_camera_transform().origin)
+	_check(scene.gameplay_camera.current and eye.z >= -39.63 and eye.z < -38.7,
+		"The spring arm stops in front of the actual porch trim, eye " + str(eye))
+	_check(shield.collision_layer == route.traversal.LENS_BIT and shield.collision_mask == 0
+		and (shield.collision_layer & walker.chibi.collision_mask) == 0,
+		"The porch guard is seen by the camera alone")
+	route.traversal.at_mark(day.DOOR + Vector3(0, 0.04, -1.5), 0.0)
+	await _ticks(48)
+	_check(scene.sequence_camera.current and shield.collision_layer == 0
+		and day.house.walls.collision_layer == solid_layer,
+		"The room view releases the outside guard without changing walking walls")
 	scene.queue_free()
 	for i in 4:
 		await process_frame

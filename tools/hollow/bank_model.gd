@@ -167,6 +167,10 @@ func _uphill() -> void:
 		if side>0. and x< -1.90:
 			z+=1.36
 			h*=.61
+		elif side>0.:
+			# Below the root the trainer passes behind the near frond.
+			# Short new growth keeps the rim without crossing the foot.
+			h*=.33
 		_fan(Vector3(x,-x/3.-.031,z),h,rng.randf()*TAU)
 	for i in 39:
 		var x := rng.randf_range(-4.5,-1.43)

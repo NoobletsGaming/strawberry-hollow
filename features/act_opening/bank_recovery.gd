@@ -15,8 +15,10 @@ const BankPagePose := preload("res://features/character/finishes/bank_page_pose.
 const BankTumblePose := preload("res://features/character/finishes/bank_tumble_pose.gd")
 const FALL_LENS := preload("res://features/hollow/bank/fall_lens.gd")
 const CONTACT := preload("res://features/character/finishes/bank_contact.gd")
+const EARTH := preload("res://features/hollow/bank/earth_contact.gd")
 var _face: Node
 var _contact: CONTACT
+var _earth: EARTH
 var _thought := preload("res://features/hollow/bank/inward.gd").new()
 
 class FreePose extends SkeletonModifier3D:
@@ -105,6 +107,8 @@ func reset() -> void:
 		ACTING.release(_face)
 	if _wonders:
 		_wonders.reset()
+	if is_instance_valid(_earth):
+		_earth.reset()
 	_wisp.hide()
 	_thought.clear()
 	is_miniature = false
@@ -232,7 +236,26 @@ func advance(delta: float) -> void:
 			else &"map" if elapsed < 10.1 else &"brave"
 		_place_recovery(elapsed, delta)
 	if _rig and is_instance_valid(_bank_ground):
-		_runner.global_position.y += _contact.correction(_bank_ground.global_transform, _contact_height, elapsed)
+		var floor_frame := _bank_ground.global_transform
+		var hit := _contact.support(floor_frame, _contact_height) if EARTH.wants_contact(elapsed) else {}
+		var amount := _contact.correction(floor_frame, _contact_height, elapsed, hit)
+		_runner.global_position.y += amount
+		var pivot := smoothstep(1.94, 2.29, elapsed) * (1. - smoothstep(3.19, 3.37, elapsed))
+		var sitting := smoothstep(6.32, 6.74, elapsed) * (1. - smoothstep(9.96, 10.68, elapsed))
+		var heel := smoothstep(.38, .64, elapsed) * (1. - smoothstep(1.30, 1.63, elapsed))
+		# The back of her hood meets the ground first. Let the nearer heel
+		# fall after the rebound and the far knee uncurl a beat later. Ease
+		# out of the reach as the seated pose takes her weight.
+		var landing := Vector2(smoothstep(5.55, 6.14, elapsed), smoothstep(5.28, 5.66, elapsed))
+		landing *= 1.0 - smoothstep(6.36, 6.84, elapsed)
+		_contact.brace(floor_frame, _contact_height, pivot + sitting, heel, landing)
+		if is_instance_valid(_earth):
+			# The turn and the seated pose leave no skid. During the two
+			# contacts the solver translates this exact support point.
+			var point := Vector3.INF
+			if not hit.is_empty() and is_finite(float(hit.gap)):
+				point = _bank_ground.to_local(hit.point + Vector3.UP * amount)
+			_earth.advance(elapsed, point, _runner.scale.x)
 	_thought.advance(elapsed)
 	for cue in [[0.1, "scrape"], [0.48, "slide"], [1.7, "bark"],
 			[3.35, "shimmer"], [3.7, "leaves"], [5.0, "breath"]]:
@@ -314,12 +337,13 @@ func _place_fall(t: float, delta: float) -> void:
 	var scale_factor: float = s.scale
 	var tilt: float = s.tilt
 	var at: Vector3 = _trail.mini_point(x, 0, s.height)
-	# Lower the back onto the sloping soil as the ankle skates forward.
+	# Lead with the hips. Keep the chin tucked as the back meets the grade,
+	# then open the shoulder to catch the ribbon end of the root.
 	var back := smoothstep(0.12, 0.65, t) * (1.0 - smoothstep(1.8, 2.85, t))
-	# The sole pivot sits below the spine in this pose. Clear the slope
-	# during the roll, then yield to the original palm and sole solvers.
-	var clearance := 0.195 * back * (1.0 - smoothstep(1.33, 1.79, t))
-	at.y += scale_factor * (clearance - 0.1 * back)
+	var skid := smoothstep(.13, .63, t) * (1. - smoothstep(1.36, 2.01, t))
+	var lift := lerpf(.032, .164, skid) * (1. - smoothstep(1.27, 1.83, t))
+	tilt -= .185 * skid
+	at.y += scale_factor * lift
 	# Catching the root turns her back towards it. The free foot slips
 	# backwards, leaving her leading foot on the ancient marking.
 	var brace := smoothstep(2.36,3.27,t)*(1.-smoothstep(3.749,4.57,t))
@@ -339,7 +363,9 @@ func _place_fall(t: float, delta: float) -> void:
 		return
 	_blend_clip(LAY, 0.30 * back, LAY.length * 0.7, false)
 	var grip := smoothstep(1.25, 1.8, t) * (1.0 - smoothstep(2.6, 2.95, t))
-	_turn_bone("spine_01", Vector3.RIGHT, -0.25 * back)
+	_turn_bone("spine_01", Vector3.RIGHT, -.25 * back + .21 * skid)
+	_turn_bone("spine_02", Vector3.RIGHT, .055 * skid)
+	_turn_bone("head", Vector3.RIGHT, .16 * skid)
 	_turn_bone("upperarm_l", Vector3.RIGHT, -0.55 * back)
 	_turn_bone("thigh_l", Vector3.RIGHT, -.311*strain)
 	_turn_bone("calf_l", Vector3.RIGHT, .136*strain)
@@ -348,7 +374,7 @@ func _place_fall(t: float, delta: float) -> void:
 	BankTumblePose.apply(_rig, t, scale_factor)
 	if grip > 0.0:
 		var anchor: Vector3 = _trail.mini_point(-120, 0, 58)
-		_place_catch_hand(anchor, grip)
+		_place_catch_hand(anchor, grip, smoothstep(1.97, 2.61, t))
 	# The free foot reaches the carved leaves before the scale change.
 	var step_contact := smoothstep(3.03, 3.38, t) * (1.0 - smoothstep(3.49, 3.62, t))
 	if step_contact > 0.0:
@@ -358,11 +384,15 @@ func _place_fall(t: float, delta: float) -> void:
 			var actual: Vector3 = _rig.global_transform * _rig.get_bone_global_pose(foot) * sole.origin
 			var mark: Vector3 = _trail.mini_point(-60, 0, 20.6)
 			_runner.global_position += (mark - actual) * step_contact
+	# Unweight the planted toe as her hips turn. The release and the
+	# beginning of the roll overlap, so the ankle has to clear the slope.
+	var push := smoothstep(3.49, 3.59, t) * (1.0 - smoothstep(3.59, 3.75, t))
+	_runner.global_position.y += .056 * scale_factor * push
 
 
 ## Place the palm on the top of the root while the shoulder remains on
 ## the downhill side. The wrist is offset from the palm contact frame.
-func _place_catch_hand(anchor: Vector3, weight: float) -> void:
+func _place_catch_hand(anchor: Vector3, weight: float, pivot: float) -> void:
 	var shoulder := _rig.find_bone("upperarm_r")
 	var elbow := _rig.find_bone("lowerarm_r")
 	var hand := _rig.find_bone("hand_r")
@@ -380,55 +410,24 @@ func _place_catch_hand(anchor: Vector3, weight: float) -> void:
 	var elbow_pos: Vector3 = to_world * _rig.get_bone_global_pose(elbow).origin
 	var wrist_pos: Vector3 = to_world * _rig.get_bone_global_pose(hand).origin
 	var reach := shoulder_pos.distance_to(elbow_pos) + elbow_pos.distance_to(wrist_pos)
-	# The right arm reaches across the root from above. Keeping the shoulder
-	# south of the knot leaves the hip and shorts clear of the bark.
-	var shoulder_dir := Vector3(0.45, 0.85, -1.25).normalized()
-	var desired_shoulder := wrist + shoulder_dir * reach * 0.88
+	# Swing the shoulder over the wrist as the feet find the ground. Solve
+	# the *held* pose first, and ease into it once. A second translation
+	# based on a partly bent elbow used to jerk the whole body at contact.
+	var shoulder_dir := Vector3(.45, .85, -1.25).normalized().slerp(
+		Vector3(.48, 1.2, -.37).normalized(), pivot)
+	var desired_shoulder := wrist + shoulder_dir * reach * lerpf(.88, .946, pivot)
 	_runner.global_position += (desired_shoulder - shoulder_pos) * weight
-	_aim("hand_r", wrist, weight)
-	_set_catch_elbow(weight)
-	# Match the palm to the bark, with fingers extending over its crest.
-	var pose := _rig.get_bone_global_pose(hand).basis.orthonormalized().get_rotation_quaternion()
-	var rig_basis := _rig.global_basis.orthonormalized()
-	var desired := (rig_basis.inverse() * hand_basis).orthonormalized().get_rotation_quaternion()
-	var correction := pose.inverse() * desired
-	_rig.set_bone_pose_rotation(hand, _rig.get_bone_pose_rotation(hand) \
-		* Quaternion.IDENTITY.slerp(correction, weight))
-	# The two-link solve leaves a small reach error. Seat the palm itself
-	# on the mark during the hold, easing the correction away on release.
-	var palm: Vector3 = _rig.global_transform * _rig.get_bone_global_pose(hand) * palm_offset.origin
-	_runner.global_position += (anchor - palm) * weight
+	var inverse := to_world.basis.inverse()
+	var aim := _rig.get_bone_global_pose(shoulder).origin + inverse * (wrist - desired_shoulder)
+	var pole := (inverse * Vector3(0., 1., .65)).normalized()
+	var pose := (inverse * hand_basis).orthonormalized()
+	BankTumblePose.solve_limb(_rig, shoulder, elbow, hand, aim, pole, weight, pose, true)
 	for digit in ["index", "middle", "ring", "pinky"]:
 		for joint in 3:
 			var bone := _rig.find_bone("hand_r_%s_%02d" % [digit, joint + 1])
 			if bone >= 0:
 				var bend := Quaternion(Vector3.RIGHT, deg_to_rad([18.0, 26.0, 18.0][joint]) * weight)
 				_rig.set_bone_pose_rotation(bone, _rig.get_bone_pose_rotation(bone) * bend)
-
-
-## Rotate the upper arm about the shoulder-to-hand axis. The elbow stays
-## above the grip and on the visible side of the body as the wrist settles.
-func _set_catch_elbow(weight: float) -> void:
-	var shoulder := _rig.find_bone("upperarm_r")
-	var elbow := _rig.find_bone("lowerarm_r")
-	var hand := _rig.find_bone("hand_r")
-	if shoulder < 0 or elbow < 0 or hand < 0:
-		return
-	var upper := _rig.get_bone_global_pose(shoulder)
-	var origin := upper.origin
-	var axis := (_rig.get_bone_global_pose(hand).origin - origin).normalized()
-	if axis.length_squared() < 0.5:
-		return
-	var bend := _rig.get_bone_global_pose(elbow).origin - origin
-	bend = (bend - axis * bend.dot(axis)).normalized()
-	var pole := _rig.global_basis.inverse() * Vector3(0.0, 1.0, 0.65)
-	pole = (pole - axis * pole.dot(axis)).normalized()
-	if bend.length_squared() < 0.5 or pole.length_squared() < 0.5:
-		return
-	var angle := atan2(axis.dot(bend.cross(pole)), bend.dot(pole))
-	var basis := upper.basis.orthonormalized().get_rotation_quaternion()
-	var correction := basis.inverse() * Quaternion(axis, angle * weight) * basis
-	_rig.set_bone_pose_rotation(shoulder, _rig.get_bone_pose_rotation(shoulder) * correction)
 
 
 func _place_recovery(t: float, delta: float) -> void:
@@ -548,6 +547,9 @@ func _build_bank() -> void:
 	add_child(_bank_ground)
 	_bank_ground.position = _trail.mini_point(0, 0, 0)
 	_bank_ground.scale = Vector3.ONE * 20.0
+	_earth = EARTH.new()
+	_bank_ground.add_child(_earth)
+	_earth.mount(_contact_height)
 	# A continuous earth surface surrounds the playable study. Keep the
 	# measured centreline unchanged and roll the ground out into the wood.
 	var surface := SurfaceTool.new()
@@ -604,7 +606,7 @@ func _ground_height(x: float, z: float) -> float:
 # The feet cross from the bank's underlay onto the miniature floor.
 # Both the shadow and support solver use the surface that is on top.
 func _contact_height(x: float,z: float) -> float:
-	return maxf(0.,_ground_height(x,z))
+	return maxf(EARTH.FLOOR_Y, _ground_height(x,z))
 
 
 func _build_bank_plants() -> void:

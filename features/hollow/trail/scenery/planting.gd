@@ -1,6 +1,7 @@
 extends "res://levels/act_i/layout/first_clover/woodland.gd"
 ## Reuse Act I's flower, fan, mushroom and clover builders. Each elevated
 ## patch has its own soil datum so a stem still flexes around its roots.
+const VERGE := preload("res://features/hollow/trail/scenery/verge.gd")
 
 # Pause between plants, never between the vertices of a surface.
 # In particular each named mesh still gets a single normals pass.
@@ -31,7 +32,7 @@ func _canopy(label: String) -> void:
 	_join_normals()
 	var item := MeshInstance3D.new()
 	item.name = label
-	item.mesh = st.commit()
+	item.mesh = _commit_mesh()
 	item.material_override = pigment
 	item.extra_cull_margin = 0.25
 	add_child(item)
@@ -46,6 +47,7 @@ func _place_bed(elevation: float) -> void:
 	pigment.shader = GREEN
 	pigment.set_shader_parameter("origin", global_position)
 	pigment.set_shader_parameter("cm", 5.0)
+	pigment.set_shader_parameter("part_bells", true)
 	rng.seed = 4811 + int(elevation * 100.0)
 
 func plant(source: Node3D, elevation: float, garden: Node = null) -> void:
@@ -268,11 +270,19 @@ func _sunrise() -> void:
 	_start(1.0, 0.68)
 	for w in [[21.10,26.66,4.91,2.05], [23.53,28.5,4.82,1.94], [22.3,34.97,4.16,2.33],
 			[23.1,39.18,5.9,2.54],[22.81,43.4,4.52,2.28],[29.2,27.0,5.18,2.06],
-			[32.66,31.7,5.46,2.19],[33.5,36.3,5.4,2.3],[32.98,40.89,4.84,1.85],
+			[32.66,31.7,5.46,2.19],[33.5,36.3,5.4,2.3,38.4],[32.98,40.89,4.84,1.85],
 			[32.8,44.5,6.65,2.81],[28.1,46.9,6.71,3.05],[24.2,46.7,5.94,2.42]]:
 		var point := Vector3(w[0], 0, -float(w[1])) * 5.0
-		_clover(point, point + Vector3(signf(27.0-w[0]) * 3.51, float(w[2]) * 5.0, 0.9),
-			float(w[3]) * 5.0, rng.randf_range(0, TAU), true)
+		var hub := point + Vector3(signf(27.0-w[0]) * 3.51, float(w[2]) * 5.0, 0.9)
+		# At the Glen gate, put the root on the bank behind the bellflowers.
+		# The extra depth bends the stem away from the walk and its return
+		# view without disturbing the three hearts that shade the crossing.
+		if w.size() == 5:
+			point.z = -float(w[4]) * 5.0
+		# The crowns frame the porch, but their roots stand off the terrace.
+		# Bury each stem below the lowest slope triangle at these twelve marks.
+		point.y = (-0.32 - 2.20) * 5.0
+		_clover(point, hub, float(w[3]) * 5.0, rng.randf_range(0, TAU), true)
 		await _pause_if_due()
 	await _canopy("PorchShade")
 	await _pause_if_due()
@@ -300,13 +310,16 @@ func _sunrise() -> void:
 		var a := Vector2(mark.x, mark.y)
 		var b := Vector2(mark.z, mark.w)
 		var count := ceili(a.distance_to(b) * 3.11)
+		# Preserve the four original draws per plot. Join the moss first,
+		# then grow individual shoots so they never interrupt the strip.
+		var samples := PackedVector4Array()
 		for i in count:
-			var site := a.lerp(b, float(i) / count) + Vector2(cos(i * 1.7), sin(i * 1.7)) * 0.066
-			var root := Vector3(site.x, -0.041, -site.y) * 5.0
-			_seed(root, Vector3(1.51, 1.25, 1.36) * rng.randf_range(0.59, 1.29),
-				Color("283a17"), Color("81b335"))
-			for j in 3:
-				_blade(root, j * 2.3, rng.randf_range(0.7, 1.95), 0.14, 0.31, 0.08, Color("99bd5b"))
+			samples.append(Vector4(rng.randf_range(0.59, 1.29), rng.randf_range(0.7, 1.95),
+				rng.randf_range(0.7, 1.95), rng.randf_range(0.7, 1.95)))
+			VERGE.row(self, a, b, i, count)
+			await _pause_if_due()
+		for i in count:
+			VERGE.sprig(self, a, b, i, count, samples[i])
 			await _pause_if_due()
 	_plant("Verge")
 	await _pause_if_due()
@@ -366,6 +379,22 @@ static func court_site(site: Transform3D, shape: AABB, bed: Transform3D, salt: i
 	shifted.origin += bed.basis.inverse() * Vector3(west - bounds.end.x,0,0)
 	return shifted
 
+## Give the sprung camera room to pass behind the loom. Tall rushes on
+## the far side can reach several metres beyond their roots. Move only
+## overhangs, keeping their height, seed, bend, and the edge of the bed.
+static func loom_site(site: Transform3D, shape: AABB, bed: Transform3D, salt: int) -> Transform3D:
+	var root := bed * site.origin
+	if root.x < 4.0 or root.x > 21.0 or root.z > -37.5:
+		return site
+	var bounds := (bed * site) * shape
+	var room := AABB(Vector3(8.35, 2.26, -38.53), Vector3(7., 3.65, 5.52))
+	if not bounds.intersects(room):
+		return site
+	var margin := .31 + .32 * (1. + sin(float(salt) * 2.39996))
+	var shifted := site
+	shifted.origin += bed.basis.inverse() * Vector3(0, 0, room.position.z - margin - bounds.end.z)
+	return shifted
+
 func _patch(source: Node3D, label: String, sites: Array[Transform3D]) -> void:
 	var original := source.get_node(label) as MultiMeshInstance3D
 	var bundle := MultiMesh.new()
@@ -376,6 +405,7 @@ func _patch(source: Node3D, label: String, sites: Array[Transform3D]) -> void:
 		var site := sites[i]
 		if label.begins_with("OuterClover") or label.begins_with("Woodrush"):
 			site = court_site(site, bundle.mesh.get_aabb(), transform, i)
+			site = loom_site(site, bundle.mesh.get_aabb(), transform, i)
 		bundle.set_instance_transform(i, site)
 	var patch := MultiMeshInstance3D.new()
 	patch.name = label

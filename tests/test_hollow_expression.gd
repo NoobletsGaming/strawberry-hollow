@@ -45,6 +45,15 @@ func _run() -> void:
 		_check(_shape(mouth, "MBP") > 0.25, "The landing presses the lips")
 		_check(_shape(other_eyes, "Blink") < 0.01 and _shape(other_eyes, "Worried") < 0.01,
 			"The second actor keeps its own expression")
+		ACTING.apply(face, ACTING.bank(.845))
+		face.advance_face(0.0)
+		_check(_shape(eyes, "Blink") > .87 or _shape(eyes, "BlinkR") > .85,
+			"The sliding heel gets a brief flinch")
+		ACTING.apply(face, ACTING.bank(1.05))
+		face.advance_face(0.0)
+		_check(_shape(eyes, "LookRight") > .30 and _shape(eyes, "BlinkR") < .01
+			and _shape(eyes, "BlinkL") < .01 and is_equal_approx(_shape(eyes, "Blink"), .12),
+			"Both lids return to the scene's blink weight as her eyes follow the reaching hand")
 		ACTING.apply(face, ACTING.meeting(18.65))
 		face.advance_face(0.0)
 		_check(_shape(mouth, "Happy") > 0.25 and _shape(mouth, "MBP") < 0.01,

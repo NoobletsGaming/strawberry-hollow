@@ -3,6 +3,8 @@ extends RefCounted
 ## host. There is no regional forecast, new clock or saved visit history.
 const YEAR := preload("res://features/hollow/immersion/year.gd")
 var wet := .0
+var rime := .0
+var _cold := .0
 var sky := 1.
 var gust := .0
 var rain := .0
@@ -34,6 +36,8 @@ func observe(weather: Dictionary) -> void:
 func wake(year: YEAR) -> void:
 	_today=year.absolute
 	_season=year.index
+	_cold=year.chill(7.0)
+	rime=.0
 	_visits.clear()
 	var count := 0
 	match year.index:
@@ -65,6 +69,7 @@ func expected(hour: float) -> int:
 func sample(delta:float, hour:float, breeze:float, first:bool=false) -> void:
 	if not is_finite(hour) or hour<.0 or hour>=24. or not is_finite(delta) or delta<.0 or not is_finite(breeze):
 		wet=.0
+		rime=.0
 		sky=.0
 		gust=.0
 		return
@@ -77,6 +82,14 @@ func sample(delta:float, hour:float, breeze:float, first:bool=false) -> void:
 	if _season==3 and exposed:
 		dawn=smoothstep(4.7,5.4,hour)*(1.-smoothstep(6.32,6.75,hour))
 	_wet=maxf(dawn,smoothstep(.035,.74,rain))
+	# Frost stays longest in the sheltered fold of a leaf. The bead of
+	# dew above it follows the same hours as the rest of the garden.
+	rime=.0
+	if _cold>.0 and exposed and hour>=4.2 and hour<10.3:
+		var dawn_frost := _cold*smoothstep(4.2,5.4,hour)
+		var thaw := smoothstep(6.95+.40*_cloud,9.32+.98*_cloud,hour)
+		var dry := 1.-smoothstep(.004,.22,rain)
+		rime=dawn_frost*(1.-thaw)*dry*(1.-.18*light)*(1.-.19*_wind)
 	if first:
 		wet=_wet
 		sky=light

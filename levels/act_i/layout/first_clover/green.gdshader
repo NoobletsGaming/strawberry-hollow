@@ -3,8 +3,31 @@ render_mode cull_disabled, diffuse_burley;
 #include "res://levels/act_i/layout/first_clover/wood.gdshaderinc"
 uniform vec3 origin;
 uniform float cm = 100.0;
+uniform bool part_bells = false;
 varying vec3 pos;
 varying float kind;
+
+// One bend for the entire flower. The narrow stem widens into the curved
+// crown, and only the segment from the follow lens to Chibi can part it.
+float bell_at_lens(vec3 root, float span, vec3 eye) {
+	vec3 ray = foot + vec3(0., 3.6, 0.) - eye;
+	float reach = dot(ray.xz, ray.xz);
+	if (reach < .04 || reach > 529.) return 0.;
+	float t = dot(root.xz - eye.xz, ray.xz) / reach;
+	if (t <= 0. || t >= 1.) return 0.;
+	vec3 point = eye + ray * t;
+	vec3 delta = root - point;
+	float u = clamp(-delta.y / max(span, .01), 0., 1.);
+	delta.y += u * span;
+	float radius = span * (.045 + .10 * u + .46 * u * u) + .20 + 1.35 * t;
+	float on_axis = 1. - smoothstep(radius, radius + .78, length(delta));
+	return on_axis * smoothstep(.03, .18, t) * (1. - smoothstep(.84, 1., t));
+}
+
+vec3 bend_about(vec3 v, vec3 axis, float angle) {
+	return v * cos(angle) + cross(axis, v) * sin(angle)
+		+ axis * dot(axis, v) * (1. - cos(angle));
+}
 
 void vertex() {
 	kind = UV2.x;
@@ -22,9 +45,31 @@ void vertex() {
 		vec2 lean = away/max(.94,length(away))*.71*pressure + vec2(.054,.027)*wind;
 		float angle = length(lean);
 		vec3 axis = vec3(lean.y,0.,-lean.x)/max(.00001,angle);
-		vec3 turn = stem*cos(angle)+cross(axis,stem)*sin(angle)+axis*dot(axis,stem)*(1.-cos(angle));
+		vec3 turn = bend_about(stem, axis, angle);
 		float anchor = smoothstep(.04,.72,stem.y);
+		float cover = 0.;
+		vec3 lens_axis = vec3(1., 0., 0.);
+		if (part_bells && flex < 0.) {
+			vec3 eye = (CAMERA_POSITION_WORLD - origin) * cm;
+			cover = bell_at_lens(root, -flex, eye);
+			if (cover > 0.) {
+				vec2 ray = (foot + vec3(0., 3.6, 0.) - eye).xz;
+				vec2 right = normalize(vec2(-ray.y, ray.x));
+				float side = dot(root.xz - eye.xz, right);
+				float bias = sin(dot(root.xz, vec2(12.9898, 78.233))) < 0. ? -1. : 1.;
+				float direction = mix(bias, clamp(side / .35, -1., 1.), smoothstep(0., .35, abs(side)));
+				vec2 lean_side = normalize(right * direction - normalize(ray) * .32);
+				lens_axis = vec3(lean_side.y, 0., -lean_side.x);
+				turn = bend_about(turn, lens_axis, .98 * cover);
+			}
+		}
 		VERTEX += inverse(mat3(MODEL_MATRIX))*((turn-stem)*anchor/cm);
+		if (cover > 0.) {
+			// Rotate the normal with the same rooted deformation in every pass.
+			vec3 n = normalize(mat3(MODEL_MATRIX) * NORMAL);
+			vec3 bent_n = bend_about(bend_about(n, axis, angle), lens_axis, .98 * cover);
+			NORMAL = normalize(inverse(mat3(MODEL_MATRIX)) * mix(n, bent_n, anchor));
+		}
 	} else if (flex > .001) {
 		float height = max(0.0,p.y-.1);
 		float stiffness = smoothstep(0.0,1.1,height);
@@ -88,6 +133,17 @@ void fragment() {
 	} else if (kind>8.5) {
 		dye *= .98 + .13*grain;
 		transmission = .08;
+	} else if (kind>8.2) {
+		// Small dry tips catch the sun above darker, damp woolly roots.
+		float shoot = step(8.36,kind);
+		float nap = mix(.5,tuft(q*18.2+field),1.-smoothstep(.015,.075,length(fwidth(q))));
+		float leaflets = mix(.5,tuft(q*vec2(43.,27.)+nap*1.4),1.-smoothstep(.009,.039,length(fwidth(q))));
+		dye *= .53+.44*field+.38*nap+.36*leaflets+.39*grain;
+		dye += vec3(.057,.045,.011)*smoothstep(.48,.79,nap+.34*grain+.16*(leaflets-.5));
+		rim = vec3(.044,.041,.013)*fresnel + dye*shoot*.22;
+		transmission = .12+.35*shoot;
+		ROUGHNESS = .94;
+		SPECULAR = .10;
 	} else if (kind>7.5) {
 		dye *= .59 + .55*field + .63*grain;
 		dye += vec3(.043,.045,.011)*fresnel;
@@ -99,6 +155,9 @@ void fragment() {
 		transmission = .24;
 	}
 	float contact = .61+.39*smoothstep(.08,1.1,pos.y);
+	if (kind > 8.2 && kind < 8.5) {
+		contact = mix(.90,1.,contact);
+	}
 	float treeline = smoothstep(24.,63.,length((CAMERA_POSITION_WORLD-origin)*cm-pos));
 	dye = underwood(dye,sun)*contact;
 	dye = mix(dye,dye*vec3(.65,.84,1.12)+vec3(.008,.021,.034),treeline*.83);

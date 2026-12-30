@@ -33,10 +33,14 @@ var verge := preload("res://features/hollow/glen/rain/edge.gd").new()
 var race := preload("res://features/hollow/glen/rain/race.gd").new()
 var skipper := preload("res://features/hollow/glen/visitors/rain/skipper.gd").new()
 var desk := preload("res://features/hollow/glen/rain/fold_mat.gd").new()
+var nook := preload("res://features/hollow/glen/copselane/nook.gd").new()
 var play := preload("res://features/hollow/glen/rain/play.gd").new()
 var pillows := preload("res://features/hollow/glen/rain/pillows.gd").new()
 var velvet := preload("res://features/hollow/glen/rain/velvet.gd").new()
 var handle := preload("res://features/hollow/glen/rain/bank_handle.gd").new()
+var stones := preload("res://features/hollow/glen/rain/shore_stones.gd").new()
+var banklife := preload("res://features/hollow/glen/rain/banklife.gd").new()
+var margins := preload("res://features/hollow/glen/rain/margins.gd").new()
 var installed := false
 var scene := false
 var elapsed := .0
@@ -54,6 +58,7 @@ func setup(host: Node3D) -> void:
 	hide()
 	race.setup(self)
 	play.setup(self)
+	add_child(nook)
 	add_child(skipper)
 	add_child(pillows)
 	add_child(desk)
@@ -65,6 +70,10 @@ func setup(host: Node3D) -> void:
 	rill.add_child(arches)
 	rill.add_child(verge)
 	rill.add_child(velvet)
+	rill.add_child(stones)
+	rill.add_child(banklife)
+	rill.add_child(margins)
+	margins.setup(self)
 	rill.add_child(wick)
 	wick.position = RILL.WICK_BASIN
 	wick.hide()
@@ -97,11 +106,16 @@ func _piece() -> void:
 			wick.setup()
 		6:
 			arches.setup(rill)
+			arches.grow()
 			handle.setup()
 		7:
 			verge.setup(rill)
 		8:
 			velvet.setup(rill)
+		9:
+			stones.setup(rill)
+		10:
+			banklife.setup(rill,stones.sites)
 		_:
 			installed = true
 	_step += 1
@@ -132,17 +146,22 @@ func _grove() -> void:
 
 func advance(delta: float,d: Dictionary,feet: Vector3) -> void:
 	if d.restoration < 2 or not G.RIVER.can_cross(d) or feet.x < 76.5:
+		if margins.visible:
+			margins.clear()
 		hide()
 		return
 	if not installed:
 		_piece()
-		while feet.x > 97.0 and not installed:
+		while feet.x > 94.4 and not installed:
 			_piece()
 		if not installed:
 			return
 	visible = feet.x > 80.0
 	if not visible:
 		return
+	nook.advance(delta,d,feet)
+	rill.sky(int(d.minute),glen.day)
+	arches.set_sky(rill._sun_at.x,rill._sun_at.z,rill._sun_at.y)
 	if _season != G.season(d):
 		_season = G.season(d)
 		rill.set_season(_season)
@@ -151,7 +170,11 @@ func advance(delta: float,d: Dictionary,feet: Vector3) -> void:
 		verge.set_season(_season)
 		velvet.set_season(_season)
 		pillows.set_season(_season)
+		desk.set_season(_season)
+		stones.set_season(_season)
+		banklife.set_season(_season)
 	landings.advance(delta,G.hour(d))
+	margins.advance(d,delta)
 	if wick.visible:
 		wick.advance(delta,G.hour(d))
 	elapsed = fposmod(elapsed+delta,1800.0)
@@ -191,6 +214,7 @@ func bed(d: Dictionary,turn: float,flow: Vector2,left: float,right: float,age: f
 	_last_angle = turn
 	rill.present(-turn*.5*RILL.MAX_ANGLE,flow.x,flow.y,left,right)
 	rill.travel(age,age < 0.0)
+	stones.present(left,right)
 	handle.present(rill,-turn*.5*RILL.MAX_ANGLE)
 	landings.present(left,right,float(d.rain.bank[0]>=0),float(d.rain.bank[1]>=0))
 	wick.visible = d.rain.moss>=0
@@ -231,7 +255,32 @@ func dipping(d: Dictionary,frame: Transform3D,tilt: float,age: float,delta: floa
 	jet.flow(frame*bowl.spout(),leaf.transform*leaf.pour_point(),elapsed,pressure,.032,
 		smoothstep(.0,.14,age),smoothstep(.91,1.07,age))
 
+## Outdoor cues for the living Hollow. The little visitor must yield to a
+## fold, a crossing and an unfinished greeting even after the camera leaves.
+func still_for_visitors() -> bool:
+	if not installed or scene or not is_visible_in_tree() or not is_instance_valid(glen):
+		return false
+	if glen.ambient_status().quiet:
+		return false
+	var d: Dictionary = glen.record.state
+	return d.rain.cast<0 and W.SILL.both(d)
+
+## Positions are route-local so no caller needs to inspect the render tree.
+## Report the current living plant, not a preview or a remembered first print.
+func open_petals() -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	if not still_for_visitors() or not margins.visible or margins.flowers.size()!=2:
+		return result
+	var d: Dictionary = glen.record.state
+	for side in 2:
+		var sprig := W.SILL.at(d,side)
+		if margins.flowers[side].visible and W.SILL.ready(d,side) and W.SILL.opens(sprig.line,side,d.minute):
+			result.append(M.ORIGIN+margins.tip(side))
+	return result
+
 func release() -> void:
+	nook.finish()
+	margins.clear_choice()
 	scene = false
 	_resting = false
 	if installed:

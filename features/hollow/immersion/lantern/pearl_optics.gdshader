@@ -34,8 +34,19 @@ void fragment() {
 	float sun_dot = max(dot(world_ray, sun_dir), 0.0);
 	float sun_soft = pow(sun_dot, 32.0)*daylight;
 	float sun_glint = pow(sun_dot, 155.0)*daylight;
-	float lower_arc = (1.0 - smoothstep(0.0, 0.25, abs(facing - 0.42)))
-		* smoothstep(0.10, 0.78, -world_normal.y);
+	// A broad canopy opening and its softened reflection in the water.
+	// The travelling drop can be just five pixels across. Broaden and dim
+	// each small glint before it would fall between samples.
+	float pixel = max(length(dFdx(n)), length(dFdy(n)));
+	float band = max(0.024, min(0.37,pixel*pixel*1.45));
+	vec3 opening = normalize(vec3(0.42,0.86,0.28));
+	float slope = max(0.0,1.0-dot(world_ray,opening));
+	float window = (1.0-smoothstep(0.002,band,slope))*sqrt(0.024/band);
+	float glint = max(sun_glint,window*daylight);
+	float lower_arc = (1.0 - smoothstep(0.0, 0.27, abs(facing - 0.52)))
+		* smoothstep(0.16, 0.88, -world_normal.y);
+	float bowl = lower_arc*daylight;
+	float shoulder = smoothstep(0.22,0.87,world_normal.y)*(1.0-facing*0.68)*daylight;
 
 	// The visitor is only a small warm reflection. It never becomes a halo or
 	// adds a light to the scene. All glints vary continuously with view angle.
@@ -43,12 +54,13 @@ void fragment() {
 	float lamp_dot = max(dot(n, half_lamp), 0.0);
 	float lamp_soft = pow(lamp_dot, 42.0)*lamp_strength;
 	float lamp_tip = pow(lamp_dot, 135.0)*lamp_strength;
-	ALBEDO = mix(vec3(0.45, 0.65, 0.48), vec3(0.62, 0.72, 0.32), lower_arc*0.55);
+	ALBEDO = mix(vec3(0.19,0.32,0.24),vec3(0.39,0.51,0.24),lower_arc);
 	ROUGHNESS = 0.13;
 	SPECULAR = 0.74;
-	EMISSION = environment*daylight*(0.13 + 0.38*fresnel)
-		+ vec3(1.0, 0.78, 0.42)*(0.22*sun_soft + 0.85*sun_glint)
+	EMISSION = environment*daylight*(0.17 + 0.49*fresnel)
+		+ vec3(0.78,0.94,0.93)*shoulder*0.73 + vec3(0.96,1.0,0.61)*bowl*0.69
+		+ vec3(1.0,0.89,0.67)*(0.46*sun_soft + 1.55*glint)
 		+ vec3(1.0, 0.54, 0.15)*(0.23*lamp_soft + 0.62*lamp_tip);
-	ALPHA = clamp(0.10 + 0.53*rim + 0.16*sun_glint + 0.13*lamp_soft + 0.06*lower_arc,
-		0.10, 0.83);
+	ALPHA = clamp(0.085+0.54*rim+0.63*glint+0.24*lamp_soft+0.25*bowl+0.29*shoulder,
+		0.085,0.93);
 }

@@ -5,6 +5,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 // Each limb is a continuous curved volume. The joint marks are in the
 // frog's local frame and are sampled by the caller's reversible pose.
 instance uniform float limb_kind = 0.0;
+instance uniform float surface_kind = 0.0;
 instance uniform vec3 hip = vec3(0.0);
 instance uniform vec3 knee = vec3(0.0);
 instance uniform vec3 ankle = vec3(0.0);
@@ -54,11 +55,33 @@ void fragment() {
 	float fleck = grain_noise(q * 145.0 + vec2(1.6, 8.3));
 	float fine = 1.0 - smoothstep(0.0009, 0.0045, length(fwidth(skin_p)));
 	vec3 dye = pow(max(skin_dye, vec3(0.001)), vec3(2.2));
-	dye *= 0.90 + 0.13 * broad + 0.06 * (fleck - 0.5) * fine;
-	dye *= mix(vec3(0.92, 0.97, 0.91), vec3(1.07, 1.02, 0.89), broad);
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
+	dye *= 0.90 + 0.16 * broad + 0.07 * (fleck - 0.5) * fine;
+	dye *= mix(vec3(0.94, 0.98, 0.92), vec3(1.09, 1.025, 0.90), broad);
+	// Soft, flush pigment marks replace separate raised speckle meshes.
+	// Fade them out at distance so the skin does not shimmer in play.
+	if (limb_kind < 0.5 && surface_kind < 1.5) {
+		vec2 spot_uv = q * 62.0;
+		vec2 cell = floor(spot_uv);
+		float seed = grain_hash(cell + vec2(13.4, 8.1));
+		vec2 jitter = vec2(grain_hash(cell + vec2(3.1, 7.7)), grain_hash(cell + vec2(9.2, 2.4)));
+		vec2 pos = (fract(spot_uv) - mix(vec2(0.29), vec2(0.71), jitter)) * vec2(1.0, 1.15);
+		float dist = length(pos);
+		float radius = mix(0.085, 0.205, seed);
+		float aa = max(fwidth(dist), 0.015);
+		float visible = 1.0 - smoothstep(0.48, 1.38, length(fwidth(spot_uv)));
+		float spot = (1.0 - smoothstep(radius, radius + aa, dist)) * step(0.59, seed) * visible;
+		vec3 spot_tint = mix(vec3(0.63, 0.73, 0.65), vec3(1.30, 1.15, 0.83), step(0.85, seed));
+		dye *= mix(vec3(1.0), spot_tint, spot * 0.76);
+	}
+	if (surface_kind > 0.5 && surface_kind < 1.5) {
+		vec3 cheek = (vec3(abs(skin_p.x), skin_p.y, skin_p.z) - vec3(0.050, -0.006, 0.039))
+			/ vec3(0.026, 0.022, 0.032);
+		float warmth = exp(-dot(cheek, cheek));
+		dye *= mix(vec3(1.0), vec3(1.21, 1.015, 0.82), warmth * 0.60);
+	}
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2);
 	ALBEDO = dye;
-	ROUGHNESS = mix(0.39, 0.53, broad);
-	SPECULAR = 0.30;
-	BACKLIGHT = dye * vec3(1.0, 0.86, 0.62) * (0.045 + 0.04 * rim);
+	ROUGHNESS = mix(0.37, 0.53, broad) + 0.018 * (fleck - 0.5) * fine;
+	SPECULAR = 0.32;
+	BACKLIGHT = dye * vec3(1.0, 0.87, 0.66) * (0.065 + 0.065 * rim);
 }

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://levels/act_i/layout/first_clover/wood.gdshaderinc"
+#include "res://features/hollow/bank/soil.gdshaderinc"
 varying vec3 pos;
 void vertex() { pos = VERTEX*100.; TANGENT=vec3(1.,0.,0.); BINORMAL=vec3(0.,0.,1.); }
 void fragment() {
@@ -26,13 +27,20 @@ void fragment() {
 	vec2 patch_foot = (p-foot.xz)*vec2(.7,.93);
 	float contact = (1.-smoothstep(.44,2.21,length(patch_foot)))*(1.-smoothstep(.24,2.8,foot.y));
 	float shelter = (1.-smoothstep(1.,7.3,length(p-vec2(56,-17))))*.32;
-	float western = smoothstep(-3.4,5.4,p.x+(broad-.5)*1.38);
-	vec2 rug = p*.01-vec2(1.35,-.30);
-	float fibre = .46*tuft(rug*22.)+.32*tuft(rug*110.)+.22*tuft(rug*720.);
-	vec3 join_color = mix(vec3(.035,.075,.012),vec3(.15,.25,.045),fibre);
-	ALBEDO = mix(join_color,underwood(floor_color,sun),western)*(1.-.41*contact-shelter);
+	float western = smoothstep(-2.05,10.2,p.x+(broad-.5)*2.66);
+	vec3 join_color = bank_soil(p*.01);
+	ALBEDO = mix(join_color,underwood(floor_color,sun),western);
 	ROUGHNESS = .96;
 	SPECULAR = .08;
 	NORMAL_MAP = normalize(vec3(.55*(soil-.5)+.42*grain,.4*(chips-.5)-.45*grain,1.))*.5+.5;
 	NORMAL_MAP_DEPTH = .82*western;
+	vec2 join_pos = pos.xz * .01;
+	float join = bank_join_weight(join_pos);
+	if (join > .0001) {
+		ALBEDO = mix(ALBEDO, bank_join_turf(join_pos), join);
+		NORMAL = normalize(mix(NORMAL, VIEW_MATRIX[1].xyz, join));
+		NORMAL_MAP_DEPTH *= 1. - join;
+		ROUGHNESS = mix(ROUGHNESS, .98, join);
+	}
+	ALBEDO *= 1. - .41 * contact - shelter;
 }

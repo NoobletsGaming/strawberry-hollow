@@ -102,6 +102,7 @@ func _walls(excluded: bool) -> void:
 		return
 	var arm: SpringArm3D = player.camera_arm
 	var wall: RID = stage.house.walls.get_rid()
+	stage.house.porch_trim.collision_layer = 0 if excluded else stage.route.traversal.LENS_BIT
 	if excluded:
 		arm.add_excluded_object(wall)
 	else:

@@ -2,6 +2,7 @@ extends Node3D
 ## An open hazel working shelter. All fixed joinery is batched by finish.
 const FORM := preload("res://features/hollow/art/forms.gd")
 const WOOD := preload("res://features/hollow/workshop/wood.gdshader")
+const SIGHT := preload("res://features/hollow/workshop/loom_sight.gdshader")
 const POST := Color("895535")
 const CUT := Color("c48c52")
 const EDGE := Color("694129")
@@ -14,6 +15,8 @@ static func frame_point(x: float, y: float, z: float) -> Vector3:
 	return FRAME_CENTRE + Vector3(x * FRAME_SCALE, y, z * FRAME_SCALE)
 
 var _wood := FORM.new()
+var _uprights := FORM.new()
+var _sight := ShaderMaterial.new()
 var _leaves := FORM.new()
 var _bindings := FORM.new()
 var _tray_wood := FORM.new()
@@ -26,12 +29,12 @@ func build() -> void:
 		for z: float in [-0.54, 0.54]:
 			var foot := Vector3(x, 0.04, z)
 			var head := Vector3(x * 0.98, 1.36, z * 0.96)
-			_wood.oval(foot - Vector3.UP * 0.018, Vector3(0.102, 0.043, 0.094), EDGE)
-			_wood.path(foot, foot.lerp(head, 0.52) + Vector3(0.027 * signf(x), 0, 0.016),
+			_uprights.oval(foot - Vector3.UP * 0.018, Vector3(0.102, 0.043, 0.094), EDGE)
+			_uprights.path(foot, foot.lerp(head, 0.52) + Vector3(0.027 * signf(x), 0, 0.016),
 				head, 0.048, 0.037, POST, 10, 9, 0.05)
 			_wrap(head - Vector3.UP * 0.068, 0.052, 3)
 			var brace := Vector3(x - signf(x) * 0.28, 1.31, z * 0.97)
-			_wood.path(head - Vector3.UP * 0.32, head.lerp(brace, 0.5), brace,
+			_uprights.path(head - Vector3.UP * 0.32, head.lerp(brace, 0.5), brace,
 				0.028, 0.022, CUT, 6, 7)
 		for z: float in [-0.54, 0.54]:
 			_wood.path(Vector3(x, 1.33, z), Vector3(x * 0.98, 1.54, z * 0.43),
@@ -52,9 +55,19 @@ func build() -> void:
 	_steps()
 	var wood_mat := ShaderMaterial.new()
 	wood_mat.shader = WOOD
-	_wood.finish(self, "SplitHazel", wood_mat)
-	_leaves.finish(self, "OverlappingLeafRoof", wood_mat)
-	_bindings.finish(self, "CordAndShavings", wood_mat)
+	_sight.shader = SIGHT
+	_sight.set_shader_parameter(&"sight_enabled", false)
+	var upright := _uprights.finish(self, "HazelUprights", _sight, false)
+	# Keep the full posts in the shadow pass while the view opens locally.
+	var shadow := MeshInstance3D.new()
+	shadow.name = "UprightShadows"
+	shadow.mesh = upright.mesh
+	shadow.material_override = wood_mat
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	add_child(shadow)
+	_wood.finish(self, "SplitHazel", _sight)
+	_leaves.finish(self, "OverlappingLeafRoof", _sight)
+	_bindings.finish(self, "CordAndShavings", _sight)
 	_tray_wood.finish(_step_tray, "TwoTreads", wood_mat)
 	var links := FORM.new()
 	for x: float in [-0.250, 0.250]:
@@ -62,6 +75,34 @@ func build() -> void:
 			0.015, 0.015, CUT, 6, 8)
 	links.finish(_slide_links, "SlidingGuides", wood_mat)
 	step_slide(0.0)
+
+## Supply the live walking lens only. The weaving camera sees the intact frame.
+func sight(eye: Vector3, feet: Vector3, enabled: bool) -> void:
+	pass_view(_sight, eye, feet, enabled)
+
+static func pass_view(surface: ShaderMaterial, eye: Vector3, feet: Vector3, enabled: bool) -> void:
+	surface.set_shader_parameter(&"sight_enabled", enabled)
+	if enabled:
+		surface.set_shader_parameter(&"eye_world", eye)
+		surface.set_shader_parameter(&"feet_world", feet)
+
+## Project the whole upright silhouette, from soles to bun. Using horizontal
+## depth keeps the top of the head clear even when the lens looks down.
+static func sight_coverage(eye: Vector3, feet: Vector3, point: Vector3) -> float:
+	var ray := Vector2(feet.x - eye.x, feet.z - eye.z)
+	var position := Vector2(point.x - eye.x, point.z - eye.z)
+	var length2 := ray.length_squared()
+	if length2 <= 0.001:
+		return 0.0
+	var t := position.dot(ray) / length2
+	if t <= 0.0 or t >= 1.0:
+		return 0.0
+	var offset := point.y - lerpf(eye.y, feet.y, t)
+	# Carry the opening down to the real foot of the pole, even where
+	# perspective projects its bark support below the player's soles.
+	var dy := maxf(0.0, offset - 1.08 * t)
+	var edge := Vector2((position - ray * t).length(), dy).length() / (0.36 * t + 0.015)
+	return 1.0 - smoothstep(0.82, 1.19, edge)
 
 func _wrap(at: Vector3, radius: float, turns: int) -> void:
 	var pts := PackedVector3Array()
@@ -71,7 +112,7 @@ func _wrap(at: Vector3, radius: float, turns: int) -> void:
 		var a := t * TAU * turns
 		pts.append(at + Vector3(radius * cos(a), (t - 0.5) * turns * 0.016, radius * sin(a)))
 		radii.append(0.009)
-	_bindings.twig(pts, radii, CORD, 6, 0.04, 0.10)
+	_uprights.twig(pts, radii, CORD, 6, 0.04, 0.10)
 
 func _roof() -> void:
 	# Each folded leaf overlaps the next row. The tips project past the eave.

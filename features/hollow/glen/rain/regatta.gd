@@ -20,6 +20,7 @@ const TRACK := 6
 const MEET := 7
 const DIVE := 8
 const END := 9
+var duet := preload("res://features/hollow/glen/rain/counterpoint.gd").new()
 var yard: Node3D
 var lane := -1
 var side := 0
@@ -81,9 +82,11 @@ func begin(host: Node3D) -> void:
 		if d.rain.bank[0]<0 or d.rain.cast>=0 or not yard.skipper.begin(W.level(d.rain,0),G.season(d)):
 			p.done = true
 			return
+		duet.begin(host)
 		yard.glen.pen.start(p.mode,true)
 
 func finish() -> void:
+	duet.finish()
 	yard.skipper.finish()
 	yard.desk.hide()
 	yard = null
@@ -96,7 +99,7 @@ func _preview() -> void:
 func choose(dir: int) -> void:
 	var p: RefCounted = yard.play
 	if p.mode=="play_splash":
-		yard.skipper.choose(dir)
+		duet.choose(dir)
 		return
 	if p.mode!="fold_skiff":
 		return
@@ -129,9 +132,7 @@ func press() -> void:
 				p.step(1)
 			return
 		"play_splash":
-			if yard.skipper.quiet() and yard.skipper.tap():
-				p.cue("water",yard.skipper.mark(),1)
-				p.cooldown = .24
+			duet.press()
 			return
 	match p.stage:
 		PAPER:
@@ -196,7 +197,7 @@ func _desk(delta: float) -> Dictionary:
 		offset = Vector3(-float(lane)*.733,.387,.567)
 		aim = pose*Vector3(float(lane)*.024,.133,.001)
 	var eye: Vector3 = pose*offset
-	return {"eye":aim+(eye-aim)*1.35,"aim":aim+Vector3.UP*.015,"fov":shot.fov+(10.5 if p.hands else 4.5)}
+	return {"eye":aim+(eye-aim)*(1.44 if p.hands else 1.35),"aim":aim+Vector3.UP*.015,"fov":shot.fov+(13.0 if p.hands else 4.5)}
 
 func _cast_off(delta: float,d: Dictionary) -> Dictionary:
 	var p: RefCounted = yard.play
@@ -224,11 +225,11 @@ func _cast_off(delta: float,d: Dictionary) -> Dictionary:
 	var lift := smoothstep(.18,.98,p.age)
 	var start := _origin*Vector3(float(lane)*.024,.133,.001)
 	var eye0 := _origin*Vector3(-float(lane)*.733,.387,.567)
-	eye0 = start+(eye0-start)*1.35
+	eye0 = start+(eye0-start)*1.44
 	var aim := position.origin.lerp(start+Vector3.UP*.015,(1.0-lift)*(1.0-h))
 	var eye := eye0.lerp(position.origin+Vector3(1.07*lane,1.37,.64),lift)
 	eye += Vector3.UP*(.63*sin(PI*lift))
-	return {"eye":eye,"aim":aim,"fov":lerpf(50.5,46.0,lift)}
+	return {"eye":eye,"aim":aim,"fov":lerpf(53.0,46.0,lift)}
 
 func _ride(delta: float,d: Dictionary) -> Dictionary:
 	var p: RefCounted = yard.play
@@ -238,18 +239,28 @@ func _ride(delta: float,d: Dictionary) -> Dictionary:
 	if p.stage==TRACK and p.mode=="fold_skiff" and W.waiting(d):
 		p.step(MEET)
 	var bow: Vector3 = pose.origin
-	var pan := smoothstep(.035,.21,t)
-	var turn := smoothstep(.27,.49,t)
+	# Match the last shot on the launch, then look up through the arch as
+	# the boat crosses the shadow line. A deliberate cut keeps the lens from
+	# passing through the wood as it reverses direction. Return along the
+	# inside shoulder, keeping the little landing visible beyond the bow.
+	var reveal := smoothstep(.20,.47,t)
 	var catch := smoothstep(.51,.87,t)
-	var eye := (bow+Vector3(1.07*lane,1.37,.64)).lerp(Vector3(.63*lane,.76,-4.97),pan)
-	eye = eye.lerp(Vector3(.3*lane,1.21,-5.45),turn)
+	var eye := bow+Vector3(1.07*lane,1.37,.64)
+	var point := bow+Vector3.UP*.031
+	var zoom := 46.0
+	if t>=.106:
+		var wide := Vector3(1.36*lane,.93,-6.20)
+		eye = wide.bezier_interpolate(Vector3(.72*lane,.89,-6.28),
+			Vector3(.062*lane,1.13,-5.91),Vector3(.30*lane,1.21,-5.45),reveal)
+		var framing := smoothstep(.187,.38,t)
+		var ahead := Vector3(1.09*lane,.608,-4.160)
+		point = ahead.lerp(point,framing)
+		zoom = lerpf(54.0,46.0,reveal)
 	eye = eye.lerp(Vector3(1.76*lane,.90,-4.85),catch)
-	var arc := smoothstep(.04,.15,t)*(1.0-smoothstep(.27,.41,t))
-	eye.y += arc*.22
-	var point := bow+Vector3.UP*.031+Vector3(0,-.129,.365)*catch
+	point += Vector3(0,-.129,.365)*catch
 	_point = yard.boat.transform*yard.boat.seat_pose().origin
 	var jump := smoothstep(.61,.78,t)
-	var zoom := lerpf(46.0+arc*5.0,42.0,jump)
+	zoom = lerpf(zoom,42.0,jump)
 	var line := R.water_mark(lane,W.level(d.rain,side))
 	point = point.lerp(line+Vector3.UP*.13,catch*.42)
 	if t>.38 and not _tow:
@@ -298,26 +309,50 @@ func _shape(d: Dictionary) -> Dictionary:
 	var left := growth if lane<0 else float(d.rain.bank[0]>=0)
 	var right := growth if lane>0 else float(d.rain.bank[1]>=0)
 	yard.landings.present(W.level(d.rain,0),W.level(d.rain,1),left,right)
-	var end := L.shape_tip(lane,growth)
-	var start := L.shape_anchor(lane)
-	var poses := []
+	var poses: Array[Transform3D] = []
 	for i in 2:
 		var frame: Transform3D = yard.landings.helper_pose(lane,i,growth)
 		var lead := 1.0-smoothstep(.17,.80,growth)
-		frame.origin.x += lead*.102*(1 if i else -1)
-		frame.origin.z += lead*(.016 if i else -.014)
-		frame.origin.y = maxf(maxf(frame.origin.y,yard.rill.surface_height(Vector2(frame.origin.x,frame.origin.z))+.004),.006)
-		var toward := (end-frame.origin).slide(Vector3.UP)
-		if toward.length_squared()>.00001:
-			frame.basis = Basis.looking_at(-toward.normalized(),Vector3.UP)
-		poses.append(yard.global_transform*frame)
+		# Start shoulder to shoulder. As the wick grows the pair turn onto
+		# the same slope. Mirror the starting order with the new approach
+		# so neither has to cross through the other in the west.
+		frame.origin.x += lane*lead*.12*(1 if i else -1)
+		frame.origin.z += lead*(.085 if i else -.085)
+		var below: float = yard.landings.helper_floor(lane,Vector2(frame.origin.x,frame.origin.z),growth)
+		frame.origin.y = below+L.SOLE_HEIGHT
+		poses.append(frame)
+	# A pair at different heights meet over the same portion of soil.
+	# Sample the mound at the feet, so each shell tilts with its slope.
+	var meeting := poses[0].origin.lerp(poses[1].origin,.50)
+	meeting.x += .083*lane*smoothstep(.05,.52,growth)
+	for i in 2:
+		var at := poses[i].origin
+		var tangent := (meeting-at).slide(Vector3.UP).normalized()
+		var p0 := Vector2(at.x,at.z)
+		var dx := Vector2(.045,0.0)
+		var dz := Vector2(0.0,.045)
+		var bank = yard.landings
+		var sy: float = bank.helper_floor(lane,p0-dx,growth)-bank.helper_floor(lane,p0+dx,growth)
+		var sz: float = bank.helper_floor(lane,p0-dz,growth)-bank.helper_floor(lane,p0+dz,growth)
+		var up := Vector3(sy,.09,sz).normalized()
+		var pose := Basis.looking_at(-tangent.slide(up).normalized(),up)
+		# A bevel can be higher just beyond the climbing feet. Pitch the
+		# face up over it rather than pushing the nose into the new sand.
+		var snout := at+pose*Vector3(0,.024,.082)
+		var sill: float = bank.helper_floor(lane,Vector2(snout.x,snout.z),growth)
+		var tip := clampf(atan2(sill+.016-snout.y,.082),0.,.66)
+		poses[i].basis = pose*Basis(Vector3.RIGHT,-tip)
+		poses[i] = yard.global_transform*poses[i]
 	var action := sin(PI*growth)
-	yard.beetles.helper_pose(yard.elapsed,poses,action,yard.to_global(end))
+	yard.beetles.helper_pose(yard.elapsed,poses,action,yard.to_global(meeting))
 	_point = yard.to_local(yard.beetles.mark(0,"harness"))
-	var target := start.lerp(L.shape_tip(lane,1.),.28+.24*growth)
-	target.y = .122+.14*growth
-	var eye := target+Vector3(-.55*lane,.51,-.81)*(1.0+growth*.26)
-	return {"eye":eye,"aim":target,"fov":43.0}
+	# Stay on the open side. Follow the working feet rather than the
+	# breathing shell, with the tip just beyond them in the frame.
+	var target := yard.to_local(poses[0].origin.lerp(poses[1].origin,.50))
+	target.y += .018-.058*growth
+	target.z += .015
+	var eye := target+Vector3(.95*lane,.85,-.51)*(.84+.29*growth)
+	return {"eye":eye,"aim":target,"fov":38.0}
 
 func _look(d: Dictionary) -> Dictionary:
 	var level := W.level(d.rain,side)
@@ -329,8 +364,7 @@ func advance(delta: float,d: Dictionary) -> Dictionary:
 	if p.mode=="help_shape":
 		return _shape(d)
 	if p.mode=="play_splash":
-		yard.skipper.advance(delta)
-		return yard.skipper.camera()
+		return duet.advance(delta,d)
 	if p.stage<=READY:
 		return _desk(delta)
 	if p.stage==CAST:
@@ -363,16 +397,7 @@ func words(delta: float,lens: Camera3D) -> Dictionary:
 			p.pointer(delta,lens,_point)
 		return {"label":ask,"text":text}
 	if p.mode=="play_splash":
-		if yard.skipper.quiet():
-			var at: int = yard.skipper.choice()
-			_choice(["By the root","In the middle","By the beach"][at],at,3,Color("71b6af"))
-			p.pointer(delta,lens,yard.skipper.mark())
-			ask = "Make a ripple"
-		else:
-			p.tabs.close()
-			yard.glen.pen.sites.clear()
-			yard.glen.pen.queue_redraw()
-		return {"label":ask,"text":yard.skipper.reaction()}
+		return duet.words(delta,lens)
 	match p.stage:
 		PAPER:
 			_choice(G.title(d,lines[line]),line,lines.size())
@@ -400,7 +425,15 @@ func words(delta: float,lens: Camera3D) -> Dictionary:
 				if yard.race.phase<.46:
 					ask = "Blow"
 				text = "There it goes!" if yard.race.lap>0 else "A puff of wind might help."
-				if yard.race.phase>.47:
+				if .106<=yard.race.phase and yard.race.phase<.40:
+					text = ""
+				elif yard.race.phase>=.73:
+					text = "Oh, look at them pull!"
+				elif yard.race.phase>=.695:
+					text = ""
+				elif yard.race.phase>=.62:
+					text = "Who’s climbing in?"
+				elif yard.race.phase>=.46:
 					text = "Wait. It’s turning."
 			else:
 				ask = "Back to shore"

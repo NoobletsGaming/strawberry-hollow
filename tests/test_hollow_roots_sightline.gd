@@ -34,5 +34,15 @@ func _run() -> void:
 	var east := Transform3D(Basis.IDENTITY, Vector3(0.48,0,-1.65))
 	_check(far.is_equal_approx(PLANTS.court_site(far,shape,bed,7))
 		and east.is_equal_approx(PLANTS.court_site(east,shape,bed,7)), "Unrelated plants stay put")
+	var rush := Transform3D(Basis(Vector3.UP, .34), Vector3(.53, -.025, -1.933))
+	var rear := PLANTS.loom_site(rush, shape, bed, 2)
+	var overhang := (bed * rear) * shape
+	_check(overhang.end.z < -38.83 and rear.basis.is_equal_approx(rush.basis)
+		and Vector2(rear.origin.x, rear.origin.y).is_equal_approx(Vector2(rush.origin.x, rush.origin.y)),
+		"The whole rush stays behind the workshop orbit with its roots in the bed")
+	_check(PLANTS.loom_site(rear, shape, bed, 2).is_equal_approx(rear)
+		and PLANTS.loom_site(east, shape, bed, 2).is_equal_approx(east)
+		and PLANTS.loom_site(near, shape, bed, 2).is_equal_approx(near),
+		"Plants well outside the rear edge stay in place")
 	print("HOLLOW_ROOTS_SIGHTLINE ", "PASS" if failures == 0 else "FAIL", " failures=", failures)
 	quit(0 if failures == 0 else 1)

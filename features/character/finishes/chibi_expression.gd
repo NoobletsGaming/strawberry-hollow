@@ -20,7 +20,13 @@ const BANK := [
 	[0.19, {}],
 	[0.38, {"worry": 0.26, "surprise": 0.38, "gaze": 0.20, "brow_l": 0.24, "brow_r": 0.32, "round": 0.15}],
 	[0.67, {"worry": 0.34, "surprise": 0.46, "gaze": 0.20, "brow_l": 0.25, "brow_r": 0.31, "open": 0.12}],
-	[1.22, {"worry": 0.34, "surprise": 0.38, "gaze": 0.20, "brow_l": 0.24, "brow_r": 0.28, "open": 0.08}],
+	# Blink as the heel throws up grit. Her eyes find the reach before the
+	# shoulders roll, then turn up again as the root takes her weight.
+	[0.76, {"worry": 0.35, "surprise": 0.30, "gaze": 0.15, "brow_l": 0.17, "brow_r": 0.22, "open": 0.09}],
+	[0.83, {"worry": 0.24, "lid_l": 0.95, "lid_r": 0.98, "brow_l": -0.11, "brow_r": -0.16, "press": 0.11}],
+	[0.86, {"worry": 0.27, "lid_l": 0.94, "lid_r": 0.97, "brow_l": -0.12, "brow_r": -0.17, "press": 0.11}],
+	[1.03, {"worry": 0.38, "surprise": 0.33, "gaze": 0.42, "brow_l": 0.20, "brow_r": 0.29, "open": 0.11}],
+	[1.22, {"worry": 0.34, "surprise": 0.38, "gaze": 0.36, "brow_l": 0.24, "brow_r": 0.28, "open": 0.08}],
 	[1.47, {"worry": 0.30, "gaze": -0.12, "brow_l": -0.16, "brow_r": -0.13, "press": 0.20}],
 	[1.82, {"worry": 0.24, "gaze": -0.12, "brow_l": -0.24, "brow_r": -0.19, "press": 0.31}],
 	[2.62, {"worry": 0.24, "gaze": -0.12, "brow_l": -0.24, "brow_r": -0.19, "press": 0.24}],

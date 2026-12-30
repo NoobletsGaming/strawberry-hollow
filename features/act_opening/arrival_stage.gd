@@ -18,6 +18,8 @@ var camera_prop: Node3D
 var door_hinge: Node3D
 var door_spindle: Node3D
 var door_latch: Node3D
+const LANE_CHERRY := preload("res://features/hollow/art/cherry.scn")
+const WILD_DAISIES := preload("res://features/hollow/art/daisy_verge.scn")
 const DOOR_LEAF := preload("res://features/act_opening/porch_details/front_door_leaf.glb")
 const DOOR_PLATES := preload("res://features/act_opening/porch_details/front_door_plates.glb")
 const DOOR_SPINDLE := preload("res://features/act_opening/porch_details/front_door_spindle.glb")
@@ -144,11 +146,20 @@ func _ready() -> void:
 	shape.shape = box_shape
 	shape.position = Vector3(-0.59, 1.08, 0)
 	body.add_child(shape)
-	# Keep the verge clear of the tracking lens and the dog's walking route.
-	var tree := _pivot(self, Vector3(-7.3, 0.1, 20.3))
-	_tree = tree
-	_ball(tree, Vector3(0, 1.3, 0), Vector3(0.45, 2.6, 0.45), Color("79563d"))
-	_ball(tree, Vector3(0, 3.0, 0), Vector3(2.7, 2.0, 2.7), Color("6d8950"))
+	# A younger form of the cherries outside the house. The level verge is
+	# flush with the lawn at y=0. Keep the roots beyond the terrier's walk.
+	_tree = _pivot(self, Vector3(-7.3, 0.0, 20.3))
+	_tree.name = "WaysideCherry"
+	var cherry := LANE_CHERRY.instantiate() as Node3D
+	cherry.position.y = -0.025
+	cherry.rotation.y = 1.19
+	cherry.scale = Vector3(0.57, 0.71, 0.54)
+	_tree.add_child(cherry)
+	var flowers := WILD_DAISIES.instantiate() as Node3D
+	flowers.position = Vector3(-0.19, -0.012, -0.24)
+	flowers.rotation.y = 0.76
+	flowers.scale = Vector3(1.22, 0.92, 1.09)
+	_tree.add_child(flowers)
 
 func _on_opening_phase_changed(next: StringName) -> void:
 	# Loading a settled checkpoint can skip arrival in the same frame. Never

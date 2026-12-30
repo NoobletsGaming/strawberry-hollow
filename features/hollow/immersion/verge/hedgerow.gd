@@ -2,6 +2,7 @@ extends Node3D
 ## A low, unoccupied hazel perch. All coordinates are relative to the bank.
 ## The two level crowns are the foot marks used by the wren's own animation.
 
+const MOSS := preload("res://features/hollow/immersion/verge/root_moss.gd")
 const LEFT_X := -1.04
 const RIGHT_X := 1.04
 const TWIG_MIN := -2.12
@@ -63,7 +64,7 @@ float grain_noise(vec2 p) {
 }
 void vertex() {
 	plant_position = VERTEX;
-	float flex = COLOR.a;
+	float flex = COLOR.a > 0.93 ? 0.0 : COLOR.a;
 	float wave = sin(seconds * 1.45 + VERTEX.x * 2.1 + VERTEX.z * 1.7);
 	float l = exp(-2.8 * distance(VERTEX.xz, vec2(-1.04, -0.048))) * touch_left;
 	float r = exp(-2.8 * distance(VERTEX.xz, vec2(1.04, 0.048))) * touch_right;
@@ -84,9 +85,16 @@ void fragment() {
 	ALBEDO *= 1.+.22*rim*moss;
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL,0.)).y;
 	float margin = smoothstep(0.22,0.90,up+nap*0.32);
-	ALBEDO *= foliage;
-	ALBEDO = mix(ALBEDO,vec3(.54,.605,.66),rime*(.08+.39*margin*nap*nap));
-	ROUGHNESS = 0.86 - .14*rime*margin;
+	// Channels over 0.93 are reserved for the still, rounded pebble.
+	float stone = step(0.93, COLOR.a);
+	ALBEDO *= mix(foliage, vec3(1.0), stone * 0.88);
+	// Use the same texture for fine grit and for the short moss underneath.
+	// Only the rooted growth close to the bank gets this softer frost.
+	float bank = 1.0-smoothstep(-0.84,-0.68,plant_position.z);
+	float chill = mix(.08+.39*margin*nap*nap,.033+.24*margin*nap*nap,bank);
+	ALBEDO = mix(ALBEDO,vec3(.54,.605,.66),rime*chill);
+	ALBEDO *= 1.0+stone*(0.22*(nap-0.50)-0.13*rim);
+	ROUGHNESS = 0.86 - .14*rime*margin - .053*stone;
 	SPECULAR = 0.22;
 }
 """
@@ -95,6 +103,7 @@ const BARK_SHADER := """
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 varying vec3 twig_position;
+uniform vec2 hop = vec2(0.0);
 uniform float contact_left = 0.0;
 uniform float contact_right = 0.0;
 uniform vec3 young = vec3(0.);
@@ -138,38 +147,75 @@ void fragment() {
 	vec3 p = twig_position;
 	float cy = profile(p.x) - 0.18;
 	float cz = 0.049 * sin(p.x * 1.42);
-	float warm = n3(vec3(p.x * 2.2, (p.y - cy) * 7.0, (p.z - cz) * 7.0));
-	vec3 q = vec3(p.x * 3.8, (p.y - cy) * 30.0, (p.z - cz) * 30.0);
-	q.y += warm * 1.6;
-	q.z += warm * 1.2;
-	float grain = n3(q);
-	float fleck = n3(vec3(p.x * 15.0, (p.y - cy) * 91.0, (p.z - cz) * 91.0));
-	float crack = smoothstep(0.62, 0.83, grain) * (0.45 + 0.55 * warm);
-	// Finer flaking breaks up the trunk-sized grain without shimmer.
-	vec3 cell = vec3(p.x * 44., (p.y-cy) * 104., (p.z-cz) * 104.);
-	float lod = 1. - smoothstep(.5,1.4,max(length(dFdx(cell)),length(dFdy(cell))));
-	float flake = lod * (n3(cell + warm*5.)-.5);
-	vec3 tone = mix(vec3(0.68, 0.65, 0.62), vec3(1.40, 1.14, 0.85), warm);
-	ALBEDO = COLOR.rgb * tone * mix(0.80, 1.16, fleck) * (1.0 - 0.39 * crack);
-	ALBEDO *= 1.+flake*.45;
+	vec3 wood = vec3(p.x, p.y - cy, p.z - cz);
+	// At the two forks the grain turns into the rising branch.
+	vec3 root = p.x > 1.2 ? vec3(1.55, 0.36, 0.02) : vec3(-0.42, 0.31, 0.02);
+	vec3 axis = normalize(p.x > 1.2 ? vec3(0.27, -0.15, 0.38) : vec3(0.42, -0.08, 0.57));
+	vec3 side = normalize(cross(axis, vec3(0., 1., 0.)));
+	vec3 up = normalize(cross(side, axis));
+	vec3 rel = p - root;
+	vec3 fork = vec3(root.x + dot(rel, axis),
+		root.y - (profile(root.x) - 0.18) + dot(rel, up),
+		root.z - 0.049 * sin(root.x * 1.42) + dot(rel, side));
+	float branch_radius = length(rel - axis * dot(rel, axis));
+	float branch_weight = smoothstep(0.18, 0.35, p.z)
+		* (1.0 - smoothstep(0.12, 0.25, branch_radius));
+	wood = mix(wood, fork, branch_weight);
+	// Old buds interrupt the fibres on the face, never the foot plateaus.
+	// Keeping the scar on the actual wood also keeps its outline whole in profile.
+	vec4 bud = wood.x < -1.21 ? vec4(-1.77, 0.057, 0.90, 0.092)
+		: (wood.x < -0.22 ? vec4(-0.65, 0.016, 0.72, -0.055)
+		: (wood.x < 0.87 ? vec4(0.22, 0.086, 1.0, 0.040) : vec4(1.52, 0.041, 0.77, -0.085)));
+	vec2 q = (wood.xy - bud.xy) / bud.z;
+	q.y -= q.x * bud.w + q.x * q.x * 0.21;
+	// The outer grain curves around a smaller, slightly off-centre eye.
+	float face = 1.0 - smoothstep(-0.15, -0.04, wood.z);
+	float shoulder = face * (1.0 - smoothstep(0.04, 1.0, length(q / vec2(0.35, 0.13))));
+	wood.y -= q.y * shoulder * 0.68 * bud.z;
+	// Long, wavering fibres carry shorter, interrupted clefts.
+	float warmth = n3(wood * vec3(1.9, 8.0, 8.0));
+	vec3 fibre = wood * vec3(2.5, 39.0, 39.0);
+	fibre.yz += warmth * vec2(2.6, 1.9);
+	float footprint = max(length(dFdx(fibre)), length(dFdy(fibre)));
+	float resolve = 1.0 - smoothstep(0.65, 1.8, footprint);
+	float raw = n3(fibre);
+	float grain = mix(0.5, raw, resolve);
+	float cleft = (1.0 - smoothstep(0.016, 0.085, abs(raw - 0.49)))
+		* smoothstep(0.35, 0.68, warmth) * resolve;
+	float lip = (1.0 - smoothstep(0.018, 0.090, abs(raw - 0.59)))
+		* smoothstep(0.38, 0.70, warmth) * resolve;
+	vec3 tiny = wood * vec3(19.0, 94.0, 94.0);
+	float fine_resolve = 1.0 - smoothstep(0.48, 1.45, max(length(dFdx(tiny)), length(dFdy(tiny))));
+	float flake = (n3(tiny + warmth * 2.0) - 0.5) * fine_resolve;
+	vec3 tone = mix(vec3(0.84, 0.81, 0.76), vec3(1.18, 1.11, 0.96), warmth);
+	ALBEDO = COLOR.rgb * tone * (0.89 + 0.22 * grain) * (1.0 - 0.28 * cleft);
+	ALBEDO *= mix(vec3(1.0), vec3(1.14, 1.075, 0.97), lip * 0.65);
+	ALBEDO *= 1.0 + 0.22 * flake;
+	vec2 eye = (q - vec2(-0.012, 0.004) + vec2(0.011, 0.009) * (warmth - 0.5)) / vec2(0.096, 0.043);
+	float ring = length(eye) * (1.0 + 0.08 * clamp(eye.x, -1.0, 1.0));
+	float scar = shoulder * resolve * (0.43 * (1.0 - smoothstep(0.17, 0.72, ring))
+		+ 0.28 * (1.0 - smoothstep(0.05, 0.28, abs(ring - 1.0))));
+	float peach = shoulder * resolve * (1.0 - smoothstep(0.07, 0.43, abs(ring - 1.31)))
+		* (1.0 - smoothstep(-0.94, 0.52, eye.y));
+	ALBEDO *= vec3(1.0 - scar) + vec3(0.33, 0.22, 0.11) * peach;
 	float crown = 1.0 - smoothstep(0.025, 0.080, profile(p.x) - p.y);
-	float shade = max(contact_left * foot_shadow(p.xz, vec2(-1.04, -0.048), yaw_left),
-		contact_right * foot_shadow(p.xz, vec2(1.04, 0.048), yaw_right));
-	if (young.x>0.001 && abs(p.x)<.32) {
-		float claws = foot_shadow((p.xz-vec2(-.07,-.00486))/max(.33,young.z),vec2(0.),young.y);
-		shade = max(shade,young.x*claws);
+	float shade = max(contact_left * foot_shadow(p.xz, vec2(-1.04 + hop.x, -0.048), yaw_left),
+		contact_right * foot_shadow(p.xz, vec2(1.04 + hop.y, 0.048), yaw_right));
+	if (young.x > 0.001 && abs(p.x) < 0.32) {
+		float claws = foot_shadow((p.xz - vec2(-0.07, -0.00486)) / max(0.33, young.z), vec2(0.), young.y);
+		shade = max(shade, young.x * claws);
 	}
 	ALBEDO *= 1.0 - 0.58 * shade * crown;
-	ROUGHNESS = mix(0.74, 0.94, grain);
-	SPECULAR = 0.22;
-	float h = 0.65 * grain + 0.20 * fleck - 0.35 * crack + 0.46 * flake;
+	ROUGHNESS = mix(0.78, 0.94, grain);
+	SPECULAR = 0.19;
+	float h = 0.50 * grain - 0.33 * cleft + 0.09 * flake + 0.08 * lip - 0.36 * scar + 0.14 * peach;
 	vec3 dx = dFdx(VERTEX);
 	vec3 dy = dFdy(VERTEX);
 	vec3 r1 = cross(dy, NORMAL);
 	vec3 r2 = cross(NORMAL, dx);
 	float det = dot(dx, r1);
 	vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-	NORMAL = normalize(NORMAL - 0.0025 * grad / max(abs(det), 0.00000001));
+	NORMAL = normalize(NORMAL - 0.0032 * grad / max(abs(det), 0.00000001));
 }
 """
 
@@ -206,6 +252,7 @@ func setup() -> void:
 		_foxtails(plants)
 		_bark_growth(plants)
 		_velvet(plants)
+		MOSS.lay(plants)
 		_plants_mesh = plants.mesh()
 	if not _wood_shader:
 		_wood_shader = Shader.new()
@@ -253,9 +300,10 @@ func advance(seconds: float, breeze: float, left: float, right: float) -> void:
 
 
 ## Optional contact shading follows the birds while they are on the twig.
-func set_contacts(left: float, right: float, yaw_left: float = -0.67, yaw_right: float = 0.67) -> void:
+func set_contacts(left: float, right: float, yaw_left: float = -0.67, yaw_right: float = 0.67, offset := Vector2.ZERO) -> void:
 	if _bark_material == null:
 		return
+	_bark_material.set_shader_parameter("hop", offset)
 	_bark_material.set_shader_parameter("contact_left", clampf(left, 0.0, 1.0) if is_finite(left) else 0.0)
 	_bark_material.set_shader_parameter("contact_right", clampf(right, 0.0, 1.0) if is_finite(right) else 0.0)
 	_bark_material.set_shader_parameter("yaw_left", yaw_left if is_finite(yaw_left) else 0.0)
@@ -309,9 +357,7 @@ func _twig(g: Geometry) -> void:
 			var dx := _twig_point(minf(TWIG_MAX, x + 0.001), a) - _twig_point(maxf(TWIG_MIN, x - 0.001), a)
 			var da := _twig_point(x, a + 0.001) - _twig_point(x, a - 0.001)
 			var n := dx.cross(da).normalized()
-			var grain := 0.5 + 0.24 * sin(a * 8.0 + x * 1.3) + 0.18 * sin(a * 15.0 - x * 2.7)
-			var col := Color("58432e").lerp(Color("95724b"), clampf(grain, 0.0, 1.0))
-			col = col.lerp(Color("ab8759"), 0.26 * pow(maxf(0.0, sin(a)), 9.0))
+			var col := _bark_colour(x, a)
 			g.vertex(p, n, col)
 	for i in range(LENGTH):
 		for j in range(SIDES):
@@ -321,54 +367,11 @@ func _twig(g: Geometry) -> void:
 	_end_grain(g, TWIG_MIN, -1.0, SIDES)
 	_end_grain(g, TWIG_MAX, 1.0, SIDES)
 
-	# Fine, interrupted ridges follow the grain on the camera-facing bark.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4731
-	for k in range(25):
-		var x0 := rng.randf_range(TWIG_MIN + 0.14, TWIG_MAX - 0.55)
-		var x1 := minf(TWIG_MAX - 0.08, x0 + rng.randf_range(0.22, 0.68))
-		var a0 := rng.randf_range(PI * 0.80, PI * 1.93)
-		var pts := PackedVector3Array()
-		var rs := PackedFloat32Array()
-		for j in range(6):
-			var t := float(j) / 5.0
-			pts.append(_twig_point(lerpf(x0, x1, t), a0 + 0.035 * sin(t * PI)))
-			rs.append(0.002 + 0.006 * sin(t * PI))
-		_tube(g, pts, rs, Color("a17c50") if k % 3 == 0 else Color("59412c"), 5)
-	# Shallow oval bud scars, nestled into the front of the bark.
-	for scar in [
-		Vector3(-1.77, 2.83, 0.80), Vector3(-0.65, 3.12, 0.66),
-		Vector3(0.22, 2.76, 1.00), Vector3(1.52, 3.04, 0.74)
-	]:
-		_bud_scar(g, scar.x, scar.y, 0.105 * scar.z, 0.29 * scar.z)
 
-
-func _bud_scar(g: Geometry, x: float, angle: float, length: float, width: float) -> void:
-	var first := g.points.size()
-	const SIDES := 16
-	for ring in range(5):
-		var r := 1.0 - float(ring) / 4.0
-		for j in range(SIDES):
-			var a := TAU * float(j) / SIDES
-			var irregular := 1.0 + 0.09 * sin(3.0 * a + x)
-			var xx := x + length * r * cos(a) * irregular
-			var aa := angle + width * r * sin(a) * irregular
-			var p := _twig_point(xx, aa)
-			var dx := _twig_point(xx + 0.001, aa) - _twig_point(xx - 0.001, aa)
-			var da := _twig_point(xx, aa + 0.001) - _twig_point(xx, aa - 0.001)
-			var n := dx.cross(da).normalized()
-			p += n * (0.003 + 0.004 * sin(PI * r))
-			var c := Color("795536") if ring == 0 else Color("916540")
-			if ring == 2:
-				c = Color("785336")
-			elif ring == 4:
-				c = Color("705038")
-			g.vertex(p, n, c)
-	for ring in range(4):
-		for j in range(SIDES):
-			var a := first + ring * SIDES + j
-			var b := first + ring * SIDES + (j + 1) % SIDES
-			g.quad(a, a + SIDES, b + SIDES, b)
+func _bark_colour(x: float, a: float) -> Color:
+	var warmth := 0.50 + 0.15 * sin(a * 3.0 + x * 1.1) + 0.08 * sin(a * 5.0 - x * 2.4)
+	var col := Color("694831").lerp(Color("99734b"), warmth)
+	return col.lerp(Color("ae8a59"), 0.18 * pow(maxf(0.0, sin(a)), 9.0))
 
 
 func _end_grain(g: Geometry, x: float, direction: float, sides: int) -> void:

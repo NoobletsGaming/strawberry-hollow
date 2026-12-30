@@ -34,7 +34,7 @@ func _run() -> void:
 	var rest: Vector3 = gesture.pose(bird, 1, 0.0, 1.0)
 	var tip: Vector3 = gesture.pose(bird, 1, 1.0, 0.0)
 	var raised := right.basis
-	_check(tip.y > rest.y + 0.10 and tip.x > rest.x + 0.07, "The selected primary lifts and moves outward")
+	_check(tip.y > 0.45 and tip.x > rest.x + 0.30, "The primary opens sideways and clears the perch")
 	_check(right.position.is_equal_approx(shoulder) and left.basis.is_equal_approx(left_rest),
 		"The shoulder stays attached and the opposite wing stays folded")
 	_check(bird.soles() == soles and bird._body.transform.is_equal_approx(body), "The body and feet stay planted")

@@ -35,6 +35,7 @@ func paint(canvas: CanvasItem, kind: String, at: Vector2, diameter: float, stage
 		"catcher": _catcher()
 		"still_water": _frog_pond()
 		"paper_skiff": _paper_skiff()
+		"maple_pair": _maple_pair()
 		"landing_far","landing_home": _landing(kind=="landing_home")
 		"bilberry","marigold","lilac": _dye_plant(kind)
 		"log": _log()
@@ -521,3 +522,28 @@ func _paper_skiff() -> void:
 	_shape([Vector2(-11,10),Vector2(23,-6),Vector2(12,10)],GOLD)
 	_line(Vector2(0,-12),Vector2(0,1),LIGHT,1.)
 	_line(Vector2(-18,0),Vector2(-11,5),PAPER,1.6)
+
+## Chibi can mark the leaves by daylight. The drawing gives away nothing
+## about who might come back when the light changes.
+func _maple_pair() -> void:
+	_curve(Vector2(-7,3),Vector2(-5,10),Vector2(-4,16),Vector2(4,22),INK,1.6)
+	_curve(Vector2(11,7),Vector2(6,13),Vector2(-1,12),Vector2(-8,20),INK,1.4)
+	_maple(Vector2(-8,4),-.45,1.02,Color("cf8260"))
+	_maple(Vector2(9,8),.58,.77,Color("ddad58"))
+
+func _maple(base: Vector2, turn: float, size: float, wash: Color) -> void:
+	var pose := Transform2D(turn, base).scaled_local(Vector2.ONE * size)
+	var rim := []
+	for point: Vector2 in [Vector2(-1,0),Vector2(-10,2),Vector2(-9,-2),
+			Vector2(-17,-8),Vector2(-13,-9),Vector2(-15,-15),Vector2(-6,-11),
+			Vector2(-8,-21),Vector2(-4,-19),Vector2(0,-28),Vector2(4,-19),
+			Vector2(7,-21),Vector2(6,-10),Vector2(15,-15),Vector2(13,-9),
+			Vector2(17,-7),Vector2(9,-2),Vector2(10,2),Vector2(1,0)]:
+		rim.append(pose * point)
+	_shape(rim,wash,INK,1.4)
+	if _wash > .0:
+		_canvas.draw_colored_polygon(PackedVector2Array([pose * Vector2(0,-2),
+			pose * Vector2(-3,-15),pose * Vector2(0,-23)]),_ink(PAPER,.44))
+	_curve(base,pose * Vector2(.7,-7),pose * Vector2(-1,-13),pose * Vector2(0,-21),INK,1.12)
+	for sign_x in [-1.,1.]:
+		_line(pose * Vector2(0,-3),pose * Vector2(sign_x*11,-10),INK,1.08)

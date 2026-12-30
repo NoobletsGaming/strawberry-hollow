@@ -20,6 +20,8 @@ var _season := 0
 var _clock := 0.0
 var _age := 0.0
 var _flight := 0.65
+var _invited := false
+var _answer := false
 var _current := 0
 var _selected := 1
 var _target := 1
@@ -30,6 +32,8 @@ var _saved: Dictionary = {}
 var _reaction := ""
 var _preview: MeshInstance3D
 var _reply: MeshInstance3D
+var _places: Array[MeshInstance3D] = []
+var _dawns: Array[StandardMaterial3D] = []
 var _preview_mat: StandardMaterial3D
 var _reply_mat: StandardMaterial3D
 
@@ -77,8 +81,8 @@ static func _ring_mesh() -> ArrayMesh:
 				var a := TAU * (float(arc) * 0.5 + float(ring) * 0.09 + t * 0.37)
 				var fade := pow(maxf(0.001, sin(PI * t)), 0.65)
 				for side: float in [-1.0, 1.0]:
-					var r := radius + side * 0.018 * fade
-					s.set_color(Color(0.57, 0.73, 0.59, 0.70 * fade))
+					var r := radius + side * 0.030 * fade
+					s.set_color(Color(.94, .99, .92, .84 * fade))
 					s.set_normal(Vector3.UP)
 					s.add_vertex(Vector3(cos(a) * r, 0.0, sin(a) * r))
 					count += 1
@@ -111,6 +115,10 @@ func _build() -> void:
 	_reply_mat = _preview_mat.duplicate() as StandardMaterial3D
 	_preview = _ring(mesh, _preview_mat, "SelectedRipple")
 	_reply = _ring(mesh, _reply_mat, "TouchRipple")
+	for i in MARKS.size():
+		var mat := _preview_mat.duplicate() as StandardMaterial3D
+		_dawns.append(mat)
+		_places.append(_ring(mesh, mat, "Dimple%d" % i))
 
 ## Both nodes already belong to the hollow. No new frog is created. Call only
 ## while the resident is home and the left beach has been shaped.
@@ -141,6 +149,8 @@ func begin(level: float, season: int) -> bool:
 		"ride": _frog.get("_ride_frame"), "ride_blend": _frog.get("_ride_blend"),
 		"inspect": _frog.get("_inspect_frame"), "inspect_amount": _frog.get("_inspect_amount"),
 		"landing": _frog.call("landing_mark"), "end": _frog.call("swim_mark")}
+	_invited = false
+	_answer = false
 	_current = 0
 	_selected = 1
 	_target = 1
@@ -156,7 +166,10 @@ func begin(level: float, season: int) -> bool:
 	_face = _toward(site(0, _level), _observer())
 	_reaction = "I wonder if those two eyes can see my finger."
 	var tint: Color = [Color("a8c397"), Color("9bc4a8"), Color("d0bb86"), Color("a6bfd0")][_season]
-	_preview_mat.albedo_color = tint.lerp(Color.WHITE, 0.40)
+	_preview_mat.albedo_color = tint.lerp(Color("fff5c6"), 0.84)
+	for i in _dawns.size():
+		var sky: Color = [Color("d0f2ed"),Color("efeabf"),Color("ffe0b0")][i]
+		_dawns[i].albedo_color = tint.lerp(sky,.74)
 	_reply_mat.albedo_color = tint.lerp(Color.WHITE, 0.55)
 	_sample()
 	show()
@@ -172,6 +185,17 @@ func _root_at(i: int) -> Vector3:
 func mark() -> Vector3:
 	return site(_selected, _level) if _active else Vector3.INF
 
+func spot(index: int) -> Vector3:
+	return site(index,_level) if _active and index in [0,1,2] else Vector3.INF
+
+func invite(wait: bool) -> void:
+	_invited = wait
+	if _active and not _busy:
+		_sample()
+
+func until_splash() -> float:
+	return (BOB*.41 if _same else PREP+_flight)-_age
+
 func choice() -> int:
 	return _selected
 
@@ -183,12 +207,13 @@ func choose(direction: int) -> void:
 
 ## A tap is accepted only after the previous response settles. Tapping the
 ## frog's own mark invites a bob, and is always a valid choice.
-func tap() -> bool:
+func tap(answer := false) -> bool:
 	if not _active or _busy:
 		return false
 	var raft: Transform3D = _land.call("landing_pose", -1)
 	if not clear_site(mark(), raft):
 		return false
+	_answer = answer
 	_target = _selected
 	_same = _target == _current
 	_launch_face = _face
@@ -223,12 +248,28 @@ func _water_ring(node: MeshInstance3D, mat: StandardMaterial3D, p: Vector3, radi
 	mat.albedo_color = colour
 	node.visible = alpha > 0.001
 
+func _places_on_water() -> void:
+	# Keep the other two contact patches visible on a touch screen.
+	# These fragments follow the height of the water, even on a low day.
+	for i in _places.size():
+		if _busy or _invited or i==_selected:
+			_places[i].hide()
+			continue
+		var phase := _clock*2.4+float(i)*2.1
+		var breath := .5+.5*sin(phase)
+		var span := .122+.018*breath+.028*float(i==_current)
+		_places[i].rotation.y = float(i)*1.3+.21*sin(phase*.47)
+		_water_ring(_places[i],_dawns[i],site(i,_level),span,.29+.12*breath)
+
 func _sample() -> void:
+	_places_on_water()
 	var look := _observer().lerp(site(_selected, _level) + Vector3.UP * 0.04, 0.24)
 	if not _busy:
 		_pose(Transform3D(_face, _root_at(_current)), 0.0, 0.0, -1.0, look)
-		_preview.show()
-		_water_ring(_preview, _preview_mat, site(_selected, _level), 0.074, 0.19)
+		if _invited:
+			_preview.hide()
+		else:
+			_water_ring(_preview, _preview_mat, site(_selected, _level), .157+.009*sin(_clock*2.62), .63)
 		_reply.hide()
 		return
 	_preview.hide()
@@ -241,9 +282,16 @@ func _sample() -> void:
 		_sample()
 		return
 	var tap_mark := site(_target, _level)
-	var ripple_age := clampf(_age / (0.80 if _same else 1.05), 0.0, 1.0)
-	_water_ring(_reply, _reply_mat, tap_mark, lerpf(0.027, 0.245, pow(ripple_age, 0.70)),
-		(1.0 - ripple_age) * 0.46)
+	# His ring starts at his own contact. A responding splash has a
+	# broader edge and can be followed with the music turned off.
+	var age_here := -until_splash() if _answer else _age
+	var span := (.51 if _same else .88) if _answer else (.80 if _same else 1.05)
+	var ripple_age := clampf(age_here/span,.0,1.)
+	if age_here<-.00001:
+		_reply.hide()
+	else:
+		_water_ring(_reply, _reply_mat, tap_mark, lerpf(.027,.267 if _answer else .245,pow(ripple_age,.70)),
+			(1.0-ripple_age)*(.78 if _answer else .46))
 	if _same:
 		var bob := sin(PI * clampf(_age / BOB, 0.0, 1.0))
 		_pose(Transform3D(_face, _root_at(_current)), 0.5 * bob, 0.0, -1.0, tap_mark + Vector3.UP * 0.04)

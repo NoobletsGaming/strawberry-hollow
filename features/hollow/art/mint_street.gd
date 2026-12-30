@@ -4,6 +4,7 @@ extends Node3D
 ## and the moving cast still own ground contact, collision and timing.
 
 const LANE := preload("res://features/hollow/art/lane.scn")
+const HILLSIDE := preload("res://features/hollow/art/hillside.gd")
 const ATMOSPHERE := preload("res://features/hollow/art/summer_air.gdshader")
 const LIGHT := preload("res://features/hollow/art/cumulus.res")
 var _env: Environment
@@ -26,6 +27,10 @@ func build(opening: Node) -> void:
 	opening.get_node("Survey/City").hide()
 	opening.get_node("Survey/Neighbourhood").hide()
 	add_child(LANE.instantiate())
+	var orchard := HILLSIDE.new()
+	orchard.name = "OrchardRise"
+	add_child(orchard)
+	orchard.build(opening.get_node_or_null("Terrain"))
 	preload("res://features/hollow/art/coppice.gd").new().install(opening.get_node("NaturalBoundaries"))
 	_scene = opening.get_node("Environment")
 	_old = _scene.environment

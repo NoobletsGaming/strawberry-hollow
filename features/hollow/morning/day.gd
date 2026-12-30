@@ -10,6 +10,7 @@ const CAMERA := preload("res://features/hollow/morning/doorway.gd")
 const CARD := preload("res://features/hollow/moss/choices.gd")
 const GLADE := preload("res://features/hollow/meadow/glade.gd")
 const NOTES := preload("res://features/hollow/journal/observations.gd")
+const NEST := preload("res://features/hollow/relationships/briar_nest.gd")
 const DOOR := Vector3(27.0,2.2,-40.0)
 const SETTLED := [&"twig", &"moss", &"carry", &"help", &"weave", &"rest"]
 const DURATIONS := {&"reveal": 6.5, &"down": 4.5, &"dream": 3.0, &"up": 3.0}
@@ -29,6 +30,7 @@ var loom: Node3D
 var _free_hands := false
 var rounds: Node3D
 var maker: Node3D
+var briar_nest: NEST
 var notebook: NOTES
 var desk: Node3D
 var chart := preload("res://features/hollow/journal/path_home.gd").new()
@@ -55,6 +57,9 @@ var _practice_minutes := 1050.0
 # Never earn a page for time spent in another app. A brief glance is
 # a new choice when the player comes back. Keep the last saved sketch.
 func _notification(event: int) -> void:
+	if briar_nest and event in [NOTIFICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST,
+			NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		briar_nest.interrupt()
 	match event:
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 			_no_focus = true
@@ -198,6 +203,8 @@ func _at_pillow() -> bool:
 		and Vector2(difference.x, difference.z).length() < 1.08 and route.traversal.grounded
 
 func _enter(next: StringName) -> void:
+	if briar_nest:
+		briar_nest.interrupt()
 	beat = next
 	elapsed = 0.0
 	armed = false
@@ -277,6 +284,9 @@ func _answer(yes: bool) -> void:
 		return
 	if is_instance_valid(desk) and desk.phase != &"":
 		desk.answer(yes)
+		return
+	if briar_nest and briar_nest.handles():
+		briar_nest.answer(yes)
 		return
 	if yes and not _at_pillow() and window_view.available(self):
 		window_view.begin(self)
@@ -396,6 +406,8 @@ func _neighbours(restored := false) -> void:
 	maker.name = "HandsAndHazel"
 	add_child(maker)
 	maker.setup(self,restored)
+	briar_nest = NEST.new()
+	briar_nest.setup(self)
 
 func at_bedside() -> void:
 	# Her feet face the way out. Keep the indoor view facing the window
@@ -574,11 +586,16 @@ func advance(delta: float) -> void:
 	if is_instance_valid(desk) and desk.phase == &"offer" and beat in [&"home", &"morning"] \
 			and WINDOW_VIEW.near(house.to_local(opening.runner.global_position)):
 		desk.interrupted()
-	if not loom or not loom.prompt(delta):
-		if window_view.active or window_view.available(self):
-			_dialogue(delta,feet)
-		elif not desk or not desk.ask(delta):
-			_dialogue(delta,feet)
+	# Existing activities have first refusal. The visit borrows the same
+	# two leaves only when nothing else is asking for the player's hands.
+	var occupied: bool = loom and loom.prompt(delta)
+	var by_window: bool = not occupied and (window_view.active or window_view.available(self))
+	if not occupied and not by_window and desk:
+		occupied = desk.ask(delta)
+	if (occupied or by_window) and briar_nest:
+		briar_nest.interrupt()
+	if not occupied and (by_window or not briar_nest or not briar_nest.prompt(delta)):
+		_dialogue(delta,feet)
 	if maker:
 		maker.advance(delta)
 	if garden:
@@ -606,6 +623,9 @@ func advance(delta: float) -> void:
 
 func reset() -> void:
 	_free_hands = false
+	if briar_nest:
+		briar_nest.reset()
+		briar_nest = null
 	if immersion:
 		immersion.reset()
 		immersion = null

@@ -111,6 +111,8 @@ var _in_swing := false
 var _last_miss := &""
 var _camera_rest := Basis.IDENTITY
 var _beside := 0.0
+var listening_at_nest := false
+var _listening := 0.0
 # The garden shares the same spring arm. The camera can look round the
 # hood while the player remains free to turn, zoom or leave the patch.
 var plant_mark := Vector3.INF
@@ -215,6 +217,12 @@ func _process(delta: float) -> void:
 	var align := absf(angle_difference(_player._display_yaw, atan2(-shelter.x, -shelter.y)))
 	var see_bed := (1.0 - smoothstep(1.55, 3.69, shelter.length())) * smoothstep(0.50, 1.05, shelter.x)
 	see_bed *= (1.0 - smoothstep(0.30, 0.84, align)) * smoothstep(-0.91, -0.32, _player._display_pitch)
+	# When Briar pauses to listen on the front or right approach, keep the
+	# mouse in view beside Chibi. The look input still turns the spring arm.
+	_listening = move_toward(_listening, float(listening_at_nest), delta / .48)
+	if _listening > 0.:
+		var listen := _nest_over_shoulder(shelter.length(), align, _player._display_pitch)
+		see_bed = maxf(see_bed, smoothstep(0., 1., _listening) * listen)
 	_beside = lerpf(_beside, see_bed, weight)
 	var nearby := 0.0
 	if plant_mark.is_finite() and grounded:
@@ -246,7 +254,16 @@ func _process(delta: float) -> void:
 	_player.camera.basis = arm.global_basis.inverse() * view * _camera_rest
 
 
+static func _nest_over_shoulder(distance: float, off_axis: float, pitch: float) -> float:
+	var in_reach := 1. - smoothstep(2.56, 3.84, distance)
+	var turned := 1. - smoothstep(.13, .99, off_axis)
+	var level := smoothstep(-.91, -.32, pitch) * (1. - smoothstep(.04, .52, pitch))
+	return in_reach * turned * level
+
+
 func _clear_view() -> void:
+	listening_at_nest = false
+	_listening = 0.
 	_beside = 0.0
 	_tending = 0.0
 	plant_mark = Vector3.INF

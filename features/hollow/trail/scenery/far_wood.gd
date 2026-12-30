@@ -76,24 +76,49 @@ func _put(slot: int, p: Vector2, level: float, size: float, height: float) -> vo
 	var basis:=Basis(Vector3.UP,_rng.randf()*TAU).scaled(Vector3(size,height,size))
 	_batches[slot].append(Transform3D(basis,Vector3(p.x,level,p.y)))
 
+# A side is up to 201 m long. Small stands let the renderer skip trees
+# outside the lens when it looks past one end of the valley.
+# Only partition along the shore. Trees at either depth keep the original
+# placement and the same random colour, including on the following side.
+static func _stands(poses: Array, side: int) -> Dictionary:
+	var start: Vector2 = CORNERS[side]
+	var end: Vector2 = CORNERS[(side+1) % CORNERS.size()]
+	var axis := start.direction_to(end)
+	var groups := {}
+	for j in poses.size():
+		var p: Vector3 = poses[j].origin
+		var cell := floori((Vector2(p.x,p.z) - start).dot(axis) / 42.0)
+		if not groups.has(cell):
+			groups[cell] = []
+		groups[cell].append(j)
+	return groups
+
 func _flush(side: int) -> void:
 	for i in _batches.size():
 		var poses: Array=_batches[i]
 		if poses.is_empty():continue
-		var shapes:=MultiMesh.new()
-		shapes.transform_format=MultiMesh.TRANSFORM_3D
-		shapes.use_custom_data=true
-		shapes.mesh=MODELS[i]
-		shapes.instance_count=poses.size()
+		var shades := PackedColorArray()
 		for j in poses.size():
-			shapes.set_instance_transform(j,poses[j])
-			shapes.set_instance_custom_data(j,Color(_rng.randf(),0,0,1))
-		var limbs:=MultiMeshInstance3D.new()
-		limbs.name="Beyond_%d_%d"%[side,i]
-		limbs.multimesh=shapes
-		limbs.material_override=_canopy
-		limbs.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(limbs)
+			shades.append(Color(_rng.randf(),0,0,1))
+		var stands := _stands(poses, side)
+		for cell: int in stands:
+			var ids: Array = stands[cell]
+			var shapes := MultiMesh.new()
+			shapes.transform_format = MultiMesh.TRANSFORM_3D
+			shapes.use_custom_data = true
+			shapes.mesh = MODELS[i]
+			shapes.instance_count = ids.size()
+			for j in ids.size():
+				shapes.set_instance_transform(j,poses[ids[j]])
+				shapes.set_instance_custom_data(j,shades[ids[j]])
+			var limbs := MultiMeshInstance3D.new()
+			limbs.name = "Beyond_%d_%d_%d" % [side,i,cell]
+			limbs.multimesh = shapes
+			limbs.material_override = _canopy
+			limbs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# The wind displaces tips beyond their resting bounds.
+			limbs.extra_cull_margin = 0.24
+			add_child(limbs)
 		poses.clear()
 
 var _cover:=Vector3(-1.,0.,0.)

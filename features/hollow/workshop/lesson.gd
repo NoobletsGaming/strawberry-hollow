@@ -35,7 +35,7 @@ func setup(stage: Node) -> bool:
 	day = stage
 	bench.name = "BriarsFrame"
 	add_child(bench)
-	bench.setup()
+	bench.setup(day.opening.runner, day.opening.gameplay_camera)
 	if not bench.restore(day.opening.trip.read().get("weaving", {})):
 		return false
 	var palette := CanvasLayer.new()

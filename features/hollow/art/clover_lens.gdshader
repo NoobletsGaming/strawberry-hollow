@@ -40,10 +40,13 @@ float opening_at(vec2 cell) {
 	return fract(c.z*(c.x+c.y));
 }
 float gauze(vec2 p) {
-	vec2 cell=floor(p), d=fract(p);
+	// Hash exactly the same corner from either side of a cell. At the far
+	// pools, reassociation of floating offsets left a line across the bank.
+	ivec2 cell=ivec2(floor(p));
+	vec2 d=fract(p);
 	d=d*d*(3.-2.*d);
-	return mix(mix(opening_at(cell),opening_at(cell+vec2(1.,0.)),d.x),
-			mix(opening_at(cell+vec2(.0,1.)),opening_at(cell+vec2(1.)),d.x),d.y);
+	return mix(mix(opening_at(vec2(cell)),opening_at(vec2(cell+ivec2(1,0))),d.x),
+			mix(opening_at(vec2(cell+ivec2(0,1))),opening_at(vec2(cell+ivec2(1,1))),d.x),d.y);
 }
 vec2 leaf_plane(vec3 p){
 	return p.xz-p.y*light_dir.xz/max(.28,light_dir.y);
