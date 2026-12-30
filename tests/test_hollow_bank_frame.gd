@@ -19,7 +19,11 @@ class Forest extends Node3D:
 	func plant(scene: Node) -> void:
 		opening = scene
 		soil.shader = Shader.new()
-		soil.shader.code = "shader_type spatial;\nvoid fragment(){ ALBEDO = vec3(0.5); }"
+		# Slip.earth joins the bank to the woodland using this vertex signature.
+		soil.shader.code = """shader_type spatial;
+varying vec2 p;
+void vertex(){p=VERTEX.xz;}
+void fragment(){ ALBEDO = vec3(0.5); }"""
 		var trunk := CylinderMesh.new()
 		trunk.height = 4.0
 		var tree := MeshInstance3D.new()
@@ -52,6 +56,31 @@ func _floor_at(scene: Node3D, x: float, north: float) -> Object:
 	var origin: Vector3 = scene.trail.mini_point(x, north, 0.0)
 	var query := PhysicsRayQueryParameters3D.create(origin + Vector3.UP * 0.6, origin - Vector3.UP * 0.6)
 	return scene.get_world_3d().direct_space_state.intersect_ray(query).get("collider")
+
+# Grass and foliage are split into spatial beds for culling. Count the
+# plants across those beds so a missing or repeated row fails this test.
+func _contents(garden: Node3D, forest: Forest) -> Dictionary:
+	var counts := {"mould": 0, "grass": 0, "forks": 0, "shrubs": 0, "ferns": 0, "lights": 0}
+	for child in garden.get_children():
+		if child is MultiMeshInstance3D and child.multimesh and child.multimesh.mesh:
+			var plants: int = child.multimesh.instance_count
+			if child.material_override == forest.shrub_shader_lod:
+				counts.shrubs += plants
+			elif child.material_override == forest.fern_shader_lod:
+				counts.ferns += plants
+			elif child.material_override is ShaderMaterial:
+				counts.grass += plants
+			else:
+				return {}
+		elif child is MeshInstance3D and child.mesh and child.name == &"LeafMould":
+			counts.mould += 1
+		elif child is MeshInstance3D and child.mesh and child.material_override == forest.back_bark:
+			counts.forks += 1
+		elif child is OmniLight3D:
+			counts.lights += 1
+		else:
+			return {}
+	return counts
 
 func _walk(scene: Node) -> void:
 	var bank = scene.bank
@@ -91,7 +120,10 @@ func _walk(scene: Node) -> void:
 	_check(not scene._slip.complete and not garden.is_visible_in_tree()
 		and garden.get_child_count() == 0, "A staged slope does not publish a partial forest")
 	scene._slip.prepare_next(forest)
-	_check(garden.get_child_count() == 1 and not scene._slip.complete, "One more draw prepares just the grass")
+	var cover := garden.get_children()
+	var staged := {"mould": 1, "grass": 192 * 7, "forks": 0, "shrubs": 0, "ferns": 0, "lights": 0}
+	_check(_contents(garden, forest) == staged and not scene._slip.complete and not garden.is_visible_in_tree(),
+		"One more draw prepares just the leaf mould and all 1,344 grass tufts under cover")
 	scene._on_ride_finished()
 	# The actual brochure arrives well after the covered study is built.
 	var brochure := paper.duplicate() as Node3D
@@ -101,9 +133,12 @@ func _walk(scene: Node) -> void:
 	scene._woodland = forest
 	scene._start_bank()
 	scene._woodland = null
+	var finished := garden.get_children()
+	var expected := {"mould": 1, "grass": 192 * 7, "forks": 48, "shrubs": 3 * 94, "ferns": 3 * 65, "lights": 2}
 	_check(study == bank.study and ground == bank._bank_ground and garden == ground.get_node("SlipGarden")
-		and scene._slip.complete and garden.is_visible_in_tree() and garden.get_child_count() == 57,
-		"The slip finishes the same grass batch, 48 forks, six plant batches and two lights")
+		and scene._slip.complete and garden.is_visible_in_tree() and finished.slice(0, cover.size()) == cover
+		and _contents(garden, forest) == expected,
+		"The slip keeps the original ground cover and adds 48 forks, all six rows of plants and two lights")
 	_check(bank.is_miniature and bank.phase == &"slip" and bank._paper != paper and bank._paper != brochure
 		and bank._paper.has_node("MumsInk") and bank._limits.visible and bank.study.visible,
 		"Only the real slip copies the three-panel ink map and activates the bank")
@@ -130,7 +165,9 @@ func _walk(scene: Node) -> void:
 	scene._on_ride_finished()
 	scene._start_bank()
 	_check(bank.study == study and bank._bank_ground == ground and bank.phase == &"slip"
-		and is_zero_approx(bank.elapsed) and garden.get_child_count() == 57, "Replay reuses the completed bank")
+		and is_zero_approx(bank.elapsed) and garden == ground.get_node("SlipGarden")
+		and garden.get_children() == finished and _contents(garden, forest) == expected,
+		"Replay reuses the completed bank and every garden node")
 
 func _run() -> void:
 	var scene := _open()

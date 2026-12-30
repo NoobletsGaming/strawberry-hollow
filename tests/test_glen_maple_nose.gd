@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## Standalone geometry and pose checks. No clock, saves or scene dependencies.
 
 const NOSE := preload("res://features/hollow/glen/copselane/nose.gd")
