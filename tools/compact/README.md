@@ -24,7 +24,7 @@ For an independent install with its own saves, run `python tools/compact/build.p
 
 ## Maintain and verify
 
-- Recheck `exclude.txt` when adding scenes, catalog entries or dynamic loads. The list covers 126 specific source paths at bda5b84. Update the count guard in `prepare.py` when revising the list.
+- Recheck `exclude.txt` when adding scenes, catalog entries or dynamic loads. Keep the exact source exclusions in the Windows Desktop preset in sync. Desktop retains its original PNG textures. The list covers 126 specific source paths at bda5b84. Update the count guard in `prepare.py` when revising the list.
 - Keep the map lists in `convert.gd` and `prepare.py` in sync. Conversion checks decoded format, pixels and generated mipmaps for 14 lossless WebPs. Bark's normal map stays PNG. The compact feature selects these maps and pads synthesized opening loops beyond their playback endpoints for the Android mixer.
 - The repacker round-trips already compressed RSCC resources, updates the sparse index and checks each indexed asset. Raw RSRC offsets must remain intact. Selected texture entries use ZIP Deflate.
 - Run `python -m unittest discover -s tools/compact`. Install the signed APK on a test device, open Play, select the intro in the Atlas and play through the ride into Act I. Check woodland textures, audio, the return to the Atlas and Android logs. Repeat this smoke test after engine or asset changes.
