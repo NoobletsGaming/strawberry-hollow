@@ -2,7 +2,9 @@ extends RefCounted
 ## The ink under Chibi's hand is Mum's actual house and clock from lunch.
 ## One cut on the unfolding crease lets even a small screen read the drawing.
 
-const DURATION := 6.6
+const DURATION := 18.60
+const LAST_POSE := 6.6
+const REST := DURATION - LAST_POSE
 const INK_START := 1.36
 const INK_END := 2.98
 
@@ -12,7 +14,6 @@ var meeting: Node
 var sheet: Node3D
 var _camera: Camera3D
 var _old_near := 0.05
-var _fallback_left: Array[Node3D] = []
 var _weight := 0.0
 var _unfold := 0.0
 var _point := 0.0
@@ -28,20 +29,39 @@ func setup(trail: Node) -> void:
 	_old_near = _camera.near
 	_camera.near = 0.025
 	_yaw = opening.runner.rotation.y
-	# Isolated bank fixtures start with a plain three-panel paper. Its first
-	# panel is centred to the right of the fold. Pivot it like the printed one.
-	var leaf := sheet.get_child(0) as Node3D
-	if leaf.get_child(0) is MeshInstance3D and (leaf.get_child(0) as MeshInstance3D).mesh is BoxMesh:
-		for part in leaf.get_children():
-			if part is Node3D:
-				part.position.x -= 0.099
-				_fallback_left.append(part)
 	advance(0.0, 0.0)
 
 func _beat(t: float, a: float, b: float, c: float, d: float) -> float:
 	return smoothstep(a, b, t) * (1.0 - smoothstep(c, d, t))
 
-func advance(delta: float, t: float) -> void:
+# Leave the crease and final handover at their performed speed. Only the
+# exchange between them needs more time, including the unanswered question.
+func _pose_time(t: float) -> float:
+	if t < 3.0:
+		return t
+	if t < 4.39 + REST:
+		return remap(t,3.0,4.39+REST,3.0,4.39)
+	return t - REST
+
+func _read(t: float, dt: float) -> void:
+	var talk = route.story.talk
+	if t - dt < 3.10 and t >= 3.10:
+		talk.say("Pip", "Oh, I can read maps! Let me see.", 2.68, false, &"excited")
+	if t - dt < 6.42 and t >= 6.42:
+		talk.say("Pip", "I haven\u2019t the foggiest.", 2.12, false, &"disappointed")
+	if t - dt < 8.89 and t >= 8.89:
+		route.voice.play(&"answer",1.11,-20.0)
+		talk.say("Pip", "Let\u2019s ask at the Tree of Life. Someone there will know.", 3.10, false, &"thoughtful")
+	if t - dt < 12.16 and t >= 12.16:
+		talk.say("Chibi", "You\u0027ll come with me?", 2.08)
+	if t - dt < 14.72 and t >= 14.72:
+		route.voice.play(&"question",1.08,-19.0)
+		talk.say("Pip", "Of course!", 1.78, false, &"excited")
+
+func advance(delta: float, seconds: float) -> void:
+	_read(seconds, delta)
+	var t := _pose_time(seconds)
+	var last := _pose_time(seconds - delta)
 	var rise := smoothstep(4.88, 5.87, t)
 	meeting.time = lerpf(3.6, 2.1, rise)
 	opening.adaptive_actor.stage_walk(0.0, delta)
@@ -52,18 +72,19 @@ func advance(delta: float, t: float) -> void:
 	_point = _beat(t, 1.59, 2.05, 2.46, 2.93)
 	sheet.visible = t >= 0.53 and t < 4.72
 	if sheet.visible:
-		_place_sheet(t)
+		_place_sheet(t, seconds)
 	opening.bank._sync_carried_map()
-	if t - delta < 0.79 and t >= 0.79:
+	if last < 0.79 and t >= 0.79:
 		route.sounds.rustle(opening.bank, sheet.global_position)
 		route.hints.caption("Folded paper rustles.")
-	if t - delta < 2.94 and t >= 2.94:
+	if last < 2.94 and t >= 2.94:
 		route.voice.play(&"question", 0.81, -20.0)
-	if t - delta < 4.02 and t >= 4.02:
+	if last < 4.02 and t >= 4.02:
 		route.sounds.rustle(opening.bank, sheet.global_position)
-	if t - delta < 4.54 and t >= 4.54:
+	if last < 4.54 and t >= 4.54:
 		route.sounds.cue(&"wing", 0.93)
 		route.hints.caption("Pip flutters up.")
+	meeting.lift_clover(smoothstep(4.20,5.86,t))
 	route.guide.read_map(t, delta)
 	_shot(t)
 	if is_instance_valid(meeting._face):
@@ -72,7 +93,7 @@ func advance(delta: float, t: float) -> void:
 			meeting._expression = expression
 			meeting._face.set_expression(expression)
 
-func _place_sheet(t: float) -> void:
+func _place_sheet(t: float, seconds: float) -> void:
 	opening.bank._show_paper(_unfold)
 	var forward: Vector3 = -opening.runner.global_basis.z.normalized()
 	var right: Vector3 = opening.runner.global_basis.x.normalized()
@@ -82,11 +103,14 @@ func _place_sheet(t: float) -> void:
 	var spread := _beat(t, 0.96, 1.50, 3.06, 3.60)
 	var normal := Vector3.UP.rotated(right, 0.32 - 0.48 * spread - 0.78 * share + 0.024 * sin(3.2 * t))
 	var page := Basis(right, normal, right.cross(normal)).orthonormalized()
+	# Pivot about the centre of the drawing. Both hands follow their edges.
+	var turn := _beat(seconds,3.56,4.15,4.23,4.77) - _beat(seconds,4.77,5.42,5.70,6.38)
+	page = page.rotated(normal.normalized(), turn * 0.59)
 	var centre: Vector3 = meeting._seat + forward * (0.128 + 0.079 * _weight + 0.041 * spread + 0.018 * share)
 	centre += right * (0.107 * (1.0 - _weight) - 0.014 * share)
-	centre.y += 0.244 + 0.111 * _weight + 0.025 * share + 0.006 * sin(t * 4.3)
+	centre.y += turn * 0.013 + 0.244 + 0.111 * _weight + 0.025 * share + 0.006 * sin(t * 4.3)
 	sheet.global_transform = Transform3D(page, centre - page * Vector3(0.1485, 0, 0))
-	_focal = sheet.to_global(Vector3(0.143, 0.002, 0.060))
+	_focal = sheet.to_global(Vector3(0.143, 0.002, 0.039))
 
 func _shot(t: float) -> void:
 	var insert := t >= INK_START and t < INK_END
@@ -94,12 +118,12 @@ func _shot(t: float) -> void:
 	if insert:
 		var axes := sheet.global_basis
 		var move := smoothstep(INK_START, INK_END, t)
-		var eye := _focal + axes * Vector3(0.026 - move * 0.023, 0.323 - move * 0.044, -0.148)
+		var eye := _focal + axes * Vector3(0.056 - move * 0.03, 0.237 - move * 0.018, -0.127)
 		_camera.global_transform = Transform3D(Basis.IDENTITY.looking_at(_focal - eye, -axes.z), eye)
-		_camera.fov = 20.5
+		_camera.fov = 41.5
 		return
 	var lift := smoothstep(3.96, 5.63, t)
-	var follow := smoothstep(4.57, DURATION, t)
+	var follow := smoothstep(4.57, LAST_POSE, t)
 	var aim: Vector3 = meeting._seat + Vector3(0.408, 0.482 + 0.51 * lift, -0.021 - 0.38 * lift)
 	var eye: Vector3 = meeting._seat + Vector3(0.63 - 0.14 * lift, 0.73 + 0.55 * lift, 1.82 + 0.24 * lift)
 	var two := Transform3D(Basis.IDENTITY.looking_at(aim - eye, Vector3.UP), eye)
@@ -112,7 +136,8 @@ func _shot(t: float) -> void:
 	if not _camera.current:
 		_camera.make_current()
 
-func pose_chibi(rig: Skeleton3D, t: float) -> void:
+func pose_chibi(rig: Skeleton3D, seconds: float) -> void:
+	var t := _pose_time(seconds)
 	var down := _beat(t, 0.21, 0.74, 2.94, 3.65)
 	var yes := _beat(t, 3.75, 4.01, 4.04, 4.28)
 	var lookup := _beat(t, 4.38, 4.89, 5.28, 5.87)
@@ -123,7 +148,7 @@ func pose_chibi(rig: Skeleton3D, t: float) -> void:
 		return
 	var left := Vector3(0.092 - 0.072 * _unfold, -0.003, 0.064)
 	var right := Vector3(0.192 + 0.086 * _unfold, -0.003, 0.067)
-	right = right.lerp(Vector3(0.165, 0.011, 0.119), _point)
+	right = right.lerp(Vector3(0.176, 0.009, 0.138), _point)
 	_hold(rig, "_l", sheet.to_global(left), -1.0)
 	_hold(rig, "_r", sheet.to_global(right), 1.0)
 
@@ -152,9 +177,5 @@ func _hold(rig: Skeleton3D, side: String, where: Vector3, sign_side: float) -> v
 
 func close() -> void:
 	sheet.hide()
-	for part in _fallback_left:
-		if is_instance_valid(part):
-			part.position.x += 0.099
-	_fallback_left.clear()
 	opening.bank._sync_carried_map()
 	_camera.near = _old_near

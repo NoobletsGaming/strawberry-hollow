@@ -7,8 +7,11 @@ var _engine: AudioStreamPlayer3D
 var _birds: AudioStreamPlayer
 var _truck: AudioStreamPlayer3D
 var _trolley: AudioStreamPlayer3D
+var _in_woods := false
 
 func _ready() -> void:
+	if get_parent().has_signal(&"phase_changed"):
+		get_parent().connect(&"phase_changed", _handover)
 	if DisplayServer.get_name() == "headless":
 		return
 	_one = AudioStreamPlayer.new()
@@ -20,10 +23,27 @@ func _ready() -> void:
 	add_child(_birds)
 	_birds.stream = _synth("birds", true)
 	_birds.volume_db = -22
-	_birds.play()
 	_truck = _spatial(_synth("engine", true), -22)
 	_truck.position = Vector3(-15, 1, 11)
 	_trolley = _spatial(_synth("roll", true), -28)
+	# A restored morning reconstructs the arrival and passes through the
+	# bank in one frame. Never play the road during that reconstruction.
+	_begin_road.call_deferred()
+
+func _begin_road() -> void:
+	if _in_woods or not is_inside_tree():
+		return
+	for sound in [_birds, _truck, _trolley]:
+		if is_instance_valid(sound) and not sound.playing:
+			sound.play()
+
+func _handover(next: StringName) -> void:
+	if _in_woods or next not in [&"bank", &"small", &"meeting", &"card", &"hollow"]:
+		return
+	_in_woods = true
+	for sound in [_birds, _truck, _trolley]:
+		if is_instance_valid(sound):
+			sound.stop()
 
 func _spatial(stream: AudioStream, volume: float) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
@@ -31,7 +51,6 @@ func _spatial(stream: AudioStream, volume: float) -> AudioStreamPlayer3D:
 	p.stream = stream
 	p.volume_db = volume
 	p.max_distance = 35
-	p.play()
 	return p
 
 func cue(kind: String, pitch := 1.0) -> void:
@@ -41,6 +60,9 @@ func cue(kind: String, pitch := 1.0) -> void:
 		_one.play()
 
 func update_stage(phase: StringName, pt: float, truck_pos: Vector3, trolley_pos: Vector3) -> void:
+	if _in_woods and phase == &"ride":
+		_in_woods = false
+		_begin_road.call_deferred()
 	if not is_instance_valid(_truck):
 		return
 	_truck.position = truck_pos

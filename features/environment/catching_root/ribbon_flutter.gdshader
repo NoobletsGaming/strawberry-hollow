@@ -23,7 +23,20 @@ void fragment() {
 	if (use_vertex_color) {
 		color *= COLOR;
 	}
-	ALBEDO = color.rgb;
+	// Sun picks out the crossing threads in the loose cotton. Fade the
+	// texture before it can flicker on the far side of the bank.
+	vec2 weave = vec2(81.,34.)*UV;
+	float close = 1.-smoothstep(.23,.83,length(fwidth(weave)));
+	float warp = sin(TAU*weave.y+.13*cos(weave.x*TAU));
+	float thread = sin(TAU*weave.x+.14*warp);
+	float ridge = 1.-smoothstep(.008,.039,abs(abs(UV.y-.5)-.451));
+	vec3 rose = mix(color.rgb,vec3(.934,.222,.227),.334);
+	rose *= 1.+close*(.047*warp+.061*thread);
+	ALBEDO = rose;
+	BACKLIGHT = rose*.69;
+	EMISSION = rose*.176+vec3(.132,.054,.025)*ridge;
+	RIM = .268;
+	RIM_TINT = .65;
 	ROUGHNESS = roughness;
 	METALLIC = metallic;
 }

@@ -29,6 +29,7 @@ var hints
 var council
 var moss
 var day
+var chat := preload("res://features/hollow/trail/two_friends.gd").new()
 var _tool_pose: Transform3D
 
 func setup(adventure: Node, web: Node3D, light: Node3D, song: Node,
@@ -50,7 +51,7 @@ func setup(adventure: Node, web: Node3D, light: Node3D, song: Node,
 	silk.show_cursor(Vector2.ZERO, false)
 	# Leave the emptied tool by the foot of the web.
 	_tool_pose = meeting._dipper.transform
-	meeting._dipper.position = Vector3(1.65, 0.042, -0.16)
+	meeting._dipper.position = meeting._web_frame.position + Vector3(1.65, 0.042, -0.16)
 	meeting._dipper.rotation = Vector3(0.10, 0.38, -0.05)
 	if is_instance_valid(prepared):
 		garden = prepared
@@ -107,11 +108,12 @@ func advance(delta: float) -> void:
 		&"trail", &"tree":
 			traversal.advance(delta)
 			if phase == &"trail":
+				chat.speak(self, delta)
 				guide.advance(delta)
 			council.advance(delta)
 			moss.advance(delta)
 			day.advance(delta)
-			sounds.advance(delta, traversal.distance_along)
+			sounds.advance(delta, traversal.distance_along, traversal.local_feet.x)
 			_clear_walking_hud()
 	hints.advance(delta, self)
 
@@ -120,6 +122,7 @@ func pose_chibi(rig: Skeleton3D) -> void:
 		paper.pose_chibi(rig, since)
 
 func _walk() -> void:
+	meeting.lift_clover(1.0)
 	paper.close()
 	paper = null
 	phase = &"trail"
@@ -150,6 +153,7 @@ func _clear_walking_hud() -> void:
 func _arrive() -> void:
 	if phase != &"trail":
 		return
+	story.talk.hush()
 	phase = &"tree"
 	since = 0.0
 	sounds.cue(&"leaf", 0.83)

@@ -271,7 +271,7 @@ func organise_plants():
 		var cells:={}
 		for i in mesh.instance_count:
 			var pose:=mesh.get_instance_transform(i)
-			var key:=Vector2i(floori(pose.origin.x/15.),floori(pose.origin.z/15.))
+			var key:=Vector2i(floori(pose.origin.x/8.),floori(pose.origin.z/8.))
 			if not cells.has(key):cells[key]=[]
 			cells[key].append(pose)
 		var first:=true

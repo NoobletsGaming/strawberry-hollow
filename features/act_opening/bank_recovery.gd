@@ -9,7 +9,15 @@ const UNITS_PER_CM := 0.2
 const FALL_END := 5.2
 const RECOVERY_END := 12.0
 const MEETING := Vector3(220, 55, 0)
-const MAP_SECONDS := 4.0
+const MAP_OPEN := 0.5
+const ACTING := preload("res://features/character/finishes/chibi_expression.gd")
+const BankPagePose := preload("res://features/character/finishes/bank_page_pose.gd")
+const BankTumblePose := preload("res://features/character/finishes/bank_tumble_pose.gd")
+const FALL_LENS := preload("res://features/hollow/bank/fall_lens.gd")
+const CONTACT := preload("res://features/character/finishes/bank_contact.gd")
+var _face: Node
+var _contact: CONTACT
+var _thought := preload("res://features/hollow/bank/inward.gd").new()
 
 class FreePose extends SkeletonModifier3D:
 	var bank: Node
@@ -32,10 +40,15 @@ var _runner: Node3D
 var _rig: Skeleton3D
 var _bank_ground: Node3D
 var _flash: Node3D
-var _flash_materials: Array[StandardMaterial3D] = []
+var _flash_light: OmniLight3D
+const CARVING := preload("res://features/hollow/bank/carving.gd")
+var _mark: CARVING
+var _wisp := preload("res://features/hollow/bank/wisp.gd").new()
 var _paper: Node3D
 var _carried_map: Node3D
 var _fly: Node3D
+const BankWonders := preload("res://features/hollow/solitary/bank_wonders.gd")
+var _wonders: BankWonders
 var _drop: Node3D
 var _drop_scale := Vector3.ONE
 var _sound: AudioStreamPlayer3D
@@ -57,6 +70,13 @@ func setup(opening: Node, trail: Node) -> void:
 	_trail = trail
 	_runner = opening.get("runner") as Node3D
 	_rig = opening.player_skeleton()
+	_face = _runner.get_node_or_null("HeroFace")
+	_contact = CONTACT.new(_rig)
+	_thought.name = "AfterTheSlide"
+	add_child(_thought)
+	_thought.bind(_runner)
+	_wisp.name = "TurningLeaf"
+	add_child(_wisp)
 	if _rig:
 		var pose := FreePose.new()
 		pose.name = "BankFreePose"
@@ -81,12 +101,19 @@ func setup(opening: Node, trail: Node) -> void:
 
 
 func reset() -> void:
+	if is_miniature and not control_restored:
+		ACTING.release(_face)
+	if _wonders:
+		_wonders.reset()
+	_wisp.hide()
+	_thought.clear()
 	is_miniature = false
 	control_restored = false
 	meeting_ready = false
 	phase = &"waiting"
 	elapsed = 0.0
 	sigil_light = 0.0
+	if _mark: _mark.shine(.0)
 	map_checks = 0
 	_cue_index = 0
 	_free_time = 0.0
@@ -148,6 +175,7 @@ func begin() -> void:
 	# can arrive here without either covered load step having run.
 	prepare_study()
 	prepare_slope()
+	_wonders.setup(_drop)
 	is_miniature = true
 	phase = &"slip"
 	elapsed = 0.0
@@ -177,6 +205,7 @@ func prepare_study() -> void:
 	study.scale = Vector3.ONE * 20.0
 	study.visible = false
 	add_child(study)
+	_mark = study.get_node_or_null("LeafPrint")
 	for label in ["LandingChibi", "SeatChibi", "SeatPip", "HumanContact"]:
 		var proxy := study.get_node_or_null(label) as Node3D
 		if proxy:
@@ -191,6 +220,7 @@ func advance(delta: float) -> void:
 		return
 	var before := elapsed
 	elapsed = minf(RECOVERY_END, elapsed + delta)
+	ACTING.apply(_face, ACTING.bank(elapsed))
 	if elapsed < FALL_END:
 		phase = &"slip" if elapsed < 1.65 else &"catch" if elapsed < 2.85 \
 			else &"step" if elapsed < 3.55 else &"tumble"
@@ -199,32 +229,42 @@ func advance(delta: float) -> void:
 		phase = &"land" if elapsed < 6.0 else &"sit_up" if elapsed < 7.6 \
 			else &"map" if elapsed < 10.1 else &"brave"
 		_place_recovery(elapsed, delta)
+	if _rig and is_instance_valid(_bank_ground):
+		_runner.global_position.y += _contact.correction(_bank_ground.global_transform, _contact_height, elapsed)
+	_thought.advance(elapsed)
 	for cue in [[0.1, "scrape"], [0.48, "slide"], [1.7, "bark"],
 			[3.35, "shimmer"], [3.7, "leaves"], [5.0, "breath"]]:
 		if before < float(cue[0]) and elapsed >= float(cue[0]):
 			_play(cue[1], _runner.global_position)
 	sigil_light = smoothstep(3.28, 3.38, elapsed) * (1.0 - smoothstep(3.48, 3.90, elapsed))
 	_flash.visible = sigil_light > 0.001
-	for mat in _flash_materials:
-		mat.emission_energy_multiplier = 3.0 * sigil_light
-		var tint := mat.albedo_color
-		tint.a = sigil_light
-		mat.albedo_color = tint
+	if _mark: _mark.shine(sigil_light)
+	_flash_light.light_energy = .649 * sigil_light
 	_paper.visible = elapsed >= 7.55 and elapsed < 10.45
 	_sync_carried_map()
 	if _paper.visible:
 		_show_paper(smoothstep(7.55, 8.1, elapsed) * (1.0 - smoothstep(9.9, 10.45, elapsed)))
 	if elapsed >= RECOVERY_END:
+		release_fall()
 		_runner.scale = Vector3.ONE
 		_runner.rotation = Vector3(0, -PI / 2.0, 0)
 		_runner.global_position = _trail.mini_point(3, 0, 0.15)
 		_runner.reset_physics_interpolation()
-		_paper.hide()
-		_flash.hide()
-		phase = &"free"
-		control_restored = true
 		_last_pos = _runner.global_position
 		_last_safe = _last_pos
+
+
+## Restoring a day also enters the bank and calls update_camera once. That
+## first frame owns a screen-wide focus plane. End the shot on both paths,
+## before another camera can inherit its focus distance and rim lighting.
+func release_fall() -> void:
+	ACTING.release(_face)
+	_wisp.hide()
+	_thought.clear()
+	_paper.hide()
+	_flash.hide()
+	phase = &"free"
+	control_restored = true
 
 
 ## The path is sampled in centimetres. Tilt is a backward rotation in radians.
@@ -257,9 +297,17 @@ func _place_fall(t: float, delta: float) -> void:
 	# during the roll, then yield to the original palm and sole solvers.
 	var clearance := 0.195 * back * (1.0 - smoothstep(1.33, 1.79, t))
 	at.y += scale_factor * (clearance - 0.1 * back)
-	var rotation := Vector3(tilt, -PI / 2.0, 0)
+	# Catching the root turns her back towards it. The free foot slips
+	# backwards, leaving her leading foot on the ancient marking.
+	var brace := smoothstep(2.36,3.27,t)*(1.-smoothstep(3.749,4.57,t))
+	var strain := smoothstep(2.97,3.318,t)*(1.-smoothstep(3.58,3.89,t))
+	var rotation := Vector3(tilt-.193*strain, -PI / 2.0 - PI*brace, 0)
 	var tumble_weight := smoothstep(3.52, 3.72, t)
 	at += _body_pivot_offset(rotation, scale_factor) * tumble_weight
+	# The top of the hairstyle travels a wider arc than the neck. Give
+	# her crown room to roll over the uneven soil before the soft landing.
+	var roll := smoothstep(3.97,4.225,t)*(1.-smoothstep(4.288,4.626,t))
+	at.y += .24*scale_factor*roll
 	_place(at, rotation, scale_factor, delta)
 	if not _rig:
 		return
@@ -267,10 +315,15 @@ func _place_fall(t: float, delta: float) -> void:
 	var grip := smoothstep(1.25, 1.8, t) * (1.0 - smoothstep(2.6, 2.95, t))
 	_turn_bone("spine_01", Vector3.RIGHT, -0.25 * back)
 	_turn_bone("upperarm_l", Vector3.RIGHT, -0.55 * back)
+	_turn_bone("thigh_l", Vector3.RIGHT, -.311*strain)
+	_turn_bone("calf_l", Vector3.RIGHT, .136*strain)
+	_turn_bone("spine_02",Vector3.RIGHT,.279*strain)
+	_turn_bone("head",Vector3.RIGHT,.232*strain)
+	BankTumblePose.apply(_rig, t, scale_factor)
 	if grip > 0.0:
 		var anchor: Vector3 = _trail.mini_point(-120, 0, 58)
 		_place_catch_hand(anchor, grip)
-	# The free foot reaches the carved ring before the scale change.
+	# The free foot reaches the carved leaves before the scale change.
 	var step_contact := smoothstep(3.03, 3.38, t) * (1.0 - smoothstep(3.49, 3.62, t))
 	if step_contact > 0.0:
 		var foot := _rig.find_bone("foot_l")
@@ -371,12 +424,17 @@ func _place_recovery(t: float, delta: float) -> void:
 	_turn_bone("head", Vector3.RIGHT, -0.6 * look)
 	var brave := smoothstep(10.5, 11.1, t) * (1.0 - smoothstep(11.65, 12.0, t))
 	_turn_bone("spine_01", Vector3.RIGHT, -0.14 * brave)
-	_turn_bone("head", Vector3.RIGHT, -0.20 * brave)
+	_turn_bone("head", Vector3.RIGHT, -.128 * brave)
+	# Keep one hand against her scarf as the paper goes away. The other
+	# drops at her side, clear of the bulky cuff and shorts.
+	if t > 9.97:
+		BankPagePose.gather(_rig, t)
 	if t >= 7.55 and t < 10.45:
 		var hold := smoothstep(7.55, 8.1, t) * (1.0 - smoothstep(9.9, 10.45, t))
-		var target := _paper_target()
-		_aim("hand_l", target + Vector3(0, 0, -0.08), hold)
-		_aim("hand_r", target + Vector3(0, 0, 0.08), hold)
+		var search := smoothstep(8.27,8.94,t)*(1.0-smoothstep(9.5,9.88,t))
+		_turn_bone("head",Vector3.RIGHT, (.345+.07*search)*hold)
+		_turn_bone("spine_02",Vector3.RIGHT,.089*hold-.062*sin(PI*smoothstep(9.4,10.53,t)))
+		BankPagePose.apply(_rig, _page(), hold, search, _house())
 
 
 func _place(pos: Vector3, rot: Vector3, size_factor: float, delta: float) -> void:
@@ -491,6 +549,16 @@ func _build_bank() -> void:
 	shape.shape = concave
 	body.add_child(shape)
 	_build_bank_plants()
+	# A small baked stand belongs to the slope. It remains in place
+	# when Chibi turns and the ribbon is suddenly high above her.
+	_bank_ground.add_child(preload("res://features/hollow/bank/sorrel.scn").instantiate())
+	_wonders = BankWonders.new()
+	_bank_ground.add_child(_wonders)
+	_wonders.drop_fell.connect(_play_bank_drop)
+
+
+func _play_bank_drop(point: Vector3) -> void:
+	_play("plip", point)
 
 
 func _ground_height(x: float, z: float) -> float:
@@ -502,7 +570,18 @@ func _ground_height(x: float, z: float) -> float:
 	return grade - 0.012 + outer * rolling
 
 
+# The feet cross from the bank's underlay onto the miniature floor.
+# Both the shadow and support solver use the surface that is on top.
+func _contact_height(x: float,z: float) -> float:
+	return maxf(0.,_ground_height(x,z))
+
+
 func _build_bank_plants() -> void:
+	# At Chibi's second scale the tops of these distant trees are almost
+	# 100 m wide. Once the path has its own woodland it takes their place.
+	var grove := Node3D.new()
+	grove.name = "HighBranches"
+	_bank_ground.add_child(grove)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 333
 	var bark := StandardMaterial3D.new()
@@ -536,7 +615,7 @@ func _build_bank_plants() -> void:
 			stem.material_override = bark
 			stem.position = base + Vector3.UP * height * 0.5
 			stem.scale = Vector3(width, height, width)
-			_bank_ground.add_child(stem)
+			grove.add_child(stem)
 			for k in 3:
 				var angle := TAU * k / 3.0 + rng.randf_range(-0.3, 0.3)
 				var canopy := MeshInstance3D.new()
@@ -544,7 +623,7 @@ func _build_bank_plants() -> void:
 				canopy.material_override = leaf_mats[rng.randi_range(0, 3)]
 				canopy.position = base + Vector3(cos(angle) * 1.3, height - k * 0.75, sin(angle) * 1.3)
 				canopy.scale = Vector3(5.0, 3.7, 5.0) * rng.randf_range(0.85, 1.2)
-				_bank_ground.add_child(canopy)
+				grove.add_child(canopy)
 	# Batches of bent blades make the bank edge and the low woodland floor
 	# read at both the large and the miniature camera heights.
 	var blades := SurfaceTool.new()
@@ -613,67 +692,24 @@ func _build_flash() -> void:
 	_flash = Node3D.new()
 	_flash.name = "SigilFlash"
 	add_child(_flash)
-	_flash.global_position = _trail.mini_point(-60, 0, 22.0)
-	_flash.rotation.z = -atan(1.0 / 3.0)
-	for layer in 2:
-		var ring := TorusMesh.new()
-		# Set the outer radius first so the engine retains the larger inner radius.
-		ring.outer_radius = 4.25 if layer == 0 else 4.85
-		ring.inner_radius = 3.85 if layer == 0 else 4.55
-		ring.rings = 32
-		ring.ring_segments = 8
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color("ffe8a7") if layer == 0 else Color("ec9cac")
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.emission_enabled = true
-		mat.emission = mat.albedo_color
-		mat.emission_energy_multiplier = 0.0
-		_flash_materials.append(mat)
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = ring
-		mesh.material_override = mat
-		_flash.add_child(mesh)
-	# Short rays light the carved strokes around the sole.
-	for i in 8:
-		var a := TAU * i / 8.0
-		var ray := _box(_flash, Vector3(cos(a) * 5.15, 0.03, sin(a) * 5.15),
-			Vector3(0.70, 0.09, 0.18), Color("fff2bd"))
-		ray.rotation.y = -a
-		ray.material_override = _flash_materials[0]
+	var seed := CARVING.MARK * 100.
+	_flash.global_position = _trail.mini_point(seed.x,-seed.z,seed.y+5.71)
+	_flash_light = OmniLight3D.new()
+	_flash_light.omni_range = 6.14
+	_flash_light.omni_attenuation = 1.65
+	_flash_light.light_color = Color("ffbf5a")
+	_flash_light.light_energy = 0.
+	_flash_light.light_specular = .37
+	_flash.add_child(_flash_light)
 	_flash.hide()
 
 
 func _build_paper() -> void:
-	# Use the marked sheet from lunch when it exists. The fallback supports
-	# isolated fixtures that enter the bank without playing the house.
-	_paper = Node3D.new()
+	# A journey resumed beyond the cottage still has the same artwork,
+	# creases and drawing that Mum made at lunch.
+	_paper = preload("res://features/act_opening/lunch.gd").printed_map()
 	_paper.name = "RecoveryMap"
 	add_child(_paper)
-	for i in 3:
-		var panel := Node3D.new()
-		_paper.add_child(panel)
-		panel.position.x = i * 0.099
-		_box(panel, Vector3(0.0495, 0, 0), Vector3(0.099, 0.0015, 0.210), Color("e2c88d"))
-		_box(panel, Vector3(0.0495, 0.0011, -0.075), Vector3(0.08, 0.0008, 0.016), Color("b5c994"))
-		for j in 3:
-			_box(panel, Vector3(0.021 + j * 0.026, 0.0012, -0.027),
-				Vector3(0.019, 0.0008, 0.027), Color("c39670"))
-	# Mum's house and clock on the middle panel.
-	var middle := _paper.get_child(1) as Node3D
-	for line in [[Vector2(0.010, 0.068), Vector2(0.022, 0.056)],
-			[Vector2(0.022, 0.056), Vector2(0.034, 0.068)],
-			[Vector2(0.013, 0.068), Vector2(0.013, 0.086)],
-			[Vector2(0.013, 0.086), Vector2(0.031, 0.086)],
-			[Vector2(0.031, 0.086), Vector2(0.031, 0.068)],
-			[Vector2(0.066, 0.076), Vector2(0.066, 0.064)],
-			[Vector2(0.066, 0.076), Vector2(0.076, 0.080)]]:
-		_paper_line(middle, line[0], line[1])
-	for i in 16:
-		var a := TAU * i / 16.0
-		var b := TAU * (i + 1) / 16.0
-		_paper_line(middle, Vector2(0.066, 0.076) + Vector2(cos(a), sin(a)) * 0.012,
-			Vector2(0.066, 0.076) + Vector2(cos(b), sin(b)) * 0.012)
 	_paper.hide()
 
 
@@ -701,13 +737,6 @@ func _sync_carried_map() -> void:
 		_carried_map.visible = not _paper.visible
 
 
-func _paper_line(parent: Node3D, a: Vector2, b: Vector2) -> void:
-	var d := b - a
-	var line := _box(parent, Vector3((a.x + b.x) * 0.5, 0.0023, (a.y + b.y) * 0.5),
-		Vector3(d.length(), 0.0007, 0.0018), Color("76583d"))
-	line.rotation.y = -atan2(d.y, d.x)
-
-
 func _box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
@@ -723,17 +752,36 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInst
 
 func _paper_target() -> Vector3:
 	var forward := -_runner.global_basis.z.normalized()
-	return _runner.global_position + forward * 0.24 + Vector3.UP * 0.48
+	if control_restored:
+		return _runner.global_position + forward * .272 + Vector3.UP * .428
+	return _runner.global_position + forward * .24 + Vector3.UP * .48
 
 
-func _show_paper(open: float) -> void:
+# At first she finds the time. The paper slips across her hands and her
+# fingertip comes to rest on the house. Keep the same reach as the sheet moves.
+func _house() -> float:
+	return smoothstep(8.90, 9.234, elapsed) * (1.0 - smoothstep(9.50, 9.88, elapsed))
+
+
+func _page() -> Transform3D:
 	var forward := -_runner.global_basis.z.normalized()
 	var target := _paper_target()
 	var page_axis := _runner.global_basis.x.normalized()
-	var up := Vector3.UP.lerp(-forward, 0.75).normalized()
-	up = (up - page_axis * up.dot(page_axis)).normalized()
-	var basis := Basis(page_axis, up, page_axis.cross(up)).orthonormalized()
-	_paper.global_transform = Transform3D(basis, target - basis * Vector3(0.1485, 0, 0))
+	var normal := Vector3.UP.lerp(-forward, .56).normalized()
+	if not control_restored:
+		var pull := smoothstep(9.08,9.83,elapsed)*(1.-smoothstep(9.98,10.41,elapsed))
+		var turn := sin(TAU*smoothstep(7.63,8.83,elapsed))
+		var breath := sin(PI*smoothstep(9.36,10.31,elapsed))
+		normal = Vector3.UP.lerp(-forward,.408+.019*pull).normalized()
+		target += forward*(-.030-.002*pull)+Vector3.UP*(-.147+.023*pull+.011*breath)
+		page_axis = page_axis.rotated(normal,.092*turn-.055*pull)
+		target += page_axis * .046 * _house()
+	normal = normal.slide(page_axis).normalized()
+	return Transform3D(Basis(page_axis,normal,page_axis.cross(normal)),target)
+
+
+func _show_paper(open: float) -> void:
+	_paper.global_transform = _page().translated_local(Vector3(-.1485,0,0))
 	var left := _paper.get_child(0) as Node3D
 	var center := _paper.get_child(1) as Node3D
 	var right := _paper.get_child(2) as Node3D
@@ -751,23 +799,25 @@ func advance_free(delta: float, pos: Vector3) -> void:
 	if not inside_walk_area(pos):
 		# Recover from a fall or a teleport outside the study without replaying
 		# the fall. The last safe point is always on the walkable side.
+		fold_map()
 		_opening.call("set_player_position", _last_safe)
 		_last_pos = _last_safe
 		return
 	_last_safe = pos
 	_free_time += delta
 	var p: Vector3 = _trail.mini_to_cm(pos)
+	_wonders.advance(delta, p)
 	meeting_ready = at_meeting(pos)
 	_still = _still + delta if pos.distance_to(_last_pos) < delta * 0.12 else 0.0
 	if _map_time >= 0.0:
-		_map_time += delta
-		if _map_time >= MAP_SECONDS or pos.distance_to(_last_pos) > delta * 0.3:
-			_map_time = -1.0
+		_map_time = minf(_map_time + delta, MAP_OPEN)
+		if meeting_ready or pos.distance_to(_last_pos) > delta * 0.3:
+			fold_map()
 	if _paper:
 		_paper.visible = _map_time >= 0.0
 		_sync_carried_map()
 		if _paper.visible:
-			_show_paper(smoothstep(0.0, 0.5, _map_time) * (1.0 - smoothstep(3.5, MAP_SECONDS, _map_time)))
+			_show_paper(smoothstep(0., MAP_OPEN, _map_time))
 	var near_leaf := Vector2(p.x - 55.0, p.y - 20.0).length() < 13.0
 	if near_leaf and not _leaf_cued:
 		_leaf_cued = true
@@ -803,10 +853,18 @@ func apply_free_pose() -> void:
 	if not control_restored or meeting_ready or not _rig:
 		return
 	if _map_time >= 0.0:
-		var hold := smoothstep(0.0, 0.5, _map_time) * (1.0 - smoothstep(3.5, MAP_SECONDS, _map_time))
-		var target := _paper_target()
-		_aim("hand_l", target + Vector3(0, 0, -0.08), hold)
-		_aim("hand_r", target + Vector3(0, 0, 0.08), hold)
+		var hold := smoothstep(0., MAP_OPEN, _map_time)
+		# Blend out the large idle arm circle while the sheet is in view.
+		# SkeletonModifier3D automatically restores the pose on its next pass.
+		for key in ["pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r", "neck", "head"]:
+			var i := _rig.find_bone(key)
+			if i < 0:
+				continue
+			var rest := _rig.get_bone_rest(i)
+			_rig.set_bone_pose_rotation(i, _rig.get_bone_pose_rotation(i).slerp(rest.basis.get_rotation_quaternion(), hold))
+			_rig.set_bone_pose_position(i, _rig.get_bone_pose_position(i).lerp(rest.origin, hold))
+		_turn_bone("head", Vector3.RIGHT, .26 * hold)
+		BankPagePose.apply(_rig,_page(),hold)
 		return
 	var p: Vector3 = _trail.mini_to_cm(_last_pos)
 	var wonder := smoothstep(0.2, 0.8, _still) * (1.0 - smoothstep(8.0, 14.0, _still))
@@ -834,6 +892,29 @@ func inside_walk_area(pos: Vector3) -> bool:
 		and (p.x < 183.0 or (p.y >= 23.0 and p.y <= 80.0))
 
 
+func holding_map() -> bool:
+	return control_restored and _map_time >= 0.
+
+
+func reading_map() -> bool:
+	return holding_map() and _map_time >= MAP_OPEN - .081 and not meeting_ready
+
+
+func fold_map() -> bool:
+	if not holding_map():
+		return false
+	_map_time = -1.
+	if _paper:
+		_paper.hide()
+		_sync_carried_map()
+	return true
+
+
+func read_map(camera: Camera3D) -> void:
+	if reading_map():
+		FALL_LENS.paper_view(_page(), camera)
+
+
 func can_check_map(_pos: Vector3) -> bool:
 	return control_restored and _map_time < 0.0 and not meeting_ready
 
@@ -846,44 +927,12 @@ func check_map() -> bool:
 	return true
 
 
-## Side tracking during the fall, then a low reverse view of the same ribbon.
+## Frame the physical contact, then discovery at the new scale.
 func update_camera(camera: Camera3D) -> void:
 	if not is_miniature or not _runner:
 		return
-	var size_factor := _runner.scale.x
-	var pos := _runner.global_position
-	var side := Vector3(1.4, 0.95, 2.6) * size_factor
-	var focus := pos + Vector3.UP * 0.62 * size_factor
-	var fov := 58.0
-	# Ease toward the downhill side while the hand catches the knot.
-	var catch_view := smoothstep(1.20, 1.80, elapsed) * (1.0 - smoothstep(2.60, 3.15, elapsed))
-	if catch_view > 0.0:
-		side = side.lerp(Vector3(1.25, 0.85, 2.15) * size_factor, catch_view)
-		focus = focus.lerp((_trail.mini_point(-120, 0, 58) + pos + Vector3.UP * 0.55 * size_factor) * 0.5, catch_view)
-	var step_view := smoothstep(2.95, 3.30, elapsed) * (1.0 - smoothstep(3.55, 3.95, elapsed))
-	if step_view > 0.0:
-		side = side.lerp(Vector3(0.8, 1.5, 1.6) * size_factor, step_view)
-		focus = focus.lerp(_trail.mini_point(-60, 0, 25), step_view * 0.60)
-	# Track the torso when the feet arc above the head.
-	if elapsed > 3.55 and elapsed < FALL_END:
-		var follow := smoothstep(3.55, 3.95, elapsed) * (1.0 - smoothstep(4.9, FALL_END, elapsed))
-		focus = focus.lerp(pos + _runner.global_basis.y * 0.5, follow)
-	if elapsed >= FALL_END:
-		var reverse := 1.0 - smoothstep(7.7, 8.3, elapsed)
-		side = Vector3(1.8, 1.05, 2.8).lerp(Vector3(1.8, 1.5, 2.8), reverse)
-		focus = (pos + Vector3.UP * 0.62).lerp(pos + Vector3(-3.0, 1.5, 0), reverse)
-		fov = lerpf(58.0, 68.0, reverse)
-		var map_view := smoothstep(7.9, 8.5, elapsed) * (1.0 - smoothstep(9.7, 10.4, elapsed))
-		var forward := -_runner.global_basis.z.normalized()
-		var right := _runner.global_basis.x.normalized()
-		side = side.lerp(-forward * 0.15 + right * 1.15 + Vector3.UP * 1.25, map_view)
-		focus = focus.lerp(pos + Vector3.UP * 0.63 + forward * 0.12, map_view)
-		fov = lerpf(fov, 45.0, map_view)
-	camera.global_position = pos + side
-	camera.look_at(focus, Vector3.UP)
-	camera.near = 0.045
-	camera.fov = fov
-	camera.make_current()
+	var focus := FALL_LENS.view(self,camera)
+	_wisp.frame(self,camera,focus)
 
 
 func _play(cue: String, pos: Vector3) -> void:

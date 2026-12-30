@@ -56,6 +56,9 @@ var _menu_root: Control
 var _pause_backdrop: TextureRect
 var _pause_backdrop_scrim: ColorRect
 var _journal: Journal
+## An optional area-specific book binding. Default menus keep their own
+## shortcuts, pause policy, panels and exit route.
+var story_book: Node
 var _expression_picker: EmojiPicker
 var _console_session: Node
 var _console_hud: Control
@@ -498,6 +501,8 @@ func _capture_pause_backdrop(capture_generation: int) -> void:
 		var viewport := get_viewport()
 		var image := viewport.get_texture().get_image()
 		if image != null and not image.is_empty():
+			if is_instance_valid(story_book):
+				story_book.keep_preview(image)
 			var snapshot := ImageTexture.create_from_image(_make_bokeh_blurred_snapshot(image))
 			_pause_backdrop.texture = snapshot
 			_pause_backdrop_scrim.hide()
@@ -946,6 +951,10 @@ func set_menu_open(open_menu: bool) -> void:
 	var tree := get_tree()
 	if tree == null:
 		return
+	if open_menu and is_instance_valid(story_book):
+		if not story_book.can_open():
+			return
+		story_book.before_open()
 	_reset_touches()
 	menu_open = open_menu
 	if chibi_input != null:
@@ -963,6 +972,8 @@ func set_menu_open(open_menu: bool) -> void:
 			_quit_policy_tree = tree
 		tree.quit_on_go_back = false
 		_prepare_journal()
+		if is_instance_valid(story_book):
+			story_book.opened(_journal)
 		_pause_focus_after_capture = DisplayServer.get_name() != "headless"
 		_start_pause_capture()
 	else:
@@ -974,6 +985,8 @@ func set_menu_open(open_menu: bool) -> void:
 		_restore_quit_on_back_if_idle()
 		tree.paused = _previously_paused
 		_menu_owner_tree = null
+		if is_instance_valid(story_book):
+			story_book.closed()
 	if _placement_menu_state.is_valid():
 		_placement_menu_state.call(menu_open)
 
@@ -1003,6 +1016,9 @@ func _restore_quit_on_back() -> void:
 
 func _quit_to_main_menu() -> void:
 	if not menu_open or not is_inside_tree():
+		return
+	if is_instance_valid(story_book):
+		story_book.confirm_exit()
 		return
 	if not pause_atlas_return_destination.is_empty():
 		return_to_atlas(pause_atlas_return_destination)
@@ -1188,6 +1204,8 @@ func _set_caption(circle: Circle, caption: String, symbol: String) -> void:
 
 
 func _handle_menu_back() -> void:
+	if menu_open and is_instance_valid(story_book) and story_book.back():
+		return
 	if menu_open and _journal.close_guide():
 		return
 	set_menu_open(not menu_open)
@@ -1345,6 +1363,10 @@ func _on_console_submitted(line: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(story_book) and not menu_open and not _console_open and event is InputEventKey:
+		var editor := get_viewport().gui_get_focus_owner()
+		if editor is LineEdit or editor is TextEdit:
+			return
 	if _console_only:
 		if _world_modal:
 			return
@@ -1383,7 +1405,7 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch or event is InputEventScreenDrag:
 			_journal_pointer.forward(get_viewport(), event)
 		return
-	if _gameplay_input_suppressed:
+	if _gameplay_input_suppressed and not (menu_open and is_instance_valid(story_book)):
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and not menu_open and not get_tree().paused:

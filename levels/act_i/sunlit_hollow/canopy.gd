@@ -122,6 +122,7 @@ func build(host) -> void:
 	for k in 3:
 		if _fronds[k].is_empty():continue
 		var source:Mesh=_spray(k) if k!=2 else _flowers()
+		if k!=2:source.set_meta(&"cluster",false)
 		var poses:Array=_fronds[k]
 		var mm:=MultiMesh.new()
 		mm.mesh=source

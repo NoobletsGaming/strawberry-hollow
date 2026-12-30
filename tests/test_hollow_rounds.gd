@@ -155,6 +155,12 @@ func _approach_bed() -> bool:
 	for point in [Vector2(27.0,39.62),Vector2(27.0,41.63),Vector2(26.61,42.4)]:
 		if not await _to(point.x,point.y):
 			return false
+	if not route.day.awake:
+		for i in 200:
+			if route.day.armed:
+				break
+			scene.advance(0.05)
+		_check(route.council.acting.goodnight_done, "Pip stays until goodnight before offering sleep")
 	return _check(route.day.armed and route.day.cutaway >= 0.98 and scene.sequence_camera.current,
 			"A bedside choice in the open room")
 

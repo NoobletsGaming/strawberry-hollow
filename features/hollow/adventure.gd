@@ -9,12 +9,15 @@ const SOUND := preload("res://features/hollow/clearing_sounds.gd")
 const LIGHT := preload("res://features/hollow/clearing_light.gd")
 const TRAIL := preload("res://features/hollow/trail/story.gd")
 const GARDEN := preload("res://features/hollow/trail/garden.gd")
-const TEND := 3.4
+const TEND := 12.0
 const TAKE := 1.25
 const GIVE_BACK := 2.2
-const TOUCH := 0.18
-const REFILL := 0.46
+const TOUCH := WEB.TOUCH
+const REFILL := WEB.REFILL
 
+const VOICES := preload("res://features/hollow/trail/conversation.gd")
+var talk: VOICES
+var attending: SkeletonModifier3D
 var opening: Node
 var meeting: Node
 var web
@@ -53,6 +56,15 @@ func setup(owner_scene: Node, performers: Node) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	opening = owner_scene
 	meeting = performers
+	# A bank may be staging plants before it has a performer.
+	var rig: Skeleton3D = opening.player_skeleton() if opening.has_method(&"player_skeleton") else null
+	if is_instance_valid(rig):
+		attending = preload("res://features/hollow/trail/attention.gd").new()
+		attending.bind(self,rig)
+	if DisplayServer.get_name() != "headless":
+		var lens := preload("res://features/hollow/art/clover_lens.gd").new()
+		add_child(lens)
+		lens.setup(self)
 	if OS.has_feature("mobile") or "--mobile-menu" in OS.get_cmdline_user_args():
 		_mode = &"touch"
 
@@ -85,14 +97,13 @@ func _process(delta: float) -> void:
 func begin() -> void:
 	if phase != &"idle" or meeting.phase != &"clearing":
 		return
+	talk = VOICES.new()
+	add_child(talk)
 	_wide = opening.sequence_camera.global_transform
 	var eye: Vector3 = meeting._seat + Vector3(0.80, 0.60, 2.04)
 	var aim: Vector3 = meeting._seat + Vector3(0.57, 0.48, 0.0)
 	_near = Transform3D(Basis.IDENTITY.looking_at(aim - eye, Vector3.UP), eye)
-	light = LIGHT.new()
-	light.name = "UnderClover"
-	add_child(light)
-	light.setup(meeting)
+	light = meeting.hand_over_light(self)
 	web = WEB.new()
 	web.name = "Silk"
 	add_child(web)
@@ -144,6 +155,8 @@ func pose_chibi(rig: Skeleton3D) -> void:
 func advance(delta: float) -> void:
 	if phase == &"idle" or delta <= 0.0 or opening._is_paused():
 		return
+	talk.advance(delta)
+	if attending: attending.advance(delta)
 	if is_instance_valid(route):
 		route.advance(delta)
 		return
@@ -164,6 +177,14 @@ func advance(delta: float) -> void:
 			shade = 1.0 - smoothstep(0.0, 0.95, since)
 			if prior < 1.33 and since >= 1.33:
 				sound.play(&"dew", 0.92, -22.0)
+				talk.say("Pip", "We put them here. Then she moves them.", 3.20, false, &"thoughtful")
+			if prior < 4.70 and since >= 4.70:
+				sound.play(&"question", 1.05, -19.0)
+				talk.say("Pip", "Do you want to... Oh! I\u2019m Pip.", 2.63)
+			if prior < 7.43 and since >= 7.43:
+				talk.say("Chibi", "I\u2019m Chibi.", 1.99)
+			if prior < 9.54 and since >= 9.54:
+				talk.say("Pip", "Your turn, Chibi?", 2.36, false, &"surprised")
 		&"take":
 			approach = smoothstep(0.43, TAKE, since)
 			if prior < 0.39 and since >= 0.39:
@@ -184,8 +205,12 @@ func advance(delta: float) -> void:
 				choices.say("Pip hums softly.")
 			shade = smoothstep(1.72, GIVE_BACK, since)
 	var camera: Camera3D = opening.sequence_camera
-	var offer_push := smoothstep(1.73, 3.39, since) if phase == &"tending" else 1.0
-	var two_shot := _wide.interpolate_with(_near, offer_push)
+	# Begin on the same side of the silk where Pip moved the pearl.
+	# Follow her as she comes across. Let the two speakers settle before
+	# the player chooses whether to take the dipper.
+	var offer_push := smoothstep(1.95, 3.82, since) if phase == &"tending" else 1.0
+	var demonstration: Transform3D = web.camera_pose().translated_local(Vector3(0.04,0.06,0.37))
+	var two_shot := demonstration.interpolate_with(_near, offer_push)
 	camera.global_transform = two_shot.interpolate_with(web.camera_pose(), approach)
 	camera.fov = 38.0
 	if not camera.current:
@@ -378,10 +403,7 @@ func _input(event: InputEvent) -> void:
 				else:
 					_act(hit)
 	elif down and not already:
-		if key == "atlas":
-			opening.return_to_atlas()
-		else:
-			_act(StringName(key))
+		_act(StringName(key))
 
 func _key_name(code: int) -> String:
 	match code:
@@ -392,7 +414,6 @@ func _key_name(code: int) -> String:
 		KEY_RIGHT, KEY_D: return "right"
 		KEY_UP, KEY_W: return "up"
 		KEY_DOWN, KEY_S: return "down"
-		KEY_ESCAPE: return "atlas"
 	return ""
 
 func _pad_name(code: int) -> String:
@@ -459,6 +480,12 @@ func _release_clearing() -> void:
 	light = null
 
 func reset() -> void:
+	if attending: attending.reset()
+	if is_instance_valid(talk):
+		talk.hush()
+		remove_child(talk)
+		talk.queue_free()
+		talk = null
 	if is_instance_valid(_workroom):
 		_workroom.free()
 		_workroom = null

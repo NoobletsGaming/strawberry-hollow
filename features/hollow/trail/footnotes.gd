@@ -70,7 +70,6 @@ func _help(delta: float, trail: Node) -> String:
 	var d: float = path.distance_along
 	var high: float = path.local_feet.y
 	var jump := "A" if _mode == &"pad" else "Jump" if _mode == &"touch" else "Space"
-	var grip := "LB" if _mode == &"pad" else "Grip" if _mode == &"touch" else "Left Shift"
 	if _retry_time > 0.0 and high < 1.4:
 		if _mode == &"touch":
 			return "Follow the moss up the right bank"
@@ -92,7 +91,7 @@ func _help(delta: float, trail: Node) -> String:
 			if path.stations.grip_armed:
 				return jump + " at the golden leaves"
 			if _water < 8.0 or fposmod(_water, 12.0) < 4.0:
-				return "Tap " + grip + "   ·   " + jump + " at the edge"
+				return "Jump from the golden leaves" if _mode == &"touch" else jump + "   \u00b7   Jump from the golden leaves"
 	return ""
 
 func _paint() -> void:

@@ -48,6 +48,8 @@ func _run() -> void:
 	scene.call("request_enter")
 	_step(scene, 1.5)
 	scene.call("request_enter")
+	scene.call("set_player_position", Vector3(0, -0.45, 3.5))
+	scene.call("request_photo_join")
 	_step(scene, 20.0)
 	_check(_phase(scene) == &"inside", "Doorway hands control to the runner")
 	if _phase(scene) != &"inside":
@@ -81,10 +83,12 @@ func _run() -> void:
 		_check(bool(home.get("return_called")), "Lunch call follows the discovery")
 		var reverse: Array = UPSTAIRS.duplicate()
 		reverse.reverse()
-		# Continue down the stairs to the dining trigger.
-		reverse.append(Vector3(2.55, 0, -4.95))
+		# Continue down the stairs to the dining chair.
+		reverse.append(Vector3(3.56, 0, -4.23))
 		var returned := await _walk(scene, runner, reverse, true)
-		_check(returned and _phase(scene) == &"lunch", "Returning downstairs starts lunch")
+		if returned:
+			scene.call("request_interaction", &"lunch")
+		_check(returned and _phase(scene) == &"lunch", "Returning downstairs can start lunch")
 		if _phase(scene) == &"lunch":
 			var lunch: Node = scene.get_node_or_null("Lunch")
 			if lunch != null:
@@ -126,11 +130,14 @@ func _run() -> void:
 	scene.call("request_enter")
 	_step(scene, 1.5)
 	scene.call("request_enter")
+	scene.call("set_player_position", Vector3(0, -0.45, 3.5))
+	scene.call("request_photo_join")
 	_step(scene, 20.0)
 	_check(_phase(scene) == &"inside" and not bool(home.get("revealed"))
 		and not bool(home.get("window_seen")) and int(home.get("box_open_count")) == 0,
 		"Replay resets discovery and optional observation")
 	scene.call("set_player_position", WINDOW + Vector3.UP * 0.1)
+	scene.call("request_interaction", &"look_window")
 	player = scene.get("adaptive_actor").get("player")
 	player.orient_camera_to(Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3.ZERO))
 	player.look_by(Vector2(0, -40))
@@ -143,7 +150,8 @@ func _run() -> void:
 	_step(scene, 6.0)
 	_check(bool(home.get("revealed")) and int(home.get("box_open_count")) == 1,
 		"Window detour can also open the box once")
-	scene.call("set_player_position", Vector3(3, 0.1, -1))
+	scene.call("set_player_position", Vector3(3.56, 0.1, -4.23))
+	scene.call("request_interaction", &"lunch")
 	_step(scene, 0.2)
 	_check(_phase(scene) == &"lunch", "Detour reaches lunch")
 	_step(scene, 35.0)

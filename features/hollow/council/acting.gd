@@ -33,6 +33,9 @@ var _travel := Vector3.ZERO
 var _turn_from := 0.0
 var _turn_time := -1.0
 var _facing := false
+var goodnight_done := false
+var _guest_phase := 0
+var _guest_time := 0.0
 
 
 func setup(route: Node, company: Node) -> void:
@@ -130,7 +133,7 @@ func advance(delta: float, beat: StringName, elapsed: float) -> void:
 	var palm := 0.0
 	var trust := 0.0
 	_speech = 0.0
-	var walking := beat in [&"wait", &"follow"]
+	var walking := beat in [&"wait", &"follow", &"return_wait"]
 	if not walking:
 		_turn_to_council(delta)
 	match beat:
@@ -218,6 +221,22 @@ func advance(delta: float, beat: StringName, elapsed: float) -> void:
 					nod = _beat(t, 1.61, 2.03, 2.70) * 0.22
 					focus = elder.lerp(child, _beat(t, 1.41, 2.51, 4.11))
 					gaze = elder.lerp(_pip.position + Vector3.UP * 0.64, _beat(t, 1.79, 2.58, 4.24))
+				&"return_gather", &"verdict", &"host":
+					# Pip remains beside the elders through the whole discussion.
+					# She catches Chibi's eye once, then waits for the answer.
+					destination = AT_COUNCIL + Vector3.UP * (0.016 * sin(_clock * 2.8))
+					land = 1.0
+					focus = elder
+					gaze = elder.lerp(child, _beat(t, 0.12, 0.69, 1.44))
+					emotion = "worried"
+					if beat == &"verdict":
+						trust = smoothstep(1.64, 2.43, t)
+						tip = -0.12 * _beat(t, 1.78, 2.45, 3.74)
+						emotion = "relieved" if t > 2.05 else "worried"
+					elif beat == &"host":
+						trust = 1.0
+						gaze = elder.lerp(_eyes(_company.host), smoothstep(0.43, 1.40, t))
+						emotion = "relieved"
 				&"errand", &"offer":
 					focus = builder
 					gaze = builder
@@ -228,24 +247,19 @@ func advance(delta: float, beat: StringName, elapsed: float) -> void:
 					else:
 						tip = 0.065 * sin(1.78 * t)
 						focus = builder.lerp(child, _beat(fposmod(t, 6.90), 1.80, 2.95, 4.40))
-				&"wait", &"follow":
+				&"wait", &"follow", &"return_wait":
 					land = 0.0
 					focus = builder if beat == &"follow" else child
-					destination = feet + Vector3(-0.78, 0.48, -0.36)
-					if beat == &"follow" and t > 1.45:
-						# A last wave, then Pip flies back to the workroom.
-						var leave := smoothstep(1.45, 3.35, t)
-						destination = destination.lerp(Vector3(-1.83, 2.62, -33.10), leave)
-						destination.y += 0.81 * sin(leave * PI)
-						focus = child if t < 4.44 else elder
-						gesture = _beat(t, 1.42, 2.02, 3.76)
-					destination.y += 0.06 * sin(2.85 * _clock)
+					destination = AT_COUNCIL
 					var day = _guide.route.day
-					if beat == &"follow" and is_instance_valid(day) and day.beat != &"idle":
-						var flight: Dictionary = day.visit(feet)
-						destination = flight.point
-						focus = flight.look
-						gesture = flight.wave
+					if beat == &"follow" and is_instance_valid(day) and day.beat in [&"home", &"reveal"]:
+						var visit := _guest_visit(delta, feet, child, day.beat)
+						destination = visit.point
+						focus = visit.look
+						gesture = visit.wave
+						_speech = visit.speech
+						land = visit.land
+					destination.y += 0.044 * sin(2.85 * _clock) * (1.0 - land)
 					destination = _pip.position.lerp(destination, 1.0 - exp(-5.4 * delta))
 	var smooth := 1.0 - exp(-9.0 * delta)
 	_focus = _focus.lerp(focus, smooth)
@@ -280,6 +294,68 @@ func advance(delta: float, beat: StringName, elapsed: float) -> void:
 		_emotion = emotion
 		_presenter.set_tuft_attention_target(_pip if beat == &"stand" else _company.elder)
 	_free = walking
+
+
+func _guest_visit(dt: float, feet: Vector3, child: Vector3, stage: StringName) -> Dictionary:
+	# Pip visits after Nell has shown the room. She passes through the open
+	# doorway, says goodnight, then flies out before Chibi looks at the photo.
+	var door := Vector3(27.0, 3.17, -39.64)
+	var room := Vector3(27.83, 3.18, -41.62)
+	var home := AT_COUNCIL
+	if stage == &"home" and _guest_phase == 0 and feet.x > 22.6 and feet.z < -29.5:
+		_guest_phase = 1
+		_guest_time = 0.0
+	_guest_time += dt
+	var point := home
+	var look := child
+	var wave := 0.0
+	var speech := 0.0
+	var land := 0.0
+	match _guest_phase:
+		1:
+			var u := smoothstep(0.0, 2.7, _guest_time)
+			point = home.lerp(door, u) + Vector3.UP * 2.11 * sin(PI * u)
+			look = door.lerp(child, u)
+			if _guest_time >= 2.7:
+				_guest_phase = 2
+				_guest_time = 0.0
+		2:
+			var u := smoothstep(0.0, 0.95, _guest_time)
+			point = door.lerp(room, u) + Vector3.UP * 0.14 * sin(PI * u)
+			wave = 0.65 * sin(PI * u)
+			if _guest_time >= 0.95:
+				_guest_phase = 3
+				_guest_time = 0.0
+		3:
+			point = room
+			if feet.z < -40.11 and absf(feet.x - 27.0) < 1.35:
+				_guest_phase = 4
+				_guest_time = 0.0
+				_guide.route.story.talk.say("Pip", "Goodnight. I’ll come and get you in the morning.", 3.02)
+				_guide.route.voice.play(&"answer", 1.02, -20.0)
+		4:
+			point = room
+			wave = 0.80 * _beat(_guest_time, 0.05, 0.65, 1.75)
+			speech = _beat(_guest_time, 0.12, 0.57, 1.67)
+			if _guest_time >= 1.85:
+				_guest_phase = 5
+				_guest_time = 0.0
+		5:
+			var u := smoothstep(0.0, 1.18, _guest_time)
+			point = room.lerp(door, u)
+			wave = 0.48 * (1.0 - u)
+			if _guest_time >= 1.18:
+				goodnight_done = true
+				_guest_phase = 6
+				_guest_time = 0.0
+		6:
+			var u := smoothstep(0.0, 2.6, _guest_time)
+			point = door.lerp(home, u) + Vector3.UP * 2.11 * sin(PI * u)
+			if _guest_time >= 2.6:
+				_guest_phase = 7
+		_:
+			point = home
+	return {"point": point, "look": look, "wave": wave, "speech": speech, "land": land}
 
 
 func _pip_pose(delta: float, feet: Vector3) -> void:

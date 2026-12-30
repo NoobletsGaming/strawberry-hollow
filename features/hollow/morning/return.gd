@@ -6,7 +6,7 @@ const LUNCH := preload("res://features/act_opening/lunch.gd")
 static func resume(opening: Node, record: Dictionary) -> void:
 	# The ride has not been instantiated. Reuse the handoff to the existing
 	# stage and body, then put back the clothes and Mum's ink drawing.
-	opening._on_ride_finished()
+	opening._on_ride_finished(true)
 	opening._parked_car_collision.set_deferred("disabled", true)
 	opening._restart.hide()
 	opening._disable_runner()
@@ -25,9 +25,7 @@ static func resume(opening: Node, record: Dictionary) -> void:
 	opening._brochure.reparent(opening, false)
 	paper.queue_free()
 	opening._start_bank()
-	opening.bank.phase = &"free"
-	opening.bank.control_restored = true
-	opening.bank._flash.hide()
+	opening.bank.release_fall()
 	if is_instance_valid(opening.bank._fly):
 		opening.bank._fly.hide()
 	opening.runner.scale = Vector3.ONE

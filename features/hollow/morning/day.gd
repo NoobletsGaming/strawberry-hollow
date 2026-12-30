@@ -2,6 +2,8 @@ extends Node3D
 ## Pick up the thread after the first piece of shared work. The path is
 ## continuous and sleep is an invitation. Only a waking starts world time.
 const COTTAGE := preload("res://features/hollow/home/cottage.gd")
+const WINDOW_VIEW := preload("res://features/hollow/home/window_view.gd")
+const WEATHER := preload("res://features/hollow/morning/canopy_weather.gd")
 const LIGHT := preload("res://features/hollow/morning/lamplight.gd")
 const BED := preload("res://features/hollow/morning/bedtime.gd")
 const CAMERA := preload("res://features/hollow/morning/doorway.gd")
@@ -16,10 +18,15 @@ signal woke
 var route: Node
 var opening: Node
 var house: COTTAGE
+var window_view := WINDOW_VIEW.new()
 var reply: CARD
 var light: LIGHT
 var lens: CAMERA
 var garden: GLADE
+var glen: Node3D
+var immersion: Node3D
+var loom: Node3D
+var _free_hands := false
 var rounds: Node3D
 var maker: Node3D
 var notebook: NOTES
@@ -57,7 +64,21 @@ func _notification(event: int) -> void:
 			_in_background = true
 		NOTIFICATION_APPLICATION_RESUMED:
 			_in_background = false
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			# The last idle frame can run after the final physics tick.
+			# Retire only this morning's level. Normal saves still run.
+			if _solo and awake and beat == &"morning" and is_inside_tree() and is_instance_valid(opening) \
+					and get_tree().auto_accept_quit and get_tree().current_scene == opening \
+					and opening.trip._owns_slot():
+				_set_time(false)
+			return
 		NOTIFICATION_WM_GO_BACK_REQUEST:
+			if is_instance_valid(loom) and loom.active():
+				loom.interrupt()
+				return
+			if is_instance_valid(window_view) and window_view.active:
+				window_view.close()
+				return
 			if is_instance_valid(desk) and desk.phase != &"":
 				desk.interrupted()
 				return
@@ -69,6 +90,10 @@ func _notification(event: int) -> void:
 			return
 	away = _no_focus or _in_background
 	if away:
+		if is_instance_valid(loom):
+			loom.interrupt()
+		if is_instance_valid(window_view):
+			window_view.close()
 		if is_instance_valid(desk):
 			desk.interrupted()
 		if notebook:
@@ -80,6 +105,7 @@ func _notification(event: int) -> void:
 func setup(journey: Node) -> void:
 	route = journey
 	opening = route.opening
+	add_child(window_view)
 	_clock = get_node_or_null("/root/WorldClock")
 	_solo = opening.trip.enabled
 	reply = CARD.new()
@@ -91,6 +117,12 @@ func setup(journey: Node) -> void:
 	add_child(lens)
 	lens.setup(self)
 	route.moss.changed.connect(_changed)
+	route.council.promised.connect(_promised)
+
+func _promised() -> void:
+	if beat == &"trail":
+		route.traversal.open_bend()
+		_commit(&"promise")
 
 func _changed() -> void:
 	var state: StringName = route.moss.beat
@@ -104,9 +136,9 @@ func _changed() -> void:
 func _prepare() -> void:
 	if house != null:
 		return
-	# The village stays behind the turn until the last stitch. No earlier
-	# camera, including a reversed spring arm, can show this home.
-	route.traversal.open_bend()
+	# Build at dusk. Nell opens the way after the council meets again.
+	if route.council.returned:
+		route.traversal.open_bend()
 	light = LIGHT.new()
 	add_child(light)
 	light.setup(opening)
@@ -115,6 +147,16 @@ func _prepare() -> void:
 	house.position = DOOR
 	add_child(house)
 	house.setup()
+	if not _garden_problem and not loom:
+		var work := preload("res://features/hollow/workshop/lesson.gd").new()
+		work.name = "HazelLoom"
+		add_child(work)
+		if work.setup(self):
+			loom = work
+		else:
+			work.queue_free()
+			_garden_problem = true
+	bed.prepare_photo(self, _solo and opening.trip.read().get("stage") == "morning")
 	opening.adaptive_actor.player.camera_arm.add_excluded_object(house.walls.get_rid())
 
 func _commit(stage: StringName) -> void:
@@ -136,7 +178,16 @@ func _hour() -> float:
 		return _clock.time_of_day
 	return fposmod(_practice_minutes / 60.0, 24.0)
 
+func weather() -> Dictionary:
+	# Reflect the real day even when the clock jumps to supper or morning.
+	# The scripted dream and a view through the bedroom window stay dry.
+	var minutes:float = _clock.world_minutes if _solo and is_instance_valid(_clock) else _practice_minutes
+	var outside:=awake and beat==&"morning" and not away and cutaway<.01 and not window_view.active
+	return WEATHER.read(minutes if awake else 0.,outside)
+
 func _at_pillow() -> bool:
+	if not awake and not route.council.acting.goodnight_done:
+		return false
 	if maker and maker.phase != &"":
 		return false
 	if garden and garden.tending and garden.tending.phase != &"":
@@ -201,6 +252,9 @@ func _answer(yes: bool) -> void:
 		return
 	armed = false
 	reply.clear()
+	if window_view.active:
+		window_view.close()
+		return
 	if _wait != &"":
 		if not yes:
 			return
@@ -218,8 +272,14 @@ func _answer(yes: bool) -> void:
 		if yes:
 			_meadow()
 		return
+	if is_instance_valid(loom) and loom.handles():
+		loom.answer(yes)
+		return
 	if is_instance_valid(desk) and desk.phase != &"":
 		desk.answer(yes)
+		return
+	if yes and not _at_pillow() and window_view.available(self):
+		window_view.begin(self)
 		return
 	if beat not in [&"home", &"morning"] or not _at_pillow():
 		return
@@ -243,6 +303,10 @@ func restore(record: Dictionary) -> void:
 		&"rest":
 			beat = &"trail"
 			elapsed = 5.3
+		&"promise":
+			beat = &"trail"
+			elapsed = 0.15
+			route.traversal.at_mark(Vector3(1.88,2.24,-32.75))
 		&"home":
 			beat = &"home"
 			route.traversal.at_mark(Vector3(26.94,2.24,-37.33),0.0)
@@ -257,8 +321,8 @@ func restore(record: Dictionary) -> void:
 			_meadow(true)
 	elapsed = 9.1 if beat != &"trail" else elapsed
 	light.enter(&"quiet")
-	var sun := light.set_hour(_hour() if awake else 18.96,cutaway)
-	house.advance(0.0,cutaway,sun)
+	var sun := light.set_hour(_hour() if awake else 18.96,cutaway,weather())
+	house.advance(0.0,cutaway,sun,_sky())
 	lens.frame(0.0,route.traversal.local_feet)
 
 func _meadow(restored := false) -> void:
@@ -278,6 +342,25 @@ func _meadow(restored := false) -> void:
 			return
 		garden = ready
 	_neighbours(restored)
+	if not _garden_problem:
+		if glen:
+			glen.after_sleep()
+		else:
+			var nook := preload("res://features/hollow/glen/glen.gd").new()
+			add_child(nook)
+			if nook.setup(self):
+				glen = nook
+				if is_instance_valid(route.garden.hills) and route.garden.hills.ready_to_show:
+					glen.use_shared_sky(true)
+			else:
+				nook.queue_free()
+	if not _garden_problem:
+		if immersion:
+			immersion.after_sleep()
+		else:
+			immersion = preload("res://features/hollow/immersion/immersion.gd").new()
+			add_child(immersion)
+			immersion.setup(self)
 	if not _garden_problem and not notebook:
 		notebook = NOTES.new()
 		_bind_book()
@@ -381,19 +464,33 @@ func _sky() -> float:
 	return _hour()
 
 func _dialogue(delta: float, feet: Vector3) -> void:
+	if window_view.active:
+		reply.ask(delta,&"window_back","","Look away",window_view.line)
+		armed = reply.armed
+		return
 	var one := ""
 	var two := ""
 	var line := ""
 	var t := elapsed
 	match beat:
 		&"trail":
-			if feet.x < 20.8 and (t > 5.95 and t < 11.32 or t > 20.0 and fposmod(t,22.0) < 4.6):
-				line = "Briar   ·   Pip’s just round that bend."
+			match route.council.return_phase:
+				&"leave":
+					if t > 1.9 and t < 6.50:
+						line = "Briar   \u00b7   Walk back to the Tree with me?"
+				&"gather_wait":
+					if fposmod(t,16.0) < 4.0 and feet.x > 3.2:
+						line = "I should go back past the moss. Pip is waiting at the Tree."
+				&"done":
+					if feet.x > 4.85 and feet.x < 20.8 and fposmod(t,20.0) < 4.15 \
+							and (not is_instance_valid(route.moss) or route.moss._visit < 0.0) \
+							and (not is_instance_valid(route.council.commons) or route.council.commons.phase == &""):
+						line = "Nell   \u00b7   Past the little nest, then round the bend."
 		&"reveal":
-			if t > 3.01 and t < 4.55:
-				line = "Chibi   ·   For me?"
-			elif t > 4.72:
-				line = "Pip   ·   Two loops and a tuck."
+			if t > 0.48 and t < 3.68:
+				line = "Nell   \u00b7   Here we are. The guest room is yours."
+			elif t > 4.02 and t < 6.19:
+				line = "Chibi   \u00b7   All of it?"
 		&"home", &"morning":
 			if not _at_pillow():
 				if house.to_local(opening.runner.global_position).distance_to(house.bedside.position) > 1.42:
@@ -401,6 +498,9 @@ func _dialogue(delta: float, feet: Vector3) -> void:
 			elif not _later:
 				one = "Sleep till dawn"
 				two = "Stay up"
+			if one == "" and window_view.available(self):
+				one = "Look out"
+				line = "The little grove beyond the window."
 			if notebook and beat == &"morning":
 				line = notebook.bedside_line()
 			if _defer_time > 0.0:
@@ -409,13 +509,13 @@ func _dialogue(delta: float, feet: Vector3) -> void:
 			elif route.story._saved_cc and beat == &"morning" and t > 0.39 and t < 3.83:
 				line = "Three notes outside the window."
 		&"down":
-			if route.story._saved_cc and t > 2.69:
+			if route.story._saved_cc and bed.sleep_time(t) > 2.46 and bed.sleep_time(t) < 4.44:
 				line = "A small sigh. The quilt rustles."
 		&"up":
 			if route.story._saved_cc and t > 0.48:
 				line = "Two familiar notes. A third, higher one."
 	reply.ask(delta,beat,one,two,line)
-	armed = reply.armed and one != ""
+	armed = reply.armed and (one != "" or two != "")
 
 func advance(delta: float) -> void:
 	if _wait != &"":
@@ -428,10 +528,16 @@ func advance(delta: float) -> void:
 	elapsed += delta
 	_at_rest += delta
 	var feet: Vector3 = route.traversal.local_feet
-	if beat == &"trail" and feet.x >= 24.26 and route.traversal.grounded:
-		_enter(&"reveal")
-	if DURATIONS.has(beat) and elapsed + 0.00001 >= float(DURATIONS[beat]):
-		var carry := maxf(0.0,elapsed - float(DURATIONS[beat]))
+	if beat == &"trail" and route.council.returned:
+		if not route.traversal.bend_open:
+			route.traversal.open_bend()
+		if feet.x >= 24.26 and route.traversal.grounded:
+			_enter(&"reveal")
+	var duration := float(DURATIONS.get(beat,0.0))
+	if beat == &"down":
+		duration += bed._look_time
+	if duration > 0.0 and elapsed + 0.00001 >= duration:
+		var carry := maxf(0.0,elapsed - duration)
 		_next()
 		if _wait != &"":
 			return
@@ -442,10 +548,16 @@ func advance(delta: float) -> void:
 		route.moss.reply.clear()
 	if beat in [&"down",&"dream",&"up"]:
 		bed.act(delta, beat, elapsed)
-	var sun := light.set_hour(_sky(),cutaway)
+	var hour := _sky()
+	var sky:=weather()
+	if is_instance_valid(route.garden.hills): route.garden.hills.set_hour(hour,sky)
+	if is_instance_valid(route.garden._terraces): route.garden._terraces.set_breeze(sky.breeze)
+	if is_instance_valid(route.garden._oak): route.garden._oak.set_hour(hour)
+	var sun := light.set_hour(hour,cutaway,sky)
 	light.play(elapsed)
 	lens.frame(delta,feet)
-	house.advance(delta,cutaway,sun)
+	house.advance(delta,cutaway,sun,_sky())
+	window_view.advance(delta)
 	if _garden_problem and beat == &"morning":
 		reply.ask(delta,&"garden_retry","Try again","","Couldn’t open this garden safely.")
 		armed = reply.armed
@@ -456,8 +568,17 @@ func advance(delta: float) -> void:
 		if not notebook._active and notebook._day == self and not away and garden.sim._owns():
 			_bind_book()
 		notebook.advance(delta)
-	if not desk or not desk.ask(delta):
-		_dialogue(delta,feet)
+	# The window and the paper on the desk share a small area of floor.
+	# A paper offer has no committed work. Let the window take priority
+	# when Chibi steps up to it, while preserving a print in progress.
+	if is_instance_valid(desk) and desk.phase == &"offer" and beat in [&"home", &"morning"] \
+			and WINDOW_VIEW.near(house.to_local(opening.runner.global_position)):
+		desk.interrupted()
+	if not loom or not loom.prompt(delta):
+		if window_view.active or window_view.available(self):
+			_dialogue(delta,feet)
+		elif not desk or not desk.ask(delta):
+			_dialogue(delta,feet)
 	if maker:
 		maker.advance(delta)
 	if garden:
@@ -466,9 +587,35 @@ func advance(delta: float) -> void:
 		rounds.advance(delta)
 	if desk:
 		desk.frame(delta)
+	if glen:
+		# Keep the same bag across the gate. A story action, lending
+		# someone a hand or going through the door needs the palms back.
+		var walking: bool = awake and beat == &"morning" and not away and cutaway <= .002 \
+			and not window_view.active and not opening._is_paused() and opening.gameplay_camera.current \
+			and opening.adaptive_actor.player._controls_enabled and not route.traversal._busy() \
+			and not garden.watching and not garden.hands.active and garden.tending.phase == &"" \
+			and (not maker or not maker.active) and (not rounds or not rounds.watching) \
+			and (not desk or desk.phase == &"") and route.moss._visit < 0.
+		if walking != _free_hands:
+			glen.set_wearable_window(walking)
+			_free_hands = walking
+		glen.advance(delta)
+	if immersion:
+		immersion.advance(delta)
 	chart.refresh()
 
 func reset() -> void:
+	_free_hands = false
+	if immersion:
+		immersion.reset()
+		immersion = null
+	if loom:
+		loom.reset()
+		loom = null
+	window_view.close()
+	if glen:
+		glen.reset()
+		glen = null
 	if desk:
 		desk.reset()
 		desk = null

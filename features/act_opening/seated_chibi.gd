@@ -17,8 +17,11 @@ var _face: HeroFaceScript
 var _face_values := Vector3(-1, -1, -1)
 var _sitting: Dictionary[int, Quaternion] = {}
 
+func face() -> HeroFaceScript:
+	return _face
 
-func setup(actor: Node3D, model: Node3D, rig: Skeleton3D) -> void:
+
+func setup(actor: Node3D, model: Node3D, rig: Skeleton3D, tuck_feet := false) -> void:
 	Outfit.hide_adventure_gear(model)
 	_face = HeroFaceScript.new()
 	_face.name = "HeroFace"
@@ -30,7 +33,11 @@ func setup(actor: Node3D, model: Node3D, rig: Skeleton3D) -> void:
 	_face_values = Vector3(-1, -1, -1)
 	if rig == null:
 		return
-	_cache_seated_pose(rig)
+	_cache_seated_pose(rig, tuck_feet)
+	# The travelling model has its native knitted socks and rolled cuffs. An
+	# extra solid oval would cover their texture and the shape of the toes.
+	if tuck_feet:
+		return
 	for side in ["_l", "_r"]:
 		var idx := rig.find_bone("foot" + side)
 		if idx < 0:
@@ -74,9 +81,28 @@ func pose(rig: Skeleton3D, seated: float = 1.0, lean: float = 0.0) -> void:
 		var bend := Quaternion(Vector3.RIGHT, deg_to_rad(6.0) * lean * seated)
 		rig.set_bone_pose_rotation(spine, _sitting[spine] * bend)
 
+## Tuck the socks up as Chibi clears the car's high sill. The knees retain
+## their current bend plane and each sole keeps its authored orientation.
+func lift_feet(rig: Skeleton3D, height: float) -> void:
+	if not rig or height <= 0.0:
+		return
+	var up := rig.global_basis.inverse() * Vector3.UP * height
+	for side: String in ["_l", "_r"]:
+		var thigh := rig.find_bone("thigh" + side)
+		var calf := rig.find_bone("calf" + side)
+		var foot := rig.find_bone("foot" + side)
+		if mini(thigh, mini(calf, foot)) < 0:
+			continue
+		var hip := rig.get_bone_global_pose(thigh)
+		var knee := rig.get_bone_global_pose(calf)
+		var ankle := rig.get_bone_global_pose(foot)
+		var pole := (knee.origin - hip.origin).normalized()
+		var leg := TwoBoneIK.solve_chain(hip, knee, ankle, ankle.origin + up, pole)
+		TwoBoneIK.apply_chain_to_skeleton(rig, thigh, calf, foot, leg, ankle.basis.orthonormalized(), true)
+
 
 ## Solve the lap and leg targets once in skeleton space, where Chibi faces +Z.
-func _cache_seated_pose(rig: Skeleton3D) -> void:
+func _cache_seated_pose(rig: Skeleton3D, tuck_feet := false) -> void:
 	_sitting.clear()
 	rig.reset_bone_poses()
 	for side in ["_l", "_r"]:
@@ -89,9 +115,15 @@ func _cache_seated_pose(rig: Skeleton3D) -> void:
 			var knee_pose := rig.get_bone_global_pose(calf)
 			var foot_pose := rig.get_bone_global_pose(foot)
 			var length := hip_pose.origin.distance_to(knee_pose.origin) + knee_pose.origin.distance_to(foot_pose.origin)
-			# Knees forward, with socked feet clear of the seat edge.
+			# At lunch the feet hang over the stool. In the car, Chibi tucks
+			# her uneven socks onto the cushion and lifts her knees a little.
 			var ankle := hip_pose.origin + Vector3(sign_x * 0.045, -0.56, 0.55) * length
-			var leg := TwoBoneIK.solve_chain(hip_pose, knee_pose, foot_pose, ankle, Vector3(sign_x * 0.07, 0, 1))
+			var pole := Vector3(sign_x * 0.07, 0, 1)
+			if tuck_feet:
+				ankle = hip_pose.origin + Vector3(sign_x * 0.08, 0.04 if side == "_l" else 0.08,
+					0.55 if side == "_l" else 0.47) * length
+				pole = Vector3(sign_x * 0.28, 0.72, 1.0)
+			var leg := TwoBoneIK.solve_chain(hip_pose, knee_pose, foot_pose, ankle, pole)
 			var sole_basis := rig.get_bone_global_rest(foot).basis.orthonormalized()
 			TwoBoneIK.apply_chain_to_skeleton(rig, thigh, calf, foot, leg, sole_basis, true)
 		var upper := rig.find_bone("upperarm" + side)
@@ -166,6 +198,62 @@ func reach(rig: Skeleton3D, hand: String, target: Vector3, weight: float = 1.0) 
 		rig.set_bone_pose_rotation(upper, previous_upper.slerp(rig.get_bone_pose_rotation(upper), amount))
 		rig.set_bone_pose_rotation(lower, previous_lower.slerp(rig.get_bone_pose_rotation(lower), amount))
 		rig.set_bone_pose_rotation(tip, previous_tip.slerp(rig.get_bone_pose_rotation(tip), amount))
+
+## Trace a point on the table with the index finger while the other fingers curl.
+func trace_index(rig: Skeleton3D, target: Vector3, weight: float) -> void:
+	if rig == null or weight <= 0.0:
+		return
+	var upper := rig.find_bone("upperarm_l")
+	var lower := rig.find_bone("lowerarm_l")
+	var hand := rig.find_bone("hand_l")
+	if mini(upper, mini(lower, hand)) < 0:
+		return
+	var before: Array[Quaternion] = [rig.get_bone_pose_rotation(upper),
+		rig.get_bone_pose_rotation(lower), rig.get_bone_pose_rotation(hand)]
+	var hand_pose := rig.get_bone_global_pose(hand)
+	var tip_offset := hand_pose.affine_inverse() * finger_tip_local(rig, "l", "index")
+	var shoulder := rig.get_bone_global_pose(upper).origin
+	var goal := rig.to_local(target)
+	var forward := goal - shoulder
+	forward.y = 0.0
+	if forward.length_squared() < 0.0001:
+		forward = Vector3.BACK
+	var palm := PosePreset.station_palm_offset(rig, &"hand_l")
+	var basis := (TwoBoneIK.basis_from_forward_up(forward, Vector3.DOWN) * palm.basis.inverse()).orthonormalized()
+	var wrist := goal - basis * tip_offset
+	_solve_arm(rig, upper, lower, hand, 1.0, wrist, basis)
+	var w := clampf(weight, 0.0, 1.0)
+	for i in 3:
+		var bone: int = [upper, lower, hand][i]
+		rig.set_bone_pose_rotation(bone, before[i].slerp(rig.get_bone_pose_rotation(bone), w))
+	var inward := (rig.get_bone_global_pose(hand) * palm).basis.y.normalized()
+	for digit: String in ["middle", "ring", "pinky", "thumb"]:
+		var joints := 2 if digit == "thumb" else 3
+		for joint in joints:
+			var joint_bone := rig.find_bone("hand_l_%s_%02d" % [digit, joint + 1])
+			var neighbor := rig.find_bone("hand_l_%s_%02d" % [digit,
+				joint + 2 if joint < joints - 1 else joint])
+			if mini(joint_bone, neighbor) < 0:
+				continue
+			var pose := rig.get_bone_global_pose(joint_bone)
+			var direction := (rig.get_bone_global_pose(neighbor).origin - pose.origin).normalized()
+			if joint == joints - 1:
+				direction = -direction
+			var axis := pose.basis.inverse() * direction.cross(inward).normalized()
+			if axis.length_squared() < 0.5:
+				continue
+			var angle: float = deg_to_rad(26.0 if digit == "thumb" else [42.0, 50.0, 30.0][joint]) * w
+			rig.set_bone_pose_rotation(joint_bone, (rig.get_bone_pose_rotation(joint_bone) * Quaternion(axis.normalized(), angle)).normalized())
+
+## The distal joint ends just inside the fingertip mesh.
+static func finger_tip_local(rig: Skeleton3D, side: String, digit: String) -> Vector3:
+	var last := rig.find_bone("hand_%s_%s_03" % [side, digit])
+	var previous := rig.find_bone("hand_%s_%s_02" % [side, digit])
+	if mini(last, previous) < 0:
+		return Vector3.ZERO
+	var tip := rig.get_bone_global_pose(last).origin
+	var before := rig.get_bone_global_pose(previous).origin
+	return tip + (tip - before).normalized() * 0.014
 
 
 func _solve_arm(rig: Skeleton3D, upper: int, lower: int, hand: int, sign_x: float,

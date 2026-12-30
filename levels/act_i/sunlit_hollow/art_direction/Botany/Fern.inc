@@ -1,7 +1,10 @@
+#include "res://features/hollow/art/plant_sight.gdshaderinc"
 varying vec3 pos;
+varying vec3 sight_world;
 void vertex(){
  pos=VERTEX;
  vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	sight_world=p;
  float h=clamp(VERTEX.y,0.,1.35);
  float gust=breeze(p,phase-.21-.25*h);
  float k=smoothstep(.01,.43,h);
@@ -9,6 +12,7 @@ void vertex(){
  VERTEX+=inverse(mat3(MODEL_MATRIX))*shift;
 }
 void fragment(){
+	if (in_plant_sight(sight_world, CAMERA_POSITION_WORLD, -INV_VIEW_MATRIX[2].xyz, FRAGCOORD.xy)) discard;
  float x=abs(UV.x);
  float t=UV.y;
  vec3 dye=COLOR.rgb;

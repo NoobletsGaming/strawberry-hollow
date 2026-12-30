@@ -6,8 +6,13 @@ class FieldPose extends SkeletonModifier3D:
 
 	func _process_modification_with_delta(_delta: float) -> void:
 		if is_instance_valid(field):
-			field.apply_pose(get_skeleton())
+			var rig := get_skeleton()
+			field.apply_pose(rig)
+			field.sample_ball_feet(rig)
+			if is_instance_valid(field.opening) and is_instance_valid(field.opening.footfalls):
+				field.opening.footfalls.sample_ankles(rig)
 
+const BUTTERFLY_GESTURE := preload("res://features/character/finishes/butterfly_pose.gd")
 const MINI_ORIGIN := Vector3(1200, 0, 1200)
 const UNITS_PER_CM := 0.2
 const BANK := Vector3(211, 0, -79)
@@ -18,6 +23,8 @@ const RIGHT := Vector3(0.447214, 0, 0.894427)
 const SADDLE := LOG - RIGHT * 0.62
 const SKEW := 0.16
 const INVITE := Vector3(65, 0, 5)
+# Chibi faces +Z in the skeleton's rest frame.
+const NOSE_IN_HEAD := Vector3(0.006, 0.085, 0.188)
 const TRAIL := [
 	Vector3(84, 0, 5), Vector3(101, 0, 5), SADDLE - LOG_FORWARD * 4.4 + RIGHT * .55, SADDLE,
 	SADDLE + LOG_FORWARD * 1.5 - RIGHT * .31, SADDLE + Vector3(.53,0,-.848) * 5.,
@@ -26,15 +33,35 @@ const TRAIL := [
 	Vector3(184, 0, -66), Vector3(198, 0, -77), BANK
 ]
 const CLIMB_SECONDS := 1.8
+const BALL_MOTION := preload("res://features/act_opening/ball_motion.gd")
+const PITCH := preload("res://levels/act_i/sunlit_hollow/pitch.gd")
+const BUTTERFLY := preload("res://features/act_opening/butterfly_model.gd")
+const CROSSING_LOG := preload("res://features/act_opening/crossing_log.gd")
+var ball_motion := BALL_MOTION.new()
+var kickabout := preload("res://features/hollow/park/kickabout.gd").new()
+var _returning := false
+var _invitation_start := Vector3.ZERO
+var _invitation_nose := Vector3.ZERO
+var _invitation_camera_start := Transform3D.IDENTITY
+var _invitation_camera_fov := 59.0
+var _log_seen := false
+var _log_visit_time := -1.0
+var _log_approach := Vector3.ZERO
+var _ball_kick_time := -1.0
 var opening: Node
 var butterfly: Node3D
 var invited := false
 var inviting := false
 var _invite_time := 0.0
+var _approach_yaw := 0.
+var _turn_toward_verge := false
 var _guide_side := 0.0
 var _linger := 0.0
 var _backtrack := 0.0
-var _glint: MeshInstance3D
+var _butterfly_model: Node3D
+var _rig: Skeleton3D
+var _head_bone := -1
+var _fallback_log: Node3D
 var _ball: Node3D
 var _dew: MeshInstance3D
 var _gesture: StringName = &""
@@ -62,12 +89,19 @@ var _turn_offset := 0.0
 var _log_side := 0
 var _over_log := false
 var _guide_direction := 1.0
-var _dirt_marks: Array[Node3D] = []
+var _wear := preload("res://features/character/finishes/character_wear.gd").new()
 
 func setup(owner: Node) -> void:
 	opening = owner
 	butterfly = owner.get_node("Survey/InvitationButterfly") as Node3D
 	var rig: Skeleton3D = owner.player_skeleton()
+	_rig = rig
+	ball_motion.bind_feet(owner.runner, rig)
+	kickabout.spare.bind_feet(owner.runner, rig)
+	kickabout.hit.connect(owner.footfalls.sounds.ball)
+	if rig:
+		owner.stage.ball_motion.bind_feet(owner.runner, rig)
+		_head_bone = rig.find_bone("head")
 	_build_dirt(rig)
 	if rig:
 		_visual_pivot = rig.find_parent("VisualPivot") as Node3D
@@ -76,11 +110,32 @@ func setup(owner: Node) -> void:
 		var modifier := FieldPose.new()
 		modifier.field = self
 		rig.add_child(modifier)
-	_build_glint()
+	if is_instance_valid(butterfly):
+		for part in butterfly.get_children():
+			if part is Node3D:
+				part.hide()
+		_butterfly_model = BUTTERFLY.new()
+		_butterfly_model.name = "ButterflyModel"
+		_butterfly_model.scale = Vector3.ONE * 0.46
+		butterfly.add_child(_butterfly_model)
 	_ball = owner.get_node("Survey/Ball") as Node3D
-	_build_fence()
+	var bark := owner.get_node_or_null("Survey/Log/Trunk/Bark") as Node3D
+	if bark:
+		# The detailed woodland takes over when ready. In the meantime the
+		# crossing still has bark, end grain and moss instead of a bare capsule.
+		bark.hide()
+		_fallback_log = CROSSING_LOG.new()
+		_fallback_log.name = "CrossingLog"
+		add_child(_fallback_log)
+		_fallback_log.call("build", SADDLE, RIGHT.rotated(Vector3.UP, SKEW))
 	_build_dew()
 	reset()
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_fallback_log) or not is_instance_valid(opening):
+		return
+	var wood := opening.get_node_or_null("SunlitHollow")
+	_fallback_log.visible = not wood or not bool(wood.get("backdrop"))
 
 func mini_point(x_cm: float, north_cm: float, height_cm: float) -> Vector3:
 	return MINI_ORIGIN + Vector3(x_cm, height_cm, -north_cm) * UNITS_PER_CM
@@ -97,6 +152,15 @@ func reset() -> void:
 	_gesture_time = 0
 	if is_instance_valid(_ball):
 		_ball.position = Vector3(42, 0, 0.5)
+	ball_motion.reset(Vector3(42, 0, 0.5))
+	kickabout.reset()
+	_returning = false
+	_invitation_start = Vector3.ZERO
+	_invitation_nose = Vector3.ZERO
+	_log_seen = false
+	_log_visit_time = -1.0
+	_log_approach = Vector3.ZERO
+	_ball_kick_time = -1.0
 	invitation_count = 0
 	objective_visible = false
 	climbing = false
@@ -114,8 +178,9 @@ func reset() -> void:
 	if is_instance_valid(butterfly):
 		butterfly.global_position = _fly_pos
 		butterfly.visible = true
-	for mark in _dirt_marks:
-		mark.hide()
+		butterfly.rotation = Vector3.ZERO
+	if _wear:
+		_wear.set_dusty(false)
 
 ## The butterfly follows the route back to the garden when the player turns home.
 func advance(delta: float, pos: Vector3) -> void:
@@ -138,8 +203,22 @@ func advance(delta: float, pos: Vector3) -> void:
 		_log_side = 0
 		_over_log = false
 	if is_instance_valid(_ball):
-		_ball.position.x = 42.0 + 0.18 * sin(_time * 0.55)
-		_ball.rotation.z = -0.35 * sin(_time * 0.55)
+		var movement: Vector3 = opening.runner.velocity if absf(pos.y) < 0.8 else Vector3.ZERO
+		var kicks := ball_motion.kick_count+kickabout.spare.kick_count
+		var visual := _ball.get_node_or_null("Pitch football/Leather ball") as Node3D
+		var other := _ball.get_node_or_null("../PracticeFootball") as Node3D
+		var centre_y := visual.global_position.y if visual else pos.y+BALL_MOTION.RADIUS
+		var practice_y := other.global_position.y if other else pos.y+BALL_MOTION.RADIUS
+		kickabout.advance(ball_motion,delta,pos,movement,centre_y,practice_y)
+		if ball_motion.kick_count+kickabout.spare.kick_count > kicks:
+			_ball_kick_time = 0.0
+		elif _ball_kick_time >= 0:
+			_ball_kick_time += delta
+			if _ball_kick_time > 0.7:
+				_ball_kick_time = -1.0
+		_ball.position = ball_motion.position
+		if visual:
+			visual.basis = ball_motion.orientation
 	if _gesture != &"":
 		_gesture_time += delta
 		if _gesture_time > 1.2:
@@ -148,7 +227,28 @@ func advance(delta: float, pos: Vector3) -> void:
 		inviting = true
 		_invite_time = 0.0
 		_guide_side = 0.0
+		var actor: Node3D = opening.runner
+		_approach_yaw = actor.rotation.y
+		_turn_toward_verge = pos.x<67.5 and pos.z>3.75 and pos.z<6.02 and absf(angle_difference(_approach_yaw,PI))<2.52
+		_invitation_nose = _nose_contact(actor)
+		_invitation_start = _fly_pos
+		# A shortcut may first reveal the visitor far away. Cut to its approach
+		# from the edge of the shot before the cinematic starts.
+		if _invitation_start.distance_to(_invitation_nose) > 7.0:
+			_invitation_start = _invitation_nose + actor.global_basis.x * 3.5 + Vector3.UP * 0.8
+		var eye := get_viewport().get_camera_3d()
+		if eye:
+			_invitation_camera_start = eye.global_transform
+			_invitation_camera_fov = eye.fov
 	if invited or inviting:
+		if inviting and _turn_toward_verge:
+			# Follow the visitor towards the flowers. The pitch, the open
+			# gate and the actual forked cherry stay together behind her.
+			var t:=_invite_time+delta
+			var turn:=smoothstep(.04,.81,t)*(1.-smoothstep(2.68,3.19,t))
+			opening.runner.rotation.y=lerp_angle(_approach_yaw,PI,turn)
+		if inviting and _invite_time < 2.3:
+			_invitation_nose = _nose_contact(opening.runner)
 		_guide(delta, pos)
 	else:
 		# Keep pace with a player skirting the field. The visitor can
@@ -158,149 +258,219 @@ func advance(delta: float, pos: Vector3) -> void:
 		var follow := smoothstep(INVITE.x, TRAIL[0].x - 4.0, pos.x)
 		_fly_pos = _fly_pos.move_toward(bud.lerp(beside, follow), delta * 9.0)
 	if is_instance_valid(butterfly):
+		var direction := _fly_pos - butterfly.global_position
 		butterfly.global_position = _fly_pos
-		# The surveyed wings are separate paired meshes.
-		for wing in butterfly.get_children():
-			if wing is MeshInstance3D and str(wing.name) in ["Part002", "Part003", "Part004", "Part005"]:
-				var side := -1.0 if (wing as Node3D).position.x < 0 else 1.0
-				(wing as Node3D).rotation.z = side * (0.36 + 0.22 * sin(_time * 13.0))
-	if is_instance_valid(_glint):
-		_glint.visible = sin(_time * 8.0) > 0.93
+		direction.y = 0
+		if inviting and _invite_time >= 0.8 and _invite_time <= 2.15 and _head_bone >= 0:
+			var head := _rig.global_transform * _rig.get_bone_global_pose(_head_bone)
+			var front := head.basis * Vector3.BACK
+			butterfly.rotation.y = atan2(-front.x, -front.z)
+		elif direction.length_squared() > 0.000025:
+			var yaw := atan2(-direction.x, -direction.z)
+			butterfly.rotation.y = lerp_angle(butterfly.rotation.y, yaw, minf(1.0, delta * 4.0))
+		if is_instance_valid(_butterfly_model):
+			var nose_rest := inviting and _invite_time > 0.85 and _invite_time < 2.15
+			var time := _time
+			if inviting:
+				# Keep one broad wing in view as she reaches, regardless
+				# of the time it took her to walk across the playing field.
+				var flutter := smoothstep(2.14,2.38,_invite_time)*(1.-smoothstep(2.74,3.12,_invite_time))
+				var wing := (PI*.5+10.*(_invite_time-2.52))
+				time+=angle_difference(_time*13.,wing)*flutter/13.
+				butterfly.rotation.y = lerp_angle(butterfly.rotation.y, PI+.655, flutter)
+			_butterfly_model.call("pose", time, nose_rest or log_perching())
+
+func _nose_contact(actor: Node3D) -> Vector3:
+	if is_instance_valid(_rig) and _head_bone >= 0:
+		# Skeleton modifiers are applied during the render pass. Predict the
+		# upward look here too, so the landing point follows the visible nose.
+		var head := _rig.global_transform * _rig.get_bone_global_pose(_head_bone)
+		var point := head * NOSE_IN_HEAD
+		if inviting:
+			var w := smoothstep(0.55, 1.15, _invite_time) * (1.0 - smoothstep(2.16, 2.9, _invite_time))
+			var tilt := Basis(_rig.global_basis.x.normalized(), -0.32 * w)
+			point = head.origin + tilt * (point - head.origin)
+		return point
+	return actor.global_transform * Vector3(0, 1.15, -0.31)
 
 func _guide(delta: float, pos: Vector3) -> void:
 	_invite_time += delta
-	if inviting and _invite_time >= 3.2:
-		inviting = false
-		invited = true
-		invitation_count += 1
-		objective_visible = true
-
-	var target := _butterfly_target(pos, delta)
-	var eye := get_viewport().get_camera_3d()
-	# A start on the far trail has no preceding flight. Enter from
-	# the path side on the first sample, even if looking back towards
-	# the original bud. Later turns always follow a continuous flight.
-	if _time <= delta and pos.x >= 80.0 and eye:
-		var right := eye.global_basis.x.slide(Vector3.UP).normalized()
-		_guide_side = -1.0 if right.dot(target - pos) < 0.0 else 1.0
-		_fly_pos = pos + right * (_guide_side * 3.6) + Vector3.UP * 1.55
-	var straight := smoothstep(8.0, 14.0, pos.x) * smoothstep(5.4, 9.8, pos.distance_to(SADDLE))
-	var velocity: Vector3 = opening.runner.velocity.slide(Vector3.UP)
-	# Stay for the first words of the invitation. A few beats after she
-	# stops, bank round and wait close again. This never retriggers the cue.
-	if invited and velocity.length_squared() < 0.09 and straight > 0.5:
-		_linger = minf(2.8, _linger + delta)
+	if inviting:
+		# The first visit lands on the nose, holds for the reaction and flies
+		# to a real perch. It works even when Chibi arrived at a sprint.
+		var approach := smoothstep(0.0, 0.85, _invite_time)
+		var lift := smoothstep(2.15, 2.52, _invite_time)
+		var depart := smoothstep(2.63, 3.2, _invite_time)
+		var perch := _route_perch(pos)
+		_fly_pos = _invitation_start.lerp(_invitation_nose, approach)
+		_fly_pos.y += sin(PI * approach) * 0.48
+		# One small pause just beyond her fingertips lets her follow the
+		# flutter with her hand before it leads her to the first perch.
+		var hover: Vector3 = opening.runner.global_transform * Vector3(-.055,.874,-.54)
+		_fly_pos = _fly_pos.lerp(hover, lift)
+		_fly_pos.y += sin(PI*lift)*.078 + sin(16.*(_invite_time-2.5))*.013*lift
+		_fly_pos = _fly_pos.lerp(perch, depart)
+		_fly_pos.y += sin(PI * depart) * 0.24
+		if _invite_time >= 3.2:
+			inviting = false
+			invited = true
+			invitation_count += 1
+			objective_visible = true
+		return
+	var perch := _route_perch(pos)
+	var flat_gap := Vector2(_fly_pos.x - pos.x, _fly_pos.z - pos.z).length()
+	var route_gap := _distance_to_route(pos)
+	# When Chibi strays or turns home, the visitor comes back to meet her.
+	# Once she reaches the route again it resumes the same forward perches.
+	if flat_gap > 6.5 or route_gap > 4.0:
+		_returning = true
+	if _returning:
+		var movement: Vector3 = opening.runner.velocity
+		movement.y = 0
+		var side := Vector3.RIGHT
+		if movement.length_squared() > 0.1:
+			side = Vector3.UP.cross(movement.normalized()) * 0.62
+		var visitor := pos + Vector3.UP * 1.42 + side
+		_fly_pos = _fly_pos.move_toward(visitor, delta * 9.0)
+		if _fly_pos.distance_to(visitor) < 0.32 and route_gap < 3.7:
+			_returning = false
+		elif _fly_pos.distance_to(visitor) < 0.32 and opening.runner.velocity.length_squared() < 0.1:
+			# Wait at the detour until Chibi heads back towards the route.
+			_fly_pos.y += sin(_time * 4.3) * 0.02
 	else:
-		_linger = maxf(0.0, _linger - 2.0 * delta)
-	var hello := 1.0 - smoothstep(3.85, 4.82, _invite_time)
-	var visit := maxf(hello, straight * smoothstep(1.48, 2.8, _linger))
-	target.y += 0.12 * sin(_time * 3.2) + straight * 0.39
-	target += RIGHT * (straight * (0.31 * sin(_time * 1.21) + 0.21 * sin(_time * 0.47)))
-	if eye and (straight > 0.0 or hello > 0.0):
-		target = _beckon(eye, pos, target, straight, visit)
-	if eye and pos.x > 8.0:
-		# Clear the lens as the camera comes round on a reversal at the log.
-		var gap := eye.global_position.distance_to(target)
-		target.y += 1.86 * (1.0 - smoothstep(0.48, 2.52, gap)) * (1.0 - maxf(visit, straight))
-	var ease := smoothstep(0.0, 0.86, _invite_time)
-	var blend := lerpf(1.0, 1.0 - exp(-delta * 10.5 * ease), maxf(straight, visit))
-	var arc := _fly_pos.lerp(target, blend)
-	_fly_pos = _fly_pos.move_toward(arc, delta * 10.0)
+		# Land on bare bark to the side of the crossing. The perch belongs to the
+		# wood, so it stays put when the player turns or stops walking.
+		var offset := pos - SADDLE
+		var along := offset.dot(LOG_FORWARD)
+		var across := absf(offset.dot(RIGHT))
+		if not _log_seen and along > -7.0 and along < -1.8 and across < 2.6:
+			_log_seen = true
+			_log_visit_time = 0.0
+			_log_approach = _fly_pos
+		if _log_visit_time >= 0.0:
+			if along < -8.0 or route_gap > 4.0:
+				_log_visit_time = -1.0
+				_returning = true
+				return
+			_log_visit_time += delta
+			var land := smoothstep(0.0, 0.68, _log_visit_time)
+			var lift := maxf(smoothstep(1.65, 2.55, _log_visit_time), smoothstep(0.0, 2.0, along))
+			_fly_pos = _log_approach.lerp(_log_perch_point(), land)
+			_fly_pos.y += sin(PI * land) * 0.22
+			_fly_pos = _fly_pos.lerp(perch, lift)
+			_fly_pos.y += sin(PI * lift) * 0.27
+			if lift >= 0.999:
+				_log_visit_time = -1.0
+			return
+		perch.y += sin(_time * 3.2) * 0.09
+		_fly_pos = _fly_pos.move_toward(perch, delta * 9.0)
 
+func _log_perch_point() -> Vector3:
+	# At profile z=1.72 the bare crown is about 0.768 m high. Leave room
+	# for the underside of the butterfly's body to rest on that surface.
+	return SADDLE + RIGHT.rotated(Vector3.UP, SKEW) * 1.72 \
+		+ LOG_FORWARD.rotated(Vector3.UP, SKEW) * -0.054 + Vector3.UP * 0.78
 
-func _beckon(eye: Camera3D, pos: Vector3, target: Vector3, field: float, visit: float) -> Vector3:
-	# A sideways view can lose the entire three-metre lead. Use the
-	# shoulder on the path side, shortening the flight across the lens
-	# while keeping its depth on a head-on approach.
-	var right := eye.global_basis.x.slide(Vector3.UP).normalized()
-	var ahead := Vector3.UP.cross(right)
-	var course := target - pos
-	var across := course.dot(right)
-	var depth := course.dot(ahead)
-	if _guide_side == 0.0 or (_invite_time > 3.85 and absf(across) > 1.75):
-		_guide_side = -1.0 if across < -0.1 else 1.0
-	var reach := lerpf(1.37, 2.9, smoothstep(0.0, 2.7, depth))
-	var flank := clampf(across, -reach, reach)
-	var behind := 1.0 - smoothstep(-1.65, 0.14, depth)
-	flank = lerpf(flank, _guide_side * 1.13, behind)
-	var way := pos + right * flank + ahead * clampf(depth, 0.26, 3.05)
-	way.y = lerpf(pos.y + 1.47 + 0.085 * sin(_time * 3.2), target.y, smoothstep(0.28, 2.4, depth))
-	var lead := target.lerp(way, field)
-	# Short slanting passes let the hindwings clear the chestnut hair.
-	# The dip and rise travel with the runner, including at a sprint.
-	var wing := _guide_side * (0.93 + 0.12 * sin(_time * 2.48))
-	var hover := pos + right * wing + ahead * (0.34 + 0.14 * cos(_time * 2.48))
-	hover.y += 1.44 + 0.095 * sin(_time * 4.67)
-	return lead.lerp(hover, visit)
+## The shared wing animation can fold while the visitor rests on the bark.
+func log_perching() -> bool:
+	return _log_visit_time >= 0.68 and _log_visit_time <= 1.65
 
-
-func _near_invitation(pos: Vector3) -> bool:
-	if Vector2(pos.x - INVITE.x, pos.z - INVITE.z).length() < 3.5:
-		return true
-	if pos.x < 80:
-		return false
-	for i in range(1, TRAIL.size()):
-		var a: Vector3 = TRAIL[i - 1]
-		var b: Vector3 = TRAIL[i]
-		var segment := b - a
-		var p := Vector3(pos.x, 0, pos.z)
-		var t := clampf((p - a).dot(segment) / segment.length_squared(), 0, 1)
-		if p.distance_to(a + segment * t) < 5:
-			return true
-	return false
-
-func _butterfly_target(pos: Vector3, delta := 0.0) -> Vector3:
-	if pos.x < 9 and pos.y > 2.0:
-		if _fly_pos.x > 7.5:
-			return Vector3(6.7, 2.3, 1.8)
-		return Vector3(5.6, 4.3, -2.0)
-	if pos.x < 9 and pos.z < 1.0:
-		return Vector3(6.7, 2.3, 1.8)
-	var route: Array = [Vector3(3, 0, 5), Vector3(65, 0, 5)]
+## A point a fixed distance along the authored path. Its position depends on
+## the terrain and Chibi's progress, never the camera's orientation.
+func _route_perch(pos: Vector3) -> Vector3:
+	if _log_seen:
+		var offset := pos - SADDLE
+		var along := offset.dot(LOG_FORWARD)
+		if along > -6.5 and along < 1.5 and absf(offset.dot(RIGHT)) < 2.6:
+			return SADDLE + LOG_FORWARD * 2.5 + Vector3.UP * 1.45
+	var route: Array = [Vector3(3, 0, 5), Vector3(14, 0, 5),
+		Vector3(40, 0, 5), INVITE]
 	route.append_array(TRAIL)
+	var flat := Vector3(pos.x, 0, pos.z)
 	var best := INF
-	var nearest := Vector3.ZERO
-	var direction := Vector3.RIGHT
+	var index := 1
+	var nearest := route[0] as Vector3
+	for i in range(1, route.size()):
+		var a: Vector3 = route[i - 1]
+		var b: Vector3 = route[i]
+		var segment := b - a
+		var u := clampf((flat - a).dot(segment) / segment.length_squared(), 0, 1)
+		var point := a.lerp(b, u)
+		var distance := flat.distance_squared_to(point)
+		if distance < best:
+			best = distance
+			index = i
+			nearest = point
+	var remaining := 3.35
+	while index < route.size():
+		var end: Vector3 = route[index]
+		var span := nearest.distance_to(end)
+		if span > remaining:
+			nearest = nearest.move_toward(end, remaining)
+			break
+		remaining -= span
+		nearest = end
+		index += 1
+	return nearest + Vector3.UP * 1.45
+
+func _distance_to_route(pos: Vector3) -> float:
+	var route: Array = [Vector3(3, 0, 5), INVITE]
+	route.append_array(TRAIL)
+	var flat := Vector3(pos.x, 0, pos.z)
+	var best := INF
 	for i in range(1, route.size()):
 		var a: Vector3 = route[i - 1]
 		var b: Vector3 = route[i]
 		var line := b - a
-		var t := clampf((Vector3(pos.x, 0, pos.z) - a).dot(line) / line.length_squared(), 0, 1)
-		var candidate := a.lerp(b, t)
-		var distance := Vector2(pos.x - candidate.x, pos.z - candidate.z).length_squared()
-		if distance < best:
-			best = distance
-			nearest = candidate
-			direction = line.normalized()
-	var here := pos - SADDLE
-	if pos.x > 8.0:
-		# A single backward step is often just a better look at the wings.
-		# Give her time to change her mind before escorting her home.
-		var pace: float = opening.runner.velocity.dot(direction)
-		_backtrack = _backtrack + delta if pace < -0.32 else 0.0
-		if pace > 0.32:
-			_guide_direction = 1.0
-		elif _backtrack >= 0.75:
-			_guide_direction = -1.0
-	if here.length_squared() < 100.:
-		var motion: float = opening.runner.velocity.dot(LOG_FORWARD)
-		if climbing:
-			_guide_direction = _travel
-		elif absf(motion) > .28:
-			_guide_direction = signf(motion)
-		var u := here.dot(LOG_FORWARD)
-		var ahead := u + 2.85 * _guide_direction
-		if climbing:
-			ahead = 3.3 * _guide_direction
-		var bend := .52*smoothstep(1.5,4.4,-ahead)-.67*maxf(0.,ahead-.92)
-		var flutter := -.64*_guide_direction + .24*sin(_time*1.42)+.13*cos(_time*.61)
-		return SADDLE + LOG_FORWARD*ahead + RIGHT*(bend+flutter) + Vector3.UP*1.48
-	return nearest + direction * (3.0 * _guide_direction) + Vector3.UP * 1.45
+		var u := clampf((flat - a).dot(line) / line.length_squared(), 0, 1)
+		best = minf(best, flat.distance_to(a + line * u))
+	return best
+
+func update_invitation_camera(camera: Camera3D) -> void:
+	if not inviting or not is_instance_valid(opening.runner):
+		return
+	var actor: Node3D = opening.runner
+	var focus := _nose_contact(actor) + Vector3.UP * 0.025 - actor.global_basis.x * 0.035
+	# Keep the approach in the frame as the lens comes around her shoulder.
+	focus += (_fly_pos - focus).limit_length(0.32) * (1.0 - smoothstep(0.40, 0.86, _invite_time))
+	var reach := smoothstep(1.79, 2.44, _invite_time)
+	# The first mark reads her face. Drift out and a little lower as the
+	# butterfly rises so her reaching hand has clear sky over the rail.
+	var eye: Vector3 = actor.global_transform * Vector3(1.412, .935, -1.236).lerp(Vector3(1.044,.782,-1.623),reach)
+	var close := smoothstep(0.0, .765, _invite_time) * (1.0 - smoothstep(2.525, 3.2, _invite_time))
+	var frame := actor.global_position + Vector3.UP * .676 + actor.global_basis.z * -.192
+	focus = focus.lerp(frame,.748)
+	focus = focus.lerp(actor.global_transform * Vector3(.0,.708,-.936),reach)
+	# An arc keeps the lens out of her head and torso when she approaches
+	# with her back to the camera. Linear interpolation cuts through her.
+	camera.global_position = _orbit_eye(_invitation_camera_start.origin, eye,
+		actor.global_position, close)
+	var original_basis := _invitation_camera_start.basis.orthonormalized()
+	var direction := (focus - camera.global_position).normalized()
+	var close_basis := Basis.looking_at(direction, Vector3.UP)
+	camera.global_basis = original_basis.slerp(close_basis, close)
+	camera.fov = lerpf(_invitation_camera_fov, lerpf(46.9,58.,reach), close)
+	camera.make_current()
+
+static func _orbit_eye(start: Vector3, end: Vector3, pivot: Vector3, weight: float) -> Vector3:
+	var a := start - pivot
+	var b := end - pivot
+	var angle := lerp_angle(atan2(a.x, a.z), atan2(b.x, b.z), weight)
+	var radius := lerpf(Vector2(a.x, a.z).length(), Vector2(b.x, b.z).length(), weight)
+	radius += maxf(0.0, 0.95 - radius) * sin(PI * weight)
+	return pivot + Vector3(sin(angle) * radius, lerpf(a.y, b.y, weight), cos(angle) * radius)
+
+func _near_invitation(pos: Vector3) -> bool:
+	if Vector2(pos.x - INVITE.x, pos.z - INVITE.z).length() < 3.5:
+		return true
+	return pos.x >= 80 and _distance_to_route(pos) < 5.0
 
 func can_offer_at_window(pos: Vector3) -> bool:
 	return invited and pos.distance_to(Vector3(4.2, 3.1, -2.0)) < 1.0
 
 func can_brush(pos: Vector3) -> bool:
+	if absf(pos.x - PITCH.ENTRANCE_X) < PITCH.ENTRANCE_HALF_WIDTH - .12:
+		return false
 	return absf(pos.y) < 0.7 and pos.x > 11 and pos.x < 73 and absf(pos.z - 3.8) < 0.65
 
 func can_inspect_dew(pos: Vector3) -> bool:
@@ -409,12 +579,39 @@ func clear_invitation() -> void:
 	if is_instance_valid(butterfly):
 		butterfly.hide()
 
+func restore_invited() -> void:
+	invited = true
+	inviting = false
+	invitation_count = 1
+	objective_visible = true
+	_fly_pos = _route_perch(Vector3(3, 0, 5))
+	if is_instance_valid(butterfly):
+		butterfly.global_position = _fly_pos
+		butterfly.show()
+
 func _set_dirt() -> void:
 	dirt = true
-	for mark in _dirt_marks:
-		mark.show()
+	if _wear:
+		_wear.set_dusty(true)
+
+func sample_ball_feet(rig: Skeleton3D) -> void:
+	if not is_instance_valid(opening):
+		return
+	if opening.phase == &"wait":
+		opening.stage.ball_motion.sample_feet(rig)
+	elif opening.phase == &"departed":
+		ball_motion.sample_feet(rig)
+		kickabout.spare.sample_feet(rig)
 
 func apply_pose(rig: Skeleton3D) -> void:
+	var motion = opening.stage.ball_motion if opening.phase == &"wait" else ball_motion
+	if opening.phase==&"departed" and absf(kickabout.spare.swing_angle)>absf(motion.swing_angle):
+		motion=kickabout.spare
+	if absf(motion.swing_angle) > 0.001 and opening.phase in [&"wait", &"departed"]:
+		var side: String = motion.swing_side
+		var swing: float = motion.swing_angle
+		opening.home._turn(opening.runner, "thigh_" + side, Vector3.RIGHT, swing)
+		opening.home._turn(opening.runner, "calf_" + side, Vector3.RIGHT, -0.42 * swing)
 	if _gesture != &"":
 		var w := smoothstep(0, 0.3, _gesture_time) * (1.0 - smoothstep(0.8, 1.2, _gesture_time))
 		if _gesture == &"rail":
@@ -425,9 +622,11 @@ func apply_pose(rig: Skeleton3D) -> void:
 		elif _gesture == &"window":
 			opening.home._aim(opening.runner, "hand_r", Vector3(4.85, 4.25, -2), w * 0.85)
 	if inviting:
-		var w := smoothstep(0.35, 1.3, _invite_time) * (1.0 - smoothstep(2.5, 3.2, _invite_time))
-		var target: Vector3 = opening.runner.global_transform * Vector3(0.35, 1.25, -0.5)
-		opening.home._aim(opening.runner, "hand_r", target, w * 0.85)
+		# Let the nose landing read without a hand hiding the face.
+		var w := smoothstep(0.55, 1.15, _invite_time) * (1.0 - smoothstep(2.16, 2.9, _invite_time))
+		opening.home._turn(opening.runner, "head", Vector3.RIGHT, -0.32 * w)
+		opening.home._turn(opening.runner, "head", Vector3.FORWARD, -0.13 * w)
+		BUTTERFLY_GESTURE.apply(rig, _invite_time, _fly_pos, angle_difference(_approach_yaw,PI) if _turn_toward_verge else 0.)
 	if climbing:
 		var t := climb_time / CLIMB_SECONDS
 		if not _mantle.is_empty():
@@ -513,23 +712,6 @@ func _lift_joint(rig: Skeleton3D, label: String, offset: float) -> void:
 	var parent := rig.global_transform * rig.get_bone_global_pose(rig.get_bone_parent(bone))
 	rig.set_bone_pose_position(bone,rig.get_bone_pose_position(bone)+parent.basis.inverse()*Vector3.UP*offset)
 
-func _build_fence() -> void:
-	var body := StaticBody3D.new()
-	body.name = "PitchRailCollision"
-	add_child(body)
-	for entry in [
-		[Vector3(42, 0.44, 3), Vector3(62, 0.88, 0.16)],
-		[Vector3(42, 0.44, -34), Vector3(62, 0.88, 0.16)],
-		[Vector3(11, 0.44, -15.5), Vector3(0.16, 0.88, 37)],
-		[Vector3(73, 0.44, -15.5), Vector3(0.16, 0.88, 37)]
-	]:
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = entry[1]
-		shape.shape = box
-		shape.position = entry[0]
-		body.add_child(shape)
-
 func _build_dew() -> void:
 	_dew = MeshInstance3D.new()
 	var drop := SphereMesh.new()
@@ -544,46 +726,5 @@ func _build_dew() -> void:
 	add_child(_dew)
 	_dew.position = Vector3(162.5, 0.7, -48.5)
 
-func _build_glint() -> void:
-	if not is_instance_valid(butterfly):
-		return
-	_glint = MeshInstance3D.new()
-	_glint.name = "Glint"
-	var shape := SphereMesh.new()
-	shape.radius = 0.035
-	shape.height = 0.07
-	_glint.mesh = shape
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("ffe7a0")
-	material.emission_enabled = true
-	material.emission = Color("ffb447")
-	material.emission_energy_multiplier = 1.5
-	_glint.material_override = material
-	butterfly.add_child(_glint)
-	_glint.position = Vector3(0.19, 0.10, 0.02)
-	_glint.hide()
-
 func _build_dirt(rig: Skeleton3D) -> void:
-	if rig == null:
-		return
-	var mud := StandardMaterial3D.new()
-	mud.albedo_color = Color("92714d")
-	var spot := SphereMesh.new()
-	spot.radius = 0.5
-	spot.height = 1
-	spot.radial_segments = 10
-	spot.rings = 5
-	for bone in ["foot_l", "foot_r", "pelvis"]:
-		var index := rig.find_bone(bone)
-		if index < 0:
-			continue
-		var socket := BoneAttachment3D.new()
-		rig.add_child(socket)
-		socket.bone_name = bone
-		var mark := MeshInstance3D.new()
-		mark.mesh = spot
-		mark.material_override = mud
-		socket.add_child(mark)
-		mark.position = Vector3(0.04, 0.01, 0.02) if bone != "pelvis" else Vector3(0.12, 0.02, 0.06)
-		mark.scale = Vector3(0.10, 0.045, 0.16) if bone != "pelvis" else Vector3(0.12, 0.10, 0.06)
-		_dirt_marks.append(mark)
+	_wear.setup(rig)

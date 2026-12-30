@@ -12,6 +12,8 @@ var _fov := 54.0
 var _focus: ShaderMaterial
 var _glass: MeshInstance3D
 var _day := 0.0
+var _pair_beat: StringName = &""
+var _pair_offset := Vector3(-1.55, 0.93, -1.25)
 
 func setup(stage: Node) -> void:
 	council = stage
@@ -71,6 +73,7 @@ func _shot(at: Vector3, target: Vector3, fov: float, blend := 1.0, outgoing := f
 		view.origin.z = pivot.z + cos(angle) * radius
 	_camera.global_transform = view
 	_camera.fov = lerpf(_fov, fov, blend)
+	_camera.near = 0.05
 	if not _camera.current:
 		_camera.make_current()
 	if is_instance_valid(_glass):
@@ -78,6 +81,27 @@ func _shot(at: Vector3, target: Vector3, fov: float, blend := 1.0, outgoing := f
 		_glass.global_transform = _camera.global_transform.translated_local(Vector3.FORWARD * 0.20)
 		_focus.set_shader_parameter(&"sharp_to", at.distance_to(target) + 0.56)
 		_focus.set_shader_parameter(&"amount", 0.88 * blend)
+
+func _clear_side(pair: Vector3, people: Array) -> Vector3:
+	# Pick a side with an open sight line past the other residents. Hold that
+	# side for the whole line so the view cannot jump while somebody turns.
+	var best := Vector3(-1.55, 0.93, -1.25)
+	var best_score := -INF
+	var options: Array[Vector3] = [best, Vector3(1.55,0.93,-1.25), Vector3(-1.91,0.99,-0.73),
+		Vector3(1.91,0.99,-0.73), Vector3(0.0,1.13,-1.98)]
+	var target := Vector2(pair.x, pair.z)
+	for offset: Vector3 in options:
+		var eye := Vector2(pair.x+offset.x, pair.z+offset.z)
+		var clearance := INF
+		for person: Vector3 in people:
+			var point := Vector2(person.x,person.z)
+			var closest := Geometry2D.get_closest_point_to_segment(point, target, eye)
+			clearance = minf(clearance, point.distance_to(closest))
+		var score := clearance - 0.025 * absf(offset.x + 1.55)
+		if score > best_score:
+			best_score = score
+			best = offset
+	return best
 
 func advance(delta: float, beat: StringName, t: float) -> void:
 	_day += delta
@@ -109,24 +133,18 @@ func advance(delta: float, beat: StringName, t: float) -> void:
 		&"know":
 			_shot(pip + Vector3(1.38, 0.82, -0.91), pip + Vector3(0, 0.56, 0), 35.0)
 		&"stand", &"appeal", &"wish":
-			# Cross the line with Pip. The camera fits in the gap between
-			# the waiting residents and Chibi, wherever she stopped.
-			var settle := smoothstep(0.08, 2.06, t) if beat == &"stand" else 1.0
-			var leaning := smoothstep(0.0, 3.1, t) if beat == &"appeal" else 1.0 if beat == &"wish" else 0.0
-			var eye := chibi + Vector3(-0.44 - 0.24 * settle + 0.31 * leaning, 0.89, -2.36 + 0.29 * settle)
-			var aim := chibi + Vector3(-0.25, 0.68, -0.08)
-			var original := eye.distance_to(aim)
-			if beat == &"stand":
-				var side := 1.0 if chibi.x >= -0.78 else -1.0
-				eye.x += (0.44 + 0.47 * side) * (1.0 - settle)
-				aim = aim.lerp(pip + Vector3(0, 0.61, 0), 0.13 * (1.0 - settle))
-			eye.z = maxf(-33.01, eye.z)
-			var distance := eye.distance_to(aim)
-			# Retain the scale of both faces as the lens clears the elders.
-			var height := tan(deg_to_rad(21.0 - 2.0 * leaning)) * original
-			if beat == &"wish":
-				height *= 1.0 - 0.048 * smoothstep(0.0, 2.75, t)
-			_shot(eye, aim, rad_to_deg(2.0 * atan2(height, distance)))
+			# Keep the lens clear of both heads as Pip moves beside Chibi.
+			var pair := chibi.lerp(pip, 0.50)
+			var turn := smoothstep(0.05, 1.80, t) if beat == &"stand" else 1.0
+			var lean := smoothstep(0.0, 3.1, t) if beat == &"appeal" else 1.0 if beat == &"wish" else 0.0
+			if _pair_beat != beat:
+				_pair_beat = beat
+				_pair_offset = _clear_side(pair, [elder, wonder, builder])
+			var eye := pair + _pair_offset.rotated(Vector3.UP, -0.065 * turn)
+			var aim := pair + Vector3(0.02 * lean, 0.67, 0.0)
+			_shot(eye, aim, 39.0 - 2.0 * lean)
+			# A nearby shoulder or hair bun can otherwise fill the frame.
+			_camera.near = 1.12
 		&"huddle":
 			var centre := (wonder + elder + builder) / 3.0
 			var inwards := smoothstep(0, 1.3, t) * (1.0 - smoothstep(2.84, 4.0, t))
@@ -144,7 +162,24 @@ func advance(delta: float, beat: StringName, t: float) -> void:
 			if t < 0.32:
 				council.opening.adaptive_actor.player.refresh_camera_target()
 			_shot(Vector3.ZERO, Vector3.FORWARD, _fov, 0.0, true)
+		&"return_gather":
+			var close := smoothstep(0.10, 1.27, t) * (1.0 - smoothstep(2.93, 3.94, t))
+			var centre := (wonder + elder + builder) / 3.0 + Vector3.UP * 0.54
+			_shot(Vector3(0.12, 3.81, -31.88 - 0.45 * close), centre, 44.0 - 6.0 * close,
+				smoothstep(0.0, 0.73, t))
+		&"verdict":
+			# Leave Pip in the frame behind the Elder as the promise lands.
+			var u := smoothstep(0.0, 2.7, t)
+			var aim := (elder + Vector3.UP * 0.57).lerp(pip + Vector3.UP * 0.52, 0.22 * u)
+			_shot(Vector3(0.10 + 0.15 * u, 3.06, -32.15 - 0.10 * u), aim, 36.0)
+		&"host":
+			var host: Vector3 = to_local(council.company.host.global_position)
+			var aim := (host + Vector3.UP * 0.53).lerp(elder + Vector3.UP * 0.55, 0.29)
+			_shot(Vector3(1.19, 3.01, -31.66), aim, 44.0)
 
 func reset() -> void:
+	_pair_beat = &""
+	if is_instance_valid(_camera):
+		_camera.near = 0.05
 	if is_instance_valid(_glass):
 		_glass.hide()

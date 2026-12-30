@@ -7,13 +7,17 @@ const ACTING := preload("res://features/hollow/council/acting.gd")
 const LIGHTS := preload("res://features/hollow/council/at_the_roots.gd")
 const WORDS := preload("res://features/hollow/council/voices.gd")
 const RIBBON := preload("res://features/hollow/council/replies.gd")
+const COMMONS := preload("res://features/hollow/council/commons_play.gd")
 const BEATS := [&"arrival", &"measure", &"loss", &"rule", &"know", &"ask", &"stand",
 	&"appeal", &"wish", &"huddle", &"try", &"errand", &"offer"]
 const DURATIONS := [2.60, 3.70, 4.20, 3.65, 1.50, 2.20, 3.90, 3.50, 3.00, 4.00, 4.20, 4.00]
 const REACH := 2.45
 const RELEASE := 0.22
+const RETURN_LENGTH := {&"farewell": 1.65, &"flight": 2.85, &"return_gather": 4.0,
+	&"verdict": 4.15, &"host": 3.65}
 
 signal accepted
+signal promised
 var route: Node
 var opening: Node
 var company
@@ -21,6 +25,7 @@ var acting
 var light
 var voice
 var reply
+var commons
 var beat: StringName = &"watch"
 var elapsed := 0.0
 var armed := false
@@ -29,6 +34,10 @@ var joined := false
 var deferred := false
 var stood_beside := false
 var heard_elders := false
+var returned := false
+var return_phase: StringName = &"none"
+var _return_time := 0.0
+var _return_start := Vector3.ZERO
 var _index := -1
 var _quiet := 0.0
 var _owns_controls := false
@@ -66,9 +75,21 @@ func setup(journey: Node, prepared: CAST = null) -> void:
 	reply = RIBBON.new()
 	add_child(reply)
 	reply.setup(self)
+	commons = COMMONS.new()
+	commons.name = "AtTheTable"
+	add_child(commons)
+	commons.setup(self)
 
 func begin() -> void:
 	if beat != &"watch":
+		return
+	_take_player()
+	acting.begin()
+	light.begin()
+	_set_beat(0)
+
+func _take_player() -> void:
+	if _owns_controls:
 		return
 	_owns_controls = true
 	route.traversal.retry_enabled = false
@@ -78,9 +99,6 @@ func begin() -> void:
 	_hud_visible = panel != null and panel.visible
 	if panel:
 		panel.hide()
-	acting.begin()
-	light.begin()
-	_set_beat(0)
 
 func _set_beat(index: int) -> void:
 	_index = index
@@ -96,6 +114,9 @@ func _set_beat(index: int) -> void:
 
 func advance(delta: float) -> void:
 	if beat == &"idle" or delta <= 0.0 or opening._is_paused():
+		return
+	if return_phase != &"none" and return_phase != &"done":
+		_advance_return(delta)
 		return
 	elapsed += delta
 	if beat == &"watch":
@@ -124,6 +145,8 @@ func advance(delta: float) -> void:
 		_quiet = _quiet + delta if _held.is_empty() else 0.0
 		armed = _quiet >= RELEASE
 	reply.update_reply(beat, elapsed, _mode, armed, near_builder)
+	if returned and return_phase == &"done" and is_instance_valid(commons):
+		commons.advance(delta)
 
 func _disarm() -> void:
 	armed = false
@@ -155,6 +178,96 @@ func restore_workroom(waited: bool) -> void:
 	company.builder_away = true
 	reply.set_line(beat, route.story.returned_with)
 	reply.update_reply(beat, elapsed, _mode, false, false)
+
+func begin_return(restored := false) -> void:
+	# The work is finished. Briar alone goes ahead, and Pip stays by the
+	# elders. Keep the player walking until they come back to the porch.
+	returned = false
+	return_phase = &"flight" if restored else &"leave"
+	_return_time = 0.0
+	_return_start = company.builder.position
+	company.builder_away = true
+	if restored:
+		company.builder.position = company.BENCH
+		return_phase = &"gather_wait"
+	beat = &"return_wait"
+	elapsed = 0.0
+	reply.hide()
+
+func finish_return() -> void:
+	# A home checkpoint has already recorded the promise.
+	returned = true
+	return_phase = &"done"
+	beat = &"follow"
+	# Briar's shared work rig belongs to the moss/bridge after the meeting.
+	# Let it walk back to the nest, where the morning bridge can borrow it.
+	company.builder_away = true
+	if is_instance_valid(route.moss.carry):
+		route.moss.carry.bank_visit = false
+	company.host.show()
+	reply.set_line(&"follow", route.story.returned_with)
+
+func _return_beat(next: StringName) -> void:
+	return_phase = next
+	_return_time = 0.0
+	if next in [&"farewell", &"return_gather", &"verdict", &"host"]:
+		beat = next
+		elapsed = 0.0
+		voice.start(next)
+		reply.set_line(next, route.story.returned_with)
+	else:
+		reply.hide()
+
+func _advance_return(delta: float) -> void:
+	_return_time += delta
+	elapsed += delta
+	var feet: Vector3 = route.traversal.local_feet
+	var away := Vector2(feet.x - 15.88, feet.z + 32.10).length()
+	match return_phase:
+		&"leave":
+			if away > 1.12 and route.traversal.grounded:
+				_return_beat(&"farewell")
+		&"farewell":
+			if _return_time >= RETURN_LENGTH.farewell:
+				_return_start = company.builder.position
+				_return_beat(&"flight")
+		&"flight":
+			if _return_time >= RETURN_LENGTH.flight:
+				company.builder.position = company.BENCH
+				_return_beat(&"gather_wait")
+		&"gather_wait":
+			var gap := Vector2(feet.x, feet.z + 33.20).length()
+			if gap < 2.55 and route.traversal.grounded:
+				_take_player()
+				company.builder_away = false
+				light.begin()
+				_return_beat(&"return_gather")
+		&"return_gather":
+			if _return_time >= RETURN_LENGTH.return_gather:
+				_return_beat(&"verdict")
+		&"verdict":
+			if _return_time >= RETURN_LENGTH.verdict:
+				returned = true
+				company.host.show()
+				_return_beat(&"host")
+		&"host":
+			if _return_time >= RETURN_LENGTH.host:
+				finish_return()
+				_release_player()
+				reply.hide()
+				promised.emit()
+				return
+	if return_phase in [&"leave", &"farewell", &"flight", &"gather_wait"]:
+		company.advance(delta, &"return_wait", _return_time)
+		company.return_briar(delta, return_phase, _return_time, _return_start)
+		acting.advance(delta, &"return_wait", _return_time)
+		light.reset()
+	else:
+		company.advance(delta, return_phase, _return_time)
+		acting.advance(delta, return_phase, _return_time)
+		light.advance(delta, return_phase, _return_time)
+		voice.advance(return_phase, _return_time)
+		reply.update_reply(return_phase, _return_time, _mode, false, false)
 
 func _choose(action: StringName) -> void:
 	if not armed or joined or opening._is_paused():
@@ -273,6 +386,8 @@ func _notification(what: int) -> void:
 		_disarm()
 
 func reset() -> void:
+	if is_instance_valid(commons):
+		commons.reset()
 	_release_player()
 	acting.reset()
 	company.reset()

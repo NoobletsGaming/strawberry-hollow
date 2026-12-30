@@ -41,7 +41,10 @@ func _from_bank(help: bool) -> bool:
 	scene._start_bank()
 	scene.advance(12.1)
 	scene.set_player_position(scene.trail.mini_point(190, 45, 0))
-	scene.advance(23.6)
+	for tick in 1200:
+		if story.phase == &"offer" and story.armed:
+			break
+		scene.advance(0.05)
 	if not _check(story.phase == &"offer" and story.armed, "Invitation available after the original line"):
 		return false
 	if help:
@@ -62,7 +65,10 @@ func _from_bank(help: bool) -> bool:
 	_check(scene.sequence_camera.current and scene.bank._paper.visible and route.paper._unfold > 0.99
 		and scene.meeting._card._root.visible == false, "The original marked map opens between them")
 	_check(scene.sequence_camera.is_position_in_frustum(route.paper._focal), "Home is in frame")
-	scene.advance(4.7)
+	for tick in 500:
+		if route.phase == &"trail":
+			break
+		scene.advance(0.05)
 	return _check(route.phase == &"trail" and scene.gameplay_camera.current
 		and not scene.bank._paper.visible and scene.meeting.phase == &"idle", "Walk from the same seat under player control")
 
@@ -191,10 +197,15 @@ func _listen() -> void:
 					and company.acting._reach > 0.69, "Pip has crossed the floor to take Chibi’s hand")
 		if heard.has(&"offer"):
 			break
-	_check(heard.size() == 13 and company.stood_beside and company.heard_elders,
+	var all_beats := true
+	for beat in company.BEATS:
+		all_beats = all_beats and heard.has(beat)
+	_check(all_beats and company.stood_beside and company.heard_elders,
 		"The elders speak, listen and answer")
-	_check("all by herself" in str(heard.get(&"stand", "")) and "dew" in str(heard.get(&"appeal", "")),
-		"Pip speaks about the child first, then remembers the water")
+	_check("lost and crying" in str(heard.get(&"stand", ""))
+		and "make room for her" in str(heard.get(&"appeal", ""))
+		and "stay here" in str(heard.get(&"try", "")),
+		"Pip defends Chibi and the elders keep their answer open")
 	_check(not company.armed and not company.joined, "Holding an earlier input never chooses for the player")
 	held.pressed = false
 	root.push_input(held, true)

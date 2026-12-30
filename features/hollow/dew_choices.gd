@@ -26,6 +26,45 @@ var captions := false
 var _notice := ""
 var _notice_time := 0.0
 var _wash := StyleBoxFlat.new()
+var _printed := {}
+
+const LEAF_MARGIN := 76.0
+const LEAF_TYPE := 24
+
+# Measure the face we use to print. A final 'm' or 'w' can be wider than
+# two letters beside it. Keep the full action and the same hit rectangle.
+func _title_face(title: String, width: float) -> Dictionary:
+	var known: Dictionary = _printed.get(title, {})
+	if known.get("width", -1.0) == width:
+		return known
+	var usable := maxf(1.0, width - LEAF_MARGIN)
+	var points := LEAF_TYPE
+	var lines := PackedStringArray([title])
+	while points > 19 and _measure(title, points) > usable:
+		points -= 1
+	if _measure(title, points) > usable:
+		var best := _measure(title, points)
+		for space in title.length():
+			if title[space] != " ":
+				continue
+			var a := title.left(space)
+			var b := title.substr(space + 1)
+			var score := maxf(_measure(a, points), _measure(b, points))
+			if score < best:
+				best = score
+				lines = PackedStringArray([a, b])
+		while points > 11 and (_measure(lines[0], points) > usable or _measure(lines[-1], points) > usable):
+			points -= 1
+	var result := {"width":width, "points":points, "lines":lines}
+	# Only live page shapes belong here, including any player-named seeds.
+	if _printed.size() >= 32:
+		_printed.clear()
+	_printed[title] = result
+	return result
+
+func _measure(words: String, points: int) -> float:
+	return ceilf(TYPE.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x)
+
 
 func _ready() -> void:
 	layer = 61
@@ -203,7 +242,6 @@ func _leaf(rect: Rect2, title: String, key: String, pad: String, take: bool, hot
 	_paper.draw_polyline(rim, Color(tint, 0.82 * a), 1.7, true)
 	for index in range(0, 48, 2):
 		_paper.draw_line(inset[index], inset[index + 1], Color(tint, 0.34 * a), 1.0, true)
-	var label_size := 24 if rect.size.x >= 245 else 18
 	var keyed := _mode == &"pad" or _mode == &"keys"
 	var left := c.x - rect.size.x * 0.5
 	if keyed:
@@ -222,8 +260,16 @@ func _leaf(rect: Rect2, title: String, key: String, pad: String, take: bool, hot
 			_paper.draw_arc(mark, 7.0, -PI * 0.8, PI * 0.57, 20, ink, 2.0, true)
 			_paper.draw_line(mark + Vector2(-6, -4), mark + Vector2(-5, -10), ink, 2, true)
 			_paper.draw_line(mark + Vector2(-6, -4), mark + Vector2(0, -3), ink, 2, true)
-	_paper.draw_string(TYPE, Vector2(left + 45, c.y + 7), title, HORIZONTAL_ALIGNMENT_CENTER,
-		rect.size.x - 61, label_size, ink)
+	var face := _title_face(title, rect.size.x)
+	var points: int = face.points
+	var lines: PackedStringArray = face.lines
+	var y := c.y + (TYPE.get_ascent(points) - TYPE.get_descent(points)) * .5
+	var separation := points + 2.0
+	y -= (lines.size() - 1) * separation * .5
+	for line in lines:
+		var x := c.x + 16.0 - _measure(line, points) * .5
+		_paper.draw_string(TYPE, Vector2(roundf(x), roundf(y)), line, HORIZONTAL_ALIGNMENT_LEFT, -1, points, ink)
+		y += separation
 
 func _captions_icon(c: Vector2) -> void:
 	var a := _shown * (1.0 if _over == &"sound" or captions else 0.79)

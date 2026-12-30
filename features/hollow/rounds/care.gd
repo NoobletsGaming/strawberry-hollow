@@ -24,6 +24,26 @@ var nursery
 var held := 0
 var held_until := -1
 
+# A morning invitation can briefly postpone starting a spare refill.
+# The appointment is local to this live visit. Saving a simulation never
+# records it. Neither a sip nor an assigned round consults these fields.
+var _breakfast_until := -1
+var _breakfast_due := false
+var _last_breakfast := -1
+
+
+func breakfast_window(now: int) -> bool:
+	# At most one short appointment in any six-hour sip interval.
+	if now < 0 or (_last_breakfast >= 0 and now - _last_breakfast < BETWEEN_SIPS):
+		return false
+	_last_breakfast = now
+	_breakfast_until = now + 36
+	return true
+
+
+func breakfast_done() -> void:
+	_breakfast_until = -1
+
 
 static func initial(now: int, beads: int) -> Dictionary:
 	return {
@@ -106,7 +126,8 @@ func step(world: SimWorld, _minutes: float, ids: PackedInt64Array) -> void:
 	var checking := int(world.get_field(id, KEY, &"chibi_root")) > 0
 	# No per-frame saves, scans or writes during an idle interval. A dry
 	# stem is visible to the crew on their next ten-minute look around.
-	if not drinking and not checking and (now < due or (now > due and now % 10 != 0)):
+	var released := _breakfast_due and now >= _breakfast_until
+	if not drinking and not checking and not released and (now < due or (now > due and now % 10 != 0)):
 		return
 	var row := world.get_component(id, KEY)
 	var before := row.duplicate()
@@ -119,6 +140,7 @@ func step(world: SimWorld, _minutes: float, ids: PackedInt64Array) -> void:
 			row.last_sip = now
 			row.sips += 1
 	if row.phase == "idle":
+		_breakfast_due = false
 		_notice(world, row)
 		if row.phase == "idle" and not checking and not drinking:
 			return
@@ -171,7 +193,9 @@ func _notice(world: SimWorld, row: Dictionary) -> void:
 		return
 	var root := 0
 	var site := -1
-	if row.last_sip < 0 or row.portions >= CAPACITY:
+	var refill: bool = row.last_sip >= 0 and row.portions < CAPACITY
+	var later: bool = refill and row.portions > 0 and now < _breakfast_until
+	if not refill or later:
 		var lowest := 2.0
 		for candidate in world.query([GARDEN.SITE, PlantRules.MOISTURE, PlantRules.GROWTH]):
 			var index := _site(world, candidate)
@@ -183,6 +207,7 @@ func _notice(world: SimWorld, row: Dictionary) -> void:
 				root = candidate
 				site = index
 		if root == 0:
+			_breakfast_due = later
 			return
 	var favourite := "pip" if root == 0 else "sorrel"
 	row.backup = now < row[favourite + "_rest"]

@@ -3,6 +3,7 @@ extends RefCounted
 ## then apply carry, look and reach. Only place uses host coordinates.
 const MODEL := "res://assets/characters/family/Mum.glb"
 const SCENE := preload(MODEL)
+const MATERIAL_FINISH := preload("res://features/act_opening/family/material_finish.gd")
 const STRIDE := 0.74
 const GRIP := Vector3(0, 0.047, 0)
 const EYES := Vector3(0, 1.412697, 0.10489)
@@ -86,11 +87,9 @@ func _bind() -> bool:
 			var material := part.get_active_material(surface) as BaseMaterial3D
 			if not material:
 				return false
-			# Retain imported gloss, double-sided cloth, eye gleam and colour
-			# space. A missing flag is repaired only on this instance.
-			if not material.vertex_color_use_as_albedo:
-				var local := material.duplicate() as BaseMaterial3D
-				local.vertex_color_use_as_albedo = true
+			# Preserve the studio colours and cloth while softening skin and hair.
+			var local := MATERIAL_FINISH.finish(material)
+			if local != material:
 				part.set_surface_override_material(surface, local)
 		for index in mesh.get_blend_shape_count():
 			var key := _key(str(mesh.get_blend_shape_name(index)))
@@ -137,8 +136,14 @@ func _expression() -> void:
 	_shape("blinkr", _blink)
 	_shape("browliftl", 0.27 * _work)
 	_shape("browliftr", 0.10 * _warmth)
-	# The exported basis smiles broadly. Soft smile closes the mouth.
-	_shape("softsmile", lerpf(0.96, 0.08, _warmth))
+	# Her portrait has a closed, gentle smile. Leave the lips a little more
+	# open when she calls Chibi over, while keeping the teeth behind them.
+	_shape("softsmile", lerpf(1.0, 0.78, _warmth))
+
+## Keep both eyes open for the family photograph.
+func photo_lids() -> void:
+	_shape("blinkl", 0.0)
+	_shape("blinkr", 0.0)
 
 
 # Two rigid segments. The pole determines the plane without stretching a mesh.
@@ -169,14 +174,15 @@ func _solve(upper: String, lower: String, end: Vector3, goal: Vector3, pole: Vec
 		_rotate("cuff"+side, upper_q.slerp(lower_q, 0.63), amount)
 
 
-func _leg(side: String, sign_x: float, phase: float, stride: float, seated: float, bend: float) -> void:
+func _leg(side: String, sign_x: float, phase: float, stride: float, seated: float, bend: float,
+		seat_forward: float) -> void:
 	# During stance the root covers the distance that the planted sole travels
 	# backwards locally. Swing returns it in an arc with the toe clear.
 	var swing := maxf(0.0, phase * 2.0 - 1.0)
 	var ahead := 0.25 - phase if phase < 0.5 else -0.25 + 0.5 * smoothstep(0.0, 1.0, swing)
 	var lift := sin(PI * swing) * stride
 	var ankle := _rest("foot"+side).origin
-	ankle.z += STRIDE * ahead * stride + 0.345 * seated
+	ankle.z += STRIDE * ahead * stride + seat_forward * seated
 	ankle.y += 0.076 * lift
 	ankle.x += sign_x * (0.026 * bend - 0.016 * seated)
 	var pole := Vector3(sign_x * (0.14 + 0.19 * bend), 0.0, 1.0)
@@ -185,7 +191,7 @@ func _leg(side: String, sign_x: float, phase: float, stride: float, seated: floa
 
 
 func place(at: Vector3, yaw: float, travel: float, motion: float, clock: float,
-		seated := 0.0, bend := 0.0) -> void:
+		seated := 0.0, bend := 0.0, seat_hip := -1.0) -> void:
 	actor.position = at
 	actor.rotation = Vector3(0, yaw, 0)
 	skeleton.reset_bone_poses()
@@ -199,6 +205,9 @@ func place(at: Vector3, yaw: float, travel: float, motion: float, clock: float,
 	var pelvis: int = _ids["hips"]
 	var shift := Vector3(0.011 * sin(TAU * cycle) * moving,
 		-0.326 * sitting - 0.454 * squat - 0.008 * moving - 0.018 * swing * swing, -0.118 * squat)
+	# Fit the car's higher cushion while keeping both soles on its floor.
+	if seat_hip >= 0.0:
+		shift.y += (seat_hip - _rest("hips").origin.y + 0.326) * sitting
 	skeleton.set_bone_pose_position(pelvis, skeleton.get_bone_rest(pelvis).origin + shift)
 	_lean = 1.23 * squat + sitting * (0.085 + 0.74 * bow) + 0.075 * moving + breath
 	_chest = Quaternion(Vector3.UP, -0.065 * swing) * Quaternion(Vector3.RIGHT, _lean)
@@ -207,8 +216,9 @@ func place(at: Vector3, yaw: float, travel: float, motion: float, clock: float,
 	_rotate("chest", _chest)
 	_rotate("neck", Quaternion(Vector3.RIGHT, 0.76 * _lean))
 	_rotate("head", Quaternion(Vector3.RIGHT, 0.55 * _lean))
-	_leg("l", 1.0, cycle, moving, sitting, squat)
-	_leg("r", -1.0, fposmod(cycle + 0.5, 1.0), moving, sitting, squat)
+	var seat_forward := 0.23 if seat_hip >= 0.0 else 0.345
+	_leg("l", 1.0, cycle, moving, sitting, squat, seat_forward)
+	_leg("r", -1.0, fposmod(cycle + 0.5, 1.0), moving, sitting, squat, seat_forward)
 	for side: String in ["l", "r"]:
 		var s := 1.0 if side == "l" else -1.0
 		var arm := Quaternion(Vector3.RIGHT, s * 0.38 * swing - 0.055 - 0.23 * squat)
@@ -305,6 +315,50 @@ func reach(side: String, point: Vector3, amount: float, elbow_pole := Vector3.ZE
 		elbow_pole = Vector3(s * 0.64, -0.80, -0.45)
 	_solve("upperarm"+side, "forearm"+side, palm, skeleton.to_local(point),
 		elbow_pole, clampf(amount, 0.0, 1.0), side)
+
+## The first request gets one raised finger. The second gets a gentle pat
+## when Chibi is within reach, or a hand to her heart while Chibi is farther away.
+func answer_tug(number: int, child_head: Vector3, age: float) -> void:
+	if age < 0.0 or age >= 1.6 or number < 1 or number > 2:
+		return
+	var weight := smoothstep(0.0, 0.22, age) * (1.0 - smoothstep(1.10, 1.6, age))
+	if weight <= 0.0:
+		return
+	var head := _pose("head")
+	var resting_gaze := skeleton.to_global(head.origin + head.basis.orthonormalized() * Vector3.BACK * 1.5)
+	look(resting_gaze.lerp(child_head, weight), lerpf(0.55, 0.92, weight),
+		(-0.07 if number == 1 else 0.10) * weight, (-0.07 if number == 2 else 0.0) * weight)
+	if number == 1:
+		# Keep the finger beside the face, clear of the eyes.
+		reach("l", actor.to_global(Vector3(0.27, 1.25, 0.31)), weight)
+		_raise_index(weight)
+		return
+	var shoulder := skeleton.to_global(_pose("upperarml").origin)
+	var arm_length := _rest("upperarml").origin.distance_to(_rest("forearml").origin) \
+		+ _rest("forearml").origin.distance_to(_rest("handl").origin)
+	var target := actor.to_global(Vector3(0.14, 1.10, 0.18))
+	if shoulder.distance_to(child_head) < arm_length * 0.96:
+		# Lift and settle the palm on the crown with a small, soft stroke.
+		target = child_head + Vector3.UP * (0.025 * sin(PI * clampf(age / 0.8, 0.0, 1.0)))
+	reach("l", target, weight)
+
+func _raise_index(weight: float) -> void:
+	if weight <= 0.0:
+		return
+	var direction := (_pose("index02l").origin - _pose("index01l").origin).normalized()
+	if direction.length_squared() < 0.5:
+		return
+	var hand_q := (_pose("handl").basis.get_rotation_quaternion() \
+		* _rest("handl").basis.get_rotation_quaternion().inverse()).normalized()
+	_rotate("handl", Quaternion(direction, Vector3.UP) * hand_q, weight)
+	# The other three fingers and thumb fold in the hand's current frame.
+	hand_q = (_pose("handl").basis.get_rotation_quaternion() \
+		* _rest("handl").basis.get_rotation_quaternion().inverse()).normalized()
+	for i in range(1, DIGITS.size()):
+		_rotate(DIGITS[i] + "01l", hand_q * INK_FINGERS[2 * i], weight)
+		_rotate(DIGITS[i] + "02l", hand_q * INK_FINGERS[2 * i + 1], weight)
+	for i in 2:
+		_rotate("thumb0%dl" % (i + 1), hand_q * INK_THUMB[i], weight)
 
 
 # The left hand is fitted to the studio pen in two poses. The barrel

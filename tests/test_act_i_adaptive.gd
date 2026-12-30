@@ -55,6 +55,8 @@ func _run() -> void:
 	for _i in 3:
 		scene.call("request_enter")
 		_step(scene, 1.5)
+	scene.call("set_player_position", Vector3(0, -0.45, 3.5))
+	scene.call("request_photo_join")
 	_step(scene, 20)
 	_check(scene.get("phase") == &"inside" and root.get_camera_3d() == player.camera, "Doorway restores the adaptive camera")
 	scene.call("set_player_position", Vector3(1.65, 3.1, -1.68))
@@ -64,7 +66,8 @@ func _run() -> void:
 	var home: Node = scene.get("home")
 	_check(bool(home.get("revealed")) and bool(home.get("return_called")), "Discovery completes once")
 	_check(body.process_mode != Node.PROCESS_MODE_DISABLED, "Discovery restores control")
-	scene.call("set_player_position", Vector3(3, 0.12, -1))
+	scene.call("set_player_position", Vector3(3.56, 0.12, -4.23))
+	scene.call("request_interaction", &"lunch")
 	_step(scene, 0.2)
 	_check(scene.get("phase") == &"lunch", "Return starts lunch")
 	_step(scene, 33)

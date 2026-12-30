@@ -107,10 +107,12 @@ func transition(host,distance):
 	env.fog_light_color=Color("#b7d6e5").lerp(inside.fog_light_color,weight)
 	env.fog_light_energy=lerpf(base.fog_light_energy,inside.fog_light_energy,weight)
 	env.fog_density=lerpf(.63,inside.fog_density,weight)-.21*smoothstep(31.,44.,distance)
-	env.fog_depth_begin*=1.-fringe
+	env.fog_depth_begin*=1.-.54*fringe
 	env.fog_depth_curve=lerpf(inside.fog_depth_curve,1.,fringe)
 	env.fog_sun_scatter=lerpf(inside.fog_sun_scatter,base.fog_sun_scatter,fringe)
-	env.fog_density=lerpf(env.fog_density,.58,fringe)
+	env.fog_density=lerpf(env.fog_density,.31,fringe)
+	env.fog_sky_affect=lerpf(inside.fog_sky_affect,.16,fringe)
+	env.fog_light_color=env.fog_light_color.lerp(Color("#7ab9d5"),fringe*.51)
 	env.sky.sky_material.set_shader_parameter("clearing",1.-smoothstep(.03,.81,weight))
 	env.tonemap_exposure=lerpf(1.,inside.tonemap_exposure,weight)
 	env.adjustment_contrast=lerpf(1.048,inside.adjustment_contrast,weight)

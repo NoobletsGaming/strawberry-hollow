@@ -295,15 +295,18 @@ func _prompt(dt: float, state: Dictionary) -> void:
 	var where := _where(state)
 	if phase == &"carry":
 		var here := where == &"bank"
-		_offer(dt,&"delivery","Set down" if here else "","Put back","" if here else "Two gold rings by the vine.")
+		_offer(dt,&"delivery","Set down" if here else "","Put back","" if here else "To the two gold rings beside the vine.")
 		return
-	if where == &"teacher" and (not state.learned or state.capacity == 2):
+	if where == &"teacher" and (not state.learned or state.capacity == 2 or opening.thoughts != null):
+		var news := "Where’s Pip?" if opening.thoughts != null else ""
 		if not state.learned:
-			_offer(dt,where,"Ask Briar","","Briar   ·   See that bend in the hazel?")
+			_offer(dt,where,"Ask Briar",news,"Briar   ·   See that bend in the hazel?")
+		elif state.capacity > 2:
+			_offer(dt,where,"",news,"")
 		elif state.cord > 0:
-			_offer(dt,where,"Widen satchel","","A seam and one length of cord.")
+			_offer(dt,where,"Widen satchel",news,"A seam and one length of cord.")
 		else:
-			_offer(dt,where,"","","Briar   ·   One cord will widen that pocket.")
+			_offer(dt,where,"",news,"Briar   ·   One cord will widen that pocket.")
 	elif where == &"wood" and (not state.supplied or state.capacity == 2):
 		var feet: Vector3 = _route.traversal.local_feet
 		_found_hazel = true
@@ -339,10 +342,17 @@ func _prompt(dt: float, state: Dictionary) -> void:
 		elif invited and hand.ready:
 			_offer(dt,where,"Together","Finish for me","Briar   ·   Hold the end?")
 		elif invited:
-			_offer(dt,where,"Work alone","Never mind","Briar is on her way.")
+			_offer(dt,where,"","","Briar’s coming. I’ll hold this end.")
 		else:
 			var label := "Set a panel" if state.placed < 4 else "Tie a loop"
 			_offer(dt,where,label,"Ask Briar" if hand.available() else "","")
+	elif _time > 0.0 and not _say.is_empty():
+		# A load can be returned while Chibi is far from any offer.
+		# Leave both hands free and show the answer for its full duration.
+		spot = &""
+		_armed = false
+		active = false
+		card.ask(dt,&"wood_notice","","",_say)
 	else:
 		_hide_card()
 
@@ -362,6 +372,7 @@ func _choose(first: bool) -> void:
 		card.clear()
 		if not first:
 			_drop()
+			_message("I left the hazel by the path.")
 		elif where == &"bank" and workshop.carrying() and motion.begin_place(BANK):
 			_uncap()
 			_player(true)
@@ -374,6 +385,9 @@ func _choose(first: bool) -> void:
 	match where:
 		&"teacher":
 			if not first:
+				if opening.thoughts:
+					_message(opening.thoughts.field.ask_briar())
+					_time = 4.5
 				return
 			# The same friend Chibi helped now returns the favour. Make
 			# space to see both faces without moving either actor.
@@ -414,8 +428,6 @@ func _choose(first: bool) -> void:
 					_message("Briar   ·   I’ve got it.")
 					invited = false
 					_route.voice.play(&"answer",0.87,-22)
-			elif reply == "Never mind":
-				invited = false
 			elif reply == "Ask Briar" and not invited and hand.available():
 				invited = true
 				_route.voice.play(&"question",1.12,-22)

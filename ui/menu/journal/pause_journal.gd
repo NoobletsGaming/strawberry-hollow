@@ -2,6 +2,7 @@ extends Control
 
 const LAN_ACCESS := preload("res://ui/menu/lan_ui_access.gd")
 
+signal page_opened(page: int)
 signal resume_requested
 signal quit_to_main_menu_requested
 signal toggle_touch_requested
@@ -88,6 +89,8 @@ var _equipment: PlayerEquipment
 
 var _level_map: LevelMap
 var _map_flyleaf: Control
+## Optional story illustration. The host owns its data and interaction.
+var story_map: Control
 var _keyboard_pages := true
 var _companion_marker_provider := Callable()
 var _android_map_touch := preload("res://ui/hud/android_map_touch.gd").new()
@@ -234,7 +237,7 @@ func set_companion_marker_provider(provider: Callable) -> void:
 
 
 func handle_map_raw_touch(event: InputEvent) -> bool:
-	return is_instance_valid(_level_map) and _level_map.handle_map_raw_touch(event)
+	return not is_instance_valid(story_map) and is_instance_valid(_level_map) and _level_map.handle_map_raw_touch(event)
 
 
 func reset_map_gestures() -> void:
@@ -245,7 +248,7 @@ func reset_map_gestures() -> void:
 func _sync_level_map_interaction() -> void:
 	if not is_instance_valid(_level_map):
 		return
-	var active := _level_map.is_visible_in_tree()
+	var active := not is_instance_valid(story_map) and _level_map.is_visible_in_tree()
 	_level_map.set_interaction_active(active)
 	_android_map_touch.set_active(active and _application_active)
 
@@ -356,6 +359,7 @@ func select_page(page: int) -> void:
 	_active_page = page
 	_update_content()
 	_wire_navigation()
+	page_opened.emit(page)
 	focus_active_page.call_deferred()
 
 
@@ -804,6 +808,10 @@ func _wire_session_focus() -> void:
 
 
 func _wire_level_map_focus() -> void:
+	if is_instance_valid(story_map):
+		if _active_page == Page.MAP and story_map.has_method(&"wire_bookmarks"):
+			story_map.call(&"wire_bookmarks", _tab_buttons[Page.MAP], _tab_buttons[Page.JOURNAL], _resume_button)
+		return
 	if _level_map == null:
 		return
 	var map_tab := _tab_buttons[Page.MAP]
@@ -1045,11 +1053,14 @@ func _update_content() -> void:
 
 func _update_page_visibility() -> void:
 	_gear_overlay.visible = _active_page == Page.GEAR
+	var custom_map := is_instance_valid(story_map)
+	if custom_map:
+		story_map.visible = _active_page == Page.MAP
 	var unbound := _map_flyleaf != null and (_level_map == null or _level_map.get_map_geometry() == null)
 	if _map_flyleaf != null:
-		_map_flyleaf.visible = _active_page == Page.MAP and unbound
+		_map_flyleaf.visible = not custom_map and _active_page == Page.MAP and unbound
 	if _level_map != null:
-		_level_map.visible = _active_page == Page.MAP and not unbound
+		_level_map.visible = not custom_map and _active_page == Page.MAP and not unbound
 		_sync_level_map_interaction()
 		_wire_level_map_focus()
 	_journal_overlay.visible = _active_page == Page.JOURNAL

@@ -1,6 +1,7 @@
 extends Node3D
 ## Chibi’s own view up to the corner and on the way back out. A lifted
 ## roof allows a stable view of the hands and room while she moves.
+const WINDOW := preload("res://features/hollow/home/window_view.gd")
 var stage: Node
 var player: ChibiPlayer
 var lens: Camera3D
@@ -12,6 +13,18 @@ var _initial_yaw := 0.0
 var _prior_yaw := 0.0
 var _turn := true
 var _here := Vector3.ZERO
+var _window_orbit := false
+var _window_blend := 0.0
+var _window_return := -1.0
+var _window_from := Transform3D.IDENTITY
+var _window_fov := 54.0
+var _looking := false
+var _look_blend := 0.0
+var _look_return := -1.0
+var _entry_blend := 0.0
+var _exit_blend := -1.0
+var _last_feet := Vector3.INF
+var _wall_excluded := true
 
 func setup(owner_stage: Node) -> void:
 	stage = owner_stage
@@ -37,35 +50,168 @@ func _shot(eye: Vector3, aim: Vector3, fov: float, blend := 1.0) -> void:
 		lens.make_current()
 
 func _gift(t: float) -> void:
-	# Start with nothing but a small glow around the leaves. When the
-	# light comes on, see the whole room before looking at the door.
-	var ease := smoothstep(0.18, 3.09, t)
-	var hero := _here + Vector3.UP * 0.92
-	var door := Vector3(27,3.72,-40.04)
-	var face := hero + Vector3(1.33,0.08,-1.11)
-	if t < 3.0:
-		var eye := Vector3(25.93,3.36,-30.69).lerp(Vector3(27.12,3.88,-32.32), ease)
-		var look := Vector3(27.0,3.55,-38.18).lerp(Vector3(27,4.10,-40.93), ease)
-		_shot(eye,look,49.0 - 8.0 * ease,smoothstep(0.0,1.04,t))
-	elif t < 4.56:
-		var closer := smoothstep(3.02,4.56,t)
-		_shot(face + Vector3(0,0.05,0.16 * closer),hero,34.0)
+	# Reveal the warm room through the doorway, then move inside far enough
+	# to see the bed and the table together. Keep the lens beside Chibi.
+	stage.cutaway = smoothstep(3.35, 5.35, t)
+	var outside := Vector3(26.08, 3.39, -37.60)
+	var threshold := Vector3(27.48, 3.49, -38.71)
+	var inside := Vector3(27.84, 3.48, -41.47)
+	var door := Vector3(27.0, 3.48, -40.03)
+	var room := Vector3(26.78, 3.08, -42.39)
+	if t < 1.22:
+		var u := smoothstep(0.0, 1.22, t)
+		_shot(outside.lerp(threshold, u * 0.42), door.lerp(room, u * 0.26),
+			49.0, smoothstep(0.0, 0.72, t))
+	elif t < 3.82:
+		var u := smoothstep(1.22, 3.82, t)
+		_shot(outside.lerp(threshold, 0.42).lerp(threshold, u),
+			door.lerp(room, 0.26 + 0.74 * u), 49.0 - 2.0 * u)
 	else:
-		var finish := smoothstep(4.55,6.5,t)
-		var eye := Vector3(26.28,3.28,-36.69).lerp(Vector3(26.81,3.58,-35.14),finish)
-		_shot(eye,door + Vector3(0, -0.18 + 0.22 * finish,0),40.0 + 4.0 * finish)
-	if absf(angle_difference(_prior_yaw,player._camera_yaw)) > 0.01:
+		var u := smoothstep(3.82, 6.5, t)
+		_shot(threshold.lerp(inside, u), room.lerp(Vector3(26.54, 3.13, -42.66), u),
+			47.0 - 3.0 * u)
+	if absf(angle_difference(_prior_yaw, player._camera_yaw)) > 0.01:
 		_turn = false
 	if _turn:
-		var look := Vector3(27,2.2,-36.8) - _here
+		var look := Vector3(27, 2.2, -36.8) - _here
 		player._camera_yaw = lerp_angle(_initial_yaw,atan2(-look.x,-look.z),smoothstep(0.4,2.5,t))
 		_prior_yaw = player._camera_yaw
 
-func _room(feet: Vector3) -> void:
+func _room_view(feet: Vector3) -> Transform3D:
 	var centre := Vector3(27,2.82,-41.97)
 	var eye := Vector3(27.0,5.44,-36.77)
 	var watch := feet + Vector3.UP * 0.73
-	_shot(eye,centre.lerp(watch,0.27),47.5)
+	return Transform3D(Basis.IDENTITY.looking_at(centre.lerp(watch,0.27) - eye, Vector3.UP), to_global(eye))
+
+func _room(feet: Vector3) -> void:
+	lens.global_transform = _room_view(feet)
+	lens.fov = 47.5
+	lens.near = 0.04
+	if not lens.current:
+		lens.make_current()
+
+func _window_capture() -> void:
+	var current := get_viewport().get_camera_3d()
+	if not current:
+		current = player.camera
+	_window_from = current.global_transform
+	_window_fov = current.fov
+
+func _walls(excluded: bool) -> void:
+	if _wall_excluded == excluded or not is_instance_valid(stage.house):
+		return
+	var arm: SpringArm3D = player.camera_arm
+	var wall: RID = stage.house.walls.get_rid()
+	if excluded:
+		arm.add_excluded_object(wall)
+	else:
+		arm.remove_excluded_object(wall)
+	_wall_excluded = excluded
+
+func _window_end() -> void:
+	if _window_orbit:
+		_walls(true)
+	_window_orbit = false
+	_window_blend = 0.0
+	_window_return = -1.0
+
+func window_shot() -> bool:
+	return _looking
+
+func _look_frame(delta: float, local: Vector3, feet: Vector3) -> bool:
+	if stage.window_view.active:
+		if not _looking:
+			_window_capture()
+			_looking = true
+			_look_blend = 0.0
+			_look_return = -1.0
+		_look_blend += delta
+		var blend := smoothstep(0.0, 0.78, _look_blend)
+		var drift := smoothstep(0.78, 2.60, _look_blend)
+		# Stand in the clear doorway, looking past Chibi to the pane and the
+		# little bedside table. The window stays in frame during the move.
+		var eye: Vector3 = stage.house.to_global(Vector3(-0.10 + 0.025 * drift, 1.38, -0.85 - 0.08 * drift))
+		var aim: Vector3 = stage.house.to_global(Vector3(-0.12, 1.04, -3.55))
+		var shot := Transform3D(Basis.IDENTITY.looking_at(aim - eye, Vector3.UP), eye)
+		lens.global_transform = _window_from.interpolate_with(shot, blend)
+		lens.fov = lerpf(_window_fov, 42.0, blend)
+		lens.near = 0.04
+		stage.cutaway = 1.0
+		if not lens.current:
+			lens.make_current()
+		return true
+	if _looking:
+		_window_capture()
+		_looking = false
+		_look_return = 0.0
+	if _look_return >= 0.0:
+		var distance := Vector2(local.x - WINDOW.STAND.x, local.z - WINDOW.STAND.z).length()
+		var walk := _window_orbit and absf(local.y) < 0.34 and distance < 1.18
+		if not walk and _window_orbit:
+			_window_end()
+			_inside = true
+			_entry_blend = 0.72
+		_look_return = minf(0.55, _look_return + delta)
+		var blend := smoothstep(0.0, 0.55, _look_return)
+		var target := player.camera.global_transform if walk else _room_view(feet)
+		lens.global_transform = _window_from.interpolate_with(target, blend)
+		lens.fov = lerpf(_window_fov, player.camera.fov if walk else 47.5, blend)
+		lens.near = 0.04
+		if blend < 1.0:
+			if not lens.current:
+				lens.make_current()
+			return true
+		_look_return = -1.0
+		if walk:
+			lens.near = _old_near
+			player.camera.make_current()
+	return false
+
+func _window_frame(delta: float, local: Vector3, feet: Vector3) -> bool:
+	# Begin the transition before the prompt appears. The ordinary spring arm
+	# sweeps against the walls while the player is looking from inside.
+	var distance := Vector2(local.x - WINDOW.STAND.x, local.z - WINDOW.STAND.z).length()
+	var approach := absf(local.y) < 0.34 and distance < (1.18 if _window_orbit else 0.94)
+	if approach and not _window_orbit:
+		_window_capture()
+		_window_orbit = true
+		_window_blend = 0.0
+		_window_return = -1.0
+		_inside = false
+		_exit_blend = -1.0
+		_walls(false)
+	if _window_orbit and not approach:
+		_window_capture()
+		_window_end()
+		_window_return = 0.0
+		_inside = true
+		_entry_blend = 0.72
+	if _window_orbit:
+		stage.cutaway = 1.0
+		_window_blend = minf(0.68, _window_blend + delta)
+		var weight := smoothstep(0.0, 0.68, _window_blend)
+		if weight < 1.0:
+			lens.global_transform = _window_from.interpolate_with(player.camera.global_transform, weight)
+			lens.fov = lerpf(_window_fov, player.camera.fov, weight)
+			lens.near = 0.04
+			if not lens.current:
+				lens.make_current()
+		elif not player.camera.current:
+			lens.near = _old_near
+			player.camera.make_current()
+		return true
+	if _window_return >= 0.0:
+		_window_return = minf(0.60, _window_return + delta)
+		var weight := smoothstep(0.0, 0.60, _window_return)
+		if weight < 1.0:
+			lens.global_transform = _window_from.interpolate_with(_room_view(feet), weight)
+			lens.fov = lerpf(_window_fov, 47.5, weight)
+			lens.near = 0.04
+			if not lens.current:
+				lens.make_current()
+			return true
+		_window_return = -1.0
+	return false
 
 func _bed(beat: StringName, t: float) -> void:
 	var pillow: Vector3 = to_local(stage.house.pillow.global_position)
@@ -87,38 +233,117 @@ func _bed(beat: StringName, t: float) -> void:
 			_shot((lamp + Vector3(-0.96,0.49,0.12)).lerp(first,out),
 				child.lerp(side + Vector3(-0.20,0.74,-0.14), out),37.0 + out * 7.0)
 
-func frame(_delta: float, feet: Vector3) -> void:
+func frame(delta: float, feet: Vector3) -> void:
 	var beat: StringName = stage.beat
+	if beat not in [&"home", &"morning"] and (_looking or _look_return >= 0.0):
+		_looking = false
+		_look_return = -1.0
+	if beat not in [&"home", &"morning"] and (_window_orbit or _window_return >= 0.0):
+		_window_end()
 	if beat == &"reveal":
 		_gift(stage.elapsed)
 		return
 	if beat in [&"down", &"dream", &"up"]:
 		stage.cutaway = 1.0
-		_bed(beat, stage.elapsed)
+		if beat == &"down" and stage.bed.photo_view(stage.elapsed):
+			return
+		_bed(beat, stage.bed.sleep_time(stage.elapsed) if beat == &"down" else stage.elapsed)
 		return
 	if beat not in [&"home", &"morning"]:
 		return
 	var local: Vector3 = feet - stage.DOOR
-	var near := 1.0 - smoothstep(0.78,1.76,absf(local.x))
-	if local.z < -0.13 and local.z > -4.05 and absf(local.x) < 2.35:
-		near = 1.0
-	stage.cutaway = (1.0 - smoothstep(0.74,2.57,local.z)) * near
-	if local.z < -4.05:
-		stage.cutaway = 0.0
-	if stage.cutaway > (0.06 if _inside else 0.15):
+	# The whole cottage remains visible from the lawn. The cutaway begins
+	# only after Chibi has crossed the threshold.
+	var inside := local.z < -0.10 and local.z > -4.05 and absf(local.x) < 2.35
+	stage.cutaway = (1.0 - smoothstep(-1.18, -0.10, local.z)) if inside else 0.0
+	# A reload, retry or an authored move can put the runner across the
+	# threshold in one tick. Discard the old view so the camera never sweeps
+	# through a wall on its way to an unrelated position.
+	var jumped := _last_feet.is_finite() and feet.distance_to(_last_feet) > maxf(1.2, delta * 14.0)
+	_last_feet = feet
+	if jumped:
+		if stage.window_view.active:
+			stage.window_view.close()
+		_looking = false
+		_look_return = -1.0
+		_window_end()
+		_inside = inside
+		_entry_blend = 0.72 if inside else 0.0
+		_exit_blend = -1.0
+		_walls(inside)
+		if inside:
+			stage.cutaway = 1.0
+			_room(feet)
+		else:
+			player.refresh_camera_target()
+			player.camera.make_current()
+		return
+	if _look_frame(delta, local, feet):
+		return
+	if _window_frame(delta, local, feet):
+		return
+	if inside:
+		_walls(true)
 		if not _inside:
+			_window_capture()
 			_inside = true
+			_entry_blend = 0.0
+			_exit_blend = -1.0
 			player.orient_camera_to(Transform3D(Basis.IDENTITY, player.chibi.global_position))
 		player._camera_yaw = 0.0
-		_room(feet)
-	elif _inside:
-		release()
+		_entry_blend = minf(0.72, _entry_blend + delta)
+		var blend := smoothstep(0.0, 0.72, _entry_blend)
+		stage.cutaway = maxf(stage.cutaway, blend)
+		if blend < 1.0:
+			lens.global_transform = _window_from.interpolate_with(_room_view(feet), blend)
+			lens.fov = lerpf(_window_fov, 47.5, blend)
+			lens.near = 0.04
+			if not lens.current:
+				lens.make_current()
+		else:
+			_room(feet)
+		return
+	if _inside:
+		_window_capture()
+		_inside = false
+		_exit_blend = 0.0
+	# Sweep against the actual cottage outside. The spring arm may look back
+	# into the open doorway, but cannot orbit through a side wall or the cap.
+	_walls(false)
+	if _exit_blend >= 0.0:
+		_exit_blend = minf(0.55, _exit_blend + delta)
+		var blend := smoothstep(0.0, 0.55, _exit_blend)
+		stage.cutaway = 1.0 - blend
+		if blend < 1.0:
+			lens.global_transform = _window_from.interpolate_with(player.camera.global_transform, blend)
+			lens.fov = lerpf(_window_fov, player.camera.fov, blend)
+			lens.near = 0.04
+			if not lens.current:
+				lens.make_current()
+		else:
+			_exit_blend = -1.0
+			stage.cutaway = 0.0
+			lens.near = _old_near
+			player.camera.make_current()
 
 func release() -> void:
 	_inside = false
+	_entry_blend = 0.0
+	_exit_blend = -1.0
+	_last_feet = Vector3.INF
+	_looking = false
+	_look_return = -1.0
+	_window_end()
 	lens.near = _old_near
 	player.refresh_camera_target()
 	player.camera.make_current()
 
 func reset() -> void:
+	_inside = false
+	_entry_blend = 0.0
+	_exit_blend = -1.0
+	_last_feet = Vector3.INF
+	_looking = false
+	_look_return = -1.0
+	_window_end()
 	lens.near = _old_near

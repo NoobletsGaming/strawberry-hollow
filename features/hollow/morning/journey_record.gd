@@ -1,7 +1,8 @@
 extends RefCounted
 ## Plain, bounded data only. A stage records settled work, never an input
 ## to replay. The construction ledger must describe that same moment.
-const STAGES := ["twig", "moss", "carry", "help", "weave", "rest", "home"]
+const FABRIC := preload("res://features/hollow/workshop/woven.gd")
+const STAGES := ["twig", "moss", "carry", "help", "weave", "rest", "promise", "home"]
 const FLAGS := ["took_dipper", "deferred", "helped", "delegated"]
 const COUNTS := ["returned_with", "gathered", "spent", "seams"]
 const GESTURES := ["climbed", "balanced", "swung", "stood_beside", "heard_elders"]
@@ -52,6 +53,8 @@ static func check(data: Dictionary) -> String:
 		return "Invalid journal page"
 	if data.has("witnessed_gift") and (stage not in ["sleep_pending", "morning"] or not WITNESS.valid(data.witnessed_gift)):
 		return "Invalid tea memory"
+	if data.has("weaving") and (stage not in ["sleep_pending", "morning"] or not valid_weaving(data.weaving)):
+		return "Unrecognised woven seat"
 	if data.has("reply") and not REPLY.valid(data,data.reply):
 		return "Invalid sealed letter"
 	for field in FLAGS:
@@ -154,6 +157,18 @@ static func can_remember(before: Dictionary, page: Dictionary, now: int) -> bool
 		return false
 	if before.thought == 1 and page.thought == 2 and page.observed_minute <= before.observed_minute:
 		return false
+	return true
+
+
+## A pattern number 0..23 combines a weave and a dye. Empty slots have no
+## art. A legacy journey with no weaving field has two empty slots.
+static func valid_weaving(value: Variant) -> bool:
+	if not value is Dictionary or value.size() != 2:
+		return false
+	for slot: String in ["stool", "rack"]:
+		var code: Variant = value.get(slot)
+		if not _between(code, -1., FABRIC.CODE_COUNT-1.) or floorf(code) != code:
+			return false
 	return true
 
 

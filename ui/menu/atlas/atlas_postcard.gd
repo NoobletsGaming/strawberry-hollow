@@ -231,8 +231,10 @@ func _refresh_bedside() -> void:
 	_character_button.accessibility_description = "Choose a portrait and its adventure." if story_portraits else "Choose a different Chibi to play as."
 	_character_button.tooltip_text = "Choose a portrait and its adventure" if story_portraits else "Choose a Chibi"
 	var normal: bool = intro and _launch_is_available and not _launch_button.disabled and not _launch_error_label.visible
-	var returning: bool = normal and not _region_transfer_mode and not _has_guest_session \
-		and _join_connection_state == &"disconnected" and Bedside.available(self)
+	var caption := ""
+	if normal and not _region_transfer_mode and not _has_guest_session and _join_connection_state==&"disconnected":
+		caption = Bedside.caption(self,story_portraits)
+	var returning := not caption.is_empty()
 	var curtain := get_node_or_null("HeroFrame/KnottedCurtain") as Control
 	if curtain:
 		curtain.visible = returning
@@ -242,7 +244,7 @@ func _refresh_bedside() -> void:
 	_focus_berry.set_anchor(SIDE_RIGHT,0.96 if returning else 0.92,true)
 	if not intro:
 		return
-	_description_label.text = "Return to your cottage in Strawberry Hollow." if returning else str(_record.get("description",""))
+	_description_label.text = caption if returning else str(_record.get("description",""))
 	if not normal:
 		return
 	_launch_label.text = "Continue" if returning else _launch_action_label()

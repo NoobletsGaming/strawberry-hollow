@@ -6,6 +6,8 @@ const GARDEN := preload("res://features/hollow/meadow/meadow_sim.gd")
 const HANDS := preload("res://features/hollow/meadow/gardener.gd")
 const BEE := preload("res://features/hollow/meadow/bee.gd")
 const FLOWER := preload("res://features/hollow/flowers/flower_view.gd")
+const AIM := preload("res://features/hollow/meadow/focus/aim.gd")
+const CUE := preload("res://features/hollow/meadow/focus/cue.gd")
 const LEAVES := preload("res://features/hollow/moss/choices.gd")
 const PACKET := preload("res://features/hollow/nursery/packet.gd")
 const SAMPLES := ["Rose  ·  Two freckles", "Honey  ·  Amber rays", "Lilac  ·  Cream stars"]
@@ -59,6 +61,8 @@ var _from := Transform3D.IDENTITY
 var _facing := Transform3D.IDENTITY
 var _home: Node
 var _opening: Node
+var _looked := -1
+var _focus_cue: CUE
 
 func setup(day: Node) -> bool:
 	_wake = day
@@ -74,6 +78,9 @@ func setup(day: Node) -> bool:
 	terrain.name = "PollenAndReeds"
 	add_child(terrain)
 	terrain.setup()
+	_focus_cue = CUE.new()
+	_focus_cue.name = "FlowerFocus"
+	add_child(_focus_cue)
 	_opening.adaptive_actor.player.camera_arm.add_excluded_object(terrain.stump.get_rid())
 	hands = HANDS.new()
 	hands.name = "Gardening"
@@ -230,6 +237,88 @@ func _nearest(feet: Vector3) -> int:
 	if _wake.rounds and _wake.rounds.visits.spot(feet, best) != &"":
 		return -1
 	return found
+
+## The camera may choose between overlapping flower crowns. Everything else
+## keeps the original distance-based interaction, including unplanted soil.
+func _aimed_flower(feet: Vector3) -> int:
+	if not is_inside_tree() or not route or not route.traversal.grounded \
+			or feet.x < 23.85 or absf(feet.y - PLOT.SHELTER.y) > 0.12:
+		return -1
+	var lens := get_viewport().get_camera_3d()
+	if not lens or not is_instance_valid(_opening) or lens != _opening.gameplay_camera:
+		return -1
+	var viewport := get_viewport().get_visible_rect()
+	if viewport.size.x < 1 or viewport.size.y < 1:
+		return -1
+	var samples: Array = []
+	for i: int in flowers:
+		var bloom: FLOWER = flowers[i]
+		if not is_instance_valid(bloom) or not bloom.is_visible_in_tree() or i >= _plants.size() \
+				or _plants[i].is_empty() or _plants[i].id == _layout.carried_id:
+			continue
+		var distance := _position(i).distance_to(feet)
+		if distance > AIM.RANGE:
+			continue
+		var crown := bloom.crown_global()
+		if not _in_frame(lens, crown):
+			continue
+		var offset := (lens.unproject_position(crown) - viewport.get_center()) / (viewport.size * 0.5)
+		samples.append({"id": i, "offset": offset, "distance": distance})
+	return AIM.choose(samples, _looked)
+
+func _interaction_site(feet: Vector3, looked: int) -> int:
+	var nearest := _nearest(feet)
+	if nearest < 0 or nearest >= WILD or not flowers.has(nearest) \
+			or looked < 0 or looked >= WILD or not flowers.has(looked):
+		return nearest
+	return looked if _position(looked).distance_to(feet) < REACH else nearest
+
+func _reachable(which: int, feet: Vector3) -> bool:
+	var nearest := _nearest(feet)
+	if nearest == which:
+		return true
+	# A flower selected by sight remains usable after the inspection camera
+	# moves. Non-flower marks and occupied visitor spaces still use _nearest.
+	return nearest >= 0 and nearest < WILD and which >= 0 and which < WILD \
+		and flowers.has(nearest) and flowers.has(which) and _position(which).distance_to(feet) < REACH
+
+func _clear_focus() -> void:
+	_looked = -1
+	if is_instance_valid(_focus_cue):
+		_focus_cue.clear()
+
+func _show_focus(delta: float, feet: Vector3) -> void:
+	if not is_instance_valid(_focus_cue) or watching:
+		_clear_focus()
+		return
+	var lens := get_viewport().get_camera_3d()
+	if not lens or not is_instance_valid(_opening) or lens != _opening.gameplay_camera:
+		_clear_focus()
+		return
+	var chosen := _looked
+	if site >= 0:
+		# The distance-based fallback remains actionable, but a flower only
+		# receives the light when the camera is actually facing it.
+		if site != chosen or site >= WILD or not flowers.has(site):
+			chosen = -1
+	elif chosen >= 0 and _position(chosen).distance_to(feet) < REACH:
+		# A visitor owns this space, or the player is not grounded here.
+		chosen = -1
+	if chosen < 0 or not flowers.has(chosen):
+		if is_instance_valid(_focus_cue):
+			_focus_cue.clear()
+		return
+	var bloom: FLOWER = flowers[chosen]
+	if not _in_frame(lens, bloom.crown_global()):
+		_focus_cue.clear()
+		return
+	var prompt := ""
+	if site == chosen and _position(chosen).distance_to(feet) < REACH:
+		var action := choices.first if not choices.first.is_empty() else choices.second
+		if not action.is_empty():
+			var key := "E · " if choices._mode == &"keys" else ("X · " if choices._mode == &"pad" else "")
+			prompt = key + action
+	_focus_cue.point(bloom, delta, prompt)
 
 func _hint(text: String, length := 2.65) -> void:
 	_after = text
@@ -396,7 +485,7 @@ func _answer(primary: bool) -> void:
 			_refresh()
 			_hint("Everything’s tucked away.")
 		return
-	if site < 0 or _nearest(route.traversal.local_feet) != site:
+	if site < 0 or not _reachable(site, route.traversal.local_feet):
 		_step_back()
 		return
 	if site == WILD:
@@ -495,8 +584,10 @@ func _prompt(dt: float, feet: Vector3) -> void:
 		_offer(dt,&"retry",&"retry","Try again","","The garden didn’t save.")
 		return
 	if not watching:
-		site = _nearest(feet)
+		_looked = _aimed_flower(feet)
+		site = _interaction_site(feet, _looked)
 	else:
+		_looked = -1
 		_inspect(dt)
 	if site < 0:
 		var line := ""
@@ -579,10 +670,14 @@ func _prompt(dt: float, feet: Vector3) -> void:
 func advance(delta: float) -> void:
 	pods_in_view = false
 	pip_in_view = false
-	if not sim.enabled or delta <= 0.0 or _opening._is_paused():
+	if not sim.enabled or _opening._is_paused():
+		_clear_focus()
+		return
+	if delta <= 0.0:
 		return
 	route.traversal.plant_mark = Vector3.INF
 	if _wake.beat != &"morning":
+		_clear_focus()
 		choices.clear()
 		armed = false
 		site = -1
@@ -592,6 +687,7 @@ func advance(delta: float) -> void:
 	var feet: Vector3 = route.traversal.local_feet
 	sim.advance(delta)
 	if hands.active:
+		_clear_focus()
 		if hands.act(delta):
 			_contact()
 		_space(delta,feet)
@@ -599,17 +695,21 @@ func advance(delta: float) -> void:
 	_space(delta,feet)
 	if _wake.reply.visible or (_wake.maker and _wake.maker.active) \
 			or (_wake.rounds and (_wake.rounds.active or _wake.rounds.watching)):
+		_clear_focus()
 		choices.clear()
 		armed = false
 		site = -1
 		return
 	if tending.advance(delta,feet):
+		_clear_focus()
 		return
 	_prompt(delta,feet)
+	_show_focus(delta, feet)
 	if not watching and site >= 0:
 		route.traversal.plant_mark = _position(site)
 
 func reset() -> void:
+	_clear_focus()
 	if tending:
 		tending.reset()
 	if route and route.traversal:

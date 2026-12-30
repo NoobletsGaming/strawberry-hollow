@@ -40,21 +40,38 @@ func _run() -> void:
 	_check_grip(meeting, "peeking")
 	_check((scene.get("runner") as Node3D).global_position.distance_to(trail.mini_point(220, 55, 0)) < 0.01,
 		"Chibi reaches the seated mark")
-	meeting.advance(4.55)
+	var near: float = meeting._pip.position.x
+	meeting.advance(4.08)
+	var brave: float = meeting._pip.position.x
+	_check(float(meeting._face._current.get("Sad",0)) > 0.90, "The suspended player still shows the authored sadness")
+	meeting.advance(0.96)
+	_check(brave < near and meeting._pip.position.x > brave, "Pip steps back when Chibi withdraws")
+	meeting.advance(5.63)
 	_check(pip.face_weights().get("Expr_Surprised", 0.0) > 0.9, "The beetle surprises Pip")
-	meeting.advance(1.15)
+	_check(meeting._beetle.position.z > 0.42 and scene.sequence_camera.is_position_in_frustum(meeting._beetle.global_position),
+		"The beetle lands on the camera side of the twig")
+	meeting.advance(1.18)
 	var laugh: Dictionary = pip.face_weights()
 	_check(laugh.get("Expr_Happy", 0.0) > 0.9 and laugh.get("Blink_L", 0.0) > 0.9
 		and laugh.get("Blink_R", 0.0) > 0.9 and not laugh.has("Expr_Sad"), "Pip laughs with eyes shut")
 	_check_grip(meeting, "seated and laughing")
 	_check(not meeting.finished and not (meeting.get("_card").get("_root") as Control).visible,
 		"Card stays hidden through the laugh")
-	meeting.advance(4.0)
+	meeting.advance(2.75)
+	_check(meeting._beetle.rotation.x < 0.06 and meeting._legs.size() == 6, "The beetle rights itself")
+	meeting.advance(1.95)
+	_check(pip.face_weights().get("Expr_Happy",0.0) < 0.1 and meeting._expression == "happy",
+		"Chibi starts the second laugh")
+	meeting.advance(0.94)
+	_check(pip.face_weights().get("Expr_Happy",0.0) > 0.9, "Pip answers Chibi")
+	meeting.advance(3.75)
+	_check(meeting._first_line.visible and not meeting._line.visible, "Opening thought returns on its own")
+	meeting.advance(3.46)
 	_check(pip.face_weights().get("Mouth_Smile", 0.0) > 0.8 and not pip.face_weights().has("Expr_Happy"),
 		"Pip's laugh settles into a smile")
 	var line: Label = meeting.get("_line")
 	_check(line.visible and line.text == "...but we don't have to face it alone.", "Closing line is shown exactly")
-	meeting.advance(4.5)
+	meeting.advance(meeting.BLACK - meeting.time)
 	_check(meeting.phase == &"fade" and not meeting.finished, "The scene fades before the card")
 	_check(is_equal_approx((meeting.get("_fade") as ColorRect).color.a, 1.0), "Story reaches black")
 	# A held key must be released before the card accepts a press.

@@ -3,6 +3,8 @@ extends Node3D
 ## measured marks and grow the bevels, turf and cut banks outside them.
 
 const SKIN := preload("res://features/hollow/trail/scenery/bank.gdshader")
+const WALK := preload("res://features/hollow/trail/scenery/moss_walk.gd")
+var _walk: WALK
 var _soil := ShaderMaterial.new()
 var _surface := SurfaceTool.new()
 
@@ -29,6 +31,7 @@ func setup(earth: ShaderMaterial) -> void:
 	for side: float in [-1.0, 1.0]:
 		_shore(side)
 	_soil.shader = SKIN
+	_soil.set_shader_parameter("home_path", true)
 	_surface.set_material(_soil)
 	_surface.generate_normals()
 	var bank := MeshInstance3D.new()
@@ -36,9 +39,18 @@ func setup(earth: ShaderMaterial) -> void:
 	bank.mesh = _surface.commit()
 	add_child(bank)
 	_surface.clear()
+	_walk = WALK.new()
+	_walk.name = "WalkingMoss"
+	add_child(_walk)
+	_walk.plant()
+
+func set_breeze(amount:float)->void:
+	if _walk:_walk.set_breeze(amount)
 
 func follow(feet: Vector3) -> void:
 	_soil.set_shader_parameter("foot", feet)
+	if _walk:
+		_walk.follow(feet)
 
 func _extend_loam(earth: ShaderMaterial) -> void:
 	# Before the north skirt starts to fold away, continue the same surface

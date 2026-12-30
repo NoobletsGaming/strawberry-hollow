@@ -3,8 +3,10 @@ render_mode unshaded, cull_back;
 
 // A little inverted window of the clearing. Paint the light in view space
 // so the mobile renderer needs neither screen reads nor a reflection probe.
+uniform bool pinched = true;
+
 void vertex() {
-	float neck = smoothstep(0.12, 0.5, VERTEX.y);
+	float neck = pinched ? smoothstep(0.12, 0.5, VERTEX.y) : 0.0;
 	VERTEX.xz *= 1.0 - 0.26 * neck;
 }
 

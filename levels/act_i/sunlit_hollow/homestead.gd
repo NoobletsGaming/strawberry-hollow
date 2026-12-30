@@ -4,7 +4,6 @@ const DIR = "res://levels/act_i/sunlit_hollow/"
 const UP = Vector3.UP
 var rng = RandomNumberGenerator.new()
 var winds = []
-var wood = {}
 var phase = 0.
 var petals = SurfaceTool.new()
 var leaves = SurfaceTool.new()
@@ -163,7 +162,7 @@ func earth(p,r):
 func roses():
 	for s in [petals,leaves,mulch]:
 		s.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for bed in [[-3.23,1.55,2.46,2.46],[4.25,5.15,2.49,2.49],[5.43,5.43,-7.95,.55],[-5.45,-5.45,-7.9,.45],[-4.8,4.8,-8.5,-8.5],[-14.6,-14.6,-1.,8.],[-1.24,1.13,5.81,6.08],[-2.03,-1.85,3.23,5.49],[4.48,5.34,3.06,3.2],[-28.,-22.,10.7,10.7],[-15.,-13.75,8.8,10.6]]:
+	for bed in [[-3.23,1.55,2.46,2.46],[4.25,5.15,2.49,2.49],[5.43,5.43,-7.95,.55],[-5.45,-5.45,-7.9,.45],[-4.8,4.8,-8.5,-8.5],[-14.6,-14.6,-1.,8.],[-1.24,1.13,5.81,6.08],[-2.03,-1.85,3.23,5.49],[4.48,5.34,3.06,3.2],[-28.,-25.65,10.6,10.6],[-17.7,-15.35,8.28,8.28]]:
 		var a=Vector3(bed[0],-.45,bed[2])
 		var b=Vector3(bed[1],-.45,bed[3])
 		var n=ceili(a.distance_to(b)/.39)
@@ -180,14 +179,6 @@ func roses():
 				for k in 7:
 					blade(leaves,pt,pt+radial(k)*.094+UP*rng.randf_range(.06,.22),.021,pick(["9baa38","49713b","78a345"]))
 				if j%3==0:floret(pt+UP*.15,.036,Color("fff0ad"))
-	# Climbers keep clear of the shutter openings and the door.
-	for x in [-4.71,-1.61,4.76]:
-		for j in 73:
-			var h=j*.035
-			var q=Vector3(x+.092*sin(h*4.),h,1.974+.027*cos(h*5.))
-			blade(leaves,q,q+Vector3(.15*cos(j*2.4),.095,.08*sin(j*2.4)),.053,pick(["396334","628236","91ad4f"]),Vector3.BACK)
-			if j%12==3:
-				for k in 5:floret(q+radial(k)*.064+Vector3.BACK*.07,.055,Color("ffac9e"))
 	finish(leaves,"RoseLeaves",.017)
 	finish(petals,"Petals",.019)
 	finish(mulch,"LeafMould",0.)
@@ -244,20 +235,16 @@ func build(opening):
 			part.hide()
 	roses()
 	finishes(opening,survey)
-	var bark=material("shader_type spatial;"+GRAIN+"""
-void fragment(){
- float n=noise2(UV*vec2(12.,2.5)+noise2(UV*4.)*.9)*.68+noise2(UV*vec2(42.,6.))*.32;
- ALBEDO=mix(vec3(.076,.027,.019),vec3(.31,.133,.059),n);
- ROUGHNESS=.87;
-}
-""")
-	wood.back_bark=bark
-	load(DIR+"blossom.gd").new().build(self)
-	var cherry=get_node("FloweringTree")
-	cherry.position=Vector3(-5.07,.183,3.25)
-	cherry.scale=Vector3(.66,1.05,.71)
+	var cherry:=preload("res://features/hollow/art/cherry.scn").instantiate()
+	var bough:=preload("res://features/hollow/art/bough.scn").instantiate()
+	for plant: Node3D in [cherry,bough]:
+		add_child(plant)
+		for part in plant.get_children():
+			winds.append(part.mesh.surface_get_material(0))
+	cherry.position=Vector3(-11.93,.184,3.6)
+	cherry.scale=Vector3(.76,1.06,.72)
 	house.get_node("GardenBoughs").hide()
-	for pt in [Vector3(-14.7,-.04,3),Vector3(-23,-.04,9.05),Vector3(-30,-.04,9.6),Vector3(6.9,-.34,-9.5)]:
+	for pt in [Vector3(-23,-.04,6.73),Vector3(-30,-.04,9.6),Vector3(6.9,-.34,-9.5)]:
 		var tree=cherry.duplicate()
 		add_child(tree)
 		tree.position=pt
@@ -297,10 +284,10 @@ void fragment(){
 			if part is MeshInstance3D and part.position.y<.2:
 				part.material_override=grit
 	# Circular soil pocket with a low soldier course around the flowering cherry.
-	prop(self,Vector3(-5.07,.169,3.25),Vector3(2.18,.074,2.18),"54311f",true)
+	prop(self,Vector3(-11.93,.169,3.6),Vector3(2.18,.074,2.18),"54311f",true)
 	for i in 26:
 		var a=i*TAU/26.
-		var stone=prop(self,Vector3(-5.07,.19,3.25)+radial(a)*1.07,Vector3(.14,.105,.248),"b69476" if i%3 else "a67f62")
+		var stone=prop(self,Vector3(-11.93,.19,3.6)+radial(a)*1.07,Vector3(.14,.105,.248),"b69476" if i%3 else "a67f62")
 		stone.rotation.y=-a
 	# Coir mat and double woven border stay below the moving door.
 	prop(self,Vector3(3,.016,.59),Vector3(1.34,.022,.7),"825131")
@@ -315,7 +302,7 @@ void fragment(){
 	var plane=PlaneMesh.new()
 	plane.size=Vector2(2.73,4.95)
 	contact.mesh=plane
-	contact.position.y=.021
+	contact.position.y=-.022
 	contact.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	contact.material_override=material("""shader_type spatial;
 render_mode unshaded,depth_draw_never;
@@ -391,7 +378,7 @@ void fragment(){
 		for j in 7:
 			prop(self,Vector3(x,1.15,-.38-j*.425),Vector3(.062,.88,.062),"604027")
 	# Break the bare end walls of the survey cottages along the street.
-	for site in [Vector2(-39,7),Vector2(-29,7),Vector2(-19,7),Vector2(-45,-1),Vector2(-32,-4),Vector2(-20,-6)]:
+	for site in [Vector2(-39,7),Vector2(-29,7),Vector2(-19,4.88),Vector2(-45,-1),Vector2(-32,-4),Vector2(-20,-6)]:
 		var p=Vector3(site.x+3.018,1.72,site.y)
 		for sign_ in [-1.,1.]:
 			var q=p+Vector3.BACK*sign_*1.28

@@ -2,6 +2,10 @@ extends MultiMeshInstance3D
 ## Close-view silk and stems share a single batch, including loose ties
 ## for the feet and each new drop. All points are in clearing space.
 
+# Placement is shared by the portrait, silk camera and the neighbours.
+# Local bead marks (and therefore the save format) remain unchanged.
+const OFFSET := Vector3(0.674,0,-0.335)
+const STOP := Vector3(1.7,0,-0.48) + OFFSET
 const HUB := Vector3(1.76, 0.63, -0.48)
 const RIM := [
 	Vector2(0.99, 0.98), Vector2(1.33, 0.94), Vector2(1.67, 0.92),
@@ -22,14 +26,15 @@ var _first := 0
 var _next := 0
 
 func weave(limit: int) -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	for i in RIM.size():
 		var a := _rim(i)
 		var b := _rim((i + 1) % RIM.size())
-		_cord(HUB, a, Vector3.ZERO, 6, 0.0017)
+		_cord(HUB, a, Vector3.ZERO, 6, 0.00186)
 		for span: float in [0.31, 0.64, 1.0]:
-			var inner := (HUB - a.lerp(b, 0.5)) * 0.058
-			inner.y -= 0.009
-			_cord(HUB.lerp(a, span), HUB.lerp(b, span), inner * span, 4, 0.0014 + 0.0005 * span)
+			var inner := (HUB - a.lerp(b, 0.5)) * 0.065
+			inner.y -= 0.016
+			_cord(HUB.lerp(a, span), HUB.lerp(b, span), inner * span, 4, 0.00153 + 0.00067 * span)
 	_moved = _points.duplicate()
 
 	var filament := CylinderMesh.new()
@@ -179,6 +184,13 @@ func flex(at: Vector3, elapsed: float, body: Vector3) -> void:
 func tie(pair: Vector2i, point: Vector3) -> void:
 	_line(_moved[pair.x], point, 0.0019, PEARL)
 	_line(_moved[pair.y], point, 0.0019, MIST)
+
+# From across the clearing the spider is animated by its own clip.
+# Use the very same thread layout, sag and bead contact as the close view.
+func at_work(body: Vector3, drop: Vector3, elapsed: float) -> void:
+	flex(drop, elapsed, body)
+	tie(catches(drop), drop)
+	multimesh.visible_instance_count = _next
 
 func brace(feet: PackedVector3Array) -> void:
 	# Each fan of three back feet bears on one continuous thread.

@@ -129,6 +129,14 @@ func _approach_bed() -> bool:
 	for point in [Vector2(27.0,39.62),Vector2(27.0,41.63),Vector2(26.61,42.4)]:
 		if not await _to(point.x,point.y):
 			return false
+	# On a restored first night Pip still comes through the door, says
+	# goodnight and leaves. The bed remains a voluntary choice afterwards.
+	for tick in 420:
+		if route.council.acting.goodnight_done and route.day.armed:
+			break
+		await _ticks(1)
+	if not _check(route.council.acting.goodnight_done, "Pip leaves before the first sleep"):
+		return false
 	return _check(route.day.armed and route.day.cutaway >= 0.98 and scene.sequence_camera.current,
 			"A bedside choice in the open room")
 

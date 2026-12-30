@@ -696,6 +696,7 @@ func _launch_scene(scene_path: String) -> void:
 	var request_result := OK
 	if scene_path == IntroLoad.INTRO:
 		_intro_cloud = transition_layer
+		transition_layer.add_to_group(&"hollow_entry_cover")
 		var started := _intro_load.start()
 		if started == OK:
 			while _intro_load.running():

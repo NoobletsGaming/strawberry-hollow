@@ -41,7 +41,10 @@ func _from_bank(help: bool) -> bool:
 	scene._start_bank()
 	scene.advance(12.1)
 	scene.set_player_position(scene.trail.mini_point(190, 45, 0))
-	scene.advance(23.6)
+	for i in 1200:
+		scene.advance(0.05)
+		if story.phase == &"offer" and story.armed:
+			break
 	if not _check(story.phase == &"offer" and story.armed, "Invitation available after the original line"):
 		return false
 	if help:
@@ -62,7 +65,10 @@ func _from_bank(help: bool) -> bool:
 	_check(scene.sequence_camera.current and scene.bank._paper.visible and route.paper._unfold > 0.99
 		and scene.meeting._card._root.visible == false, "The original marked map opens between them")
 	_check(scene.sequence_camera.is_position_in_frustum(route.paper._focal), "Home is in frame")
-	scene.advance(4.7)
+	for i in 500:
+		scene.advance(0.05)
+		if route.phase == &"trail":
+			break
 	return _check(route.phase == &"trail" and scene.gameplay_camera.current
 		and not scene.bank._paper.visible and scene.meeting.phase == &"idle", "Walk from the same seat under player control")
 

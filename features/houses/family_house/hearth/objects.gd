@@ -387,17 +387,20 @@ func _linen(side, centre, outer, drop):
 			for corner in [0,1,2,2,1,3,0,2,1,2,3,1]:
 				var u = float(i+corner%2)/36.
 				var v = float(j+(corner>>1))/24.
-				var pinch = exp(-pow((v-.684)*6.,2.))
-				var width = .361-.226*pinch+.026*v
+				var pinch = exp(-pow((v-.839)*6.22,2.))
+				# The tie sits just above the sill. The gently flared edge
+				# sweeps across the two upper corners when looking outside.
+				var flare = smoothstep(.0,.62,v)*(1.-pinch)
+				var width = .361-.217*pinch+.025*v+.293*flare
 				var t = u*TAU*4.+.3*sin(8.*v)
 				var ripple = (.038-.021*pinch)*sin(t)
-				var p = centre+Vector3(-.092-.032*v+ripple-.07*pow(v,6.),-drop*v-.021*cos(t)*v,side*(outer+(u-.5)*width+.07*pinch))
+				var p = centre+Vector3(-.092-.032*v+ripple-.07*pow(v,6.),-drop*v-.021*cos(t)*v,side*(outer+(u-.5)*width+.058*pinch+.104*flare*u))
 				tool.set_normal(Vector3(-1,0,side*.6*cos(t)).normalized())
 				tool.add_vertex(p)
 	tool.index()
 	var sheet = _show(tool.commit(),Vector3.ZERO,"fff1cc",4)
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-	var tie = centre+Vector3(-.119,-drop*.686,side*(outer+.07))
+	var tie = centre+Vector3(-.119,-drop*.839,side*(outer+.058))
 	_oval(tie,Vector3(.053,.053,.098),HONEY,4)
 	# The tie pin echoes the round leaflets in the woodland.
 	_oval(tie+Vector3.LEFT*.046,Vector3(.024,.037,.037),"98622f",6)

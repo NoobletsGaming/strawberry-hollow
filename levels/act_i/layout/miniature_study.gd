@@ -102,16 +102,7 @@ func _make_root() -> void:
 	var root := CATCHING_ROOT.instantiate() as StaticBody3D
 	root.position = point(-120, 0, 40)
 	add_child(root)
-	# The sigil is a shallow carved ring, with no persistent light.
-	var ring := []
-	for j in 25:
-		var a := TAU*j/24.0
-		ring.append(point(-60+21*cos(a), 21*sin(a), (60-21*cos(a))/3.0 + 0.6))
-	var widths := []
-	for _j in ring.size():
-		widths.append(0.18)
-	var carving := tube(ring, widths, "dark", 6)
-	carving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(preload("res://features/hollow/bank/carving.gd").new())
 
 func _make_floor() -> void:
 	# The visual skin sits on this shared collision plane.

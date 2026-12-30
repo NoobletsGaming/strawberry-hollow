@@ -13,6 +13,7 @@ const VINE := preload("res://features/stations/swing/parkour_rope_swing.tscn")
 const STREAM := preload("res://features/water/water_body_3d.tscn")
 const WOOD := preload("res://features/hollow/trail/motion/living_bridge.gd")
 const SHELF_HEIGHT := 2.20
+const LENS_BIT := 1 << 29  # Camera-only ground, west of the Glen.
 const WATERLINE := 0.48
 const OPEN_TIME := 0.74
 const ANCHOR := Vector3(0.0, 5.30, -22.45)
@@ -29,6 +30,7 @@ class TrailStations extends ChibiStationInteractor:
 	var can_reach := false
 	var on_deck := false
 	var grip_armed := false
+	var jumped_for_vine := false
 
 	# A tap on the near bank frees the right thumb for Jump. Holding Grip
 	# still works as in the Gym. A catch, miss, retry or pause ends the tap.
@@ -47,11 +49,12 @@ class TrailStations extends ChibiStationInteractor:
 			grip_armed = true
 
 	func is_grip_hold_pressed() -> bool:
-		return not on_deck and (grip_armed or super.is_grip_hold_pressed())
+		return not on_deck and (jumped_for_vine or grip_armed or super.is_grip_hold_pressed())
 
 	func _clear_adapter_input() -> void:
 		super._clear_adapter_input()
 		grip_armed = false
+		jumped_for_vine = false
 
 	func set_controls_enabled(active: bool) -> void:
 		if not active and is_instance_valid(hud) and hud.menu_open:
@@ -87,6 +90,10 @@ var _wood: WOOD
 var _old_priority: NodePath
 var _old_limit: CollisionShape3D
 var _edges: StaticBody3D
+var _underfoot: StaticBody3D
+var _arm_had_ground := false
+var _glen_gate: CollisionShape3D
+var _glen: Node3D
 var _hearth: CollisionShape3D
 var _east: CollisionShape3D
 var east_open := false
@@ -103,8 +110,6 @@ var _on_beam := false
 var _in_swing := false
 var _last_miss := &""
 var _camera_rest := Basis.IDENTITY
-var _shoulder := 0.0
-var _profile := 0.0
 var _beside := 0.0
 # The garden shares the same spring arm. The camera can look round the
 # hood while the player remains free to turn, zoom or leave the patch.
@@ -168,6 +173,8 @@ func enable() -> void:
 	_adapter.bind(_body, _body.get_node("AnimationPresenter") as ChibiAnimationPresenter,
 		_player, _busy, _traversal)
 	_player.camera_arm.add_excluded_object(_edges.get_rid())
+	_arm_had_ground = (_player.camera_arm.collision_mask & LENS_BIT) != 0
+	_player.camera_arm.collision_mask |= LENS_BIT
 	_camera_rest = _player.camera.basis
 	_body.rotation.y = 0.0
 	_opening._enable_runner()
@@ -201,14 +208,7 @@ func _process(delta: float) -> void:
 	# The attachment stays on the runner. The arm itself takes the new
 	# sightline, so its normal collision sweep and player zoom still apply.
 	# Only the displayed orbit changes. Forward remains the player's heading.
-	var d := distance_along
-	var bank := smoothstep(0.58, 2.02, local_feet.y)
-	bank *= 1.0 - smoothstep(1.33, 2.30, absf(local_feet.x))
-	var approach := smoothstep(10.6, 14.65, d) * (1.0 - smoothstep(25.2, 30.65, d))
-	var arc := 1.0 if _in_swing else smoothstep(16.65, 21.25, d)
 	var weight := 1.0 - exp(-8.5 * delta)
-	_shoulder = lerpf(_shoulder, approach * bank, weight)
-	_profile = lerpf(_profile, approach * bank * arc, weight)
 	# Near the little shelter, see round the edge of Chibi’s hood.
 	# The user can look either way, and walking back clears this bias.
 	var shelter := Vector2(15.88 - local_feet.x, -32.1 - local_feet.z)
@@ -226,24 +226,17 @@ func _process(delta: float) -> void:
 		nearby = (1.0-smoothstep(0.93,1.69,roots.length())) * (1.0-smoothstep(0.12,0.91,absf(offset)))
 		nearby *= smoothstep(-1.16,-0.75,_player._display_pitch) * (1.0-smoothstep(0.02,0.52,_player._display_pitch))
 	_tending = lerpf(_tending,nearby,1.0-exp(-5.8*delta))
-	if _shoulder < 0.0001 and _beside < 0.0001 and _tending < 0.0001:
+	if _beside < 0.0001 and _tending < 0.0001:
 		_player.camera.basis = _camera_rest
 		return
 
 	var yaw := _player._display_yaw
 	var pitch := _player._display_pitch
-	# Keep the trail in view as Pip unties the knot. On the arc, open up
-	# to see both the grip and the space ahead of the release. Widen the
-	# falloff with the orbit so manual look never reverses direction.
-	var orbit := deg_to_rad(22.0) * _shoulder + deg_to_rad(44.0) * _profile
-	var facing := 1.0 - smoothstep(0.0, 1.32 + orbit, absf(yaw))
-	facing *= 1.0 - smoothstep(0.22, 0.90, absf(pitch + 0.22))
-	orbit *= facing
-	var lift := deg_to_rad(2.5) * (_shoulder - _profile) * facing
-	var lead := deg_to_rad(6.0) * _shoulder * facing
-	orbit += deg_to_rad(31.5) * _beside
-	lead += deg_to_rad(6.1) * _beside
-	lift -= deg_to_rad(2.9) * _beside
+	# Quiet, close work can nudge the lens. From approach through release
+	# at the vine the player's yaw and the camera yaw are identical.
+	var orbit := deg_to_rad(31.5) * _beside
+	var lead := deg_to_rad(6.1) * _beside
+	var lift := -deg_to_rad(2.9) * _beside
 	orbit += deg_to_rad(48.5) * _tending * _side_by_side
 	lead += deg_to_rad(7.25) * _tending * _side_by_side
 	lift -= deg_to_rad(9.5) * _tending
@@ -254,8 +247,6 @@ func _process(delta: float) -> void:
 
 
 func _clear_view() -> void:
-	_shoulder = 0.0
-	_profile = 0.0
 	_beside = 0.0
 	_tending = 0.0
 	plant_mark = Vector3.INF
@@ -282,6 +273,12 @@ func advance(delta: float) -> void:
 		and absf(local_feet.x+1.28) < 0.64 and distance_along >= 18.5 and distance_along <= 27.15
 	stations.can_reach = not stations.on_deck and distance_along >= 15.30 and distance_along < 23.4 \
 		and local_feet.y > 1.35 and not stations.has_active_station()
+	# Pip has already untied this particular vine. A deliberate jump
+	# from the upper bank is enough. Simply stepping off remains a miss.
+	if not stations.can_reach or grounded:
+		stations.jumped_for_vine = false
+	elif vine_free and _body.velocity.y > 0.12 and distance_along > 16.0:
+		stations.jumped_for_vine = true
 	if not stations.can_reach:
 		stations.grip_armed = false
 	# A full-speed approach needs Pip's whole turn and tug before the lip.
@@ -305,6 +302,10 @@ func advance(delta: float) -> void:
 	var by_home := bend_open and local_feet.x > 17.5 and local_feet.x < 32.0 \
 		and distance_along >= 29.15 and distance_along < 46.1 \
 		and (distance_along <= 32.88 or local_feet.x >= 23.42)
+	if local_feet.y >= -1.0 and is_instance_valid(_glen) and _glen.contains(local_feet):
+		if grounded and local_feet.y > 2.14:
+			east_waypoint = _glen.safe_point(local_feet)
+		return
 	if local_feet.y < -1.0 or (absf(local_feet.x) > 6.3 and not east and not by_home) \
 			or distance_along < -5.0 or (distance_along > 38.0 and not by_home):
 		recover()
@@ -378,6 +379,8 @@ func _miss(kind: StringName) -> void:
 func _input(event: InputEvent) -> void:
 	if not _walking or not retry_enabled or _opening._is_paused() or _hud.is_console_open():
 		return
+	if event is InputEventKey and get_viewport().gui_get_focus_owner() is LineEdit:
+		return
 	var retry: bool = event is InputEventKey and event.pressed and not event.echo \
 		and (event.keycode == KEY_R or event.physical_keycode == KEY_R)
 	if retry or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_BACK):
@@ -396,7 +399,7 @@ func recover() -> void:
 	_hud.chibi_input.clear_touch_input()
 	var waypoint := Transform3D(Basis.IDENTITY, to_global(CHECKPOINTS[_checkpoint]))
 	if not east_waypoint.is_zero_approx():
-		var yaw := 0.0 if east_waypoint.x > 24 else -PI * 0.5
+		var yaw := 0.0 if east_waypoint.x > 24 and east_waypoint.x < 31.5 else -PI * 0.5
 		waypoint = Transform3D(Basis(Vector3.UP, yaw), to_global(east_waypoint))
 	_player.travel_to(waypoint)
 	_player.orient_camera_to(waypoint)
@@ -419,6 +422,8 @@ func reset() -> void:
 	_player.remove_child(stations)
 	stations.queue_free()
 	_player.camera_arm.remove_excluded_object(_edges.get_rid())
+	if not _arm_had_ground:
+		_player.camera_arm.collision_mask &= ~LENS_BIT
 	if is_instance_valid(_old_limit):
 		_old_limit.disabled = not _opening.bank.is_miniature
 	_hud.set_touch_visible(_hud.touch_visible)
@@ -427,6 +432,16 @@ func reset() -> void:
 func _build_banks() -> void:
 	# Levels stay flat under the moss lips. Probe geometry is independent of
 	# the small twig and stone details, including at the fingers' contact.
+	# A camera high on a narrow strip can see past its walking collision.
+	# Fill the low valley beneath it, then trace only the visible moss lips.
+	# Keep the stream, branch and vine gaps open above the low waterline.
+	_underfoot = StaticBody3D.new()
+	_underfoot.name = "CameraUnderstory"
+	_underfoot.collision_layer = LENS_BIT
+	_underfoot.collision_mask = 0
+	add_child(_underfoot)
+	_lens_floor(-10.0,31.60,-8.0,49.5,0.0)
+	_lens_floor(-8.5,31.60,28.95,48.5,SHELF_HEIGHT)
 	_shelf("FirstStep", -2.15, 2.15, 4.0, 7.0, 1.10)
 	_shelf("HighStep", -1.8, 1.8, 7.0, 9.95, SHELF_HEIGHT)
 	_shelf("Launch", -1.8, 1.8, 15.55, 19.0, SHELF_HEIGHT)
@@ -463,7 +478,10 @@ func _build_banks() -> void:
 	_box(_edges, Vector3(21.0, 3, -32.5), Vector3(6.0, 10, 0.4))
 	_box(_edges, Vector3(23.8, 3, -39.0), Vector3(0.4, 10, 13.4))
 	_box(_edges, Vector3(27.75, 3, -45.7), Vector3(7.6, 10, 0.4))
-	_box(_edges, Vector3(31.7, 3, -37.6), Vector3(0.4, 10, 16.2))
+	_box(_edges, Vector3(31.7, 3, -31.7), Vector3(0.4, 10, 4.4))
+	_box(_edges, Vector3(31.7, 3, -41.3), Vector3(0.4, 10, 8.8))
+	_box(_edges, Vector3(31.7, 3, -35.4), Vector3(0.4, 10, 3.0))
+	_glen_gate = _edges.get_child(-1) as CollisionShape3D
 	# Leave a little room between the last stride and the workbench.
 	# This stops a running jump from landing on a speaker's mark.
 	_box(_edges, Vector3(0, 3, -32.20), Vector3(10, 10, 0.40))
@@ -471,6 +489,17 @@ func _build_banks() -> void:
 	for z in [3.7, -36.15]:
 		_box(_edges, Vector3(0, 3, z), Vector3(10, 10, 0.4))
 
+
+func open_glen(view: Node3D) -> void:
+	_glen = view
+	_glen_gate.set_deferred("disabled", true)
+
+func close_glen() -> void:
+	_glen = null
+	if is_instance_valid(_glen_gate):
+		_glen_gate.set_deferred("disabled", false)
+	if east_waypoint.x >= 31.5:
+		east_waypoint = Vector3(26.92, 2.24, -33.60)
 
 func open_bend() -> void:
 	bend_open = true
@@ -509,11 +538,21 @@ func open_porch() -> void:
 
 
 func _shelf(label: String, x0: float, x1: float, start: float, end: float, top: float) -> void:
+	if start < 28.95 and top >= 1.0:
+		_lens_floor(x0,x1,start,end,top)
 	var body := StaticBody3D.new()
 	body.name = label
 	add_child(body)
 	_box(body, Vector3((x0+x1)*0.5, (top-0.30)*0.5, -(start+end)*0.5),
 		Vector3(x1-x0, top+0.30, end-start))
+
+
+func _lens_floor(left: float, right: float, front: float, back: float, height: float) -> void:
+	# At full upward pitch the near plane is almost horizontal. Leave enough
+	# space for that plane as well as the ground cover, including at the join.
+	# Include the vertical face when a camera below the step turns into it.
+	_box(_underfoot, Vector3((left+right)*.5, .5*height, -(front+back)*.5),
+		Vector3(right-left+.28,height+.25,back-front+.28))
 
 
 func _box(body: StaticBody3D, at: Vector3, size: Vector3) -> void:

@@ -72,7 +72,7 @@ func _pins() -> Array[Dictionary]:
 	if facts.briar == &"crossing":
 		crossing = "Briar · " + crossing
 	var pins: Array[Dictionary] = [
-		_pin(&"web","Pip’s web",project(Vector3(1.7,0,-0.48))),
+		_pin(&"web","Pip’s web",project(preload("res://features/hollow/silk/lace.gd").STOP)),
 		_pin(&"crossing",crossing,project(Vector3(-1.28 if facts.bridge else 0.0,0,-22.88))),
 		_pin(&"tree","Tree of Life",project(Vector3(0,0,-32))),
 		_pin(&"nest","Briar · Moss nest" if facts.briar == &"nest" else "Moss nest",project(Vector3(15.88,0,-32.1))),

@@ -1,11 +1,17 @@
 extends Node
 ## A quiet, wordless temporary sound score.
 
+const SPEECH := [
+	[29.0, 31.5, "Chibi  ·  Look, a boat!"],
+	[31.8, 34.4, "Mum  ·  I see it, love."]
+]
+
 var road: AudioStreamPlayer
 var birds: AudioStreamPlayer
 var tick: AudioStreamPlayer
 var breath: AudioStreamPlayer
 var murmur: AudioStreamPlayer
+var answer: AudioStreamPlayer
 var cue_index := 0
 var last_tick := -1
 
@@ -17,6 +23,7 @@ func _ready() -> void:
 	tick = _player(_make_tick(), -22.0)
 	breath = _player(_make_voice(true), -22.0)
 	murmur = _player(_make_voice(false), -25.0)
+	answer = _player(_make_voice(false, 268.0), -24.0)
 	road.play()
 	birds.play()
 
@@ -71,7 +78,7 @@ func _make_tick() -> AudioStreamWAV:
 	stream.data = data
 	return stream
 
-func _make_voice(bright: bool) -> AudioStreamWAV:
+func _make_voice(bright: bool, base_pitch := 185.0) -> AudioStreamWAV:
 	var rate := 22050
 	var count := int(rate * (0.72 if bright else 1.45))
 	var data := PackedByteArray()
@@ -88,7 +95,7 @@ func _make_voice(bright: bool) -> AudioStreamWAV:
 		if bright:
 			f = 440.0 + 260.0 * sin(PI * u)
 		else:
-			f = 185.0 + 34.0 * sin(t * 13.0) + 18.0 * sin(t * 21.0)
+			f = base_pitch + 34.0 * sin(t * 13.0) + 18.0 * sin(t * 21.0)
 			env *= 0.65 + 0.35 * sin(t * 15.0)
 		phase += TAU * f / rate
 		noise = lerpf(noise, rng.randf_range(-1.0, 1.0), 0.1)
@@ -101,7 +108,7 @@ func _make_voice(bright: bool) -> AudioStreamWAV:
 	return stream
 
 func stop_score() -> void:
-	for player in [road, birds, tick, breath, murmur]:
+	for player in [road, birds, tick, breath, murmur, answer]:
 		if is_instance_valid(player):
 			player.stop()
 
@@ -114,13 +121,14 @@ func update_score(t: float) -> void:
 	var stop := smoothstep(47.0, 50.0, t)
 	road.volume_db = lerpf(-19.0, -65.0, stop)
 	birds.volume_db = lerpf(-34.0, -22.0, stop)
-	var cues := [14.0, 16.0, 23.5, 26.0, 34.0, 36.0]
+	var cues := [14.0, 16.0, 23.5, 26.0, SPEECH[0][0], SPEECH[1][0], 36.0]
 	while cue_index < cues.size() and t >= cues[cue_index]:
 		if t - cues[cue_index] < 0.3:
-			if cue_index == 0 or cue_index == 2:
-				breath.play()
-			else:
-				murmur.play()
+			match cue_index:
+				0, 2: breath.play()
+				4: breath.play()
+				5: answer.play()
+				_: murmur.play()
 		cue_index += 1
 	var beat := int(t * 2.0)
 	if t < 3.0 or (t > 33.0 and t < 39.0):

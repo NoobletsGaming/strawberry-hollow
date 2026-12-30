@@ -6,12 +6,14 @@ const SLENDER := preload("res://assets/environment/woodland/life_oak/distant_tru
 const FORK := preload("res://assets/environment/woodland/life_oak/distant_trunk_c.glb")
 const BARK := preload("res://assets/environment/woodland/life_oak/textures/T_LifeOakBarkNear_BaseColor.png")
 
+static func timber() -> ShaderMaterial:
+	var bark := ShaderMaterial.new()
+	bark.shader = preload("res://features/hollow/trail/scenery/hazel.gdshader")
+	bark.set_shader_parameter("grooves",BARK)
+	return bark
+
 func setup(woodland: Node3D, pigment: ShaderMaterial) -> void:
-	var bark := StandardMaterial3D.new()
-	bark.albedo_texture = BARK
-	bark.albedo_color = Color("c8bcaa")
-	bark.roughness = 0.96
-	bark.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var bark := timber()
 	# Two loose stands. The nearest fork falls in the right-hand view
 	# when carrying moss, with another pair above the bedroom wall.
 	var trees: Array[Vector4] = [

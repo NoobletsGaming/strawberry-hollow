@@ -24,7 +24,6 @@ const COLOURS = {
 var _materials = {}
 var _receivers = []
 var _opening
-var _sky: MeshInstance3D
 var _last_contact = false
 var _rig: Skeleton3D
 var _soles = []
@@ -40,8 +39,7 @@ func _ready():
 	_opening = house.get_parent().get_parent()
 	var staged = is_instance_valid(_opening) and _opening.has_method("player_skeleton")
 	set_process(staged and DisplayServer.get_name() != "headless")
-	if is_processing():
-		_sky = styling.make_sky()
+	# The house shares the exterior's sky and sun right through the open sash.
 	if staged:
 		_finish_carton.call_deferred()
 
@@ -128,7 +126,6 @@ func _lamps(lights):
 
 # The actors own their poses. Sample the visible feet without changing them.
 func _process(_delta):
-	_sky.visible = _opening.phase in [&"inside", &"box", &"lunch", &"home_complete", &"porch"]
 	var child = _opening.runner
 	var active = is_instance_valid(child) and child.visible and child.global_position.length_squared() < 144.
 	if not active and not _last_contact:

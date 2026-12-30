@@ -86,6 +86,24 @@ func loop(center: Vector3, x: Vector3, z: Vector3, radius: float, dye: String, s
 		pts.append(center + x * cos(a) + z * sin(a))
 	cord(pts, [radius], dye, 6)
 
+func shoot(root: Vector3, tip: Vector3, width: Vector3, dye: String) -> void:
+	# A folded, pointed leaf. Four short rows are enough for the little
+	# overlapping shoots on the moss and keep them in the same surface.
+	var along := tip - root
+	var fold := width.cross(along).normalized() * width.length() * 0.38
+	var colour := Color(dye)
+	for i in 4:
+		var t := float(i) / 3.0
+		var bell := maxf(0.012, sin(PI * t))
+		var centre := root.lerp(tip, t) + fold * sin(PI * t)
+		for j in 3:
+			var side := float(j - 1)
+			var c := colour.darkened(0.21 * (1.0 - t) + 0.09 * absf(side))
+			_point(centre + width * side * bell - fold * absf(side) * bell, c)
+		if i:
+			for j in 2:
+				_stitch(index - 6 + j, index - 5 + j, 3)
+
 func leaf(stem: Vector3, tip: Vector3, width: Vector3, rise: Vector3, colour: String, ribs := 4) -> void:
 	# A rib in relief, a shallow folded lip and pairs of arcing veins.
 	var points := []
@@ -115,3 +133,51 @@ func leaf(stem: Vector3, tip: Vector3, width: Vector3, rise: Vector3, colour: St
 			cord([points[k], points[k+1] + width * sign_x * v * 0.48 - rise * v * 0.06,
 				points[k+2] + width * sign_x * v * 0.90 - rise * v * 0.28],
 				[0.006, 0.005, 0.002], dye.lightened(0.15).to_html(false), 5)
+
+func _heart_point(root: Vector3, tip: Vector3, span: Vector3, rise: Vector3, normal: Vector3,
+		t: float, v: float) -> Vector3:
+	var arch := maxf(0.0,sin(PI*t))
+	var width := maxf(0.003,pow(arch,0.70)*(0.86+0.25*t))
+	# The two rounded lobes extend past the central notch at the far end.
+	var lobes := 0.39*pow(arch,0.66)*smoothstep(0.48,0.84,t)*pow(absf(v),0.85)
+	return root.lerp(tip,t+lobes) + span*(width*v) + rise*arch \
+		- normal*(span.length()*0.23*arch*v*v)
+
+func heart_leaf(root: Vector3, tip: Vector3, span: Vector3, rise: Vector3, colour: String) -> void:
+	# A broad clover leaflet has a cleft at its tip and a cupped blade. The
+	# branching veins run over the same surface on both sides of the leaf.
+	var normal := (tip-root).cross(span).normalized()
+	var dye := Color(colour)
+	const ROWS := 36
+	const COLUMNS := 17
+	for i in ROWS+1:
+		var t := float(i)/ROWS
+		for j in COLUMNS:
+			var v := (float(j)-8.0)/8.0
+			var p := _heart_point(root,tip,span,rise,normal,t,v)
+			var tint := dye.darkened(0.15*(1.0-t) + 0.10*absf(v))
+			if j == 8:
+				tint = tint.lightened(0.07)
+			_point(p,tint)
+		if i > 0:
+			for j in COLUMNS-1:
+				_stitch(index-2*COLUMNS+j,index-2*COLUMNS+j+1,COLUMNS)
+	var midrib := []
+	for i in 13:
+		var t := float(i)/12.0
+		midrib.append(_heart_point(root,tip,span,rise,normal,t,0.0) + normal*0.002)
+	cord(midrib,[0.008,0.007,0.004,0.002],dye.lightened(0.09).to_html(false),6)
+	for i in 5:
+		var t := 0.15+0.135*i
+		for side: float in [-1.0,1.0]:
+			var vein := []
+			for j in 5:
+				var u := float(j)/4.0
+				vein.append(_heart_point(root,tip,span,rise,normal,t+0.17*u,side*0.92*pow(u,0.81)) + normal*0.002)
+			cord(vein,[0.0032,0.0021,0.0008],dye.lightened(0.07).to_html(false),5)
+	# A fine rolled margin catches light without outlining the whole blade.
+	for side: float in [-1.0,1.0]:
+		var margin := []
+		for i in 37:
+			margin.append(_heart_point(root,tip,span,rise,normal,float(i)/36.0,side))
+		cord(margin,[0.0025],dye.lightened(0.05).to_html(false),5)

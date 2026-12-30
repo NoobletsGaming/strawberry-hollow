@@ -30,6 +30,7 @@ func setup(owner_stage: Node) -> void:
 func _shot(position_local: Vector3, aim: Vector3, fov: float, depth := 0.55) -> void:
 	_cam.global_transform = Transform3D(Basis.IDENTITY.looking_at(aim - position_local), to_global(position_local))
 	_cam.fov = fov
+	_cam.near = 0.05
 	if not _cam.current:
 		_cam.make_current()
 	if _glass:
@@ -81,12 +82,15 @@ func advance(delta: float, beat: StringName, t: float, feet: Vector3) -> void:
 			# appear beside the cord instead of wiping out the smaller actor.
 			approach.y = 0.0
 			if not _errand.nook._unrolled:
-				# Stay in the gap between the two hanging bells. See the
-				# small builder to the left, with the empty hands opposite.
-				approach = Vector3(0.32, 0.0, -0.95).normalized()
+				# Look from the open path, away from the hanging bells.
+				approach = Vector3(-0.40, 0.0, 0.92).normalized()
 			else:
 				approach = approach.normalized().rotated(Vector3.UP, 0.28)
-			_shot(focus + approach * (2.40 + feet.distance_to(briar) * 0.24) + Vector3.UP * 0.60, focus, 40.0)
+			var eye := focus + approach * (2.40 + feet.distance_to(briar) * 0.24) + Vector3.UP * 0.60
+			_shot(eye, focus, 40.0)
+			# Very near petals can fill the lens on a path chosen by the player.
+			# Keep the roll and both actors in front of the clipping plane.
+			_cam.near = clampf(eye.distance_to(focus) - 0.80, 0.05, 1.85)
 		&"place":
 			var aim := bed.lerp(_errand.bundle.position, 0.54).lerp(feet, 0.12) + Vector3.UP * 0.31
 			if _errand.helped:
@@ -127,5 +131,15 @@ func advance(delta: float, beat: StringName, t: float, feet: Vector3) -> void:
 			_shot(talk + ahead, talk - Vector3.UP * 0.06, 35.0)
 
 func reset() -> void:
+	if is_instance_valid(_cam):
+		_cam.near = 0.05
 	if _glass:
 		_glass.hide()
+
+func watch(t: float, feet: Vector3) -> void:
+	# Keep the lens on the sleeping mouse from the side the player approached.
+	var side := clampf((feet.x - ROOM.BED.x) * 0.34, -0.55, 0.55)
+	var lean := smoothstep(0.0, 2.7, t)
+	var aim: Vector3 = to_local(_errand.mouse.eyes.global_position) - Vector3.UP * 0.025
+	var eye := ROOM.BED + Vector3(-0.28 + side, 0.72 - 0.05*lean, 1.45 - 0.16*lean)
+	_shot(eye, aim, 35.0 - 2.0*lean, 0.15)

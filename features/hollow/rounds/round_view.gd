@@ -7,7 +7,7 @@ const SILK := preload("res://features/hollow/rounds/live_silk.gd")
 const LEAVES := preload("res://features/hollow/moss/choices.gd")
 const DROP := preload("res://assets/audio/grove/SFX_Grove_DewTok.wav")
 const BASIN := Vector3(26.31,2.20,-35.1)
-const WEB := Vector3(1.7,0,-0.48)
+const WEB := preload("res://features/hollow/silk/lace.gd").STOP
 
 var neighbours: COMPANY
 var service
