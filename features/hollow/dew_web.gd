@@ -9,6 +9,9 @@ const CORNER := Vector3(1.08, 0.95, -0.48)
 const SPAN := Vector2(1.28, -0.73)
 const EXAMPLE := Vector3(2.21, 0.55, -0.48)
 const FIRST := Vector3(1.76, 0.63, -0.48)
+# The hand and the book both use the contact and refill times.
+const TOUCH := .18
+const REFILL := .46
 const NEED := 3
 const MAX_BEADS := 24
 const FALL := 0.16
@@ -56,7 +59,7 @@ var _slide := Vector3.ZERO
 
 func setup(meeting: Node) -> void:
 	reset()
-	var clearing: Node3D = meeting._props
+	var clearing: Node3D = meeting._web_frame
 	global_transform = clearing.global_transform
 	_camera = meeting.opening.sequence_camera
 	_old_drop = meeting._drop
@@ -65,9 +68,8 @@ func setup(meeting: Node) -> void:
 	_old_web = clearing.get_node("DewWeb") as Node3D
 	_web_visible = _old_web.visible
 	_old_web.hide()
-	_spider = Weaver.new()
-	_spider.setup(meeting._spider)
-	_paws = meeting._spider.position + Vector3(0, 0.0075, 0.13125)
+	_spider = meeting._weaver
+	_paws = meeting._drop.position
 	_lace = Lace.new()
 	_lace.name = "CatchThreads"
 	add_child(_lace)
@@ -81,9 +83,8 @@ func setup(meeting: Node) -> void:
 	show()
 
 func reset() -> void:
-	if _spider:
-		_spider.reset()
-		_spider = null
+	# The meeting owns the spider. It stays in the clearing when we leave.
+	_spider = null
 	if is_instance_valid(_old_drop):
 		_old_drop.visible = _was_visible
 	if is_instance_valid(_old_web):
@@ -221,6 +222,7 @@ func advance(delta: float) -> void:
 			_pulse_time = drop.impact
 		_fall(drop, _time - drop.impact)
 	_tend()
+	_spider.plush.blink(_time)
 	_lace.flex(_pulse_at, _time - _pulse_time, _spider.body)
 	for drop in on_silk:
 		if _time >= drop.impact and drop.portion > 0.001:

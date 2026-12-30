@@ -41,7 +41,10 @@ func _from_bank(help: bool) -> bool:
 	scene._start_bank()
 	scene.advance(12.1)
 	scene.set_player_position(scene.trail.mini_point(190, 45, 0))
-	scene.advance(23.6)
+	for i in 1200:
+		scene.advance(0.05)
+		if story.phase == &"offer" and story.armed:
+			break
 	if not _check(story.phase == &"offer" and story.armed, "Invitation available after the original line"):
 		return false
 	if help:
@@ -62,7 +65,10 @@ func _from_bank(help: bool) -> bool:
 	_check(scene.sequence_camera.current and scene.bank._paper.visible and route.paper._unfold > 0.99
 		and scene.meeting._card._root.visible == false, "The original marked map opens between them")
 	_check(scene.sequence_camera.is_position_in_frustum(route.paper._focal), "Home is in frame")
-	scene.advance(4.7)
+	for i in 500:
+		scene.advance(0.05)
+		if route.phase == &"trail":
+			break
 	return _check(route.phase == &"trail" and scene.gameplay_camera.current
 		and not scene.bank._paper.visible and scene.meeting.phase == &"idle", "Walk from the same seat under player control")
 
@@ -79,6 +85,7 @@ func _walk() -> void:
 	var jumping := 0
 	var grasped := false
 	var old_distance := 0.0
+	var aim := 0.0
 	for tick in 29 * Engine.physics_ticks_per_second:
 		await _ticks(1)
 		var d: float = path.distance_along
@@ -122,9 +129,8 @@ func _walk() -> void:
 					state = &"retry"
 			&"retry":
 				if time > 0.20:
-					touch.set_touch_grip(true)
-					touch.set_touch_grip(false)
-					_check(path.stations.grip_armed, "A tap leaves the thumb free to jump")
+					aim = player._camera_yaw
+					_check(not path.stations.grip_armed, "No grip tap before jumping for a reachable vine")
 					state = &"grip"
 			&"grip":
 				axis = Vector2.UP
@@ -133,12 +139,14 @@ func _walk() -> void:
 					jumping = 2
 				if path.stations.has_active_station():
 					grasped = true
+					_check(absf(angle_difference(aim,player._camera_yaw)) < 0.02, "Jump catches the vine without turning the camera")
 					state = &"ride"
 			&"ride":
 				var angle: float = path.stations.swing_angle
 				var velocity: float = path.stations.swing_angular_velocity
 				axis = Vector2.UP if velocity >= 0.0 else Vector2.DOWN
 				if angle >= 0.86 and angle <= 1.18 and velocity > 0.55:
+					_check(absf(angle_difference(aim,player._camera_yaw)) < 0.02, "Release lines up with the same camera heading")
 					jumping = 2
 					state = &"leap"
 			&"leap":

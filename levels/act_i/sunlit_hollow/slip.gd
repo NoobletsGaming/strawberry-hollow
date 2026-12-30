@@ -44,6 +44,9 @@ func _begin(host):
 	slope.add_child(_garden)
 	rng.seed=781
 	for n in slope.get_children():
+		if n.name == &"HighBranches":
+			n.hide()
+			continue
 		if not n is MeshInstance3D:continue
 		if n.mesh is CylinderMesh or n.mesh is SphereMesh:
 			n.hide()
@@ -76,13 +79,17 @@ func _trees(garden):
 		garden.add_child(tree)
 
 func _foliage(garden,k:int,bush:bool):
+	if wood.has_method("_tufts"):
+		var source: Array=wood._tufts(bush,k)
+		scatter(garden,source[2],wood.shrub_shader_lod if bush else wood.fern_shader_lod,94 if bush else 65,bush)
+		return
 	if bush:
 		var b=wood.shrub_source.new()
-		b.tier=1
+		b.tier=2
 		scatter(garden,b.grow(k),wood.shrub_shader_lod,94,true)
 	else:
 		var f=wood.fern_source.new()
-		f.tier=1
+		f.tier=2
 		scatter(garden,f.fern(k),wood.fern_shader_lod,65,false)
 
 func _canopy(garden):
@@ -135,6 +142,10 @@ func batch(garden,mesh,mat,poses):
 	node.multimesh=mm
 	node.material_override=mat
 	garden.add_child(node)
+	# Following the fall the whole bank is enlarged together. Group the
+	# bushes before that change so the narrow clearing view can cull beds.
+	if poses.size() > 40:
+		preload("res://features/hollow/art/planting_distance.gd").beds(node,3.0,700.0,false)
 
 func earth(node):
 	var mat=wood.soil.duplicate()

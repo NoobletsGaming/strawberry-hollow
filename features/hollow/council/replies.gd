@@ -3,18 +3,21 @@ extends "res://features/hollow/dew_choices.gd"
 ## each listener wears. There is no reward or obligation attached to the web.
 
 const HUES := {"Pip": Color("ffe18e"), "Briar": Color("ffc6a5"), "Sorrel": Color("e6ceff"),
-	"Elder": Color("bfe8c6")}
+	"Elder": Color("bfe8c6"), "Nell": Color("a9e0e0")}
 const LINES := {
 	&"measure": ["Sorrel", "Oh! She’s hardly any taller than me."],
 	&"loss": ["Briar", "The city road took our last hazel.\nThe nests went with it."],
 	&"rule": ["Elder", "Pip. You know we’re supposed to\nstay away from humans."],
 	&"know": ["Pip", "I know."],
 	&"ask": ["Elder", "Then why did you bring her here?"],
-	&"stand": ["Pip", "Because she was all by herself."],
+	&"stand": ["Pip", "She was lost and crying.\nI couldn’t just leave her there."],
 	&"appeal": ["Pip", "She made room for me.\nWe can make room for her."],
 	&"wish": ["Pip", "Could we help her grow big again?"],
-	&"try": ["Elder", "I can’t promise, little one.\nBut we’ll try."],
+	&"try": ["Elder", "Briar, take her with you.\nPip, stay here a moment."],
 	&"errand": ["Briar", "A dormouse needs a roof by dusk.\nCan you hold this end?"],
+	&"farewell": ["Briar", "You did good today."],
+	&"verdict": ["Elder", "We can’t promise we’ll find a way home.\nBut we can promise we’ll try."],
+	&"host": ["Elder", "Nell has a room ready for you.\nStay with us while we look."],
 }
 var _council: Node
 var _speaker := ""
@@ -36,8 +39,7 @@ func set_line(beat: StringName, water: int) -> void:
 	var words: Array = LINES.get(beat, ["", ""])
 	_speaker = words[0]
 	_line = words[1]
-	if beat == &"appeal" and water > 0:
-		_line = "She helped me carry the dew.\nI think she’d help you, too."
+	# Pip's defence is the same whether Chibi helped with the web or watched.
 	if beat == &"huddle" and _council.route.story._saved_cc:
 		_line = "Whispers, and the creak of a twig."
 	_phase = beat
@@ -97,7 +99,9 @@ func _paint() -> void:
 	if _line.is_empty() or not is_instance_valid(_council):
 		return
 	var delay := 0.74 if _phase == &"stand" else 0.14 if _phase == &"know" else 0.28
-	var duration: float = _council.DURATIONS[_council._index]
+	var duration: float = _council.RETURN_LENGTH.get(_phase, 0.0)
+	if duration <= 0.0:
+		duration = _council.DURATIONS[_council._index]
 	var alpha := smoothstep(delay, delay + 0.19, _age) * (1.0 - smoothstep(duration - 0.28, duration - 0.03, _age))
 	if alpha < 0.01:
 		return

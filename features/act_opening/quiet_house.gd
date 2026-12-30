@@ -6,10 +6,12 @@ const REMOTE_REST := Vector3(-2.85, 0.782, -4.30)
 const TELEVISION := Vector3(-4.27, 1.00, -3.365)
 const REMOTE_MODEL := preload("res://features/houses/family_house/details/remote.glb")
 const PLUG_MODEL := preload("res://features/houses/family_house/details/plug.glb")
+const READING_LAMP := preload("res://features/act_opening/domestic_lamp.gd")
 const BEDROOM := Vector3(3.05, 3.0, -1.55)
 const SIT_SECONDS := 8.0
 const REMOTE_SECONDS := 4.8
 const SIT := preload("res://assets/characters/animations/clips/GroundSit_Idle.res")
+const REACH := preload("res://features/act_opening/hand_reach.gd")
 const UAL_PELVIS_LIFT := 0.064
 
 ## Skeleton modifiers run after animation and in child order. The ordinary
@@ -39,12 +41,17 @@ var _leaves: Array[Node3D] = []
 var _leaf_rest: Array[Transform3D] = []
 const LEAF_HINGES := [Vector3(5, 3.7, -1.4), Vector3(5, 3.7, -2.6)]
 var _sun_patch: MeshInstance3D
-var _sun_material: StandardMaterial3D
+var _sun_material: ShaderMaterial
 var _room_time := 0.0
+var _sitting_for_toy := false
 
 
 func setup(opening: Node) -> void:
 	_opening = opening
+	var lamp := READING_LAMP.new()
+	lamp.name = "LoungeReadingLamp"
+	add_child(lamp)
+	lamp.position = Vector3(-2.60, 0, -1.72)
 	if opening.has_method("player_skeleton"):
 		var rig: Skeleton3D = opening.player_skeleton()
 		if rig:
@@ -127,6 +134,23 @@ func use_remote(pos: Vector3) -> bool:
 func cancel_idle() -> void:
 	idle_time = 0.0
 	seated_weight = 0.0
+	if _sitting_for_toy:
+		_sitting_for_toy = false
+		var home := _opening.get_node_or_null("Home") if is_instance_valid(_opening) else null
+		if home and is_instance_valid(home.toy):
+			home.toy.global_position = home.TOY_BED
+			home.toy.global_rotation = Vector3.ZERO
+
+func can_sit_with_toy(pos: Vector3) -> bool:
+	return _active and not _sitting_for_toy and absf(pos.y - BEDROOM.y) < 0.65 \
+		and Vector2(pos.x - BEDROOM.x, pos.z - BEDROOM.z).length() < 0.60
+
+func sit_with_toy(pos: Vector3) -> bool:
+	if not can_sit_with_toy(pos):
+		return false
+	_sitting_for_toy = true
+	idle_time = 5.7
+	return true
 
 
 func advance(delta: float, active: bool, pos: Vector3, moving: bool) -> void:
@@ -142,7 +166,7 @@ func advance(delta: float, active: bool, pos: Vector3, moving: bool) -> void:
 			_leaves[i].transform = _swing(_leaf_rest[i], LEAF_HINGES[i], Vector3.UP, direction * breeze * 0.015)
 	if is_instance_valid(_sun_patch):
 		_sun_patch.position.x = breeze * 0.025
-		_sun_material.albedo_color = Color(1.0, 0.82, 0.48, 0.13 + breeze * 0.025)
+		_sun_material.set_shader_parameter("breeze", breeze)
 	_active = active
 	if not active or moving:
 		cancel_idle()
@@ -173,6 +197,13 @@ func advance(delta: float, active: bool, pos: Vector3, moving: bool) -> void:
 	if absf(pos.y - BEDROOM.y) < 0.65 and Vector2(pos.x - BEDROOM.x, pos.z - BEDROOM.z).length() < 0.65:
 		idle_time = minf(idle_time + maxf(delta, 0.0), SIT_SECONDS)
 		seated_weight = smoothstep(5.7, SIT_SECONDS, idle_time)
+		if _sitting_for_toy:
+			var home := _opening.get_node_or_null("Home") if is_instance_valid(_opening) else null
+			if home and is_instance_valid(home.toy):
+				var runner: Node3D = _opening.runner
+				var lap: Vector3 = runner.global_transform * Vector3(0, 0.42, -0.16)
+				home.toy.global_position = home.TOY_BED.lerp(lap, seated_weight)
+				home.toy.global_rotation.y = lerp_angle(0.0, runner.global_rotation.y, seated_weight)
 	else:
 		cancel_idle()
 
@@ -203,7 +234,10 @@ func apply_pose(rig: Skeleton3D) -> void:
 	if idle_time <= 0.0:
 		return
 	# Face the window before lowering into the patch of light.
-	_turn_body(rig, Vector3(4.75, 3.8, -2.0), smoothstep(3.5, 5.5, idle_time))
+	var gaze := Vector3(4.75, 3.8, -2.0)
+	if _sitting_for_toy and is_instance_valid(_opening):
+		gaze = _opening.runner.global_transform * Vector3(0, 0.46, -0.24)
+	_turn_body(rig, gaze, smoothstep(3.5, 5.5, idle_time))
 	var glance := smoothstep(3.5, 4.5, idle_time) * (1.0 - seated_weight)
 	var relax := smoothstep(1.5, 2.6, idle_time)
 	var breath := sin(idle_time * 2.2) * 0.025 * seated_weight
@@ -237,6 +271,30 @@ func apply_pose(rig: Skeleton3D) -> void:
 			to.y += UAL_PELVIS_LIFT
 			rig.set_bone_pose_position(bone, from.lerp(to, seated_weight))
 	_ground_seat(rig)
+	if _sitting_for_toy and seated_weight > 0.0:
+		var home := _opening.get_node_or_null("Home")
+		if home and is_instance_valid(home.toy):
+			var left := rig.find_bone("upperarm_l")
+			var right := rig.find_bone("upperarm_r")
+			if left < 0 or right < 0:
+				return
+			# Place the toy from the posed shoulders. The seated animation
+			# shifts the torso away from the movement body's origin.
+			var shoulders := (rig.get_bone_global_pose(left).origin + rig.get_bone_global_pose(right).origin) * 0.5
+			var middle: Vector3 = rig.global_transform * shoulders
+			var runner: Node3D = _opening.runner
+			var forward := -runner.global_basis.z
+			forward.y = 0.0
+			forward = forward.normalized()
+			var basis := Basis(Vector3.UP, runner.global_rotation.y)
+			var lap := middle + forward * 0.105 + Vector3.DOWN * 0.045 - basis * Vector3(0, 0.075, -0.025)
+			home.toy.global_transform = Transform3D(basis, Vector3(home.TOY_BED).lerp(lap, seated_weight))
+			# The palms cup the sides of the toy rather than pointing at the
+			# empty space between its face and the child's hands.
+			for side: String in ["_l", "_r"]:
+				var x := -0.105 if side == "_l" else 0.105
+				var grip: Vector3 = home.toy.global_transform * Vector3(x, 0.075, -0.025)
+				REACH.solve(rig, side, grip, seated_weight)
 
 
 func _apply_remote_pose(rig: Skeleton3D) -> void:
@@ -361,11 +419,36 @@ func _build_sun_patch() -> void:
 	for index in [0, 1, 2, 0, 2, 3]:
 		surface.surface_add_vertex(corners[index])
 	surface.surface_end()
-	_sun_material = StandardMaterial3D.new()
-	_sun_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_sun_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_sun_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_sun_material.albedo_color = Color(1.0, 0.82, 0.48, 0.13)
+	var shader := Shader.new()
+	shader.code = """shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
+varying vec3 floor_point;
+uniform float breeze;
+float hash(vec2 p) {
+	vec3 q = fract(p.xyx * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+float wash(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+		mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y);
+}
+void vertex() { floor_point = VERTEX; }
+void fragment() {
+	float u = (floor_point.x - 3.0) / 1.8;
+	float v = (floor_point.z + 1.65 + 0.33 * u) / 0.5;
+	float border = (1.0 - smoothstep(0.72, 1.0, abs(v)))
+		* (1.0 - smoothstep(0.82, 1.0, abs(u * 2.0 - 1.0)));
+	vec2 leaf = floor_point.xz * vec2(7.0, 9.0) + vec2(breeze * 0.13, 0.0);
+	float cover = wash(leaf) * 0.68 + wash(leaf * 2.3) * 0.32;
+	float pane = smoothstep(0.012, 0.048, abs(u - 0.5));
+	ALBEDO = vec3(1.0, 0.82, 0.50);
+	ALPHA = border * (0.025 + 0.11 * smoothstep(0.32, 0.72, cover)) * mix(0.35, 1.0, pane);
+}"""
+	_sun_material = ShaderMaterial.new()
+	_sun_material.shader = shader
 	_sun_patch = MeshInstance3D.new()
 	_sun_patch.name = "BedroomSunlight"
 	_sun_patch.mesh = surface

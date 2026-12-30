@@ -101,20 +101,35 @@ func blade(p,d,l,width,c,a):
 	var w=up.cross(d).normalized()
 	var n=d.cross(w)
 	var start=count
-	var sections=[13,8,5][tier]
-	var sides=[14,10,5][tier]
+	if tier==2:
+		# A folded silhouette with a raised midrib. The same UV and
+		# branch shear as the near blade keep the wind continuous.
+		for i in 4:
+			var t=[.0001,.3125,.6775,.9999][i]
+			var span=pow(sin(t*PI),.43)*(.64+.8*t)*1.111
+			var across=w.rotated(d,.84*t*sin(a))
+			for j in ([0] if i==0 or i==3 else [-1,0,1]):
+				var x=span*j
+				var y=span if j==0 else .0
+				var h=.058*y+(.19+.068*sin(a))*absf(x)-.071*x*x+.032*x*sin(t*7.+a)+.106*sin(t*PI)-(.117+.101*sin(a*2.))*pow(t,4.)
+				pt(p+l*(d*t+n*h)+across*x*width,c.darkened(.27*(1.-t)),x,t)
+		for v in [0,1,2,0,2,3,1,4,2,2,4,5,2,5,3,3,5,6,4,7,5,5,7,6]:
+			st.add_index(start+v)
+		return
+	var sections=[13,6][tier]
+	var sides=[14,5][tier]
 	for i in sections+1:
 		var t=.0001+.9998*(.5-.5*cos(PI*i/sections))
 		var span=pow(sin(t*PI),.43)*(.64+.8*t)*[1.,1.013,1.025][tier]
 		var across=w.rotated(d,.84*t*sin(a))
 		for j in sides:
-			var phi=j*TAU/sides if tier<2 else PI*(1.-j*.25)
+			var phi=j*TAU/sides if tier==0 else PI*(1.-j*.25)
 			var x=cos(phi)*span
 			var y=sin(phi)*span
 			var h=.058*y+(.19+.068*sin(a))*absf(x)-.071*x*x+.032*x*sin(t*7.+a)+.106*sin(t*PI)-(.117+.101*sin(a*2.))*pow(t,4.)
 			pt(p+l*(d*t+n*h)+across*x*width,c.darkened(.27*(1.-t)),x,t)
 		if i:
-			if tier<2:link_ring(start+(i-1)*sides,sides)
+			if tier==0:link_ring(start+(i-1)*sides,sides)
 			else:
 				for j in sides-1:
 					var k=start+(i-1)*sides+j

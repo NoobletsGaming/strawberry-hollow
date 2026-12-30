@@ -17,6 +17,9 @@ const BEND := [
 	Vector3(-0.48,3.29,-12.89), Vector3(0.31,3.07,-7.80),
 	Vector3(1.38,1.98,-3.92)
 ]
+## A brief social call may borrow the idle pose only. Real jobs,
+## the approach and the first seed gesture always take priority.
+var idle_visit := Callable()
 var pip: Node3D
 var sorrel: RESIDENT
 var dipper: Node3D
@@ -174,6 +177,8 @@ func advance(delta: float, state: Dictionary, gift_live := false) -> void:
 	_dip = _pulse(_p,0.11,0.36,0.5,0.84) if _fetch else 0.0
 	_offer = _pulse(_p,0.62,0.71,0.95,1.0) if _phase == "offer" and not _cancelled else 0.0
 	_marks(delta)
+	if _phase == "idle" and not _arriving and not _visiting_pods and idle_visit.is_valid():
+		idle_visit.call(self,delta)
 	_wings(delta)
 	_bearer(delta)
 	_tools(int(state.get("water",0)) > 0)

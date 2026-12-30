@@ -4,16 +4,19 @@ extends RefCounted
 var body := Node3D.new()
 var wings := []
 var previous := {}
-var last := Vector3.ZERO
+var plain: Node3D
 var elapsed := 0.
-var heading := -PI*.5
+var dust := preload("res://features/hollow/bank/gleam.gd").new()
 
 func setup(actor):
+	plain=actor.get_node_or_null("ButterflyModel") as Node3D
 	for part in actor.get_children():
 		if str(part.name).begins_with("Part"):previous[part]=part.visible
 	body.name="OrchardGuide"
 	actor.add_child(body)
-	last=actor.global_position
+	body.add_child(dust)
+	body.scale=Vector3.ONE*.46
+	body.hide()
 	oval(Vector3.ZERO,Vector3(.037,.042,.187),Color("#592318"))
 	oval(Vector3(0.,.008,-.075),Vector3(.049,.051,.062),Color("#47201a"))
 	for side in [-1.,1.]:
@@ -67,40 +70,33 @@ func panel(side,back):
 			if i and j:
 				for k in [-50,-49,0,-50,0,-1]:st.add_index(i*49+j+k)
 	var mat=ShaderMaterial.new()
-	mat.shader=Shader.new()
-	mat.shader.code="""shader_type spatial;
-render_mode cull_disabled;
-void fragment(){
- float r=UV.y;
- float v=UV.x*11.+.19*sin(r*3.8+UV.x*8.);
- float vein=1.-smoothstep(.007,.057,abs(fract(v)-.5));
- float rim=smoothstep(.75,.88,r+.03*sin(TAU*v));
- vec3 gold=mix(vec3(.83,.122,.012),vec3(1.,.59,.053),smoothstep(.16,.81,r));
- vec3 pigment=mix(gold,vec3(.131,.032,.023),max(rim,.51*vein));
- float spots=length(vec2(fract(v)-.04,(r-.858)*4.8));
- pigment=mix(pigment,vec3(1.,.89,.52),1.-smoothstep(.085,.19,spots));
- if(!FRONT_FACING) NORMAL=-NORMAL;
- ALBEDO=pigment;
- BACKLIGHT=pigment*.54;
- EMISSION=pigment*.36;
- ROUGHNESS=.68;
-}"""
+	mat.shader=preload("res://features/hollow/bank/forewing.gdshader")
+	mat.set_shader_parameter("fore",not back)
 	st.set_material(mat)
 	return st.commit()
 
 func show_guide(enabled):
 	body.visible=enabled
+	if is_instance_valid(plain):plain.visible=not enabled
 	for part in previous:part.visible=false if enabled else previous[part]
 
 func update(trail,delta):
-	var pos=trail.butterfly.global_position
-	var dir=pos-last
-	last=pos
-	dir.y=0.
-	if dir.length_squared()>.000018:
-		heading=lerp_angle(heading,atan2(-dir.x,-dir.z),1.-exp(-delta*4.8))
 	elapsed+=delta
 	var beat=elapsed*16.+.39*sin(elapsed*4.5)
-	body.rotation=Vector3(.85+.094*sin(beat),heading,.14*sin(beat*.42))
+	# The field owns the world heading and nose contact. This mesh inherits
+	# that transform so it cannot turn a second time through the face.
+	var nose: float = smoothstep(.64,.91,trail._invite_time)*(1.-smoothstep(2.13,2.46,trail._invite_time)) if trail.inviting else 0.
+	var still := maxf(nose,1. if trail.log_perching() else 0.)
+	# Once clear of her nose the first two strokes of the broad wings are
+	# a small, unhurried flourish. Match the rhythm of her reaching hand.
+	var lift: float = trail._invite_time if trail.inviting else 0.
+	var opening := smoothstep(2.15,2.39,lift)*(1.-smoothstep(2.72,3.13,lift))
+	dust.advance(delta,body.global_position,trail.invited and not trail.inviting,trail.log_perching())
+	body.scale = Vector3.ONE*lerpf(.46,.344,nose)
+	body.rotation=Vector3(.13+.07*sin(beat),0.,.08*sin(beat*.42))*(1.-still)
+	body.rotation.x=lerpf(body.rotation.x,.36+.09*sin((lift-2.5)*11.),opening)
+	body.rotation.z=lerpf(body.rotation.z,.16,opening)
 	for w in wings:
-		w[0].rotation.z=w[1]*(.49+.53*sin(beat-(.31 if w[2] else 0.)))
+		var angle := lerpf(.49+.53*sin(beat-(.31 if w[2] else 0.)),1.27+.114*sin(elapsed*6.8),still)
+		var crest := 1.10+.254*cos(14.*(lift-2.507)-(.54 if w[2] else 0.))
+		w[0].rotation.z=w[1]*lerpf(angle,crest,opening)

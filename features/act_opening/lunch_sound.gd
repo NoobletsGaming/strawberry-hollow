@@ -10,7 +10,7 @@ func _ready() -> void:
 	_player = AudioStreamPlayer.new()
 	_player.volume_db = -23.0
 	add_child(_player)
-	for kind in ["slurp", "laugh", "murmur", "breath", "paper", "pen", "keys"]:
+	for kind in ["slurp", "laugh", "murmur", "breath", "paper", "pen", "keys", "child", "mum", "dad"]:
 		_streams[kind] = _synthesize(kind)
 
 func cue(kind: String, variation: int) -> void:
@@ -22,7 +22,7 @@ func cue(kind: String, variation: int) -> void:
 
 func _synthesize(kind: String) -> AudioStreamWAV:
 	var rate := 22050
-	var seconds := 0.65 if kind in ["murmur", "pen", "paper"] else 0.38
+	var seconds := 1.35 if kind in ["child", "mum", "dad"] else (0.65 if kind in ["murmur", "pen", "paper"] else 0.38)
 	var count := int(seconds * rate)
 	var bytes := PackedByteArray()
 	bytes.resize(count * 2)
@@ -38,6 +38,13 @@ func _synthesize(kind: String) -> AudioStreamWAV:
 		noise = lerpf(noise, white, 0.18)
 		var value := 0.0
 		match kind:
+			"child", "mum", "dad":
+				# Soft voiced syllables accompany the written line. Each family
+				# member has a distinct register without synthesising words.
+				var pitch := 440.0 if kind == "child" else (265.0 if kind == "mum" else 175.0)
+				phase += TAU * (pitch + 24.0 * sin(t * 13.0) + 12.0 * sin(t * 23.0)) / rate
+				var syllable := 0.32 + 0.68 * pow(0.5 + 0.5 * sin(t * 24.0), 2.0)
+				value = (sin(phase) * 0.29 + sin(phase * 2.0) * 0.13 + noise * 0.20) * env * syllable
 			"slurp":
 				phase += TAU * (350.0 + 700.0 * u * u) / rate
 				value = (sin(phase) * 0.22 + noise * 0.22) * env

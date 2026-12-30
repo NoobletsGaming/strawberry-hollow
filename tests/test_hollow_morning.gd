@@ -64,7 +64,10 @@ func _from_bank(help: bool) -> bool:
 	scene._start_bank()
 	scene.advance(12.1)
 	scene.set_player_position(scene.trail.mini_point(190, 45, 0))
-	scene.advance(23.6)
+	for i in 1200:
+		scene.advance(0.05)
+		if story.phase == &"offer" and story.armed:
+			break
 	if not _check(story.phase == &"offer" and story.armed, "Invitation available after the original line"):
 		return false
 	if help:
@@ -92,7 +95,10 @@ func _from_bank(help: bool) -> bool:
 	_check(scene.sequence_camera.current and scene.bank._paper.visible and route.paper._unfold > 0.99
 		and scene.meeting._card._root.visible == false, "The original marked map opens between them")
 	_check(scene.sequence_camera.is_position_in_frustum(route.paper._focal), "Home is in frame")
-	scene.advance(4.7)
+	for i in 500:
+		scene.advance(0.05)
+		if route.phase == &"trail":
+			break
 	return _check(route.phase == &"trail" and scene.gameplay_camera.current
 		and not scene.bank._paper.visible and scene.meeting.phase == &"idle", "Walk from the same seat under player control")
 
@@ -225,6 +231,12 @@ func _approach_bed() -> bool:
 	for point in [Vector2(27.0,39.62),Vector2(27.0,41.63),Vector2(26.61,42.4)]:
 		if not await _to(point.x,point.y):
 			return false
+	if not route.day.awake:
+		for i in 200:
+			if route.day.armed:
+				break
+			scene.advance(0.05)
+		_check(route.council.acting.goodnight_done, "Pip stays until goodnight before offering sleep")
 	return _check(route.day.armed and route.day.cutaway >= 0.98 and scene.sequence_camera.current,
 			"A bedside choice in the open room")
 
@@ -236,10 +248,26 @@ func _step_out() -> bool:
 			"Walk out through the doorway and recover the follow camera")
 
 func _welcome() -> void:
-	if not _check(route.day.beat == &"trail" and path.bend_open and scene.trip.read().get("stage") == "rest",
+	if not _check(route.day.beat == &"trail" and not path.bend_open and scene.trip.read().get("stage") == "rest",
 			"Finished work saved before turning the corner [%s]" % scene.trip.problem):
 		return
-	for point in [Vector2(14.57,30.75), Vector2(17.85,30.75), Vector2(22.89,31.10)]:
+	for point in [Vector2(11.18,32.56), Vector2(6.23,32.55), Vector2(3.21,32.53)]:
+		if not await _to(point.x,point.y):
+			return
+	for i in 470:
+		await _ticks(1)
+		if route.council.return_phase == &"return_gather":
+			break
+		var toward := Vector3.LEFT.rotated(Vector3.UP,-player._camera_yaw)
+		player.set_touch_move(Vector2(toward.x,toward.z) * 0.48)
+	player.set_touch_move(Vector2.ZERO)
+	if not _check(route.council.return_phase == &"return_gather" and not path.bend_open, "Walk back to the Tree before the answer"):
+		return
+	scene.advance(11.8)
+	await _ticks(8)
+	if not _check(route.council.return_phase == &"done" and path.bend_open and scene.gameplay_camera.current, "Nell opens the path after the promise"):
+		return
+	for point in [Vector2(4.48,32.6), Vector2(10.87,32.51), Vector2(14.57,30.75), Vector2(17.85,30.75), Vector2(22.89,31.10)]:
 		if not await _to(point.x,point.y):
 			return
 	if not _check(route.day.beat == &"trail", "Let the player linger before the bend"):

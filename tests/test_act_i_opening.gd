@@ -118,13 +118,16 @@ func _run() -> void:
 	_check(_phase(scene) == &"ride", "Opening begins on the ride")
 	var ride: Node = scene.get("ride")
 	_check(not bool(scene.get("adaptive_actor").get("hud").get("visible")), "Runner HUD is hidden during the ride")
-	_step(scene, 15.0)
+	_step(scene, 3.0)
+	_check(StringName(ride.get("active_gesture")) == &"reach", "Chibi reaches during the first cabin shot")
+	_step(scene, 12.0)
 	_check(absf(float(ride.get("elapsed")) - 15.0) < 0.1, "Ride advances without input")
-	_check(StringName(ride.get("active_gesture")) == &"reach", "Chibi reaches while observed")
+	var ride_camera: Camera3D = ride.get_node("Vehicle/Camera")
+	var before_look := ride_camera.global_basis
 	_drag_ride(Vector2(-500, 0))
-	_check(StringName(ride.get("active_gesture")) == &"", "Touch look away releases the gesture")
-	_drag_ride(Vector2(500, 0))
-	_check(StringName(ride.get("active_gesture")) == &"reach", "Touch look back restores the available gesture")
+	_check(not before_look.is_equal_approx(ride_camera.global_basis), "Touch adjusts the guided ride camera")
+	_drag_ride(Vector2(70, 0))
+	_check(before_look.is_equal_approx(ride_camera.global_basis), "Touch can return to the guided view")
 	var gate_distance := INF
 	for _sample in 139:
 		_step(scene, 0.25)
@@ -142,10 +145,15 @@ func _run() -> void:
 	_check(_phase(scene) == &"wait", "Looking away still reaches arrival")
 	await _check_camera(scene.get("gameplay_camera") as Camera3D, "wait")
 	_check(int(scene.get("request_count")) == 0, "Ride never counts as an entry request")
-	# Idle route.
+	# Waiting brings the invitation without taking the photograph for the player.
 	_step(scene, 60.0)
-	_check(int(scene.get("shutter_count")) == 1, "Idle takes exactly one photograph")
-	_check(_phase(scene) == &"inside", "Idle completes the inside handoff")
+	_check(bool(scene.get("photo_ready")) and int(scene.get("shutter_count")) == 0,
+		"Waiting makes the photo available without forcing it")
+	scene.call("set_player_position", Vector3(0, -0.45, 3.5))
+	scene.call("request_photo_join")
+	_step(scene, 20.0)
+	_check(_phase(scene) == &"inside" and int(scene.get("shutter_count")) == 1,
+		"Joining after waiting completes the inside handoff once")
 	_step(scene, 10.0)
 	_check(int(scene.get("shutter_count")) == 1 and photographs[0] == 1,
 		"Completed scene emits exactly one photograph")
@@ -178,16 +186,19 @@ func _run() -> void:
 	for _frame in 12:
 		await physics_frame
 		scene.call("advance", 1.0 / 60.0)
-	_check(int(scene.get("recall_count")) == 1, "Crossing the boundary calls Chibi back")
+	_check(int(scene.get("recall_count")) == 0 and _phase(scene) == &"wait",
+		"Exploration remains free away from the family")
 	_step(scene, 2.0)
-	_check(int(scene.get("recall_count")) == 1 and int(scene.get("request_count")) == 0,
-		"A boundary call is not an entry request and does not repeat")
+	_check(int(scene.get("request_count")) == 0, "Walking never counts as a photo request")
 	scene.call("set_player_position", (scene.get_script().get_script_constant_map()["CALL_CENTER"] as Vector3) + Vector3.UP * 0.2)
 	_step(scene, 0.2)
 	scene.call("set_player_position", (scene.get_script().get_script_constant_map()["CALL_CENTER"] as Vector3) + Vector3(6, 0.2, 0))
 	_step(scene, 0.2)
-	_check(int(scene.get("recall_count")) == 2, "A later boundary crossing can call again")
+	_check(int(scene.get("recall_count")) == 0, "Returning remains under player control")
 	_step(scene, 60.0)
+	scene.call("set_player_position", Vector3(0, -0.45, 3.5))
+	scene.call("request_photo_join")
+	_step(scene, 20.0)
 	_check(_phase(scene) == &"inside" and int(scene.get("shutter_count")) == 1,
 		"Wandering completes the same handoff")
 	# Use real keyboard events for the three separate requests.
@@ -205,7 +216,20 @@ func _run() -> void:
 	_step(scene, 1.5)
 	_key(KEY_E, true)
 	_key(KEY_E, false)
-	_check(_phase(scene) == &"photo", "Third request starts the photograph")
+	_check(_phase(scene) == &"wait" and bool(scene.get("photo_ready")), "Third request makes the photo available")
+	scene.call("request_photo_join")
+	_check(_phase(scene) == &"wait", "Joining requires standing near the family")
+	scene.call("set_player_position", Vector3(0, -0.45, 3.5))
+	_key(KEY_E, true)
+	_key(KEY_E, false)
+	var picker: Control = scene.get("photo_choices")
+	_check(picker.get_node("PosePicker").visible, "E opens the pose picker near the family")
+	picker.call("_select", 1)
+	picker.call("cancel_picker")
+	_check(_phase(scene) == &"wait" and bool(scene.get("photo_ready")), "Leaving the picker preserves the invitation")
+	picker.call("open_picker")
+	picker.call("_join_photo")
+	_check(_phase(scene) == &"photo" and scene.get("photo_pose") == &"bunny", "Joining starts the selected pose")
 	# A movement key held during the handoff must be released before it acts.
 	Input.action_press(&"move_forward")
 	_step(scene, 3.1)
@@ -246,8 +270,12 @@ func _run() -> void:
 	scene.call("request_enter")
 	_step(scene, 38.0 - float(scene.get("wait_elapsed")) - 0.05)
 	scene.call("request_enter")
+	_check(bool(scene.get("photo_ready")) and int(scene.get("shutter_count")) == 0,
+		"Third request before timeout offers the photo")
+	scene.call("set_player_position", Vector3(0, -0.45, 3.5))
+	scene.call("request_photo_join")
 	_step(scene, 3.1)
-	_check(int(scene.get("shutter_count")) == 1, "Third request just before timeout takes one photo")
+	_check(int(scene.get("shutter_count")) == 1, "Joining after the third request takes one photo")
 	_step(scene, 20.0)
 	scene.call("replay")
 	_wait(scene)
@@ -256,6 +284,10 @@ func _run() -> void:
 	scene.call("request_enter")
 	_step(scene, 38.0 - float(scene.get("wait_elapsed")) + 0.05)
 	scene.call("request_enter")
+	_check(bool(scene.get("photo_ready")) and int(scene.get("request_count")) == 2,
+		"A request after timeout leaves the invitation available")
+	scene.call("set_player_position", Vector3(0, -0.45, 3.5))
+	scene.call("request_photo_join")
 	_step(scene, 3.1)
 	_check(int(scene.get("shutter_count")) == 1, "Request after timeout cannot duplicate the photo")
 	_step(scene, 20.0)
@@ -269,6 +301,13 @@ func _run() -> void:
 		await _tap(button)
 		_check(int(scene.get("request_count")) == 1, "Touch request reaches the same action")
 	_step(scene, 60.0)
+	scene.call("set_player_position", Vector3(0, -0.45, 3.5))
+	await process_frame
+	await _tap(button)
+	var touch_picker: Control = scene.get("photo_choices")
+	_check(touch_picker.get_node("PosePicker").visible, "Touch opens the pose picker")
+	await _tap(touch_picker.get("_join") as Control)
+	_step(scene, 20.0)
 	_check(_phase(scene) == &"inside" and int(scene.get("shutter_count")) == 1, "Touch route completes")
 	scene.queue_free()
 	await process_frame

@@ -124,23 +124,30 @@ func _sod() -> void:
 		var offset := Vector3(0, 0, sign_z)
 		for i in ceili((place.w - place.z) * 3.7):
 			var x := place.z + 0.26 * i + rng.randf_range(0.0, 0.15)
-			if absf(x) < 0.73:
+			# The last landing is also the place to look up into the crown.
+			# Leave its central lip clear for the low, forward camera orbit.
+			if absf(x) < 0.73 or (is_equal_approx(place.x, 26.75) and absf(x) < 1.82):
 				continue
 			var lip := Vector3(x, place.y - 0.08, -absf(place.x)) * 5.0 + offset * 0.31
 			var mass := rng.randf_range(0.53, 1.12)
 			kind = 8.0
-			_seed(lip, Vector3(1.18, 0.59, 0.73) * mass, Color("284120"), Color("97ab3b"))
-			_seed(lip + Vector3(0.39, -0.68, sign_z * 0.29), Vector3(0.66, 0.81, 0.45) * mass,
-				Color("26421c"), Color("779131"))
+			# A low cushion of turf bridges the edge. Thin leaves hang below it
+			# in loose groups, exposing the soil between the roots.
+			_seed(lip, Vector3(1.03, 0.29, 0.72) * mass, Color("284120"), Color("8b9d42"))
 			kind = 7.0
 			for j in 3:
 				_blade(lip + Vector3(0.18 * j, 0.28, 0), i + j * 2.1, mass * 0.81, 0.072, 0.56, 0.23, Color("c4c946"))
+			for j in 3:
+				var hanging := lip + Vector3((j - 1) * 0.31, 0.02, sign_z * 0.30)
+				var facing := sign_z * PI * 0.5 + (j - 1) * 0.48 + 0.22 * sin(i * 2.1)
+				_blade(hanging, facing, (0.91 + 0.24 * sin(i + j)) * mass, 0.095,
+					0.62, 1.22, Color("859a3b") if j % 2 else Color("a2af46"))
 			if i % 3 == 0:
 				kind = 9.0
 				var tail := lip + offset * 0.38
-				_twig([tail, tail + Vector3(0.36, -1.12, 0), tail + Vector3(-0.49, -2.0, 0),
-					tail + Vector3(0.03, -3.32 * mass, 0)], [0.22, 0.15, 0.09, 0.013],
-					Color("553521"), Color("aa7445"), 6)
+				_twig([tail, tail + Vector3(0.15, -0.75, 0), tail + Vector3(0.21, -1.42, 0.02 * sign_z),
+					tail + Vector3(-0.03, -2.22, 0.03 * sign_z), tail + Vector3(0.03, -3.10 * mass, 0)],
+					[0.14, 0.12, 0.085, 0.05, 0.012], Color("62472d"), Color("8d693d"), 6)
 		await _pause_if_due()
 	_plant("HangingTurf")
 	await _pause_if_due()
@@ -210,8 +217,8 @@ func _hazel_turn() -> void:
 	_start(1.0, 0.68)
 	for place in [[6.3, 35.72, 3.78, 1.8], [9.5, 37.2, 4.32, 1.65],
 			[12.34, 37.48, 3.4, 1.41], [15.07, 37.32, 4.1, 1.68],
-			[18.85, 35.6, 4.3, 2.10], [19.8, 33.35, 4.6, 2.16],
-			[18.93, 28.88, 4.65, 1.74], [13.5, 27.59, 3.6, 1.78], [7.7, 29.65, 4.2, 1.63]]:
+			[18.85, 35.6, 4.3, 2.10], [20.34, 36.26, 5.04, 2.16],
+			[17.06, 26.95, 4.8, 1.68], [13.5, 27.59, 3.6, 1.78], [7.7, 29.65, 4.2, 1.63]]:
 		var base := Vector3(place[0], -1.1, -float(place[1])) * 5.0
 		var top := base + Vector3(-0.17, place[2] + 1.1, 0.16 * sin(base.x)) * 5.0
 		_clover(base, top, place[3] * 5.0, base.z * 3.1, true)
@@ -219,8 +226,8 @@ func _hazel_turn() -> void:
 	await _canopy("TeaShade")
 	await _pause_if_due()
 	_start(5.0, 0.65)
-	for p: Vector2 in [Vector2(5.36, 34.68), Vector2(8.38, 35.06), Vector2(12.5, 36.16),
-			Vector2(17.43, 36.19), Vector2(18.60, 33.25), Vector2(17.82, 28.6), Vector2(8.00, 30.9)]:
+	for p: Vector2 in [Vector2(5.36, 34.68), Vector2(8.38, 35.06), Vector2(13.65, 35.93),
+			Vector2(17.43, 36.19), Vector2(16.12, 36.97), Vector2(16.91, 28.08), Vector2(8.00, 30.9)]:
 		_cluster(p, rng.randf_range(5.3, 9.1))
 		await _pause_if_due()
 	_plant("UnderBells")
@@ -248,7 +255,7 @@ func _hazel_turn() -> void:
 	await _pause_if_due()
 	_start(9.0, 0.0)
 	for i in 9:
-		var root := Vector3(11.5 + i * 0.77, 0, -35.8 + sin(i * 0.85) * 0.18) * 5.0
+		var root := Vector3(13.85 + i * 0.44, 0, -35.8 + sin(i * 0.85) * 0.18) * 5.0
 		_toadstool(root, rng.randf_range(1.4, 2.8), rng.randf_range(0.88, 1.93), i * 1.49)
 		await _pause_if_due()
 	_plant("PotterCaps")
@@ -259,7 +266,7 @@ func _sunrise() -> void:
 	# from the low approach, flowers follow the inside turn to her door.
 	rng.seed = 592745
 	_start(1.0, 0.68)
-	for w in [[20.0,28.4,4.03,1.95], [23.53,28.5,4.82,1.94], [22.3,34.97,4.16,2.33],
+	for w in [[21.10,26.66,4.91,2.05], [23.53,28.5,4.82,1.94], [22.3,34.97,4.16,2.33],
 			[23.1,39.18,5.9,2.54],[22.81,43.4,4.52,2.28],[29.2,27.0,5.18,2.06],
 			[32.66,31.7,5.46,2.19],[33.5,36.3,5.4,2.3],[32.98,40.89,4.84,1.85],
 			[32.8,44.5,6.65,2.81],[28.1,46.9,6.71,3.05],[24.2,46.7,5.94,2.42]]:
@@ -270,8 +277,8 @@ func _sunrise() -> void:
 	await _canopy("PorchShade")
 	await _pause_if_due()
 	_start(5.0, 0.62)
-	for p in [Vector2(19.7, 29.52), Vector2(21.8, 32.64), Vector2(24.6, 29.25),
-			Vector2(23.85, 37.14), Vector2(31.77, 34.18), Vector2(31.96, 39.88), Vector2(30.68, 45.84)]:
+	for p in [Vector2(21.87, 28.76), Vector2(22.1, 33.93), Vector2(24.6, 29.25),
+			Vector2(22.2, 38.4), Vector2(31.77, 34.18), Vector2(31.96, 39.88), Vector2(30.68, 45.84)]:
 		_cluster(p, rng.randf_range(5.8, 10.6))
 		await _pause_if_due()
 	_plant("EveningBells")
@@ -344,6 +351,21 @@ func _hedges(source: Node3D, high: bool) -> void:
 		_patch(source, "OuterClover" + str(group), shade)
 		_patch(source, "Fern" + str(group), curls)
 
+static func court_site(site: Transform3D, shape: AABB, bed: Transform3D, salt: int) -> Transform3D:
+	# The tall clovers beside the western bough can reach across the bridge.
+	# Move only those plants whose crowns enter the courtyard's viewing space.
+	var root := bed * site.origin
+	if root.x > -4.0 or root.x < -21.0 or root.z > -25.0 or root.z < -42.0:
+		return site
+	var bounds := (bed * site) * shape
+	var court := AABB(Vector3(-8.15,3.0,-38.0), Vector3(6.3,6.3,8.9))
+	if not bounds.intersects(court):
+		return site
+	var west := -8.65 - 0.55 * (0.5 + 0.5 * sin(float(salt) * 2.39996))
+	var shifted := site
+	shifted.origin += bed.basis.inverse() * Vector3(west - bounds.end.x,0,0)
+	return shifted
+
 func _patch(source: Node3D, label: String, sites: Array[Transform3D]) -> void:
 	var original := source.get_node(label) as MultiMeshInstance3D
 	var bundle := MultiMesh.new()
@@ -351,7 +373,10 @@ func _patch(source: Node3D, label: String, sites: Array[Transform3D]) -> void:
 	bundle.mesh = original.multimesh.mesh
 	bundle.instance_count = sites.size()
 	for i in sites.size():
-		bundle.set_instance_transform(i, sites[i])
+		var site := sites[i]
+		if label.begins_with("OuterClover") or label.begins_with("Woodrush"):
+			site = court_site(site, bundle.mesh.get_aabb(), transform, i)
+		bundle.set_instance_transform(i, site)
 	var patch := MultiMeshInstance3D.new()
 	patch.name = label
 	patch.material_override = pigment

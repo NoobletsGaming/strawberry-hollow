@@ -96,7 +96,21 @@ func mount(world_session: WorldSession) -> bool:
 		if not restored:
 			disable()
 			return false
+	world_session.saving.connect(_before_world_save)
 	return true
+
+
+# WorldSession writes the level at exit even if the pause menu has not
+# taken a postcard. The clock belongs to the adventure one level above it.
+# Save that clock first so the plants cannot wake ahead of their own day.
+func _before_world_save(_reason: StringName) -> void:
+	if not _owns_slot():
+		return
+	if not _clock.save() or not _owns_slot():
+		var service := WorldSaveService.of(_session)
+		if service != null:
+			service.set_writes_enabled(false)
+		_fail("I couldn't save the time. The previous garden is still safe.")
 
 
 func read() -> Dictionary:
@@ -210,6 +224,61 @@ func _matches_page(page: Dictionary, before: Dictionary, observation: bool) -> b
 	if page.pollen and not before.pollen and not meadow.state().resident:
 		return false
 	return page.flower_pose <= pose
+
+
+## Waiting on the bank is a same-day action. No clock rollover, free
+## overnight effects, command completion or replay of unwitnessed events.
+## The view may ask while the choice is open. Completing it requires the
+## view to dismiss its panel and release its live interaction first.
+func can_rest_today(day: Node, target_hour: float) -> bool:
+	if _busy or not _owns_slot() or _snapshot.get("stage") != "morning" \
+			or not is_finite(target_hour) or target_hour < 0.0 or target_hour >= 24.0 \
+			or not is_instance_valid(day) or not day.is_inside_tree() \
+			or not is_instance_valid(day.opening) or day.opening != _session.get_parent() \
+			or day.opening.trip != self or day.opening._is_paused() or day.opening._leaving \
+			or day.beat != &"morning" or not day.awake or day.away or day._wait != &"" \
+			or day._garden_problem or not is_instance_valid(day.garden) \
+			or not is_instance_valid(day.rounds) or not is_instance_valid(day.glen):
+		return false
+	var target := int(_clock.day)*RECORD.DAY + roundi(target_hour*60.0)
+	if target <= _clock.world_minutes or target >= (int(_clock.day)+1)*RECORD.DAY:
+		return false
+	var sim = day.garden.sim
+	if not is_instance_valid(sim) or not sim._owns() or sim._trip != self or sim._record != _simulation \
+			or _simulation.sim == null or _simulation.sim.world != sim._world or sim.pending \
+			or sim._saving or sim._world.pending_commands() > 0 or day.garden.watching \
+			or day.garden.hands.active or day.rounds.active or day.rounds.watching \
+			or (day.maker and day.maker.active) or (day.loom and day.loom.active()) or day.glen.breakfast_active() \
+			or (is_instance_valid(day.window_view) and day.window_view.active) \
+			or not day.route.traversal.grounded or not day.glen.record.owns():
+		return false
+	var row: Dictionary = day.rounds.service.state()
+	return row.get("phase", "") == "idle" and sim._world.tick == floori(
+		(_clock.world_minutes - sim._world.start_minute) / SimWorld.TICK_MINUTES)
+
+
+func rest_today(day: Node, target_hour: float) -> bool:
+	if not can_rest_today(day,target_hour) or day.glen.busy():
+		return false
+	# Flush before moving time. If the machine is interrupted after the
+	# clock save, normal session catch-up finishes the remaining work.
+	# The rounded absolute minute makes a repeat on that day a no-op.
+	if not day.glen.flush() or not _save_world() or not can_rest_today(day,target_hour):
+		return false
+	var target := int(_clock.day)*RECORD.DAY + roundi(target_hour*60.0)
+	problem = ""
+	_busy = true
+	_clock.advance_minutes(target - float(_clock.world_minutes))
+	var ok: bool = _save_world(true) and day.garden.sim.sync() and day.glen.flush() and _owns_slot()
+	_busy = false
+	if not ok:
+		return _fail("The garden could not finish saving. Please try saving again.")
+	# Frame the actual dusk lighting after the next draw. Earlier installations
+	# with only a journey record have no album to signal.
+	var album = day.opening.get("album")
+	if is_instance_valid(album) and album.has_method("after_rest"):
+		album.after_rest()
+	return true
 
 
 ## Sleeping is a durable intent. A retry, including the first mount after
@@ -361,6 +430,45 @@ func reply() -> Dictionary:
 	return REPLY.status(_snapshot.reply,now)
 
 
+## Save just one finished panel. Taking a seat cover home never erases the
+## rack or commits an unfinished pass. The bench updates only on success.
+func _woven_here(loom: Node) -> bool:
+	if not is_instance_valid(loom) or not is_instance_valid(loom.day) or loom.day.loom != loom \
+			or not is_instance_valid(loom.day.opening) or loom.day.opening.trip != self \
+			or loom.day.opening != _session.get_parent() or loom.day.beat != &"morning" or loom.day.away \
+			or not loom.bench.ready_to_finish() or loom.day.opening._is_paused():
+		return false
+	var world := _reply_world()
+	if world == null or not is_instance_valid(loom.day.garden):
+		return false
+	var sim = loom.day.garden.sim
+	return sim != null and sim._world == world and sim._owns() and not sim.pending and not sim._saving \
+		and _snapshot.get("weaving", {"stool":-1,"rack":-1}) == loom.bench.record()
+
+
+func keep_weaving(loom: Node, to_stool: bool) -> bool:
+	if _busy or not _owns_slot() or not _woven_here(loom):
+		return false
+	var result: Dictionary = loom.bench.record()
+	var code: int = loom.bench.view().code
+	result["stool" if to_stool else "rack"] = code
+	if not RECORD.valid_weaving(result):
+		return false
+	if _snapshot.get("weaving") == result:
+		return true
+	var prior := _snapshot.duplicate(true)
+	_busy = true
+	problem = ""
+	var ok := _save_world()
+	if ok and (prior != _snapshot or not _owns_slot() or not _woven_here(loom) or loom.bench.view().code != code):
+		ok = _fail("The adventure changed while putting away the weaving.")
+	if ok:
+		prior["weaving"] = result
+		ok = _check(prior).is_empty() and _store(prior)
+	_busy = false
+	return ok
+
+
 func _save_world(overnight := false) -> bool:
 	if not _owns_slot() or not _clock.save():
 		return _fail("The time could not be saved. Please try again.")
@@ -422,6 +530,10 @@ func _fail(message: String) -> bool:
 func _check(data: Dictionary) -> String:
 	if data.get("chibi_id") != _chibi or data.get("home_adventure_id") != _home:
 		return "Journey belongs to a different adventure"
+	# An explicitly loaded pre-work bookmark must reset an older trip.
+	# Do not infer this from a missing or malformed key.
+	if data.size() == 3 and data.get("before_twigs") is bool and data.before_twigs:
+		return ""
 	return RECORD.check(data)
 
 
@@ -431,7 +543,7 @@ func _save_data() -> Dictionary:
 
 func _load_data(data: Variant, loaded: SaveLoad) -> void:
 	_snapshot = {}
-	if loaded.has_data():
+	if loaded.has_data() and not (data.size() == 3 and data.get("before_twigs",false)):
 		_snapshot = data.duplicate(true)
 		for field in RECORD.COUNTS:
 			_snapshot[field] = int(_snapshot[field])
@@ -443,6 +555,9 @@ func _load_data(data: Variant, loaded: SaveLoad) -> void:
 				_snapshot.witnessed_gift[field] = int(_snapshot.witnessed_gift[field])
 		if data.has("reply"):
 			REPLY.normalize(_snapshot.reply)
+		if data.has("weaving"):
+			for slot: String in ["rack","stool"]:
+				_snapshot.weaving[slot] = int(data.weaving[slot])
 		if data.has("wake_minute"):
 			_snapshot.wake_minute = int(data.wake_minute)
 

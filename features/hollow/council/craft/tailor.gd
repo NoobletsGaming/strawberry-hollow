@@ -6,6 +6,7 @@ const DYES := {
 	&"elder": ["39625c", "5b9180", "c2ac76", "664a39", "d5c298"],
 	&"wonder": ["435a31", "7a9a40", "c98953", "794237", "b6c764"],
 	&"builder": ["893e2f", "b65a32", "d99a51", "563327", "2a7770"],
+	&"host": ["325d65", "548d8a", "e4ae56", "694638", "a9c99a"],
 }
 var _bolt := SurfaceTool.new()
 var _fabric := StandardMaterial3D.new()
@@ -57,6 +58,29 @@ func _attach(parent: Node3D, mesh: Mesh) -> MeshInstance3D:
 	parent.add_child(piece)
 	return piece
 
+func _leaf_stitches(dye: Array) -> void:
+	# Small leaf-shaped stitches follow the gathered upper tier. They are sewn
+	# onto the curved cloth, so the motif stays in place as the waist turns.
+	var first := _row * _ribs
+	for leaf in 8:
+		var centre := TAU * (leaf + 0.5) / 8.0
+		for i in 7:
+			var t := float(i)/6.0
+			var width := 0.105 * (0.03 + 0.97*sin(PI*t))
+			var turn := centre + 0.064*sin(PI*t)
+			for j in 5:
+				var across := (j-2.0)/2.0
+				var angle := turn + across*width
+				var col := Color(dye[2]).lerp(Color(dye[4]), 0.55 if j == 2 else 0.20)
+				_bolt.set_color(col)
+				_bolt.add_vertex(Vector3((121+19*t)*sin(angle), 345-33*t,
+					(103+15*t)*cos(angle))*0.001)
+				if i and j:
+					var k := first + i*5 + j
+					for index: int in [k-6,k-5,k,k-6,k,k-1]:
+						_bolt.add_index(index)
+		first += 35
+
 func hem(role: StringName, waist: Node3D) -> void:
 	var dye: Array = DYES[role]
 	var rise := 0.0 if role == &"elder" else (28.0 if role == &"wonder" else 22.0)
@@ -77,6 +101,7 @@ func hem(role: StringName, waist: Node3D) -> void:
 	_band(178 + rise, 148, 119, dye[4], 18)
 	_band(186 + rise, 130, 105, dye[0], 13)
 	_band(217 + rise, 83, 70, dye[0])
+	_leaf_stitches(dye)
 	_attach(waist, _finish())
 
 func limbs(role: StringName, arms: Array[Node3D], legs: Array[Node3D]) -> void:

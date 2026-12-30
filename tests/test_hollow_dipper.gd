@@ -58,7 +58,7 @@ func _bank_to_meeting() -> void:
 	scene.set_player_position(scene.trail.mini_point(190, 45, 0))
 	scene.advance(0.05)
 	_check(scene.phase == &"meeting", "Walking into the clearing starts the original encounter")
-	scene.advance(14.55)
+	scene.advance(scene.meeting.END - 5.0)
 	_check(scene.meeting._line.visible and scene.meeting._line.text == "...but we don't have to face it alone.",
 		"The exact closing line still precedes the invitation")
 	_check(story.phase == &"idle", "There is no request during the smile")
@@ -68,7 +68,7 @@ func _new_offer() -> void:
 	_check(story.phase == &"idle" and story.web == null and scene.meeting.phase == &"idle",
 		"Replay removes the previous interaction")
 	_bank_to_meeting()
-	scene.advance(8.8)
+	scene.advance(5.0 + story.TEND + 0.4)
 	_check(story.phase == &"offer" and story.armed, "Pip can offer again on a fresh playthrough")
 
 func _run() -> void:
@@ -83,7 +83,11 @@ func _run() -> void:
 	scene.advance(5.1)
 	_check(story.phase == &"tending" and not scene.meeting._card._root.visible,
 		"Continuation replaces only the development card")
-	scene.advance(3.8)
+	scene.advance(4.98)
+	_check(story.talk.visible and story.talk._speaker == "Pip", "Pip remembers to introduce herself")
+	scene.advance(2.65)
+	_check(story.talk.visible and story.talk._speaker == "Chibi", "Chibi has room to answer before the choice")
+	scene.advance(story.TEND - 7.33)
 	_check(story.phase == &"offer" and not story.armed, "Held input never volunteers Chibi")
 	var palm: Vector3 = scene.meeting._pip_controls.palm_world("_l")
 	var lug: Vector3 = scene.meeting._dipper.to_global(story.pip.LUG)

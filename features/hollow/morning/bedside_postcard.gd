@@ -9,6 +9,11 @@ const WARDROBE := preload("res://features/runner/appearance/runner_appearance.gd
 const FORMAT := preload("res://addons/sh_world_format/world_format.gd")
 
 
+const ALBUM := preload("res://features/hollow/album/album.gd")
+const GLEN := preload("res://features/hollow/glen/record.gd")
+const COTTAGE := "Return to your cottage in Strawberry Hollow."
+
+
 static func _primary(scope: SaveScope, record: SaveParticipant) -> Dictionary:
 	if not scope or scope.is_closed() or not scope.authority or not record or record.path_override != "":
 		return {}
@@ -29,15 +34,21 @@ static func _checked(scope: SaveScope, record: SaveParticipant, envelope: Dictio
 
 
 static func available(card: Node) -> bool:
+	return not caption(card,false).is_empty()
+
+
+## The ordinary Atlas still offers only a verified cottage return. Inside
+## the private story preview a child can have a real bookmark much earlier.
+static func caption(card: Node, story: bool) -> String:
 	if not is_instance_valid(card) or not card.is_inside_tree() or OS.get_cmdline_user_args().has("--hollow-demo"):
-		return false
+		return ""
 	var root := card.get_tree().root
 	var hub := root.get_node_or_null("SaveHub")
 	var identity := root.get_node_or_null("AdventureIdentity")
 	var clock := root.get_node_or_null("WorldClock")
 	if not hub or not hub.app or String(hub.worlds_dir).is_empty() or not identity or not clock or not root.has_node("GameSettings") \
 			or clock.save_path != "" or clock._guest_bound or clock._following_host or identity._blocked:
-		return false
+		return ""
 	var trip := TRIP.new()
 	trip._identity = identity
 	trip._clock = clock
@@ -45,36 +56,109 @@ static func available(card: Node) -> bool:
 	trip._home = identity.home_adventure_id()
 	if not FORMAT.is_canonical_uuid(trip._home) or not FORMAT.is_canonical_uuid(trip._chibi) \
 			or trip._home == trip._chibi or not trip._selected():
-		return false
+		return ""
 	var people: SaveParticipant = identity._participant
 	var timer: SaveParticipant = clock._participant
 	if not people or people.scope() != hub.app or people.load_result not in [SaveLoad.Result.SAVE,SaveLoad.Result.FRESH] \
 			or not timer or not timer.scope() or timer.scope().is_closed() or not timer.scope().authority:
-		return false
+		return ""
 	var book := _primary(hub.app,people)
 	if book.is_empty():
-		return false
+		return ""
 	var owner: Dictionary = book.characters.get(WARDROBE.selected_preset(),{})
 	if owner.get("chibi_id") != trip._chibi or owner.get("home_adventure_id") != trip._home:
-		return false
+		return ""
 	var home := SaveScope.new(String(hub.worlds_dir).path_join("adventures").path_join(trip._home))
 	var level := SaveScope.new(home.dir.path_join("levels/act_i"))
 	for active: SaveScope in hub.world_scopes():
 		if active.dir == level.dir:
-			return false
+			return ""
 	var journey := _primary(level,trip)
-	if journey.get("stage") != "morning":
-		return false
+	if not story and journey.get("stage") != "morning":
+		return ""
 	var time := _primary(home,timer)
-	if time.is_empty() or time.world_minutes < journey.wake_minute:
-		return false
+	# A clean clock can have no file yet. The same is true of an empty
+	# simulation on the road. Use the actual loader's starting minute
+	# only for a non-garden preview with no primary and no backup.
+	if story and time.is_empty() and _absent(home,timer) and journey.get("stage")!="morning":
+		time={"world_minutes":clock.START_MINUTES}
+	if time.is_empty() or time.world_minutes < journey.get("wake_minute",0):
+		return ""
 	# bind_adventure keeps the current participant for a same-home return.
 	var minute := float(time.world_minutes)
 	if clock._bound_adventure == trip._home:
 		if timer.scope().dir != home.dir or timer.load_result not in [SaveLoad.Result.SAVE,SaveLoad.Result.FRESH]:
-			return false
+			return ""
 		minute = minf(minute,clock.world_minutes)
-	return _matches(journey,minute,_primary(level,SimRecord.new(null)))
+	var world := _primary(level,SimRecord.new(null))
+	if story:
+		var album := ALBUM.new()
+		album.trip = trip
+		if not _absent(level,album):
+			# Exact story labels come from the active album. A named page
+			# and the rolling Continue page can be from an earlier visit.
+			return _from_album(level,album,journey,minute,world)
+	# Legacy home with no album. The older verified garden is still usable.
+	return COTTAGE if _matches(journey,minute,world) else ""
+
+
+static func _absent(folder: SaveScope, record: SaveParticipant) -> bool:
+	var path := folder.path_of(record)
+	return not FileAccess.file_exists(path) and not FileAccess.file_exists(path+SaveFile.BACKUP)
+
+
+static func _from_album(level: SaveScope, album: ALBUM, journey: Dictionary,
+		minute: float, world: Dictionary) -> String:
+	var trip: SaveParticipant = album.trip
+	var pending := level.dir.path_join("bookmarks/turning.json")
+	if FileAccess.file_exists(pending):
+		var intent: Variant = SaveFile.parse(pending)
+		if not intent is Dictionary or intent.size()!=4 or intent.get("done")!=true \
+				or intent.get("world")!=trip._home or intent.get("chibi")!=trip._chibi \
+				or intent.get("format")!=ALBUM.SLOTS.VERSION:
+			return ""
+	# Early saves genuinely have no completed errand yet. A broken errand
+	# is different. Recovery and backup selection belong to the loader.
+	if journey.is_empty() and not _absent(level,trip):
+		return ""
+	var data := _primary(level,album)
+	if data.is_empty() or not is_finite(minute) or data.minute>minute+.0001 \
+			or journey.get("stage","")=="sleep_pending" or not ALBUM.AT.matches(data.place,journey):
+		return ""
+	if journey.get("stage","")=="morning":
+		if not _matches(journey,minute,world):
+			return ""
+	elif world.is_empty():
+		if not _absent(level,SimRecord.new(null)) or data.minute!=minute or minute!=trip._clock.START_MINUTES:
+			return ""
+	else:
+		var epoch: float = SimSave.number(world.start_minute)
+		if not is_finite(epoch) or epoch<0. or epoch>minute+.0001 \
+				or world.tick>floori((minute-epoch)/SimWorld.TICK_MINUTES):
+			return ""
+	var seeds := GLEN.new()
+	seeds.trip=trip
+	if not _absent(level,seeds):
+		var state := _primary(level,seeds)
+		if state.is_empty() or state.garden.minute>floori(minute):
+			return ""
+		if album.slots._explored(state.garden) and journey.get("stage","")!="morning":
+			return ""
+	return _at(data.place,minute)
+
+
+static func _at(place: Dictionary, minute: float) -> String:
+	match place.part:
+		"ride": return "In the car with Mum and Dad."
+		"arrival","wait","photo","departure","dash": return "Back to the front garden."
+		"inside","box","lunch","home_complete","porch": return "Back at the new house."
+		"departed": return "Back to the park."
+		"bank","small": return "Back under the clover."
+		"meeting": return "Back to the little clearing."
+	var label := ALBUM.AT.where(place)
+	if place.get("progress")=="morning":
+		return "%s  ·  Day %d" % [label,1+floori(minute/TRIP.RECORD.DAY)]
+	return label
 
 
 # Validate only an existing friendship, at its own saved tick. Never run

@@ -2,6 +2,8 @@ extends Node3D
 # Local woodland art layer. The opening keeps ownership of Chibi, cameras,
 # the survey collision, climb and story. No capture driver runs in Act I.
 var opening
+var nursery := preload("res://features/hollow/woodland/nursery.gd").new()
+var _berry_patch := 0
 var park
 var terraces
 var canopy_plan
@@ -57,10 +59,10 @@ func colour_travel_cloth(distance: float) -> void:
 	for row in travel_cloth:
 		var local=row[3]
 		var mint=row[5]
-		var pigment=Color(.68,.986,.991) if mint else Color(.86,.84,.91)
+		var pigment=Color(.78,.988,.975) if mint else Color(.994,.974,.99)
 		local.albedo_color=row[4]*Color.WHITE.lerp(pigment,blend)
 		local.rim_enabled=true
-		local.rim=blend*(.105 if mint else .265)
+		local.rim=blend*(.139 if mint else .217)
 		local.rim_tint=.57
 var prior_offset := Vector2.ZERO
 var shoulder_view := Vector2.ZERO
@@ -215,6 +217,7 @@ func mount(host, preview := false, gradual := false):
 	await park.plant(self)
 	if building:await next_batch
 	await plant_edges()
+	_clover_field.finish(foliage)
 	if building:await next_batch
 	await weather(opening.adaptive_actor.rig)
 	animate_air(0.)
@@ -237,6 +240,9 @@ func mount(host, preview := false, gradual := false):
 	load(dir+"heartwood/reveal.gd").new().build(self)
 	if building:await next_batch
 	load(dir+"art_direction/Botany/glade.gd").new().build(self)
+	if building:await next_batch
+	preload("res://features/hollow/art/planting_distance.gd").woodland(self)
+	preload("res://features/hollow/woodland/sprig_distance.gd").new().plant(self)
 	for sm in winds:
 		if sm.shader.code.contains("brush_strength"):brush_materials.append(sm)
 	if not gradual:
@@ -561,7 +567,6 @@ func woodland(trunk):
 	if building:await next_batch
 	batch_crowns()
 	pass
-	var ground=MeshInstance3D.new()
 	var plane=PlaneMesh.new()
 	plane.size=Vector2(60,60)
 	# Concentrate vertices near the crossing, leaving the outer 60 m patch coarse.
@@ -579,7 +584,7 @@ func woodland(trunk):
 	noise.seed=4721
 	noise.frequency=1.
 	noise.fractal_octaves=3
-	var line=[Vector2(-39.,7.),Vector2(-14.,7.),Vector2(-3.,1.5),Vector2(-.96,.47),Vector2(.0,.0),Vector2(.94,-1.54),Vector2(1.65,-3.4),Vector2(3.61,-6.15),Vector2(7.,-13.),Vector2(17.,-20.),Vector2(30.,-21.),Vector2(36.,-36.),Vector2(46.,-47.),Vector2(51.,-48.33)]
+	var line=WOOD_PATH
 	for i in vs.size():
 		if i % 128 == 0 and batch_due():await next_batch
 		var q=Vector2(vs[i].x,vs[i].z)/30.
@@ -591,10 +596,7 @@ func woodland(trunk):
 		q.y-=8.*smoothstep(30.,46.,-q.y)
 		var point=Vector3(q.x+115,0,q.y-2)
 		var y=data.get_height(point)
-		var dist=100.
-		for k in line.size()-1:
-			dist=minf(dist,q.distance_to(Geometry2D.get_closest_point_to_segment(q,line[k],line[k+1])))
-		dist=lerpf(dist,absf(trail_clearance(point)),1.-smoothstep(7.,11.,q.length()))
+		var dist:=trail_distance(point)
 		var swell=noise.get_noise_2dv(q*.92)
 		var broken=noise.get_noise_2dv(q*3.74)
 		var edge=dist+.21*swell+.071*broken+.115*noise.get_noise_2dv(q*.46+Vector2(7.,4.))
@@ -657,8 +659,11 @@ func woodland(trunk):
 	arr[Mesh.ARRAY_NORMAL]=normals
 	arr[Mesh.ARRAY_TANGENT]=tangents
 	arr[Mesh.ARRAY_TEX_UV2]=info
-	ground.mesh=ArrayMesh.new()
 	if batch_due():await next_batch
+	# A book may close at any batch yield. Keep transient work in resources
+	# and create the scene node only once we can attach it.
+	var ground=MeshInstance3D.new()
+	ground.mesh=ArrayMesh.new()
 	ground.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	ground.position=Vector3(115,0,-2)
 	scene.add_child(ground)
@@ -893,6 +898,7 @@ func build_sprays():
 		mat.backlight_enabled=true
 		mat.backlight=Color(.32,.37,.14)
 		mesh.surface_set_material(0,mat)
+		mesh.set_meta(&"cluster",true)
 		sprays.append(mesh)
 func limb(a,b,w):
 	var up=(b-a).normalized()
@@ -1579,8 +1585,8 @@ func golden():
 	env.fog_sun_scatter=.19
 	env.fog_sky_affect=.56
 	env.adjustment_enabled=true
-	env.adjustment_contrast=1.08
-	env.adjustment_saturation=1.006
+	env.adjustment_contrast=1.046
+	env.adjustment_saturation=.93
 	var curve=Gradient.new()
 	curve.offsets=PackedFloat32Array([0.,.14,.33,.54,.78,1.])
 	curve.colors=PackedColorArray([Color("#050c12"),Color("#152738"),Color("#455052"),Color("#928e88"),Color("#dbcfca"),Color("#fffbf2")])
@@ -1837,46 +1843,14 @@ void fragment(){
 		var elbow=p+up*(1.15+r+(.0 if entry[1]<1. else .64+.57*cos(entry[1]*2.)))+x*.15
 		var bend=elbow+up*.94+x*(r*1.34)
 		var tip=bend+up*3.7-x*.52
-		growth=SurfaceTool.new()
-		growth.begin(Mesh.PRIMITIVE_TRIANGLES)
-		tree_base=p
-		tree_scale=r
-		order=0
-		carve([p-up*.18,p+up*.48,elbow,bend,bend+up*1.25-x*.23,tip],[r*2.12,r*1.53,r*1.17,r*.99,r*.75,.056])
 		var fork=elbow+up*.56+x*.74+f*.21
 		var end=fork+x*1.38+up*.78
-		carve([elbow-up*.22,fork,fork+x*.72+up*.12,end,end+up*1.53+x*.24],[r*.84,r*.65,r*.44,r*.26,.024])
-		carve([fork,fork+x*.49+up*.72,fork+x*.48+up*1.53],[r*.41,r*.24,.019])
-		for j in 12:
-			var q=end+Vector3(grove_rng.randf_range(-1.,1.),grove_rng.randf_range(-.28,.75),grove_rng.randf_range(-.72,.72))
+		# The artist's sculpt replaces the old scaffold in full. Continue
+		# its original random stream for seedlings around the frozen roots.
+		for j in 12*3+8*2:
+			grove_rng.randf()
 		await grow_crown(tree_index,p,x,f,elbow,bend,tip,fork,end)
-		for j in 8:
-			var dirx=x.rotated(up,j*TAU/8.+.17)
-			var reach=dirx*grove_rng.randf_range(.98,1.69)*minf(1.,r*3.4)
-			var lateral=dirx.cross(up)*grove_rng.randf_range(-.26,.26)
-			var phase_=j*2.37+p.z
-			var ray=dirx.rotated(up,.126*sin(phase_))
-			var side=ray.cross(up)
-			var stride=maxf(3.35*r,reach.length()*1.18)+.23*sin(phase_+1.)
-			var curve=(.20+.129*cos(phase_))*(1. if j%2 else -1.)
-			var thick=r*(.695+.13*cos(phase_))
-			var foot=p+ray*r*.47+up*r*1.99
-			var shoulder=p+ray*r*1.06+up*r*1.07
-			var knee=on_earth(p+ray*r*1.62+side*curve*.32,r*.345)
-			var mid=on_earth(p+ray*stride*.69+side*curve,.049)
-			var toe=on_earth(p+ray*stride+side*curve*.65,.017)
-			var sink=on_earth(p+ray*stride*1.22-side*curve*.16,-.086)
-			carve([foot,shoulder,knee,mid,toe,sink],[thick,thick*.88,thick*.67,thick*.345,thick*.18,.009])
-			if j%3!=1:
-				var turn=side*(.31+.14*cos(phase_))*(1. if j%2 else -1.)
-				var branch=on_earth(mid+ray*.24+turn*.7,.033)
-				var dip=on_earth(mid+ray*.47+turn*1.24,-.064)
-				carve([mid,branch,dip],[thick*.31,thick*.17,.009])
-
 		if batch_due():await next_batch
-		growth.generate_normals()
-		if batch_due():await next_batch
-		growth.generate_tangents()
 		var timber=await organic_mesh(tree_index)
 		var tree_obj=install(timber,tree_finish)
 		tree_obj.position=p
@@ -3025,7 +2999,6 @@ var fruit_mat
 var wood_count
 var growth
 var tree_base
-var tree_scale
 var order
 func carve(nodes,widths):
 	var id=order
@@ -3077,6 +3050,9 @@ func on_earth(pt,height):
 	return pt
 
 func organic_mesh(id):
+	var label := "trunk%d"%id
+	var saved := nursery.models(label)
+	if not saved.is_empty():return saved.front()
 	var file=FileAccess.open(dir+"heartwood/oak"+str(id)+".meshbin",FileAccess.READ)
 	var n=file.get_32()
 	var faces=file.get_32()
@@ -3098,38 +3074,37 @@ func organic_mesh(id):
 	if batch_due():await next_batch
 	builder.generate_normals()
 	if batch_due():await next_batch
-	return builder.commit()
+	var mesh=builder.commit()
+	nursery.remember(label,[mesh])
+	return mesh
 
 func dress(obj,id):
-	var m=obj.mesh
-	m.surface_set_material(0,obj.material_override)
-	obj.material_override=null
+	# Materials belong on this instance. A second woodland can safely use
+	# the same trunk without sharing the first camera's uniforms.
 	carpet("Root"+str(id),3,obj.position)
 
 var crown_materials=[]
 func grow_crown(index,p,x,f,elbow,bend,tip,fork,end):
-	var g=load(dir+"finishwalk/two_crown.gd").new()
+	var label := "crown%d"%index
+	var tiers := nursery.models(label)
+	if tiers.is_empty():
+		for tier in (1 if index<2 else 3):
+			var g=load(dir+"finishwalk/two_crown.gd").new()
+			g.lod=tier
+			tiers.append(await g.make(index,x,f,elbow-p,bend-p,tip-p,fork-p,end-p,self))
+		nursery.remember(label,tiers)
 	var mat=ShaderMaterial.new()
-	mat.shader=Shader.new()
-	mat.shader.code=load(dir+"finishwalk/two_spring.gdshader").code
+	mat.shader=load(dir+"finishwalk/two_spring.gdshader")
 	crown_materials.append(mat)
-	var top=await g.make(index,x,f,elbow-p,bend-p,tip-p,fork-p,end-p,self)
-	var tree=install(top,mat)
+	var tree=install(tiers.front(),mat)
 	tree.position=p
 	tree.name="Canopy"+str(index)
 	# Keep the two trees framing the crossing continuous during a
 	# camera handover. Their leaf silhouettes are visible from both sides.
 	if index<2:return
 	var controller=load(dir+"boughs/levels.gd").new()
-	controller.tiers=[tree.mesh]
+	controller.tiers=tiers
 	controller.centre=tree.mesh.get_aabb().get_center()
-	var amounts=[tree.mesh.surface_get_array_index_len(0)/3]
-	for tier in [1,2]:
-		var lower=load(dir+"finishwalk/two_crown.gd").new()
-		lower.lod=tier
-		var variant=await lower.make(index,x,f,elbow-p,bend-p,tip-p,fork-p,end-p,self)
-		controller.tiers.append(variant)
-		amounts.append(variant.surface_get_array_index_len(0)/3)
 	tree.add_child(controller)
 
 var grove_ready=false
@@ -3629,6 +3604,9 @@ void fragment(){
 			var extent=smoothstep(.39,.91,along)
 			var radius=rad*(.6+.4*extent)
 			var thick=radius*rng.randf_range(.48,.81)
+			# The butterfly has one patch of exposed bark on the upper fork.
+			# Draw all randoms first so the other colonies do not move.
+			if Vector2((z-1.72)*.93,a*.35).length()<.272+radius:continue
 			for ring in 7:
 				var pitch=ring*PI/12.
 				for j in 15:
@@ -3864,6 +3842,17 @@ void fragment(){
 	mat.set_shader_parameter("blanket",tex("moss","B"))
 	return mat
 
+const WOOD_PATH = [Vector2(-39.,7.),Vector2(-14.,7.),Vector2(-3.,1.5),Vector2(-.96,.47),Vector2(.0,.0),Vector2(.94,-1.54),Vector2(1.65,-3.4),Vector2(3.61,-6.15),Vector2(7.,-13.),Vector2(17.,-20.),Vector2(30.,-21.),Vector2(36.,-36.),Vector2(46.,-47.),Vector2(51.,-48.33)]
+# Same two approaches and centre line as the terrain. The blend at the
+# fallen log must follow the curved walking surface under the shoes.
+func trail_distance(point:Vector3) -> float:
+	var q:=Vector2(point.x-115.,point.z+2.)
+	var dist:=100.
+	for k in WOOD_PATH.size()-1:
+		var on_line:=Geometry2D.get_closest_point_to_segment(q,WOOD_PATH[k],WOOD_PATH[k+1])
+		dist=minf(dist,q.distance_to(on_line))
+	return lerpf(dist,absf(trail_clearance(point)),1.-smoothstep(7.,11.,q.length()))
+
 func trail_clearance(q):
 	var d=q-(Vector3(115,0,-2)-across*.62)
 	var u=d.dot(forward)
@@ -3947,6 +3936,9 @@ func leaf_material_lod(file):
 	return m
 func prepare_leaf_lods():
 	clover_mat=leaf_material_lod("Clover")
+	_clover_field=preload("res://features/hollow/woodland/clover_beds.gd").new()
+	_clover_field.prepare(clover_mat)
+	winds.append(_clover_field.material)
 	fern_shader_lod=leaf_material_lod("Fern")
 	shrub_shader_lod=leaf_material_lod("Shrub")
 	for tier in 3:
@@ -3956,8 +3948,16 @@ func prepare_leaf_lods():
 		fruit_meshes.append(mesh)
 const CloverSurface := preload("res://features/hollow/woodland/clover_surface.gd")
 var _clover_tiers := []
+var _clover_field
 
 func clover_bed(records):
+	# Materials mounted in the live woodland share the animated grids.
+	# Standalone sculpting studies and plain-material callers still
+	# receive full form meshes, suitable for CPU surface inspection.
+	if _clover_field:
+		if batch_due():await next_batch
+		_clover_field.add(records,foliage)
+		return
 	var meshes=[]
 	for tier in 3:
 		if tier == _clover_tiers.size():
@@ -3981,6 +3981,15 @@ func add_trail_clover(records,base,h,a,g):
 		leaves.append([(out+Vector3.UP*(.36+.32*sin(k+a)+.15*cos(a*2.)))*length_,tint,.62+.38*cos(a*3.+k)])
 	records.append([base-Vector3.UP*.03,tip,.0042,a,leaves])
 func bush_patch(records,centre,canes):
+	var label := "cane%02d"%_berry_patch
+	_berry_patch+=1
+	var meshes := nursery.models(label)
+	if meshes.is_empty():
+		meshes = await _carve_bush(records,centre,canes)
+		nursery.remember(label,meshes)
+	foliage.add_set(3,meshes,shrub_shader_lod,[Transform3D(Basis.IDENTITY,centre)],.247)
+
+func _carve_bush(records,centre,canes):
 	var meshes=[]
 	for tier in 3:
 		var gen=shrub_source.new()
@@ -4006,7 +4015,8 @@ func bush_patch(records,centre,canes):
 				gen.blade(leaf[0]-centre,fill,leaf[2]*.865,leaf[3]*.84,leaf[4].darkened(.235),leaf[5]+1.34)
 		if batch_due():await next_batch
 		meshes.append(gen.finish())
-	foliage.add_set(3,meshes,shrub_shader_lod,[Transform3D(Basis.IDENTITY,centre)],.247)
+	return meshes
+
 # Grow out of the sheltered edge of a bank. Short pinnae, pale new
 # growth and larger raised crowns use the same arm probes as the main bed.
 func woodland_colonies():
@@ -4069,22 +4079,26 @@ func wayside():
 				if gap>1.85 and j%3==0:shrub_sets[(i+j)%3].append(tr)
 				else:fern_sets[(i+j)%3].append(tr)
 
+func _tufts(bush: bool,style: int) -> Array:
+	var label := ("shrub%d" if bush else "fern%d")%style
+	var meshes := nursery.models(label)
+	if meshes.is_empty():
+		for tier in 3:
+			if batch_due():await next_batch
+			var plant=shrub_source.new() if bush else fern_source.new()
+			plant.tier=tier
+			meshes.append(plant.grow(style) if bush else plant.fern(style))
+		nursery.remember(label,meshes)
+	return meshes
+
 func plant_edges():
 	wayside()
 	shade_garden()
 	await woodland_colonies()
 	for style in 3:
-		var fronds=[]
-		var shrubs=[]
-		for tier in 3:
-			if building:await next_batch
-			var f=fern_source.new()
-			f.tier=tier
-			fronds.append(f.fern(style))
-			if batch_due():await next_batch
-			var b=shrub_source.new()
-			b.tier=tier
-			shrubs.append(b.grow(style))
+		var fronds=await _tufts(false,style)
+		if batch_due():await next_batch
+		var shrubs=await _tufts(true,style)
 		if batch_due():await next_batch
 		foliage.add_set(1,fronds,fern_shader_lod,fern_sets[style],.157)
 		# Near the outside bends, keep the lower banks below face height

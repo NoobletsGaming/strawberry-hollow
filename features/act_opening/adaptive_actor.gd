@@ -53,6 +53,12 @@ func set_scripted(scripted: bool) -> void:
 func stage_walk(speed: float, delta: float) -> void:
 	if rig == null:
 		return
+	# Staging suspends physics and normal processing on the body. Sample its
+	# authored face on the same clock as the bones during these performances.
+	if delta > 0.0 and body.process_mode == Node.PROCESS_MODE_DISABLED:
+		var face := body.get_node_or_null("HeroFace")
+		if face != null and not face.can_process():
+			face.advance_face(delta)
 	rig.reset_bone_poses()
 	var clip: Animation = IDLE if speed < 0.08 else WALK
 	if speed >= 0.08:

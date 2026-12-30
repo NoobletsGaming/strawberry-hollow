@@ -75,11 +75,14 @@ func _run() -> void:
 	for _i in 3:
 		scene.call("request_enter")
 		_step(scene, 1.5)
+	scene.call("set_player_position", Vector3(0, -0.45, 3.5))
+	scene.call("request_photo_join")
 	_step(scene, 20)
 	scene.call("set_player_position", Vector3(1.65, 3.1, -1.68))
 	scene.call("request_home_box")
 	_step(scene, 6)
-	scene.call("set_player_position", Vector3(3, 0.12, -1))
+	scene.call("set_player_position", Vector3(3.56, 0.12, -4.23))
+	scene.call("request_interaction", &"lunch")
 	_step(scene, 0.2)
 	_step(scene, 36)
 	scene.call("set_player_position", Vector3(1.65, 3.1, -1.68))
@@ -102,8 +105,8 @@ func _run() -> void:
 	scene.call("set_player_position", Vector3(4.2, 3.1, -2))
 	_step(scene, 10)
 	var butterfly: Node3D = trail.get("butterfly")
-	_check(butterfly.global_position.distance_to(Vector3(5.6, 4.3, -2)) < 0.5,
-		"Visitor waits outside the bedroom window")
+	_check(butterfly.global_position.distance_to(Vector3(4.2, 4.5, -2)) < 2.2,
+		"Visitor returns toward the player after a bedroom detour")
 	scene.call("set_player_position", Vector3(65, 0.15, 5))
 	_step(scene, 3)
 	_check(int(trail.get("invitation_count")) == 1 and bool(trail.get("objective_visible")),

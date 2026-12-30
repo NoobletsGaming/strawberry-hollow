@@ -32,6 +32,7 @@ func grow(bead: MeshInstance3D) -> void:
 	_borders()
 	_litter()
 	_accents()
+	preload("res://features/hollow/art/planting_distance.gd").floor_plants(self)
 	_process(0.0)
 
 func _process(_dt: float) -> void:
@@ -501,7 +502,10 @@ func _bell(p: Vector3, a: float, height: float) -> void:
 	var d := _dir(a)
 	var path := []
 	var radii := []
-	kind = 5.0
+	# Bend the whole flower around its root. The generic foliage flex also
+	# pushes vertices down near the camera and can flatten a tall bell.
+	kind = 5.5
+	bloom_root = Vector2(p.x, p.z)
 	give = 0.62
 	for i in 17:
 		var t := i/16.0

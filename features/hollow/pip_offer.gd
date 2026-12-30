@@ -2,13 +2,14 @@ extends Node3D
 ## A continuation of the clearing. All marks are in ClearingPerformers space.
 ## The meeting owns the actors and the clock. No second animation player or timers.
 
-const PICKUP := Vector3(2.396, -0.025, -0.347)
+const OFFSET := preload("res://features/hollow/silk/lace.gd").OFFSET
+const PICKUP := Vector3(2.396, -0.025, -0.347) + OFFSET
 const OFFER := Vector3(0.79, 0.014, -0.11)
-const WATCH := Vector3(2.67, 0.079, -0.57)
-const WEB := Vector3(1.72, 0.585, -0.48)
+const WATCH := Vector3(2.67, 0.079, -0.57) + OFFSET
+const WEB := Vector3(1.72, 0.585, -0.48) + OFFSET
 const FRIEND := Vector3(0.08, 0.589, 0.15)
 const LUG := Vector3(0.313, 0.016, 0.0)
-const CUP := Vector3(0.23, 0.025, 0.0)
+const CUP := preload("res://features/hollow/art/dipper.gd").CUP
 const REED_LINKS := 7
 
 var _meeting: Node
@@ -18,7 +19,6 @@ var _rig: Skeleton3D
 var _dipper: Node3D
 var _water: Node3D
 var _sprout: Node3D
-var _carving: Node3D
 var _gleam: Node3D
 var _reed: Node3D
 var _links: Array[Node3D] = []
@@ -54,9 +54,7 @@ func setup(meeting: Node) -> void:
 	_dipper = meeting._dipper
 	# The original dipper has a shaft, the bowl, then the water at the lip.
 	_water = _dipper.get_child(2) as Node3D
-	_carving = Node3D.new()
-	add_child(_carving)
-	_carve_cup()
+	_gleam = meeting._gleam
 	_reed = Node3D.new()
 	add_child(_reed)
 	for i in REED_LINKS:
@@ -75,58 +73,6 @@ func setup(meeting: Node) -> void:
 			Color("84a448") if side > 0 else Color("b3c450"))
 		_meeting._rod(leaf, Vector3.ZERO, Vector3(-0.059, 0.0, 0.006), 0.002, Color("dae08b"))
 	hide()
-
-
-## The meeting's little bowl remains at the core. A fluted nut shell, rolled
-## edge and a dark hollow read against both the sunlit petals and the silk.
-func _carve_cup() -> void:
-	var profile := [
-		Vector2(0.001, -0.036), Vector2(0.029, -0.034), Vector2(0.055, -0.020),
-		Vector2(0.075, 0.003), Vector2(0.081, 0.020), Vector2(0.079, 0.027),
-		Vector2(0.070, 0.030), Vector2(0.064, 0.024), Vector2(0.058, 0.006),
-		Vector2(0.001, -0.017)
-	]
-	var colors := ["704029", "90512e", "ad6336", "c77b3c", "764128",
-		"f6bd66", "ffe092", "a46133", "7e492a", "68341f"]
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in profile.size():
-		var point: Vector2 = profile[i]
-		var slope: Vector2 = profile[mini(i+1, profile.size()-1)] - profile[maxi(0, i-1)]
-		for j in 32:
-			var a := TAU * j / 32.0
-			var groove := cos(8.0 * a + 0.26 * i)
-			var r := point.x * (1.0 + 0.037 * groove)
-			var x := cos(a)
-			var z := sin(a)
-			var tone := Color(colors[i]).lightened(0.085 * groove)
-			surface.set_color(tone)
-			surface.set_normal(Vector3(x * slope.y, -slope.x, z * slope.y / 0.79).normalized())
-			surface.add_vertex(CUP + Vector3(x*r, point.y + r*0.045*cos(3*a), z*r*0.79))
-			if i:
-				var a0 := (i-1)*32 + j
-				var a1 := (i-1)*32 + (j+1)%32
-				for index in [a0, a1, a0+32, a0+32, a1, a1+32]:
-					surface.add_index(index)
-	var shell := MeshInstance3D.new()
-	shell.mesh = surface.commit()
-	var grain := StandardMaterial3D.new()
-	grain.vertex_color_use_as_albedo = true
-	grain.vertex_color_is_srgb = true
-	grain.roughness = 0.55
-	grain.cull_mode = BaseMaterial3D.CULL_DISABLED
-	shell.material_override = grain
-	_carving.add_child(shell)
-	# A whittled lug gives Pip a place for her thumb on the far side of the cup.
-	_meeting._rod(_carving, Vector3(0.271, 0.01, 0), Vector3(0.333, 0.019, 0), 0.018, Color("8d502d"))
-	for x in [0.106, 0.123, 0.14]:
-		_meeting._ball(_carving, Vector3(x, x*0.09, 0), Vector3(0.012, 0.031, 0.031),
-			Color("f3ba5e") if x != 0.123 else Color("77985a"))
-	_gleam = Node3D.new()
-	_carving.add_child(_gleam)
-	_meeting._ball(_gleam, Vector3.ZERO, Vector3(0.122, 0.024, 0.094), Color("7dcdda"))
-	_meeting._ball(_gleam, Vector3(-0.017, 0.011, 0.017), Vector3(0.039, 0.005, 0.011), Color("e4fcff"))
-	_meeting._ball(_gleam, Vector3(0.025, 0.010, 0.003), Vector3(0.011, 0.006, 0.011), Color("ffffff"))
 
 
 func _remember() -> void:
@@ -155,6 +101,7 @@ func reset() -> void:
 	_pip.transform = _pip_start
 	_dipper.transform = _tool_start
 	_water.transform = _water_start
+	_gleam.scale = Vector3.ONE
 	_meeting._pip_controls.face(_pip_face_start if _meeting.phase != &"idle" else {})
 	if is_instance_valid(_meeting._tear):
 		_meeting._tear.visible = _tear_visible and _meeting.phase != &"idle"
@@ -194,6 +141,9 @@ func advance(delta: float, phase: StringName, phase_time: float, aim: Vector3,
 	target = _landing.lerp(target, smoothstep(0.18, 0.35, _pour))
 	var t := phase_time
 	var tending := t if phase == &"tending" else 3.4
+	if phase == &"tending" and t > 1.44:
+		# Finish the drop first, drift over during the introductions.
+		tending = 1.44 + minf(1.96,(t-1.44)*0.24)
 	var goodbye := phase in [&"decline", &"return"]
 	var parting := t if goodbye else 0.0
 	var fly := 0.0
@@ -245,7 +195,7 @@ func advance(delta: float, phase: StringName, phase_time: float, aim: Vector3,
 	var yaw := lerpf(2.05, 0.82, smoothstep(0.04, 0.69, tending))
 	yaw = lerpf(yaw, 2.24, smoothstep(1.31, 2.12, tending))
 	_pip.rotation.y = lerpf(yaw, 2.22, fly) + 0.16 * bank
-	var look_at_point := FRIEND.lerp(Vector3(2.19, 0.36 + 0.20 * lift, -0.42),
+	var look_at_point := FRIEND.lerp(Vector3(2.19, 0.36 + 0.20 * lift, -0.42) + OFFSET,
 		_beat(tending, 0.0, 0.49, 1.99) * (1.0 - question))
 	look_at_point = look_at_point.lerp(target.lerp(FRIEND, glance), fly)
 	var smile := crossing * (0.82 + 0.18 * settle) + 0.18 * bow + 0.24 * pleased
@@ -307,6 +257,7 @@ func advance(delta: float, phase: StringName, phase_time: float, aim: Vector3,
 			"Expr_Happy": 0.82 * clampf(smile, 0.0, 1.0) * (1.0 - question),
 			"Mouth_Smile": 0.18 * (1.0 - clampf(smile, 0.0, 1.0)) * (1.0 - question),
 			"Mouth_Pucker": 0.48 * question,
+			"Mouth_Open": _meeting.opening.hollow.talk.speech("Pip"),
 			"Brow_Raise_R": 0.72 * question + 0.23 * prompting,
 			"Look_Left": minf(0.60 * maxf(gaze, 0.0), 1.0),
 			"Look_Right": minf(0.60 * maxf(-gaze, 0.0), 1.0),
@@ -374,7 +325,6 @@ func _extend(tool: Transform3D, target: Vector3, reach: float, pour: float, pres
 	var end := Transform3D(basis, lip - basis * CUP)
 	_dipper.transform = tool.interpolate_with(end, reach)
 	_dipper.position.y += 0.11 * sin(reach * PI)
-	_carving.transform = _dipper.transform
 	var bead := smoothstep(0.06, 0.165, _pour) * (1.0 - smoothstep(0.18, 0.22, _pour))
 	var fill := 1.0 - smoothstep(0.157, 0.18, _pour) + smoothstep(0.24, 0.45, _pour)
 	_gleam.position = CUP + Vector3(0, 0.026, 0)

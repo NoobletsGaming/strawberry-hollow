@@ -19,12 +19,15 @@ const ELM := preload("res://assets/environment/woodland/life_oak/distant_trunk_b
 var _runner: Node3D
 var _terraces: TERRACES
 var _oak: OAK
+const WOODS:=preload("res://features/hollow/trail/scenery/far_wood.gd")
+var hills: WOODS
 var _beds: Array[PLANTING] = []
 var _patches: Array[MultiMeshInstance3D] = []
 var _originals: Array[MultiMesh] = []
 var _roof: Node3D
 var _was_visible := true
 var _far_grass: MeshInstance3D
+var _upper_branches: Node3D
 
 # Only this garden can wake its builders. No SceneTree callback will
 # survive replay or the removal of the opening.
@@ -76,6 +79,11 @@ func setup(opening: Node) -> void:
 			next_batch.emit()
 		else:
 			_grow(woodland)
+	if is_instance_valid(hills) and hills.ready_to_show:
+		var branches := opening.bank._bank_ground.get_node_or_null("HighBranches") as Node3D
+		if is_instance_valid(branches) and branches.visible:
+			_upper_branches = branches
+			branches.hide()
 	if is_instance_valid(_palette):
 		_palette.free()
 		_palette = null
@@ -105,6 +113,10 @@ func _grow(woodland: Node3D) -> void:
 	horizon.name = "FarHazel"
 	add_child(horizon)
 	horizon.setup(woodland, _beds[0].pigment)
+	if DisplayServer.get_name()!="headless":
+		hills=WOODS.new()
+		add_child(hills)
+		hills.plant()
 	_oak = OAK.new()
 	add_child(_oak)
 	_oak.grow()
@@ -184,6 +196,12 @@ func _frame() -> void:
 
 func _place(scene: PackedScene, at: Vector3, size: Vector3, yaw: float) -> void:
 	var plant := scene.instantiate() as Node3D
+	if scene == ELM:
+		var bark := preload("res://features/hollow/trail/scenery/horizon.gd").timber()
+		for part in plant.find_children("*","MeshInstance3D",true,false):
+			part.material_override = bark
+	elif scene == SCREEN:
+		OAK.dress_root_wall(plant)
 	plant.transform = Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), at)
 	add_child(plant)
 
@@ -194,11 +212,14 @@ func _frame_door() -> void:
 			Vector4(21.2,-48.9,11.8,0.65),Vector4(38.8,-34.3,19.1,3.55),
 			Vector4(33.12,-23.80,14.3,1.61),Vector4(24.68,-24.2,12.5,0.35)]:
 		_place(THICKET,Vector3(mark.x,0.21,mark.y), Vector3.ONE*mark.z,mark.w)
-	_place(SCREEN, Vector3(21.45, 2.10, -36.60), Vector3(1.12,1.42,1.43), 0.0)
+	# Behind the bellflower and the bench. The orbit of a child on the
+	# west verge reaches z=-33.90, including at the height of her face.
+	_place(SCREEN, Vector3(21.45, 2.10, -37.41), Vector3(1.12,1.42,1.13), 0.0)
 	_place(STONE, Vector3(22.42,2.11,-33.28), Vector3(1.84,1.78,1.86), 0.0)
 	_place(ELM, Vector3(30.1,0,-49), Vector3.ONE * 0.77, 0.0)
 	_place(ELM, Vector3(19.3,0,-45), Vector3.ONE * 0.63, 1.14)
-	_place(PINKS, Vector3(24.59,2.20,-38.32), Vector3.ONE * 0.84, -0.27)
+	# A clear approach to the little doorstep parcel, even with a wide camera.
+	_place(PINKS, Vector3(23.05,2.20,-40.10), Vector3.ONE * 0.84, -0.27)
 	_place(PINKS, Vector3(29.25,2.20,-39.01), Vector3.ONE * 0.62, 1.3)
 	for place in [Vector3(28.96,2.20,-39.31),Vector3(30.13,2.20,-40.82),
 			Vector3(23.82,2.19,-37.19),Vector3(19.17,2.19,-32.42),Vector3(22.05,2.20,-29.59)]:
@@ -257,6 +278,9 @@ func advance(delta: float) -> void:
 	_oak.advance(delta)
 
 func reset() -> void:
+	if is_instance_valid(_upper_branches):
+		_upper_branches.show()
+	_upper_branches = null
 	if is_instance_valid(_far_grass):
 		_far_grass.show()
 	_far_grass = null

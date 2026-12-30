@@ -5,6 +5,7 @@ const SKETCH := preload("res://features/hollow/journal/field_sketch.gd")
 
 const PLAN := preload("res://features/hollow/journal/bridge_leaf.gd")
 const TEA := preload("res://features/hollow/journal/tea_leaf.gd")
+var _materials_at_station := false
 var _plan: PLAN
 var _tea: TEA
 var _folds := ButtonGroup.new()
@@ -48,6 +49,19 @@ func _caption(node_name: String) -> Label:
 func _write(label: Label, words: String) -> void:
 	label.text = words
 	label.visible = not words.is_empty()
+
+
+func keep_plans_at_station() -> void:
+	# The story book has a live list of materials on Today. Keep Briar’s
+	# construction drawing on the planning bench, including after rebinding.
+	_materials_at_station = true
+	if is_instance_valid(_plan):
+		_plan.free()
+		_plan = null
+		if is_instance_valid(_tea) and _tea.paired:
+			_tea.paired = false
+			_tea._layout()
+		_layout()
 
 
 func show_notes(fields: Dictionary) -> void:
@@ -105,7 +119,7 @@ func show_notes(fields: Dictionary) -> void:
 	_write(_observation, detail if first.is_empty() else "")
 	_write(_opening, first)
 	_write(_ending, fields.get("last", ""))
-	if fields.get("briar_plan") == true:
+	if not _materials_at_station and fields.get("briar_plan") == true:
 		if not is_instance_valid(_plan):
 			_plan = PLAN.new()
 			_plan.ribbon.button_group = _folds

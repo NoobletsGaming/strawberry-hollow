@@ -51,6 +51,8 @@ func _run() -> void:
 	clock.set_process(false)
 	_open()
 	var ok: bool = await _visit()
+	if ok:
+		ok = await _last_idle()
 	if is_instance_valid(scene):
 		scene.queue_free()
 		await scene.tree_exited
@@ -427,6 +429,56 @@ func _next_day(start: Dictionary) -> bool:
 		return false
 	return _check(scene.trip.read().journal == done and count == writes and not scene.trip.remember(start),
 		"Completed notes persist without replay or regression") and await _leave()
+
+
+# The sandbox holds automatic clock processing. Exercise one real idle
+# update with no intervening physics, first on close and then on Continue.
+func _last_idle() -> bool:
+	if not await _focus(0) or not _check(auto_accept_quit and clock.is_counting()
+			and scene.trip._owns_slot(), "Owned morning at the flower"):
+		return false
+	var journal: Dictionary = scene.trip.read().journal
+	var world: SimWorld = grove.sim._world
+	var drawn := ceilf(clock.world_minutes) + 0.8930885
+	clock.advance_minutes(drawn - clock.world_minutes)
+	if not _check(grove.sim.sync() and clock.world_minutes == drawn
+			and world.tick == floori((drawn - world.start_minute) / SimWorld.TICK_MINUTES),
+			"Settled draw within one idle update of the next minute"):
+		return false
+	var tick := world.tick
+	auto_accept_quit = false
+	day.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	auto_accept_quit = true
+	if not _check(clock.is_counting() and grove.watching, "Refusing close leaves inspection running"):
+		return false
+	var slot: SaveScope = scene.trip.scope()
+	slot.authority = false
+	day.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	slot.authority = true
+	if not _check(clock.is_counting(), "A former owner cannot stop the level"):
+		return false
+	var other := Node.new()
+	root.add_child(other)
+	other.add_to_group(&"world_time_level")
+	current_scene = other
+	day.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	var untouched: bool = clock.is_counting() and scene.is_in_group(&"world_time_level")
+	current_scene = scene
+	other.free()
+	if not _check(untouched and clock.is_counting(), "An inactive morning touches neither level"):
+		return false
+	root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	clock._process(0.125)
+	if not _check(grove.watching and clock.running and not clock.is_counting()
+			and clock.world_minutes == drawn and world.tick == tick and scene.trip.read().journal == journal,
+			"Final idle preserves the exact draw and tick") or not await _reload(journal):
+		return false
+	if not _check(clock.is_counting() and clock.world_minutes == drawn and grove.sim._world.tick == tick,
+			"Continue opens on that draw"):
+		return false
+	clock._process(0.125)
+	return _check(clock.world_minutes > drawn and grove.sim.sync() and grove.sim._world.tick == tick + 1,
+		"The next ordinary update crosses the minute once")
 
 
 func _visit() -> bool:

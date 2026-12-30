@@ -15,11 +15,11 @@ func choose(px,old):
 	if px>111. or (old==0 and px>89.):return 0
 	if px<29. or (old==2 and px<39.):return 2
 	return 1
-func add_set(family,meshes,material,transforms,feature,weight=1):
+func add_set(family,meshes,material,transforms,feature,weight=1,addresses:=[]):
 	assert(meshes.size()==3 and transforms.size()>0)
 	# Split distant trail families spatially while keeping exactly the
 	# same per-plant selection thresholds, material and world transforms.
-	if transforms.size()>400:
+	if transforms.size()>400 and addresses.is_empty():
 		var patches:={}
 		for pose in transforms:
 			var cell:=Vector2i(floori(pose.origin.x/14.),floori(pose.origin.z/14.))
@@ -34,6 +34,7 @@ func add_set(family,meshes,material,transforms,feature,weight=1):
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.mesh=meshes[tier]
+		mm.use_custom_data=not addresses.is_empty()
 		mm.instance_count=transforms.size()
 		mm.visible_instance_count=0
 		var group=MultiMeshInstance3D.new()
@@ -54,9 +55,9 @@ func add_set(family,meshes,material,transforms,feature,weight=1):
 		var size=pose.basis.get_scale().abs().max_axis_index()
 		targets.append([point,feature*absf(pose.basis.get_scale()[size])])
 		last.append(-1)
-		if family!=4 and point.distance_to(Vector3(115.,0.,-2.))<6.:
+		if addresses.is_empty() and family!=4 and point.distance_to(Vector3(115.,0.,-2.))<6.:
 			probes.append([meshes[2],pose])
-	batches.append([levels,costs,transforms,targets,last,family,weight])
+	batches.append([levels,costs,transforms,targets,last,family,weight,addresses])
 	all_near+=costs[0]*transforms.size()
 	totals[family]+=transforms.size()*weight
 func register_probes(arms):
@@ -88,6 +89,8 @@ func select(camera):
 			for i in transforms.size():
 				var tier=last[i]
 				levels[tier].set_instance_transform(used[tier],transforms[i])
+				if not batch[7].is_empty():
+					levels[tier].set_instance_custom_data(used[tier],batch[7][i])
 				used[tier]+=1
 			for tier in 3:
 				levels[tier].visible_instance_count=used[tier]

@@ -39,10 +39,10 @@ func setup() -> void:
 	var forms := SHAPES.new()
 	_root = _pivot(self, Vector3.ZERO)
 	_shadow()
-	_body = _piece(_root, forms.body(), _fur("bf672f", "ffe1a9", 2))
+	_body = _piece(_root, forms.body(), _fur("a9582b", "f4d49b", 2))
 	_head = _pivot(_root, Vector3.ZERO)
-	_piece(_head, forms.head(), _fur("ce7337", "ffe3af", 1))
-	_tail = _fur("b3592d", "e49746", 4)
+	_piece(_head, forms.head(), _fur("b86430", "f5d6a1", 1))
+	_tail = _fur("a45229", "d88b43", 4)
 	_piece(_root, forms.curl(TAIL, 24, 5), _tail)
 	_face(forms)
 	_paws(forms)
@@ -179,7 +179,7 @@ func advance(delta: float, beat: StringName, elapsed: float, focus_global: Vecto
 	if not _root:
 		return
 	_time += delta
-	var t := elapsed if beat == &"settle" else (3.45 if beat == &"asleep" else 0.0)
+	var t := elapsed if beat == &"settle" else (3.45 if beat in [&"asleep", &"visit"] else 0.0)
 	var drowsy := smoothstep(0.12, 2.29, t)
 	var asleep := smoothstep(1.37, 2.83, t)
 	var slip := _pulse(t, 0.29, 0.94, 1.37)
@@ -192,6 +192,9 @@ func advance(delta: float, beat: StringName, elapsed: float, focus_global: Vecto
 	_look = _look.lerp(Vector2(pitch, yaw), 1.0 - exp(-5.3 * delta))
 	var sniff_time := fposmod(_time, 3.67)
 	var sniff := (_pulse(sniff_time, 0.16, 0.28, 0.40) + _pulse(sniff_time, 0.44, 0.57, 0.73)) * (1.0 - drowsy)
+	var ear_twitch := 0.0
+	if beat == &"visit":
+		ear_twitch = _pulse(elapsed, 0.74, 0.88, 1.13) + 0.56 * _pulse(elapsed, 1.22, 1.36, 1.58)
 	var breath := lerpf(sin(_time * 4.36), sin(_time * 2.58), asleep)
 	_body.scale = Vector3(1.0 + 0.051 * asleep + 0.052 * bounce + 0.007 * breath,
 		1.0 - 0.175 * asleep - 0.15 * bounce + 0.025 * breath,
@@ -201,7 +204,7 @@ func advance(delta: float, beat: StringName, elapsed: float, focus_global: Vecto
 	_head.rotation = Vector3(lerpf(_look.x, 0.071, drowsy) + 0.14 * slip - 0.022 * sniff + 0.016 * breath,
 		lerpf(_look.y, -0.079, drowsy), lerpf(0.126 + 0.047 * sin(_time * 1.41), 0.273, asleep))
 	_grasp(breath, sniff, slip, asleep, bounce)
-	_expression(t, drowsy, asleep, slip, sniff, bounce)
+	_expression(t, drowsy, asleep, slip, sniff, bounce, ear_twitch)
 	_tail.set_shader_parameter(&"tuck", smoothstep(1.78, 3.21, t))
 	_tail.set_shader_parameter(&"swish", (1.0 - asleep) * (0.017 * sin(_time * 3.31) + 0.015 * bounce))
 
@@ -211,7 +214,8 @@ func _grasp(breath: float, sniff: float, slip: float, asleep: float, bounce: flo
 	grip.rotation = Vector3(0.09 * sniff, 0.09 + asleep * 0.18, 0.13 * asleep - 0.093)
 	_reach()
 
-func _expression(t: float, drowsy: float, asleep: float, slip: float, sniff: float, bounce: float) -> void:
+func _expression(t: float, drowsy: float, asleep: float, slip: float, sniff: float, bounce: float,
+		ear_twitch: float) -> void:
 	var blink := _pulse(fposmod(_time, 3.34), 2.01, 2.109, 2.222) if t <= 0.0 else 0.0
 	var close := maxf(blink, maxf(0.94 * slip, smoothstep(1.45, 1.98, t)))
 	# The upper lid catches the sky reflections first. Match the remaining
@@ -229,6 +233,7 @@ func _expression(t: float, drowsy: float, asleep: float, slip: float, sniff: flo
 		_ears[i].rotation = Vector3(-0.11 - 0.13 * bounce + 0.15 * asleep,
 			side * (0.30 + 0.33 * asleep), -side * (0.06 + 0.27 * asleep + 0.25 * bounce
 			+ (1.0 - drowsy) * (0.052 * sin(5.81 * _time + i) + 0.19 * listen)))
+		_ears[i].rotation.z -= side * (1.0 if i == 1 else 0.41) * 0.52 * ear_twitch
 		_brushes[i].rotation.z = side * (0.07 * sniff - 0.12 * asleep)
 
 func reset() -> void:

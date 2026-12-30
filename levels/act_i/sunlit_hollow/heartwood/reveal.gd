@@ -182,6 +182,11 @@ func plates(host,trunk):
 						var depth=(.053+.014*sin(phase+z*5.)+.006*sin(x*11.+phase+z*4.))*edge*taper-.012
 						depth-=.016*pow(absf(x),5.)
 						depth=lerpf(-.019,depth,minf(1.,grip))
+						# The tiny landing on the broken shoulder needs clear air on
+						# both sides, including the angle seen from the field.
+						var landing := Vector3(-.054,.77,1.10)
+						var radius: float = landing.distance_to(pos)
+						depth=lerpf(-.021,depth,smoothstep(.166,.329,radius))
 						# Preserve the overlapping edges while flattening relief
 						# where the left toe sweeps up the field-facing side.
 						depth*=1.-.58*smoothstep(.15,.27,-pos.x)*(1.-smoothstep(.28,.57,absf(z)))

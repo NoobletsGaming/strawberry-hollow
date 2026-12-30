@@ -1,9 +1,9 @@
 extends Node
-## Two of the grove's original looped recordings, mixed from Chibi's feet.
+## The creek and canopy follow Chibi's feet.
 ## A short call across the water is answered as she reaches the other bank.
 
-const CANOPY := preload("res://assets/audio/grove/SFX_Grove_Bed.wav")
-const BROOK := preload("res://assets/audio/grove/SFX_Grove_RunnelBed.wav")
+const CANOPY := preload("res://features/hollow/immersion/canopy/sound/canopy.wav")
+const BROOK := preload("res://features/hollow/immersion/canopy/sound/runnel.wav")
 const SOUNDS := {
 	&"wing": preload("res://assets/audio/grove/SFX_Grove_WingRelease.wav"),
 	&"vine": preload("res://assets/audio/grove/SFX_Grove_SlingCreak.wav"),
@@ -15,12 +15,14 @@ const SOUNDS := {
 }
 var river_weight := 0.0
 var woods_weight := 0.0
+var _shelter := 1.0
 var _quiet := 0.0
 var _creek: AudioStreamPlayer
 var _canopy: AudioStreamPlayer
 var _oneshots: Array[AudioStreamPlayer] = []
 var _index := 0
 var _played_welcome := false
+var _from_trail := false
 var _paper: AudioStreamPlayer3D
 var _prior_bus: StringName
 
@@ -42,19 +44,35 @@ func _layer(clip: AudioStream) -> AudioStreamPlayer:
 		voice.play()
 	return voice
 
-func advance(delta: float, distance: float) -> void:
+func advance(delta: float, distance: float, east: float = 0.) -> void:
 	_quiet += delta
 	var near := smoothstep(6.0, 19.6, distance) * (1.0 - smoothstep(24.0, 34.0, distance))
-	var forest := lerpf(0.39, 0.73, smoothstep(26.0, 32.1, distance)) * (1.0 - near * 0.62)
+	# CloverBrook ends at either bank. Let the water fall away over
+	# fourteen metres from there, before the songbirds and guest room.
+	near *= 1. - smoothstep(5.45,19.45,absf(east))
+	var away := smoothstep(23.8,31.1,east)
+	var depth := lerpf(distance,maxf(34.,distance),away)
+	var forest := lerpf(0.39, 0.73, smoothstep(26.0, 32.1, depth)) * (1.0 - near * 0.62)
 	var weight := 1.0 - exp(-delta * 3.4)
 	river_weight = lerpf(river_weight, near * 0.85, weight)
 	woods_weight = lerpf(woods_weight, forest, weight)
-	if distance > 29.6 and not _played_welcome:
+	# Greet the crossing just once. A far-side bookmark is already home.
+	if distance <= 29.6:
+		_from_trail = true
+	elif not _played_welcome:
 		_played_welcome = true
-		cue(&"murmur", 0.94)
+		if _from_trail and absf(east)<6.3:
+			cue(&"murmur", 0.94)
+	_mix_air()
+
+func shelter(amount: float) -> void:
+	_shelter = clampf(amount, 0.0, 1.0)
+	_mix_air()
+
+func _mix_air() -> void:
 	if _creek != null:
-		_creek.volume_linear = maxf(0.0001, river_weight)
-		_canopy.volume_linear = maxf(0.0001, woods_weight * (0.91 + 0.09 * sin(_quiet * 0.75)))
+		_creek.volume_linear = maxf(0.0001, river_weight) * _shelter
+		_canopy.volume_linear = maxf(0.0001, woods_weight) * _shelter * (0.91 + 0.09 * sin(_quiet * 0.75))
 
 func cue(kind: StringName, pitch := 1.0, level := -5.0) -> void:
 	if _oneshots.is_empty() or not SOUNDS.has(kind):

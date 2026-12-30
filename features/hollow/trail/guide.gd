@@ -28,6 +28,7 @@ var _gold: OmniLight3D
 var _at_tree := false
 var _miss_time := 6.0
 var _seen_turn := false
+var _surprise := 0.0
 
 func setup(owner_route: Node) -> void:
 	route = owner_route
@@ -48,6 +49,7 @@ func _beat(t: float, start: float, peak: float, finish: float) -> float:
 
 func read_map(t: float, delta: float) -> void:
 	_time += delta
+	_surprise = _beat(t,4.06,4.18,4.36)
 	var look := smoothstep(0.58, 1.32, t) * (1.0 - smoothstep(3.28, 3.81, t))
 	var lean := _beat(t, 1.25, 2.97, 3.84)
 	var fly := smoothstep(4.27, 6.6, t)
@@ -65,6 +67,7 @@ func read_map(t: float, delta: float) -> void:
 	_gold.light_energy = 0.47 * fly
 
 func lead() -> void:
+	_surprise = 0.0
 	_lead_time = 0.0
 	_velocity = Vector3.ZERO
 	_travel = START
@@ -211,7 +214,7 @@ func _pose(head: float, bank: float, bend: float) -> void:
 	meeting._pip_turn("head", Vector3.RIGHT, head - lean * 0.51)
 	meeting._pip_turn("head", Vector3.BACK, -bank * 0.52 - _concern * 0.23)
 	var beat := sin(_time * 29.0 + 1.83 * sin(_time * 2.61))
-	var happy := _beat(_cheer, 0.01, 0.31, 0.89)
+	var happy := _beat(_cheer, 0.01, 0.31, 0.89) + 0.39*_surprise
 	for side in ["_l", "_r"]:
 		var sign_side := 1.0 if side == "_l" else -1.0
 		var angle := 0.38 + beat * (0.30 + speed * 0.14)
@@ -234,6 +237,8 @@ func _pose(head: float, bank: float, bend: float) -> void:
 	meeting._pip_controls.face({
 		"Expr_Happy": 0.92 * happy * (1.0 - _concern),
 		"Expr_Sad": 0.70 * _concern,
+		"Expr_Surprised": 0.78 * _surprise,
+		"Mouth_Open": route.story.talk.speech("Pip"),
 		"Mouth_Smile": 0.12 * (1.0 - happy) * (1.0 - _concern),
 		"Look_Left": 0.55 * maxf(_turn, 0.0),
 		"Look_Right": 0.55 * maxf(-_turn, 0.0),

@@ -7,6 +7,9 @@ var _old: Environment
 var _haze: Environment
 var _energy := 1.0
 var _light := Color.WHITE
+var canopy_light := 0.
+var _umbra := 1.
+var _blur := 1.
 var _opening: Node
 var _chimes: Array[AudioStreamPlayer] = []
 var _next := 0
@@ -36,6 +39,8 @@ func setup(owner_scene: Node) -> void:
 	_sky = _opening.get_node("Environment")
 	_energy = _sun.light_energy
 	_light = _sun.light_color
+	_umbra = _sun.shadow_opacity
+	_blur = _sun.shadow_blur
 	_old = _sky.environment
 	_haze = _old.duplicate()
 	_sky.environment = _haze
@@ -63,7 +68,7 @@ func play(t: float) -> void:
 		p.volume_db = note[3]
 		p.play()
 
-func set_hour(hour: float, indoors := 0.0) -> float:
+func set_hour(hour: float, indoors := 0.0, sky: Dictionary = {}) -> float:
 	var height := sin((hour - 5.80) * PI / 12.65)
 	var sun := smoothstep(-0.15, 0.47, height)
 	var embers := smoothstep(-0.42, -0.03, height) * (1.0 - smoothstep(0.04, 0.54, height))
@@ -75,12 +80,32 @@ func set_hour(hour: float, indoors := 0.0) -> float:
 	_haze.background_color = Color("252448").lerp(_old.background_color, sun).lerp(Color("ffb289"), embers)
 	_haze.fog_light_color = Color("464365").lerp(_old.fog_light_color, sun).lerp(Color("da986f"), embers * 0.72)
 	_haze.fog_density = _old.fog_density + 0.0057 * (1.0 - sun)
+	# The huge leaves over the path let some light through. Keep the sun
+	# directional, with a softer penumbra and a little colour from the moss.
+	var cloud:float = sky.get("cloud",.094)
+	var mist:float = sky.get("mist",0.)
+	var wet:float = sky.get("drizzle",0.)
+	var clearing:=1. - clampf(indoors,0.,1.)
+	var day:=sun*clearing
+	var shade:=clampf(cloud*.72+wet*.28,0.,1.)
+	canopy_light = day * (1.-shade) * float(sky.get("sky_exposed",false))
+	_sun.shadow_opacity = _umbra * (1.- (.29 + .27*shade)*clearing)
+	_sun.shadow_blur = lerpf(_blur,4.72+1.42*shade,clearing)
+	_sun.light_energy *= 1. + (.065 - .41*shade)*day
+	_sun.light_color = _sun.light_color.lerp(Color("ffefd2"),day*(1.-shade)*.36).lerp(Color("dfedff"),shade*day*.56)
+	_haze.ambient_light_color = _haze.ambient_light_color.lerp(Color("ffe6bf"),.28*day*(1.-shade))
+	_haze.ambient_light_energy *= 1. + day*(.072 + shade*.165)
+	_haze.fog_light_color = _haze.fog_light_color.lerp(Color("c5d4cd"),mist*.52)
+	_haze.fog_density += (.0063*mist+.002*wet) * clearing
 	return maxf(sun, eastern)
 
 func reset() -> void:
+	canopy_light = .0
 	if is_instance_valid(_sun):
 		_sun.light_energy = _energy
 		_sun.light_color = _light
+		_sun.shadow_opacity = _umbra
+		_sun.shadow_blur = _blur
 	if is_instance_valid(_sky):
 		_sky.environment = _old
 	for p in _chimes:

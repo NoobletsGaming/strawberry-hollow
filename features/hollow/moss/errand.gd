@@ -39,6 +39,9 @@ var _hud_was_visible := true
 var _first_look := true
 var _yaw := 0.0
 var _old_yaw := 0.0
+var _twig_rig: Skeleton3D
+var _visit := -1.0
+var _visitor_visible := true
 
 func setup(journey: Node) -> void:
 	route = journey
@@ -48,6 +51,7 @@ func setup(journey: Node) -> void:
 	nook.name = "HazelShelter"
 	add_child(nook)
 	nook.setup()
+	preload("res://features/hollow/trail/roof_view.gd").new().setup(self)
 	bundle = nook.bundle
 	mouse = MOUSE.new()
 	mouse.name = "Pipkin"
@@ -111,6 +115,9 @@ func _enter(next: StringName) -> void:
 			if not completed:
 				completed = true
 				friends.emit()
+			if is_instance_valid(carry):
+				carry.bank_visit = true
+			route.council.begin_return()
 	song.start(beat)
 	changed.emit()
 
@@ -122,7 +129,9 @@ func _bind_carry() -> void:
 	carry.name = "HelpingHands"
 	add_child(carry)
 	carry.setup(route, builder, bundle)
-	opening.player_skeleton().skeleton_updated.connect(_keep_twig)
+	_twig_rig = opening.player_skeleton()
+	if is_instance_valid(_twig_rig) and not _twig_rig.skeleton_updated.is_connected(_keep_twig):
+		_twig_rig.skeleton_updated.connect(_keep_twig)
 
 func restore_work(record: Dictionary) -> void:
 	# Hydrate only a settled beat. Calling _enter would replay the giggle,
@@ -133,7 +142,7 @@ func restore_work(record: Dictionary) -> void:
 	seams = int(record.seams)
 	helped = record.helped
 	delegated = record.delegated
-	completed = stage in [&"rest", &"home", &"morning"]
+	completed = stage in [&"rest", &"promise", &"home", &"morning"]
 	beat = &"rest" if completed else stage
 	elapsed = 6.0 if completed else 0.0
 	_first_look = false
@@ -151,6 +160,12 @@ func restore_work(record: Dictionary) -> void:
 			builder.position = Vector3(11.55, 2.20, -33.17)
 	route.traversal.at_mark(mark)
 	_bind_carry()
+	if completed:
+		carry.bank_visit = true
+		if stage in [&"promise", &"home", &"morning"]:
+			route.council.finish_return()
+		else:
+			route.council.begin_return(true)
 	var feet: Vector3 = route.traversal.local_feet
 	nook.advance(0.0, beat, elapsed, seams, feet, spent == 2)
 	_mouse(0.0)
@@ -162,9 +177,9 @@ func _keep_twig() -> void:
 	# rides on the back of the hoodie until she lays out the materials.
 	if beat not in [&"pluck", &"moss", &"lift", &"pass", &"carry", &"help", &"place"]:
 		return
-	if not is_instance_valid(carry) or not is_instance_valid(carry._hands):
+	if not is_instance_valid(_twig_rig) or not is_instance_valid(carry) or not is_instance_valid(carry._hands):
 		return
-	var rig: Skeleton3D = opening.player_skeleton()
+	var rig := _twig_rig
 	var take := smoothstep(0.19, 0.61, elapsed) if beat == &"pluck" else 1.0
 	var tuck := smoothstep(0.88, 1.20, elapsed) if beat == &"pluck" else 1.0
 	var lay := smoothstep(0.04, 0.83, elapsed) if beat == &"place" else 0.0
@@ -192,10 +207,24 @@ func _keep_twig() -> void:
 	fork.visible = lay < 0.998
 
 func _answer(primary: bool) -> void:
+	if _visit >= 0.0:
+		if not primary:
+			_end_visit()
+		return
 	if not armed or opening._is_paused() or _locked or not route.traversal.grounded:
 		return
 	var by_item := _close_to(_next_mark())
 	match beat:
+		&"rest":
+			if primary and route.council.returned and _close_to(NOOK.BED):
+				_visit = 0.0
+				armed = false
+				# This is a close view from the visitor's eyeline. A player may
+				# approach from any side, so their head can cover the entire lens.
+				_visitor_visible = opening.runner.visible
+				opening.runner.hide()
+				route.story.talk.hush()
+				_lock(true)
 		&"twig":
 			if primary and by_item and gathered == 0:
 				_enter(&"pluck")
@@ -311,8 +340,11 @@ func _questions(delta: float, feet: Vector3) -> void:
 			if elapsed > 0.36 and elapsed < 2.44 and route.story._saved_cc:
 				hint = "Two stifled giggles."
 		&"rest":
-			if elapsed > 0.86 and elapsed < 5.5:
-				hint = "Briar   ·   Think we made it comfy enough?"
+			if route.council.returned and stand and _close_to(NOOK.BED):
+				one = "Watch the mouse"
+			elif not route.council.returned and route.council.return_phase in [&"leave", &"gather_wait"] \
+					and fposmod(elapsed, 15.0) < 4.4:
+				hint = "Walk back to the Tree. Briar has gone ahead."
 	reply.notes_above = beat in [&"carry", &"help"]
 	reply.ask(delta, beat, one, two, hint)
 	armed = reply.armed and stand and (one != "" or two != "")
@@ -336,6 +368,18 @@ func _mouse(delta: float) -> void:
 func advance(delta: float) -> void:
 	if beat == &"idle" or delta <= 0.0 or opening._is_paused():
 		return
+	if _visit >= 0.0:
+		# A quiet look is voluntary and never spends materials or changes the
+		# journey record. Return the walking camera as soon as the visit ends.
+		_visit += delta
+		if _visit >= 3.6:
+			_end_visit()
+			return
+		lens.watch(_visit, route.traversal.local_feet)
+		mouse.advance(delta, &"visit", _visit, opening.runner.global_position + Vector3.UP * 0.69)
+		reply.ask(delta, &"watch_mouse", "", "Step back", "")
+		armed = reply.armed
+		return
 	elapsed += delta
 	if beat == &"escort":
 		_orient()
@@ -355,10 +399,20 @@ func advance(delta: float) -> void:
 	song.advance(beat, elapsed)
 	_questions(delta, feet)
 
+func _end_visit() -> void:
+	_visit = -1.0
+	armed = false
+	if is_instance_valid(opening.runner):
+		opening.runner.visible = _visitor_visible
+	reply.clear()
+	lens.reset()
+	_lock(false)
+
 func reset() -> void:
-	var rig: Skeleton3D = opening.player_skeleton()
-	if is_instance_valid(rig) and rig.skeleton_updated.is_connected(_keep_twig):
-		rig.skeleton_updated.disconnect(_keep_twig)
+	if _visit >= 0.0 and is_instance_valid(opening) and is_instance_valid(opening.runner):
+		opening.runner.visible = _visitor_visible
+	_visit = -1.0
+	_disconnect_twig()
 	_lock(false)
 	reply.clear()
 	lens.reset()
@@ -366,3 +420,15 @@ func reset() -> void:
 		carry.reset()
 	mouse.reset()
 	beat = &"idle"
+
+func _disconnect_twig() -> void:
+	# The player rig can outlive this scene on a real return to the title.
+	# Disconnect the exact emitter used at pickup, even if opening is gone.
+	if is_instance_valid(_twig_rig) and _twig_rig.skeleton_updated.is_connected(_keep_twig):
+		_twig_rig.skeleton_updated.disconnect(_keep_twig)
+	_twig_rig = null
+
+func _exit_tree() -> void:
+	if _visit >= 0.0 and is_instance_valid(opening) and is_instance_valid(opening.runner):
+		opening.runner.visible = _visitor_visible
+	_disconnect_twig()

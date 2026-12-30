@@ -29,11 +29,23 @@ static func parts_for(model: Node3D, kind: StringName) -> Array[Node]:
 
 ## Set both flags because the adaptive dive controller can change visibility.
 static func set_parts_visible(parts: Array[Node], shown: bool) -> void:
+	var trainer_rig: Node
 	for part in parts:
 		if is_instance_valid(part) and part is MeshInstance3D:
 			var mesh := part as MeshInstance3D
+			if trainer_rig == null and part_kind(str(mesh.name)) == TRAINERS:
+				trainer_rig = mesh.get_node_or_null(mesh.skeleton)
 			mesh.layers = 1 if shown else 0
 			mesh.visible = shown
+	# The sewn details are rigid foot-bone attachments, separate from the
+	# imported skinned trainer meshes. They share the same dressing state.
+	if trainer_rig != null:
+		for joint in trainer_rig.get_children():
+			if not joint.has_meta("outfit_trainer_detail"): continue
+			for child in joint.get_children():
+				if child is MeshInstance3D:
+					child.layers = 1 if shown else 0
+					child.visible = shown
 
 static func hide_adventure_gear(model: Node3D) -> void:
 	for kind in [TRAINERS, SCARF, GOGGLES]:

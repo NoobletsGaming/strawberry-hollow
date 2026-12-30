@@ -4,8 +4,10 @@ extends RefCounted
 ## Floor/yaw are local to the host. Gaze, grip targets and sockets are global.
 const MODEL := "res://assets/characters/family/Dad.glb"
 const SCENE := preload(MODEL)
+const MATERIAL_FINISH := preload("res://features/act_opening/family/material_finish.gd")
 const STEP := 0.42
 const SEATED_HIP := 0.519
+const TOE_OFFSET := Vector3(0.0, -0.038, 0.168)
 const SIDES := ["l", "r"]
 const CORE := ["root", "hips", "spine", "chest", "neck", "head"]
 const LIMBS := ["thigh", "shin", "foot", "clavicle", "upperarm", "forearm", "hand",
@@ -66,14 +68,13 @@ func _bind() -> bool:
 		var part := child as MeshInstance3D
 		if not part.mesh:
 			continue
-		# Both meshes depend on glTF COLOR_0. Preserve the imported colour
-		# space, skin, surface roughness, belt UV repeat and texture.
+		# Keep glTF vertex colours, cloth and belt maps. Soften skin and hair.
 		for i in part.mesh.get_surface_count():
 			var mat := part.get_active_material(i) as BaseMaterial3D
-			if mat and not mat.vertex_color_use_as_albedo:
-				var copy := mat.duplicate() as BaseMaterial3D
-				copy.vertex_color_use_as_albedo = true
-				part.set_surface_override_material(i, copy)
+			if mat:
+				var local := MATERIAL_FINISH.finish(mat)
+				if local != mat:
+					part.set_surface_override_material(i, local)
 		var blink_index := part.find_blend_shape_by_name("Blink")
 		if blink_index >= 0:
 			_eyes = part
@@ -146,7 +147,7 @@ func _solve(first: String, second: String, tip: String, end: Vector3, pole: Vect
 
 
 func place(at: Vector3, yaw: float, travel: float, motion: float, clock: float,
-		seated := 0.0, bend := 0.0) -> void:
+		seated := 0.0, bend := 0.0, seat_hip := -1.0) -> void:
 	actor.transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	skeleton.reset_bone_poses()
 	var sit := clampf(seated, 0.0, 1.0)
@@ -155,7 +156,7 @@ func place(at: Vector3, yaw: float, travel: float, motion: float, clock: float,
 	var phase := fposmod(travel / (2.0 * STEP), 1.0)
 	var stride := cos(TAU * phase)
 	var side_shift := 0.018 * walk * sin(TAU * phase)
-	var drop := (_rest("hips").origin.y - SEATED_HIP) * sit
+	var drop := (_rest("hips").origin.y - (seat_hip if seat_hip >= 0.0 else SEATED_HIP)) * sit
 	drop += (0.006 + 0.037 * stride * stride) * walk * walk + 0.073 * fold
 	var shift := Vector3(side_shift, -drop, -0.071 * fold)
 	# The root's local Y axis is not the game's up axis.
@@ -170,7 +171,8 @@ func place(at: Vector3, yaw: float, travel: float, motion: float, clock: float,
 	for side: String in SIDES:
 		var sign_x := _sign_for(side)
 		if sit + walk + fold > 0.0001:
-			_leg(side, fposmod(phase + (0.5 if sign_x < 0 else 0.0), 1.0), walk, sit)
+			_leg(side, fposmod(phase + (0.5 if sign_x < 0 else 0.0), 1.0), walk, sit,
+				0.24 if seat_hip >= 0.0 else 0.405)
 		_turn("upperarm"+side, Vector3.RIGHT, sign_x * walk * stride * 0.29 - 0.025 * inhale)
 		_turn("forearm"+side, Vector3.RIGHT, -0.145 * walk - 0.055 * fold)
 		if sit > 0.0:
@@ -184,7 +186,7 @@ func place(at: Vector3, yaw: float, travel: float, motion: float, clock: float,
 	_eyes.set_blend_shape_value(_blink, _lid)
 
 
-func _leg(side: String, phase: float, walk: float, sit: float) -> void:
+func _leg(side: String, phase: float, walk: float, sit: float, seat_forward: float) -> void:
 	var foot := _rest("foot"+side)
 	# The stance ankle travels backwards at the rate the host moves forward.
 	# The other foot clears the ground and comes down sole first.
@@ -192,10 +194,29 @@ func _leg(side: String, phase: float, walk: float, sit: float) -> void:
 	var lift := pow(sin(PI * swing), 2.0)
 	var offset := 0.5 - 2.0 * phase if phase <= 0.5 else smoothstep(0.0, 1.0, swing) - 0.5
 	var ankle := foot.origin + Vector3(0.0, 0.076 * lift, STEP * offset) * walk
-	ankle += Vector3(_sign_for(side) * 0.018, 0.0, 0.405) * sit
+	ankle += Vector3(_sign_for(side) * 0.018, 0.0, seat_forward) * sit
 	var level := Basis(Vector3.RIGHT, -0.12 * lift * walk) * foot.basis
 	_solve("thigh"+side, "shin"+side, "foot"+side, ankle,
 		Vector3(0.078 * _sign_for(side), 0, 1), level, 1.0)
+
+
+func rest_toe(side: String) -> Vector3:
+	return skeleton.to_global(_rest("foot"+side).origin + TOE_OFFSET)
+
+
+func toe(side: String) -> Vector3:
+	var foot := _pose("foot"+side)
+	var offset := foot.basis * _rest("foot"+side).basis.inverse() * TOE_OFFSET
+	return skeleton.to_global(foot.origin + offset)
+
+
+## Aim the sole from the ankle, preserving the leg lengths and the foot's
+## forward axis. The caller supplies the toe position at each part of the kick.
+func strike_toe(side: String, world_point: Vector3) -> void:
+	var foot := _rest("foot"+side)
+	var ankle := skeleton.to_local(world_point) - TOE_OFFSET
+	_solve("thigh"+side, "shin"+side, "foot"+side, ankle,
+		Vector3(0.078 * _sign_for(side), 0, 1), foot.basis, 1.0)
 
 
 func eyes() -> Vector3:
@@ -219,7 +240,16 @@ func look(point: Vector3, warmth: float, tilt := 0.0, nod := 0.0) -> void:
 		_turn(label, Vector3.UP, yaw * part)
 		_turn(label, axis, pitch * part)
 	_turn("head", _pose("head").basis * _rest("head").basis.inverse() * Vector3.BACK, roll)
-	_eyes.set_blend_shape_value(_blink, lerpf(_lid, 1.0, 0.048 * clampf(warmth, 0.0, 1.0)))
+	# A little lower-lid movement warms his smile. The blink still closes
+	# fully, while a focused look keeps the hazel eyes open.
+	_eyes.set_blend_shape_value(_blink, lerpf(_lid, 1.0, 0.14 * clampf(warmth, 0.0, 1.0)))
+
+
+## Hold the eyes open at the shutter, with a smaller squint for the joke.
+func photo_lids(amount: float = 0.0) -> void:
+	if _eyes == null:
+		return
+	_eyes.set_blend_shape_value(_blink, 0.07 + 0.34 * clampf(amount, 0.0, 1.0))
 
 
 func _palm(side: String, target: Vector3, wrist: Basis, amount: float) -> void:
@@ -242,6 +272,27 @@ func reach(side: String, point: Vector3, amount: float) -> void:
 	var toward := target - _pose("upperarm"+side).origin
 	var fingers := toward.normalized().lerp(Vector3.BACK, 0.25)
 	_grasp(side, target, fingers, Vector3.UP, amount)
+
+
+## Turn the open hand toward the map while keeping the palm above the table.
+func explain(side: String, point: Vector3, direction: Vector3, amount: float) -> void:
+	if amount <= 0.0:
+		return
+	var fingers := (skeleton.global_basis.inverse() * direction).normalized()
+	var thumb := Vector3.UP.cross(fingers) * (1.0 if side == "r" else -1.0)
+	_grasp(side, skeleton.to_local(point), fingers, thumb, amount)
+
+
+## A small wave beside his shoulder, with the fingers upright.
+func wave(side: String, amount: float, clock: float) -> void:
+	if amount <= 0.0:
+		return
+	var sign_x := _sign_for(side)
+	var to_rig := skeleton.global_basis.inverse() * actor.global_basis
+	var target := actor.to_global(Vector3(sign_x * 0.32, 1.25, 0.30))
+	var fingers := to_rig * Vector3(0.22 * sin(clock * 6.0), 1.0, 0.10).normalized()
+	var thumb := to_rig * Vector3(-sign_x, 0, 0)
+	_grasp(side, skeleton.to_local(target), fingers, thumb, amount)
 
 
 func drive(left_global: Vector3, right_global: Vector3, amount := 1.0) -> void:

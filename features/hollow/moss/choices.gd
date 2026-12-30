@@ -69,8 +69,14 @@ func _layout() -> void:
 	_take.visible = not first.is_empty()
 	_back.visible = not second.is_empty()
 	var low := _paper.size.y - (121 if _mode == &"touch" else 93)
-	_take.position.y = low
-	_back.position.y = low
+	# Grow toward the outside of the spread, leaving the central gutter
+	# and touch-stick corners clear. Both targets follow the printed edges.
+	var width := maxf(_measure(first, LEAF_TYPE), _measure(second, LEAF_TYPE)) + LEAF_MARGIN
+	width = clampf(width, _take.size.x, maxf(_take.size.x, minf(330.0, (_paper.size.x - 68.0) * .5)))
+	_take.size.x = width
+	_back.size.x = width
+	_take.position = Vector2(_paper.size.x * .5 - width - 9.0, low)
+	_back.position = Vector2(_paper.size.x * .5 + 9.0, low)
 	if first.is_empty() or second.is_empty():
 		# The two-choice layout already reserves a safe slot on the left.
 		if not _single_left:

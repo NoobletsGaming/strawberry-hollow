@@ -1,10 +1,11 @@
 extends Node3D
 ## Park placements share the Hollow's clay, planting, daylight and character.
-## Survey metres throughout. The fence and the turf have no physics of their own.
+## Survey metres throughout. The pitch installs its own graded timber boundary.
 var wood
 var terrain
 var pitch
 var winds := []
+var underfoot: Array[ShaderMaterial] = []
 var rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
 var sun_defaults := {}
@@ -29,40 +30,23 @@ func plant(host):
 		wood.margins.parts[part]=part.visible
 	pitch=load(wood.dir+"pitch.gd").new()
 	pitch.build(self)
+	# The survey has a straight top rail across the entire front, including
+	# the gate. Replace just the pitch shapes when the finished rails exist.
+	# The garden latch and the rest of the boundary are still in use.
+	var edge := wood.opening.get_node("NaturalBoundaries/GardenEdge") as StaticBody3D
+	for shape in edge.get_children():
+		if shape is CollisionShape3D and String(shape.name).begins_with("RailCollision"):
+			shape.disabled = true
 	pitch.ball.hide()
+	pitch.practice.hide()
 	if wood.building:await wood.next_batch
 	load(wood.dir+"blossom.gd").new().build(self)
+	preload("res://features/hollow/art/foothills.gd").new().install(self)
 	if wood.building:await wood.next_batch
 	await earth()
 	await verges()
 	await scatter()
-	var sky=Sky.new()
-	var sky_mat=ShaderMaterial.new()
-	sky_mat.shader=Shader.new()
-	sky_mat.shader.code="""shader_type sky;
-uniform float clearing;
-uniform vec3 woodland;
-float sky_hash(vec2 p){
- vec3 a=fract(vec3(p.xyx)*.1031);
- a+=dot(a,a.yzx+33.33);
- return fract((a.x+a.y)*a.z);
-}
-float billow(vec2 uv){
- vec2 p=floor(uv),f=fract(uv);f=f*f*(3.-2.*f);
- return mix(mix(sky_hash(p),sky_hash(p+vec2(1,0)),f.x),mix(sky_hash(p+vec2(0,1)),sky_hash(p+1.),f.x),f.y);
-}
-void sky(){
- float h=max(EYEDIR.y,0.);
- vec3 blue=mix(vec3(.88,.77,.65),vec3(.125,.47,.94),smoothstep(.0,.37,h));
- vec2 uv=EYEDIR.xz*vec2(2.1,2.8)/(.23+h);
- float shape=billow(uv)*.57+billow(uv*2.46)*.29+billow(uv*6.)*.1+billow(uv*13.5)*.04;
- float cloud=smoothstep(.53,.68,shape+.065*cos(uv.x*2.))*smoothstep(.0,.19,h);
- vec3 sunlit=mix(vec3(1.08,.83,.82),vec3(1.55,1.35,1.19),smoothstep(.5,.79,shape));
- COLOR=mix(woodland,mix(blue,sunlit,cloud),clearing);
-}"""
-	sky_mat.set_shader_parameter("woodland",Vector3(.72,.80,.73))
-	sky.sky_material=sky_mat
-	wood.forest_env.sky=sky
+	wood.forest_env.sky=preload("res://features/hollow/art/mint_street.gd").sky()
 	wood.forest_env.background_mode=Environment.BG_SKY
 	var sun=wood.opening.get_node("Sun")
 	for key in ["light_energy","light_color","rotation","shadow_opacity","shadow_blur","directional_shadow_max_distance","directional_shadow_split_1","shadow_normal_bias"]:
@@ -97,9 +81,9 @@ func approach_door(seconds: float) -> void:
 	var env = wood.forest_env
 	env.ambient_light_color = base.ambient_light_color.lerp(Color("#b2d3ff"),u)
 	env.ambient_light_energy = lerpf(base.ambient_light_energy,.63,u)
-	env.fog_density = lerpf(.13,.58,u)
+	env.fog_density = lerpf(.13,.31,u)
 	env.fog_light_color = base.fog_light_color.lerp(Color("#b7d6e5"),u)
-	env.adjustment_contrast = lerpf(1.,1.048,u)
+	env.adjustment_contrast = lerpf(base.adjustment_contrast,1.022,u)
 	wood.margins.grade(env,.79*u)
 	porch_done = u >= 1.
 
@@ -113,6 +97,7 @@ func show_park(enabled):
 		porch_done = false
 		wood.margins.current = -1.
 	pitch.ball.visible=enabled
+	pitch.practice.visible=enabled
 	var sun=wood.opening.get_node("Sun")
 	if not enabled:
 		for key in sun_defaults:sun.set(key,sun_defaults[key])
@@ -159,9 +144,22 @@ func advance(delta):
 	elapsed+=delta
 	for mat in winds:mat.set_shader_parameter("phase",elapsed*TAU/6.)
 	var p=wood.opening.runner.global_position
-	# Rotate the panels about the centre of the ball, keeping it on the turf.
-	var ball=pitch.ball
-	ball.position=ball.get_parent().basis.inverse()*Vector3.UP*.22
+	var wind: Vector3=wood.opening.runner.velocity.slide(Vector3.UP)
+	var force := smoothstep(.48,5.8,wind.length())
+	var pass_by := Vector4(p.x,p.y,p.z,force)
+	for mat in underfoot:
+		mat.set_shader_parameter("heel",pass_by)
+	if pitch:
+		if pitch.low_grass:
+			pitch.low_grass.set_shader_parameter("heel",pass_by)
+		pitch.show_practice(wood.opening.trail.kickabout)
+		pitch.advance_nets(delta, p, wood.opening.runner.velocity)
+	# The opening owns the ball's position and roll. Keep its centre above
+	# the turf as it travels, including after the player leaves the pitch.
+	if is_instance_valid(pitch.ball):
+		var ball: Node3D = pitch.ball
+		var grade := height(ball.global_position.x, ball.global_position.z)
+		ball.global_position.y = grade + preload("res://features/act_opening/ball_motion.gd").RADIUS + 0.005
 	var cam=get_viewport().get_camera_3d()
 	if not cam:return
 	clear_sight(cam,p)
@@ -210,6 +208,9 @@ func advance(delta):
 # Wear follows the closest arm of the loop, with a second softer seam
 # where the narrow footpath leaves the kept surface.
 func distance(x:float,z:float)->float:
+	return path_distance(x,z)
+
+static func path_distance(x:float,z:float)->float:
 	var a=Vector2(maxf(3.-x,0.),z-5.).length()
 	var b=Vector2(x-3.,maxf(0.,maxf(-z,z-5.))).length()
 	var c=Vector2(minf(absf(x-9.),absf(x-78.)),maxf(0.,maxf(z-5.,-36.-z))).length()
@@ -294,6 +295,23 @@ func at(x,z):
 func pose(point,size):
 	return Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*size),point)
 
+# The path is seen from a low, trailing camera. Keep the nearest verge
+# below the lens, including the two bends by the entrance and the cherry.
+# The taller growth remains behind this strip and around the field.
+func verge_weight(p:Vector3)->float:
+	var along:=smoothstep(5.5,8.,p.x)*(1.-smoothstep(72.5,77.,p.x))
+	var across:=smoothstep(2.2,3.5,p.z)*(1.-smoothstep(9.2,11.1,p.z))
+	return along*across
+
+func low_verge(placement:Transform3D)->Transform3D:
+	var p:=placement.origin
+	var amount:=verge_weight(p)
+	if amount<=0.:return placement
+	var crown:=.31+.10*(.5+.5*sin(p.x*1.71+p.z*2.3))
+	var height_bound:=maxf(.001,placement.basis.y.length()*1.12)
+	placement.basis.y*=lerpf(1.,minf(1.,crown/height_bound),amount)
+	return placement
+
 func verges():
 	var flowers=[]
 	var grass=[[],[],[],[]]
@@ -317,7 +335,7 @@ func verges():
 				var scale_=rng.randf_range(.36,.94)*smoothstep(.56,1.48,gap)
 				grass[k%4].append(pose(point-Vector3.UP*.016,scale_*(.51 if inside else .87)))
 				if k<3 and gap>.92 and point.distance_to(Vector3(69.,0.,7.8))>1.65:
-					var plant=pose(point-Vector3.UP*.028,(.51+rich*.69)*scale_*(.62 if inside else 1.))
+					var plant=low_verge(pose(point-Vector3.UP*.028,(.51+rich*.69)*scale_*(.62 if inside else 1.)))
 					if k==0 or inside or gap<1.42:wood.fern_sets[i%3].append(plant)
 					else:wood.shrub_sets[i%3].append(plant)
 			if rich<.31 or r>1.72:continue
@@ -343,6 +361,7 @@ func verges():
 		if absf(x-42.)<1.3:continue
 		flowers.append([at(x,3.2+rng.randf_range(.0,.37)),rng.randf_range(.61,1.11),0,i*2.4])
 	if wood.batch_due():await wood.next_batch
+	entry_bank(flowers)
 	await perimeter_verge(grass,flowers)
 	var blade=wood.live_material(true)
 	for j in 4:wood.foliage_batch(wood.grass_models[j],grass[j],blade)
@@ -361,7 +380,7 @@ func verges():
 			if point.distance_to(Vector3(69.,0.,7.8))<1.52:continue
 			var size=rng.randf_range(.64,1.56)*smoothstep(1.82,3.76,distance(point.x,point.z))
 			if z<2.:size*=.58
-			if size>.22:wood.shrub_sets[i%3].append(pose(point-Vector3.UP*.054,size))
+			if size>.22:wood.shrub_sets[i%3].append(low_verge(pose(point-Vector3.UP*.054,size)))
 
 
 	# A loose bank behind the last post. The loop still has a clear
@@ -381,6 +400,27 @@ func verges():
 			var tr=Transform3D(rot.scaled(Vector3.ONE*size),point-Vector3.UP*.057)
 			if k==0:wood.shrub_sets[i%3].append(tr)
 			else:wood.fern_sets[k].append(tr)
+
+# Overlapping low colonies join the entry verge behind the first tree.
+# Their roots stay outside the footpath and the camera's clear approach.
+func entry_bank(flowers:Array)->void:
+	var bank_rng:=RandomNumberGenerator.new()
+	bank_rng.seed=82721
+	for pocket:Vector4 in [Vector4(8.75,8.83,1.03,.49),Vector4(10.42,9.08,1.12,.55),
+			Vector4(12.12,9.13,1.08,.52),Vector4(14.58,9.44,1.42,.55)]:
+		for i in 16:
+			var theta:=i*2.39996+bank_rng.randf_range(-.13,.13)
+			var radius:=sqrt((float(i)+.5)/16.)
+			var x:=pocket.x+cos(theta)*pocket.z*radius
+			var z:=pocket.y+sin(theta)*pocket.w*radius
+			var point:Vector3=at(x,z)-Vector3.UP*.027
+			if Vector2(x-13.4,z-8.82).length()<1.05:continue
+			var size:=bank_rng.randf_range(.37,.65)*(1.-.17*radius)
+			var tr:=Transform3D(Basis(Vector3.UP,bank_rng.randf()*TAU).scaled(Vector3.ONE*size),point)
+			if i%3==0:wood.fern_sets[i%3].append(low_verge(tr))
+			else:wood.shrub_sets[i%3].append(low_verge(tr))
+			if i%11==0:
+				flowers.append([point+Vector3.UP*.02,bank_rng.randf_range(.64,.86),0,theta])
 
 # Separated drifts leave the turn into the playing-field circuit open.
 func perimeter_verge(grass,flowers):
@@ -411,7 +451,7 @@ func perimeter_verge(grass,flowers):
 				var scale_=rng.randf_range(.44,.98)*smoothstep(.64,1.56,gap)
 				grass[j%4].append(pose(pt-Vector3.UP*.021,scale_*.79))
 				if j==0 and gap>1.13:
-					wood.fern_sets[i%3].append(pose(pt-Vector3.UP*.036,scale_*(.54+rich)))
+					wood.fern_sets[i%3].append(low_verge(pose(pt-Vector3.UP*.036,scale_*(.54+rich))))
 				if j==1 and (rich>.49 or x<6.):
 					flowers.append([pt-Vector3.UP*.006,rng.randf_range(.57,1.02),0,i*2.4])
 	rng.state=saved
@@ -473,12 +513,13 @@ func trees(stems):
 		wood.woodland_tree(p,h,1.29,32.,9000+i,x)
 		wood.crown(p,h,1.29,32.,9000+i)
 	# Break the long southern verge with intermittent trees and open sky.
-	for row in [[13.4,8.82,6.1],[19.,10.,4.8],[25.8,8.88,5.3],[33.,10.,6.9],[46.,9.62,6.7],[54.5,8.7,5.34],[58.,10.85,7.4],[74.,9.82,6.],[81.95,8.27,6.6],[87.3,1.73,6.4]]:
+	for row in [[13.4,8.82,6.1],[19.,10.,4.8],[25.8,10.35,5.3],[33.,12.1,6.9],[46.,13.32,6.7],[54.5,14.68,5.34],[58.,15.21,7.4],[74.,9.82,6.],[81.95,8.27,6.6],[87.3,1.73,6.4]]:
 		var p=at(row[0],row[1])
 		var id=8000+int(row[0])
 		wood.woodland_tree(p,row[2],1.22,14.,id,id*.7)
 		wood.crown(p,row[2],1.22,14.,id)
 	wood.rng.state=state
+	preload("res://features/hollow/art/foothills.gd").new().shelter(self,wood)
 
 func outer_tree(p):
 	# Remove the simple survey silhouettes behind the detailed crowns.
@@ -487,12 +528,20 @@ func outer_tree(p):
 func borders(plan):
 	var state=plan._rng.state
 	plan._rng.seed=19013
-	for row in [[13.4,8.8,1.24],[25.8,8.85,1.12],[46.,9.61,1.28],[54.5,8.7,1.11],[82.,8.28,1.2],[87.3,1.73,1.13],[94.4,8.52,1.2]]:
+	for row in [[13.4,8.8,1.24],[25.8,10.35,1.12],[46.,13.32,1.28],[54.5,14.68,1.11],[82.,8.28,1.2],[87.3,1.73,1.13],[94.4,8.52,1.2]]:
 		plan._arch(wood,at(row[0],row[1]),Vector3.FORWARD if row[1]>5. else Vector3.BACK,row[2])
 	for i in 62:
 		var x=rng.randf_range(9.,97.)
 		var z=rng.randf_range(7.,10.6)
 		if i%3==0 and x>81.:z=10.-z
 		if absf(x-69.)<1.4:continue
-		plan._thicket(wood,at(x,z)-Vector3.UP*.063,rng.randf_range(.51,1.13))
+		var point: Vector3=at(x,z)-Vector3.UP*.063
+		var size:=rng.randf_range(.51,1.13)
+		# Leave the cherry's stone and fern bank to its own planting.
+		if x>=60. and x<=69. and z>=7.:continue
+		# Flowering canes have their own spray meshes, independent of the
+		# shrub batches. Keep the tall sprays out of the trail's lens band.
+		var short:=.24+.09*(.5+.5*sin(x*1.27+z*.83))
+		size=lerpf(size,minf(size,short),verge_weight(point))
+		plan._thicket(wood,point,size)
 	plan._rng.state=state

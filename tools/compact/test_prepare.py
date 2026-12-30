@@ -18,6 +18,16 @@ import repack
 from test_repack import make_index
 
 
+class SharedExclusionsTest(unittest.TestCase):
+    def test_windows_trims_the_reviewed_android_assets_only(self):
+        config = (build.ROOT / "export_presets.cfg").read_text(encoding="utf-8")
+        windows = config.split("[preset.0.options]", 1)[0]
+        self.assertIn('platform="Windows Desktop"', windows)
+        filters = prepare.get_setting(windows, "exclude_filter").split(",")
+        self.assertEqual([item for item in filters if "*" not in item], prepare.load_exclusions())
+        self.assertFalse(set(filters).intersection(prepare.REPLACED_PNGS))
+
+
 def make_stage(stage):
     shutil.copyfile(build.ROOT / "project.godot", stage / "project.godot")
     config = (build.ROOT / "export_presets.cfg").read_text(encoding="utf-8")
