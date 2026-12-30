@@ -40,7 +40,10 @@ func _run() -> void:
 			skin_intact = false
 			continue
 		skin_intact = skin_intact and part.skin == before.skin and part.skeleton == before.skeleton
-		faces_intact = faces_intact and source.get_blend_shape_count() == 0
+		# Iris colouring deliberately copies the eye mesh and its native morphs.
+		# All other facial meshes must still retain their original resources.
+		if source.get_blend_shape_count() > 0:
+			faces_intact = faces_intact and woven.has_meta("iris_colour") and _morphs_match(source, woven)
 		for surface in source.get_surface_count():
 			var a := source.surface_get_arrays(surface)
 			var b := woven.surface_get_arrays(surface)
@@ -101,3 +104,27 @@ func _material(visual: Node, label: String) -> StandardMaterial3D:
 			var mat := part.get_active_material(surface) as StandardMaterial3D
 			if mat != null and label in mat.resource_name.to_lower(): return mat
 	return null
+
+func _morphs_match(source: ArrayMesh, result: ArrayMesh) -> bool:
+	if (source.get_blend_shape_count() != result.get_blend_shape_count()
+		or source.blend_shape_mode != result.blend_shape_mode): return false
+	for shape in source.get_blend_shape_count():
+		if source.get_blend_shape_name(shape) != result.get_blend_shape_name(shape): return false
+	for surface in source.get_surface_count():
+		var a := source.surface_get_blend_shape_arrays(surface)
+		var b := result.surface_get_blend_shape_arrays(surface)
+		if a.size() != b.size(): return false
+		for shape in a.size():
+			for channel in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL]:
+				if not _vectors_match(a[shape][channel], b[shape][channel]): return false
+	return true
+
+func _vectors_match(before: Variant, after: Variant) -> bool:
+	if before == null or after == null: return before == after
+	if not before is PackedVector3Array or not after is PackedVector3Array: return false
+	var a: PackedVector3Array = before
+	var b: PackedVector3Array = after
+	if a.size() != b.size(): return false
+	for i in a.size():
+		if a[i].distance_to(b[i]) > .0001: return false
+	return true

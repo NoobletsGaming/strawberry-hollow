@@ -77,6 +77,25 @@ func _check_footwear(scene: Node, dressed: bool, in_house: bool) -> void:
 			_check(color.b > color.r and color.r > color.g, "Stripe tint is lavender")
 		_check(stripe.visible == dressed and (stripe.layers != 0) == dressed,
 			"Stripes appear only after selecting trainers")
+	if not stripes.is_empty():
+		var stripe := stripes[0] as MeshInstance3D
+		var rig := stripe.get_node_or_null(stripe.skeleton) as Skeleton3D
+		var details := 0
+		if rig != null:
+			for joint in rig.get_children():
+				if not joint.has_meta("outfit_trainer_detail"): continue
+				var attachment := joint as BoneAttachment3D
+				_check(attachment != null and attachment.bone_name in ["foot_l", "foot_r"],
+					"Trainer detail follows a foot bone")
+				for child in joint.get_children():
+					var detail := child as MeshInstance3D
+					if detail == null: continue
+					details += 1
+					_check(detail.mesh != null and detail.mesh.get_surface_count() > 0 and detail.material_override != null,
+						"Trainer detail retains its own surface and material")
+					_check(detail.visible == dressed and (detail.layers != 0) == dressed,
+						"Trainer detail follows dressing state")
+		_check(details == 4, "Both trainers retain their heel and lace details")
 	var travel := runner.find_children("TravelShoe*", "MeshInstance3D", true, false)
 	_check(travel.size() == 2, "Both travel shoes exist")
 	for shoe: MeshInstance3D in travel:

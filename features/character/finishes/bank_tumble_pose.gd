@@ -79,6 +79,14 @@ static func apply(rig: Skeleton3D, t: float, avatar_scale: float) -> void:
 		var frame := _body_frame(rig)
 		_gesture(rig, "_l", frame, LEFT_REACH, t, gesture)
 		_gesture(rig, "_r", frame, RIGHT_REACH, t, gesture)
+	# The wrists extend as the palms turn out to absorb the impact. Apply
+	# this after IK so the fingers move without shifting the wrist joints.
+	var brace := smoothstep(4.86, 5.24, t) * (1. - smoothstep(5.58, 6.20, t))
+	if brace > 0.:
+		_turn(rig, "hand_l", Vector3.RIGHT, .25 * brace)
+		_turn(rig, "hand_r", Vector3.RIGHT, .32 * brace)
+		_turn(rig, "hand_l", Vector3.FORWARD, -.09 * brace)
+		_turn(rig, "hand_r", Vector3.FORWARD, .09 * brace)
 
 static func _body_frame(rig: Skeleton3D) -> Basis:
 	var spine := rig.find_bone("spine_02")

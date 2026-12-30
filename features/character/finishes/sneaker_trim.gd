@@ -54,10 +54,11 @@ static func apply(visual: Node3D) -> void:
 			_meshes[key] = mesh
 		var joint := BoneAttachment3D.new()
 		joint.name = "ChibiSneakerTrim" + side
+		joint.set_meta("outfit_trainer_detail", true)
 		joint.bone_name = "foot" + side
 		rig.add_child(joint)
 		var detail := MeshInstance3D.new()
-		detail.name = "Everyday sneakers cord and stitching" + side
+		detail.name = "Lace and stitching" + side
 		detail.mesh = mesh
 		detail.material_override = _material
 		joint.add_child(detail)

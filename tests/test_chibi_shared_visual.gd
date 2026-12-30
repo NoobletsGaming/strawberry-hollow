@@ -4,6 +4,7 @@ extends "res://tests/sandboxed_test.gd"
 const VISUAL := preload("res://features/character/chibi_visual.tscn")
 const ROOFTOP := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const RIDE := preload("res://features/act_opening/ride.gd")
+const RIDE_FIT := preload("res://features/act_opening/ride_chibi_fit.gd")
 const ROUTE := preload("res://levels/act_i/ride_route.gd")
 const LUNCH := preload("res://features/act_opening/lunch.gd")
 const HOME := preload("res://features/act_opening/home_discovery.gd")
@@ -297,14 +298,14 @@ func _hair_top(model: Node3D, rig: Skeleton3D, frame: Node3D, mesh_name: String,
 
 
 func _check_seated(model: Node3D, reference_span: float, frame: Node3D, seat_top: float,
-		reaching_hand: String, label: String, roof_bottom := INF) -> void:
+		reaching_hand: String, label: String, roof_bottom := INF, visual_scale := 1.0) -> void:
 	var rig := _rig(model)
 	if rig == null:
 		_check(false, label + " has a seated rig")
 		return
 	var span := _rest_span(model)
-	_check(reference_span > 0.0 and absf(span - reference_span) < 0.025,
-		label + " keeps the playable Chibi's body size")
+	_check(reference_span > 0.0 and absf(span - reference_span * visual_scale) < 0.025,
+		label + " keeps the expected Chibi body proportions and size")
 	var pelvis := _bone_point(rig, "pelvis")
 	var head := _bone_point(rig, "head")
 	var foot := _bone_point(rig, "foot_l")
@@ -493,15 +494,28 @@ func _run() -> void:
 	var ride_model := _model(ride._chibi)
 	_check_model(ride_model, "Ride", true)
 	_check_undressed(ride_model, "Ride")
-	ride.advance(1.7)
-	_check(_shape_weight(ride_model, "Blink") > 0.95, "Ride blink follows the film clock")
-	ride.advance(13.3)
-	_check(_shape_weight(ride_model, "Blink") < 0.05, "Ride blink releases")
+	ride.advance(3.22)
+	_check(_shape_weight(ride_model, "BlinkL") > 0.95 and _shape_weight(ride_model, "BlinkR") > 0.95,
+		"Ride closes both eyes on the authored blink")
+	ride.advance(0.60)
+	_check(_shape_weight(ride_model, "BlinkL") < 0.05 and _shape_weight(ride_model, "BlinkR") < 0.05,
+		"Ride opens both eyes after the blink")
 	_check_undressed(ride_model, "Ride during gesture")
-	# Seat and roof dimensions are measured in the vehicle's own frame.
-	_check_seated(ride_model, reference_span, ride._cab, 0.52, "hand_r", "Ride reach", 1.85)
-	var ride_mum := _check_parent(ride._mum, MUM_MODEL, 43, ride._cab, Vector3(0.49, 0.59, -1.38), "Ride Mum")
-	var ride_dad := _check_parent(ride._dad, DAD_MODEL, 40, ride._cab, Vector3(-0.49, 0.59, -1.38), "Ride Dad")
+	# Headless tests sample the same pose explicitly because the skeleton
+	# modifier is evaluated by the renderer's animation pass.
+	var ride_rig := _rig(ride_model)
+	var fit := ride._chibi.get_node("PassengerFit") as Node3D
+	_check(fit != null and fit.scale.is_equal_approx(Vector3.ONE * RIDE_FIT.SEATED_SCALE),
+		"Ride uses the fitted visual scale")
+	if ride_rig != null:
+		ride_rig.reset_bone_poses()
+		ride.apply_child_pose(ride_rig)
+	# Cushion and roof dimensions are measured in the chassis frame.
+	_check_seated(ride_model, reference_span, ride._cab, 0.86, "hand_r", "Ride reach", 1.76, RIDE_FIT.SEATED_SCALE)
+	var ride_mum := _check_parent(ride._mum, MUM_MODEL, 43, ride._cab,
+		Vector3(0.49, RIDE.CAR_SEAT_HIP, -1.05) + RIDE.CABIN_SHIFT, "Ride Mum")
+	var ride_dad := _check_parent(ride._dad, DAD_MODEL, 40, ride._cab,
+		Vector3(-0.49, RIDE.CAR_SEAT_HIP, -1.05) + RIDE.CABIN_SHIFT, "Ride Dad")
 	_check(ride_mum != null and ride_dad != null and ride_mum != ride_dad, "Ride parents have distinct rigs")
 	_check_parent_blinks(ride, ride._mum, ride._dad, "Ride")
 	ride.queue_free()

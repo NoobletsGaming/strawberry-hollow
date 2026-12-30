@@ -6,6 +6,10 @@ const BANK := preload("res://features/act_opening/bank_recovery.gd")
 class Trail extends Node:
 	const ORIGIN := Vector3(1200, 0, 1200)
 	var butterfly: Node3D
+	var sleeve_marks := 0
+
+	func mark_sleeve() -> void:
+		sleeve_marks += 1
 
 	func mini_point(x: float, north: float, h: float) -> Vector3:
 		return ORIGIN + Vector3(x, h, -north) * 0.2
@@ -60,7 +64,9 @@ func _run() -> void:
 	_check(is_equal_approx(opening.runner.scale.x, 20.0), "The initial slide uses the large scale")
 	bank.advance(1.9)
 	_check(bank.phase == &"catch", "The hand catches before the step")
+	_check(trail.sleeve_marks == 1, "The slip marks the sleeve once")
 	bank.advance(1.5)
+	_check(trail.sleeve_marks == 1, "Later phases do not mark the sleeve again")
 	_check(bank.phase == &"step" and bank.sigil_light > 0.8, "The sole lights the sigil once")
 	bank.advance(0.5)
 	_check(bank.phase == &"tumble" and is_zero_approx(bank.sigil_light), "The flash ends during the tumble")
@@ -89,6 +95,8 @@ func _run() -> void:
 	_check(not bank.is_miniature and not bank.control_restored and bank.map_checks == 0, "Replay resets the bank")
 	bank.begin()
 	_check(bank.phase == &"slip" and is_zero_approx(bank.elapsed), "Replay can begin again")
+	bank.advance(.9)
+	_check(trail.sleeve_marks == 2, "Replay marks the sleeve again")
 	opening.queue_free()
 	await process_frame
 	print("ACT_I_BANK_RECOVERY ", "PASS" if failures == 0 else "FAIL", " failures=", failures)

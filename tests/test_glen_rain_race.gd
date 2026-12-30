@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/sandboxed_test.gd"
 ## The actual folded outline must clear both arches at every permitted fill.
 const TRACK := preload("res://features/hollow/glen/rain/race.gd")
 const ARCH := preload("res://features/hollow/glen/rain/root_arch.gd")

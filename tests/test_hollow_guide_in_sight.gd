@@ -6,6 +6,7 @@ const SURVEY := preload("res://levels/act_i/layout/survey.tscn")
 
 class Park extends Node3D:
 	var runner := CharacterBody3D.new()
+	var footfalls := preload("res://features/hollow/art/footfalls.gd").new()
 
 	func player_skeleton() -> Skeleton3D:
 		return null
@@ -46,6 +47,7 @@ func _run() -> void:
 			item.free()
 	park.add_child(survey)
 	park.add_child(park.runner)
+	park.add_child(park.footfalls)
 	park.add_child(eye)
 	eye.make_current()
 	park.add_child(field)

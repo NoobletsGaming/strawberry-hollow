@@ -289,7 +289,13 @@ func _run() -> void:
 	if not _check_intro_ride(current_scene):
 		return
 	# Advance the actual scene's story clock to verify the same exit inside.
-	current_scene.call("advance", 120.0)
+	current_scene.call("advance", 98.0)
+	if not _check(current_scene.get("phase") == &"wait" and current_scene.get("photo_ready"),
+			"The family waits for Chibi to join the picture."):
+		return
+	current_scene.call("set_player_position", Vector3(0, -.45, 3.5))
+	current_scene.call("request_photo_join")
+	current_scene.call("advance", 22.0)
 	if not _check(StringName(current_scene.get("phase")) == &"inside", "Act I should reach the house interior."):
 		return
 	if not await _exit_intro(touch_input):
@@ -1900,8 +1906,10 @@ func _check_intro_ride(scene: Node) -> bool:
 func _exit_intro(touch_input: bool) -> bool:
 	if touch_input:
 		var button := current_scene.get_node_or_null("Overlay/ReturnToAtlas") as Control
+		if current_scene.get("phase") != &"ride":
+			button = current_scene.get("adaptive_actor").hud.get_node_or_null("HUDRoot/PauseGear") as Control
 		if not _check(button != null and button.is_visible_in_tree(),
-				"Act I should provide a visible touch return control."):
+				"Act I should provide a visible touch pause control."):
 			return false
 		_click(_center(button), true)
 	else:
@@ -1911,6 +1919,22 @@ func _exit_intro(touch_input: bool) -> bool:
 			key.physical_keycode = KEY_ESCAPE
 			key.pressed = pressed
 			root.push_input(key, true)
+	# Escape and touch both pause the current story. Choosing to leave
+	# explicitly protects the player's adventure and independent pages.
+	await create_timer(.40, true).timeout
+	var book = current_scene.get("book")
+	if not _check(paused and book.hud.menu_open and book.journal != null,
+			"The story journal opens without discarding the current game."):
+		return false
+	var leave := book.journal._settings_control._footer as Button
+	if not _check(leave != null and leave.is_visible_in_tree(), "Options offers a return to the Atlas."):
+		return false
+	_click(_center(leave), touch_input)
+	await create_timer(.22, true).timeout
+	var confirm := book._confirm.find_child("SaveAndReturn", true, false) as Button
+	if not _check(confirm != null and confirm.is_visible_in_tree(), "Leaving the story needs confirmation."):
+		return false
+	_click(_center(confirm), touch_input)
 	if not await _wait_for_scene(TITLE_SCENE_PATH):
 		_fail("The Act I return control should reopen the title and Atlas.")
 		return false

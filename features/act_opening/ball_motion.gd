@@ -112,7 +112,12 @@ func advance(delta: float, feet: Vector3, movement: Vector3, bounds: Rect2, cent
 		# Headless play has no rendered skeleton update. Use the same toe reach.
 		var right := heading.cross(Vector3.UP).normalized()
 		for side in [-1.0, 1.0]:
-			tips.append(feet + heading * 0.255 + right * side * 0.09 + Vector3.UP * 0.035)
+			# Without pose samples the caller provides the start of the step.
+			# Sweep through its end, including the first coarse simulation tick.
+			var origin: Vector3 = feet + heading * .255 + right * side * .09 + Vector3.UP * .035
+			if _previous.size() <= tips.size():
+				_previous.append(origin)
+			tips.append(origin + heading * minf(speed * delta, .34))
 	var near := INF
 	var nearest := -1
 	var contact := false

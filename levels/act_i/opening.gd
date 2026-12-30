@@ -790,6 +790,13 @@ func _process(delta: float) -> void:
 	if _preparing_bank:
 		return
 	if (OS.has_feature("mobile") or "--mobile-menu" in OS.get_cmdline_user_args()):
+		# During the car ride the normal touch HUD is hidden. Keep access
+		# to the same pause book and explicit return confirmation as Escape.
+		if continue_story and not _read_problem:
+			var pause_button := _overlay.get_node("ReturnToAtlas") as Button
+			pause_button.text = "Options"
+			pause_button.accessibility_name = "Open story options"
+			pause_button.visible = not _entry_covered and not _is_paused() and phase == &"ride"
 		if phase == &"wait":
 			_request.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 			_request.offset_left = -31
@@ -1472,6 +1479,12 @@ func _is_paused() -> bool:
 		is_instance_valid(adaptive_actor) and adaptive_actor.hud != null and adaptive_actor.hud.menu_open
 	)
 
+func _request_atlas_or_options() -> void:
+	if not continue_story or _read_problem:
+		return_to_atlas()
+	elif is_instance_valid(book) and book.can_open() and not photo_choices.previewing():
+		book.open_to(BOOK.BOOK.Page.OPTIONS)
+
 func _can_exit_to_atlas() -> bool:
 	return not _entry_covered and not _leaving and is_instance_valid(runner) and not adaptive_actor.hud.menu_open
 
@@ -1489,7 +1502,7 @@ func _build_overlay() -> void:
 	exit_button.focus_mode = Control.FOCUS_NONE
 	exit_button.accessibility_name = "Return to Atlas"
 	exit_button.can_exit = _can_exit_to_atlas
-	exit_button.pressed.connect(return_to_atlas)
+	exit_button.pressed.connect(_request_atlas_or_options)
 	_overlay.add_child(exit_button)
 	exit_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	exit_button.offset_left = 16
