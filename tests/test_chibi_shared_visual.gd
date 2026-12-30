@@ -298,7 +298,8 @@ func _hair_top(model: Node3D, rig: Skeleton3D, frame: Node3D, mesh_name: String,
 
 
 func _check_seated(model: Node3D, reference_span: float, frame: Node3D, seat_top: float,
-		reaching_hand: String, label: String, roof_bottom := INF, visual_scale := 1.0) -> void:
+		reaching_hand: String, label: String, roof_bottom := INF, visual_scale := 1.0,
+		tucked_feet := false) -> void:
 	var rig := _rig(model)
 	if rig == null:
 		_check(false, label + " has a seated rig")
@@ -314,8 +315,23 @@ func _check_seated(model: Node3D, reference_span: float, frame: Node3D, seat_top
 	var pelvis_height := frame.to_local(pelvis).y
 	_check(pelvis_height >= seat_top - 0.06 and pelvis_height <= seat_top + 0.15,
 		label + " sits at the seat height")
-	_check(head.y > pelvis.y + 0.25 and foot.y < pelvis.y - 0.07
-		and (foot - pelvis).dot(forward) > 0.06, label + " has an upright seated pose")
+	if tucked_feet:
+		# In the car both socks rest on the cushion, near hip height. The
+		# dining pose below has the feet hanging down from the chair.
+		var feet_on_cushion := true
+		for side: String in ["foot_l", "foot_r"]:
+			var ankle := _bone_point(rig, side)
+			var local_ankle := frame.to_local(ankle)
+			var local_hip := frame.to_local(pelvis)
+			feet_on_cushion = feet_on_cushion and \
+				absf(local_ankle.y - 0.057 * visual_scale - seat_top) < 0.045 * visual_scale \
+				and local_ankle.z >= 0.86 and local_ankle.z < local_hip.z \
+				and (ankle - pelvis).dot(forward) > 0.06 * visual_scale
+		_check(head.y > pelvis.y + 0.25 * visual_scale and feet_on_cushion,
+			label + " stays upright with both socks tucked onto the cushion")
+	else:
+		_check(head.y > pelvis.y + 0.25 * visual_scale and foot.y < pelvis.y - 0.07 * visual_scale
+			and (foot - pelvis).dot(forward) > 0.06 * visual_scale, label + " has an upright seated pose")
 	for hand: String in ["hand_l", "hand_r"]:
 		var wrist := _bone_point(rig, hand)
 		_check((wrist - chest).dot(forward) > 0.05, label + " keeps " + hand + " in front of the torso")
@@ -511,7 +527,7 @@ func _run() -> void:
 		ride_rig.reset_bone_poses()
 		ride.apply_child_pose(ride_rig)
 	# Cushion and roof dimensions are measured in the chassis frame.
-	_check_seated(ride_model, reference_span, ride._cab, 0.86, "hand_r", "Ride reach", 1.76, RIDE_FIT.SEATED_SCALE)
+	_check_seated(ride_model, reference_span, ride._cab, 0.86, "hand_r", "Ride reach", 1.76, RIDE_FIT.SEATED_SCALE, true)
 	var ride_mum := _check_parent(ride._mum, MUM_MODEL, 43, ride._cab,
 		Vector3(0.49, RIDE.CAR_SEAT_HIP, -1.05) + RIDE.CABIN_SHIFT, "Ride Mum")
 	var ride_dad := _check_parent(ride._dad, DAD_MODEL, 40, ride._cab,
