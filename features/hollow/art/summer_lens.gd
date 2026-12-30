@@ -64,7 +64,7 @@ func _process(delta: float) -> void:
 			print_light = opening.get_node("Environment").environment.duplicate()
 			print_light.tonemap_exposure = .746
 			print_light.adjustment_contrast = 1.016
-			print_light.adjustment_saturation = 1.029
+			print_light.adjustment_saturation = .938
 			camera.environment = print_light
 		look = camera.global_position.distance_to(opening.PHOTO_MARK)+.13
 		portrait = .88

@@ -95,6 +95,14 @@ class InteractionButton extends Button:
 			draw_line(c + a, c + b, ink, 2.5, true)
 		draw_arc(c, 19, 0, TAU, 32, ink, 1.5, true)
 		match kind:
+			&"kick":
+				draw_arc(c, 12., 0., TAU, 32, ink, 2., true)
+				var patch := PackedVector2Array()
+				for i in 5:
+					var ray := Vector2.UP.rotated(TAU * i / 5.)
+					patch.append(c + ray * 5.6)
+					line.call(ray * 5., ray * 12.)
+				draw_colored_polygon(patch, ink)
 			&"trainers":
 				line.call(Vector2(-12, 4), Vector2(-8, -6))
 				line.call(Vector2(-8, -6), Vector2(-2, -1))
@@ -1020,7 +1028,9 @@ func interactions_at(pos: Vector3) -> Array[StringName]:
 			and Vector2(pos.x - 3.0, pos.z - 0.8).length() < 1.1
 		)
 		if phase == &"departed":
-			if trail.can_climb(pos):
+			if trail.kick_target(pos):
+				actions.append(&"kick")
+			elif trail.can_climb(pos):
 				actions.append(&"log")
 			elif trail.can_brush(pos):
 				actions.append(&"rail")
@@ -1074,7 +1084,7 @@ func _show_interactions() -> void:
 		&"sit_toy": "Sit with my dormouse", &"remote": "Try the telly",
 		&"door": "Open the front door", &"fold_map": "Fold the map",
 		&"map": "Unfold Mum's map" if phase == &"small" else "Take Mum's map",
-		&"log": "Climb over the log", &"rail": "Brush the rail",
+		&"kick": "Kick the ball", &"log": "Climb over the log", &"rail": "Brush the rail",
 		&"dew": "Inspect the dew", &"window": "Look at the window"}
 	_context_label.visible = _interaction != &""
 	_context_label.text = str(labels.get(_interaction, str(_interaction).capitalize()))
@@ -1128,6 +1138,10 @@ func request_interaction(item: StringName = &"") -> bool:
 			return false
 		&"sit_toy":
 			return quiet.sit_with_toy(runner.global_position)
+		&"kick":
+			var kicked: bool = trail.kick_from_rest()
+			_refresh_context()
+			return kicked
 		&"rail", &"dew", &"window":
 			trail.gesture(item)
 			return true

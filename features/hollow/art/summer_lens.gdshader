@@ -76,8 +76,11 @@ void fragment(){
 	}
 	// Cream highlights and reflected blue in the occluded corners.
 	float light=dot(c,vec3(.214,.714,.072));
-	c=mix(vec3(light),c,1.032);
-	c*=mix(vec3(.96,.947,.976),vec3(1.055,1.018,.985),smoothstep(.05,.525,light));
+	// Keep soft cloth and skin in the same light on all quality settings.
+	// Ease the loudest petals and sunlit leaves towards their own luminance.
+	float intensity=max(max(c.r,c.g),c.b)-min(min(c.r,c.g),c.b);
+	c=mix(c,vec3(light),.066*smoothstep(.15,.61,intensity));
+	c*=mix(vec3(.96,.947,.976),vec3(1.032,1.014,.994),smoothstep(.05,.525,light));
 	c+=vec3(.003,.0037,.0078)*(1.-smoothstep(.04,.35,light));
 	float edge=smoothstep(.25,.75,length((uv-vec2(.51,.46))*vec2(.916,.874)));
 	c*=1.-edge*mix(.224,.319,close_up);

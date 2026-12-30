@@ -181,6 +181,7 @@ func reset() -> void:
 		butterfly.rotation = Vector3.ZERO
 	if _wear:
 		_wear.set_dusty(false)
+		_wear.set_slipped(false)
 
 ## The butterfly follows the route back to the garden when the player turns home.
 func advance(delta: float, pos: Vector3) -> void:
@@ -461,12 +462,48 @@ static func _orbit_eye(start: Vector3, end: Vector3, pivot: Vector3, weight: flo
 	return pivot + Vector3(sin(angle) * radius, lerpf(a.y, b.y, weight), cos(angle) * radius)
 
 func _near_invitation(pos: Vector3) -> bool:
-	if Vector2(pos.x - INVITE.x, pos.z - INVITE.z).length() < 3.5:
+	# The practice ball is just inside the butterfly's radius. The timber
+	# rail separates the playing field from the flowering tree on the path.
+	if pos.z >= 3.0 and Vector2(pos.x - INVITE.x, pos.z - INVITE.z).length() < 3.5:
 		return true
 	return pos.x >= 80 and _distance_to_route(pos) < 5.0
 
 func can_offer_at_window(pos: Vector3) -> bool:
 	return invited and pos.distance_to(Vector3(4.2, 3.1, -2.0)) < 1.0
+
+# Walking through a ball still kicks it. When Chibi stops alongside one,
+# a short, intentional strike also works with a key, a pad or a tap.
+func kick_target(pos: Vector3) -> BALL_MOTION:
+	if inviting or climbing or absf(pos.y) > .3 or absf(opening.runner.velocity.y) > .8:
+		return null
+	var target: BALL_MOTION
+	var closest := .48 * .48
+	for ball: BALL_MOTION in [ball_motion, kickabout.spare]:
+		var delta := ball.position - Vector3(pos.x, 0., pos.z)
+		var gap := delta.length_squared()
+		if gap > closest or not ball.can_strike():
+			continue
+		if (pos.z - 3.) * (ball.position.z - 3.) < 0. and absf(pos.x - PITCH.ENTRANCE_X) > PITCH.ENTRANCE_HALF_WIDTH - .15:
+			continue
+		target = ball
+		closest = gap
+	return target
+
+func kick_from_rest() -> bool:
+	var actor: CharacterBody3D = opening.runner
+	var pos := actor.global_position
+	var ball := kick_target(pos)
+	if not ball:
+		return false
+	var aim := ball.position - Vector3(pos.x, 0., pos.z)
+	var side := "r" if aim.dot(actor.global_basis.x) >= 0. else "l"
+	if aim.length_squared() < .0025:
+		aim = -actor.global_basis.z
+	actor.rotation.y = atan2(-aim.x, -aim.z)
+	ball.strike(aim, 5.6, side)
+	kickabout.hit.emit(&"kick", ball.position, ball.velocity.length())
+	_ball_kick_time = 0.0
+	return true
 
 func can_brush(pos: Vector3) -> bool:
 	if absf(pos.x - PITCH.ENTRANCE_X) < PITCH.ENTRANCE_HALF_WIDTH - .12:
@@ -593,6 +630,10 @@ func _set_dirt() -> void:
 	dirt = true
 	if _wear:
 		_wear.set_dusty(true)
+
+func mark_sleeve() -> void:
+	if _wear:
+		_wear.set_slipped(true)
 
 func sample_ball_feet(rig: Skeleton3D) -> void:
 	if not is_instance_valid(opening):

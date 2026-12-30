@@ -4,6 +4,34 @@ extends RefCounted
 
 const POSE := preload("res://features/character/chibi_pose_preset.gd")
 
+# Directions in the unposed body frame. Each hand follows its own arc from
+# the failed step, past the face, and out to catch the landing. The points
+# specify direction and fraction of arm reach, not joint rotations.
+const LEFT_REACH := [
+	[3.62, Vector3(.90, .18, -.25), .91],
+	[3.92, Vector3(.66, .76, .28), .94],
+	[4.22, Vector3(.35, .50, .83), .64],
+	[4.64, Vector3(.31, .32, .94), .58],
+	[4.94, Vector3(.78, .12, .62), .85],
+	[5.24, Vector3(.94, .15, .21), .93],
+	[5.56, Vector3(.76, .25, .43), .80],
+	[6.15, Vector3(.57, -.13, .80), .77],
+	[6.78, Vector3(.80, -.49, .26), .92],
+	[7.32, Vector3(.43, -.24, .60), .67],
+]
+const RIGHT_REACH := [
+	[3.62, Vector3(-.73, -.11, -.62), .90],
+	[3.98, Vector3(-.89, .27, -.13), .94],
+	[4.35, Vector3(-.32, .40, .85), .61],
+	[4.69, Vector3(-.39, .31, .89), .62],
+	[5.03, Vector3(-.80, .21, .60), .85],
+	[5.32, Vector3(-.91, .11, .24), .93],
+	[5.78, Vector3(-.76, .04, .52), .82],
+	[6.41, Vector3(-.72, -.26, .46), .86],
+	[6.94, Vector3(-.79, -.54, .12), .92],
+	[7.43, Vector3(-.42, -.23, .58), .66],
+]
+
 static func apply(rig: Skeleton3D, t: float, avatar_scale: float) -> void:
 	if not is_instance_valid(rig): return
 	# The trailing leg folds as the other shoe skates down the bank.
@@ -21,28 +49,36 @@ static func apply(rig: Skeleton3D, t: float, avatar_scale: float) -> void:
 	var step := smoothstep(2.85, 3.32, t) * (1. - smoothstep(3.49, 3.66, t))
 	if step > 0.:
 		_trailing_step(rig, avatar_scale, step)
-	# The hands sweep in opposite directions while the body rotates. Fade the
-	# sweeps out before the landing so the base recovery pose takes over.
-	var air := smoothstep(3.65, 3.93, t) * (1. - smoothstep(4.92, 5.20, t))
-	if air > 0.:
-		var phase := (t - 3.74) * TAU * 1.25 + .35
+	# Tuck the leading knee first, then the trailing knee. Unfold at different
+	# times so the shoes clear the head and the body can arrest its rotation.
+	var left_tuck := smoothstep(3.79, 4.23, t) * (1. - smoothstep(4.64, 5.12, t))
+	var right_tuck := smoothstep(3.94, 4.40, t) * (1. - smoothstep(4.73, 5.18, t))
+	_turn(rig, "thigh_l", Vector3.RIGHT, -1.06 * left_tuck)
+	_turn(rig, "calf_l", Vector3.RIGHT, 1.30 * left_tuck)
+	_turn(rig, "foot_l", Vector3.RIGHT, .22 * left_tuck)
+	_turn(rig, "thigh_r", Vector3.RIGHT, -.70 * right_tuck)
+	_turn(rig, "calf_r", Vector3.RIGHT, .91 * right_tuck)
+	_turn(rig, "foot_r", Vector3.RIGHT, .18 * right_tuck)
+	var tuck := maxf(left_tuck, right_tuck)
+	_turn(rig, "spine_01", Vector3.RIGHT, .25 * tuck)
+	_turn(rig, "spine_02", Vector3.RIGHT, .17 * tuck)
+	_turn(rig, "head", Vector3.RIGHT, .20 * tuck)
+	# Shoulder, spine and knees absorb the landing in sequence. This pose
+	# continues through the first recoil before she rolls into a seated pose.
+	var impact := smoothstep(4.98, 5.32, t) * (1. - smoothstep(5.49, 5.99, t))
+	_turn(rig, "thigh_l", Vector3.RIGHT, -.20 * impact)
+	_turn(rig, "thigh_r", Vector3.RIGHT, -.13 * impact)
+	_turn(rig, "calf_l", Vector3.RIGHT, .25 * impact)
+	_turn(rig, "calf_r", Vector3.RIGHT, .17 * impact)
+	_turn(rig, "spine_01", Vector3.RIGHT, .17 * impact)
+	_turn(rig, "spine_02", Vector3.RIGHT, .12 * impact)
+	_turn(rig, "head", Vector3.RIGHT, -.15 * impact)
+	# Solve the hands after the torso. The same arcs continue into recovery.
+	var gesture := smoothstep(3.61, 3.83, t) * (1. - smoothstep(7.04, 7.55, t))
+	if gesture > 0.:
 		var frame := _body_frame(rig)
-		for side in ["_l", "_r"]:
-			var shift: float = phase + (PI if side == "_r" else 0.)
-			_sweep_arm(rig, side, frame, shift, air)
-		# She tucks the leading knee towards her chest, rounds her back and
-		# lets the other foot trail through. Open again just before landing.
-		var tuck := smoothstep(3.81, 4.22, t) * (1. - smoothstep(4.59, 5.11, t))
-		var kick := sin(phase - .34)
-		_turn(rig, "thigh_l", Vector3.RIGHT, -(1.04 + .14 * kick) * tuck)
-		_turn(rig, "calf_l", Vector3.RIGHT, (1.29 + .17 * kick) * tuck)
-		_turn(rig, "foot_l", Vector3.RIGHT, .20 * tuck)
-		_turn(rig, "thigh_r", Vector3.RIGHT, -(.52 - .25 * kick) * tuck)
-		_turn(rig, "calf_r", Vector3.RIGHT, (.34 + .19 * sin(phase)) * air + (.62 - .25 * kick) * tuck)
-		_turn(rig, "foot_r", Vector3.RIGHT, (.16 - .14 * kick) * tuck)
-		_turn(rig, "spine_01", Vector3.RIGHT, .249 * tuck)
-		_turn(rig, "spine_02", Vector3.RIGHT, .173 * tuck)
-		_turn(rig, "head", Vector3.RIGHT, .215 * tuck)
+		_gesture(rig, "_l", frame, LEFT_REACH, t, gesture)
+		_gesture(rig, "_r", frame, RIGHT_REACH, t, gesture)
 
 static func _body_frame(rig: Skeleton3D) -> Basis:
 	var spine := rig.find_bone("spine_02")
@@ -105,7 +141,34 @@ static func _guard_arm(rig: Skeleton3D, side: String, weight: float) -> void:
 	var target := shoulder + frame * Vector3(-side_sign * .27, .24, .85) * length
 	_solve(rig, upper, lower, hand, target, frame * Vector3(side_sign * .85, -.65, -.45), weight)
 
-static func _sweep_arm(rig: Skeleton3D, side: String, frame: Basis, phase: float, weight: float) -> void:
+static func _gesture(rig: Skeleton3D, side: String, frame: Basis, keys: Array, t: float, weight: float) -> void:
+	var direction: Vector3 = keys[0][1]
+	var reach: float = keys[0][2]
+	for i in range(1, keys.size()):
+		var a: Array = keys[i - 1]
+		var b: Array = keys[i]
+		if t > float(b[0]):
+			direction = b[1]
+			reach = b[2]
+			continue
+		var span := float(b[0]) - float(a[0])
+		var u := clampf((t - float(a[0])) / span, 0., 1.)
+		var before: Array = keys[maxi(0, i - 2)]
+		var after: Array = keys[mini(keys.size() - 1, i + 1)]
+		var va: Vector3 = a[1]
+		var vb: Vector3 = b[1]
+		var ma: Vector3 = (vb - (before[1] as Vector3)) / (float(b[0]) - float(before[0]))
+		var mb: Vector3 = ((after[1] as Vector3) - va) / (float(after[0]) - float(a[0]))
+		# Hermite tangents carry the hand through each beat without stopping.
+		var u2 := u * u
+		var u3 := u2 * u
+		direction = (va * (2.*u3 - 3.*u2 + 1.) + ma * span * (u3 - 2.*u2 + u) \
+			+ vb * (-2.*u3 + 3.*u2) + mb * span * (u3 - u2)).normalized()
+		reach = lerpf(float(a[2]), float(b[2]), smoothstep(0., 1., u))
+		break
+	_reach_arm(rig, side, frame, direction, reach, weight)
+
+static func _reach_arm(rig: Skeleton3D, side: String, frame: Basis, direction: Vector3, reach: float, weight: float) -> void:
 	var upper := rig.find_bone("upperarm" + side)
 	var lower := rig.find_bone("lowerarm" + side)
 	var hand := rig.find_bone("hand" + side)
@@ -117,9 +180,7 @@ static func _sweep_arm(rig: Skeleton3D, side: String, frame: Basis, phase: float
 	var length := shoulder.distance_to(elbow) + elbow.distance_to(wrist)
 	var sign_side := signf(rig.get_bone_global_rest(upper).origin.x - rig.get_bone_global_rest(pelvis).origin.x)
 	if is_zero_approx(sign_side) or length < .001: return
-	var direction := Vector3(sign_side * .68, .12 + .70 * sin(phase), .78 * cos(phase)).normalized()
-	var reach := length * (.86 + .07 * cos(phase))
-	var target := shoulder + frame * direction * reach
+	var target := shoulder + frame * direction * length * reach
 	var pole := frame * Vector3(sign_side * .55, -.75, -.55)
 	_solve(rig, upper, lower, hand, target, pole, weight)
 

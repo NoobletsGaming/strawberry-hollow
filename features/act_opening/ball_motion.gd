@@ -3,7 +3,8 @@ extends RefCounted
 ## Coordinates are horizontal survey metres. The owner supplies the ground.
 
 const RADIUS := 0.14
-const TOE_MARGIN := 0.012
+# The samples are points inside the shoe. Include the rounded leather cap.
+const TOE_MARGIN := 0.046
 var position := Vector3.ZERO
 var velocity := Vector3.ZERO
 var orientation := Basis.IDENTITY
@@ -88,6 +89,15 @@ func kick(direction: Vector3, speed: float) -> void:
 	_cooldown = 0.34
 	kick_count += 1
 
+func strike(aim: Vector3, power: float, side: String) -> void:
+	kick(aim, power)
+	swing_side = side
+	_impact_swing = minf(swing_angle, -0.40)
+	_follow = 0.0
+
+func can_strike() -> bool:
+	return _cooldown <= 0.0 and velocity.length_squared() < 0.35 * 0.35
+
 func advance(delta: float, feet: Vector3, movement: Vector3, bounds: Rect2, centre_y: float = NAN) -> void:
 	_cooldown = maxf(0, _cooldown - delta)
 	var offset := position - Vector3(feet.x, 0, feet.z)
@@ -98,7 +108,7 @@ func advance(delta: float, feet: Vector3, movement: Vector3, bounds: Rect2, cent
 	if not _sampled.is_empty():
 		for tip in _sampled:
 			tips.append(tip + feet - _sample_origin)
-	elif speed > 0.6:
+	elif speed > 0.22:
 		# Headless play has no rendered skeleton update. Use the same toe reach.
 		var right := heading.cross(Vector3.UP).normalized()
 		for side in [-1.0, 1.0]:
@@ -113,7 +123,10 @@ func advance(delta: float, feet: Vector3, movement: Vector3, bounds: Rect2, cent
 			near = distance
 			nearest = i
 		var prior: Vector3 = _previous[i] if i < _previous.size() else tip
-		if speed > 0.6 and offset.dot(heading) > -0.04 and toe_touches(prior, tip, centre):
+		# Never sweep from a previous spawn or a distant save position.
+		if prior.distance_squared_to(tip) > 0.64:
+			prior = tip
+		if speed > 0.22 and offset.dot(heading) > -0.04 and toe_touches(prior, tip, centre):
 			contact = true
 			nearest = i
 			break
@@ -124,10 +137,7 @@ func advance(delta: float, feet: Vector3, movement: Vector3, bounds: Rect2, cent
 		var aim := (heading + normal.normalized() * 0.25).normalized() if normal.length_squared() > 0.001 else heading
 		# A moving toe transfers enough speed for the ball to leave the shoe
 		# promptly, even when Chibi continues walking through the kick.
-		kick(aim, 1.8 + speed * 1.22)
-		swing_side = side
-		_impact_swing = minf(swing_angle, -0.40)
-		_follow = 0.0
+		strike(aim, 1.8 + speed * 1.22, side)
 	if _follow >= 0.0:
 		_follow += delta
 		var follow_angle := lerpf(_impact_swing, -0.68, smoothstep(0.0, 0.065, _follow))

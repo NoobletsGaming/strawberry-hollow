@@ -115,4 +115,4 @@ func transition(host,distance):
 	env.fog_light_color=env.fog_light_color.lerp(Color("#7ab9d5"),fringe*.51)
 	env.sky.sky_material.set_shader_parameter("clearing",1.-smoothstep(.03,.81,weight))
 	env.tonemap_exposure=lerpf(1.,inside.tonemap_exposure,weight)
-	env.adjustment_contrast=lerpf(1.048,inside.adjustment_contrast,weight)
+	env.adjustment_contrast=lerpf(1.022,inside.adjustment_contrast,weight)

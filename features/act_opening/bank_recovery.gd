@@ -220,6 +220,8 @@ func advance(delta: float) -> void:
 		return
 	var before := elapsed
 	elapsed = minf(RECOVERY_END, elapsed + delta)
+	if before < .84 and elapsed >= .84:
+		_trail.mark_sleeve()
 	ACTING.apply(_face, ACTING.bank(elapsed))
 	if elapsed < FALL_END:
 		phase = &"slip" if elapsed < 1.65 else &"catch" if elapsed < 2.85 \
@@ -267,22 +269,43 @@ func release_fall() -> void:
 	control_restored = true
 
 
+## Cubic Hermite interpolation with explicit velocities at the beats. The
+## skid gathers speed, brakes against the root, then launches into the roll.
+static func _motion_curve(t: float, keys: Array) -> float:
+	if t <= float(keys[0][0]): return float(keys[0][1])
+	for i in range(1, keys.size()):
+		var a: Array = keys[i - 1]
+		var b: Array = keys[i]
+		if t > float(b[0]): continue
+		var span := float(b[0]) - float(a[0])
+		var u := clampf((t - float(a[0])) / span, 0., 1.)
+		var u2 := u * u
+		var u3 := u2 * u
+		return (2.*u3 - 3.*u2 + 1.) * float(a[1]) + (u3 - 2.*u2 + u) * span * float(a[2]) \
+			+ (-2.*u3 + 3.*u2) * float(b[1]) + (u3 - u2) * span * float(b[2])
+	return float(keys[-1][1])
+
 ## The path is sampled in centimetres. Tilt is a backward rotation in radians.
 static func fall_sample(t: float) -> Dictionary:
-	var slide := smoothstep(0.08, 1.8, t)
+	var slide := _motion_curve(t, [[.08, 0., .25], [.34, .22, 1.35], \
+		[.82, .61, .72], [1.36, .90, .35], [1.8, 1., 0.]])
 	var pivot := smoothstep(1.8, 2.85, t)
 	var step := smoothstep(2.85, 3.43, t)
-	var tumble := smoothstep(3.52, 5.2, t)
+	var tumble := _motion_curve(t, [[3.52, 0., .20], [3.94, .28, .97], \
+		[4.48, .75, .52], [5.2, 1., 0.]])
+	var turn := _motion_curve(t, [[3.52, 0., .10], [3.89, .17, .84], \
+		[4.32, .63, 1.05], [4.79, .95, .30], [5.2, 1., 0.]])
 	var x := lerpf(-600.0, -136.0, slide)
 	x = lerpf(x, -120.0, pivot)
 	x = lerpf(x, -60.0, step)
 	x = lerpf(x, 3.0, tumble)
 	var tilt := 1.17 * smoothstep(0.02, 0.6, t) * (1.0 - pivot)
-	tilt += -0.12 * step * (1.0 - tumble)
-	tilt += (TAU + PI / 2.0) * tumble
+	tilt += -0.12 * step * (1.0 - turn)
+	tilt += (TAU + PI / 2.0) * turn
 	var scale_factor := lerpf(20.0, 1.0, smoothstep(3.55, 4.35, t))
+	var flight := clampf((t - 3.52) / (5.2 - 3.52), 0., 1.)
 	return {"x": x, "height": maxf(0.0, -x / 3.0),
-		"tilt": tilt, "scale": scale_factor}
+		"tilt": tilt, "scale": scale_factor, "arc": sin(PI * flight)}
 
 
 func _place_fall(t: float, delta: float) -> void:
@@ -301,13 +324,16 @@ func _place_fall(t: float, delta: float) -> void:
 	# backwards, leaving her leading foot on the ancient marking.
 	var brace := smoothstep(2.36,3.27,t)*(1.-smoothstep(3.749,4.57,t))
 	var strain := smoothstep(2.97,3.318,t)*(1.-smoothstep(3.58,3.89,t))
-	var rotation := Vector3(tilt-.193*strain, -PI / 2.0 - PI*brace, 0)
+	var bank := sin(PI * smoothstep(3.55, 5.2, t))
+	var rotation := Vector3(tilt-.193*strain, -PI / 2.0 - PI*brace + .11*bank, .27*bank)
 	var tumble_weight := smoothstep(3.52, 3.72, t)
 	at += _body_pivot_offset(rotation, scale_factor) * tumble_weight
 	# The top of the hairstyle travels a wider arc than the neck. Give
 	# her crown room to roll over the uneven soil before the soft landing.
 	var roll := smoothstep(3.97,4.225,t)*(1.-smoothstep(4.288,4.626,t))
-	at.y += .24*scale_factor*roll
+	# A small ballistic rise carries the hips over the lip. The extra crown
+	# clearance peaks only while she is upside down.
+	at.y += scale_factor * (.15 * float(s.arc) + .10 * roll)
 	_place(at, rotation, scale_factor, delta)
 	if not _rig:
 		return
@@ -410,6 +436,9 @@ func _place_recovery(t: float, delta: float) -> void:
 	var rise := smoothstep(9.9, 11.0, t)
 	var turn := smoothstep(6.9, 8.0, t)
 	var tilt := lerpf(PI / 2.0, 0.0, sit)
+	var impact_u := clampf((t - 5.2) / .16, 0., 1.)
+	var compression := (1. - pow(1. - impact_u, 3.)) * (1. - smoothstep(5.36, 5.83, t))
+	tilt += .115 * compression
 	tilt -= 0.32 * sin(PI * rise)
 	var at: Vector3 = _trail.mini_point(3, 0, 0.1)
 	var rotation := Vector3(tilt, -PI / 2.0 + PI * turn, 0)
@@ -418,6 +447,8 @@ func _place_recovery(t: float, delta: float) -> void:
 	_place(at, rotation, 1.0, delta)
 	var seated := sit * (1.0 - rise)
 	_blend_clip(SIT, seated, 0.0, true)
+	if _rig:
+		BankTumblePose.apply(_rig, t, 1.)
 	var shake := smoothstep(6.25, 6.45, t) * (1.0 - smoothstep(6.95, 7.15, t))
 	_turn_bone("head", Vector3.UP, sin((t - 6.25) * 27.0) * 0.65 * shake)
 	var look := smoothstep(7.0, 7.7, t) * (1.0 - smoothstep(7.8, 8.2, t))

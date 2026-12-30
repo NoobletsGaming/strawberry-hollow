@@ -16,6 +16,7 @@ const ROUTE := preload("res://levels/act_i/ride_route.gd")
 const Sound := preload("res://features/act_opening/ride_sound.gd")
 const CHIBI := preload("res://features/character/chibi_visual.tscn")
 const SeatedChibi := preload("res://features/act_opening/seated_chibi.gd")
+const CHIBI_FIT := preload("res://features/act_opening/ride_chibi_fit.gd")
 const MUM := preload("res://features/act_opening/family/mum.gd")
 const DAD := preload("res://features/act_opening/family/dad.gd")
 const MOTORCAR := preload("res://levels/act_i/sunlit_hollow/motorcar.gd")
@@ -146,7 +147,7 @@ func _build_cabin() -> void:
 		var a := TAU * i / 3.0
 		S.rod(rim, Vector3.ZERO, Vector3(cos(a), 0, sin(a)) * 0.155, 0.012, TRIM)
 	_rim = rim
-	# The curved rear cushion supports Chibi at her native scale.
+	# The curved rear cushion supports the travelling passenger.
 	# Her pelvis rests just above the rear cushion (top at 0.86 m).
 	# The feet tuck onto it instead of hanging in the front footwell.
 	_chibi = _make_chibi(Vector3(0.48, 0.59, 0.225) + CABIN_SHIFT, PI - 0.60)
@@ -160,8 +161,12 @@ func _make_chibi(pos: Vector3, yaw: float) -> Node3D:
 	_cab.add_child(actor)
 	actor.position = pos
 	actor.rotation.y = yaw
+	var fit := Node3D.new()
+	fit.name = "PassengerFit"
+	actor.add_child(fit)
+	CHIBI_FIT.apply(fit, 1.0)
 	var model := CHIBI.instantiate() as Node3D
-	actor.add_child(model)
+	fit.add_child(model)
 	var skeleton := model.find_children("*", "Skeleton3D", true, false)
 	var rig: Skeleton3D
 	if not skeleton.is_empty():

@@ -4,6 +4,7 @@ extends RefCounted
 
 const DOOR := preload("res://features/act_opening/story_car_door.gd")
 const SEATED := preload("res://features/act_opening/seated_chibi.gd")
+const CHIBI_FIT := preload("res://features/act_opening/ride_chibi_fit.gd")
 const ROUTE := preload("res://levels/act_i/ride_route.gd")
 const SEAT := Vector3(0.48, 0.59, 1.075)
 const OUT := Vector3(1.40, -0.023, 0.76)
@@ -13,6 +14,7 @@ var door := DOOR.new()
 var _seat := SEATED.new()
 var _rig: Skeleton3D
 var _veil: ColorRect
+var _fit_pivot: Node3D
 
 static func door_open(t: float) -> float:
 	return smoothstep(0.12, 1.18, t) * (1.0 - smoothstep(2.55, 3.08, t))
@@ -61,7 +63,12 @@ func sample(car: Node3D, t: float) -> Dictionary:
 		var walk_yaw := atan2(-ahead.x, -ahead.z)
 		yaw = lerp_angle(yaw, walk_yaw, smoothstep(2.22, 2.72, t))
 	var native := Basis(Vector3.UP, yaw + PI)
-	var grip: Vector3 = pos + native * Vector3(0.13, 0.68, 0.15)
+	# The hand target follows the seated visual around the cushion contact.
+	var fit_weight := 1.0 - smoothstep(1.82, 2.35, t)
+	var size := lerpf(1.0, CHIBI_FIT.SEATED_SCALE, fit_weight)
+	var grip_offset := Vector3(0.13, 0.68, 0.15)
+	var contact := Vector3.UP * CHIBI_FIT.CONTACT_ABOVE_ORIGIN
+	var grip: Vector3 = pos + native * (contact + (grip_offset - contact) * size)
 	var hand := smoothstep(1.18, 1.58, t) * (1.0 - smoothstep(2.32, 2.65, t))
 	return {"position": pos, "yaw": yaw, "seated": seated, "grip": grip, "hand": hand}
 
@@ -115,10 +122,13 @@ func _ensure_veil(opening: Node) -> void:
 func hide_cover() -> void:
 	if is_instance_valid(_veil):
 		_veil.hide()
+	CHIBI_FIT.apply(_fit_pivot, 0.0)
 
 func place(opening: Node, stage: Node3D, t: float) -> void:
 	var car := stage.get("car") as Node3D
 	var runner := opening.get("runner") as Node3D
+	_fit_pivot = runner.get_node_or_null("VisualPivot") as Node3D
+	CHIBI_FIT.apply(_fit_pivot, 1.0 - smoothstep(1.82, 2.35, t))
 	var child := sample(car, t)
 	var pos: Vector3 = child.position
 	var yaw: float = child.yaw

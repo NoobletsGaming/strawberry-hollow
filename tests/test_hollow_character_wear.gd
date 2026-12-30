@@ -28,7 +28,8 @@ func _run() -> void:
 	wear.set_dusty(true)
 	var changed := 0
 	var intact := true
-	var colored := false
+	var attached := false
+	var painted_surfaces := 0
 	var worn_meshes: Dictionary = {}
 	for part: MeshInstance3D in clean:
 		var original: Dictionary = clean[part]
@@ -53,14 +54,22 @@ func _run() -> void:
 				else:
 					for i in va.size():
 						if va[i].distance_to(vb[i]) > .00001: intact = false
-			var color: Variant = b[Mesh.ARRAY_COLOR]
-			if color is PackedColorArray:
-				for c: Color in color:
-					if c.r < .995 or c.g < .995 or c.b < .995: colored = true
-			var before: Material = original.active[surface]
+			if a[Mesh.ARRAY_COLOR] != b[Mesh.ARRAY_COLOR]: intact = false
+			var rest: Variant = b[Mesh.ARRAY_CUSTOM0]
 			var after := part.get_active_material(surface)
+			if rest is PackedFloat32Array and rest.size() > 0:
+				painted_surfaces += 1
+				var vertices: PackedVector3Array = b[Mesh.ARRAY_VERTEX]
+				if rest.size() != vertices.size() * 4: intact = false
+				var pass_material := after.next_pass as ShaderMaterial if after != null else null
+				if pass_material == null or pass_material.shader == null:
+					intact = false
+				else:
+					var kind: Variant = pass_material.get_shader_parameter("surface_kind")
+					attached = attached or (kind is int and kind >= 1 and kind <= 3)
+			var before: Material = original.active[surface]
 			if before != null and (after == null or before.resource_name != after.resource_name): intact = false
-	_check(changed >= 3 and colored, "Knees, shorts and footwear receive surface colour")
+	_check(changed >= 3 and painted_surfaces >= 3 and attached, "Skin, shorts and footwear have bind-space earth passes")
 	_check(intact, "Dust retains positions, skin weights, UVs, indices and material names")
 	_check(_is_clean(other), "A second character retains its shared clean resources")
 	wear.set_dusty(false)
@@ -72,6 +81,22 @@ func _run() -> void:
 	_check(reused, "Repeated wear uses the same cached meshes")
 	wear.setup(rig)
 	_check(_is_clean(clean), "Setting up again clears the previous wear")
+	wear.set_slipped(true)
+	var sleeve := false
+	var other_soil_off := true
+	for part: MeshInstance3D in clean:
+		if part.mesh == clean[part].mesh: continue
+		for surface in part.mesh.get_surface_count():
+			var mat := part.get_active_material(surface)
+			if mat == null or not mat.next_pass is ShaderMaterial: continue
+			var earth := mat.next_pass as ShaderMaterial
+			var kind: Variant = earth.get_shader_parameter("surface_kind")
+			var enabled: Variant = earth.get_shader_parameter("enabled")
+			if kind == 4: sleeve = sleeve or enabled == 1.0
+			elif kind in [1, 2, 3] and enabled != 0.0: other_soil_off = false
+	_check(sleeve and other_soil_off, "A slip marks the sleeve independently of trail dirt")
+	wear.set_slipped(false)
+	_check(_is_clean(clean), "Clearing the slip restores the original surfaces")
 	first.free()
 	second.free()
 	await process_frame

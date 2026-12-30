@@ -40,8 +40,8 @@ func build(opening: Node) -> void:
 	_env.fog_light_color = Color("#b0c7e4")
 	_env.tonemap_exposure = .9
 	_env.adjustment_enabled = true
-	_env.adjustment_contrast = 1.063
-	_env.adjustment_saturation = 1.13
+	_env.adjustment_contrast = 1.026
+	_env.adjustment_saturation = .934
 	_scene.environment = _env
 	_sun = opening.get_node("Sun")
 	for key in _warm:

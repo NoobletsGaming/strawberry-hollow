@@ -25,6 +25,7 @@ static func resume(opening: Node, record: Dictionary) -> void:
 	opening._brochure.reparent(opening, false)
 	paper.queue_free()
 	opening._start_bank()
+	opening.trail.mark_sleeve()
 	opening.bank.release_fall()
 	if is_instance_valid(opening.bank._fly):
 		opening.bank._fly.hide()

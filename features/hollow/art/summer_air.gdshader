@@ -24,9 +24,9 @@ void sky(){
 	float u=atan(ray.z,ray.x)*.1591549431+azimuth;
 	float t=asin(clamp(ray.y,-1.,1.));
 	float v=max(t,0.);
-	vec3 low=vec3(.96,.83,.98);
-	vec3 high=vec3(.054,.172,.697);
-	vec3 col=mix(low,vec3(.172,.404,.948),smoothstep(.0,.19,v));
+	vec3 low=vec3(.934,.832,.845);
+	vec3 high=vec3(.096,.255,.515);
+	vec3 col=mix(low,vec3(.232,.465,.745),smoothstep(.0,.19,v));
 	col=mix(col,high,smoothstep(.09,.64,v));
 	float late = max(0., dot(ray,normalize(vec3(-.46,.62,.65))));
 	col+=vec3(.43,.22,.082)*pow(late,6.);

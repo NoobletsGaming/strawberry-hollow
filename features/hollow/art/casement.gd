@@ -147,7 +147,7 @@ func observe(host:Node,seconds:float) -> void:
 			_daylight.fog_density=.00106
 			_daylight.fog_sky_affect=.095
 			_daylight.tonemap_exposure=.854
-			_daylight.adjustment_saturation=1.14
+			_daylight.adjustment_saturation=.945
 	# Leave character position, controls and the real window untouched.
 	host.runner.visible=false
 	cam.environment=_daylight

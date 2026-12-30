@@ -83,7 +83,7 @@ func approach_door(seconds: float) -> void:
 	env.ambient_light_energy = lerpf(base.ambient_light_energy,.63,u)
 	env.fog_density = lerpf(.13,.31,u)
 	env.fog_light_color = base.fog_light_color.lerp(Color("#b7d6e5"),u)
-	env.adjustment_contrast = lerpf(1.,1.048,u)
+	env.adjustment_contrast = lerpf(base.adjustment_contrast,1.022,u)
 	wood.margins.grade(env,.79*u)
 	porch_done = u >= 1.
 

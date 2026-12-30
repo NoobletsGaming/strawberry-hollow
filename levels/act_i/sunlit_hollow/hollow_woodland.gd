@@ -1585,8 +1585,8 @@ func golden():
 	env.fog_sun_scatter=.19
 	env.fog_sky_affect=.56
 	env.adjustment_enabled=true
-	env.adjustment_contrast=1.08
-	env.adjustment_saturation=1.006
+	env.adjustment_contrast=1.046
+	env.adjustment_saturation=.93
 	var curve=Gradient.new()
 	curve.offsets=PackedFloat32Array([0.,.14,.33,.54,.78,1.])
 	curve.colors=PackedColorArray([Color("#050c12"),Color("#152738"),Color("#455052"),Color("#928e88"),Color("#dbcfca"),Color("#fffbf2")])
