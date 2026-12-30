@@ -199,6 +199,25 @@ func _leg(side: String, phase: float, walk: float, sit: float, seat_forward: flo
 	_solve("thigh"+side, "shin"+side, "foot"+side, ankle,
 		Vector3(0.078 * _sign_for(side), 0, 1), level, 1.0)
 
+## Fit only the seated driver to the cabin. Anchor the pelvis to the cushion,
+## then put both soles back at their original floor contacts. The wheel and
+## gaze are solved after this, in world space. place() restores the native size
+## for the next pose, so standing and other scenes retain their original rig.
+func fit_car_seat(size: float, sole_lift := 0.0) -> void:
+	var hip := skeleton.to_global(_pose("hips").origin)
+	var ankles: Array[Vector3] = []
+	var levels: Array[Basis] = []
+	for side: String in SIDES:
+		var foot := _pose("foot" + side)
+		ankles.append(skeleton.to_global(foot.origin) + Vector3.UP * sole_lift)
+		levels.append(foot.basis.orthonormalized())
+	actor.scale = Vector3.ONE * clampf(size, 0.8, 1.0)
+	actor.global_position += hip - skeleton.to_global(_pose("hips").origin)
+	for i in SIDES.size():
+		var side: String = SIDES[i]
+		_solve("thigh" + side, "shin" + side, "foot" + side, skeleton.to_local(ankles[i]),
+			Vector3(0.078 * _sign_for(side), 0, 1), levels[i], 1.0)
+
 
 func rest_toe(side: String) -> Vector3:
 	return skeleton.to_global(_rest("foot"+side).origin + TOE_OFFSET)
@@ -265,9 +284,15 @@ func _grasp(side: String, target: Vector3, fingers: Vector3, thumb: Vector3, amo
 	_palm(side, target, axes * grip.basis.inverse(), amount)
 
 
-func reach(side: String, point: Vector3, amount: float) -> void:
+func reach(side: String, point: Vector3, amount: float, lean := 0.0) -> void:
 	if amount <= 0.0:
 		return
+	# An optional bend brings the shoulder closer without moving the feet.
+	# The scene supplies the weight only for the short helping gesture.
+	var bend := clampf(lean, 0.0, 1.0)
+	if bend > 0.0:
+		_turn("spine", Vector3.RIGHT, 0.21 * bend)
+		_turn("chest", Vector3.RIGHT, 0.06 * bend)
 	var target := skeleton.to_local(point)
 	var toward := target - _pose("upperarm"+side).origin
 	var fingers := toward.normalized().lerp(Vector3.BACK, 0.25)

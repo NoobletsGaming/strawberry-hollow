@@ -55,6 +55,8 @@ static func check(data: Dictionary) -> String:
 		return "Invalid tea memory"
 	if data.has("weaving") and (stage not in ["sleep_pending", "morning"] or not valid_weaving(data.weaving)):
 		return "Unrecognised woven seat"
+	if data.has("briar_nest") and (stage not in ["sleep_pending", "morning"] or not valid_briar_nest(data.briar_nest)):
+		return "Invalid conversation with Briar"
 	if data.has("reply") and not REPLY.valid(data,data.reply):
 		return "Invalid sealed letter"
 	for field in FLAGS:
@@ -158,6 +160,14 @@ static func can_remember(before: Dictionary, page: Dictionary, now: int) -> bool
 	if before.thought == 1 and page.thought == 2 and page.observed_minute <= before.observed_minute:
 		return false
 	return true
+
+
+## This is the last choice Chibi actually made, never an invitation or a
+## queue of visits. JSON may decode a saved integer as an integral float.
+static func valid_briar_nest(value: Variant) -> bool:
+	return value is Dictionary and value.size() == 2 \
+		and _whole(value.get("last_day")) and value.last_day >= 1 and value.last_day <= floori(1.e12 / DAY) \
+		and value.get("response") is String and value.response in ["roof", "listen"]
 
 
 ## A pattern number 0..23 combines a weave and a dye. Empty slots have no

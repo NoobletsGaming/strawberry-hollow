@@ -6,6 +6,7 @@ const YEAR := preload("res://features/hollow/immersion/year.gd")
 const WOVEN := preload("res://features/hollow/workshop/woven.gd")
 var cloth := -1
 var flower := ""
+var flower_day := -1
 var settled := false
 var maturity := -1.
 var independent := false
@@ -39,6 +40,7 @@ func today(year: YEAR, thriving: bool, weaving: Dictionary, kept: Array) -> void
 			cloth = int(code)
 			break
 	flower = ""
+	flower_day = -1
 	for page in kept:
 		if not page is Dictionary or page.get("id") != "glen_kept_flower":
 			continue
@@ -46,6 +48,7 @@ func today(year: YEAR, thriving: bool, weaving: Dictionary, kept: Array) -> void
 		if typeof(found) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(found)) \
 				and found>=0 and found<year.absolute and found==int(found) and B.valid(page.get("code")):
 			flower = page.code
+			flower_day = int(found)
 		break
 	settled = thriving or not flower.is_empty()
 	maturity = -1.

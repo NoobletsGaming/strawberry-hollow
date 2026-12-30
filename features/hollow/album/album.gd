@@ -10,6 +10,7 @@ var opening: Node
 var trip: SaveParticipant
 var slots := SLOTS.new()
 var enabled := false
+var recovery_only := false
 var problem := ""
 var notes := {"tracked":"", "memories":[], "map":{}, "seen":{}}
 var photo := ""
@@ -40,11 +41,21 @@ func prepare(s: Node) -> bool:
 	return true
 
 func mount() -> bool:
+	recovery_only = false
 	if not trip._owns_slot() or not trip.scope().register(self) or not trip._safe(self):
 		var service := WorldSaveService.of(opening.world_session)
 		if service != null:
 			service.set_writes_enabled(false)
 		problem = "This album couldn't be read safely."
+		return false
+	# Keep the level and all its automatic writes closed if a detached
+	# record would quietly reset discoveries the player already made.
+	if not slots.garden_available(_snapshot):
+		var service := WorldSaveService.of(opening.world_session)
+		if service != null:
+			service.set_writes_enabled(false)
+			recovery_only = true
+		problem = "The garden and the album don't match."
 		return false
 	enabled = true
 	_hub = opening.get_node("/root/SaveHub")
@@ -55,7 +66,19 @@ func detach() -> void:
 	if is_instance_valid(_hub) and _hub.moment.is_connected(_on_moment):
 		_hub.moment.disconnect(_on_moment)
 	enabled = false
+	recovery_only = false
 	slots.detach()
+
+## The only permitted write in this state is an explicitly chosen,
+## independently checked whole page. Normal capture and store stay off.
+func can_restore() -> bool:
+	if not recovery_only or enabled or not is_instance_valid(opening) or not opening.is_inside_tree() \
+			or not opening._read_problem or opening._leaving or not trip.enabled:
+		return false
+	var session: WorldSession = opening.world_session
+	return is_instance_valid(session) and session == trip._session and session.is_running() \
+		and session.role == WorldSession.Role.LOCAL and scope() != null and scope() == trip.scope() \
+		and not scope().is_closed() and not scope().authority and trip._selected() and trip._bound()
 
 func owns() -> bool:
 	return enabled and scope() != null and is_instance_valid(opening) and opening.is_inside_tree() \
@@ -179,6 +202,12 @@ func _capture(manual: bool, final: bool) -> bool:
 	var next := {"chibi_id":trip._chibi,"home_adventure_id":trip._home,
 		"place":place, "photo":photo,"notes":notes.duplicate(true),
 		"preview":preview,"minute":trip._clock.world_minutes, "display_minute":_display_minute()}
+	if "glen_kept_rain_garden" in notes.memories:
+		var route = opening.hollow.route
+		if is_instance_valid(route) and is_instance_valid(route.day.glen):
+			var pair := SLOTS.rain_pair(route.day.glen.record.state)
+			if not pair.is_empty():
+				next.rain_pair = pair
 	var previous := _snapshot
 	_snapshot = next
 	if not save_now():
@@ -239,6 +268,9 @@ func _check(data: Dictionary) -> String:
 		return "Incomplete page"
 	for id in entry.memories:
 		if not _name(id): return "Unknown memory"
+	if data.has("rain_pair") and ("glen_kept_rain_garden" not in entry.memories \
+			or not SLOTS.valid_pair(data.rain_pair,data.minute)):
+		return "The two petal prints are incomplete"
 	for id in entry.map:
 		# JSON restores whole numbers as floats. Array.has is type-strict.
 		var depth: Variant=entry.map[id]

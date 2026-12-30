@@ -341,13 +341,21 @@ func _ready() -> void:
 		# Do not turn an unreadable or newer record into a new adventure.
 		_change_phase(&"shelved")
 		sequence_camera.make_current()
-		_caption.text = "This journey couldn't be opened safely.\nReturn to the Atlas to try again."
-		_caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		_caption.offset_left = -319.0
-		_caption.offset_right = 319.0
-		_caption.offset_top = -42.0
-		_caption.offset_bottom = 48.0
-		_caption.show()
+		if album.can_restore():
+			_caption.hide()
+			_overlay.get_node("ReturnToAtlas").hide()
+			var return_book := preload("res://features/hollow/book/garden_return.gd").new()
+			_overlay.add_child(return_book)
+			return_book.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			return_book.setup(self)
+		else:
+			_caption.text = "This journey couldn't be opened safely.\nReturn to the Atlas to try again."
+			_caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+			_caption.offset_left = -319.0
+			_caption.offset_right = 319.0
+			_caption.offset_top = -42.0
+			_caption.offset_bottom = 48.0
+			_caption.show()
 	elif album.enabled:
 		album.reopen(self,record)
 	else:

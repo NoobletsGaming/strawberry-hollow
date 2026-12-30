@@ -4,26 +4,30 @@ extends Node3D
 
 const SURFACE := preload("res://features/hollow/immersion/lantern/leafbed.gdshader")
 const HUB := Vector3(-0.005, 0.455, 0.055)
-const ROWS := 18
-const COLS := 14
+const ROWS := 17
+const COLS := 16
 const STEM_DARK := Color("516f2c")
 const STEM_LIGHT := Color("89a842")
 const LEAF_DARK := Color("407022")
 const LEAF_MID := Color("678f2e")
 const LEAF_LIGHT := Color("a9c244")
 const UNDER := Color("557a26")
-const VEIN := Color("a2b653")
 # Tangent plane at the centre of the low heart's resting area. The broad
 # interior relaxes towards this plane while the lip keeps its full turn.
 const LANDING_POINT := Vector3(-0.01163046, 0.46276741, -0.13444169)
 const LANDING_SLOPE := Vector2(0.02639268, 0.05935812)
+# Grow the first leaflet between its stationary midrib and its rolled
+# edge. Even at the end of a turn the firefly stands on the flat part.
+const TOE_ROOM := 0.036
+const TURN := 0.704
 
-# Axis, length, half-width, rise, arch, fold, roll and tip curl. The lower
-# forward heart is broad enough to carry the visitor along its rear midrib.
+# Axis, length, half-width, rise, bow, fold, roll and curl. The lower
+# heart forms a shelf. The other two open towards the canopy, leaving
+# space between the leaves beyond their common stalk.
 const LEAVES := [
-	[Vector3(-0.035, 0, -1), 0.39, 0.165, -0.020, 0.025, 0.020, 0.004, 0.015],
-	[Vector3(-0.98, 0, 0.20), 0.442, 0.181, 0.145, 0.035, 0.037, -0.019, 0.017],
-	[Vector3(0.98, 0, 0.20), 0.433, 0.185, 0.192, 0.041, 0.038, 0.016, -0.012],
+	[Vector3(-0.035, 0, -1), 0.39, 0.165, 0.0, 0.0, 0.0, 0.0, 0.0],
+	[Vector3(-0.93, 0, 0.39), 0.442, 0.194, 0.168, 0.039, 0.038, -0.017, 0.013],
+	[Vector3(0.93, 0, 0.37), 0.433, 0.196, 0.206, 0.029, 0.035, 0.014, -0.006],
 ]
 
 static var _shared: ArrayMesh
@@ -33,6 +37,7 @@ static var _contacts := PackedVector3Array()
 var _wet := -.1
 var _light := -.1
 var _daylight := -.1
+var _rime := .0
 var _leaves: MeshInstance3D
 var _material: ShaderMaterial
 var _sway := Transform3D.IDENTITY
@@ -110,7 +115,11 @@ func sway(seconds: float, breeze: float) -> void:
 	_leaves.transform = _sway
 
 
-func light_at(wet:float, visitor:Vector3, glow:float, sky:float=1.) -> void:
+func light_at(wet:float, visitor:Vector3, glow:float, sky:float=1., frost:float=.0) -> void:
+	var edge := clampf(frost,.0,1.) if is_finite(frost) else .0
+	if absf(edge-_rime)>.002 or (edge==.0 and _rime!=.0):
+		_rime=edge
+		_material.set_shader_parameter(&"edge_frost",edge)
 	var daylight := clampf(sky,0.,1.) if is_finite(sky) else 0.
 	if absf(daylight-_daylight)>.003:
 		_daylight=daylight
@@ -166,30 +175,50 @@ func _side(i: int) -> Vector3:
 	var axis := _axis(i)
 	return Vector3(-axis.z, 0.0, axis.x)
 
-## t follows the midrib and u runs from one lip to the other. The last row
-## dips at its centre to form the notch between the two rounded heart lobes.
+# Hermite shoulder and a swept tip. At either far corner the tangent
+# along the outside matches the turn into the lobe. Both petioles stay
+# slender at the junction so they do not cut across the next heart.
+func _width(i: int, t: float) -> float:
+	if t < 0.61:
+		var d := t / 0.61
+		var slope := 2.28 if i == 0 else 1.62
+		return 0.018 + 0.982*d*d*(3.0-2.0*d) + slope*d*(1.0-d)*(1.0-d)
+	return 1.0 - 0.18*pow((t-0.61)/0.39, 2.35)
+
+
 func _top(i: int, t: float, u: float) -> Vector3:
 	var s := clampf(t, 0.0, 1.0)
 	var spec: Array = LEAVES[i]
-	var width := maxf(0.018, pow(maxf(0.0, sin(PI*pow(s, 0.78)*0.82)), 0.65))
-	var tip := pow(s, 5.0)
-	var notch := 0.14*tip*exp(-u*u*7.0) + 0.055*tip*pow(absf(u), 4.0)
-	var p := HUB + _axis(i)*(float(spec[1])*(s - notch))
-	p += _side(i)*(u*float(spec[2])*width)
-	var bell := sin(PI*s)
-	p.y += float(spec[3])*s + float(spec[4])*bell
-	p.y += (float(spec[5])*(u*u - 0.35) + float(spec[6])*u)*bell
-	p.y -= float(spec[7])*pow(s, 5.0)
+	var along := s - smoothstep(0.56, 1.0, s)*(0.106*exp(-8.9*u*u) + 0.145*pow(absf(u), 4.5))
+	var lateral := u*_width(i, s)
+	var p := HUB + _axis(i)*(float(spec[1])*along) + _side(i)*(lateral*float(spec[2]))
 	if i == 0:
-		# The low heart lies flatter under a resting visitor. Without this gentle
-		# relaxation, its curved interior puts opposite soles on different levels
-		# as the visitor turns. The stem, outer lobes and curled edge stay intact.
-		var plane := LANDING_POINT.y + LANDING_SLOPE.x*(p.x - LANDING_POINT.x) \
-			+ LANDING_SLOPE.y*(p.z - LANDING_POINT.z)
-		var settle := 0.97*smoothstep(0.04, 0.13, s)*(1.0 - smoothstep(0.85, 0.97, s)) \
-			* (1.0 - smoothstep(0.86, 0.995, absf(u)))
-		p.y = lerpf(p.y, plane, settle)
+		# Keep a landing plane through the first two thirds. The outer
+		# blade turns through a real arc, exposing the underside on one
+		# side while the far lobe still drains toward the droplet.
+		var radius := 0.057 + 0.073*smoothstep(-0.68, 0.64, lateral)
+		var shelf := TOE_ROOM*smoothstep(0.495, TURN, along)
+		var arc := maxf(0.0, along-TURN)*float(spec[1])
+		var angle := arc/radius
+		p += _axis(i)*(shelf + radius*sin(angle) - arc)
+		var plane := LANDING_POINT.y + LANDING_SLOPE.x*(p.x-LANDING_POINT.x) \
+				+ LANDING_SLOPE.y*(p.z-LANDING_POINT.z)
+		var lift := smoothstep(0.79, 1.02, absf(lateral))
+		var overhang := radius*(1.0-cos(angle))
+		p.y = lerpf(HUB.y,plane,smoothstep(0.0,0.13,s)) + 0.013*lift - overhang
+	else:
+		p.y += float(spec[3])*along + float(spec[4])*sin(PI*along)
+		p.y += float(spec[5])*lateral*lateral*(1.18-0.68*along) + float(spec[6])*lateral
+		p.y -= float(spec[7])*pow(maxf(0.0, along), 4.0)
+		# Two different folds across the rising leaves. Follow the
+		# midrib so a point of light can travel the length of the bend.
+		# The crown rolls back to the ordinary blade before the last
+		# shoulder. Otherwise its lower skin crosses itself at both tips.
+		var basin := sin(PI*s)*smoothstep(0.0,0.3,s)*(1.0-smoothstep(0.60,1.0,s))
+		p.y -= (0.009 if i==1 else 0.012)*basin*exp(-3.4*lateral*lateral)
+		p.y += 0.009*basin*smoothstep(0.65,1.04,absf(lateral))
 	return p
+
 
 func _normal(i: int, t: float, u: float) -> Vector3:
 	var across := _top(i, t, u + 0.001) - _top(i, t, u - 0.001)
@@ -197,7 +226,7 @@ func _normal(i: int, t: float, u: float) -> Vector3:
 	return across.cross(along).normalized()
 
 func _thickness(t: float, u: float) -> float:
-	return (0.019 + 0.013*sin(PI*clampf(t, 0.0, 1.0)))*(1.0 - 0.25*minf(1.0, u*u))
+	return (0.023 + 0.022*pow(maxf(0.,sin(PI*clampf(t, 0.0, 1.0))),.85))*(1.0 - 0.18*minf(1.0, u*u))
 
 func _under(i: int, t: float, u: float) -> Vector3:
 	return _top(i, t, u) - _normal(i, t, u)*_thickness(t, u)
@@ -213,11 +242,6 @@ func _build() -> ArrayMesh:
 	_stem(form)
 	for i in 3:
 		_leaf(form, i)
-		_vein(form, i, 0.04, 0.91, 0.0, 12, 0.030)
-		for branch in 6:
-			var start := 0.18 + 0.18*floori(float(branch)/2.0)
-			var side := -1.0 if branch % 2 == 0 else 1.0
-			_vein(form, i, start, minf(0.94, start + 0.31), side*0.87, 5, 0.014)
 	return form.mesh()
 
 func _stem(form: CloverBlades) -> void:
@@ -230,7 +254,7 @@ func _stem(form: CloverBlades) -> void:
 		var tangent := (_stem_at(minf(1.0, t + 0.001)) - _stem_at(maxf(0.0, t - 0.001))).normalized()
 		var u := tangent.cross(Vector3.BACK).normalized()
 		var v := tangent.cross(u).normalized()
-		var radius := lerpf(0.028, 0.013, t)
+		var radius := lerpf(0.028, 0.013, t) - 0.005*smoothstep(0.82, 1.0, t)
 		for col in SIDES + 1:
 			var a := TAU*float(col)/SIDES
 			var n := u*cos(a) + v*sin(a)
@@ -241,9 +265,10 @@ func _stem(form: CloverBlades) -> void:
 func _stem_at(t: float) -> Vector3:
 	var s := 1.0 - t
 	return Vector3(-0.23, -0.055, 0.14)*s*s*s + Vector3(-0.23, 0.17, 0.16)*3.0*s*s*t \
-		+ Vector3(-0.12, 0.44, 0.10)*3.0*s*t*t + HUB*t*t*t
+		+ Vector3(-0.12, 0.427, 0.10)*3.0*s*t*t + (HUB + Vector3.DOWN*0.014)*t*t*t
 
 func _leaf(form: CloverBlades, i: int) -> void:
+	var start := form.points.size()
 	for underside in 2:
 		var first := form.points.size()
 		for row in ROWS + 1:
@@ -257,51 +282,42 @@ func _leaf(form: CloverBlades, i: int) -> void:
 					n = -n
 				form.vertex(p, n, _leaf_colour(i, t, u, underside == 1), Vector2(t,u))
 		form.grid(first, ROWS, COLS)
-	# A three-segment round lip joins the two faces around the entire heart.
-	var edge := PackedVector2Array()
+	# Reuse the true top and bottom vertices, even around the inward fold.
+	# Computing a second outline from rounded UVs can leave thin cracks.
+	const STRIDE := COLS+1
+	const SKIN := STRIDE*(ROWS+1)
+	var edge := PackedInt32Array()
 	for row in ROWS:
-		edge.append(Vector2(float(row)/ROWS, -1.0))
+		edge.append(start+row*STRIDE)
 	for col in COLS:
-		edge.append(Vector2(1.0, 2.0*float(col)/COLS - 1.0))
+		edge.append(start+ROWS*STRIDE+col)
 	for row in ROWS:
-		edge.append(Vector2(1.0 - float(row)/ROWS, 1.0))
+		edge.append(start+(ROWS-row)*STRIDE+COLS)
 	for col in COLS:
-		edge.append(Vector2(0.0, 1.0 - 2.0*float(col)/COLS))
-	var first := form.points.size()
-	for j in edge.size() + 1:
-		var at := j % edge.size()
-		var uv := edge[at]
-		var prev := edge[posmod(at - 1, edge.size())]
-		var next := edge[(at + 1) % edge.size()]
-		var n := _normal(i, uv.x, uv.y)
-		var tangent := (_top(i, next.x, next.y) - _top(i, prev.x, prev.y)).normalized()
+		edge.append(start+COLS-col)
+	var rim := PackedInt32Array()
+	for j in edge.size():
+		var at := edge[j]
+		var prev := edge[posmod(j-1,edge.size())]
+		var next := edge[(j+1)%edge.size()]
+		var n := form.normals[at]
+		var tangent := (form.points[next]-form.points[prev]).normalized()
 		var out := n.cross(tangent).normalized()
-		var top := _top(i, uv.x, uv.y)
-		var bottom := _under(i, uv.x, uv.y)
-		var thick := _thickness(uv.x, uv.y)
-		for ring in 4:
+		var top := form.points[at]
+		var bottom := form.points[at+SKIN]
+		var bulge := top.distance_to(bottom)*0.46
+		rim.append(at)
+		for ring in [1,2]:
 			var f := float(ring)/3.0
-			var p := top.lerp(bottom, f) + out*(thick*0.46*sin(PI*f))
+			var p := top.lerp(bottom, f) + out*(bulge*sin(PI*f))
 			var axis := (n*cos(PI*f) + out*sin(PI*f)).normalized()
-			var c := _leaf_colour(i, uv.x, uv.y, false).lerp(UNDER, f*0.75)
-			form.vertex(p, axis, c, uv)
-	form.grid(first, edge.size(), 3)
-
-## Narrow raised veins taper into the surface. They follow the actual folded
-## leaf, including the curve of each lobe, rather than crossing above it.
-func _vein(form: CloverBlades, i: int, start: float, finish: float, side: float, steps: int, width: float) -> void:
-	var first := form.points.size()
-	for row in steps + 1:
-		var f := float(row)/steps
-		var t := lerpf(start, finish, f)
-		var u := side*pow(f, 0.83)
-		var taper := maxf(0.08, 1.0 - f)*width
-		for col in 3:
-			var cross := float(col - 1)
-			var v := u + cross*taper
-			var n := _normal(i, t, v)
-			var p := _top(i, t, v) + n*(0.00035 + (1.0 - absf(cross))*0.0018*(1.0 - f))
-			var axis := (n + _side(i)*cross*0.26).normalized()
-			var c := _leaf_colour(i, t, v, false).lerp(VEIN, (1.0 - absf(cross)*0.45)*0.48)
-			form.vertex(p, axis, c, Vector2(t,v))
-	form.grid(first, steps, 2)
+			var c := form.colours[at].lerp(form.colours[at+SKIN], f)
+			rim.append(form.points.size())
+			form.vertex(p, axis, c, form.veins[at])
+		rim.append(at+SKIN)
+	for j in edge.size():
+		var a := j*4
+		var b := ((j+1)%edge.size())*4
+		for s in 3:
+			form.triangle(rim[a+s], rim[b+s], rim[a+s+1])
+			form.triangle(rim[a+s+1], rim[b+s], rim[b+s+1])

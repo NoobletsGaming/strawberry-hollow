@@ -106,6 +106,14 @@ static func at_home(d: Dictionary, n: int) -> Array:
 		O.add(items,"sew_pocket","Add a pocket","The satchel will hold another pinch of moss and curl of bark.",n)
 	if M.worn(d):
 		O.add(items,"satchel","My satchel",missing(d) if h.since < 0 else "I wonder what’s in here.",n)
+	if same and h.built == M.STAGES and M.WREN.hands_free(d):
+		var perch := M.WREN.perch(h)
+		var hint := "A curl of bark and a pinch of moss. I could make a little bird."
+		if perch == "packed":
+			hint = "I wonder where I should put my little wren."
+		elif perch != "":
+			hint = "I can move my wren or tuck it away."
+		O.add(items,"wren","Bark Wren",hint,n)
 	if items.is_empty():
 		O.add(items,"draft","Try this spot","I can see the whole garden from here.",n)
 	return items

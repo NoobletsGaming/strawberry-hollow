@@ -69,6 +69,16 @@ func change_stance(verb: String) -> void:
 			var board := _owner.desk as Node3D
 			spot = board.transform*Vector3(float(side)*.307,-board.position.y,.004)
 			aim = -float(side)*board.basis.x
+		"tend_sill":
+			var bed: Vector3 = _owner.margins.anchor(0 if side<0 else 1)
+			spot = Vector3(bed.x+.118*side,.0,bed.z-(.184 if side<0 else .113))
+			aim = Vector3(0.0,0.0,1.0)
+		"maple_peek":
+			var hollow: Vector3 = _owner.nook.position
+			var step := Vector2(96.,-38.514)
+			var feet_here: float = _owner.nook.MAP.turf_height(step)-_owner.M.ORIGIN.y
+			spot = Vector3(hollow.x,feet_here,hollow.z-.564)
+			aim = Vector3.BACK
 		"play_splash":
 			spot = Vector3(-2.23,0,-5.87)
 			aim = Vector3.RIGHT
@@ -78,7 +88,7 @@ func change_stance(verb: String) -> void:
 	seat.y += _from.origin.y - host.glen.to_global(host.glen.route.traversal.local_feet).y
 	_feet = Transform3D(goal,seat)
 	_approach = clampf(_from.origin.distance_to(_feet.origin)/1.6,.43,.86)
-	if verb=="fold_skiff":
+	if verb in ["fold_skiff","tend_sill"]:
 		# A close cut to the other side of the folding mat. The hands
 		# approach across the edge in the first quarter second.
 		_from = _feet
@@ -92,7 +102,17 @@ func arrive() -> float:
 func move(delta: float) -> void:
 	_t += delta
 	var walk := smoothstep(.0,_approach,_t)
-	_pivot.global_transform = _from.interpolate_with(_feet,walk)
+	var stance := _from.interpolate_with(_feet,walk)
+	if _mode=="maple_peek":
+		# Coming up from the far side, walk in an arc beside the leaf
+		# instead of stepping over the animal on the way to the grip.
+		var start := _owner.to_local(_from.origin)
+		var centre: Vector3 = _owner.nook.position
+		var around := smoothstep(-.38,.21,start.z-centre.z)
+		var toward := 1. if start.x>=centre.x else -1.
+		var bend := maxf(.0,.69-absf(start.x-centre.x)*.54)*sin(PI*walk)*around
+		stance.origin += _owner.global_basis.x.normalized()*(bend*toward)
+	_pivot.global_transform = stance
 	_owner.glen.opening.adaptive_actor.stage_walk(1.18*sin(PI*walk),delta)
 
 func solve(gaze: Vector3,targets: Array[Vector3],amount: Vector2,squat: float,bow: float,lean := 0.0) -> void:
@@ -116,6 +136,38 @@ func stem(strength: float,effort: float) -> void:
 	_normals = [Vector3.RIGHT,Vector3.LEFT]
 	var gaze: Vector3 = grip.origin.lerp(_owner.leaf.tip(),effort*.56)
 	solve(gaze,[right,left],Vector2.ONE*strength,.06*effort,.145*strength+.207*effort,.015*effort)
+
+## Kneel by the little verge. One hand steadies a stalk from behind
+## while the other settles a seed, or brushes across an open crown.
+func tend(at: Vector3,stem: Vector3,effort: float,stroke: float) -> void:
+	var reach := clampf(effort,.0,1.0)
+	var hand := stem.lerp(at+Vector3(0,.19,-.12),1.0-reach)
+	hand += Vector3(float(_side)*stroke*.010,.005,.0)
+	var rest := at+Vector3(-.132*_side,.127,-.119)
+	var amount := Vector2(.72,lerpf(.58,1.0,reach)) if _side<0 else Vector2(lerpf(.58,1.0,reach),.72)
+	var points: Array[Vector3] = [rest,hand]
+	if _side>0:
+		points.reverse()
+	_fingers = [Vector3(.06,-.75,1),Vector3(-.06,-.75,1)]
+	_normals = [Vector3.DOWN,Vector3.DOWN]
+	solve(stem,points,amount,.96+.39*reach,.26+.325*reach,-.076*_side*reach)
+
+func maple(gaze: Vector3,targets: Array[Vector3],amount: Vector2,low: float,
+		pages: bool,offering: float,side: int) -> void:
+	# The leaf follows an arc. Turn the wrist with the rising stalk
+	# instead of pointing down as it passes shoulder height.
+	var bow := .28+.275*low+.055*offering
+	var reach := .995+(.39 if pages else .69)*low
+	var lean := (-.07 if side==0 else .07)*low
+	var shoulder: float = targets[1-side].y-_owner.nook.position.y
+	var pitch := smoothstep(.14,.5,shoulder)
+	var fingertip := lerpf(-1.55,.32,pitch)
+	_fingers = [Vector3(-.48,fingertip,1.),Vector3(.48,fingertip,1.)]
+	_normals = [Vector3.DOWN,Vector3.DOWN]
+	if pages:
+		_fingers = [Vector3(.19,-.51,1.),Vector3(-.19,-.51,1.)]
+		_normals = [Vector3.UP,Vector3.UP]
+	solve(gaze,targets,amount,reach,bow,lean)
 
 func stone(grip: Vector3,amount: float,pressing: bool) -> void:
 	var use_left := _side < 0
@@ -142,8 +194,12 @@ func _process_modification_with_delta(delta: float) -> void:
 	var dir := rig.to_local(_gaze)-rig.get_bone_global_pose(head).origin-Vector3.UP*.125
 	var yaw := clampf(atan2(dir.x,dir.z),-1.02,1.02)*weight
 	var pitch := clampf(atan2(-dir.y,Vector2(dir.x,dir.z).length()),-.50,.57)*weight
-	if _mode=="fold_skiff":
+	if _mode in ["fold_skiff","tend_sill","maple_peek"]:
 		pitch = minf(pitch,.227)
+	if _mode in ["tend_sill","maple_peek"]:
+		# A flower or leaf is almost under her chin. Let her eyes follow the
+		# petals without twisting her head round as a shoot bends.
+		yaw = clampf(yaw,-.40,.47)
 	var bow := _bow+.018*sin(_t*3.4)*weight
 	meeting._turn(rig,"spine_01",Vector3.RIGHT,bow*.65)
 	meeting._turn(rig,"spine_02",Vector3.RIGHT,bow*.35)
@@ -167,6 +223,8 @@ func _process_modification_with_delta(delta: float) -> void:
 			_contacts[index] = _owner.to_local(rig.to_global(actual))
 			var shoulder := rig.get_bone_global_pose(rig.find_bone("upperarm"+side)).origin
 			_shoulders[index] = _owner.to_local(rig.to_global(shoulder))
+	if _mode=="tend_sill":
+		_owner.play.margin.show_hand(_contacts[1 if _side<0 else 0])
 	if is_instance_valid(_face) and _face.has_method("set_control"):
 		_face.set_control("BrowUpL",.3*weight)
 		_face.set_control("Happy",(.24+clampf(_bow,.0,.36))*weight)

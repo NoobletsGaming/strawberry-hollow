@@ -4,10 +4,58 @@ extends RefCounted
 
 const S := preload("res://features/act_opening/ride_shapes.gd")
 static var _cached: ArrayMesh
+static var _bench: ArrayMesh
+
+## Rounded leather skirt tucked under the welt. The footwell is open, so
+## the support behind the heels needs to reach the carpet in both shots.
+static func _seat_base() -> ArrayMesh:
+	if _bench:
+		return _bench
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Height, half width, depth from the centre, and facing angle.
+	var sections := [
+		Vector4(.215, .55, .127, -.15), Vector4(.34, .56, .14, -.12),
+		Vector4(.582, .59, .163, -.13), Vector4(.67, .602, .179, -.20),
+		Vector4(.682, .607, .184, -.48), Vector4(.687, .611, .188, -.36),
+		Vector4(.692, .611, .188, .38), Vector4(.695, .609, .186, .33),
+		Vector4(.715, .609, .186, -.12), Vector4(.772, .617, .199, -.12)]
+	var tones := ["2e2423", "45342c", "5b3e2e", "654331", "4b3226",
+		"896044", "96694a", "583c31", "503326", "342321"]
+	const SIDES := 24
+	const R := .053
+	for i in sections.size():
+		var s: Vector4 = sections[i]
+		var shade := Color(tones[i])
+		for j in SIDES:
+			var corner := floori(j / 6.0)
+			var a := (corner + float(j % 6) * .2) * PI * .5
+			var x := (s.y - R) * (1. if corner in [0, 3] else -1.)
+			var z := (s.z - R) * (1. if corner < 2 else -1.)
+			st.set_color(shade)
+			st.set_normal(Vector3(cos(a), s.w, sin(a)).normalized())
+			st.add_vertex(Vector3(x + R*cos(a), s.x, 1.082 + z + R*sin(a)))
+			if i == 0: continue
+			var left := (i-1)*SIDES+j
+			var right := (i-1)*SIDES+(j+1)%SIDES
+			for at in [left, right, left+SIDES, right, right+SIDES, left+SIDES]:
+				st.add_index(at)
+	var leather := StandardMaterial3D.new()
+	leather.vertex_color_use_as_albedo = true
+	leather.vertex_color_is_srgb = true
+	leather.roughness = .87
+	leather.metallic_specular = .22
+	st.set_material(leather)
+	_bench = st.commit()
+	return _bench
 
 ## The bench's welt, rounded ends and slight compression belong to both the
 ## moving car and the parked handoff.
 static func dress_seat(host: Node3D, soft_contact := false) -> void:
+	var base := MeshInstance3D.new()
+	base.name = "CushionBase"
+	base.mesh = _seat_base()
+	host.add_child(base)
 	S.rod(host, Vector3(-0.64, 0.785, 0.862), Vector3(0.64, 0.785, 0.862),
 		0.009, Color("#a7754b"))
 	for x: float in [-0.18, 0.18]:

@@ -196,7 +196,8 @@ func _pose(dt:float,eyes:Vector3,here:int,friendly:bool,shy:bool) -> void:
 			else:
 				_glints[i]=Vector3.INF
 		# Keep the light and the insect in the same animation frame.
-		leaf.light_at(wet,_glints[i],motion.light,dusk.sky)
+		# The western clover is nearest the shade of the twig.
+		leaf.light_at(wet,_glints[i],motion.light,dusk.sky,dusk.rime*(1.-.115*i))
 		if show_drops or _visible_water:
 			var swell:=_now-_touch if i==_beaded else -1.
 			beads[i].pose(_now,leaf.drops(),wet,dusk.sky,_glints[i],motion.light,swell)

@@ -79,6 +79,20 @@ func _run() -> void:
 	root.add_child(ride)
 	var rig := ride._chibi.get_meta("rig") as Skeleton3D
 	_check(rig != null, "The passenger uses the native rig")
+	var base := ride._cab.get_node_or_null("CushionBase") as MeshInstance3D
+	_check(base != null and base.mesh != null, "Rear bench has an upholstered footwell support")
+	if base and base.mesh:
+		var bounds := base.transform * base.mesh.get_aabb()
+		_check(bounds.position.y <= .2175 and bounds.position.y > .2 and bounds.end.y > .76
+				and bounds.end.y < .82, "Seat skirt meets the carpet and tucks under the welt")
+		_check(bounds.position.x > -.67 and bounds.end.x < .67 and bounds.position.z > .86
+				and bounds.end.z < 1.34, "Both corners stay within the door sills")
+		var faces := base.mesh.get_faces()
+		var outwards := faces.size() > 0
+		for v in range(0,faces.size(),3):
+			var normal := (faces[v+2]-faces[v]).cross(faces[v+1]-faces[v])
+			outwards = outwards and normal.dot(Vector3(faces[v].x,0,faces[v].z-1.082))>0.
+		_check(outwards, "No inverted or degenerate skirt triangles")
 	if rig:
 		for time: float in [0.0, 3.0]:
 			ride.advance(time - ride.elapsed)
@@ -88,7 +102,7 @@ func _run() -> void:
 			for side: String in ["_l", "_r"]:
 				var point: Vector3 = soles[side]
 				print("CABIN SOCK t=", time, " ", side, " at ", point)
-				_check(point.is_finite() and absf(point.y - FINISH.SEAT_TOP) < 0.07 \
+				_check(point.is_finite() and absf(point.y - FINISH.SEAT_TOP) < 0.003 \
 					and point.z >= 0.78 and point.z <= 1.35,
 					"The " + side + " native sock rests on the cushion")
 			_check(ride._seat_contacts.size() == 3, "The cushion and both socks have contact shading")

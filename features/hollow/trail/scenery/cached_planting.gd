@@ -23,6 +23,8 @@ func _shelf() -> Dictionary:
 	while recipe_script:
 		recipe.append(recipe_script.source_code if recipe_script.has_source_code() else recipe_script.resource_path)
 		recipe_script = recipe_script.get_base_script()
+	var edge: Script = VERGE
+	recipe.append(edge.source_code if edge.has_source_code() else edge.resource_path)
 	if shelf.get("recipe") != recipe:
 		shelf.clear()
 		shelf.recipe = recipe

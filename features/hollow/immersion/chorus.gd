@@ -5,6 +5,8 @@ const WATCH := preload("res://features/hollow/immersion/watch.gd")
 const VISITOR := preload("res://features/hollow/immersion/visitor.gd")
 const SIDE := Vector3(19.62,2.215,-28.13)
 signal cue(kind: StringName, variant: int, point: Vector3, pitch: float, db: float)
+# Set only while the synchronous cue signal is being delivered.
+var _caller: VISITOR
 var _rng := RandomNumberGenerator.new()
 var _song_wait := 0.
 var _answer := -1
@@ -38,6 +40,16 @@ func hold() -> void:
 	_hush = true
 
 
+func speaking_bird() -> VISITOR:
+	return _caller
+
+
+# Leave an imminent peck alone unless it would cover the reply.
+func _reserve_answer(bird: VISITOR, wait: float) -> void:
+	if bird._peck_wait <= wait + .05 and bird._peck_wait + .54 >= wait - .05:
+		bird._peck_wait = maxf(bird._peck_wait, wait + .12)
+
+
 func _phrase(bird: VISITOR, answer: bool) -> void:
 	var voice := 1 if answer else 0
 	var kind := &"answer" if answer else &"wren"
@@ -45,7 +57,9 @@ func _phrase(bird: VISITOR, answer: bool) -> void:
 	var n := posmod(_last[voice]+1+_rng.randi_range(0,1),3)
 	_last[voice] = n
 	bird.sing(voice,n,pitch)
+	_caller = bird
 	cue.emit(kind,n,bird.seat+Vector3.UP*.88,pitch,-16.8 if answer else -17.7)
+	_caller = null
 
 
 func listening() -> bool:
@@ -54,6 +68,18 @@ func listening() -> bool:
 
 func between_phrases(seconds: float) -> bool:
 	return listening() and _song_wait > seconds + .48
+
+
+# A short reply belongs to the normal voice and the same quiet periods.
+# It takes the place of the next call if another one would come too soon.
+func respond(bird: VISITOR) -> bool:
+	if not _nearby or not between_phrases(.56) or not bird.can_sing():
+		return false
+	_phrase(bird,true)
+	_song_wait = maxf(_song_wait,9.6)
+	_brush_wait = maxf(_brush_wait,2.62)
+	_insect_wait = maxf(_insect_wait,2.5)
+	return true
 
 
 func small(kind: StringName, take: int, point: Vector3, pitch: float) -> void:
@@ -105,8 +131,16 @@ func advance(dt:float, pair:Array[VISITOR], listener:Vector3, allowed:bool, hour
 		_song_wait -= dt
 	if _song_wait <= 0. and _nearby:
 		if _answer >= 0:
-			if pair[_answer].can_sing():
-				_phrase(pair[_answer],true)
+			var responder := pair[_answer]
+			if responder.can_sing():
+				_phrase(responder,true)
+			elif responder.phase == VISITOR.Phase.REST and not responder.carry \
+					and responder.age > .66 and responder.song_age > 1.6 and responder._peck_age <= .54:
+				# A peck that slipped through gets at most its remaining tail.
+				# Departure, quiet, or leaving range still cancels the answer.
+				_song_wait = maxf(.02, .55 - responder._peck_age)
+				responder._peck_wait = maxf(responder._peck_wait, _song_wait + .08)
+				return
 			_answer = -1
 			_lead = 1-_lead
 			_song_wait = _rng.randf_range(18.1,28.3)
@@ -117,6 +151,7 @@ func advance(dt:float, pair:Array[VISITOR], listener:Vector3, allowed:bool, hour
 				if pair[1-which].can_sing():
 					_answer = 1-which
 					_song_wait = _rng.randf_range(1.36,2.22)
+					_reserve_answer(pair[_answer], _song_wait)
 				else:
 					_song_wait = _rng.randf_range(19.2,31.6)
 			else:

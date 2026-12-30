@@ -156,25 +156,32 @@ func earth(node):
 		TANGENT=normalize(vec3(1.,-.33,0.));
 		BINORMAL=vec3(0.,0.,1.);
 	}""").replace("shader_type spatial;","shader_type spatial;\nrender_mode cull_disabled;")
-	# The flat miniature landing cuts the slope just below the root.
-	# Match its moss, including the world-space grain and level normal,
-	# before the intersection. Neither collision surface moves.
-	mat.shader.code=mat.shader.code.replace("ROUGHNESS=mix(ROUGHNESS,.76,stampInk);","""
-		vec2 foot=p-vec2(102.,-77.);
-		vec2 rug=foot-vec2(1.35,-.30);
-		float transition=smoothstep(-.82,-.085,foot.x+.09*(patch-.5)+.115*(clay-.5));
-		transition*=1.-smoothstep(.68,1.06,abs(rug.y));
-		float fibre=.46*island(rug*22.)+.32*island(rug*110.)+.22*island(rug*720.);
-		vec3 carpet=mix(vec3(.035,.075,.012),vec3(.15,.25,.045),fibre);
-		ALBEDO=mix(ALBEDO,carpet,transition);
-		NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,transition));
-		NORMAL_MAP_DEPTH*=1.-transition;
-		ROUGHNESS=mix(ROUGHNESS,.98,transition);
-		AO=mix(AO,1.,transition);
-	""")
+	# The flat woodland skin intersects this mesh at local x=-.039. Sample
+	# exactly the same pigment and normal there, then ease back into the bank.
+	# This is appended after the inherited soil treatment so the two surfaces
+	# agree at the visible join. The meshes and their collisions are unchanged.
+	var code: String = mat.shader.code.strip_edges()
+	# The woodland shader has a local named bank_soil. The shared include
+	# defines a function with that name, so keep the two identifiers distinct.
+	code = code.replace("bank_soil", "bank_loam")
+	code = code.replace("void fragment(){", "#include \"res://features/hollow/bank/soil.gdshaderinc\"\nvoid fragment(){")
+	code = code.trim_suffix("}") + """
+		vec2 join_pos = p - vec2(102., -77.);
+		float join = bank_join_weight(join_pos);
+		if (join > .0001) {
+			ALBEDO = mix(ALBEDO, bank_join_turf(join_pos), join);
+			NORMAL = normalize(mix(NORMAL, VIEW_MATRIX[1].xyz, join));
+			NORMAL_MAP_DEPTH *= 1. - join;
+			ROUGHNESS = mix(ROUGHNESS, .98, join);
+			AO = mix(AO, 1., join);
+			SPECULAR = mix(SPECULAR, .08, join);
+		}
+	}"""
+	mat.shader.code=code
 	node.material_override=mat
 
 func slope_grass(garden):
+	preload("res://features/hollow/bank/leaf_mould.gd").dress(garden, bank._ground_height)
 	var grass=load(wood.dir+"understory/two_tuft6.gd").new().tuft(false)
 	var pigment:=ShaderMaterial.new()
 	pigment.shader=Shader.new()

@@ -357,12 +357,13 @@ func _parent_point(rig: Skeleton3D, name: String) -> Vector3:
 
 
 func _check_parent(actor: Node3D, path: String, bones: int, frame: Node3D,
-		seat: Vector3, label: String) -> Skeleton3D:
+		seat: Vector3, label: String, fitted_size := 1.0) -> Skeleton3D:
 	if actor == null:
 		_check(false, label + " is present")
 		return null
 	_check(actor.scene_file_path == path, label + " uses the studio model")
-	_check(actor.global_basis.get_scale().is_equal_approx(Vector3.ONE), label + " stays at studio scale")
+	_check(actor.global_basis.get_scale().is_equal_approx(Vector3.ONE * fitted_size),
+		label + " keeps the intended uniform proportions")
 	var rigs := actor.find_children("*", "Skeleton3D", true, false)
 	if rigs.size() != 1:
 		_check(false, label + " has one rig")
@@ -531,7 +532,7 @@ func _run() -> void:
 	var ride_mum := _check_parent(ride._mum, MUM_MODEL, 43, ride._cab,
 		Vector3(0.49, RIDE.CAR_SEAT_HIP, -1.05) + RIDE.CABIN_SHIFT, "Ride Mum")
 	var ride_dad := _check_parent(ride._dad, DAD_MODEL, 40, ride._cab,
-		Vector3(-0.49, RIDE.CAR_SEAT_HIP, -1.05) + RIDE.CABIN_SHIFT, "Ride Dad")
+		Vector3(-0.49, RIDE.CAR_SEAT_HIP, -1.05) + RIDE.CABIN_SHIFT, "Ride Dad", RIDE.DRIVER_SEAT_SCALE)
 	_check(ride_mum != null and ride_dad != null and ride_mum != ride_dad, "Ride parents have distinct rigs")
 	_check_parent_blinks(ride, ride._mum, ride._dad, "Ride")
 	ride.queue_free()

@@ -4,6 +4,24 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // Flight amount, downstroke, stroke phase and side. At rest the shared
 // folded geometry is unchanged. Each bird sets these on its own wing mesh.
 instance uniform vec4 wing_pose = vec4(0.0);
+varying vec2 vane;
+
+// Very fine, short strokes grow out from the shoulder. Keep their
+// coordinates on the folded wing so a downstroke opens the same marks.
+float fibre(vec2 p) {
+	vec3 a = fract(p.xyx*vec3(.1031,.11369,.13787));
+	a += dot(a,a.yzx+19.19);
+	return fract((a.x+a.y)*a.z);
+}
+
+float barbs(vec2 p) {
+	vec2 uv = fract(p);
+	vec2 cell = floor(p);
+	vec2 t = uv*uv*(3.-2.*uv);
+	float a = mix(fibre(cell),fibre(cell+vec2(1.,0.)),t.x);
+	float b = mix(fibre(cell+vec2(0.,1.)),fibre(cell+vec2(1.)),t.x);
+	return mix(a,b,t.y)-.5;
+}
 
 float smooth_slope(float a, float b, float x) {
 	float t = clamp((x-a)/(b-a), 0.0, 1.0);
@@ -15,6 +33,8 @@ void vertex() {
 	float down = wing_pose.y;
 	float side = wing_pose.w;
 	float z = VERTEX.z;
+	float curve = VERTEX.y + .168*z + .061*z*z - .11*abs(VERTEX.x);
+	vane = vec2(19.*z,137.*curve);
 	float outer = smoothstep(0.02, 0.70, z);
 	float tip = smoothstep(0.34, 0.80, z);
 	float expansion = flight * outer * (0.23 + 1.15*down);
@@ -41,7 +61,15 @@ void vertex() {
 void fragment() {
 	vec3 c = mix(COLOR.rgb/12.92, pow((COLOR.rgb+0.055)/1.055,vec3(2.4)),
 		step(vec3(0.04045),COLOR.rgb));
-	ALBEDO = c;
-	ROUGHNESS = 0.83;
-	SPECULAR = 0.5;
+	// Fuse the strokes before they become a flicker at walking distance.
+	float footprint = max(length(dFdx(vane)),length(dFdy(vane)));
+	float on_screen = 1.-smoothstep(.36,1.68,footprint);
+	float grain = barbs(vane)*on_screen;
+	float rim = 1.-clamp(dot(NORMAL,VIEW),0.,1.);
+	float glow = rim*rim;
+	ALBEDO = c*(1.+.18*grain);
+	BACKLIGHT = c*vec3(.28,.23,.15);
+	EMISSION = c*vec3(.097,.075,.046)*glow;
+	ROUGHNESS = .82+.06*grain;
+	SPECULAR = .30;
 }

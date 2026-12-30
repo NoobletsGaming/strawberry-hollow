@@ -32,6 +32,10 @@ const BACK_SEAT_EYE := Vector3(-0.68, 1.18, 0.065)
 # The finished hatchback's passenger compartment starts behind the bonnet.
 const CABIN_SHIFT := Vector3(0, 0, 0.85)
 const CAR_SEAT_HIP := 0.70
+const DRIVER_SEAT_SCALE := 0.85
+# The cabin's floor is 0.2175 m high. The fitted soles otherwise rest at
+# 0.2003 m, slightly inside the carpet.
+const DRIVER_SOLE_LIFT := 0.0172
 
 var route_curve: Curve3D
 var automatic := true
@@ -310,6 +314,9 @@ func _update_gesture() -> void:
 	# expressions remain visible through the passenger window.
 	mother.back_seat(turn, _cab.to_global(_chibi.position + Vector3(0, 0.72, 0)), elapsed)
 	father.place(Vector3(-0.49, 0.175, -1.05) + CABIN_SHIFT, PI, 0, 0, elapsed, 1, 0, CAR_SEAT_HIP)
+	# Keep the driver's full silhouette below the curved roof. The fit holds the
+	# pelvis and soles in place; the gaze and wheel grips are solved afterward.
+	father.fit_car_seat(DRIVER_SEAT_SCALE, DRIVER_SOLE_LIFT)
 	father.look(_cab.to_global(Vector3(-0.49, 1.35, -6)), 0.18)
 	father.drive(_rim.to_global(Vector3(-0.143, 0, -0.0825)), _rim.to_global(Vector3(0.143, 0, -0.0825)))
 	RIDE_EXPRESSION.apply(_seated_chibi.face(), elapsed)
@@ -346,9 +353,9 @@ const CABIN_CUT := 5.2
 const CABIN_MARKS := [
 	# Inboard and behind the front seatback, clear of the window pillar.
 	# The opened passenger well leaves the lap and both feet visible.
-	[0.0, Vector3(0.46, 1.45, 0.215), Vector3(0.43, 1.40, 1.04), 94.0],
-	[2.6, Vector3(0.50, 1.45, 0.23), Vector3(0.43, 1.40, 1.04), 94.0],
-	[5.2, Vector3(0.53, 1.45, 0.25), Vector3(0.43, 1.41, 1.04), 92.0],
+	[0.0, Vector3(0.445, 1.49, 0.222), Vector3(0.41, 1.265, 1.045), 90.0],
+	[2.6, Vector3(0.468, 1.49, 0.235), Vector3(0.41, 1.265, 1.045), 89.0],
+	[5.2, Vector3(0.485, 1.49, 0.254), Vector3(0.41, 1.275, 1.045), 88.5],
 ]
 const CAMERA_MARKS := [
 	# Lens and focus are in chassis space, including the registered cabin offset.

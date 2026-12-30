@@ -3,7 +3,7 @@ extends RefCounted
 ## the visual, about the cushion contact, so the body and its feet keep their
 ## original placement and the playable collision shape never changes.
 
-const SEATED_SCALE := 0.78
+const SEATED_SCALE := 0.705
 const CONTACT_ABOVE_ORIGIN := 0.27
 
 static func apply(pivot: Node3D, weight: float) -> void:

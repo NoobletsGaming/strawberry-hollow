@@ -81,6 +81,7 @@ var _mode: StringName = &"save"
 var _slots: Array = [{}, {}, {}, {}, {}]
 var _index := 1
 var _stage := Stage.PICK
+var back_label := "Back to Options"
 var _waiting := false
 var _pending_name := ""
 var _feedback := ""
@@ -152,7 +153,7 @@ func _init() -> void:
 	_edit.text_submitted.connect(func(_text: String): _advance())
 	add_child(_edit)
 	_action = _button("", &"action", _advance)
-	_back = _button("Back to Options", &"back", back)
+	_back = _button(back_label, &"back", back)
 	_built = true
 	resized.connect(_layout)
 	visibility_changed.connect(_on_visibility)
@@ -408,7 +409,8 @@ func _refresh() -> void:
 	_action.text = ("Name this save" if saving else "Review load") if picking else ("Continue" if _stage == Stage.NAME and populated else ("Save page" if _stage == Stage.NAME else ("Replace save" if saving else "Load page")))
 	_action.disabled = not _can_act()
 	_action.focus_mode = Control.FOCUS_NONE if _action.disabled else Control.FOCUS_ALL
-	_back.text = "Back to Options" if picking else "Cancel"
+	_back.text = back_label if picking else "Cancel"
+	_back.accessibility_name = _back.text
 	_back.disabled = _waiting
 	_back.focus_mode = Control.FOCUS_NONE if _waiting else Control.FOCUS_ALL
 	_feedback_label.text = _feedback

@@ -43,7 +43,8 @@ const GLEN_KINDS := {
 	"glen_high_stream":"creek","glen_planks":"bridge","glen_leaves":"root_bridge","glen_farshore":"meadow",
 	"glen_dye_press":"ribbons","glen_bilberry":"bilberry","glen_marigold":"marigold","glen_lilac":"lilac",
 	"glen_reed_cups":"nursery","glen_reed_west":"landing_home","glen_reed_east":"landing_far",
-	"glen_rain_leaf":"catcher","glen_rain_pool":"still_water","glen_rain_flow":"paper_skiff"
+	"glen_rain_leaf":"catcher","glen_rain_pool":"still_water","glen_rain_flow":"paper_skiff",
+	"glen_maple_nook":"maple_pair"
 }
 const DISCOVERY := {"loom":"A little shelter","house":"A roof","pitch":"A white goal","park":"Trees ahead","log":"A fallen trunk",
 	"creek":"A glint of water","tree":"A tree above the leaves","nest":"A red flower",
@@ -165,7 +166,7 @@ func _under(route: Node) -> void:
 			if id in ["glen_path","glen_daisy","glen_spore","glen_high_stream","glen_planks","glen_leaves","glen_farshore",
 					"glen_dye_press","glen_bilberry","glen_marigold","glen_lilac",
 					"glen_reed_cups","glen_reed_west","glen_reed_east",
-					"glen_rain_leaf","glen_rain_pool","glen_rain_flow"]:
+					"glen_rain_leaf","glen_rain_pool","glen_rain_flow","glen_maple_nook"]:
 				_discover(id,FAMILIAR)
 			else:_visit(id,_pens[id],path)
 	if not is_instance_valid(day.rounds) or not is_instance_valid(day.rounds.neighbours):return
@@ -218,6 +219,7 @@ const NEAR := {
 	"glen_leaves":"by the living bridge","glen_farshore":"on the far bank",
 	"glen_reed_cups":"among the flower pots","glen_reed_west":"at the homeward landing",
 	"glen_rain_leaf":"under the rain leaf","glen_rain_pool":"by the still pool",
+	"glen_maple_nook":"under the two maple leaves",
 	"glen_rain_flow":"at the nursery run","glen_reed_east":"by the nursery landing","glen_bilberry":"by the bilberries","glen_dye_press":"near the ribbon press",
 	"glen_marigold":"by the marigolds","glen_lilac":"under the lilac",
 	"glen_wheel":"beside the little wheel","glen_berry":"at the strawberry rail"

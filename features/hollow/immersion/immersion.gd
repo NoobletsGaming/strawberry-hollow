@@ -20,6 +20,14 @@ const AIR_MIX := preload("res://features/hollow/immersion/canopy/acoustics.gd")
 const LIGHTS := preload("res://features/hollow/immersion/lantern/lights.gd")
 const NAP := preload("res://features/hollow/immersion/nap/nap.gd")
 const SHELTER := preload("res://features/hollow/immersion/shelter/underwing.gd")
+const SIGHT := preload("res://features/hollow/immersion/wren/sight.gd")
+const COPYCAT := preload("res://features/hollow/immersion/verge/copycat.gd")
+const GUEST := preload("res://features/hollow/immersion/orchard/visit.gd")
+const WINTER := preload("res://features/hollow/immersion/winter/winter.gd")
+var winter := WINTER.new()
+var guest := GUEST.new()
+var echo := COPYCAT.new()
+var sight := SIGHT.new()
 var nap: NAP
 var shelter: SHELTER
 var _wet := -.1
@@ -104,12 +112,15 @@ func setup(day: Node3D) -> void:
 	sounds = SOUNDS.new()
 	add_child(sounds)
 	sounds.setup()
+	sounds.bind_chorus(chorus)
 	stream = STREAM.new()
 	add_child(stream)
 	stream.setup()
 	chorus.cue.connect(_cue)
 	_active = true
 	after_sleep()
+	if DisplayServer.get_name() != "headless":
+		RenderingServer.frame_pre_draw.connect(_guard_view)
 
 
 func after_sleep() -> void:
@@ -121,6 +132,8 @@ func after_sleep() -> void:
 	_rest = 0.
 	_speed = 0.
 	chorus.reset(_day_id)
+	echo.reset()
+	guest.wake()
 	sounds.hush()
 	stream.hush()
 	for visit in visitors:
@@ -133,6 +146,7 @@ func after_sleep() -> void:
 	family.wake(_day,year,cup,twig,_day._hour())
 	_chill=-1.
 	var hour: float = _day._hour()
+	winter.wake(self,_day.opening,year,hour)
 	var breeze := year.breeze(0.,hour)
 	lights.wake(_day,year,hour,breeze)
 	shelter.wake(_day_id)
@@ -147,10 +161,20 @@ func _quiet(feet: Vector3) -> bool:
 	return _outside_verge(feet) or _occupied()
 
 
+# The first private base predates the optional visit with Briar.
+static func waiting_at_nest(host: Object) -> bool:
+	var nest: Variant = host.get(&"briar_nest")
+	return is_instance_valid(nest) and nest.has_method(&"busy") and nest.busy()
+
+
 func _occupied() -> bool:
 	# Chibi's friends, occupations and book always have the first word.
 	if _day.cutaway>.002 \
 			or _day.window_view.active or _day.armed or _day._garden_problem or _day._wait!=&"":
+		return true
+	# Some hosts have a nest conversation near the walking path. Respect
+	# the whole visit, including pauses between lines of dialogue.
+	if waiting_at_nest(_day):
 		return true
 	var story: Node = _day.route.story
 	if is_instance_valid(story) and is_instance_valid(story.talk) and story.talk.visible:
@@ -179,6 +203,8 @@ func lookout(feet: Vector3) -> Vector3:
 			or not _day.awake or _day.away or _feet.distance_squared_to(RISE.MARK)>115. \
 			or feet.distance_squared_to(RISE.MARK)>57. or _occupied():
 		return Vector3.INF
+	if winter.glance.is_finite() and feet.distance_squared_to(winter.glance)<36.:
+		return winter.glance
 	var glow := lights.lookout(feet)
 	if glow.is_finite():
 		return glow
@@ -188,6 +214,9 @@ func lookout(feet: Vector3) -> Vector3:
 	var small := family.lookout(feet)
 	if small.is_finite():
 		return small
+	var step := echo.lookout(feet)
+	if step.is_finite():
+		return step
 	for i in 2:
 		var v := visitors[i]
 		var bird := birds[i]
@@ -211,10 +240,25 @@ func _cue(kind: StringName, variant: int, point: Vector3, pitch: float, db: floa
 	sounds.cue(kind,variant,point,pitch,db)
 
 
+# The journal suspends process callbacks. Drop a pending reply on the
+# notification itself, even when the player immediately closes the book.
+func _notification(what: int) -> void:
+	if _active and what in [NOTIFICATION_PAUSED, NOTIFICATION_APPLICATION_PAUSED,
+			NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_silence()
+
+
 func _silence() -> void:
 	if not _feet.is_finite():
 		return
 	_feet = Vector3.INF
+	guest.hush()
+	var posed := 1 if winter.age>=.0 else echo.which
+	winter.stop()
+	echo.hush()
+	if posed >= 0:
+		_pose_visitor(posed)
+		_contacts(sight.cut)
 	chorus.hold()
 	family.lesson.hush()
 	lights.hush()
@@ -239,6 +283,22 @@ func _process(delta: float) -> void:
 		_silence()
 
 
+func _more_visible(feet: Vector3) -> bool:
+	if echo.phase!=COPYCAT.Phase.FOLLOW or echo._still<.28 or echo.which<0:
+		return false
+	var lens := get_viewport().get_camera_3d()
+	if not lens or lens!=_day.opening.gameplay_camera:
+		return false
+	var near_seat := visitors[echo.which].seat
+	var far_seat := visitors[1-echo.which].seat
+	var centre := Vector3.UP*.6
+	if not lens.is_position_in_frustum(to_global(far_seat+centre)):
+		return false
+	if not lens.is_position_in_frustum(to_global(near_seat+centre)):
+		return true
+	return SIGHT.clearer(to_local(lens.get_camera_transform().origin),feet,near_seat,far_seat)
+
+
 func advance(delta: float) -> void:
 	if not _active or delta<=0. or not is_finite(delta):
 		return
@@ -258,6 +318,9 @@ func advance(delta: float) -> void:
 	# never interpreted as running at an animal.
 	if gap>maxf(.92,delta*9.6):
 		_speed = 0.
+		guest.hush()
+		winter.stop()
+		echo.hush()
 		chorus.hold()
 		family.lesson.hush()
 		lights.hush()
@@ -271,6 +334,7 @@ func advance(delta: float) -> void:
 	_air_mix(step,hour,feet,held,false)
 	if feet.x>=48. or stream.active():
 		stream.advance(step,feet,held,_day.glen,_day.route.sounds.river_weight)
+	guest.advance(self,_day,step,feet,_speed,held,hour,year.index,_day_id)
 	var quiet := _outside_verge(feet) or held
 	sounds.enabled(step,not quiet)
 	_elapsed += step
@@ -288,12 +352,22 @@ func advance(delta: float) -> void:
 	spring.advance(dt,feet,_speed,quiet,hour,visitors,cup)
 	chorus.advance(dt,visitors,feet,not quiet,hour,breeze)
 	family.advance(dt,_day,year,cup,twig,feet,_speed,hour,quiet,visitors,chorus)
+	if not quiet and family.feather:
+		family.feather.stir(dt,breeze,lights.dusk.wet)
+	var dry := not quiet and hour >= 6.45 and hour < 10.12 and lights.dusk.exposed \
+			and lights.dusk.rain < .052 and lights.dusk.wet < .19 and not lights.occupied() \
+			and shelter.which < 0 and sight.cut == 0
+	echo.advance(dt,feet,_speed,dry,family.lesson.branch_free(echo.needs_room()),
+			visitors,chorus,dry and _more_visible(feet))
 	var burst:=maxf(visitors[0].impulse,visitors[1].impulse)
 	var silence:=quiet or feet.distance_to(RISE.MARK)>7.42 or hour<6. or hour>18.78
 	var landing:=air.advance(dt,breeze,year.gust,burst,silence)
 	var settled:=_present(breeze,hour)
 	var room:=chorus.between_phrases(SHELTER.LENGTH) and family.lesson.branch_free(SHELTER.LENGTH)
 	shelter.advance(dt,lights,feet,_speed,quiet,birds,visitors,room)
+	if winter.cloth>=0:
+		var busy := quiet or sight.cut!=0 or shelter.which>=0 or echo.which>=0 or family.lesson.interesting()
+		winter.advance(dt,hour,year.chill(hour),lights,feet,_speed,busy,visitors[1],birds[1],chorus)
 	if not silence and (settled or landing!=&""):
 		var sound:=&"nest" if settled else landing
 		var spot:=cup.target() if settled else air._end
@@ -303,7 +377,26 @@ func advance(delta: float) -> void:
 func _contact(v: VISITOR) -> float:
 	if v.phase==VISITOR.Phase.AWAY:
 		return 0.
-	return 1.-v.flight
+	return (1.-v.flight)*(echo.contact if v.index==echo.which else 1.)
+
+
+func _pose_visitor(i: int) -> void:
+	var visit := visitors[i]
+	var bird := birds[i]
+	bird.visible = visit.phase != VISITOR.Phase.AWAY
+	if not bird.visible:
+		return
+	bird.rotation = Vector3(visit.lean,visit.yaw,visit.bank)
+	bird.position = visit.feet
+	# A sip turns only the upper body. Reset its swivel before every
+	# ordinary pose, including an interrupted drink or a page turn.
+	if i==1 and bird._body.rotation.y!=0.:
+		bird._body.rotation.y = 0.
+	if visit.carry:
+		spring.pose(bird,visit)
+	else:
+		bird.pose(visit.elapsed,visit.gaze.x,visit.gaze.y,visit.peck,visit.flight,
+				visit.flap,visit.song,visit.blink,visit.crouch)
 
 
 func _present(breeze:float, hour:float) -> bool:
@@ -320,29 +413,61 @@ func _present(breeze:float, hour:float) -> bool:
 	tufts.advance(_elapsed,breeze)
 	twig.advance(_elapsed,breeze,visitors[0].impulse,visitors[1].impulse)
 	for i in 2:
-		var visit := visitors[i]
-		var bird := birds[i]
-		bird.visible = visit.phase != VISITOR.Phase.AWAY
-		if not bird.visible:
-			continue
-		bird.rotation = Vector3(visit.lean,visit.yaw,visit.bank)
-		bird.position = visit.feet
-		if visit.carry:
-			spring.pose(bird,visit)
-		else:
-			bird.pose(visit.elapsed,visit.gaze.x,visit.gaze.y,visit.peck,visit.flight,
-					visit.flap,visit.song,visit.blink,visit.crouch)
+		_pose_visitor(i)
+	echo.present(birds,visitors)
+	_contacts(0)
+	return spring.present(birds[1],cup)
+
+
+func _contacts(cut: int) -> void:
 	var contact:=_contact(visitors[1])
 	if visitors[1].carry:
 		contact*=1.-smoothstep(.0,.074,spring._lift)
-	twig.set_contacts(_contact(visitors[0]),contact,birds[0].rotation.y,birds[1].rotation.y)
-	return spring.present(birds[1],cup)
+	twig.set_contacts(0. if cut & 1 else _contact(visitors[0]), 0. if cut & 2 else contact,
+			birds[0].rotation.y,birds[1].rotation.y,echo.shift)
+
+
+# Sample after the spring arm has settled, including frames where player
+# control is paused. A cutaway changes neither the lens nor the visitor.
+func _guard_view() -> void:
+	if not _active or not is_inside_tree() or not is_instance_valid(_day):
+		return
+	var previous := sight.cut
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	var eye := Vector3.INF
+	var focus := _feet
+	if camera and is_instance_valid(_day.opening) and camera == _day.opening.gameplay_camera:
+		eye = to_local(camera.get_camera_transform().origin)
+		# The pause book clears the last step, but the camera behind it
+		# still looks over the same shoulder. Keep it clear while closing.
+		if not focus.is_finite() and is_instance_valid(_day.route) and is_instance_valid(_day.route.traversal):
+			focus = _day.route.traversal.local_feet
+	if family.feather:
+		family.feather.lens(eye,focus+Vector3.UP*.76)
+	guest.lens(eye)
+	var cut := sight.frame(eye,focus+Vector3.UP*.76,birds,family.bird)
+	if winter.cloth>=0:
+		winter.lens(eye,focus+Vector3.UP*.76,(cut & 2)!=0)
+	if not (previous | cut):
+		return
+	_contacts(cut)
+	if (previous | cut) & 4:
+		var lesson := family.lesson
+		twig.young_contact(.0 if cut & 4 else lesson.contact,lesson.yaw,lesson.maturity)
+		var shade := 1.-smoothstep(.01,.33,lesson.position.distance_to(lesson.home))
+		cup.shade(.0 if cut & 4 or not family.bird.visible else shade,lesson.maturity)
+	sight.props(cup._wisp,visitors[1].carry,shelter.drop,shelter.which if shelter.drop.flight<.0 else -1)
 
 
 func reset() -> void:
 	if not _active:
 		return
+	if RenderingServer.frame_pre_draw.is_connected(_guard_view):
+		RenderingServer.frame_pre_draw.disconnect(_guard_view)
 	_active = false
+	winter.stop()
+	guest.hush()
+	echo.hush()
 	family.lesson.hush()
 	lights.hush()
 	shelter.rest()

@@ -170,7 +170,10 @@ func friends(level: float,eyes: Vector3,tow: bool,apart: float) -> void:
 	crew.show()
 	var cords := []
 	for at: Vector3 in boat.bow_moorings():
-		cords.append(boat.to_global(at))
+		# On releasing the tow the pair paddle to the outer side. Leave
+		# space for the passenger's kick through the middle of the pool.
+		var drift := .205*float(lane)*smoothstep(.12,1.,apart)
+		cords.append(boat.to_global(at+Vector3(drift,0.0,-.048*apart)))
 	var emerge := smoothstep(.57,.69,phase)
 	var water := R.water_mark(lane,level)
 	var at_surface := yard.to_global(water).y
@@ -180,10 +183,12 @@ func friends(level: float,eyes: Vector3,tow: bool,apart: float) -> void:
 		look,tow and phase>=.686,apart,at_surface-.205*(1.0-emerge))
 
 static func dive_point(sign_lane: int,level: float) -> Vector3:
-	return R.water_mark(sign_lane,level)+Vector3(-.27*sign_lane,0,-.20)
+	# Land ahead of the bow. The earlier mark lay beside the hull, but the
+	# trailing hind feet reached back through the folded side on descent.
+	return R.water_mark(sign_lane,level)+Vector3(-.27*sign_lane,0,.40)
 
 static func swim_end(sign_lane: int,level: float) -> Vector3:
-	return R.water_mark(sign_lane,level)+Vector3(-.12*sign_lane,0,.31)
+	return R.water_mark(sign_lane,level)+Vector3(-.12*sign_lane,0,.83)
 
 ## A single shared pose before and after the moment of contact. A cancelled
 ## greeting can always be tried again until the splash is actually heard.

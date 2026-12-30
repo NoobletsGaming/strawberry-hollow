@@ -19,6 +19,8 @@ var hands: HANDS
 var tabs := TABS.new()
 var water := WATER.new()
 var paper := PAPER.new()
+var peek := preload("res://features/hollow/glen/copselane/peek.gd").new()
+var margin := preload("res://features/hollow/glen/rain/sill_play.gd").new()
 var mode := ""
 var index := -1
 var expected: Variant
@@ -41,6 +43,15 @@ func setup(host: Node3D) -> void:
 	glen = host.glen
 	glen.card.add_child(tabs)
 
+func _active_scene() -> RefCounted:
+	if mode=="maple_peek":
+		return peek
+	if mode=="tend_sill":
+		return margin
+	if mode in NEAR:
+		return water
+	return paper
+
 func begin(verb: String,place: int,arg: Variant) -> void:
 	if mode != "":
 		finish()
@@ -62,18 +73,18 @@ func begin(verb: String,place: int,arg: Variant) -> void:
 	yard.scene = true
 	_body = glen.day.garden.hands._pivot
 	_visible = _body.visible
-	if mode in LIVE:
+	if mode=="tend_sill":
+		yard.margins.build()
+	if mode in LIVE or mode in ["tend_sill","maple_peek"]:
 		hands = HANDS.new()
 		hands.active = false
 		glen.opening.player_skeleton().add_child(hands)
-		hands.begin(yard,mode,1 if index==5 and mode!="lay_wick" else -1)
+		var right := index==1 if mode=="tend_sill" else (index==5 and mode!="lay_wick")
+		hands.begin(yard,mode,1 if right else -1)
 		cooldown = hands.arrive()+.085
 	else:
 		_body.hide()
-	if mode in NEAR:
-		water.begin(yard)
-	else:
-		paper.begin(yard)
+	_active_scene().begin(yard)
 
 func paper_hands(active: bool) -> void:
 	if active and not hands:
@@ -122,10 +133,7 @@ func finish() -> void:
 		hands = null
 	if is_instance_valid(_body):
 		_body.visible = _visible
-	if mode in NEAR:
-		water.finish()
-	else:
-		paper.finish()
+	_active_scene().finish()
 	yard.release()
 	_touch = NONE
 	_body = null
@@ -164,23 +172,19 @@ func touch(slot: int) -> void:
 		press()
 
 func press() -> void:
+	if mode=="play_splash" and _touch!=NONE:
+		return
 	if cooldown>.0:
 		return
 	if failed:
 		done = true
 	elif not inactive():
-		if mode in NEAR:
-			water.press()
-		else:
-			paper.press()
+		_active_scene().press()
 
 func cycle(direction: int) -> void:
 	if inactive() or time<.32:
 		return
-	if mode in NEAR:
-		water.choose(direction)
-	else:
-		paper.choose(direction)
+	_active_scene().choose(direction)
 
 func _pointer(p: Vector2,id: int,down: bool,cancel: bool) -> bool:
 	if down and not cancel:
@@ -188,6 +192,8 @@ func _pointer(p: Vector2,id: int,down: bool,cancel: bool) -> bool:
 		if _touch!=NONE or p.y<maxf(87.0,size.y*.20) or p.y>size.y*.73 or p.x<size.x*.14 or p.x>size.x*.86:
 			return false
 		_touch = id
+		if mode=="play_splash":
+			paper.duet.pick_down(p)
 		_down = p
 		_used = false
 		return true
@@ -195,7 +201,10 @@ func _pointer(p: Vector2,id: int,down: bool,cancel: bool) -> bool:
 		return false
 	_touch = NONE
 	if not cancel and not _used and p.distance_to(_down)<22.0:
-		press()
+		if mode=="play_splash":
+			paper.duet.pick_up(p)
+		else:
+			press()
 	return true
 
 func _drag(p: Vector2,id: int) -> bool:
@@ -211,7 +220,8 @@ func _drag(p: Vector2,id: int) -> bool:
 func input(event: InputEvent) -> void:
 	if inactive() or event.device==InputEvent.DEVICE_ID_EMULATION:
 		return
-	if not ((mode=="turn_pebble" and stage==0) or (mode=="fold_skiff" and stage<=2)):
+	if not ((mode=="turn_pebble" and stage==0) or (mode=="fold_skiff" and stage<=2) or (mode=="tend_sill" and stage==0) \
+			or (mode=="maple_peek" and peek.turning()) or mode=="play_splash"):
 		return
 	var used := false
 	if event is InputEventScreenTouch:
@@ -232,7 +242,7 @@ func shot(delta: float) -> Dictionary:
 	if hands:
 		hands.move(delta)
 	var d: Dictionary = glen.record.state
-	var picture: Dictionary = water.advance(delta,d) if mode in NEAR else paper.advance(delta,d)
+	var picture: Dictionary = _active_scene().advance(delta,d)
 	var size: Vector2 = glen.get_viewport().get_visible_rect().size
 	var ratio := size.x/maxf(1.0,size.y)
 	var eye: Vector3 = picture.eye
@@ -245,7 +255,7 @@ func shot(delta: float) -> Dictionary:
 func words(delta: float,lens: Camera3D) -> Dictionary:
 	if failed:
 		return {"label":"Back","text":notice}
-	return water.words(delta,lens) if mode in NEAR else paper.words(delta,lens)
+	return _active_scene().words(delta,lens)
 
 func pointer(delta: float,lens: Camera3D,point: Vector3) -> void:
 	if point.is_finite():

@@ -7,11 +7,40 @@ const YOUNG := preload("res://features/hollow/immersion/family/sound/young_sound
 var _small := YOUNG.new()
 var _leaves := LEAVES.new()
 const BUS := &"Foley"
+const CHORUS := preload("res://features/hollow/immersion/chorus.gd")
+const VISITOR := preload("res://features/hollow/immersion/visitor.gd")
+const DEPART_FADE := .14
+var _chorus: CHORUS
+var _speaker: VISITOR
+var _release := 1.
+var _releasing := false
 var _book := LIB.new()
 var _effects: Array[AudioStreamPlayer3D] = []
 var _levels := PackedFloat32Array()
 var _gain := .0
 var _on := false
+
+
+# Bind once after setup and before the first advance.
+func bind_chorus(calls: CHORUS) -> void:
+	_chorus = calls
+
+
+# Signals are synchronous. Claim the source only after a voice is available.
+func _claim_voice(kind: StringName) -> void:
+	_speaker = _chorus.speaking_bird() if _chorus and kind in [&"wren", &"answer"] else null
+	_release = 1.
+	_releasing = false
+
+
+func _voice_gain(delta: float) -> float:
+	if not _speaker:
+		return 1.
+	if _speaker.phase != VISITOR.Phase.REST or _speaker.carry:
+		_releasing = true
+	if _releasing:
+		_release = move_toward(_release, 0., maxf(0., delta) / DEPART_FADE)
+	return _release
 
 
 func setup() -> void:
@@ -43,10 +72,20 @@ func enabled(delta: float, allowed: bool) -> void:
 	if _gain <= .0001:
 		hush()
 		return
+	var voice_gain := 1.
+	if not _effects.is_empty():
+		if _effects[0].playing:
+			voice_gain = _voice_gain(delta)
+			if voice_gain <= .0001:
+				_effects[0].stop()
+				_speaker = null
+		else:
+			_speaker = null
 	for i in _effects.size():
 		var voice := _effects[i]
 		if voice.playing:
-			voice.volume_db = _levels[i] + linear_to_db(_gain)
+			var gain := _gain * (voice_gain if i == 0 else 1.)
+			voice.volume_db = _levels[i] + linear_to_db(gain)
 
 
 func cue(kind: StringName, variant: int, at: Vector3, pitch: float, level: float) -> bool:
@@ -65,6 +104,8 @@ func cue(kind: StringName, variant: int, at: Vector3, pitch: float, level: float
 		clip = _book.wave(kind,variant)
 	if not clip:
 		return false
+	if slot == 0:
+		_claim_voice(kind)
 	_levels[slot] = minf(level,-14.)
 	player.stream = clip
 	player.position = at
@@ -77,6 +118,9 @@ func cue(kind: StringName, variant: int, at: Vector3, pitch: float, level: float
 func hush() -> void:
 	_gain = 0.
 	_on = false
+	_speaker = null
+	_release = 1.
+	_releasing = false
 	for voice in _effects:
 		if voice.playing or voice.stream_paused:
 			voice.stop()

@@ -10,6 +10,9 @@ const AT_TWIG := Vector3(7.09, 2.2, -32.37)
 const AT_MOSS := Vector3(10.19, 2.2, -33.64)
 
 var actor: RESIDENT
+# An optional expression for the idle builder. Walking, carrying and tying
+# always use their own poses, even if a neighbour was speaking a moment ago.
+var idle_expression := Callable()
 var cord: Node3D
 var line: FLAX
 var _clock := 0.0
@@ -216,6 +219,14 @@ func advance(dt: float, beat: StringName, t: float, target: Vector3,
 			heading = gaze
 			tilt = 0.10 * sin(1.25 * t)
 			caution = 0.12
+			if trip < 0.04 and _travel < 0.06 and idle_expression.is_valid():
+				var expression: Dictionary = idle_expression.call()
+				if not expression.is_empty():
+					gaze = target.lerp(eyes, expression.gaze)
+					heading = gaze
+					tilt = expression.tilt
+					smile = expression.smile
+					speech = expression.talk
 	var face := heading - actor.position
 	face.y = 0.0
 	if face.length_squared() < 0.001:

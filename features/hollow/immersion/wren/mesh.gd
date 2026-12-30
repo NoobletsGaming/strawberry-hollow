@@ -7,6 +7,12 @@ var _normals := PackedVector3Array()
 var _colours := PackedColorArray()
 var _indices := PackedInt32Array()
 
+const WING_ROWS := 22
+const WING_SIDES := 10
+const COVERT_ROWS := 10
+const COVERT_COLUMNS := 6
+const COVERT_COUNT := 7
+
 
 func _vertex(p: Vector3, n: Vector3, c: Color) -> void:
 	_vertices.append(p)
@@ -66,6 +72,91 @@ func feather(start: Vector3, tip: Vector3, arch: Vector3, across: Vector3, width
 			_vertex(centre + span * (w * c) + normal * (h * s),
 				span * (c / w) + normal * (s / h), colour)
 	_join(first, rows, sides)
+
+
+## Sample the *triangles* of the continuous shoulder, rather than an
+## idealized ellipse. q runs across the vane from belly to crown. The two
+## wings use opposite halves of the same closed feather.
+func _shoulder_skin(first: int, t: float, q: float, side: float) -> Array:
+	var row := clampf(t, 0.0, 1.0) * WING_ROWS
+	var i := mini(floori(row), WING_ROWS - 1)
+	var u := row - float(i)
+	var angle := acos(clampf(q, -0.98, 0.98))
+	if side > 0.0:
+		angle = TAU - angle
+	var column := angle / TAU * WING_SIDES
+	var j := mini(floori(column), WING_SIDES - 1)
+	var v := column - float(j)
+	var a := first + i * (WING_SIDES + 1) + j
+	var b := a + WING_SIDES + 1
+	var p: Vector3
+	var n: Vector3
+	var c: Color
+	# Match _join's diagonal and barycentric weights exactly.
+	if u + v <= 1.0:
+		p = _vertices[a] * (1.0-u-v) + _vertices[b] * u + _vertices[a+1] * v
+		n = _normals[a] * (1.0-u-v) + _normals[b] * u + _normals[a+1] * v
+		c = _colours[a] * (1.0-u-v) + _colours[b] * u + _colours[a+1] * v
+	else:
+		p = _vertices[a+1] * (1.0-u) + _vertices[b] * (1.0-v) + _vertices[b+1] * (u+v-1.0)
+		n = _normals[a+1] * (1.0-u) + _normals[b] * (1.0-v) + _normals[b+1] * (u+v-1.0)
+		c = _colours[a+1] * (1.0-u) + _colours[b] * (1.0-v) + _colours[b+1] * (u+v-1.0)
+	return [p, n.normalized(), c]
+
+
+## Low, rounded patches grow out of the shoulder. Every rim is buried in
+## its parent vane, so the visible boundary is a soft intersection rather
+## than a hard edge or a floating feather. The same wind bends both meshes.
+func _covert(first: int, side: float, start: float, length: float, q: float,
+		width: float, tint: Color, shade: Color) -> void:
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colours := PackedColorArray()
+	var stride := COVERT_COLUMNS + 1
+	for i in COVERT_ROWS + 1:
+		var u := float(i) / float(COVERT_ROWS)
+		var taper := pow(maxf(0.0004, sin(PI * u)), 0.55)
+		for j in COVERT_COLUMNS + 1:
+			var v := 2.0 * float(j) / float(COVERT_COLUMNS) - 1.0
+			var sample := _shoulder_skin(first, start + length*u, q + 0.026*u + width*taper*v, side)
+			var p: Vector3 = sample[0]
+			var n: Vector3 = sample[1]
+			var c: Color = sample[2]
+			var dome := pow(maxf(0.0, sin(PI*u)), 1.20) * pow(maxf(0.0, 1.0-v*v), 1.25)
+			points.append(p + n * (-0.0022 + 0.0090*dome))
+			normals.append(n)
+			c = c.lerp(tint, 0.15*dome)
+			c = c.lerp(shade, 0.08*dome*smoothstep(0.60, 0.91, u))
+			colours.append(c)
+	var offset := _vertices.size()
+	for i in COVERT_ROWS + 1:
+		for j in COVERT_COLUMNS + 1:
+			var k := i*stride + j
+			var du := points[mini(i+1, COVERT_ROWS)*stride+j] - points[maxi(i-1, 0)*stride+j]
+			var dv := points[i*stride+mini(j+1, COVERT_COLUMNS)] - points[i*stride+maxi(j-1, 0)]
+			var normal := du.cross(dv).normalized()
+			if normal.dot(normals[k]) < 0.0:
+				normal = -normal
+			normal = normals[k].lerp(normal, 0.55).normalized()
+			_vertex(points[k], normal, colours[k])
+	var mid := (COVERT_ROWS / 2) * stride + COVERT_COLUMNS / 2
+	var along := points[mid+stride] - points[mid-stride]
+	var across := points[mid+1] - points[mid-1]
+	var reverse := along.cross(across).dot(normals[mid]) > 0.0
+	_join(offset, COVERT_ROWS, COVERT_COLUMNS, reverse)
+
+
+func coverts(first: int, side: float, warm: Color, edge: Color, shade: Color) -> void:
+	var tint := warm.lerp(edge, 0.30)
+	# The narrower rear row is staggered between the four shoulder coverts.
+	for j in 4:
+		var q := -0.70 + float(j)*0.465
+		var start := 0.105 + 0.012*float(j % 2)
+		_covert(first, side, start, 0.315, q, 0.265, tint, shade)
+	for j in 3:
+		var q := -0.475 + float(j)*0.475
+		var start := 0.345 + 0.010*float(j % 2)
+		_covert(first, side, start, 0.305, q, 0.285, tint, shade)
 
 
 func cord(points: PackedVector3Array, radii: PackedFloat32Array, colour: Color, sides := 7) -> void:

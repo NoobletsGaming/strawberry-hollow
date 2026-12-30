@@ -102,6 +102,7 @@ func _make_root() -> void:
 	var root := CATCHING_ROOT.instantiate() as StaticBody3D
 	root.position = point(-120, 0, 40)
 	add_child(root)
+	preload("res://features/hollow/bank/root_finish.gd").dress(root)
 	add_child(preload("res://features/hollow/bank/carving.gd").new())
 
 func _make_floor() -> void:

@@ -1,6 +1,7 @@
 extends Node3D
 ## Local observations only. The family lives on the existing perch and has
 ## no simulation tick, clock, inputs, player references or persisted fields.
+const DOWN := preload("res://features/hollow/immersion/family/down.gd")
 const BROOD := preload("res://features/hollow/immersion/family/brood.gd")
 const LESSON := preload("res://features/hollow/immersion/family/lesson.gd")
 const YOUNG := preload("res://features/hollow/immersion/family/young.gd")
@@ -14,6 +15,7 @@ const MARK := preload("res://features/hollow/immersion/rise.gd").MARK
 var brood := BROOD.new()
 var lesson := LESSON.new()
 var bird: YOUNG
+var feather: DOWN
 var clipping: SCRAP
 var _away := false
 
@@ -32,6 +34,14 @@ func wake(day: Node, year: YEAR, cup: CUP, twig: TWIG, hour: float) -> void:
 		clipping.setup()
 	if clipping:
 		clipping.dress(cup._stage,brood.cloth,brood.flower)
+	if clipping and DOWN.eligible(year,cup._stage,brood.flower_day):
+		if not feather:
+			feather = DOWN.new()
+			feather.name = "AfterTheFlight"
+			add_child(feather)
+		feather.seat(clipping,cup._stage,brood.flower_day)
+	elif feather:
+		feather.empty()
 	if not bird and brood.maturity>=0.:
 		bird = YOUNG.new()
 		bird.name = "LittleOne"

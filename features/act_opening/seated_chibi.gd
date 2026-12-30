@@ -120,9 +120,11 @@ func _cache_seated_pose(rig: Skeleton3D, tuck_feet := false) -> void:
 			var ankle := hip_pose.origin + Vector3(sign_x * 0.045, -0.56, 0.55) * length
 			var pole := Vector3(sign_x * 0.07, 0, 1)
 			if tuck_feet:
-				ankle = hip_pose.origin + Vector3(sign_x * 0.08, 0.04 if side == "_l" else 0.08,
-					0.55 if side == "_l" else 0.47) * length
-				pole = Vector3(sign_x * 0.28, 0.72, 1.0)
+				# Rest one heel a little farther out. The old high fold buried
+				# both socks under the sweater and pushed the knees into the cuffs.
+				ankle = hip_pose.origin + Vector3(sign_x * 0.16, 0.027,
+					0.86 if side == "_l" else 0.78) * length
+				pole = Vector3(sign_x * 0.48, 0.90, 1.0)
 			var leg := TwoBoneIK.solve_chain(hip_pose, knee_pose, foot_pose, ankle, pole)
 			var sole_basis := rig.get_bone_global_rest(foot).basis.orthonormalized()
 			TwoBoneIK.apply_chain_to_skeleton(rig, thigh, calf, foot, leg, sole_basis, true)
@@ -137,7 +139,11 @@ func _cache_seated_pose(rig: Skeleton3D, tuck_feet := false) -> void:
 		var arm_length := shoulder.distance_to(elbow) + elbow.distance_to(wrist)
 		var lap_wrist := shoulder + Vector3(-sign_x * 0.16, -0.80, 0.47) * arm_length
 		var palm := PosePreset.station_palm_offset(rig, StringName("hand" + side))
-		_solve_arm(rig, upper, lower, hand, sign_x, lap_wrist, _hand_basis(Vector3(0, -0.18, 1), palm))
+		var fingers := Vector3(0, -0.18, 1)
+		if tuck_feet:
+			lap_wrist = shoulder + Vector3(-sign_x * 0.19, -0.54, 0.63) * arm_length
+			fingers = Vector3(0, -0.40, 1)
+		_solve_arm(rig, upper, lower, hand, sign_x, lap_wrist, _hand_basis(fingers, palm))
 	for bone: String in SEATED_BONES:
 		var idx := rig.find_bone(bone)
 		if idx >= 0:

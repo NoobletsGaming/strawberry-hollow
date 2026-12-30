@@ -7,6 +7,17 @@ const POSE := preload("res://features/character/chibi_pose_preset.gd")
 # Directions in the unposed body frame. Each hand follows its own arc from
 # the failed step, past the face, and out to catch the landing. The points
 # specify direction and fraction of arm reach, not joint rotations.
+# Her right sleeve flares out as the heel slips. The wrist dips toward
+# the dirt, then leads the hand upwards just before the root takes her weight.
+const SLIDE_REACH := [
+	[.10, Vector3(-.56, -.79, .20), .82],
+	[.39, Vector3(-.88, -.18, .52), .88],
+	[.59, Vector3(-.90, -.32, .22), .94],
+	[.86, Vector3(-.72, -.65, -.22), .95],
+	[1.07, Vector3(-.69, -.64, -.14), .92],
+	[1.29, Vector3(-.54, -.79, .28), .94],
+	[1.55, Vector3(-.58, -.42, -.25), .93],
+]
 const LEFT_REACH := [
 	[3.62, Vector3(.90, .18, -.25), .91],
 	[3.92, Vector3(.66, .76, .28), .94],
@@ -37,13 +48,25 @@ static func apply(rig: Skeleton3D, t: float, avatar_scale: float) -> void:
 	# The trailing leg folds as the other shoe skates down the bank.
 	var slide := smoothstep(.10, .55, t) * (1. - smoothstep(1.33, 1.80, t))
 	if slide > 0.:
-		_turn(rig, "thigh_r", Vector3.RIGHT, -.28 * slide)
-		_turn(rig, "calf_r", Vector3.RIGHT, .82 * slide)
-		_turn(rig, "foot_r", Vector3.RIGHT, .19 * slide)
+		# A single startled kick. The heel trails the knee and the toe
+		# follows it down, just as the free arm starts to reach.
+		var knee := smoothstep(.41, .73, t) - smoothstep(.73, 1.18, t)
+		var flick := smoothstep(.57, .89, t) - smoothstep(.89, 1.32, t)
+		_turn(rig, "thigh_r", Vector3.RIGHT, -.28 * slide - .31 * knee)
+		_turn(rig, "calf_r", Vector3.RIGHT, .82 * slide - .24 * flick)
+		_turn(rig, "foot_r", Vector3.RIGHT, .19 * slide + .19 * flick)
+		_turn(rig, "head", Vector3.UP, -.113 * (smoothstep(.71, 1.17, t) - smoothstep(1.17, 1.72, t)))
+		# The eyes find the root first. The chin follows as the palm swings
+		# forward, then lifts again just before she takes her weight.
+		var follow := smoothstep(.94, 1.19, t) * (1. - smoothstep(1.31, 1.71, t))
+		_turn(rig, "head", Vector3.RIGHT, .15 * follow)
 	# The free hand stays above the hip while the other catches the root.
 	var guard := smoothstep(.25, .72, t) * (1. - smoothstep(2.60, 3.08, t))
 	if guard > 0.:
-		_guard_arm(rig, "_l", guard)
+		_guard_arm(rig, "_l", guard, smoothstep(.58, 1.06, t) - smoothstep(1.06, 1.64, t))
+	var sweep := smoothstep(.08, .38, t) * (1. - smoothstep(1.46, 1.80, t))
+	if sweep > 0.:
+		_gesture(rig, "_r", _body_frame(rig), SLIDE_REACH, t, sweep)
 	# The left sole remains the caller's anchor. This target is relative to it,
 	# so the subsequent body correction preserves the separation of the shoes.
 	var step := smoothstep(2.85, 3.32, t) * (1. - smoothstep(3.49, 3.66, t))
@@ -131,9 +154,9 @@ static func _trailing_step(rig: Skeleton3D, avatar_scale: float, weight: float) 
 		var stretch := lerpf(1., clampf(hip.distance_to(ankle) / reach + .015, 1., 1.24), weight)
 		rig.set_bone_pose_position(calf, rig.get_bone_pose_position(calf) * stretch)
 		rig.set_bone_pose_position(foot, rig.get_bone_pose_position(foot) * stretch)
-	_solve(rig, thigh, calf, foot, ankle, _body_frame(rig) * Vector3.BACK, weight, right_foot_basis, true)
+	solve_limb(rig, thigh, calf, foot, ankle, _body_frame(rig) * Vector3.BACK, weight, right_foot_basis, true)
 
-static func _guard_arm(rig: Skeleton3D, side: String, weight: float) -> void:
+static func _guard_arm(rig: Skeleton3D, side: String, weight: float, recoil: float) -> void:
 	var upper := rig.find_bone("upperarm" + side)
 	var lower := rig.find_bone("lowerarm" + side)
 	var hand := rig.find_bone("hand" + side)
@@ -146,8 +169,9 @@ static func _guard_arm(rig: Skeleton3D, side: String, weight: float) -> void:
 	var side_sign := signf(rig.get_bone_global_rest(upper).origin.x - rig.get_bone_global_rest(pelvis).origin.x)
 	if length < .001 or is_zero_approx(side_sign): return
 	var frame := _body_frame(rig)
-	var target := shoulder + frame * Vector3(-side_sign * .27, .24, .85) * length
-	_solve(rig, upper, lower, hand, target, frame * Vector3(side_sign * .85, -.65, -.45), weight)
+	var target := shoulder + frame * Vector3(side_sign * (-.27 + .18 * recoil),
+		.24 + .19 * recoil, .85 - .17 * recoil) * length
+	solve_limb(rig, upper, lower, hand, target, frame * Vector3(side_sign * .85, -.65, -.45), weight)
 
 static func _gesture(rig: Skeleton3D, side: String, frame: Basis, keys: Array, t: float, weight: float) -> void:
 	var direction: Vector3 = keys[0][1]
@@ -190,9 +214,9 @@ static func _reach_arm(rig: Skeleton3D, side: String, frame: Basis, direction: V
 	if is_zero_approx(sign_side) or length < .001: return
 	var target := shoulder + frame * direction * length * reach
 	var pole := frame * Vector3(sign_side * .55, -.75, -.55)
-	_solve(rig, upper, lower, hand, target, pole, weight)
+	solve_limb(rig, upper, lower, hand, target, pole, weight)
 
-static func _solve(rig: Skeleton3D, upper: int, lower: int, tip: int, target: Vector3,
+static func solve_limb(rig: Skeleton3D, upper: int, lower: int, tip: int, target: Vector3,
 		pole: Vector3, weight: float, tip_basis: Basis = Basis.IDENTITY, override_tip: bool = false) -> void:
 	var a := rig.get_bone_pose_rotation(upper)
 	var b := rig.get_bone_pose_rotation(lower)

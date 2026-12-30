@@ -3,8 +3,9 @@ extends RefCounted
 ## work whether Chibi builds it herself, shares the job or leaves it to
 ## her neighbours. Dates are in game minutes and never reset on scene load.
 const H := preload("res://features/hollow/glen/habitat.gd")
+const WREN := preload("res://features/hollow/homemaking/wren_ledger.gd")
 const KINDS := ["moss","bark","leaves"]
-const NAMES := ["gather_patch","carry_again","put_down","design","start_home","fit_home","finish_home","invite_home","move_home","sew_pocket"]
+const NAMES := ["gather_patch","carry_again","put_down","design","start_home","fit_home","finish_home","invite_home","move_home","sew_pocket","set_bark_wren"]
 const GROW := [630,960,480]
 const HOME_COUNT := 2
 const STAGES := 3
@@ -61,7 +62,7 @@ static func valid(d: Dictionary) -> bool:
 	if not _valid_design(d,h) or not h.get("stock") is Array or h.stock.size() != 3 or not h.get("cut") is Array \
 			or h.cut.size() != 3 or not h.get("carry") is bool or not H._whole(h.get("site"),-1,HOME_COUNT-1):
 		return false
-	if not H._whole(h.get("pockets"),0,3):
+	if not H._whole(h.get("pockets"),0,3) or not WREN.valid(h):
 		return false
 	for i in 3:
 		if not H._whole(h.stock[i],0,capacity(d,i)) or not H._whole(h.cut[i],-1,d.minute):
@@ -136,6 +137,8 @@ static func apply(d: Dictionary, action: String, site: int, arg: Variant) -> Str
 		return "Soft enough for a bed." if site == 0 else "A piece of bark, just the right shape."
 	if site < 0 or site >= HOME_COUNT:
 		return ""
+	if action == "set_bark_wren":
+		return WREN.apply(d,site,arg)
 	if action == "sew_pocket":
 		if h.pockets >= max_pockets(d):
 			return ""

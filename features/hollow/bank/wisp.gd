@@ -155,14 +155,18 @@ func _shade(scene: Node, i: int, at: Vector3, unit: float, weight: float) -> voi
 	var patch := (1.-smoothstep(.095,.327,Vector2(pos.x+.65,pos.z-.031).length()))
 	var height: float = scene._contact_height(pos.x,pos.z)+.015*patch
 	var dist := (pos.y-height)*20./unit
+	# A trainer loses most of its tight shadow when the ankle lifts off
+	# the ground. The larger head and pelvis still catch broad bounce.
 	var alpha := (1.-smoothstep(.145,.563,dist))*weight
+	if i >= 2:
+		alpha = (1. - smoothstep(.095, .32, dist)) * weight
 	pool.visible = alpha>.001
 	if not pool.visible: return
 	var width: float = [.79,.714,.476,.476][i]
 	var roll := -atan(1./3.) if pos.x<-.026 else .0
 	pos.y = height+.0014*unit
 	var mat: ShaderMaterial = pool.material_override
-	mat.set_shader_parameter(&"strength",alpha*(.54 if i<2 else .69))
+	mat.set_shader_parameter(&"strength",alpha*(.49 if i<2 else .56))
 	width *= unit*(1.+.36*clampf(dist,.0,1.))
 	pool.global_transform = Transform3D(Basis(Vector3.BACK,roll)*Basis.from_scale(
 		Vector3(width,1.,width*(.91 if i<2 else .623))),slope.to_global(pos))

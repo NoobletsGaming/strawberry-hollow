@@ -14,6 +14,7 @@ const TAIL := [
 ]
 
 var eyes: Marker3D
+var sleeping_twitch := Callable()
 var grip: Marker3D
 var _root: Node3D
 var _body: Node3D
@@ -195,6 +196,8 @@ func advance(delta: float, beat: StringName, elapsed: float, focus_global: Vecto
 	var ear_twitch := 0.0
 	if beat == &"visit":
 		ear_twitch = _pulse(elapsed, 0.74, 0.88, 1.13) + 0.56 * _pulse(elapsed, 1.22, 1.36, 1.58)
+	elif beat == &"asleep" and sleeping_twitch.is_valid():
+		ear_twitch = sleeping_twitch.call()
 	var breath := lerpf(sin(_time * 4.36), sin(_time * 2.58), asleep)
 	_body.scale = Vector3(1.0 + 0.051 * asleep + 0.052 * bounce + 0.007 * breath,
 		1.0 - 0.175 * asleep - 0.15 * bounce + 0.025 * breath,
@@ -205,6 +208,10 @@ func advance(delta: float, beat: StringName, elapsed: float, focus_global: Vecto
 		lerpf(_look.y, -0.079, drowsy), lerpf(0.126 + 0.047 * sin(_time * 1.41), 0.273, asleep))
 	_grasp(breath, sniff, slip, asleep, bounce)
 	_expression(t, drowsy, asleep, slip, sniff, bounce, ear_twitch)
+	if beat == &"asleep" and ear_twitch > 0.0:
+		# From the walking path the far ear sits under the leaf. Let the
+		# visible ear share the same arc, without changing the close-up.
+		_ears[0].rotation.z += 0.31 * ear_twitch
 	_tail.set_shader_parameter(&"tuck", smoothstep(1.78, 3.21, t))
 	_tail.set_shader_parameter(&"swish", (1.0 - asleep) * (0.017 * sin(_time * 3.31) + 0.015 * bounce))
 

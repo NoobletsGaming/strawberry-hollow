@@ -15,46 +15,37 @@ func _expect(ok: bool, label: String) -> void:
 		_failures += 1
 		printerr("FAIL: ", label)
 
-## Invert the front heart's X/Z parameterisation for the firefly's soles.
-func _front_uv(leaf: LEAF, point: Vector3) -> Vector2:
-	var d := point - LEAF.HUB
-	var along := d.dot(leaf._axis(0)) / 0.39
-	var across: float = d.dot(leaf._side(0))
-	var lo := 0.0
-	var hi := 1.0
-	var t := 0.0
-	var u := 0.0
-	for iteration in 24:
-		t = (lo + hi)*0.5
-		var width := maxf(0.018, pow(maxf(0.0, sin(PI*pow(t, 0.78)*0.82)), 0.65))
-		u = across / (0.165*width)
-		var tip := pow(t, 5.0)
-		var axial := t - 0.14*tip*exp(-u*u*7.0) - 0.055*tip*pow(absf(u), 4.0)
-		if axial < along:
-			lo = t
-		else:
-			hi = t
-	return Vector2(t, u)
+## Probe the actual upper face of the front heart. The parameterisation
+## of the blade can change without a second copy of its outline in tests.
+var _surface: Array
+var _offset: int
 
-## Height of the raised midrib or a branching vein at a sampled point.
-func _vein_lift(uv: Vector2) -> float:
-	var lift := 0.0
-	for vein in 7:
-		var branch := vein - 1
-		var start := 0.04 if vein == 0 else 0.18 + 0.18*floori(float(branch)/2.0)
-		var end := 0.91 if vein == 0 else minf(0.94, start + 0.31)
-		if uv.x < start or uv.x > end:
+
+func _height(p: Vector3) -> float:
+	var points: PackedVector3Array = _surface[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = _surface[Mesh.ARRAY_INDEX]
+	for j in range(_offset, _offset + LEAF.ROWS*LEAF.COLS*6, 3):
+		var a := points[indices[j]]
+		var b := points[indices[j+1]]
+		var c := points[indices[j+2]]
+		if p.x < minf(a.x,minf(b.x,c.x)) or p.x > maxf(a.x,maxf(b.x,c.x)):
 			continue
-		var f := (uv.x - start)/(end - start)
-		var side := 0.0 if vein == 0 else (-0.87 if branch % 2 == 0 else 0.87)
-		var middle := side*pow(f, 0.83)
-		var width := (0.030 if vein == 0 else 0.014)*maxf(0.08, 1.0 - f)
-		var distance := absf(uv.y - middle)/width
-		if distance <= 1.0:
-			lift = maxf(lift, 0.00035 + (1.0 - distance)*0.0018*(1.0 - f))
-	return lift
+		if p.z < minf(a.z,minf(b.z,c.z)) or p.z > maxf(a.z,maxf(b.z,c.z)):
+			continue
+		var at: Variant = Geometry3D.ray_intersects_triangle(p+Vector3.UP, Vector3.DOWN, a,b,c)
+		if at != null:
+			return at.y
+	return INF
+
 
 func _check_perches(leaf: LEAF) -> void:
+	_surface = leaf._leaves.mesh.surface_get_arrays(0)
+	_offset = 0
+	var uv: PackedVector2Array = _surface[Mesh.ARRAY_TEX_UV]
+	var faces: PackedInt32Array = _surface[Mesh.ARRAY_INDEX]
+	while _offset < faces.size() and uv[faces[_offset]].x < 0.0:
+		_offset += 3
+	_expect(_offset > 0 and _offset + LEAF.ROWS*LEAF.COLS*6 <= faces.size(), "stem before the visible leaf")
 	var worst_gap := 0.0
 	var lowest := 1.0
 	var on_leaf := true
@@ -71,14 +62,14 @@ func _check_perches(leaf: LEAF) -> void:
 					for claw: float in [-1.0, 0.0, 1.0]:
 						var sole := tip if claw == 0.0 else tip + Vector3(side*0.003, 0.0, claw*0.0025)
 						var p: Vector3 = frame * (sole*size)
-						var uv := _front_uv(leaf, p)
-						var surface: Vector3 = leaf._top(0, uv.x, uv.y)
-						var gap := p.y - surface.y - _vein_lift(uv)
+						var surface := _height(p)
+						var gap := p.y - surface
 						worst_gap = maxf(worst_gap, gap)
 						lowest = minf(lowest, gap)
-						on_leaf = on_leaf and absf(uv.y) < 0.90 and uv.x > 0.1 and uv.x < 0.9
+						on_leaf = on_leaf and is_finite(surface)
+	print("Sole gaps on rendered clover ", [lowest,worst_gap])
 	_expect(on_leaf, "all rotated soles remain on the front heart")
-	_expect(lowest > -0.001 and worst_gap < 0.005, "soles follow the relaxed leaf and its veins")
+	_expect(lowest > -0.001 and worst_gap < 0.005, "soles meet the visible surface through every turn")
 	_expect(leaf.perch(NAN, NAN).is_finite(), "invalid perch inputs are finite")
 
 func _run() -> void:
@@ -117,6 +108,7 @@ func _run() -> void:
 		var bounds := mesh.get_aabb()
 		_expect(bounds.size.x > 0.82 and bounds.size.x < 0.98, "width")
 		_expect(bounds.end.y > 0.63 and bounds.end.y < 0.71, "height")
+	print("Clover bounds ",mesh.get_aabb()," triangles ",mesh.surface_get_array_index_len(0)/3.0)
 	var foot: Transform3D = a.footmark()
 	var drops: PackedVector3Array = a.drops()
 	_check_perches(a)

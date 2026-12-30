@@ -1,10 +1,6 @@
-extends "res://tests/test_glen_compass.gd"
+extends "res://tests/test_glen_river_visit.gd"
 ## Cross both ways with the real runner and a compass that changes while
 ## walking. Each side can be the sole connection on a restored page.
-const MAP := preload("res://features/hollow/glen/land/reach_map.gd")
-const FIX := preload("res://features/hollow/glen/land/bridge_repair.gd")
-const DRIFT := preload("res://features/hollow/glen/land/stormfall.gd")
-
 func _visit() -> bool:
 	if not await _settle():
 		return false

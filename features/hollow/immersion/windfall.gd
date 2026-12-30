@@ -2,6 +2,7 @@ extends Node3D
 ## A past wing beat or a passing gust can lift a single dry petal, seed,
 ## leaf or husk. It falls into the grass at the actual height of the bank.
 const FORM := preload("res://features/hollow/art/forms.gd")
+const MOSS := preload("res://features/hollow/immersion/verge/root_moss.gd")
 const GROUND := preload("res://features/hollow/immersion/underfoot/understory.gd")
 const DURATIONS := [3.4,4.6,2.9,2.15]
 const SOUNDS := [&"reed",&"seed",&"leaf",&"stem"]
@@ -101,6 +102,7 @@ func _release(_air:float, burst:float) -> void:
 	_phase=_rng.randf_range(0.,TAU)
 	_impulse=burst
 	_end = _ground._surface(_rng.randf_range(-.41,1.48)*_direction,_rng.randf_range(-1.21,-.93))
+	_end = MOSS.landing(_end)
 	_start = Vector3(-1.62*_direction,2.71+_rng.randf_range(-.07,.46),-.98)
 	if burst>.0:
 		_start=Vector3(-.49*_direction,.33,-.66)

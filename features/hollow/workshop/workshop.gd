@@ -31,6 +31,10 @@ var _time := 0.0
 var _built := false
 var _work := MeshInstance3D.new()
 var _cut := WOVEN.material(0.0)
+# Only the threads on this rack respond to its walking camera. WOVEN.solid
+# is also used on the stool in the cottage and may outlive this workshop.
+var _samples := WOVEN.material()
+var _sight_live := false
 var _display := MeshInstance3D.new()
 var _preview := MeshInstance3D.new()
 var _shuttle := Node3D.new()
@@ -39,8 +43,10 @@ var _windings: Array[ArrayMesh] = []
 var _wrap := MeshInstance3D.new()
 var _bench: BENCH
 var contacts: StaticBody3D
+var _walker: Node3D
+var _walk_lens: Camera3D
 
-func setup() -> void:
+func setup(walker: Node3D = null, walk_lens: Camera3D = null) -> void:
 	if _built:
 		return
 	_built = true
@@ -49,6 +55,10 @@ func setup() -> void:
 	_bench.name = "BriarsShelter"
 	add_child(_bench)
 	_bench.build()
+	# A standalone preview never needs the walking cutaway.
+	_walker = walker
+	_walk_lens = walk_lens
+	set_process(walker != null and walk_lens != null)
 	_contacts()
 	_work.name = "WarpOnTheFrame"
 	_work.position = BENCH.frame_point(0, 0.588, 0)
@@ -57,6 +67,7 @@ func setup() -> void:
 	_work.material_override = _cut
 	add_child(_work)
 	var sample := WOVEN.make(0)
+	sample.material_override = _samples
 	sample.name = "BriarsSample"
 	sample.position = Vector3(-0.39, 1.015, -0.505)
 	sample.rotation.x = PI * 0.5
@@ -66,7 +77,7 @@ func setup() -> void:
 	_display.position = Vector3(0.39, 1.015, -0.505)
 	_display.rotation.x = PI * 0.5
 	_display.scale = Vector3.ONE * 0.59
-	_display.material_override = WOVEN.solid()
+	_display.material_override = _samples
 	add_child(_display)
 	_preview.name = "ColourSample"
 	_preview.position = Vector3(0.59, 0.567, 0.04)
@@ -79,6 +90,21 @@ func setup() -> void:
 	add_child(_shuttle)
 	_make_shuttle()
 	_sync()
+
+func _process(_delta: float) -> void:
+	if not _built or not is_instance_valid(_bench):
+		return
+	var enabled := is_instance_valid(_walker) and is_instance_valid(_walk_lens) \
+		and _walker.is_visible_in_tree() and _walk_lens.current \
+		and _walker.global_position.distance_squared_to(global_position) < 16.0
+	if not enabled and not _sight_live:
+		return
+	_sight_live = enabled
+	var eye := _walk_lens.global_position if enabled else Vector3.ZERO
+	var feet := _walker.global_position if enabled else Vector3.ZERO
+	_bench.sight(eye, feet, enabled)
+	BENCH.pass_view(_samples, eye, feet, enabled)
+	BENCH.pass_view(_cut, eye, feet, enabled)
 
 func _box(at: Vector3, size: Vector3, tilt := 0.0) -> void:
 	var shape := BoxShape3D.new()

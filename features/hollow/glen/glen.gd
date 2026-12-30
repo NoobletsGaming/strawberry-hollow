@@ -837,7 +837,7 @@ func _examine(verb: String) -> void:
 		colours.play.begin(verb,_current.value)
 	if verb in river.STOPS.SCENES:
 		river.scene.begin(river,verb,_current.value)
-	if verb == "draft":
+	if verb in ["draft","wren"]:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if verb in ["paint","brush","tickle"]:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -845,7 +845,7 @@ func _examine(verb: String) -> void:
 	if verb == "case":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		page.browse()
-	if verb in ["paint","brush","case","berry","quiet","lamp","roost","dusk","mouse","two_cups","resource","draft","relocate","welcome","visit_home","satchel"]:
+	if verb in ["paint","brush","case","berry","quiet","lamp","roost","dusk","mouse","two_cups","resource","draft","relocate","welcome","visit_home","satchel","wren"]:
 		_body_visible = day.garden.hands._pivot.visible
 		day.garden.hands._pivot.hide()
 	if verb in ["tickle","pollen","cross"]:
@@ -897,7 +897,7 @@ func _leave() -> void:
 		page.close()
 	if mode == "mouse":
 		hedge.leave(record.state)
-	if mode in ["paint","brush","case","berry","quiet","lamp","roost","dusk","mouse","two_cups","resource","draft","relocate","welcome","visit_home","satchel"]:
+	if mode in ["paint","brush","case","berry","quiet","lamp","roost","dusk","mouse","two_cups","resource","draft","relocate","welcome","visit_home","satchel","wren"]:
 		day.garden.hands._pivot.visible = _body_visible
 	if is_instance_valid(_touching):
 		_touching.finish()

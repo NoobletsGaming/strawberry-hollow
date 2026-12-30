@@ -138,12 +138,16 @@ static func _from_album(level: SaveScope, album: ALBUM, journey: Dictionary,
 			return ""
 	var seeds := GLEN.new()
 	seeds.trip=trip
+	var garden := {}
 	if not _absent(level,seeds):
 		var state := _primary(level,seeds)
 		if state.is_empty() or state.garden.minute>floori(minute):
 			return ""
 		if album.slots._explored(state.garden) and journey.get("stage","")!="morning":
 			return ""
+		garden = state.garden
+	if not ALBUM.SLOTS.garden_matches(data, garden):
+		return ""
 	return _at(data.place,minute)
 
 

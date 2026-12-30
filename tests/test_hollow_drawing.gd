@@ -3,6 +3,7 @@ extends "res://tests/sandboxed_test.gd"
 
 const SPREAD := preload("res://features/hollow/book/atlas/spread.gd")
 const SURVEY := preload("res://features/hollow/book/atlas/projection.gd")
+const FIELD := preload("res://features/hollow/book/field_book.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -16,6 +17,19 @@ func _check(ok: bool, description: String) -> void:
 		printerr("FAIL: ", description)
 
 func _run() -> void:
+	var journal := FIELD.new()
+	var maple := "glen_maple_nook"
+	var nook := Vector3(96.,8.2,-38.63)
+	journal.notes = {"tracked":"","map":{},"seen":{},"memories":[]}
+	journal._current_zone = FIELD.HOLLOW
+	journal._pens[maple] = [FIELD.GLEN_KINDS[maple],nook,2.36,5.9,"Two maple leaves","A little turn away from the path."]
+	_check(journal.model([],{}).marks.is_empty(), "The optional bend stays off the page before a visit")
+	journal._discover(maple,FIELD.FAMILIAR)
+	var ink: Array = journal.model([],{}).marks
+	_check(ink.size()==1 and ink[0].kind=="maple_pair" and ink[0].track=="" and ink[0].point==nook,
+		"The leaf drawing carries the remembered place without an invented task")
+	journal.notes.map = {}
+	_check(journal.model([],{}).marks.is_empty(), "An earlier page keeps its own discoveries")
 	var bounds := SURVEY.bounds_for("town")
 	var area := Vector2(640, 260)
 	var centre := Vector2(80, -25)
@@ -93,6 +107,7 @@ func _run() -> void:
 			"kind":"still_water","stage":"visited","zone":"hollow","radius":4.,"track":"glen_rain_pool"}
 		model.marks=old_marks.duplicate(true)
 		model.marks.append(bank)
+		model.marks.append(ink[0])
 		model.tracked="glen_rain_pool"
 		for spot in [Vector3(105.46,8.2,-39.75),Vector3(112.7,8.2,-41.)]:
 			model.player = spot
@@ -103,6 +118,13 @@ func _run() -> void:
 				"Arrow and chosen pool have room on the east of the page at "+str(viewport_size))
 			sheet.home()
 			_check(safe.has_point(sheet._project(SURVEY.xz(spot))),"My Place keeps the player in frame")
+		model.player=nook
+		model.tracked=""
+		spread.present(model)
+		spread._choose(maple)
+		await process_frame
+		_check(spread._selected().get("id","")==maple and sheet._positions(model.marks).has(maple),
+			"The leaf drawing and pool are separate choices at "+str(viewport_size))
 		model.marks=old_marks.duplicate(true)
 		model.tracked="find_pip"
 		model.player=Vector3(35.,2.,-35.)

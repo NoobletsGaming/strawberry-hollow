@@ -39,6 +39,8 @@ const BUTTERFLY := preload("res://features/act_opening/butterfly_model.gd")
 const CROSSING_LOG := preload("res://features/act_opening/crossing_log.gd")
 var ball_motion := BALL_MOTION.new()
 var kickabout := preload("res://features/hollow/park/kickabout.gd").new()
+var _pitch_view := preload("res://features/hollow/park/ball_view.gd").new()
+var _pitch_player: ChibiPlayer
 var _returning := false
 var _invitation_start := Vector3.ZERO
 var _invitation_nose := Vector3.ZERO
@@ -93,6 +95,10 @@ var _wear := preload("res://features/character/finishes/character_wear.gd").new(
 
 func setup(owner: Node) -> void:
 	opening = owner
+	if owner.get("adaptive_actor"):
+		_pitch_player = owner.adaptive_actor.player as ChibiPlayer
+		if _pitch_player:
+			process_priority = _pitch_player.process_priority + 1
 	butterfly = owner.get_node("Survey/InvitationButterfly") as Node3D
 	var rig: Skeleton3D = owner.player_skeleton()
 	_rig = rig
@@ -132,6 +138,11 @@ func setup(owner: Node) -> void:
 	reset()
 
 func _process(_delta: float) -> void:
+	if is_instance_valid(_pitch_player) and is_instance_valid(opening):
+		if opening.phase == &"departed" and not inviting and not climbing:
+			_pitch_view.frame(_pitch_player, self, _delta)
+		elif _pitch_view._previous_feet.is_finite():
+			_pitch_view.release(_pitch_player)
 	if not is_instance_valid(_fallback_log) or not is_instance_valid(opening):
 		return
 	var wood := opening.get_node_or_null("SunlitHollow")
@@ -145,6 +156,8 @@ func mini_to_cm(pos: Vector3) -> Vector3:
 	return Vector3(p.x, -p.z, p.y)
 
 func reset() -> void:
+	_pitch_view.reset()
+	_ball_kick_time = -1.0
 	invited = false
 	inviting = false
 	_invite_time = 0
@@ -653,6 +666,19 @@ func apply_pose(rig: Skeleton3D) -> void:
 		var swing: float = motion.swing_angle
 		opening.home._turn(opening.runner, "thigh_" + side, Vector3.RIGHT, swing)
 		opening.home._turn(opening.runner, "calf_" + side, Vector3.RIGHT, -0.42 * swing)
+		# Transfer the upper body toward the supporting leg as the toe drives
+		# through. This opens a view of the ball beside the silhouette. The
+		# pelvis and leg chain stay untouched so the sampled contact is unchanged.
+		if not inviting and not climbing and _gesture == &"":
+			var balance := smoothstep(.04, .60, -swing)
+			if balance > 0.:
+				var sign_ := 1. if side == "r" else -1.
+				var support := "l" if side == "r" else "r"
+				opening.home._turn(opening.runner, "spine_01", Vector3.BACK, sign_ * .22 * balance)
+				opening.home._turn(opening.runner, "spine_01", Vector3.RIGHT, .08 * balance)
+				opening.home._turn(opening.runner, "spine_01", Vector3.UP, sign_ * .10 * balance)
+				opening.home._turn(opening.runner, "upperarm_" + support, Vector3.BACK, -sign_ * .22 * balance)
+				opening.home._turn(opening.runner, "upperarm_" + side, Vector3.BACK, sign_ * .10 * balance)
 	if _gesture != &"":
 		var w := smoothstep(0, 0.3, _gesture_time) * (1.0 - smoothstep(0.8, 1.2, _gesture_time))
 		if _gesture == &"rail":

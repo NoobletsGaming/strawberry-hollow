@@ -40,27 +40,30 @@ void fragment() {
 	float grit = noise21(q * 190.0 + vec2(3.4, 8.1));
 	float fleck = noise21(q * 410.0 + vec2(28.1, 12.9));
 	// Warp the edges by several millimetres so each contact has an uneven lip.
-	vec3 s = p + vec3(cloud - 0.5, drift - 0.5, cloud + drift - 1.0) * 0.014;
+	vec3 s = p + vec3(cloud - 0.5, drift - 0.5, cloud + drift - 1.0) * 0.021;
 	float m = 0.0;
 	if (surface_kind == 1) {
 		m = max(0.79 * spot(s, vec3(0.110, 0.275, 0.048), vec3(0.075, 0.065, 0.060)),
-			0.43 * spot(s, vec3(-0.110, 0.292, -0.065), vec3(0.064, 0.060, 0.050)));
+			0.56 * spot(s, vec3(-0.133, 0.286, -0.039), vec3(0.054, 0.046, 0.079)));
 		m = max(m, 0.38 * spot(s, vec3(0.073, 0.259, 0.079), vec3(0.045, 0.038, 0.037)));
 	} else if (surface_kind == 2) {
-		m = max(0.62 * spot(s, vec3(0.092, 0.225, 0.042), vec3(0.072, 0.065, 0.060)),
-			0.33 * spot(s, vec3(-0.092, 0.230, 0.036), vec3(0.065, 0.056, 0.053)));
-		m = max(m, 0.25 * spot(s, vec3(0.105, 0.182, 0.052), vec3(0.042, 0.046, 0.044)));
+		m = max(0.52 * spot(s, vec3(0.092, 0.225, 0.042), vec3(0.067, 0.056, 0.059)),
+			0.30 * spot(s, vec3(-0.092, 0.230, 0.036), vec3(0.055, 0.049, 0.050)));
+		m = max(m, 0.15 * spot(s, vec3(0.105, 0.182, 0.052), vec3(0.046, 0.047, 0.046)));
 	} else if (surface_kind == 3) {
 		float side = p.x >= 0.0 ? 0.092 : -0.092;
-		float rim = 1.0 - smoothstep(0.025, 0.090, s.y);
-		float side_mark = spot(s, vec3(side + 0.055, 0.048, 0.064), vec3(0.090, 0.067, 0.125));
+		float rim = 1.0 - smoothstep(0.018, 0.077, s.y);
+		float side_mark = spot(s, vec3(side + sign(side) * 0.067, 0.048, 0.052), vec3(0.090, 0.067, 0.125));
 		float toe = spot(s, vec3(side - 0.025, 0.040, 0.139), vec3(0.110, 0.070, 0.080));
-		m = 0.66 * rim * max(0.29, max(side_mark, toe));
+		m = 0.68 * rim * max(0.17, max(side_mark, toe));
 	} else {
-		// The bank brushes the outside of her left forearm. The small
-		// trailing patch follows the sleeve rather than the arm's world pose.
-		m = max(0.43 * spot(s, vec3(0.205, 0.435, 0.038), vec3(0.069, 0.070, 0.072)),
-			0.23 * spot(s, vec3(0.218, 0.391, 0.055), vec3(0.051, 0.052, 0.057)));
+		// The grasping elbow drags first. Follow the underside of the
+		// wool around the crease, leaving the front and embroidery dry.
+		vec3 crease = s;
+		crease.y += 0.45 * (s.x + 0.23);
+		m = max(0.70 * spot(crease, vec3(-0.244, 0.444, -0.023), vec3(0.052, 0.076, 0.077)),
+			0.47 * spot(crease, vec3(-0.192, 0.494, -0.059), vec3(0.052, 0.058, 0.047)));
+		m = max(m, 0.42 * spot(s, vec3(0.225, 0.430, 0.014), vec3(0.066, 0.066, 0.069)));
 	}
 	// A thin dusty fringe surrounds the darker, damp core. Fine grain is
 	// attenuated as it becomes subpixel so it stays quiet in motion.
@@ -69,10 +72,17 @@ void fragment() {
 	float medium = 1.0 - smoothstep(0.0030, 0.0120, footprint);
 	float broken = mix(0.5, grit, medium);
 	float grains = mix(0.5, fleck, fine);
-	float alpha = enabled * m * mix(0.50, 1.06, cloud) * mix(0.72, 1.16, broken);
-	alpha *= mix(0.91, 1.06, grains);
+	// Cloth catches narrow lines of earth in the weave. Skin and rubber
+	// carry a soft smear, with the darkest grains along the lip of a sole.
+	vec2 trail = vec2(s.y - 0.27 * s.z, s.x + 0.65 * s.z);
+	float weave = surface_kind == 2 ? .06 : (surface_kind == 3 ? .32 : .88);
+	float comb = mix(0.50, noise21(trail * vec2(36.0, mix(65.0, 174.0, weave))), medium);
+	float patchiness = mix(drift, broken, mix(.21, .82, weave));
+	float deposit = smoothstep(0.32, 0.73, 0.38 * cloud + 0.34 * patchiness + 0.28 * comb);
+	float alpha = enabled * m * mix(0.39, 1.18, deposit) * mix(0.86, 1.14, grains);
+	alpha += enabled * mix(.036, .153, weave) * smoothstep(0.07, 0.23, m) * smoothstep(0.67, 0.85, broken);
 	if (alpha < 0.008) discard;
-	ALBEDO = mix(damp_earth.rgb, dry_clay.rgb, clamp(0.22 + 0.62 * cloud + 0.16 * broken, 0.0, 1.0));
+	ALBEDO = mix(damp_earth.rgb, dry_clay.rgb, clamp(0.17 + 0.63 * drift + 0.15 * grains - 0.32 * deposit, 0.0, 1.0));
 	ROUGHNESS = 0.96;
 	SPECULAR = 0.18;
 	ALPHA = clamp(alpha, 0.0, 0.78);

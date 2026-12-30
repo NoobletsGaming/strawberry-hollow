@@ -99,22 +99,15 @@ static func _plumage(variant: int) -> Dictionary:
 		m = SHAPES.new()
 		# A continuous, tapered wing joins its shoulder to the long flight feathers.
 		m.feather(Vector3(0, 0.01, -0.065), Vector3(side * -0.01, -0.175, 0.65),
-			Vector3(side * 0.026, 0.048, 0.01), Vector3.UP, 0.158, 0.073, warm, edge, dark, 22, 10)
+			Vector3(side * 0.026, 0.048, 0.01), Vector3.UP, 0.158, 0.073, warm, edge, dark,
+			SHAPES.WING_ROWS, SHAPES.WING_SIDES)
 		for j in 5:
 			var f := float(j)
 			m.feather(Vector3(side * (0.046 - 0.004 * f), 0.005 - 0.038 * f, 0.20 + 0.016 * f),
 				Vector3(side * (0.004 - 0.003 * f), -0.105 - 0.027 * f, 0.79 - 0.025 * f),
 				Vector3(side * 0.024, 0.006, 0), Vector3.UP, 0.039, 0.012, dark, edge, shade, 22, 8, 3)
-		# Two staggered rows of rounded coverts overlap the long feathers.
-		for row in 2:
-			for j in 4:
-				var f := float(j)
-				var z := 0.015 + row * 0.14 + f * 0.026
-				var y := 0.083 - f * 0.059 - row * 0.022
-				m.feather(Vector3(side * (0.071 + 0.004 * row), y - 0.024, z + 0.024),
-					Vector3(side * (0.060 + 0.004 * row), y - 0.046, z + 0.225),
-					Vector3(side * 0.009, 0.008, 0), Vector3.UP, 0.035, 0.006,
-					warm if row == 0 else dark, edge, edge if row == 1 else warm, 8, 7)
+		# Two shallow, staggered rows follow the shoulder's outer surface.
+		m.coverts(0, side, warm, edge, shade)
 		shapes["wing_" + key] = m.finish()
 
 		m = SHAPES.new()
@@ -148,11 +141,16 @@ static func _plumage(variant: int) -> Dictionary:
 		for toe in 4:
 			var lateral := float(toe - 1) if toe < 3 else -0.22 * side
 			var end := Vector3(lateral * .058, -.030, -.125 + absf(lateral)*.023) if toe < 3 else Vector3(lateral * 0.03, -0.031, 0.107)
-			var bend := end * 0.55 + Vector3(0,.003,0)
-			m.cord(PackedVector3Array([Vector3.ZERO, bend, end]), PackedFloat32Array([.024,.019,.010]), _colour("a5724c"), 7)
-			var claw := end + Vector3(lateral*.006,-.007,-.017 if toe<3 else .016)
-			m.cord(PackedVector3Array([end, end.lerp(claw, 0.56) + Vector3.UP * 0.003, claw]),
-				PackedFloat32Array([.010,.007,.002]), _colour("d1a471"), 7)
+			var bend := end * 0.4 + Vector3.UP * 0.003
+			var pad := end * 0.77 + Vector3.UP * 0.0005
+			m.cord(PackedVector3Array([Vector3.ZERO, bend, pad, end]),
+				PackedFloat32Array([0.024, 0.021, 0.015, 0.009]), _colour("a5724c"), 7)
+			# Both cords need the same tangent and radius at the nail seam.
+			# Keep the middle claw tip on the sidestep pivot.
+			var nail := end + (end - pad) * 0.3
+			var claw := end + Vector3(lateral * 0.006, -0.007, -0.017 if toe < 3 else 0.016)
+			m.cord(PackedVector3Array([end, nail, claw]),
+				PackedFloat32Array([0.009, 0.0065, 0.001]), _colour("c59465"), 7)
 		shapes["foot_l" if side < 0 else "foot_r"] = m.finish()
 	_forms[index] = shapes
 	return shapes

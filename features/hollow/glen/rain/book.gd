@@ -1,11 +1,14 @@
 extends RefCounted
 ## A single leafful is six measures. Once lifted, a landing stays afloat.
 ## A choice commits at contact and a cancelled gesture leaves no half-pour.
+const SONG := preload("res://features/hollow/glen/rain/song.gd")
+const SCENT := preload("res://features/hollow/glen/copselane/scent.gd")
+const SILL := preload("res://features/hollow/glen/rain/sill_book.gd")
 const H := preload("res://features/hollow/glen/habitat.gd")
 const RIVER := preload("res://features/hollow/glen/river_book.gd")
 const DYES := preload("res://features/hollow/glen/colour_book.gd")
 const NAMES := ["rain_find","rain_look","rain_turn","rain_moss","rain_tip","rain_bowl",
-	"rain_launch","rain_greet","rain_bank"]
+	"rain_launch","rain_greet","rain_bank"] + SILL.ACTIONS + SCENT.NAMES + [SONG.ACTION]
 const DEEP := 6
 const LIFT := 4
 const QUIET := 0
@@ -67,8 +70,10 @@ static func _stamp(d: Dictionary, value: Variant) -> bool:
 		and (value[3] == "" or value[3] in DYES.learned(d))
 
 static func valid(d: Dictionary) -> bool:
+	if not SCENT.valid(d) or not SONG.valid(d):
+		return false
 	if not d.has("rain"):
-		return true
+		return not d.has(SILL.KEY)
 	var r: Variant = d.rain
 	if not r is Dictionary or r.size() != 14 or not H._whole(r.get("sight"),0,7) or not r.get("full") is bool or not H._whole(r.get("turn"),-2,2):
 		return false
@@ -87,7 +92,7 @@ static func valid(d: Dictionary) -> bool:
 			if not H._whole(r.wet[i],0,0) or not H._whole(r.lift[i],-1,-1) \
 					or not H._whole(r.visits[i],-1,-1) or not H._whole(r.bank[i],-1,-1):
 				return false
-		return r.sight == 0 and r.look == -1 and r.turn == 0 and r.moss == -1 \
+		return not d.has(SILL.KEY) and r.sight == 0 and r.look == -1 and r.turn == 0 and r.moss == -1 \
 			and r.full and r.pour == -1 and r.cast == -1 and r.mark.is_empty() and r.sketch.is_empty()
 	if r.sight == 0 or not d.seen or not d.has("river") or d.river.east < 0 or d.river.east > r.found:
 		return false
@@ -128,9 +133,11 @@ static func valid(d: Dictionary) -> bool:
 	else:
 		if not r.sketch.is_empty():
 			return false
-	return true
+	return SILL.valid(d,DEEP)
 
 static func apply(d: Dictionary, verb: String, index: int, arg: Variant) -> String:
+	if verb in SCENT.NAMES:
+		return SCENT.apply(d,verb,index,arg)
 	if not d.seen or not d.has("river") or d.river.east < 0 or not d.has("rain"):
 		return ""
 	var r: Dictionary = d.rain
@@ -154,6 +161,10 @@ static func apply(d: Dictionary, verb: String, index: int, arg: Variant) -> Stri
 		return "One foot out. The other foot in. That’s a very small bath."
 	if not free_hands(d):
 		return ""
+	if verb == SONG.ACTION:
+		return SONG.answer(d,index,arg)
+	if verb in SILL.ACTIONS:
+		return SILL.apply(d,verb,index,arg)
 	match verb:
 		"rain_turn":
 			if index < -MAX_TURN or index > MAX_TURN or r.turn == index:
@@ -172,6 +183,7 @@ static func apply(d: Dictionary, verb: String, index: int, arg: Variant) -> Stri
 				return ""
 			r.full = false
 			r.pour = d.minute
+			var filled := SILL.water(d,split(r.turn,r.moss>=0),DEEP) if d.has(SILL.KEY) else 0
 			r.wet = preview(r)
 			var raised := -1
 			for side in 2:
@@ -182,6 +194,8 @@ static func apply(d: Dictionary, verb: String, index: int, arg: Variant) -> Stri
 				return "Both little rafts floated clear!"
 			if raised >= 0:
 				return "That raft floats! Just enough room for a paper boat."
+			if filled!=0:
+				return "A drink for both banks!" if filled==3 else "It’s trickling into the roots!"
 			if r.lift == [-1,-1]:
 				return "The rafts wobbled! One more bowlful?"
 			return "There’s a way back to the stream for every last drop."

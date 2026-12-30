@@ -15,6 +15,7 @@ var view := .0
 var _at := -1
 var _point := Vector3.INF
 var _wet_sound := false
+var _watered := 0
 
 func begin(host: Node3D) -> void:
 	yard = host
@@ -23,6 +24,7 @@ func begin(host: Node3D) -> void:
 	dial = int(before.turn)
 	view = float(dial)
 	_wet_sound = false
+	_watered = 0
 	_at = 1 if p.index == 5 else -1
 	_point = Vector3.INF
 	if p.mode != "turn_pebble":
@@ -76,7 +78,10 @@ func _lean(delta: float,d: Dictionary) -> Dictionary:
 	var p: RefCounted = yard.play
 	var t: float = p.age-PUSH if p.stage else -1.0
 	if p.stage==1 and t>=.0 and not p.saved:
+		var into := W.SILL.spills(d,W.split(before.turn,before.moss>=0),W.DEEP)
 		if p.save("rain_tip",before.turn):
+			_watered = (1 if into[0]>0 else 0) | (2 if into[1]>0 else 0)
+			yard.margins.spill(into)
 			p.cue("water",yard.leaf.tip())
 	if p.stage and not p.failed:
 		yard.tipping(yard.glen.record.state,before,t,delta)
@@ -99,7 +104,21 @@ func _lean(delta: float,d: Dictionary) -> Dictionary:
 	var end := Vector3(.0,.07,-4.59)
 	var eye := first.bezier_interpolate(Vector3(-2.6,1.9,-.4),Vector3(-2.5,3.2,-1.06),
 		Vector3(-1.41,3.22,-1.54),track)
-	return {"eye":eye,"aim":aim.lerp(end,track),"fov":lerpf(45.0,55.0,track)}
+	aim = aim.lerp(end,track)
+	var fov := lerpf(45.0,55.0,track)
+	if _watered:
+		# Follow overflow only when it reaches a newly sown plant. Cross
+		# above the paper passage, then ease down towards the damp soil.
+		var both := _watered==3
+		var target: Vector3 = yard.margins.anchor(0 if _watered==1 else 1)
+		if both:
+			target = target.lerp(yard.margins.anchor(0),.5)
+		var over := smoothstep(.90,2.72,t)
+		var high := Vector3(.24,2.30,1.47) if both else Vector3(.72,1.28,.87)
+		eye = eye.lerp(target+high,over)
+		aim = aim.lerp(target+Vector3(0,.072,.12),smoothstep(.99,2.66,t))
+		fov = lerpf(fov,43.0 if both else 38.0,over)
+	return {"eye":eye,"aim":aim,"fov":fov}
 
 func _turn(delta: float,d: Dictionary) -> Dictionary:
 	var p: RefCounted = yard.play
@@ -218,6 +237,13 @@ func words(delta: float,lens: Camera3D) -> Dictionary:
 			"lean_leaf":
 				label = "Push"
 				words = "Half the rain for each little pool." if before.turn==0 else ("Left, into the still pool." if before.turn<0 else "Right, past the nursery.")
+				var into := W.SILL.spills(yard.glen.record.state,W.split(before.turn,before.moss>=0),W.DEEP)
+				if into[0]>0 and into[1]>0:
+					words = "Both little gardens will get a drink."
+				elif into[0]>0:
+					words = "Over the brim, into the shady patch."
+				elif into[1]>0:
+					words = "Over the brim, into the sunny patch."
 			"fill_leaf":
 				label = "Pour"
 				words = "This one always has a little spring water left."

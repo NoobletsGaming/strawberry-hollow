@@ -1,7 +1,33 @@
-extends "res://tests/test_glen_river_walk.gd"
+extends "res://tests/test_glen_bank_walk.gd"
 ## No task is spent, bridge opened or resident claimed by a preview.
 ## Try every cancel path on the actual morning before completing the span.
+const MAP := preload("res://features/hollow/glen/land/reach_map.gd")
+const FIX := preload("res://features/hollow/glen/land/bridge_repair.gd")
+const DRIFT := preload("res://features/hollow/glen/land/stormfall.gd")
 const R := preload("res://features/hollow/glen/record.gd")
+
+# Shared by the compass, bridge and Rainwater return walks. Keep the
+# walks as siblings so the runner can discover album tests below them.
+func _follow(goal: Vector3, radius: float) -> bool:
+	for i in ceili(32.0/dt):
+		await physics_frame
+		scene.advance(dt)
+		var here: Vector3 = path.local_feet
+		var distance := Vector2(here.x-goal.x,here.z-goal.z).length()
+		if distance <= radius:
+			player.set_touch_move(Vector2.ZERO)
+			await _wait(.24)
+			return _check(path.grounded and glen.contains(path.local_feet),"Walked to %s at %s" % [goal,path.local_feet])
+		var marks: PackedVector3Array = glen.trail_points(here,goal)
+		if marks.is_empty():
+			return _check(false,"No direction from %s to %s" % [here,goal])
+		var next := marks[0]-here
+		next.y = 0
+		var direction := next.normalized().rotated(Vector3.UP,-player._camera_yaw)
+		player.set_touch_move(Vector2(direction.x,direction.z)*clampf(distance,.30,.78))
+		if i % 120 == 0:
+			print("Compass ",here," to ",marks[0]," -> ",goal)
+	return _check(false,"Stopped on the way to %s at %s" % [goal,path.local_feet])
 
 func _snap(_label: String) -> void:
 	pass

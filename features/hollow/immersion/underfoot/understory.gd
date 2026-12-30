@@ -13,10 +13,16 @@ uniform float hour = 12.0;
 uniform float progress = 0.0;
 uniform float season_index = 0.0;
 varying float skin;
+varying float pip;
+varying vec3 pulp_at;
+varying vec3 well;
 void vertex() {
+	pulp_at = VERTEX;
+	well = vec3(CUSTOM0.xy * 2. - 1., CUSTOM0.z);
 	vec3 root = vec3(UV.x, UV2.x, UV.y);
-	skin = max(0.0, -UV2.y);
-	float growth = mix(1.0, mix(0.88, 1.10, progress), abs(UV2.y));
+	skin = UV2.y < -0.5 && UV2.y > -1.5 ? 1.0 : 0.0;
+	pip = UV2.y < -1.5 ? 1.0 : 0.0;
+	float growth = mix(1.0, mix(0.88, 1.10, progress), min(1.0, abs(UV2.y)));
 	VERTEX = root + (VERTEX - root) * growth;
 	float sway = sin(seconds * 1.18 + root.x * 2.8 + root.z * 1.4 + hour * 0.12);
 	VERTEX.x += COLOR.a * wind * 0.022 * sway;
@@ -37,8 +43,25 @@ void fragment() {
 	float blush = smoothstep(0.0, 0.47, progress + 0.14*sin(3.9*UV.x));
 	vec3 pale = vec3(0.78, 0.41, 0.13) * (0.53 + 0.56*COLOR.r);
 	ALBEDO = mix(COLOR.rgb, pale, skin*(1.0-blush)*0.81) * tint;
-	ROUGHNESS = mix(0.87, 0.51, skin);
-	SPECULAR = mix(0.20, 0.34, skin);
+	// Broad, quiet changes in ripeness follow the fruit through its growth
+	// and sway. No screen-space texture is needed for the warm blush.
+	if (skin > 0.5) {
+		float blush_patch = 0.5
+			+ 0.26*sin(dot(pulp_at, vec3(31.0, 18.0, -24.0)))
+			+ 0.24*cos(dot(pulp_at, vec3(66.0, -47.0, 39.0)));
+		vec3 warmth = mix(vec3(0.77, 0.71, 0.66), vec3(1.13, 1.01, 0.94), blush_patch);
+		ALBEDO *= mix(vec3(1.0), warmth, 0.72);
+		// Light catches the curved wall of each tiny cup. Its outer
+		// triangles use exactly the same tint as the neighbouring skin.
+		if (well.z > .0) {
+			float reach = length(well.xy);
+			float edge = smoothstep(.22,.69,reach) * (1.-smoothstep(.70,.97,reach));
+			float roll = edge * (.60-.50*well.y);
+			ALBEDO += vec3(.115,.061,.023)*roll*mix(.57,1.,blush);
+		}
+	}
+	ROUGHNESS = mix(mix(0.87, 0.405, skin), 0.42, pip);
+	SPECULAR = mix(mix(0.20, 0.38, skin), 0.32, pip);
 	BACKLIGHT = COLOR.rgb * vec3(0.20, 0.06, 0.02) * skin;
 }
 """
@@ -50,6 +73,7 @@ class Geometry:
 	var roots := PackedVector2Array()
 	var settings := PackedVector2Array()
 	var indices := PackedInt32Array()
+	var wells := PackedInt32Array()
 
 	func vertex(p: Vector3, n: Vector3, c: Color, root: Vector3, flex: float, growth: float) -> int:
 		var i := vertices.size()
@@ -72,8 +96,23 @@ class Geometry:
 		data[Mesh.ARRAY_TEX_UV] = roots
 		data[Mesh.ARRAY_TEX_UV2] = settings
 		data[Mesh.ARRAY_INDEX] = indices
+		var flags := 0
+		if not wells.is_empty():
+			# One packed attribute only on the summer batch. The eight rim
+			# points immediately precede their centre in _dent.
+			var mapping := PackedByteArray()
+			mapping.resize(vertices.size()*4)
+			for centre in wells:
+				for j in 9:
+					var offset := (centre-8+j)*4
+					var a := -3.*PI/4.+TAU*float(j)/8.
+					mapping[offset] = 128 if j==8 else roundi(127.5+127.5*cos(a))
+					mapping[offset+1] = 128 if j==8 else roundi(127.5+127.5*sin(a))
+					mapping[offset+2] = 255 if j==8 else 0
+			data[Mesh.ARRAY_CUSTOM0] = mapping
+			flags = Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 		var result := ArrayMesh.new()
-		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data, [], {}, flags)
 		return result
 
 var _meshes: Array[MeshInstance3D] = []
@@ -214,6 +253,50 @@ func _oval(g: Geometry, center: Vector3, radii: Vector3, basis: Basis, color: Co
 			g.quad(a, b, b + sides, a + sides)
 
 
+# Fiddleheads unfold in little tiers. Each pair shares its attachment
+# point and wind weight with a ring of the curved shoot.
+func _pinna(g: Geometry, root: Vector3, start: Vector3, reach: Vector3, axis: Vector3, width: float,
+		flex: float, warmth: float) -> void:
+	var base := g.vertices.size()
+	var along := reach.normalized()
+	var across := axis.cross(along).normalized()
+	var face := along.cross(across).normalized()
+	const SCALE := [.07,.67,1.,.62,.08]
+	const RINGS := [.0,.29,.65,.91,1.]
+	var honey := Color("9fb347").lerp(Color("c2bc60"), warmth)
+	for k in 5:
+		var t: float = RINGS[k]
+		var w: float = width*SCALE[k]
+		var roll := t*t*width*.55
+		var p := start + reach*t + face*roll
+		var tangent := (reach + face*(width*1.1*t)).normalized()
+		var pad := tangent.cross(across).normalized()
+		for j in 3:
+			var u := float(j)-1.
+			var point := p+across*u*w - pad*(u*u*w*.42)
+			var normal := (pad+across*u*.57).normalized()
+			var pigment := Color("566a29").lerp(honey, t).darkened(absf(u)*.12)
+			g.vertex(point,normal,pigment,root,flex+.06*t*t,1.)
+	for k in 4:
+		for j in 2:
+			var a:=base+k*3+j
+			g.quad(a,a+1,a+4,a+3)
+
+
+func _wake_fern(g: Geometry, path: PackedVector3Array, root: Vector3, axis: Vector3, plant: int) -> void:
+	var toward := Vector3(0.,.64,-.71).normalized()
+	for i in range(1,5):
+		var flex := float(i)*.70/float(path.size()-1)
+		var t := float(i)*.25
+		for side: float in [-1.,1.]:
+			var slant := .43 + .16*sin(float(plant+i)*.85+side*.64)
+			var spread := (axis*side).rotated(Vector3.UP,side*(.39-.1*t))
+			var send := (spread + Vector3.UP*slant).normalized()
+			var opening := .118-.067*t+.008*sin(1.4*plant+side)
+			var width := .027-.010*t
+			_pinna(g,root,path[i],send*opening,toward,width,flex,t)
+
+
 func _spring(g: Geometry) -> void:
 	var sites := PackedVector3Array([
 		Vector3(-1.69, -0.92, 0.36), Vector3(-1.40, -1.12, 0.27),
@@ -241,9 +324,10 @@ func _spring(g: Geometry) -> void:
 			var r := lerpf(radius, 0.009, t)
 			path.append(center + axis * (r * cos(a)) + Vector3.UP * (r * sin(a)))
 			radii.append(lerpf(0.014, 0.006, t))
-		_tube(g, path, radii, Color("657339"), Color("b2aa58"), root, 1.0)
+		_tube(g, path, radii, Color("596f2f"), Color("c2b859"), root, 1.0)
+		_wake_fern(g,path,root,axis,i)
 		_oval(g, path[-1], Vector3(0.010, 0.010, 0.010), Basis.IDENTITY,
-			Color("b4aa5c"), root, 1.0, 0.70, 6, 3)
+			Color("c5b966"), root, 1.0, 0.70, 6, 3)
 		for side in [-1.0, 1.0]:
 			var dir := axis.rotated(Vector3.UP, float(side) * 0.91)
 			_leaf(g, root, root + Vector3.UP * 0.025, dir, 0.13, 0.032, 0.082,
@@ -259,8 +343,23 @@ const FRUIT := [
 	[Vector3(.414, .307, -.839), Vector2(.19, .048)],
 	[Vector3(1.12, .275, -.94), Vector2(-.175, .083)],
 ]
-const BANDS := 12
-const AROUND := 20
+const BANDS := 14
+const AROUND := 18
+const DIMPLE_DEPTH := 0.0044
+const PIPS_PER_BERRY := 24
+const STEM_SIDES := 6
+const STEM_STEPS := 14
+
+
+func _stem_controls(site: int, root: Vector3, cap: Vector3) -> PackedVector3Array:
+	# The second stalk arches behind its own fruit. Its original straight rise
+	# passes in front of the neighbouring berry from the path's viewing side.
+	var first := root + Vector3.UP * ((cap.y - root.y) * 0.90)
+	var second := cap + Vector3.UP * 0.135
+	if site == 1:
+		first = cap + Vector3(0.12, -0.035, 0.22)
+		second = cap + Vector3(0.08, 0.10, 0.14)
+	return PackedVector3Array([root, first, second, cap - Vector3.UP * 0.003])
 
 
 func _summer(g: Geometry) -> void:
@@ -271,87 +370,266 @@ func _summer(g: Geometry) -> void:
 		var cap := _surface(spot.x, spot.z)+Vector3.UP*spot.y
 		var path := PackedVector3Array()
 		var radii := PackedFloat32Array()
-		for j in range(11):
-			var t := float(j)/10.
-			path.append(root.bezier_interpolate(root+Vector3.UP*(cap.y-root.y),
-					cap+Vector3.UP*.172, cap-Vector3.UP*.003, t))
+		var controls := _stem_controls(site, root, cap)
+		for j in range(STEM_STEPS + 1):
+			var t := float(j)/float(STEM_STEPS)
+			path.append(controls[0].bezier_interpolate(controls[1], controls[2], controls[3], t))
 			radii.append(lerpf(.013, .0065, t))
-		_tube(g, path, radii, Color("586e2b"), Color("99a748"), root, 1.)
+		_tube(g, path, radii, Color("586e2b"), Color("99a748"), root, 1., STEM_SIDES)
 		_berry(g,cap,root,site)
 		for leaf in 5:
 			var a := 1.79*site + TAU*leaf/5.
-			_sepal(g,cap,root,a,leaf)
+			_sepal(g,cap,root,a,leaf,site)
 
 
-func _sepal(g: Geometry, cap: Vector3, root: Vector3, a: float, index: int) -> void:
+## The upper shoulder of the berry, sampled in the cap's horizontal plane.
+## This lets each sepal lie against the fruit rather than cut through it.
+func _crown_y(site: int, offset: Vector2) -> float:
+	var radius := offset.length()
+	if radius < 0.00001:
+		return 0.0
+	var col := (atan2(offset.y, offset.x) - 0.81*site)*float(AROUND)/TAU
+	# The search varies only latitude. Keep the exact angular terms used by
+	# _berry_point outside the loop, including its small sideways lean.
+	var angle := TAU*col/float(AROUND) + 0.81*site
+	var ca := cos(angle)
+	var sa := sin(angle)
+	var ripple := _berry_ripple(angle, site)
+	var zlean := 0.003*sin(1.7*site)
+	var low := float(BANDS)*0.5
+	var high := float(BANDS)
+	for iteration in 12:
+		var mid := (low + high)*0.5
+		var phi := PI*(mid/float(BANDS) - 0.5)
+		var h := sin(phi)
+		var c := cos(phi)
+		var r := 0.083*c*(0.89 + 0.25*h)
+		r *= 1.0 + c*ripple
+		var lean := (1.0 - h)*(1.0 - h)*0.25
+		var p := Vector2(r*ca + 0.004*lean, r*sa + zlean*lean)
+		if p.length() > radius:
+			low = mid
+		else:
+			high = mid
+	return _berry_point(Vector3.ZERO, site, col, (low + high)*0.5).y
+
+func _sepal_point(cap: Vector3, site: int, a: float, index: int, t: float, u: float) -> Vector3:
+	var axis := Vector2(cos(a), sin(a))
+	var side := Vector2(-axis.y, axis.x)
+	var reach := 0.059 + 0.007*sin(2.1*index + a) + 0.0015*sin(3.0*a - index)
+	var arch := sin(PI*t)
+	# A broad shoulder rolls around the berry; the last third turns its
+	# margins up. The asymmetrical fold keeps the five leaves from reading
+	# as a flat star while the tips still rest against the skin.
+	var width := 0.001 + 0.0248*pow(maxf(0.,sin(PI*pow(t,.89))),.57)*(1. - .24*t)
+	var bend := (0.004*sin(2.3*a + index)*t*t + 0.0015*arch*sin(a - index))
+	var offset := axis*(reach*(t - 0.028*pow(t, 5.0))) + side*(width*u + bend)
+	var lift := -0.0036*pow(1.0 - t, 4.0) + (0.0061 + 0.0015*sin(a))*arch + 0.0012*pow(t, 4.0)
+	var roll := -0.263 + 0.603*smoothstep(0.54,0.96,t)
+	lift += width*arch*(roll*u*u + 0.13*u*sin(1.7*a + index + 2.0*t))
+	return cap + Vector3(offset.x, _crown_y(site, offset) + lift, offset.y)
+
+func _sepal(g: Geometry, cap: Vector3, root: Vector3, a: float, index: int, site: int) -> void:
 	var first := g.vertices.size()
-	var axis := Vector3(cos(a), .0, sin(a))
-	var side := Vector3(-axis.z, .0, axis.x)
-	var reach := .064+.007*sin(3.7*index+a)
-	var curl := .013+.006*cos(1.87*index-a)
+	var points := PackedVector3Array()
+	# Broad, overlapping shoulders narrow into tips that rest on the skin.
+	for i in 8:
+		for j in 3:
+			points.append(_sepal_point(cap, site, a, index, float(i)/7.0, float(j) - 1.0))
+	for i in 8:
+		for j in 3:
+			var along := points[mini(i + 1, 7)*3 + j] - points[maxi(i - 1, 0)*3 + j]
+			var across := points[i*3 + mini(j + 1, 2)] - points[i*3 + maxi(j - 1, 0)]
+			var normal := across.cross(along).normalized()
+			if normal.y < 0.0:
+				normal = -normal
+			var t := float(i)/7.0
+			# Round the cut edge in its own across direction. The turn follows
+			# the side of each leaf and opens again on the way to the point.
+			var tip := sin(PI*t)
+			var lip := across.slide(normal).normalized()*float(j - 1)
+			normal=(normal+lip*tip*.41).normalized()
+			var vein := .035*sin(a*3.1 - t)
+			var pigment := Color("465f21").lerp(Color("b2b844"),.12+.42*t+.08*tip+vein)
+			if j == 1:
+				pigment = pigment.lerp(Color("c4b859"),.16+.14*tip)
+			else:
+				pigment = pigment.lerp(Color("d8b953"),.17*smoothstep(.49,.84,t))
+			g.vertex(points[i*3 + j], normal, pigment, root, 0.70, 1.0)
 	for i in 7:
-		var t := float(i)/6.
-		var width := .002+.018*pow(maxf(0.,sin(PI*t)),.80)*(1.-.22*t)
-		var down := .018+.015*sin(1.9*a)
-		var centre := cap+axis*(reach*t)+Vector3.UP*(.017*sin(PI*t)-down*t*t+curl*t*t*t*t-.004)
-		var slope := (.017*PI*cos(PI*t)-2.*down*t+4.*curl*t*t*t)/reach
-		for j in 5:
-			var u := float(j)*.5-1.
-			var at := centre+side*(width*u)+Vector3.UP*(.24*width*u*u)
-			var normal := (Vector3.UP-side*(.48*u)-axis*slope).normalized()
-			var pigment := Color("62812e").lerp(Color("a4b549"),.13+.43*t+.24*absf(u))
-			if j==2:
-				pigment=pigment.lerp(Color("bbc755"),.27)
-			g.vertex(at,normal,pigment,root,.70,1.)
-	for i in 6:
-		for j in 4:
-			var k := first+i*5+j
-			g.quad(k,k+5,k+6,k+1)
+		for j in 2:
+			var k := first + i*3 + j
+			g.quad(k, k + 3, k + 4, k + 1)
+
+
+## Continuous berry surface, with fuller lower cheeks and a softly uneven
+## shoulder. Column and row may be fractional for the seed-bed patches.
+func _berry_point(cap: Vector3, site: int, col: float, row: float) -> Vector3:
+	var phi := PI * (row / float(BANDS) - 0.5)
+	var h := sin(phi)
+	var a := TAU * col / float(AROUND) + 0.81 * site
+	var r := 0.083 * cos(phi) * (0.89 + 0.25 * h)
+	r *= 1.0 + cos(phi) * (0.014 * cos(3.0*a + site) + 0.008 * cos(5.0*a - site))
+	var y := 0.087 * (h - 1.0) + 0.008 * (1.0 - pow(maxf(h, 0.0), 6.0))
+	var lean := (1.0 - h) * (1.0 - h) * 0.25
+	return cap + Vector3(r*cos(a) + 0.004*lean, y, r*sin(a) + 0.003*sin(1.7*site)*lean)
+
+
+# The same radius modulation as _berry_point, shared by the crown search
+# and the finite-difference normal samples.
+func _berry_ripple(angle: float, site: int) -> float:
+	return 0.014*cos(3.0*angle + site) + 0.008*cos(5.0*angle - site)
+
+
+func _berry_frame_point(cap: Vector3, h: float, c: float, ca: float, sa: float,
+		ripple: float, zlean: float) -> Vector3:
+	var r := 0.083*c*(0.89 + 0.25*h)
+	r *= 1.0 + c*ripple
+	var y := 0.087*(h - 1.0) + 0.008*(1.0 - pow(maxf(h, 0.0), 6.0))
+	var lean := (1.0 - h)*(1.0 - h)*0.25
+	return cap + Vector3(r*ca + 0.004*lean, y, r*sa + zlean*lean)
+
+
+func _berry_normal(cap: Vector3, site: int, col: float, row: float) -> Vector3:
+	if row < 0.001:
+		return Vector3.DOWN
+	if row > float(BANDS) - 0.001:
+		return Vector3.UP
+	# Keep the original 0.001 finite difference and Vector3 rounding. The
+	# latitude pair shares an angle; the angular pair shares a latitude.
+	var angle := TAU*col/float(AROUND) + 0.81*site
+	var ca := cos(angle)
+	var sa := sin(angle)
+	var ripple := _berry_ripple(angle, site)
+	var zlean := 0.003*sin(1.7*site)
+	var phi_hi := PI*(minf(float(BANDS), row + 0.001)/float(BANDS) - 0.5)
+	var phi_lo := PI*(maxf(0.0, row - 0.001)/float(BANDS) - 0.5)
+	var along := _berry_frame_point(cap, sin(phi_hi), cos(phi_hi), ca, sa, ripple, zlean) \
+		- _berry_frame_point(cap, sin(phi_lo), cos(phi_lo), ca, sa, ripple, zlean)
+	var phi := PI*(row/float(BANDS) - 0.5)
+	var h := sin(phi)
+	var c := cos(phi)
+	var angle_hi := TAU*(col + 0.001)/float(AROUND) + 0.81*site
+	var angle_lo := TAU*(col - 0.001)/float(AROUND) + 0.81*site
+	var around := _berry_frame_point(cap, h, c, cos(angle_hi), sin(angle_hi), _berry_ripple(angle_hi, site), zlean) \
+		- _berry_frame_point(cap, h, c, cos(angle_lo), sin(angle_lo), _berry_ripple(angle_lo, site), zlean)
+	return along.cross(around).normalized()
+
+func _berry_color(site: int, col: float, row: float) -> Color:
+	var h := sin(PI * (row / float(BANDS) - 0.5))
+	var a := TAU * col / float(AROUND) + 0.81 * site
+	var blush := clampf(0.48 + 0.34*h + 0.060*sin(2.0*a + site) + 0.025*cos(5.0*a - site), 0.0, 1.0)
+	# Red flesh deepens immediately under the cap. The lean and the
+	# blush move with the same growth anchor as the seeds.
+	var c := Color("931f17").lerp(Color("de4624"),blush)
+	var shade := smoothstep(.48,.92,h)
+	return c.lerp(Color("711d18"),shade*(.37+.11*cos(5.*(a-1.79*site))))
+
+
+## Stagger the achenes around the body, leaving open skin between them.
+## Each key is a skin cell and its value is the seed's position inside it.
+func _pip_cells(site: int) -> Dictionary:
+	var cells := {}
+	# Keep most seeds on the visible body, away from the calyx-covered crown.
+	var rows := [2, 4, 6, 8, 10]
+	var counts := [2, 4, 6, 6, 6]
+	for stripe in rows.size():
+		for j in int(counts[stripe]):
+			var col := posmod(roundi(float(j)*AROUND/float(counts[stripe]) + 2.47*stripe + 0.89*site), AROUND)
+			var uv := Vector2(0.5 + 0.12*sin(2.1*j + 1.7*stripe + site),
+				0.5 + 0.12*cos(1.3*j - 2.1*stripe + site))
+			cells[Vector2i(col, rows[stripe])] = uv
+	return cells
 
 
 func _berry(g: Geometry, cap: Vector3, root: Vector3, site: int) -> void:
 	var first := g.vertices.size()
-	for row in BANDS+1:
-		var phi := PI*(float(row)/BANDS-.5)
-		var h := sin(phi)
-		var r := cos(phi)*(.81+.31*h)
-		var y := .087*(h-1.)+.008*(1.-pow(maxf(h,0.),6.))
-		var dy := (.087-.048*pow(maxf(h,0.),5.))*cos(phi)
-		var dr := .081*(-h*(.81+.31*h)+.31*cos(phi)*cos(phi))
+	var cells := _pip_cells(site)
+	for row in BANDS + 1:
 		for col in AROUND:
-			var a := TAU*float(col)/AROUND+.81*site
-			var spoke := Vector3(cos(a),0.,sin(a))
-			var p := cap+Vector3.UP*y+spoke*(.081*r)
-			var n := (spoke*dy-Vector3.UP*dr).normalized()
-			var c := Color("ad2c29").lerp(Color("ef5636"),.53+.44*h+.03*sin(3.*a))
-			c = c.lerp(Color("9c4022"), .56*smoothstep(.62,1.,h))
-			# Negative growth marks the skin for ripening. Its magnitude is
-			# still one, so every piece moves with the stem in the wind.
-			g.vertex(p,n,c,root,.70,-1.)
+			var p := _berry_point(cap, site, col, row)
+			var n := _berry_normal(cap, site, col, row)
+			# -1 marks skin, -2 marks achenes. Both share the stem's growth and wind.
+			g.vertex(p, n, _berry_color(site, col, row), root, 0.70, -1.0)
 	for row in BANDS:
 		for col in AROUND:
 			var k := first + row*AROUND + col
-			var q := first + row*AROUND + (col+1)%AROUND
-			if row>0:
-				g.indices.append_array(PackedInt32Array([k,q,q+AROUND]))
-			if row<BANDS-1:
-				g.indices.append_array(PackedInt32Array([k,q+AROUND,k+AROUND]))
-	# Seat each golden pip in a real vertex on the curved shoulder.
-	for stripe in 4:
-		var row := 3+2*stripe
-		var count := mini(3+stripe,5)
-		for j in count:
-			var col := posmod(roundi(float(j)*AROUND/count)+stripe*2,AROUND)
-			var k := first+row*AROUND+col
-			var n := g.normals[k]
-			var across := Vector3(n.z,0.,-n.x).normalized()
-			var up := across.cross(n).normalized()
-			var axes := Basis(across,n,up)
-			var colour := Color("e8a746").lerp(Color("ffe093"),.21+.19*sin(col+site))
-			g.colors[k] = Color(.32,.026,.012,.70)
-			_oval(g,g.vertices[k]-n*.0006,Vector3(.0038,.0032,.0066),
-					axes,colour,root,1.,.70,6,3)
+			var q := first + row*AROUND + (col + 1)%AROUND
+			var key := Vector2i(col, row)
+			if cells.has(key):
+				_dent(g, cap, root, site, col, row, cells[key], [k, q, q + AROUND, k + AROUND])
+			else:
+				if row > 0:
+					g.indices.append_array(PackedInt32Array([k, q, q + AROUND]))
+				if row < BANDS - 1:
+					g.indices.append_array(PackedInt32Array([k, q + AROUND, k + AROUND]))
 
+
+func _dent(g: Geometry, cap: Vector3, root: Vector3, site: int, col: int, row: int,
+		uv: Vector2, corners: Array) -> void:
+	# An eight-sided, gently sloping cup is stitched to the four original
+	# cell corners. Shared outer edges stay exactly on the neighbouring skin.
+	var center := _berry_point(cap, site, col + uv.x, row + uv.y)
+	var normal := _berry_normal(cap, site, col + uv.x, row + uv.y)
+	var ring := PackedInt32Array()
+	for j in 8:
+		var a := -3.0*PI/4.0 + TAU*float(j)/8.0
+		# The cup follows the long axis of the achene. Both radii remain
+		# inside its cell, including the maximum stagger of the seed.
+		var t := uv + Vector2(cos(a)*.353,sin(a)*.345)
+		var p := _berry_point(cap, site, col + t.x, row + t.y)
+		var n := _berry_normal(cap, site, col + t.x, row + t.y)
+		var radial := (p - center).slide(n).normalized()
+		p -= n * (DIMPLE_DEPTH * 0.19)
+		n = (n - radial*.045).normalized()
+		var rim := _berry_color(site,col+t.x,row+t.y)
+		ring.append(g.vertex(p,n,rim,root,.70,-1.))
+	var inset := center - normal*DIMPLE_DEPTH
+	var dark := _berry_color(site, col + uv.x, row + uv.y).lerp(Color("701413"),.74)
+	var bottom := g.vertex(inset, normal, dark, root, 0.70, -1.0)
+	g.wells.append(bottom)
+	for j in 4:
+		var a: int = corners[j]
+		var b: int = corners[(j + 1)%4]
+		var start := ring[2*j]
+		var mid := ring[2*j + 1]
+		var end := ring[(2*j + 2)%8]
+		g.indices.append_array(PackedInt32Array([a, b, mid, a, mid, start, b, end, mid,
+			start, mid, bottom, mid, end, bottom]))
+	_pip(g, inset + normal*0.00055, normal, root, site, col, row)
+
+
+func _pip(g: Geometry, center: Vector3, normal: Vector3, root: Vector3, site: int, col: int, row: int) -> void:
+	var up := Vector3.UP.slide(normal).normalized()
+	var side := up.cross(normal).normalized()
+	up = (up + side*(0.17*sin(1.9*col + row + site))).normalized()
+	side = up.cross(normal).normalized()
+	var variation := sin(float(2*col + 3*row + site))
+	var length := 0.00595 + 0.00025*variation
+	var width := 0.00303 + .00016*variation
+	var thickness := .00223 + .00009*variation
+	var colour := Color("c49a52").lerp(Color("ebc87d"), 0.44 + 0.20*variation)
+	# Two oval sections round the long profile. A forward ridge and two
+	# tucked side points per section retain the original eight vertices.
+	var bottom := g.vertex(center - up*length, -up, colour.darkened(0.10), root, 0.70, -2.0)
+	var first := g.vertices.size()
+	for t: float in [-.49,.37]:
+		var shape := sqrt(1.0 - t*t)*(1.+.14*t)
+		for section: Vector2 in [Vector2(0.0, 1.0), Vector2(0.8660254, -0.5), Vector2(-0.8660254, -0.5)]:
+			var u := section.x*shape
+			var v := section.y*shape
+			var p := center + up*(length*t) + side*(width*u) + normal*(thickness*v)
+			var n := (up*(t/length) + side*(u/width) + normal*(v/thickness)).normalized()
+			g.vertex(p, n, colour, root, 0.70, -2.0)
+	var top := g.vertex(center + up*length, up, colour, root, 0.70, -2.0)
+	for j in 3:
+		var k := (j + 1)%3
+		var lo := first + j
+		var next_lo := first + k
+		var hi := first + 3 + j
+		var next_hi := first + 3 + k
+		g.indices.append_array(PackedInt32Array([bottom, lo, next_lo,
+			lo, next_hi, next_lo, lo, hi, next_hi, hi, top, next_hi]))
 
 func _autumn(g: Geometry) -> void:
 	var sites := PackedVector3Array([

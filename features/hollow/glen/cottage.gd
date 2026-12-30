@@ -13,10 +13,12 @@ const ARMS := preload("res://features/hollow/glen/carried.gd")
 const JOINERS := preload("res://features/hollow/glen/visitors/joiners.gd")
 const INK := preload("res://features/hollow/moss/loom.gd")
 const BED := preload("res://features/hollow/glen/blooms/bed.gd")
-const MODES := ["draft","relocate","welcome","visit_home","satchel","resource"]
+const WREN := preload("res://features/hollow/homemaking/wren_placement.gd")
+const MODES := ["draft","relocate","welcome","visit_home","satchel","resource","wren"]
 const LIGHT := Color("ffbf78")
 var glen: Node3D
 var plans := PLANS.new()
+var wren := WREN.new()
 var house := HOME.new()
 var flower := BED.new()
 var crew := JOINERS.new()
@@ -48,7 +50,7 @@ var _bend := 0.0
 func setup(host: Node3D) -> void:
 	glen = host
 	name = "LittleHomes"
-	for item: Node in [house,flower,crew,solid,bundle,bag,_warm,plans]:
+	for item: Node in [house,flower,crew,solid,bundle,bag,_warm,plans,wren]:
 		add_child(item)
 	house.hide()
 	flower.hide()
@@ -57,6 +59,7 @@ func setup(host: Node3D) -> void:
 	bag.hide()
 	_warm.hide()
 	plans.setup(host)
+	wren.setup(host)
 	solid.name = "AHomeForOne"
 	solid.collision_layer = 0
 	solid.collision_mask = 0
@@ -132,6 +135,7 @@ func _mark_at(n: int, plan: Dictionary) -> void:
 		flower.scale = Vector3.ONE*.50
 	house.show()
 	house.transform = S.design_frame(n,plan.turn)
+	wren.present(house.transform)
 	house.configure(plan.roof,plan.line,plan.window,plan.moss*.5)
 	flower.position = house.transform * house.anchor("flower").origin
 	if _colour != plan.line:
@@ -330,6 +334,8 @@ func release() -> void:
 			arm.remove_excluded_object(solid.get_rid())
 
 func advance(delta: float, d: Dictionary, feet: Vector3, eye: Vector3, dirty: bool) -> void:
+	if glen.mode == "wren":
+		wren.advance(delta)
 	if feet.x < 27:
 		_returning = true
 		return
@@ -404,6 +410,8 @@ func touched(action: String, site: int) -> void:
 func enter(mode: String, site: int) -> void:
 	_marker = site
 	match mode:
+		"wren":
+			wren.begin(site)
 		"draft":
 			plans.begin(site)
 		"relocate":
@@ -415,6 +423,7 @@ func enter(mode: String, site: int) -> void:
 			_set_on_grass(site)
 
 func leave() -> void:
+	wren.finish()
 	if plans.visible:
 		plans.finish()
 	if is_instance_valid(bag):
@@ -427,6 +436,9 @@ func leave() -> void:
 
 func accept(mode: String, site: int) -> void:
 	match mode:
+		"wren":
+			if not wren.accept():
+				return
 		"satchel":
 			_page_offset += 1
 			_show_items()
@@ -452,6 +464,8 @@ func words(mode: String, d: Dictionary) -> Dictionary:
 	var text := ""
 	var h: Dictionary = d.house
 	match mode:
+		"wren":
+			return wren.words(d)
 		"resource":
 			text = glen._current.words
 		"visit_home":
@@ -487,6 +501,8 @@ func words(mode: String, d: Dictionary) -> Dictionary:
 	return {"label":label,"text":text}
 
 func shot(mode: String, site: int) -> Dictionary:
+	if mode == "wren":
+		return wren.shot()
 	if mode == "satchel":
 		var frame := global_transform.affine_inverse()*bag.global_transform
 		var eye := frame*Vector3(.291,.743,-.80)

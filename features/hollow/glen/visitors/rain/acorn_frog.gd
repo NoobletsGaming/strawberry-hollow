@@ -232,10 +232,16 @@ static func _scales() -> ArrayMesh:
 			ix.append_array(PackedInt32Array([a, a + 2, a + 1, a + 1, a + 2, a + 3]))
 	return _arrays(v, n, c, ix)
 
+## A soft cheek below each eye, continuous with the muzzle and jaw.
+static func _cheek_width(t: float, vertical: float) -> float:
+	var along := (t - 0.67) / 0.19
+	var height := (vertical + 0.25) / 0.56
+	return 1.0 + 0.075 * exp(-along * along - height * height)
+
 static func _axial(t: float, a: float, skull: bool) -> Vector3:
 	var shape := sqrt(maxf(0.0, 4.0 * t * (1.0 - t))) if skull else pow(maxf(0.00001, sin(PI * clampf(t, 0.0, 1.0))), 0.48)
 	if skull:
-		return Vector3(0.073 * shape * cos(a) * lerpf(0.91, 1.06, t),
+		return Vector3(0.073 * shape * cos(a) * lerpf(0.91, 1.06, t) * _cheek_width(t, sin(a)),
 			0.035 * shape * sin(a), lerpf(-0.045, 0.077, t))
 	return Vector3(0.070 * shape * cos(a) * lerpf(0.84, 1.10, t),
 		0.046 + 0.006 * sin(PI * t) + 0.040 * shape * sin(a), lerpf(-0.114, 0.076, t))
@@ -264,12 +270,15 @@ static func _axial_mesh(skull: bool) -> ArrayMesh:
 			n.append(_axial_normal(t, a, skull))
 			var top := sin(a)
 			var mottle := 0.5 + 0.5 * sin(t * 24.0 + cos(a) * 4.0) * sin(t * 13.0 - cos(a) * 8.0)
-			var col := Color("3b613c").lerp(Color("8ba455"), 0.20 + 0.43 * mottle)
+			var col := Color("486745").lerp(Color("a2aa60"), 0.18 + 0.45 * mottle)
 			# A broken, softly coloured flank, rather than a painted stripe.
 			var flank := (top - 0.02 - 0.09 * sin(t * 17.0)) * 3.0
 			col = col.lerp(Color("b39a55"), 0.25 * exp(-flank * flank) * (0.65 + 0.35 * mottle))
-			col = col.lerp(Color("cfc596"), 1.0 - smoothstep(-0.87, -0.23, top))
-			col = col.lerp(Color("a3a85e"), 0.16 * maxf(0.0, top) * (0.5 + 0.5 * sin(t * 13.0)))
+			col = col.lerp(Color("d1c69c"), 1.0 - smoothstep(-0.87, -0.23, top))
+			col = col.lerp(Color("a8ad67"), 0.16 * maxf(0.0, top) * (0.5 + 0.5 * sin(t * 13.0)))
+			if skull:
+				var cheek := (_cheek_width(t, top) - 1.0) / 0.075
+				col = col.lerp(Color("c29c6b"), 0.22 * cheek)
 			c.append(col)
 	for i in range(ROWS):
 		for j in range(SIDES):
@@ -380,11 +389,17 @@ static func _foot_mesh(hind: bool) -> ArrayMesh:
 			var t := float(row) / 8.0
 			var x := u * width * lerpf(0.39, 1.15, smoothstep(0.0, 1.0, t))
 			var z := lerpf(length * 0.43, length * (1.0 - 0.17 * absf(u)), t)
+			# The last joint widens into a soft, flattened pad. The tip and
+			# footprint stay at the same marks used by the landing sampler.
+			var pad := (t - 0.79) / 0.18
 			var r := (0.0034 + 0.0020 * smoothstep(0.53, 0.76, t)) * sqrt(maxf(0.0001, sin(PI * t)))
+			var width_r := r + 0.0015 * exp(-pad * pad) * (1.0 - smoothstep(0.91, 1.0, t))
 			for j in 8:
 				var a := TAU * float(j) / 8.0
-				s.set_color(Color("85904c").lerp(Color("b2a46d"), 0.28 + 0.45 * t))
-				s.add_vertex(Vector3(x + r * cos(a), -0.0015 + 0.64 * r * sin(a), z))
+				var tint := Color("819052").lerp(Color("c0ad77"), 0.24 + 0.49 * t)
+				tint = tint.lerp(Color("d0b77b"), 0.25 * exp(-pad * pad) * maxf(0.0, sin(a)))
+				s.set_color(tint)
+				s.add_vertex(Vector3(x + width_r * cos(a), -0.0015 + 0.64 * r * sin(a), z))
 				count += 1
 		for row in 8:
 			for j in 8:
@@ -403,31 +418,6 @@ func _ring(parent: Node3D) -> MeshInstance3D:
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.visible = false
 	return ring
-
-func _speckles(parent: Node3D, skull: bool) -> void:
-	var groups := [[], [], []]
-	for i in range(44 if skull else 80):
-		var t := 0.11 + 0.80 * fposmod(float(i) * 0.618034 + 0.13, 1.0)
-		var a := PI * (0.09 + 0.82 * fposmod(float(i) * 0.414214 + 0.19, 1.0))
-		var p := _axial(t, a, skull)
-		var normal := _axial_normal(t, a, skull)
-		var r := 0.0013 + 0.0026 * fposmod(float(i) * 0.7351, 1.0)
-		var basis := Basis(Quaternion(Vector3.UP, normal)) * Basis.from_scale(Vector3(r, 0.00035, r * 0.77))
-		groups[i % 3].append(Transform3D(basis, p + normal * 0.00035))
-	var colours := [_material(Color("919953"), 0.58), _material(Color("4e623a"), 0.60),
-		_material(Color("72864a"), 0.54)]
-	for i in range(3):
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.mesh = _ball
-		batch.instance_count = groups[i].size()
-		for j in range(groups[i].size()):
-			batch.set_instance_transform(j, groups[i][j])
-		var view := MultiMeshInstance3D.new()
-		view.multimesh = batch
-		view.material_override = colours[i]
-		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		parent.add_child(view)
 
 func _build() -> void:
 	if _cap_mesh == null:
@@ -454,11 +444,11 @@ func _build() -> void:
 	_eye_mat = ShaderMaterial.new()
 	_eye_mat.shader = EYE
 	_bark = _material(Color("78512d"), 0.65)
-	_skin = _material(Color("697d43"), 0.46)
-	_limb_skin = _material(Color("798747"), 0.49)
+	_skin = _material(Color("78894c"), 0.47)
+	_limb_skin = _material(Color("859451"), 0.48)
 	_gold = _material(Color("c6a45d"), 0.30, 0.10)
-	_mouth_mat = _material(Color("51492e"), 0.56)
-	_lip_mat = _material(Color("a89b67"), 0.52)
+	_mouth_mat = _material(Color("605035"), 0.57)
+	_lip_mat = _material(Color("b4a272"), 0.51)
 	_drop_mat = _material(Color("9ac4ad"), 0.16, 0.08)
 	_cup = Node3D.new()
 	_cup.name = "AcornCup"
@@ -521,13 +511,12 @@ func _build() -> void:
 			fold.append(_axial(u, a, false) + _axial_normal(u, a, false) * 0.0004)
 			radii.append(0.0003 + 0.0010 * sin(PI * t))
 		_part(_torso, _tube(fold, radii), _limb_skin)
-	_speckles(_torso, false)
 	_head = Node3D.new()
 	_head.name = "Head"
 	_head.position = Vector3(0.0, 0.048, 0.045)
 	_actor.add_child(_head)
-	_part(_head, _head_mesh, _skin_mat)
-	_speckles(_head, true)
+	var face := _part(_head, _head_mesh, _skin_mat)
+	face.set_instance_shader_parameter(&"surface_kind", 1.0)
 	_make_face()
 	for side: float in [-1.0, 1.0]:
 		_make_limb(side)
@@ -541,8 +530,8 @@ static func _face_front(x: float, y: float) -> float:
 	for i in 20:
 		var t := (lo + hi) * 0.5
 		var shape := sqrt(maxf(0.000001, 4.0 * t * (1.0 - t)))
-		var rx := 0.073 * shape * lerpf(0.91, 1.06, t)
 		var ry := 0.035 * shape
+		var rx := 0.073 * shape * lerpf(0.91, 1.06, t) * _cheek_width(t, y / maxf(ry, 0.000001))
 		if x * x / (rx * rx) + y * y / (ry * ry) < 1.0:
 			lo = t
 		else:
@@ -606,8 +595,10 @@ func _make_limb(side: float) -> void:
 	var fore_foot := Node3D.new()
 	_actor.add_child(hind_foot)
 	_actor.add_child(fore_foot)
-	_part(hind_foot, _hind_foot_mesh, _skin_mat)
-	_part(fore_foot, _fore_foot_mesh, _skin_mat)
+	var hind_pad := _part(hind_foot, _hind_foot_mesh, _skin_mat)
+	var fore_pad := _part(fore_foot, _fore_foot_mesh, _skin_mat)
+	hind_pad.set_instance_shader_parameter(&"surface_kind", 2.0)
+	fore_pad.set_instance_shader_parameter(&"surface_kind", 2.0)
 	_limbs.append({"side": side, "ha": hind_limb, "fa": fore_limb, "hind": hind_foot, "fore": fore_foot})
 
 func _joint_pose(item: MeshInstance3D, hip: Vector3, knee: Vector3, ankle: Vector3) -> void:

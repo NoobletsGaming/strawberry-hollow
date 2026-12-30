@@ -215,7 +215,7 @@ func _frame_door() -> void:
 	# Behind the bellflower and the bench. The orbit of a child on the
 	# west verge reaches z=-33.90, including at the height of her face.
 	_place(SCREEN, Vector3(21.45, 2.10, -37.41), Vector3(1.12,1.42,1.13), 0.0)
-	_place(STONE, Vector3(22.42,2.11,-33.28), Vector3(1.84,1.78,1.86), 0.0)
+	_place(STONE, Vector3(22.42,0.20,-33.28), Vector3(1.86,3.85,1.89), 0.0)
 	_place(ELM, Vector3(30.1,0,-49), Vector3.ONE * 0.77, 0.0)
 	_place(ELM, Vector3(19.3,0,-45), Vector3.ONE * 0.63, 1.14)
 	# A clear approach to the little doorstep parcel, even with a wide camera.

@@ -85,6 +85,12 @@ func mount(world_session: WorldSession) -> bool:
 	if _snapshot.get("wake_minute", 0) > (int(_clock.day) + 1) * RECORD.DAY + RECORD.DAWN:
 		service.set_writes_enabled(false)
 		return _fail("The saved morning and the clock are too far apart.")
+	# Slot validation uses its own clock. Here a completed wake may also be
+	# ahead of a recovered backup, and will be reconciled by _wake below.
+	if _snapshot.has("briar_nest") and _snapshot.briar_nest.last_day > maxi(_clock.day, \
+			floori(float(_snapshot.get("wake_minute", 0)) / RECORD.DAY)):
+		service.set_writes_enabled(false)
+		return _fail("Briar’s last visit and the saved morning disagree.")
 	enabled = true
 	problem = ""
 	if _snapshot.get("stage") == "sleep_pending" or _snapshot.get("wake_minute", 0) > _clock.world_minutes:
@@ -430,6 +436,37 @@ func reply() -> Dictionary:
 	return REPLY.status(_snapshot.reply,now)
 
 
+## One answer per world day, on this adventure only. The caller owns the
+## invitation and the live scene. Looking or walking away never writes here.
+func briar_nest() -> Dictionary:
+	if not _snapshot.has("briar_nest") or _reply_world() == null:
+		return {}
+	var note: Dictionary = _snapshot.briar_nest
+	return note.duplicate() if int(note.last_day) <= _clock.day else {}
+
+
+func remember_briar_nest(proposal: Dictionary) -> bool:
+	if _busy or _reply_world() == null or not RECORD.valid_briar_nest(proposal) \
+			or not proposal.last_day is int or proposal.last_day != _clock.day:
+		return false
+	if _snapshot.has("briar_nest") and _snapshot.briar_nest.last_day >= proposal.last_day:
+		return false
+	# Save hooks can change the selected adventure or roll the day over.
+	# Keep a detached copy of the committed choice across those callbacks.
+	var note := proposal.duplicate()
+	var moment := _snapshot.duplicate(true)
+	_busy = true
+	problem = ""
+	var ok := _save_world()
+	if ok and (moment != _snapshot or _reply_world() == null or _clock.day != note.last_day):
+		ok = _fail("The day changed while remembering the conversation.")
+	if ok:
+		moment["briar_nest"] = note
+		ok = _check(moment).is_empty() and _store(moment)
+	_busy = false
+	return ok
+
+
 ## Save just one finished panel. Taking a seat cover home never erases the
 ## rack or commits an unfinished pass. The bench updates only on success.
 func _woven_here(loom: Node) -> bool:
@@ -555,6 +592,8 @@ func _load_data(data: Variant, loaded: SaveLoad) -> void:
 				_snapshot.witnessed_gift[field] = int(_snapshot.witnessed_gift[field])
 		if data.has("reply"):
 			REPLY.normalize(_snapshot.reply)
+		if data.has("briar_nest"):
+			_snapshot.briar_nest.last_day = int(data.briar_nest.last_day)
 		if data.has("weaving"):
 			for slot: String in ["rack","stool"]:
 				_snapshot.weaving[slot] = int(data.weaving[slot])
