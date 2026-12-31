@@ -4,6 +4,8 @@ extends RefCounted
 
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
+var _shut := PackedVector2Array()
+var _slopes := PackedVector2Array()
 var _colours := PackedColorArray()
 var _indices := PackedInt32Array()
 
@@ -173,6 +175,73 @@ func cord(points: PackedVector3Array, radii: PackedFloat32Array, colour: Color, 
 	_join(first, points.size() - 1, sides)
 
 
+# Rest-space fit to the same 48-sided cheek sections used by body().
+# X points out through the eye, Z along the lid. The brow rounds back
+# more steeply than the throat, hence the short curve above the crease.
+static func _cheek(y: float,z: float) -> float:
+	var crown := maxf(.0,y+.002)
+	var high := maxf(.0,y)
+	return .00168 + .3734*y - .0633*z - 2.01*crown*crown \
+		- 1.865*z*z + .81*y*z - 15.29*high*high*high
+
+
+static func _seam(z: float) -> float:
+	var u := z/.063
+	return -.008+.012*u*u
+
+
+func closed_lid(side: float, tint: Color) -> void:
+	var points := PackedVector3Array()
+	var widths := PackedFloat32Array()
+	for k in 9:
+		var u := float(k)/4.-1.
+		var z := .060*u
+		var y := _seam(z)
+		points.append(Vector3(side*(_cheek(y,z)+.0004),y,z))
+		widths.append(.0054*(1.-absf(u*u*u))+.0009)
+	cord(points,widths,tint,7)
+
+
+# A single curved cap with an inset rim. The back of the old whole
+# sphere sat in the cheek. Use its triangle budget for the visible
+# surface instead. Store each closing position in this mesh's UVs.
+const EYE_STEPS := 12
+const EYE_AROUND := 20
+const EYE_CLOSE := .84375
+
+
+func cornea(side: float, radii: Vector3) -> void:
+	for row in EYE_STEPS+1:
+		var angle := (2.*float(row)/EYE_STEPS-1.)*1.525
+		for col in EYE_AROUND+1:
+			var sweep := (2.*float(col)/EYE_AROUND-1.)*1.54
+			var depth := cos(angle)*cos(sweep)
+			var u := sin(angle)*cos(sweep)
+			var v := sin(sweep)
+			var y := radii.y*u
+			var z := radii.z*v
+			var x := _cheek(y,z)+radii.x*depth-.0057
+			var high := maxf(.0,y)
+			var dy := .3734-4.02*maxf(.0,y+.002)+.81*z-45.87*high*high
+			var dz := -.0633-3.73*z+.81*y
+			var normal := Vector3(side*depth,u*radii.x/radii.y-dy*depth,v*radii.x/radii.z-dz*depth)
+			_vertex(Vector3(side*x,y,z),normal,Color(.5+.5*sin(angle),depth,.0))
+			var end_z := z*EYE_CLOSE
+			var end_y := _seam(end_z)+.0055*u
+			var end_x := _cheek(end_y,end_z)+.012*depth-.0048
+			_shut.append(Vector2(side*end_x,end_y))
+			# Store the two slopes in the same scale as the unit normal.
+			# The missing X component stays constant along the motion.
+			var top := maxf(.0,end_y)
+			var brow := .3734-4.02*maxf(.0,end_y+.002)+.81*end_z-45.87*top*top
+			var along := -.0633-3.73*end_z+.81*end_y
+			var slope := .024*end_z/(.063*.063)
+			var vertical := .012*u/.0055
+			var corner := .012*v/(radii.z*EYE_CLOSE)-slope*vertical
+			_slopes.append(Vector2(vertical-brow*depth,corner-along*depth)/normal.length())
+	_join(0,EYE_STEPS,EYE_AROUND,side>.0)
+
+
 func bill(upper: bool, root: Color, tip: Color) -> void:
 	# A wedge with a curved roof and a flat closing surface. The two halves can
 	# part at the hinge without exposing the inside of a hollow cone.
@@ -301,6 +370,9 @@ func finish() -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = _vertices
 	arrays[Mesh.ARRAY_NORMAL] = _normals
 	arrays[Mesh.ARRAY_COLOR] = _colours
+	if not _shut.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV] = _shut
+		arrays[Mesh.ARRAY_TEX_UV2] = _slopes
 	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

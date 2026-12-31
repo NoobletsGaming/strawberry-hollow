@@ -330,6 +330,10 @@ func advance(delta: float) -> void:
 		_speed = lerpf(_speed,gap/delta,1.-exp(-delta*14.))
 	_feet = feet
 	var held := _occupied()
+	# Forced movement in a conversation or close-up is not an approach.
+	# Keep the foot position current so handing back control is quiet too.
+	if held:
+		_speed = 0.
 	var hour: float = _day._hour()
 	_air_mix(step,hour,feet,held,false)
 	if feet.x>=48. or stream.active():

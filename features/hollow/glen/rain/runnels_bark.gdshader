@@ -21,24 +21,7 @@ void vertex() {
 	soil_info = COLOR.ba;
 }
 
-// Isotropic, local-space value noise. Unlike a folded UV projection this
-// retains the same scale on the face, shoulder and top of the earth skirt.
-float soil_hash(vec3 p) {
-	p = fract(p * vec3(.1031,.1030,.0973));
-	p += vec3(dot(p,p.yxz+33.33));
-	return fract((p.x+p.y)*p.z);
-}
-
-float soil_noise(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = fract(p);
-	f = f*f*(3.0-2.0*f);
-	float a = mix(mix(soil_hash(i),soil_hash(i+vec3(1,0,0)),f.x),
-		mix(soil_hash(i+vec3(0,1,0)),soil_hash(i+vec3(1,1,0)),f.x),f.y);
-	float b = mix(mix(soil_hash(i+vec3(0,0,1)),soil_hash(i+vec3(1,0,1)),f.x),
-		mix(soil_hash(i+vec3(0,1,1)),soil_hash(i+vec3(1,1,1)),f.x),f.y);
-	return mix(a,b,f.z);
-}
+#include "res://features/hollow/glen/rain/soil.gdshaderinc"
 
 // Fold the bark grain up the sides of the bowl, at the same scale as
 // the lines on the top of the bank. Folded UVs avoid stretched poles.
@@ -77,15 +60,16 @@ void fragment() {
 	w *= w;
 	w /= max(dot(w,vec3(1.0)),0.001);
 	float grain = dot(w, vec3(bark_noise(q.yz), bark_noise(q.xz), bark_noise(q.yx)));
-	vec2 speck = q.xz + vec2(.62,-.88)*q.y;
-	float velvet = grain_noise(speck*vec2(8.2,6.4) + grain*.7);
-	float leaflets = grain_noise(speck*vec2(63.0,47.0) + velvet*.81);
-	float footprint = length(fwidth(speck));
+	// The lip rolls through the old projection's grazing angle. Spatial
+	// grain follows the curl without a stretched stripe on the far side.
+	float footprint = length(fwidth(q));
+	float velvet = soil_noise(q*7.6 + vec3(.32,-.1,.26)*grain);
+	float leaflets = soil_noise(q*52.0 + vec3(.52,.25,-.71)*velvet);
 	float close_grain = 1.0-smoothstep(.003,.017,footprint);
 	float dew = smoothstep(.69,.86,leaflets) * smoothstep(.40,.71,velvet)*close_grain;
 	// A raised lip of minute leaflets catches a warmer light than the
 	// moist recesses. Attenuate the grain before it breaks into single pixels.
-	float nap = grain_noise(speck*vec2(206.,123.)+.6*leaflets);
+	float nap = soil_noise(q*153.+vec3(.7,-.2,.51)*leaflets);
 	float tip = smoothstep(.47,.90,nap)*close_grain;
 	float bite = smoothstep(0.18,0.41,grain);
 	vec3 wood = mix(vec3(.12,.036,.014),vec3(.53,.234,.084),smoothstep(.16,.90,grain));

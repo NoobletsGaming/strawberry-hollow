@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://features/hollow/glen/land/field.gdshaderinc"
 
+#include "res://features/hollow/glen/rain/soil.gdshaderinc"
+
 uniform int season = 0;
 uniform bool shaping = false;
 uniform vec3 anchor = vec3(0.0);
@@ -63,11 +65,11 @@ void fragment() {
 		color *= (1.01 + .18*ring*aa + .13*grain - .28*split*aa) * vec3(1.27,1.08,.78);
 	} else if (kind < 2.5) {
 		// Rooted little cushions, with yellower tips on the sunny side.
-		vec2 bed = local_p.xz + local_p.y * vec2(.34, .56);
-		float tuft = grain_noise(bed*18.0);
-		vec2 bend = bed*vec2(42.,37.) + tuft*vec2(1.6,-.8);
-		float clump = grain_noise(bend);
-		float tips = grain_noise(bend*vec2(4.4,2.6)+clump*1.6);
+		// Grain stays attached throughout growth, including the steep
+		// edge facing the helpers. Let the green tips gather in clumps.
+		float tuft = soil_noise(local_p*16.0);
+		float clump = soil_noise(local_p*42.0+vec3(.54,-.26,.34)*tuft);
+		float tips = soil_noise(local_p*133.+vec3(.15,.67,-.59)*clump);
 		float aa = 1.-smoothstep(.002,.011,pixel_size);
 		float nap = smoothstep(.44,.9,tips)*aa;
 		color *= .69+.48*tuft+.29*clump+.25*(tips-.51)*aa;
@@ -76,6 +78,19 @@ void fragment() {
 		if (shaping) {
 			sheen = smoothstep(-6.93,-6.53,shore_yz.y) *
 				(1.-smoothstep(-.006,.083,shore_yz.x-tide+.048*(clump-.55)));
+		}
+		if (kind>2.12 && shaping) {
+			// The same wandering centre as the original wet trace. Keep
+			// the middle damp, shading out across several small leaflets.
+			float t = texcoord.y;
+			float core = .045*sin(9.*t)+.04*(tuft-.5);
+			float width = .045+.059*sin(3.14159*t);
+			float wick = (1.-smoothstep(width*.13,width+.05,abs(texcoord.x-core)+.024*(clump-.5)))
+				*smoothstep(.04,.15,t)*(1.-smoothstep(.84,.96,t));
+			float film = .57+.13*sin(local_p.z*19.+TIME*1.2+local_p.x*8.);
+			sheen = max(sheen,wick*film);
+			color = mix(color,color*vec3(.78,1.01,.91),wick);
+			rough -= .095*wick;
 		}
 	} else if (kind < 3.5) {
 		// The thread twists along each tie, including the stretched ties.
@@ -98,15 +113,6 @@ void fragment() {
 		sheen = smoothstep(-6.89,-6.55,shore_yz.y) *
 			(1.-smoothstep(-.009,.059,shore_yz.x-tide+.052*(curl-.5)));
 		bounce = .027+.051*mica;
-	} else {
-		// The thin wet trace belongs to the moss. A warm, slightly darker
-		// film keeps it readable without a white specular ribbon at eye level.
-		float wave = 0.5 + 0.5*sin(local_p.z*19.0 + TIME*1.2 + local_p.x*8.0);
-		float aa = 1.0-smoothstep(.004,.018,pixel_size);
-		float nap = grain_noise(local_p.xz*vec2(31.0,27.0));
-		float wet = .45+.30*wave+.25*(nap-.5)*aa;
-		color *= vec3(1.46,1.0,.40)*(.91+.045*wave+.055*(nap-.5)*aa);
-		rough = mix(.74,.61,wet);
 	}
 	color *= mix(vec3(1.),vec3(.69,.72,.81),sheen);
 	rough -= .29*sheen;
@@ -118,5 +124,5 @@ void fragment() {
 	ALBEDO = mix(in_canopy(color * season_tint, world_p),color*season_tint,.24*lift);
 	EMISSION = color*vec3(.029,.021,.010)*lift + color*vec3(1.,.87,.57)*bounce;
 	ROUGHNESS = rough;
-	SPECULAR = kind > 4.5 ? 0.16 : 0.18+.21*sheen;
+	SPECULAR = 0.18+.21*sheen;
 }

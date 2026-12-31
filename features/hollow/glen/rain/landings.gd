@@ -517,7 +517,7 @@ func _shape_mesh(side: int) -> ArrayMesh:
 	var sand := Color("ba9463").srgb_to_linear()
 	var moss := Color("87963d").srgb_to_linear()
 	var main := sand if side < 0 else moss
-	var kind := 4.0 if side < 0 else 2.0
+	var kind := 4.0 if side < 0 else 2.25
 	# The buried rows turn into the original crown at both ends.
 	for j in range(3, 0, -1):
 		last = _shape_row(b, side, 0.0, 0, float(j)/3.0, kind, main, last)
@@ -532,28 +532,16 @@ func _shape_mesh(side: int) -> ArrayMesh:
 		for i in SHAPE_ALONG+1:
 			var t := float(i)/float(SHAPE_ALONG)
 			var p := shape_surface(side, t, edge)
-			var top := b.vertex(p, Vector2(edge, t), kind, main.darkened(0.20))
-			b.vertex(p-Vector3.UP*0.10, Vector2(edge, t), kind, main.darkened(0.30))
+			var top := b.vertex(p, Vector2(edge, t), kind, main.darkened(0.09))
+			b.vertex(p-Vector3.UP*0.10, Vector2(edge, t), kind, main.darkened(0.18))
 			if prev_edge >= 0:
 				if edge < 0.0:
 					b.quad(prev_edge, prev_edge+1, top+1, top)
 				else:
 					b.quad(prev_edge+1, prev_edge, top, top+1)
 			prev_edge = top
-	if side > 0:
-		# A soft, slightly wandering damp vein on the mossy crown.
-		var vein := Color("6d9e72").srgb_to_linear()
-		var prev := -1
-		for i in range(2, 23):
-			var t := float(i)/24.0
-			var u := 0.045*sin(t*9.0)
-			var w := 0.055*(0.45+0.55*sin(PI*t))
-			var first := b.count
-			for v: float in [u-w, u+w]:
-				b.vertex(shape_sample(side, t, v)+Vector3.UP*0.004, Vector2.ZERO, 5.0, vein)
-			if prev >= 0:
-				b.quad(prev, prev+1, first+1, first)
-			prev = first
+	# The wet vein is painted on the shared top triangles. A separate
+	# ribbon can appear edge-on between a climbing helper and the shore.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 48231 if side < 0 else 68913
 	# Small, partly buried groups keep the shoulder from reading as a row of studs.

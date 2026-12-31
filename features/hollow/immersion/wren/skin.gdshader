@@ -3,6 +3,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 // The crown and cheeks turn with the head. The neck blends into the body.
 instance uniform vec3 head_turn = vec3(0.0);
+// Unset on the fledgling, which has different proportions.
+instance uniform float eye_open = 0.;
 varying vec3 rest_point;
 
 mat3 turn_head(vec3 a) {
@@ -61,6 +63,13 @@ void fragment() {
 	float nap = (soft_grain(uvw) - 0.5) * detail;
 	float rim = pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.);
 	float fluff = (soft_grain(rest_point*vec3(24.,13.,26.))-.5);
+	// The down against the eyelid catches less light. Use the same
+	// local tangent and centre as the sockets so this follows a head turn.
+	if (eye_open > 0. && rest_point.y > .22 && rest_point.z < -.30) {
+		vec3 p = vec3(abs(rest_point.x)-.184,rest_point.y-.349,rest_point.z+.473);
+		float r = length(vec2(dot(p.xz,vec2(.738,.675))/.078,p.y/.075));
+		col *= 1.-.24*eye_open*(1.-smoothstep(.80,1.33,r));
+	}
 	ALBEDO = col*(1.+.24*nap+.086*fluff);
 	BACKLIGHT = col*vec3(.35,.30,.21);
 	EMISSION = col*vec3(.145,.112,.075)*rim;

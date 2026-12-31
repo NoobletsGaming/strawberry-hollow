@@ -1,13 +1,26 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
-// The eyes are inset ellipsoids, with no UVs. Project their local radii
-// into the view plane so the reflection stays round as the head turns.
+// Each UV stores a rest-space point along the closed lid. Keep the
+// reflection round in screen space until the lid shades it.
+instance uniform float closing = 0.0;
 uniform vec3 socket_radius = vec3(.025,.069,.063);
 varying vec2 eye_uv;
 varying vec2 key_in_view;
 
 void vertex() {
+	if (closing > 0.) {
+		// Follow the curvature of the lid as the vertical aperture
+		// flattens. Using the open normal here makes a glint hang in air.
+		float corner = VERTEX.z * .84375;
+		float slope = .024 * corner / (.063 * .063);
+		float ny = mix(NORMAL.y * socket_radius.y, UV2.x * .0055, closing)
+				/ mix(socket_radius.y, .0055, closing);
+		float nz = mix(NORMAL.z, .84375 * (UV2.y + slope * (UV2.x - ny)), closing)
+				/ mix(1., .84375, closing);
+		NORMAL = normalize(vec3(NORMAL.x, ny, nz));
+		VERTEX = mix(VERTEX, vec3(UV, corner), closing);
+	}
 	vec3 ax = (MODELVIEW_MATRIX * vec4(socket_radius.x, 0.0, 0.0, 0.0)).xyz;
 	vec3 ay = (MODELVIEW_MATRIX * vec4(0.0, socket_radius.y, 0.0, 0.0)).xyz;
 	vec3 az = (MODELVIEW_MATRIX * vec4(0.0, 0.0, socket_radius.z, 0.0)).xyz;
@@ -54,6 +67,9 @@ void fragment() {
 	vec2 crown = eye_uv - key_in_view * .11;
 	float canopy = smoothstep(.035,.43,crown.y+.34*crown.x*crown.x);
 	EMISSION += vec3(.049,.061,.077)*canopy*(1.-smoothstep(.50,1.,r));
-	ROUGHNESS = 0.27;
-	SPECULAR = 0.40;
+	float shade = smoothstep(.08,.86,closing);
+	EMISSION *= 1.-shade;
+	ALBEDO *= (1.-.42*shade)*(1.-.09*smoothstep(.40,.90,COLOR.r));
+	ROUGHNESS = .27+.38*shade;
+	SPECULAR = .40*(1.-shade);
 }

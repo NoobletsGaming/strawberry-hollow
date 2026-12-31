@@ -30,16 +30,22 @@ var _touch_at := STILL
 var _swell := -1.0
 var _from := Vector3.ZERO
 
+## A wet flower and the pool are mutually exclusive uses of the same
+## two droplet voices. Borrowing them never starts another frog scene.
+func instrument(host: Node3D) -> DROPS:
+	if not is_instance_valid(sound):
+		sound = DROPS.new()
+		host.add_child(sound)
+		sound.setup(host.glen.sound)
+		sound.withdrawn.connect(_interrupted)
+	return sound
+
 func begin(host: Node3D) -> void:
 	yard = host
 	_swell = -1.0
 	skip = host.skipper
 	var d: Dictionary = host.glen.record.state
-	if not is_instance_valid(sound):
-		sound = DROPS.new()
-		yard.add_child(sound)
-		sound.setup(host.glen.sound)
-		sound.withdrawn.connect(_interrupted)
+	instrument(host)
 	_missed_focus = false
 	_day = int(d.minute/SONG.H.DAY)
 	_revision = SONG.revision(d)

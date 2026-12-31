@@ -3,6 +3,7 @@ extends Node3D
 ## rill. The caller supplies the gesture time and actual fingertip each frame.
 
 const BOOK := preload("res://features/hollow/glen/seed_book.gd")
+const CASE := preload("res://features/hollow/glen/blooms/seed_case.gd")
 const DARK := [Color("bb443f"), Color("b56a15"), Color("7552a4"),
 	Color("bb8547"), Color("a84472"), Color("388460")]
 const LIGHT := [Color("ffb09c"), Color("ffda76"), Color("d2b1ff"),
@@ -12,12 +13,15 @@ const CREAM := Color("ffdfa0")
 const CONTACT := 0.58
 const RELEASE := 1.24
 const COUNT := 7
+## Distance from the grip origin to the bristle tip of the case's real brush.
+const BRUSH_REACH := 0.315
 
 static var _seed_mesh: ArrayMesh
 static var _mote_mesh: ArrayMesh
 
 var _seed: MeshInstance3D
 var _motes: MultiMeshInstance3D
+var _brush: Node3D
 var poses: Array[Transform3D] = []
 var _seed_paint: StandardMaterial3D
 var _built := false
@@ -58,13 +62,15 @@ func setup() -> void:
 func show_at(kind: String, line: String, t: float, fingertip: Vector3, target: Vector3, season: int) -> void:
 	if not _built:
 		return
-	if kind not in ["sow", "pollen", "print"] or not is_finite(t) or t < 0.0 or t > RELEASE \
+	if kind not in ["sow", "pollen", "print", "cross"] or not is_finite(t) or t < 0.0 or t > RELEASE \
 			or not fingertip.is_finite() or not target.is_finite():
 		stop()
 		return
 	visible = true
 	_seed.visible = false
 	_motes.multimesh.visible_instance_count = 0
+	if _brush != null:
+		_brush.hide()
 	var code := line if BOOK.valid(line) else "0000"
 	var marks := BOOK.gene(code, BOOK.MARKS)
 	if code != _line:
@@ -74,8 +80,20 @@ func show_at(kind: String, line: String, t: float, fingertip: Vector3, target: V
 		_seed_paint.albedo_color = Color.WHITE.lerp(LIGHT[marks], 0.12)
 	if kind == "sow":
 		_sow(t, fingertip, target)
+	elif kind == "cross":
+		_cross(marks, t, fingertip, target, season)
 	else:
 		_dust(kind, code, marks, t, fingertip, target, season)
+
+## The hand's grip sits one brush length behind the open flower. `approach`
+## is a stable point on the hand's side of the flower in rill space.
+static func cross_grip(target: Vector3, approach: Vector3) -> Vector3:
+	if not target.is_finite() or not approach.is_finite():
+		return Vector3.INF
+	var direction := target-approach
+	if direction.length_squared() < 0.0001:
+		direction = Vector3.DOWN
+	return target-direction.normalized()*BRUSH_REACH
 
 func stop() -> void:
 	if not _built:
@@ -83,6 +101,54 @@ func stop() -> void:
 	visible = false
 	_seed.visible = false
 	_motes.multimesh.visible_instance_count = 0
+	if _brush != null:
+		_brush.hide()
+
+## The brush is the same carved twig and bound grass used in the seed case.
+## Its grip follows the solved hand. The caller aims that hand at cross_grip().
+func _cross(marks: int, t: float, fingertip: Vector3, target: Vector3, season: int) -> void:
+	if _brush == null:
+		_brush = CASE.make_brush()
+		_brush.name = "CrossingBrush"
+		add_child(_brush)
+	var direction := target-fingertip
+	if direction.length_squared() < 0.0036:
+		direction = Vector3.DOWN
+	direction = direction.normalized()
+	# Lift the tip over the petals while the wrist travels in or out.
+	# The hand can be closer than one brush length to the bloom at rest.
+	var stroke := smoothstep(.12,.54,t)*(1.0-smoothstep(.66,1.12,t))
+	var resting := Vector3(.0,.54,1.0).normalized()
+	if direction.dot(resting)<-.9999:
+		resting = Vector3(.12,.54,1.0).normalized()
+	direction = resting.slerp(direction,stroke).normalized()
+	var up := Vector3.BACK if absf(direction.dot(Vector3.UP)) > 0.94 else Vector3.UP
+	_brush.transform = Transform3D(Basis.looking_at(direction,up),fingertip)
+	_brush.show()
+	if t <= CONTACT:
+		return
+	var tip := _brush.transform * CASE.brush_tip()
+	# Once the wrist withdraws, the pollen stays at the corolla.
+	var start := target+(tip-target).limit_length(0.035)
+	var batch := _motes.multimesh
+	var count := 0
+	var colour := HONEY.lerp(LIGHT[marks],0.22)
+	if season == 2:
+		colour = colour.lerp(HONEY,0.12)
+	for i in COUNT:
+		var u := (t-CONTACT-float(i)*0.015)/0.30
+		if u <= 0.0 or u >= 1.0:
+			continue
+		var a := float(i)*2.39996
+		var radial := Vector3(cos(a),0.0,sin(a))
+		var p := start.lerp(target+radial*0.012,smoothstep(0.0,1.0,u))
+		p += Vector3.UP * sin(PI*u)*(0.009+0.001*float(i))
+		var radius := (0.0023+0.0003*float(i%3))*sin(PI*u)
+		poses[count] = Transform3D(Basis.from_scale(Vector3.ONE*radius),p)
+		batch.set_instance_transform(count,poses[count])
+		batch.set_instance_color(count,colour.lerp(CREAM,0.12*float(i%3)))
+		count += 1
+	batch.visible_instance_count = count
 
 func _sow(t: float, fingertip: Vector3, target: Vector3) -> void:
 	if t > 0.67:

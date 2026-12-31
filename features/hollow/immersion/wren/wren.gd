@@ -42,6 +42,8 @@ var _wings: Array[Node3D] = []
 var _wing_surfaces: Array[MeshInstance3D] = []
 var _eyes: Array[Node3D] = []
 var _lids: Array[Node3D] = []
+var _corneas: Array[MeshInstance3D] = []
+var _closed := -1.
 var _legs: Array[Node3D] = []
 var _feet: Array[Node3D] = []
 
@@ -111,15 +113,10 @@ static func _plumage(variant: int) -> Dictionary:
 		shapes["wing_" + key] = m.finish()
 
 		m = SHAPES.new()
-		# Dark eyelid seam is placed on the socket when the eye closes.
-		m.cord(PackedVector3Array([
-			Vector3(side * 0.005, 0.005, -0.061), Vector3(side * 0.012, -0.008, -0.022),
-			Vector3(side * 0.013, -0.008, 0.019), Vector3(side * 0.004, 0.003, 0.057)]),
-			PackedFloat32Array([0.001, 0.005, 0.005, 0.001]), shade, 7)
+		m.closed_lid(side,shade)
 		shapes["lid_" + key] = m.finish()
 		m = SHAPES.new()
-		m.oval(Vector3.ZERO, EYE,
-			_colour("261b16"), _colour("443024"), 20, 13)
+		m.cornea(side,EYE)
 		shapes["eye_" + key] = m.finish()
 
 	# A gently curved bill, with a separate lower mandible for song.
@@ -178,6 +175,8 @@ func setup(variant: int) -> void:
 	_wings.clear()
 	_wing_surfaces.clear()
 	_eyes.clear()
+	_corneas.clear()
+	_closed = -1.
 	_lids.clear()
 	_legs.clear()
 	_feet.clear()
@@ -205,7 +204,7 @@ func setup(variant: int) -> void:
 		_wings.append(wing)
 		var eye := _pivot(_head, Vector3(side * .184, .149, -.233))
 		eye.rotation.y = side * .83
-		_piece(eye, forms["eye_" + key], _gloss)
+		_corneas.append(_piece(eye, forms["eye_" + key], _gloss))
 		_eyes.append(eye)
 		var lid := _pivot(_head, eye.position)
 		lid.rotation.y = eye.rotation.y
@@ -235,6 +234,14 @@ func pose(time: float, look_yaw: float, look_pitch: float, peck: float, flight: 
 	_head.rotation = Vector3(look_pitch * (1.0 - peck) - 0.79 * peck + 0.10 * song,
 		look_yaw * (1.0 - 0.75 * peck), 0.075 * sin(time * 1.63) * (1.0 - peck) * (1.0 - flight))
 	_skin.set_instance_shader_parameter(&"head_turn", _head.rotation)
+	var closure := smoothstep(.0,.94,blink)
+	if _closed!=closure:
+		_closed = closure
+		_skin.set_instance_shader_parameter(&"eye_open",1.-closure)
+		for i in 2:
+			_corneas[i].set_instance_shader_parameter(&"closing",closure)
+			_eyes[i].visible = closure<1.
+			_lids[i].visible = closure>=1.
 	_jaw.rotation.x = -0.27 * song
 	_tail.rotation = Vector3(0.035 * sin(time * 2.2) - 0.17 * flight + 0.13 * crouch,
 		0.035 * sin(time * 1.7), 0)
@@ -250,9 +257,6 @@ func pose(time: float, look_yaw: float, look_pitch: float, peck: float, flight: 
 		# per-instance values keep the two birds independent of the shared mesh.
 		var downstroke := 0.5 - 0.5 * cos(flap)
 		_wing_surfaces[i].set_instance_shader_parameter(&"wing_pose", Vector4(flight, downstroke, 0.0, side))
-		_eyes[i].visible = blink < 0.64
-		_eyes[i].scale.y = maxf(0.16, 1.0 - 1.35 * blink)
-		_lids[i].visible = blink >= 0.64
 		var hip: Vector3 = _body.transform * Vector3(side * 0.135, -0.32, 0.03)
 		_feet[i].position = Vector3(side * (0.135 - 0.020 * flight), 0.036 + 0.255 * flight, -0.015 + 0.21 * flight)
 		_feet[i].rotation.x = 1.80 * flight

@@ -52,6 +52,14 @@ func stir(side: int) -> void:
 	_wake = side
 	flowers[side].touch()
 
+func answer(side: int, note: int, d: Dictionary) -> void:
+	# Open the same real bloom before sending its first impulse. An
+	# opening stem must not swallow the low note on a cold morning.
+	if side!=_wake:
+		_wake = side
+		advance(d,0.0)
+	flowers[side].answer(note)
+
 func spill(into: Array) -> void:
 	# Account for the trip down the channel before the trickle reaches
 	# the indent in the bank. This small effect grants no extra growth.
