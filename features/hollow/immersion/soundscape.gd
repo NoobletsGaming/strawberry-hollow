@@ -67,6 +67,10 @@ func setup() -> void:
 
 
 func enabled(delta: float, allowed: bool) -> void:
+	# At zero the last audible frame has already stopped all three
+	# voices. Pause, focus loss and resets still hush immediately.
+	if not allowed and not _on and _gain == 0.:
+		return
 	_on = allowed
 	_gain = move_toward(_gain,float(allowed),delta*(1.54 if allowed else 7.6))
 	if _gain <= .0001:

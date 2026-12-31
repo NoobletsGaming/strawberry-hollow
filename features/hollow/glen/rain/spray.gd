@@ -6,6 +6,7 @@ const BOOK := preload("res://features/hollow/glen/seed_book.gd")
 const BED := preload("res://features/hollow/glen/blooms/bed.gd")
 const FORM := preload("res://features/hollow/glen/blooms/flower_form.gd")
 const SURFACE := preload("res://features/hollow/glen/blooms/bloom.gdshader")
+const RINGS := preload("res://features/hollow/glen/visitors/rain/skipper.gd").MARKS
 
 const MAIN_SCALE := 0.22
 const ROOT_DEPTH := -0.003
@@ -161,6 +162,28 @@ func touch() -> void:
 	# A rooted, damped nod. Repeated touches add a bounded impulse rather than
 	# snapping the flower back to its first pose.
 	_velocity = (_velocity + Vector2(3.8 if _side == 0 else -3.8, 1.45) * (0.55 + 0.45 * _growth)).limit_length(5.5)
+
+## One impulse for each played note, including when sound is muted. The rings
+## and bank share the hollow's XZ frame. Slightly fan the directions apart so
+## the three small gestures remain legible from the opposite bank.
+func answer(index: int) -> void:
+	if not _ready_view or index < 0 or index >= RINGS.size() or _preview \
+			or _code.is_empty() or _growth < 1.0 or _openness < 1.0:
+		return
+	if not is_instance_valid(_flower) or _flower.mesh == null or not _flower.is_visible_in_tree():
+		return
+	var root_xz := Vector2(position.x, position.z)
+	var aim: Vector2 = RINGS[index] - root_xz
+	var middle: Vector2 = RINGS[1] - root_xz
+	if aim.length_squared() < 0.000001 or middle.length_squared() < 0.000001:
+		return
+	aim = aim.normalized()
+	middle = middle.normalized()
+	aim = (aim + Vector2(-middle.y, middle.x) * float(index - 1) * 0.30).normalized()
+	# Bend is expressed in the flower's rotated local frame, the same frame
+	# used by crown() and the shader. No separate transform moves the petals.
+	var local := _flower.basis.orthonormalized().transposed() * Vector3(aim.x, 0.0, aim.y)
+	_velocity = (_velocity + Vector2(local.x, local.z) * 3.8).limit_length(5.5)
 
 func advance(delta: float) -> void:
 	if not _ready_view or _code.is_empty() or not is_finite(delta) or delta <= 0.0:

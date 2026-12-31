@@ -211,8 +211,11 @@ func advance(delta: float, visitor: Vector3, speed: float, wanted: bool, quiet: 
 		Phase.DESCEND:
 			_fly(true)
 		Phase.REST:
-			_watch(delta,relative,distance,speed,near or rush)
-			if not wanted or ((near or rush) and age > .21):
+			# Let a visit end on time during other scenes, but only
+			# the free walk can send a resting bird up into the trees.
+			var startled := not quiet and (near or rush)
+			_watch(delta,relative,distance,speed,startled)
+			if not wanted or (startled and age > .21):
 				depart()
 		Phase.BOW:
 			var u := clampf(age/GATHER,0.,1.)

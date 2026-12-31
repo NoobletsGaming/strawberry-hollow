@@ -722,14 +722,20 @@ static func _bough(b: Batch, points: Array[Vector3], first: float, last_radius: 
 		bark: Color, sides: int) -> void:
 	var previous := -1
 	var distance := 0.0
+	var right := Vector3.ZERO
 	for i in points.size():
 		var t := float(i)/float(maxi(1, points.size()-1))
 		if i > 0:
 			distance += points[i].distance_to(points[i-1])
 		var tangent := (points[mini(i+1, points.size()-1)]-points[maxi(0, i-1)]).normalized()
-		var right := tangent.cross(Vector3.UP).normalized()
-		if right.length_squared() < 0.01:
-			right = tangent.cross(Vector3.RIGHT).normalized()
+		# Carry the previous ring around a downward bend. Rebuilding it
+		# from world up can twist the bark at a vertical tangent.
+		right = right.slide(tangent)
+		if right.length_squared() < .00001:
+			right = tangent.cross(Vector3.UP)
+			if right.length_squared() < .00001:
+				right = tangent.cross(Vector3.RIGHT)
+		right = right.normalized()
 		var up := right.cross(tangent).normalized()
 		var start := b.count
 		for j in sides+1:
@@ -747,16 +753,16 @@ func _support(b: Batch, side: int, bark: Color) -> void:
 	var s := _sign(side)
 	var t := 0.24 if side < 0 else 0.76
 	var f := _frame(side, t)
-	var start := root_surface(side, t, PI)+f.z*0.045
-	var end := Vector3(s*1.92, _ground(s*1.92, -4.68)-0.035, -4.68)
-	var c1 := start+Vector3(s*0.075, -0.13, -0.13)
+	var start := root_point(side,t)-f.z*.018
+	var end := Vector3(s*1.92, _ground(s*1.92, -4.68)-0.081, -4.68)
+	var c1 := root_surface(side,t,PI)+Vector3(s*0.075, -0.13, -0.090)
 	var c2 := end+Vector3(-s*0.10, 0.24, 0.10)
 	var pts: Array[Vector3] = []
 	for i in 15:
 		pts.append(start.bezier_interpolate(c1, c2, end, float(i)/14.0))
 	_bough(b, pts, 0.090, 0.012, bark*0.92, 10)
 	var fork := pts[8]
-	var tip := Vector3(s*1.78, _ground(s*1.78, -4.93)-0.035, -4.93)
+	var tip := Vector3(s*1.78, _ground(s*1.78, -4.93)-0.081, -4.93)
 	var branch: Array[Vector3] = []
 	for i in 9:
 		branch.append(fork.bezier_interpolate(fork+Vector3(-s*0.035, -0.08, -0.06),
@@ -766,26 +772,34 @@ func _support(b: Batch, side: int, bark: Color) -> void:
 ## A wet fork as seen from the downstream pool. Both toes follow the
 ## dry inside lip below the shelf, easing from the standing wood to the
 ## soil. The bases of these small roots are wider than their buried ends.
-func _heel(b: Batch,side: int,bark: Color) -> void:
+func _heel_line(side: int) -> Array[Vector3]:
 	var s := _sign(side)
 	var t := .884 if side < 0 else .129
-	var start := root_surface(side,t,PI) + _frame(side,t).z*.052
-	var tip := Vector3(s*.58,0.,-4.90 if side<0 else -4.82)
-	tip.y = minf(.112,_ground(tip.x,tip.z)-.072)
-	var elbow := start + Vector3(-s*.006,-.212,-.098)
-	var bend := tip + Vector3(-s*.207,.024,.122)
+	# The top ring begins inside the standing wood. In the frog's lens
+	# the last curve used to turn upward just before disappearing into
+	# the slope. Carry it steeply through the moss into the earth.
+	var start := root_point(side,t)-_frame(side,t).z*.021
+	var tip := Vector3(s*.556,0.,-4.865 if side<0 else -4.817)
+	tip.y = minf(-.052,_ground(tip.x,tip.z)-.09)
+	var elbow := root_surface(side,t,PI) + Vector3(-s*.037,-.175,-.054)
+	var bend := tip + Vector3(-s*.165,.204,.148)
 	var line: Array[Vector3] = []
 	for i in 13:
 		line.append(start.bezier_interpolate(elbow,bend,tip,float(i)/12.))
+	return line
+
+func _heel(b: Batch,side: int,bark: Color) -> void:
+	var s := _sign(side)
+	var line := _heel_line(side)
 	_bough(b,line,.103,.019,bark*.89,9)
 	var fork := line[5]
 	var end := Vector3(s*.20,0.,-4.73 if side<0 else -4.84)
-	end.y = minf(.08,_ground(end.x,end.z)-.062)
+	end.y = minf(-.049,_ground(end.x,end.z)-.082)
 	var second: Array[Vector3] = []
 	for i in 9:
 		second.append(fork.bezier_interpolate(fork+Vector3(-s*.038,-.122,-.075),
 			end+Vector3(s*.103,.042,.013),end,i/8.))
-	_bough(b,second,.055,.010,bark*.83,7)
+	_bough(b,second,.045,.010,bark*.83,7)
 
 func _build_arch(side: int) -> ArrayMesh:
 	var b := Batch.new()

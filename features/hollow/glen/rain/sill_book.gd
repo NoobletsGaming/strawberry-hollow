@@ -4,7 +4,8 @@ extends RefCounted
 ## cuttings are minted. Replanting never erases a witnessed first print.
 const B := preload("res://features/hollow/glen/seed_book.gd")
 const H := preload("res://features/hollow/glen/habitat.gd")
-const ACTIONS := ["sill_sow","sill_print","sill_pollen"]
+const KEPT := preload("res://features/hollow/glen/kept.gd")
+const ACTIONS := ["sill_sow","sill_print","sill_pollen","sill_cross"]
 const UNFURL := 8
 const LIMIT := 1000000
 const KEY := "rain_garden"
@@ -122,6 +123,41 @@ static func water(d: Dictionary,flow: Array,deep: int) -> int:
 static func label(d: Dictionary,code: String) -> String:
 	return d.get("labels",{}).get(code,B.title(code))
 
+## Use the live flower as the mother, even after a later replant. Both
+## original impressions remain untouched. Only genuinely new lines are offered.
+## The caller also checks free hands through the ordinary rain command path.
+static func crosses(d: Dictionary, side: int) -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	if side not in [0,1] or not H._whole(d.get("minute"),0,H.FOREVER) \
+			or not d.get("seen") is bool or not d.seen \
+			or not d.get("rain") is Dictionary or not d.get("lines") is Dictionary \
+			or not B.valid(d.get("brush")) or not d.has(KEY):
+		return options
+	var r: Dictionary = d.rain
+	if not H._whole(r.get("cast"),-1,-1) or not H._whole(r.get("sight"),0,7) \
+			or not H._whole(r.get("pour"),-1,d.minute):
+		return options
+	for field in ["bank","wet"]:
+		if not r.get(field) is Array or r[field].size()!=2:
+			return options
+	for i in 2:
+		if not H._whole(r.bank[i],-1,d.minute) or not H._whole(r.wet[i],0,6):
+			return options
+	for code in d.lines:
+		if not B.valid(code) or not d.lines[code] is Dictionary:
+			return options
+	if d.lines.size()>=B.LIMIT or not _line_at(d,d.brush,d.minute) or not valid(d,6) \
+			or not both(d) or r.bank[side]<0 or r.wet[side]!=6 or not ready(d,side):
+		return options
+	var mother: String = at(d,side).line
+	if mother==d.brush:
+		return options
+	for locus in range(1,4):
+		var child := B.cross(mother,d.brush,locus)
+		if child!="" and child!=mother and not d.lines.has(child):
+			options.append({"code":child,"locus":locus})
+	return options
+
 static func apply(d: Dictionary, verb: String, side: int, arg: Variant) -> String:
 	# book.gd already rejects a closed crossing, a missing leaf or full hands.
 	if side not in [0,1] or d.rain.bank[side]<0 or d.rain.cast>=0 or (int(d.rain.sight)&(2<<side))==0:
@@ -130,6 +166,22 @@ static func apply(d: Dictionary, verb: String, side: int, arg: Variant) -> Strin
 	if not arg is Array or arg.is_empty() or not arg[0] is int or arg[0]!=rev:
 		return ""
 	var current := at(d,side)
+	if verb=="sill_cross":
+		if arg.size()!=5 or not arg[1] is String or not arg[2] is String or not arg[3] is int \
+				or not arg[4] is String or arg[2]!=d.brush:
+			return ""
+		# Recompute the available children at contact. Never trust a preview
+		# or overwrite an existing line's parents and first-cross memory.
+		for option: Dictionary in crosses(d,side):
+			if arg[1]!=touch_for(current.line) or arg[3]!=option.locus or arg[4]!=option.code:
+				continue
+			var child: String = option.code
+			d.lines[child] = {"mother":current.line,"donor":d.brush,"locus":arg[3],"day":int(d.minute/H.DAY)}
+			KEPT.keep(d,"flower",child)
+			d.selected = child
+			d.brush = ""
+			return "%s! I’ll keep a seed in my book." % label(d,child)
+		return ""
 	if verb=="sill_sow":
 		if arg.size()!=2 or rev>=LIMIT or not _line_at(d,arg[1],d.minute) or current.get("line","")==arg[1]:
 			return ""
